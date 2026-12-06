@@ -250,14 +250,25 @@ describe("legacy feature wiring", () => {
     await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
   });
 
-  it("keeps login working when a present standings table customizes its column attributes", async () => {
+  it("opens standings when the team column uses custom attributes", async () => {
     const { judge } = standWith({
       standings: standingsPage.replaceAll("st_team", "team"),
       clars: "",
       clar: "",
     });
     const session = await judge.login(ref, credentials);
-    expect(session.standings).toBeDefined();
+    await expect(session.standings?.load()).resolves.toMatchObject({
+      rows: [{ displayName: "alice", isCurrentUser: true }],
+    });
+  });
+
+  it("keeps login working when standings contain an unsupported column", async () => {
+    const { judge } = standWith({
+      standings: standingsPage.replaceAll("st_prob", "custom"),
+      clars: "",
+      clar: "",
+    });
+    const session = await judge.login(ref, credentials);
     await expect(session.standings?.load()).rejects.toMatchObject({ kind: "protocol" });
   });
 

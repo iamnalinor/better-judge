@@ -165,6 +165,21 @@ describe("legacy standings markup", () => {
     });
     expect(standings.problems[1]).toEqual({ id: "X", shortName: "X" });
   });
+  it.each(["User", "Участник"])("reads a custom team column headed %s", (title) => {
+    const markup = kirov
+      .replace('<th class="st_team">User</th>', () => `<th class="team">${title}</th>`)
+      .replaceAll('<td class="st_team">', '<td class="team">');
+    expect(parseStandings({ ...self, markup })).toEqual(parseStandings({ ...self, markup: kirov }));
+  });
+
+  it("rejects ambiguous team headings without a standard class", () => {
+    const markup = kirov.replace(
+      '<th class="st_team">User</th>',
+      '<th class="team">User</th><th class="custom">Участник</th>',
+    );
+    expect(() => parseStandings({ ...self, markup })).toThrow();
+  });
+
   it("rejects unknown column classes", () => {
     expect(() =>
       parseStandings({

@@ -38,10 +38,8 @@ type ParsedRow = {
   readonly solved: number | undefined;
 };
 
-/** Column classes come from the fancy HTML style defaults of ns_write_standings output
-(csp/contests/int_standings.csp at v3.10.3 and v3.14.0, byte-identical on both stands).
-Contests overriding the stand attribute templates are out of scope here. */
-function columnOf(cell: Element, index: number): Column {
+/** Column classes come from the fancy HTML style defaults in int_standings.csp. */
+function columnOf(cell: Element, index: number): Column | undefined {
   if (cell.classList.contains("st_prob")) {
     return { kind: "problem", index, shortName: cellText(cell) };
   }
@@ -60,22 +58,26 @@ function columnOf(cell: Element, index: number): Column {
   if (cell.classList.contains("st_pen")) {
     return { kind: "penalty", index };
   }
-  if (cell.matches(".st_avatar, .st_extra, .st_status, .st_warns")) {
-    return { kind: "ignored", index };
-  }
-  throw malformed();
+  return cell.matches(".st_avatar, .st_extra, .st_status, .st_warns")
+    ? { kind: "ignored", index }
+    : undefined;
 }
 
 function columnsOf(header: Element | null): readonly Column[] {
-  const heads = header?.querySelectorAll("th");
-  if (heads === undefined || heads.length === 0) {
+  const heads = [...(header?.querySelectorAll("th") ?? [])];
+  const columns = heads.map((cell, index) => columnOf(cell, index));
+  const unknown = columns.indexOf(undefined);
+  // stand_team_attr can replace the class while the stock heading stays the same.
+  const heading = cellText(heads[unknown] ?? null);
+  if (
+    unknown !== -1 &&
+    (unknown !== columns.lastIndexOf(undefined) ||
+      columns.some((column) => column?.kind === "team") ||
+      (heading !== "User" && heading !== "Участник"))
+  ) {
     throw malformed();
   }
-  const columns: Column[] = [];
-  heads.forEach((cell, index) => {
-    columns.push(columnOf(cell, index));
-  });
-  return columns;
+  return columns.map((column, index) => column ?? { kind: "team", index });
 }
 
 function columnProblem(shortName: string, problems: readonly ProblemSummary[]): ProblemSummary {
