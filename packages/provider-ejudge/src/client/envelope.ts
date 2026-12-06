@@ -89,6 +89,25 @@ export function checkLoginPage(text: string): void {
     throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
   }
 }
+/** Recognizes a CGI error envelope without claiming ordinary JSON file contents. */
+export function checkJsonError(text: string, action: string): void {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return;
+  }
+  const parsed = envelope.safeParse(value);
+  if (
+    parsed.success &&
+    !parsed.data.ok &&
+    parsed.data.server_time !== undefined &&
+    parsed.data.error !== undefined
+  ) {
+    reject(parsed.data.error, action);
+  }
+}
+
 export function unwrap(text: string, action: string): Reply {
   if (text.trimStart().startsWith("<")) {
     checkLoginPage(text);
