@@ -25,6 +25,7 @@ type Run = {
   readonly outcome: Judging;
   remaining: number;
   readonly initialPolls: number;
+  readonly isSeeded: boolean;
 };
 
 const pendingVerdict = (run: Run): undefined | Verdict => {
@@ -34,13 +35,16 @@ const pendingVerdict = (run: Run): undefined | Verdict => {
   return { kind: run.remaining === run.initialPolls ? "Q" : "RUN" };
 };
 
+const shouldProjectPartial = (run: Run, scoring: Tweaks["scoring"]): boolean =>
+  run.isSeeded && scoring === "count" && run.outcome.verdict.kind === "PT";
+
 const summarize = (run: Run, scoring: Tweaks["scoring"]): RunSummary => {
   const pending = pendingVerdict(run);
   if (pending !== undefined) {
     return { ...run.summary, verdict: pending };
   }
   const { tests: _tests, compilerLog: _compilerLog, ...outcome } = run.outcome;
-  if (scoring === "count" && outcome.verdict.kind === "PT") {
+  if (shouldProjectPartial(run, scoring)) {
     return { ...run.summary, ...outcome, verdict: { kind: "WA" }, passedTests: 4 };
   }
   const acceptedScore = outcome.verdict.kind === "OK" ? 100 : 0;
@@ -67,8 +71,8 @@ const visibleTests = (run: Run, tweaks: Tweaks): Judging["tests"] => {
   if (run.remaining > 0) {
     return [];
   }
-  const { failedTest, tests, verdict } = run.outcome;
-  return tweaks.scoring === "count" && verdict.kind === "PT" ? tests.slice(0, failedTest) : tests;
+  const { failedTest, tests } = run.outcome;
+  return shouldProjectPartial(run, tweaks.scoring) ? tests.slice(0, failedTest) : tests;
 };
 
 const detail = (run: Run, tweaks: Tweaks): RunDetails => {
@@ -144,6 +148,7 @@ const seeded = (contest: MockContest, offset: number): readonly Run[] => {
       },
       remaining: 0,
       initialPolls: 0,
+      isSeeded: true,
       source,
       outcome:
         outcome ??
@@ -190,6 +195,7 @@ export const createRunHistory = (
         source,
         remaining: script.polls,
         initialPolls: script.polls,
+        isSeeded: false,
       });
       return id;
     },

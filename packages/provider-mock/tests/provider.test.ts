@@ -88,6 +88,17 @@ describe("mock provider", () => {
     expect(finished.memoryBytes).toBeGreaterThan(0);
   });
 
+  it("returns an explicit partial verdict in the count scoring scenario", async () => {
+    const { login } = setup({
+      history: "none",
+      verdictScript: { verdict: { kind: "PT" }, polls: 2 },
+    });
+    const session = await login();
+    const { runId: id } = await session.submit(input);
+    expect(await session.run(id)).toMatchObject({ verdict: { kind: "RUN" } });
+    expect(await session.run(id)).toMatchObject({ verdict: { kind: "PT" }, passedTests: 7 });
+  });
+
   it("reports a network outage and recovers when the connection returns", async () => {
     const { login, tweaks } = setup();
     const session = await login();
