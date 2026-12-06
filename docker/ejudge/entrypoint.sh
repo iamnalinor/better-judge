@@ -86,13 +86,13 @@ wait_for "${SOCKETS_TIMEOUT}" "eJudge sockets" sockets_ready
 ( set +u; . /etc/apache2/envvars && exec setsid apache2 -DFOREGROUND ) &
 apache_pid=$!
 # The same request as the HEALTHCHECK: it reaches the contest server, not just the web server.
-wait_for "${HTTP_TIMEOUT}" "the HTTP endpoint" ejudge-healthcheck
+wait_for "${HTTP_TIMEOUT}" "the HTTP endpoint and log filters" ejudge-healthcheck --startup
 log "ready: eJudge serves on port 80"
 
 # eJudge daemonizes, so Bash can wait on Apache but cannot wait directly on the workers.
 while kill -0 "${apache_pid}" 2>/dev/null; do
   if ! ejudge-healthcheck --daemons-only; then
-    log "ERROR: a required eJudge daemon exited"
+    log "ERROR: a required eJudge daemon or Apache log filter exited"
     exit 1
   fi
   sleep 1
