@@ -53,6 +53,7 @@ export async function contestData(
     }
     return result;
   };
+
   const load = async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
     for (const p of contest.problems) {
       await readProblem(p.id, s);
@@ -74,6 +75,7 @@ export async function contestData(
     languages: () => lastLanguages,
   };
 }
+
 async function hasCustomRunForm(
   api: Client,
   problems: readonly { id: ProblemId }[],

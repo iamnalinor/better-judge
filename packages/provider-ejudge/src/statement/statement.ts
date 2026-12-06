@@ -1,8 +1,8 @@
 import { providerError, type SampleTest, type Statement } from "@better-judge/contract";
 
 import { checkLoginPage } from "../client/envelope.ts";
-import { inertHtml } from "../client/inert-html.ts";
-import { optional } from "../client/validation.ts";
+import { domUnavailable, inertHtml } from "../client/inert-html.ts";
+import { mediaType, optional } from "../client/validation.ts";
 import { sanitizeHtml } from "../sanitize/sanitize-html.ts";
 
 function samples(html: string): SampleTest[] {
@@ -19,7 +19,11 @@ function samples(html: string): SampleTest[] {
         : [];
     });
 }
+
 function xmlSamples(xml: string): SampleTest[] {
+  if (typeof DOMParser === "undefined") {
+    throw domUnavailable();
+  }
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   return [...doc.querySelectorAll("example")].flatMap((e) => {
     const input = e.querySelector("input");
@@ -31,11 +35,13 @@ function xmlSamples(xml: string): SampleTest[] {
         };
   });
 }
+
 export function decodeStatement(text: string, type: string, base: URL): Statement {
-  if (type.includes("markdown")) {
+  const mime = mediaType(type);
+  if (mime.includes("markdown")) {
     return { format: "markdown", body: text };
   }
-  if (type.startsWith("text/plain")) {
+  if (mime === "text/plain") {
     return { format: "text", body: text };
   }
   if (text.trimStart().startsWith("<")) {

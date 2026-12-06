@@ -6,7 +6,7 @@ import type { SessionPair } from "../client/ejudge-client.ts";
 
 import { decode, malformed } from "../client/validation.ts";
 
-const token = z.string().regex(/^[\da-f]{16}$/iu);
+const token = z.string().regex(/^[\da-f]{16}$/u);
 const login = z
   .object({
     SID: token,

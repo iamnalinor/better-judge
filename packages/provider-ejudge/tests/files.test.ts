@@ -89,7 +89,7 @@ describe("binary CGI responses", () => {
     );
     await expect(rejected.api.runTest?.(runId("15"), 1, "input")).rejects.toMatchObject({
       kind: "notFound",
-      reason: "invalidRunId",
+      userMessage: "Неверный идентификатор посылки",
     });
     expect(rejected.bytes).toHaveBeenCalledTimes(1);
     expect(rejected.text).not.toHaveBeenCalled();

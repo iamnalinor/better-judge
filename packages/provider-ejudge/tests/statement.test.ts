@@ -39,3 +39,10 @@ it("extracts paired XML samples without losing whitespace or empty output", () =
     body: "# Title\n",
   });
 });
+
+it.each([
+  ["TEXT/MARKDOWN; charset=utf-8", "markdown"],
+  ["TeXt/PLAIN; charset=UTF-8", "text"],
+])("preserves the literal body for %s", (type, format) => {
+  expect(decodeStatement("<p>literal</p>", type, base)).toEqual({ format, body: "<p>literal</p>" });
+});

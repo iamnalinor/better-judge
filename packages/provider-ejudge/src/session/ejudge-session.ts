@@ -42,6 +42,7 @@ function credentials(initial: SessionPair) {
     },
   };
 }
+
 function sessionReads(
   api: ReturnType<typeof client>,
   context: Context,
@@ -94,6 +95,7 @@ function sessionReads(
     );
   return { run, statement, depth: () => depth };
 }
+
 export async function openSession(
   ctx: Context,
   pair: SessionPair,

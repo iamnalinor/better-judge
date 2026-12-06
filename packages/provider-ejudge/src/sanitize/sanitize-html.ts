@@ -2,6 +2,7 @@ import createDOMPurify from "dompurify";
 
 import { assumeSanitizedHtml, type SanitizedHtml } from "@better-judge/contract";
 
+import { browserDocument, domUnavailable } from "../client/inert-html.ts";
 import { malformed } from "../client/validation.ts";
 
 const tags =
@@ -30,6 +31,7 @@ function link(raw: string, base: URL): undefined | URL {
   }
   return url;
 }
+
 function cleanImage(img: Element, base: URL): void {
   const raw = img.getAttribute("src") ?? "";
   if (/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[\da-z+/]+=*$/iu.test(raw)) {
@@ -42,6 +44,7 @@ function cleanImage(img: Element, base: URL): void {
   }
   img.setAttribute("src", url.href);
 }
+
 function cleanUrls(fragment: DocumentFragment, base: URL): void {
   for (const element of fragment.querySelectorAll("[href]:not(a)")) {
     element.removeAttribute("href");
@@ -63,10 +66,11 @@ function cleanUrls(fragment: DocumentFragment, base: URL): void {
     cleanImage(img, base);
   }
 }
+
 export function sanitizeHtml(markup: string, base: URL): SanitizedHtml {
-  const view = document.defaultView;
+  const view = browserDocument().defaultView;
   if (view === null) {
-    throw malformed();
+    throw domUnavailable();
   }
   const fragment = createDOMPurify(view).sanitize(markup, {
     ALLOWED_TAGS: tags,

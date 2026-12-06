@@ -46,6 +46,7 @@ function phase(c: z.infer<typeof contest>): ContestStatus["phase"] {
   }
   return undefined;
 }
+
 export function decodeContest(ref: ContestRef, reply: Reply): ContestStatus {
   const { contest: c, problems, compilers: languages } = decode(status, reply.result);
   if (String(c.id) !== ref.contestId) {

@@ -63,6 +63,7 @@ function instanceOf(base: string) {
     entryPath: url.pathname === "/" ? "/cgi-bin/new-client" : url.pathname,
   };
 }
+
 function transport(): Transport {
   return {
     kind: "fetch",
@@ -88,6 +89,7 @@ function transport(): Transport {
     },
   };
 }
+
 async function finished<T extends { verdict: { kind: string } }>(read: () => Promise<T>) {
   const deadline = Date.now() + 45_000;
   do {
@@ -99,12 +101,19 @@ async function finished<T extends { verdict: { kind: string } }>(read: () => Pro
   } while (Date.now() < deadline);
   throw new Error("Judge did not finish in 45 seconds");
 }
+
 async function judge(
   session: ContestSession,
   source: string,
   lang = language,
 ): Promise<RunDetails> {
-  const receipt = await session.submit({ problemId: problem, languageId: lang, source });
+  const marker = lang === language ? "#" : "//";
+  const uniqueSource = `${source + marker + crypto.randomUUID()}\n`;
+  const receipt = await session.submit({
+    problemId: problem,
+    languageId: lang,
+    source: uniqueSource,
+  });
   return await finished(async () => await session.run(receipt.runId));
 }
 for (const { version, base } of targets) {
@@ -195,7 +204,7 @@ for (const { version, base } of targets) {
       } finally {
         await session.logout();
       }
-    }, 180_000);
+    }, 300_000);
     it("respects the minimal and scheduled contest permissions", async () => {
       const session = await provider.login({ instance, contestId: minimal.id }, alice);
       try {

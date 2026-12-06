@@ -24,6 +24,7 @@ function form(input: SubmitInput): FormData {
   body.set("file", new Blob([input.source], { type: "text/plain" }), "solution");
   return body;
 }
+
 export function submissions(api: Client): Pick<ContestSession, "runs" | "submit"> {
   return {
     submit: async (input, signal) =>
@@ -45,6 +46,7 @@ export function submissions(api: Client): Pick<ContestSession, "runs" | "submit"
       ),
   };
 }
+
 export function customRun(api: Client): CustomRunFeature {
   return {
     submit: async (input, signal) => {
@@ -64,6 +66,7 @@ export function customRun(api: Client): CustomRunFeature {
       ),
   };
 }
+
 export async function reconcileSubmit(
   session: Pick<ContestSession, "runs">,
   window: { readonly problemId: ProblemId; readonly from: number; readonly to: number },

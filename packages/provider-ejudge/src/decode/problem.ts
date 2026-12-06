@@ -65,6 +65,7 @@ function notes(id: ProblemDetails["id"], row: z.infer<typeof progress>): Deadlin
   }
   return result;
 }
+
 export function decodeProblem(value: unknown, languages: readonly LanguageId[]): ProblemResult {
   const { problem: p, problem_status: s } = decode(
     z.object({ problem, problem_status: progress }).loose(),

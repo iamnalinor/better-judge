@@ -5,6 +5,7 @@ function checkAborted(signal?: AbortSignal): void {
     throw new DOMException("Request aborted", "AbortError");
   }
 }
+
 function transportFailure(error: unknown): never {
   if (error instanceof Error && error.name === "AbortError") {
     throw new DOMException("Request aborted", "AbortError");
@@ -18,6 +19,7 @@ function transportFailure(error: unknown): never {
   const kind = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "offline";
   throw providerError({ kind, retryable: true }, "transport failure");
 }
+
 export async function transportOperation<T>(read: () => Promise<T>): Promise<T> {
   try {
     return await read();
@@ -25,9 +27,14 @@ export async function transportOperation<T>(read: () => Promise<T>): Promise<T> 
     return transportFailure(error);
   }
 }
+
+export function isSubmission(action: string): boolean {
+  return action === "submit-run" || action === "submit-run-input";
+}
+
 function canRetry(action: string, error: ProviderError): boolean {
   const isLost = error.kind === "offline" || error.kind === "timeout";
-  if (action === "submit-run" || action === "submit-run-input") {
+  if (isSubmission(action)) {
     if (isLost || error.cause === "invalid reply") {
       throw providerError(
         { kind: "submitOutcomeUnknown", retryable: false },
@@ -38,6 +45,7 @@ function canRetry(action: string, error: ProviderError): boolean {
   }
   return error.retryable && isLost && !["login-json", "logout", "probe"].includes(action);
 }
+
 export async function execute<T>(
   action: string,
   send: () => Promise<T>,

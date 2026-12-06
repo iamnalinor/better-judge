@@ -51,6 +51,7 @@ function testData(r: z.infer<typeof test>): Partial<Record<TestDataKind, TestDat
     ...optional("checker", r.checker),
   };
 }
+
 function visibleTests(rows: readonly z.infer<typeof test>[]) {
   return rows.flatMap((r) =>
     r.status === undefined

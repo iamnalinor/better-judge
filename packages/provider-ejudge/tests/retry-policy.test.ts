@@ -74,6 +74,15 @@ describe("public provider retry policy", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("reports missing DOM support as a provider error", async () => {
+    const { judge, send } = provider();
+    send.mockResolvedValueOnce(new Response("<p>Participant catalog</p>"));
+    await expect(judge.probe(instance)).rejects.toMatchObject({
+      kind: "protocol",
+      message: "protocol (DOM_UNAVAILABLE)",
+    });
+  });
+
   it("never automatically repeats logout", async () => {
     const { session, send } = await opened();
     send.mockRejectedValue(providerError({ kind: "timeout", retryable: true }, undefined));

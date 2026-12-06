@@ -64,8 +64,9 @@ export function createEjudgeProvider({
         (r) => decodeLogin(r.result, ref.contestId),
         signal,
       );
+      const session = await openSession({ ...ctx, ref, user }, pair, signal);
       logger?.debug("eJudge participant session opened");
-      return await openSession({ ...ctx, ref, user }, pair, signal);
+      return session;
     },
   };
 }

@@ -9,8 +9,8 @@ import {
 import type { Observe } from "../profile/instance-profile.ts";
 
 import { type Reply, unwrap } from "./envelope.ts";
-import { execute, transportOperation } from "./retry-policy.ts";
-import { entryUrl } from "./validation.ts";
+import { execute, isSubmission, transportOperation } from "./retry-policy.ts";
+import { entryUrl, mediaType } from "./validation.ts";
 
 export type SessionPair = { readonly SID: string; readonly EJSID: string };
 export type Call = { readonly action: string; readonly params?: FormData | Record<string, string> };
@@ -37,6 +37,7 @@ function anonymousRequest(url: URL, call: Call): HttpRequest {
   }
   return { method: "GET", url: target.href };
 }
+
 function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
   if (call.action === "probe" || call.action === "contest-info-json") {
     return anonymousRequest(url, call);
@@ -60,6 +61,7 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
     ...(isLegacy && pair !== undefined && { headers: { Cookie: `EJSID=${pair.EJSID}` } }),
   };
 }
+
 export function checkStatus(status: number): void {
   if (status >= 200 && status < 300) {
     return;
@@ -72,6 +74,27 @@ export function checkStatus(status: number): void {
   const kind = kinds[status] ?? "protocol";
   throw providerError({ kind, retryable: false }, "http response", { httpStatus: status });
 }
+
+function jsonReply(text: string, status: number, action: string): Reply {
+  const isAmbiguous = isSubmission(action) && (status === 408 || (status >= 500 && status < 600));
+  if (!text.trimStart().startsWith("{")) {
+    if (isAmbiguous) {
+      throw providerError(
+        { kind: "submitOutcomeUnknown", retryable: false },
+        "missing submission receipt",
+        { httpStatus: status },
+      );
+    }
+    checkStatus(status);
+  }
+  const reply = unwrap(text, action);
+  // A validated eJudge receipt or rejection settles the submission even if a gateway rewrote its status.
+  if (!isAmbiguous) {
+    checkStatus(status);
+  }
+  return reply;
+}
+
 type Connection = {
   readonly instance: InstanceRef;
   readonly transport: Transport;
@@ -90,7 +113,7 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
         return await consume({
           status: res.status,
           headers: res.headers,
-          url: url.href,
+          url: res.url,
           text: async () => await transportOperation(res.text.bind(res)),
           bytes: async () => await transportOperation(res.bytes.bind(res)),
         });
@@ -104,12 +127,8 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
         call,
         async (res) => {
           const text = await res.text();
-          if (!text.trimStart().startsWith("{")) {
-            checkStatus(res.status);
-          }
-          const reply = unwrap(text, call.action);
-          checkStatus(res.status);
-          const mime = res.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+          const reply = jsonReply(text, res.status, call.action);
+          const mime = mediaType(res.headers.get("content-type"));
           if (mime === "application/json" || mime === "text/json") {
             connection.observe("contentType", mime === "application/json" ? "yes" : "no");
           }

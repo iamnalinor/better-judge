@@ -59,6 +59,7 @@ async function binary(res: HttpResponse, action: FileAction): Promise<Uint8Array
   }
   return bytes;
 }
+
 export function files(api: Client): Pick<ContestSession, "attachment" | "runTest"> {
   return {
     attachment: async (id, file, signal) => {
@@ -67,6 +68,7 @@ export function files(api: Client): Pick<ContestSession, "attachment" | "runTest
         file.includes("/") ||
         file.includes("\\") ||
         /\p{Cc}/u.test(file) ||
+        // Both upstream get-file handlers reject ".." anywhere in the filename.
         file.includes("..")
       ) {
         throw malformed();
