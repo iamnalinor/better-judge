@@ -197,6 +197,7 @@ SH
 
 # Debian's CGI alias would collide with eJudge's, and its catch-all access log records query strings.
 # The threaded mpm_event requires cgid.
+COPY --chmod=755 redact-apache-log.py /usr/local/bin/ejudge-redact-apache-log
 COPY apache-ejudge.conf /etc/apache2/sites-available/ejudge.conf
 RUN a2enmod -q cgid \
  && a2dissite -q 000-default \
