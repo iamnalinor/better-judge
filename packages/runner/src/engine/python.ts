@@ -41,9 +41,15 @@ async function initialize(assets: Assets, limit: number): Promise<PyodideInterfa
 }
 const EXECUTE = `
 def __bj_run():
-    import sys, traceback, marshal
+    import sys, traceback, marshal, types
+    original_main = sys.modules["__main__"]
+    script = types.ModuleType("__main__")
+    script.__file__ = "main.py"
+    sys.modules["__main__"] = script
     try:
-        exec(marshal.loads(open("main.code", "rb").read()), {"__name__":"__main__", "__file__":"main.py"})
+        with open("main.code", "rb") as file:
+            code = marshal.load(file)
+        exec(code, script.__dict__)
     except MemoryError:
         return "ML"
     except SystemExit as exc:
@@ -51,10 +57,11 @@ def __bj_run():
             return "ok"
         print(exc.code, file=sys.stderr)
         return "RT"
-    except BaseException:
-        traceback.print_exc()
+    except BaseException as exc:
+        traceback.print_exception(type(exc), exc, exc.__traceback__.tb_next)
         return "RT"
     finally:
+        sys.modules["__main__"] = original_main
         sys.stdout.flush()
         sys.stderr.flush()
     return "ok"

@@ -24,8 +24,9 @@ function host() {
       error: () => undefined,
       debug: (phase, fields) => {
         if (phase === phaseToAbort) {
+          const controller = active;
           setTimeout(() => {
-            active.abort();
+            controller.abort();
           }, 30);
         }
         if (typeof fields?.["compileMs"] === "number") {

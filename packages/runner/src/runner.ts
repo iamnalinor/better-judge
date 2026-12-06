@@ -102,6 +102,9 @@ async function compileJob(context: Context, profile: ReturnType<typeof compilePr
       ),
   );
   context.logger?.debug("compiled", { compileMs: performance.now() - start });
+  if (profile.family === "python") {
+    slot.reset();
+  }
   return compilation;
 }
 async function execute(

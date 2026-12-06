@@ -8,6 +8,8 @@ import { chromium, type Page } from "playwright";
 
 import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
+import { brokenAssets } from "./support/assets.ts";
+
 const directory = path.join(import.meta.dirname, "../../../.cache/runner-browser");
 const assets = path.join(directory, "assets");
 await mkdir(directory, { recursive: true });
@@ -62,7 +64,7 @@ await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 const address = server.address();
 assert.ok(address !== null && typeof address === "object");
 const origin = `http://127.0.0.1:${address.port}`;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: "chromium" });
 const page = await browser.newPage();
 page.on("pageerror", (error) => process.stderr.write(`${error.message}\n`));
 page.on("console", (msg) => {
@@ -95,6 +97,30 @@ async function sums(family: LanguageFamily): Promise<void> {
     );
   }
 }
+async function checkLegacyCpp(): Promise<void> {
+  const language = { family: "cpp", kind: "gcc", version: "4.4.3" } as const;
+  const report = await run({
+    ...language,
+    source: sum.cpp.replace("int a,b", "long long a,b"),
+    tests: [{ id: "wide", input: "3000000000 25", expected: "3000000025" }],
+  });
+  assert.equal(executed(report)[0]?.verdict, "OK");
+  assert.equal(report.approximate, false);
+  const modern = await run({
+    ...language,
+    source: "int main(){auto value = 42; return value;}",
+    tests: sample,
+  });
+  assert.equal(modern.kind, "compileError");
+  assert.equal(modern.approximate, false);
+  const exceptions = await run({
+    ...language,
+    source: "int main(){try { throw 1; } catch (int) { return 0; }}",
+    tests: sample,
+  });
+  assert.equal(exceptions.kind, "compileError");
+  assert.match(exceptions.compilerLog, /exceptions disabled/u);
+}
 async function checkNative(): Promise<void> {
   const tests = [{ id: "case", input: "", expected: "" }];
   const limits = { timeMs: 250, memoryBytes: 8 * 1024 * 1024 };
@@ -104,10 +130,16 @@ async function checkNative(): Promise<void> {
     return out;
   };
   await check("int main(){for(;;){}}", "TL");
-  await check("int main(){return 0;}", "OK");
-  await check("#include <stdlib.h>\nint main(){while(malloc(65536)){} }", "ML");
+  await check(
+    "#ifndef __OPTIMIZE__\n#error Missing optimization\n#endif\nint main(){return 0;}",
+    "OK",
+  );
+  await check(
+    "#include <stdlib.h>\nint main(){void *volatile block;do{block=malloc(65536);}while(block); }",
+    "ML",
+  );
   await check("int main(){return 3;}", "RT");
-  await check("char data[9000000];int main(){return data[0];}", "ML");
+  await check("static volatile char data[9000000];int main(){return data[0];}", "ML");
   const output = await check('#include <stdio.h>\nint main(){for(;;)puts("123456789");}', "RT");
   assert.equal(output.stdout.length, 65_536);
 }
@@ -147,12 +179,27 @@ async function pythonLimits(): Promise<void> {
     { id: "second", input: "", expected: "fresh" },
   ];
   const source =
-    'from pathlib import Path\np=Path("marker")\nprint("stale" if p.exists() else "fresh")\np.touch()';
+    'from pathlib import Path\np=Path("marker")\nprint("stale" if p.exists() or Path("main.py").exists() else "fresh")\np.touch()';
   const report = executed(await run({ family: "python", source, tests }));
   assert.deepEqual(
     report.map((test) => test.verdict),
     ["OK", "OK"],
   );
+  const [mainModule, exception] = executed(
+    await run({
+      family: "python",
+      source:
+        'import __main__, pickle\nclass Item: pass\nif input() == "raise": raise ValueError("sample")\nprint(type(pickle.loads(pickle.dumps(Item()))) is __main__.Item)',
+      tests: [
+        { id: "main", input: "print", expected: "True" },
+        { id: "traceback", input: "raise", expected: "" },
+      ],
+    }),
+  );
+  assert.equal(mainModule?.verdict, "OK", JSON.stringify(mainModule));
+  assert.equal(exception?.verdict, "RT");
+  assert.match(exception.stderr, /File "main\.py", line 3[\s\S]*ValueError: sample/u);
+  assert.doesNotMatch(exception.stderr, /__bj_run/u);
   const [out] = executed(
     await run({
       family: "python",
@@ -197,23 +244,9 @@ asyncio.get_event_loop().run_until_complete(inspect())`;
   assert.equal(test?.verdict, "OK", JSON.stringify(test));
   assert.equal(probe.requests, 0);
 }
-async function brokenAsset(): Promise<void> {
-  await page.reload();
-  await page.route("**/native.*.gz", async (route) => {
-    await route.fulfill({ body: "damaged file" });
-  });
-  const kind = await page.evaluate(async () => {
-    try {
-      await globalThis.window.judge.preload("c");
-    } catch (error) {
-      return error instanceof Error && "kind" in error ? error.kind : "unexpected";
-    }
-    return "success";
-  });
-  assert.equal(kind, "protocol");
-  assert.equal(await page.locator("iframe").count(), 0);
-}
+
 try {
+  process.stdout.write(`Full Chromium ${browser.version()}\n`);
   await page.goto(origin);
   await page.waitForFunction(() => Boolean(globalThis.window.judge));
   assert.equal(await page.locator("iframe").count(), 0);
@@ -241,15 +274,20 @@ try {
     assert.ok(ce.compilerLog.length > 0);
     assert.ok(ce.approximate);
   }
+  await pythonLimits();
+  await checkLegacyCpp();
   await checkNative();
   await isolation(page);
-  await pythonLimits();
   await cancellation();
   await page.evaluate(() => {
     globalThis.window.judge.dispose();
   });
   assert.equal(await page.locator("iframe").count(), 0);
-  await brokenAsset();
+  await brokenAssets(page);
+  assert.equal(
+    executed(await run({ family: "c", source: sum.c, tests: sample }))[0]?.verdict,
+    "OK",
+  );
   process.stdout.write("Browser runner checks passed\n");
 } finally {
   await browser.close();

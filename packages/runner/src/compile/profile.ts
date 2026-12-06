@@ -17,7 +17,10 @@ export function compileProfile(toolchain: Toolchain): CompileProfile {
   if (version === "4.4.3" && ["gcc", "g++"].includes(compiler)) {
     return {
       family,
-      flags: family === "cpp" ? ["-std=gnu++98", "-Werror=c++11-extensions"] : ["-std=gnu89"],
+      flags:
+        family === "cpp"
+          ? ["-std=gnu++98", "-Werror=c++11-extensions", "-Wno-c++11-long-long"]
+          : ["-std=gnu89"],
       approximate: false,
     };
   }

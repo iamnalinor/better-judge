@@ -63,6 +63,7 @@ function clangArgs(job: Compilation): string[] {
     "-triple",
     "wasm32-unknown-wasi",
     "-emit-obj",
+    "-O2",
     "-resource-dir",
     RESOURCE,
     ...includes.flatMap((p) => ["-internal-isystem", p]),

@@ -12,7 +12,7 @@ describe("contest toolchains", () => {
     const compiler = { kind: "gcc", version: "4.4.3" };
     expect(compileProfile({ ...compiler, family: "cpp" })).toEqual({
       family: "cpp",
-      flags: ["-std=gnu++98", "-Werror=c++11-extensions"],
+      flags: ["-std=gnu++98", "-Werror=c++11-extensions", "-Wno-c++11-long-long"],
       approximate: false,
     });
     expect(compileProfile({ ...compiler, family: "c" }).flags).toEqual(["-std=gnu89"]);
