@@ -1,6 +1,7 @@
 version: 2
 updates:
   # Every Dependabot PR costs CI minutes: monthly, minor/patch bumps grouped.
+  # The root Bun workspace includes the package manifests and owns their shared lockfile.
   - package-ecosystem: bun
     directory: /
     schedule:
@@ -26,15 +27,6 @@ updates:
       # A TypeScript major waits until typescript-eslint and knip support it.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
-  - package-ecosystem: bun
-    directory: /packages/ui
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 2
-    groups:
-      ui:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

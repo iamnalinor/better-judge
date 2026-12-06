@@ -28,30 +28,20 @@ type ReauthFormProps = {
   readonly busy: boolean;
   readonly error?: string;
   readonly login: string;
-  readonly hasPassword: boolean;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
   readonly onLoginChange: (value: string) => void;
-  readonly onPasswordPresenceChange: (hasValue: boolean) => void;
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
-};
-
-const clearPasswordRef = (ref: RefObject<HTMLInputElement | null>): void => {
-  const input = ref.current;
-  if (input !== null) {
-    input.value = "";
-  }
 };
 
 const ReauthForm = ({
   busy,
   error,
-  hasPassword,
   login,
   onLoginChange,
-  onPasswordPresenceChange,
   onSubmit,
   passwordRef,
 }: ReauthFormProps): JSX.Element => {
+  const [hasPassword, setHasPassword] = useState(false);
   const formId = useId();
   const loginId = `${formId}-login`;
   const passwordId = `${formId}-password`;
@@ -69,9 +59,17 @@ const ReauthForm = ({
   }, [passwordRef]);
 
   return (
-    <form autoComplete="on" className="flex flex-col gap-4" onSubmit={onSubmit}>
+    <form
+      autoComplete="on"
+      className="flex flex-col gap-4"
+      onReset={() => {
+        setHasPassword(false);
+      }}
+      onSubmit={onSubmit}
+    >
       <Field id={loginId} label="Логин">
         <TextInput
+          aria-describedby={hasError ? errorId : undefined}
           autoCapitalize="off"
           autoComplete="username"
           disabled={busy}
@@ -94,7 +92,7 @@ const ReauthForm = ({
           invalid={hasError}
           name="password"
           onChange={(event) => {
-            onPasswordPresenceChange(event.target.value.length > 0);
+            setHasPassword(event.target.value.length > 0);
           }}
           ref={passwordRef}
         />
@@ -124,21 +122,27 @@ export const ReauthModal = ({
   title = "Войди, чтобы продолжить",
 }: ReauthModalProps): JSX.Element | null => {
   const [login, setLogin] = useState(initialLogin);
-  const [hasPassword, setHasPassword] = useState(false);
   const [syncedInitial, setSyncedInitial] = useState(initialLogin);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const lastLoginRef = useRef(initialLogin);
+
+  useLayoutEffect(() => {
+    if (lastLoginRef.current === initialLogin) {
+      return;
+    }
+    lastLoginRef.current = initialLogin;
+    passwordRef.current?.form?.querySelector<HTMLInputElement>('input[name="username"]')?.focus({
+      preventScroll: true,
+    });
+  }, [initialLogin]);
 
   if (syncedInitial !== initialLogin) {
     setSyncedInitial(initialLogin);
     setLogin(initialLogin);
   }
-  if (!open && hasPassword) {
-    setHasPassword(false);
-  }
 
   const handleClose = (): void => {
-    clearPasswordRef(passwordRef);
-    setHasPassword(false);
+    passwordRef.current?.form?.reset();
     onClose();
   };
 
@@ -149,8 +153,7 @@ export const ReauthModal = ({
     if (busy || trimmed.length === 0 || password.length === 0) {
       return;
     }
-    clearPasswordRef(passwordRef);
-    setHasPassword(false);
+    event.currentTarget.reset();
     onSubmit({ login: trimmed, password });
   };
 
@@ -158,10 +161,9 @@ export const ReauthModal = ({
     <Modal dismissible={!busy} onClose={handleClose} open={open} size="md" title={title}>
       <ReauthForm
         busy={busy}
-        hasPassword={hasPassword}
+        key={initialLogin}
         login={login}
         onLoginChange={setLogin}
-        onPasswordPresenceChange={setHasPassword}
         onSubmit={handleSubmit}
         passwordRef={passwordRef}
         {...(error !== undefined && { error })}

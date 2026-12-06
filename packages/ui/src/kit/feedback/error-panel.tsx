@@ -11,6 +11,10 @@ export type ErrorPanelProps = {
 };
 
 const COPY_RESET_MS = 1600;
+const COPY_STATUS_TEXT = {
+  copied: "Скопировано",
+  failed: "Не удалось скопировать ошибку",
+} as const;
 
 const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element => {
   const [open, setOpen] = useState(false);
@@ -40,15 +44,8 @@ const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element =
   );
 };
 
-/** Displays a concrete failure cause with copy support and an optional collapsible stack trace. */
-export const ErrorPanel = ({
-  actions,
-  description,
-  detail,
-  summary,
-  title,
-}: ErrorPanelProps): JSX.Element => {
-  const [copied, setCopied] = useState(false);
+const useCopyError = (summary: string, detail?: string) => {
+  const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const timerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
 
   useEffect(() => {
@@ -63,18 +60,33 @@ export const ErrorPanel = ({
     const text = detail === undefined ? summary : `${summary}\n\n${detail}`;
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-      }
-      timerRef.current = setTimeout(() => {
-        setCopied(false);
-        timerRef.current = null;
-      }, COPY_RESET_MS);
+      setCopyStatus("copied");
     } catch {
-      setCopied(false);
+      setCopyStatus("failed");
     }
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+    }
+    timerRef.current = setTimeout(() => {
+      setCopyStatus(null);
+      timerRef.current = null;
+    }, COPY_RESET_MS);
   };
+
+  return { copyStatus, handleCopy };
+};
+
+/** Displays a concrete failure cause with copy support and an optional collapsible stack trace. */
+export const ErrorPanel = ({
+  actions,
+  description,
+  detail,
+  summary,
+  title,
+}: ErrorPanelProps): JSX.Element => {
+  const { copyStatus, handleCopy } = useCopyError(summary, detail);
+  const isCopied = copyStatus === "copied";
+  const copyLabel = isCopied ? COPY_STATUS_TEXT.copied : "Скопировать ошибку";
 
   return (
     <div className="flex flex-col items-center py-12 text-center" role="alert">
@@ -88,16 +100,22 @@ export const ErrorPanel = ({
             {summary}
           </code>
           <button
-            aria-label="Скопировать ошибку"
+            aria-label={copyLabel}
             className="bj-press hit-44 relative flex size-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-wash hover:text-ink"
             onClick={async () => {
               await handleCopy();
             }}
-            title={copied ? "Скопировано" : "Скопировать ошибку"}
+            title={copyLabel}
             type="button"
           >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {isCopied ? <Check size={14} /> : <Copy size={14} />}
           </button>
+        </div>
+        <div
+          className={copyStatus === "failed" ? "px-3.5 pb-2.5 text-footnote text-bad" : "sr-only"}
+          role="status"
+        >
+          {copyStatus === null ? "" : COPY_STATUS_TEXT[copyStatus]}
         </div>
         {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}
       </div>

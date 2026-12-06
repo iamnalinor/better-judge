@@ -2,12 +2,7 @@ import type { JSX } from "react";
 
 import { Link as ReactRouterLink, useLocation, useNavigate } from "react-router";
 
-import type {
-  NavigateFn,
-  RouterAdapter,
-  RouterLinkProps,
-  RouterLocation,
-} from "../router/router-adapter.ts";
+import type { RouterAdapter, RouterLinkProps, RouterLocation } from "../router/router-adapter.ts";
 
 import { normalizeBasePath } from "../router/paths.ts";
 
@@ -36,11 +31,6 @@ const AdapterLink = ({
   </ReactRouterLink>
 );
 
-const useReactRouterNavigate = (): NavigateFn => {
-  const navigate = useNavigate();
-  return (to, options) => navigate(to, options);
-};
-
 const useReactRouterLocation = (): RouterLocation => {
   const location = useLocation();
   return {
@@ -53,7 +43,7 @@ const useReactRouterLocation = (): RouterLocation => {
 /** Builds a RouterAdapter backed by react-router. */
 export const reactRouterAdapter = (basePath = ""): RouterAdapter => ({
   Link: AdapterLink,
-  useNavigate: useReactRouterNavigate,
+  useNavigate,
   useLocation: useReactRouterLocation,
   basePath: normalizeBasePath(basePath),
 });

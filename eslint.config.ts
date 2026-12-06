@@ -228,7 +228,12 @@ export default defineConfig([
       "import-x/resolver-next": [
         createTypeScriptImportResolver({
           noWarnOnMultipleProjects: true,
-          project: ["tsconfig.json", "packages/*/tsconfig.json", "apps/*/tsconfig.json"],
+          project: [
+            "tsconfig.json",
+            "packages/*/tsconfig.json",
+            "apps/*/tsconfig.json",
+            "e2e/tsconfig.json",
+          ],
         }),
       ],
     },

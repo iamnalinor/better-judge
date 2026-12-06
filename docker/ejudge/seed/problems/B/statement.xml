@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<problem id="B" package="better-judge" type="standard">
+  <statement>
+    <title>Sum of sequence</title>
+    <description><p>Print every prefix sum of the given sequence of integers.</p></description>
+    <input_format><p>The first line contains n (1 ≤ n ≤ 1000). The second line contains n integers between −1000 and 1000.</p></input_format>
+    <output_format><p>Print n integers, the sum of the first i elements for each i from 1 through n. Separate the integers with whitespace.</p></output_format>
+  </statement>
+  <examples>
+    <example>
+      <input>4
+2 3 -2 5</input>
+      <output>2 5 3 8</output>
+    </example>
+  </examples>
+</problem>

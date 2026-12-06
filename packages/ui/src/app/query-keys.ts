@@ -12,18 +12,25 @@ export const BJ_QUERY_PREFIX = "bj" as const;
 
 export const NO_RETRY_MUTATION_OPTIONS: { readonly retry: false } = { retry: false } as const;
 
+type ContestScope = readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string];
+type ContestUserScope = readonly [...ContestScope, string];
+
 export type RunsQueryKey =
-  | readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "runs", "all"]
-  | readonly [
-      typeof BJ_QUERY_PREFIX,
-      "contest",
-      string,
-      string,
-      string,
-      "runs",
-      "problem",
-      ProblemId,
-    ];
+  | readonly [...ContestUserScope, "runs", "all"]
+  | readonly [...ContestUserScope, "runs", "problem", ProblemId];
+
+const contestScope = (ref: ContestRef): ContestScope => [
+  BJ_QUERY_PREFIX,
+  "contest",
+  ref.instance.origin,
+  ref.instance.entryPath,
+  ref.contestId,
+];
+
+const userScope = (ref: ContestRef, userId: string): ContestUserScope => [
+  ...contestScope(ref),
+  userId,
+];
 
 export const contestQueryKeys: {
   readonly all: readonly [typeof BJ_QUERY_PREFIX];
@@ -33,52 +40,39 @@ export const contestQueryKeys: {
   readonly contestInfo: (
     ref: ContestRef,
   ) => readonly [typeof BJ_QUERY_PREFIX, "contestInfo", string, string, string];
-  readonly contestScope: (
-    ref: ContestRef,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string];
-  readonly status: (
-    ref: ContestRef,
-    userId: string,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "status"];
+  readonly contestScope: (ref: ContestRef) => ContestScope;
+  readonly status: (ref: ContestRef, userId: string) => readonly [...ContestUserScope, "status"];
   readonly problem: (
     ref: ContestRef,
     userId: string,
     problemId: ProblemId,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "problem", ProblemId];
+  ) => readonly [...ContestUserScope, "problem", ProblemId];
   readonly statement: (
     ref: ContestRef,
     userId: string,
     problemId: ProblemId,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "statement", ProblemId];
+  ) => readonly [...ContestUserScope, "statement", ProblemId];
   readonly runs: (ref: ContestRef, userId: string, problemId?: ProblemId) => RunsQueryKey;
   readonly run: (
     ref: ContestRef,
     userId: string,
     runId: RunId,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "run", RunId];
+  ) => readonly [...ContestUserScope, "run", RunId];
   readonly standings: (
     ref: ContestRef,
     userId: string,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "standings"];
+  ) => readonly [...ContestUserScope, "standings"];
   readonly deadlines: (
     ref: ContestRef,
     userId: string,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "deadlines"];
-  readonly variant: (
-    ref: ContestRef,
-    userId: string,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "variant"];
-  readonly clars: (
-    ref: ContestRef,
-    userId: string,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "clars"];
+  ) => readonly [...ContestUserScope, "deadlines"];
+  readonly variant: (ref: ContestRef, userId: string) => readonly [...ContestUserScope, "variant"];
+  readonly clars: (ref: ContestRef, userId: string) => readonly [...ContestUserScope, "clars"];
 } = {
-  all: [BJ_QUERY_PREFIX],
-  catalog: (instance: InstanceRef): readonly [typeof BJ_QUERY_PREFIX, "catalog", string, string] =>
+  all: [BJ_QUERY_PREFIX] as const,
+  catalog: (instance: InstanceRef) =>
     [BJ_QUERY_PREFIX, "catalog", instance.origin, instance.entryPath] as const,
-  contestInfo: (
-    ref: ContestRef,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contestInfo", string, string, string] =>
+  contestInfo: (ref: ContestRef) =>
     [
       BJ_QUERY_PREFIX,
       "contestInfo",
@@ -86,89 +80,23 @@ export const contestQueryKeys: {
       ref.instance.entryPath,
       ref.contestId,
     ] as const,
-  contestScope: (ref: ContestRef): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string] =>
-    [BJ_QUERY_PREFIX, "contest", ref.instance.origin, ref.contestId] as const,
-  status: (
-    ref: ContestRef,
-    userId: string,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "status"] =>
-    [BJ_QUERY_PREFIX, "contest", ref.instance.origin, ref.contestId, userId, "status"] as const,
-  problem: (
-    ref: ContestRef,
-    userId: string,
-    problemId: ProblemId,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "problem", ProblemId] =>
-    [
-      BJ_QUERY_PREFIX,
-      "contest",
-      ref.instance.origin,
-      ref.contestId,
-      userId,
-      "problem",
-      problemId,
-    ] as const,
-  statement: (
-    ref: ContestRef,
-    userId: string,
-    problemId: ProblemId,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "statement", ProblemId] =>
-    [
-      BJ_QUERY_PREFIX,
-      "contest",
-      ref.instance.origin,
-      ref.contestId,
-      userId,
-      "statement",
-      problemId,
-    ] as const,
+  contestScope,
+  status: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "status"] as const,
+  problem: (ref: ContestRef, userId: string, problemId: ProblemId) =>
+    [...userScope(ref, userId), "problem", problemId] as const,
+  statement: (ref: ContestRef, userId: string, problemId: ProblemId) =>
+    [...userScope(ref, userId), "statement", problemId] as const,
   runs: (ref: ContestRef, userId: string, problemId?: ProblemId): RunsQueryKey =>
     problemId === undefined
-      ? ([
-          BJ_QUERY_PREFIX,
-          "contest",
-          ref.instance.origin,
-          ref.contestId,
-          userId,
-          "runs",
-          "all",
-        ] as const)
-      : ([
-          BJ_QUERY_PREFIX,
-          "contest",
-          ref.instance.origin,
-          ref.contestId,
-          userId,
-          "runs",
-          "problem",
-          problemId,
-        ] as const),
-  run: (
-    ref: ContestRef,
-    userId: string,
-    runId: RunId,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "run", RunId] =>
-    [BJ_QUERY_PREFIX, "contest", ref.instance.origin, ref.contestId, userId, "run", runId] as const,
-  standings: (
-    ref: ContestRef,
-    userId: string,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "standings"] =>
-    [BJ_QUERY_PREFIX, "contest", ref.instance.origin, ref.contestId, userId, "standings"] as const,
-  deadlines: (
-    ref: ContestRef,
-    userId: string,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "deadlines"] =>
-    [BJ_QUERY_PREFIX, "contest", ref.instance.origin, ref.contestId, userId, "deadlines"] as const,
-  variant: (
-    ref: ContestRef,
-    userId: string,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "variant"] =>
-    [BJ_QUERY_PREFIX, "contest", ref.instance.origin, ref.contestId, userId, "variant"] as const,
-  clars: (
-    ref: ContestRef,
-    userId: string,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "clars"] =>
-    [BJ_QUERY_PREFIX, "contest", ref.instance.origin, ref.contestId, userId, "clars"] as const,
-};
+      ? [...userScope(ref, userId), "runs", "all"]
+      : [...userScope(ref, userId), "runs", "problem", problemId],
+  run: (ref: ContestRef, userId: string, runId: RunId) =>
+    [...userScope(ref, userId), "run", runId] as const,
+  standings: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "standings"] as const,
+  deadlines: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "deadlines"] as const,
+  variant: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "variant"] as const,
+  clars: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "clars"] as const,
+} as const;
 
 const shouldRetryQuery = (failureCount: number, error: unknown): boolean =>
   failureCount < 1 && isProviderError(error) && error.retryable;

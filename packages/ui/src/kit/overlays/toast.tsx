@@ -125,10 +125,14 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
   );
 };
 
-export type ToasterProps = {
-  readonly items?: readonly ToastItem[];
-  readonly onDismiss?: (id: string) => void;
+type StandaloneToasterProps = {
+  readonly items: readonly ToastItem[];
+  readonly onDismiss: (id: string) => void;
 };
+
+export type ToasterProps =
+  | StandaloneToasterProps
+  | { readonly items?: never; readonly onDismiss?: never };
 
 const ConnectedToaster = (): JSX.Element => {
   const app = useContestApp();
@@ -136,13 +140,7 @@ const ConnectedToaster = (): JSX.Element => {
   return <ToasterList items={items} onDismiss={app.toasts.dismiss} />;
 };
 
-const ToasterList = ({
-  items,
-  onDismiss,
-}: {
-  readonly items: readonly ToastItem[];
-  readonly onDismiss: (id: string) => void;
-}): JSX.Element => (
+const ToasterList = ({ items, onDismiss }: StandaloneToasterProps): JSX.Element => (
   <div
     aria-live="polite"
     className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto"
@@ -155,7 +153,7 @@ const ToasterList = ({
 
 /** Renders the application toast queue; accepts explicit props for standalone usage. */
 export const Toaster = ({ items, onDismiss }: ToasterProps): JSX.Element => {
-  return items === undefined || onDismiss === undefined ? (
+  return items === undefined ? (
     <ConnectedToaster />
   ) : (
     <ToasterList items={items} onDismiss={onDismiss} />

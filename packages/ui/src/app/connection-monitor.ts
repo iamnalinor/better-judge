@@ -1,4 +1,4 @@
-import { isProviderError, type Logger, noopLogger } from "@better-judge/contract";
+import { isProviderError, type Logger, noopLogger, providerError } from "@better-judge/contract";
 
 import {
   type BackoffConfig,
@@ -57,7 +57,7 @@ type MonitorCore = {
   readonly hasRetryTimer: () => boolean;
   readonly setRetryTimer: (timer: ReturnType<typeof setTimeout>) => void;
   readonly clearRetryTimer: () => void;
-  readonly startProbe: (timeoutMs: number) => null | ProbeHandle;
+  readonly startProbe: (timeoutMs: number, onTimeout: () => void) => null | ProbeHandle;
   readonly abortActiveProbe: () => void;
   readonly subscribe: (listener: () => void) => () => void;
   readonly clearListeners: () => void;
@@ -183,11 +183,27 @@ const createProbeScheduler = (
     core.setRetryTimer(timer);
   };
 
+  const failProbe = (error: unknown): void => {
+    if (core.isDisposed() || core.getState() !== "reconnecting") {
+      return;
+    }
+    logger.debug("Connection probe failed", {
+      attempt: core.getAttempt(),
+      error: projectErrorForLog(error),
+    });
+    core.bumpAttempt();
+    scheduleNextProbe();
+  };
+
   const runProbe = async (): Promise<void> => {
     if (core.isDisposed() || env.isHidden()) {
       return;
     }
-    const activeProbe = core.startProbe(probeTimeoutMs);
+    const activeProbe = core.startProbe(probeTimeoutMs, () => {
+      failProbe(
+        providerError({ kind: "timeout", retryable: true }, null, { timeoutMs: probeTimeoutMs }),
+      );
+    });
     if (activeProbe === null) {
       return;
     }
@@ -198,13 +214,8 @@ const createProbeScheduler = (
         core.setState("online");
       }
     } catch (error) {
-      if (!core.isDisposed() && activeProbe.isActive() && core.getState() === "reconnecting") {
-        logger.debug("Connection probe failed", {
-          attempt: core.getAttempt(),
-          error: projectErrorForLog(error),
-        });
-        core.bumpAttempt();
-        scheduleNextProbe();
+      if (activeProbe.isActive()) {
+        failProbe(error);
       }
     } finally {
       activeProbe.finish();
@@ -216,9 +227,7 @@ const createProbeScheduler = (
       return;
     }
     core.clearRetryTimer();
-    if (core.getState() === "offline") {
-      core.setState("reconnecting");
-    }
+    core.setState("reconnecting");
     void runProbe();
   };
 
@@ -250,7 +259,7 @@ export const createConnectionMonitor = (options: ConnectionMonitorOptions): Conn
     getSnapshot: core.getState,
     subscribe: core.subscribe,
     reportNetworkError: (error) => {
-      if (core.isDisposed() || !isNetworkFailure(error) || core.getState() === "reconnecting") {
+      if (core.isDisposed() || !isNetworkFailure(error) || core.getState() !== "online") {
         return;
       }
       core.resetAttempt();

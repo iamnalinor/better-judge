@@ -1,19 +1,39 @@
-import { type JSX, type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import {
+  type JSX,
+  type KeyboardEvent,
+  type PointerEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+
+type SplitterRange = {
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+};
+
+type NoSplitterRange = {
+  readonly value?: never;
+  readonly min?: never;
+  readonly max?: never;
+};
 
 export type SplitterProps = {
   readonly orientation: "horizontal" | "vertical";
   readonly onDragStart?: () => void;
   /** Total pointer offset in pixels from pointerdown so clamping never desyncs cursor and divider. */
   readonly onDrag: (totalDelta: number) => void;
-  /** Incremental keyboard step in pixels when arrow keys are pressed while focused. */
-  readonly onStep?: (delta: number) => void;
   readonly onDragEnd?: () => void;
   readonly onReset?: () => void;
   readonly ariaLabel: string;
-  readonly value?: number;
-  readonly min?: number;
-  readonly max?: number;
-};
+} & (
+  | ((NoSplitterRange | SplitterRange) & { readonly onStep?: never })
+  | ({
+      /** Incremental keyboard step in pixels when arrow keys are pressed while focused. */
+      readonly onStep: (delta: number) => void;
+    } & SplitterRange)
+);
 
 const SMALL_STEP = 16;
 const LARGE_STEP = 40;
@@ -37,25 +57,99 @@ const stepDeltaForKey = (key: string, isVertical: boolean, step: number): null |
 const handleSplitterKeyDown = (
   event: KeyboardEvent<HTMLDivElement>,
   isVertical: boolean,
-  callbacks: { readonly onStep?: (delta: number) => void; readonly onReset?: () => void },
+  callbacks: { readonly onStep: (delta: number) => void; readonly onReset?: () => void },
 ): void => {
   const step = event.shiftKey ? LARGE_STEP : SMALL_STEP;
   const delta = stepDeltaForKey(event.key, isVertical, step);
   if (delta !== null) {
     event.preventDefault();
-    callbacks.onStep?.(delta);
+    callbacks.onStep(delta);
     return;
   }
-  if (event.key !== "Home") {
+  if (event.key !== "Home" || callbacks.onReset === undefined) {
     return;
   }
   event.preventDefault();
-  callbacks.onReset?.();
+  callbacks.onReset();
 };
 
-const setBodyDragStyle = (cursor: string, userSelect: string): void => {
-  document.body.style.cursor = cursor;
-  document.body.style.userSelect = userSelect;
+const applyBodyDragStyle = (cursor: string): (() => void) => {
+  const { style } = document.body;
+  const previousCursor = style.cursor;
+  const previousUserSelect = style.userSelect;
+  style.cursor = cursor;
+  style.userSelect = "none";
+  return () => {
+    style.cursor = previousCursor;
+    style.userSelect = previousUserSelect;
+  };
+};
+
+const useSplitterDrag = ({
+  isVertical,
+  onDrag,
+  onDragEnd,
+  onDragStart,
+}: Pick<SplitterProps, "onDrag" | "onDragEnd" | "onDragStart"> & {
+  readonly isVertical: boolean;
+}) => {
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<null | {
+    readonly pointerId: number;
+    readonly start: number;
+    readonly restoreStyle: () => void;
+  }>(null);
+
+  useLayoutEffect(
+    () => () => {
+      dragRef.current?.restoreStyle();
+      dragRef.current = null;
+    },
+    [],
+  );
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0 || dragRef.current !== null) {
+      return;
+    }
+    event.preventDefault();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      start: isVertical ? event.clientX : event.clientY,
+      restoreStyle: applyBodyDragStyle(isVertical ? "col-resize" : "row-resize"),
+    };
+    setDragging(true);
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    onDragStart?.();
+  };
+
+  const handlePointerEnd = (event: PointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current;
+    if (event.pointerId !== drag?.pointerId) {
+      return;
+    }
+    dragRef.current = null;
+    setDragging(false);
+    drag.restoreStyle();
+    if (
+      typeof event.currentTarget.hasPointerCapture === "function" &&
+      event.currentTarget.hasPointerCapture(event.pointerId)
+    ) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    onDragEnd?.();
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current;
+    if (event.pointerId === drag?.pointerId) {
+      onDrag((isVertical ? event.clientX : event.clientY) - drag.start);
+    }
+  };
+
+  return { dragging, handlePointerDown, handlePointerEnd, handlePointerMove };
 };
 
 /** Resizable pane divider with a 3-dot grip, pointer capture, and keyboard navigation. */
@@ -71,39 +165,13 @@ export const Splitter = ({
   orientation,
   value,
 }: SplitterProps): JSX.Element => {
-  const [dragging, setDragging] = useState(false);
-  const startRef = useRef<null | number>(null);
   const isVertical = orientation === "vertical";
-
-  const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    startRef.current = isVertical ? event.clientX : event.clientY;
-    setDragging(true);
-    onDragStart?.();
-    if (typeof event.currentTarget.setPointerCapture === "function") {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
-    setBodyDragStyle(isVertical ? "col-resize" : "row-resize", "none");
-  };
-
-  const handlePointerEnd = (event: PointerEvent<HTMLDivElement>): void => {
-    if (startRef.current === null) {
-      return;
-    }
-    startRef.current = null;
-    setDragging(false);
-    setBodyDragStyle("", "");
-    if (
-      typeof event.currentTarget.hasPointerCapture === "function" &&
-      event.currentTarget.hasPointerCapture(event.pointerId)
-    ) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    onDragEnd?.();
-  };
+  const { dragging, handlePointerDown, handlePointerEnd, handlePointerMove } = useSplitterDrag({
+    isVertical,
+    onDrag,
+    ...(onDragEnd !== undefined && { onDragEnd }),
+    ...(onDragStart !== undefined && { onDragStart }),
+  });
 
   return (
     <div
@@ -116,22 +184,23 @@ export const Splitter = ({
       data-dragging={dragging ? "true" : undefined}
       data-orientation={orientation}
       onDoubleClick={onReset}
-      onKeyDown={(event) => {
-        handleSplitterKeyDown(event, isVertical, {
-          ...(onStep !== undefined && { onStep }),
-          ...(onReset !== undefined && { onReset }),
-        });
-      }}
+      onKeyDown={
+        onStep === undefined
+          ? undefined
+          : (event) => {
+              handleSplitterKeyDown(event, isVertical, {
+                onStep,
+                ...(onReset !== undefined && { onReset }),
+              });
+            }
+      }
+      onLostPointerCapture={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onPointerDown={handlePointerDown}
-      onPointerMove={(event) => {
-        if (startRef.current !== null) {
-          onDrag((isVertical ? event.clientX : event.clientY) - startRef.current);
-        }
-      }}
+      onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       role="separator"
-      tabIndex={0}
+      tabIndex={onStep === undefined ? undefined : 0}
       title="Потяни, чтобы изменить размер (двойной клик — сбросить)"
     >
       <span aria-hidden="true" className="bj-splitter-dots">

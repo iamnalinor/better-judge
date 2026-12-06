@@ -130,6 +130,7 @@ export {
   KEY_LABELS,
   keysText,
   SHORTCUTS,
+  useKeyboardShortcuts,
 } from "./kit/primitives/kbd.tsx";
 export { type TabOption, Tabs, type TabsProps } from "./kit/primitives/tabs.tsx";
 export {

@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { type JSX, useState } from "react";
+import { type JSX, useRef, useState } from "react";
+import { renderToString } from "react-dom/server";
 import { compile } from "tailwindcss";
 import { describe, expect, it, vi } from "vitest";
 
@@ -29,7 +30,6 @@ import {
   RunPageSkeleton,
   RunPanelSkeleton,
   RunsSkeleton,
-  SHORTCUTS,
   Splitter,
   StandingsSkeleton,
   StatementSkeleton,
@@ -41,6 +41,7 @@ import {
   useCapabilities,
   useConnection,
   useContestMutation,
+  useKeyboardShortcuts,
   useSession,
   VerdictChip,
   verdictInfo,
@@ -55,6 +56,11 @@ import {
   TEST_INSTANCE,
   TEST_USER,
 } from "./support/mock-provider.ts";
+
+const ShortcutProbe = (): JSX.Element => {
+  const { shortcuts } = useKeyboardShortcuts();
+  return <Kbd keys={shortcuts.run} />;
+};
 
 const ModalHarness = (): JSX.Element => {
   const [open, setOpen] = useState(false);
@@ -92,10 +98,9 @@ const captureRejection = async (promise: Promise<unknown> | undefined): Promise<
 };
 
 describe("ContestAppProvider and hooks", () => {
-  it("subscribes to sessions, capabilities, connection and enforces retry: false on mutations", async () => {
-    const user = userEvent.setup();
+  it("subscribes to sessions, capabilities, and connection and prevents host mutation retries", async () => {
     const hostQueryClient = new QueryClient({
-      defaultOptions: { mutations: { retry: 3 } },
+      defaultOptions: { mutations: { retry: 3, retryDelay: 1 } },
     });
     const app = createContestApp({
       provider: createMockProvider(),
@@ -114,6 +119,7 @@ describe("ContestAppProvider and hooks", () => {
           <span data-testid="user">{session?.user.login ?? "anon"}</span>
           <span data-testid="standings">{caps?.standings === true ? "yes" : "no"}</span>
           <span data-testid="conn">{connection}</span>
+          <span data-testid="mutation">{mutation.status}</span>
           <button
             onClick={() => {
               mutation.mutate();
@@ -142,10 +148,25 @@ describe("ContestAppProvider and hooks", () => {
     expect(screen.getByTestId("user")).toHaveTextContent("student1");
     expect(screen.getByTestId("standings")).toHaveTextContent("yes");
 
-    await user.click(screen.getByRole("button", { name: "Отправить" }));
+    act(() => {
+      app.connection.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
+    });
+    expect(screen.getByTestId("conn")).toHaveTextContent("reconnecting");
+    act(() => {
+      app.connection.reportSuccess();
+    });
+    expect(screen.getByTestId("conn")).toHaveTextContent("online");
+
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    // A retrying mutation stays pending through all configured attempts.
+    await screen.findByText("error");
     expect(submitAttempt).toHaveBeenCalledTimes(1);
 
-    app.dispose();
+    act(() => {
+      app.dispose();
+    });
+    expect(screen.getByTestId("user")).toHaveTextContent("anon");
+    expect(screen.getByTestId("standings")).toHaveTextContent("no");
   });
 
   it("renders default ReauthModal automatically on active reauth prompt and wires submit and cancel", async () => {
@@ -197,6 +218,37 @@ describe("ContestAppProvider and hooks", () => {
     expect(await secondOutcome).toBe(expired);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
+    app.dispose();
+  });
+
+  it("shows failed credentials at both fields and accepts a reauth retry", async () => {
+    const user = userEvent.setup();
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    render(
+      <ContestAppProvider app={app} router={createMockRouter()}>
+        Контент
+      </ContestAppProvider>,
+    );
+
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    let request: Promise<unknown> | undefined;
+    act(() => {
+      request = app.reauth.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
+    });
+
+    await user.type(screen.getByLabelText("Пароль"), "bad");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    const message = "Не удалось войти. Проверьте логин и пароль.";
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByLabelText("Логин")).toHaveAccessibleDescription(message);
+    const password = screen.getByLabelText("Пароль");
+    expect(password).toHaveAccessibleDescription(message);
+    expect(password).toHaveValue("");
+
+    await user.type(password, "corrected");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    await expect(request).resolves.toMatchObject({ user: { login: "student1" } });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     app.dispose();
   });
 
@@ -254,21 +306,37 @@ describe("ContestAppProvider and hooks", () => {
   });
 });
 
-const collectReactHookStrings = (element: Element): string[] => {
-  const fiberEntry = Object.entries(element).find(([key]) => key.startsWith("__reactFiber$"));
-  if (fiberEntry === undefined) {
-    return [];
+const collectNestedStrings = (
+  value: unknown,
+  strings: Set<string>,
+  seen: WeakSet<object>,
+): void => {
+  if (typeof value === "string") {
+    strings.add(value);
+    return;
   }
-  const values: string[] = [];
-  let fiber: unknown = fiberEntry[1];
+  // The uncontrolled input's DOM value is allowed. Inspect the ref's contents only
+  // if they are runtime data outside the DOM.
+  if (value === null || typeof value !== "object" || value instanceof Node || seen.has(value)) {
+    return;
+  }
+  seen.add(value);
+  for (const nested of Object.values(value)) {
+    collectNestedStrings(nested, strings, seen);
+  }
+};
+
+const collectReactHookStrings = (element: Element): Set<string> => {
+  const values = new Set<string>();
+  const seen = new WeakSet<object>();
+  const fiberEntry = Object.entries(element).find(([key]) => key.startsWith("__reactFiber$"));
+  let fiber: unknown = fiberEntry?.[1];
   while (fiber !== null && typeof fiber === "object") {
     const record = fiber as Record<string, unknown>;
     let hook: unknown = record["memoizedState"];
     while (hook !== null && typeof hook === "object") {
       const hookRecord = hook as Record<string, unknown>;
-      if (typeof hookRecord["memoizedState"] === "string") {
-        values.push(hookRecord["memoizedState"]);
-      }
+      collectNestedStrings(hookRecord["memoizedState"], values, seen);
       hook = hookRecord["next"];
     }
     fiber = record["return"];
@@ -276,7 +344,42 @@ const collectReactHookStrings = (element: Element): string[] => {
   return values;
 };
 
+const NestedHookProbe = ({ value }: { readonly value: string }): JSX.Element => {
+  useRef({ credentials: [value] });
+  return <div data-testid="nested-hook" />;
+};
+
 describe("ReauthModal password hygiene", () => {
+  it("detects strings held in nested React ref values", () => {
+    render(<NestedHookProbe value="nested-secret" />);
+    expect(collectReactHookStrings(screen.getByTestId("nested-hook"))).toContain("nested-secret");
+  });
+
+  it("clears the previous password if the host changes the initial login while open", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ReauthModal initialLogin="alice" onClose={onClose} onSubmit={onSubmit} open />,
+    );
+    const oldInput = screen.getByLabelText<HTMLInputElement>("Пароль");
+    await user.type(oldInput, "alice-secret");
+    await user.click(screen.getByRole("button", { name: "Показать пароль" }));
+
+    rerender(<ReauthModal initialLogin="bob" onClose={onClose} onSubmit={onSubmit} open />);
+    expect(screen.getByLabelText("Логин")).toHaveValue("bob");
+    expect(screen.getByLabelText("Логин")).toHaveFocus();
+    const password = screen.getByLabelText("Пароль");
+    expect(password).toHaveValue("");
+    expect(password).toHaveAttribute("type", "password");
+    expect(oldInput.value).toBe("");
+    expect(screen.getByRole("button", { name: "Войти" })).toBeDisabled();
+
+    await user.type(password, "bob-secret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ login: "bob", password: "bob-secret" });
+  });
+
   it("keeps password out of React state and clears input.value on submit, close, and open=false", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
@@ -290,7 +393,9 @@ describe("ReauthModal password hygiene", () => {
     const enteredSecret = ["never", "in", "react", "state"].join("-");
     await user.type(passwordInput, enteredSecret);
 
-    expect(collectReactHookStrings(passwordInput)).not.toContain(enteredSecret);
+    const hookStrings = collectReactHookStrings(passwordInput);
+    expect(hookStrings).toContain("student1");
+    expect(hookStrings).not.toContain(enteredSecret);
 
     await user.click(screen.getByRole("button", { name: "Войти" }));
     expect(onSubmit).toHaveBeenCalledWith({
@@ -430,7 +535,13 @@ describe("Kit components smoke tests", () => {
 
     render(
       <>
-        <ReauthModal initialLogin="student1" onClose={onClose} onSubmit={onSubmit} open />
+        <ReauthModal
+          error="Ошибка входа"
+          initialLogin="student1"
+          onClose={onClose}
+          onSubmit={onSubmit}
+          open
+        />
         <CaptchaModal
           onClose={onClose}
           open
@@ -441,9 +552,298 @@ describe("Kit components smoke tests", () => {
 
     expect(screen.getByTestId("host-captcha")).toBeInTheDocument();
     const passwordInput = screen.getByLabelText("Пароль");
+    expect(screen.getByLabelText("Логин")).toHaveAccessibleDescription("Ошибка входа");
+    expect(passwordInput).toHaveAccessibleDescription("Ошибка входа");
     await user.type(passwordInput, "s3cr3t");
+    await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
     expect(onSubmit).toHaveBeenCalledWith({ login: "student1", password: "s3cr3t" });
+    expect(passwordInput).toHaveValue("");
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(screen.queryByRole("button", { name: "Показать пароль" })).not.toBeInTheDocument();
+  });
+
+  it("shows reveal controls for both controlled and uncontrolled numeric passwords", () => {
+    render(
+      <>
+        <PasswordInput aria-label="Контролируемый" readOnly value={0} />
+        <PasswordInput aria-label="Неконтролируемый" defaultValue={123} />
+      </>,
+    );
+    expect(screen.getByLabelText("Контролируемый")).toHaveValue("0");
+    expect(screen.getByLabelText("Неконтролируемый")).toHaveValue("123");
+    expect(screen.getAllByRole("button", { name: "Показать пароль" })).toHaveLength(2);
+  });
+
+  it("hides a controlled password again after the host clears the value", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<PasswordInput aria-label="Секрет" readOnly value="first" />);
+    const password = screen.getByLabelText("Секрет");
+    await user.click(screen.getByRole("button", { name: "Показать пароль" }));
+    expect(password).toHaveAttribute("type", "text");
+
+    rerender(<PasswordInput aria-label="Секрет" readOnly value="" />);
+    rerender(<PasswordInput aria-label="Секрет" readOnly value="second" />);
+    expect(password).toHaveAttribute("type", "password");
+  });
+
+  it("leaves Home to the browser on a keyboard splitter without reset", () => {
+    render(
+      <Splitter
+        ariaLabel="Разделитель"
+        max={100}
+        min={0}
+        onDrag={vi.fn()}
+        onStep={vi.fn()}
+        orientation="vertical"
+        value={50}
+      />,
+    );
+    expect(fireEvent.keyDown(screen.getByRole("separator"), { key: "Home" })).toBe(true);
+  });
+
+  it("restores existing host body styles when splitter drag ends or unmounts", () => {
+    const original = document.body.getAttribute("style");
+    document.body.style.cursor = "crosshair";
+    document.body.style.userSelect = "text";
+    try {
+      const { unmount } = render(
+        <Splitter ariaLabel="Разделитель" onDrag={vi.fn()} orientation="vertical" />,
+      );
+      const splitter = screen.getByRole("separator", { name: "Разделитель" });
+      expect(splitter).not.toHaveAttribute("tabindex");
+      fireEvent.pointerDown(splitter, { button: 0, pointerId: 1 });
+      expect(document.body.style.cursor).toBe("col-resize");
+      expect(document.body.style.userSelect).toBe("none");
+      fireEvent.pointerCancel(splitter, { pointerId: 1 });
+      expect(document.body.style.cursor).toBe("crosshair");
+      expect(document.body.style.userSelect).toBe("text");
+
+      fireEvent.pointerDown(splitter, { button: 0, pointerId: 2 });
+      expect(document.body.style.cursor).toBe("col-resize");
+      unmount();
+      expect(document.body.style.cursor).toBe("crosshair");
+      expect(document.body.style.userSelect).toBe("text");
+    } finally {
+      document.body.toggleAttribute("style", original !== null);
+      if (original !== null) {
+        document.body.setAttribute("style", original);
+      }
+    }
+  });
+
+  it("preserves display math delimiters when copying from inside KaTeX markup", () => {
+    const { container } = render(<Tex>{"before $$x^2$$ after"}</Tex>);
+    const math = container.querySelector(":scope .katex-html .mord");
+    const selection = globalThis.getSelection();
+    if (math === null || selection === null) {
+      throw new Error("Missing math or selection");
+    }
+    const range = document.createRange();
+    range.selectNode(math);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(selection.isCollapsed).toBe(false);
+    const setData = vi.fn();
+    const event = Object.assign(new Event("copy", { cancelable: true }), {
+      clipboardData: { setData },
+    });
+
+    try {
+      document.dispatchEvent(event);
+      expect(setData).toHaveBeenCalledWith("text/plain", "$$x^2$$");
+      expect(event.defaultPrevented).toBe(true);
+    } finally {
+      selection.removeAllRanges();
+    }
+  });
+
+  it("repositions the selected indicator when the tab label changes", () => {
+    const onChange = vi.fn();
+    const { container, rerender } = render(
+      <Tabs onChange={onChange} tabs={[{ id: "a", label: "A" }]} value="a" />,
+    );
+    const tab = screen.getByRole("tab");
+    vi.spyOn(tab, "offsetWidth", "get").mockReturnValue(120);
+
+    rerender(<Tabs onChange={onChange} tabs={[{ id: "a", label: "Longer label" }]} value="a" />);
+    expect(container.querySelector(":scope .bj-tind")).toHaveStyle({ width: "120px" });
+
+    rerender(<Tabs onChange={onChange} tabs={[]} value="a" />);
+    expect(container.querySelector(":scope .bj-tind")).toHaveStyle({ width: "0px" });
+  });
+
+  it("announces both successful and failed error copying", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    writeText.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+    render(<ErrorPanel detail="details" summary="summary" title="Ошибка" />);
+
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(writeText).toHaveBeenCalledWith("summary\n\ndetails");
+    expect(screen.getByRole("status")).toHaveTextContent("Скопировано");
+
+    await user.click(screen.getByRole("button", { name: "Скопировано" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Не удалось скопировать ошибку");
+    expect(screen.getByRole("button", { name: "Скопировать ошибку" })).toBeVisible();
+  });
+
+  it("uses distinct React keys when a shortcut repeats a label", () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      render(<Kbd keys={["A", "A"]} />);
+      expect(screen.getAllByText("A")).toHaveLength(2);
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("shows preview text and waits for both full streams before coloring differences", () => {
+    const { container, rerender } = render(
+      <DataCells
+        data={{ input: "", expected: "complete", got: "comp", isComparisonIncomplete: true }}
+      />,
+    );
+    expect(screen.getByText("comp")).toBeVisible();
+    expect(screen.getByText("complete")).toBeVisible();
+    expect(container.querySelector(":scope .bj-tone-ok-text, :scope .bj-tone-bad-text")).toBeNull();
+
+    rerender(<DataCells data={{ input: "", expected: "complete", got: "" }} />);
+    expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
+  });
+
+  it("uses the contest and run table tracks in both loading layouts", () => {
+    render(
+      <>
+        <ContestsSkeleton />
+        <RunsSkeleton />
+      </>,
+    );
+    const contests = screen.getByRole("status", { name: "Загрузка контестов" });
+    const contestTracks = "md:grid-cols-[72px_minmax(0,1fr)_180px]";
+    const sections = contests.querySelectorAll(":scope section");
+    expect(sections).toHaveLength(2);
+    for (const section of sections) {
+      expect(section.querySelector(":scope > div:nth-child(2)")).toHaveClass(
+        contestTracks,
+        "hidden",
+        "md:grid",
+      );
+      const row = section.querySelector(":scope > div:nth-child(3)");
+      expect(row).toHaveClass(contestTracks, "grid");
+      expect(row?.children).toHaveLength(3);
+    }
+
+    const runs = screen.getByRole("status", { name: "Загрузка посылок" });
+    const runTracks = "md:grid-cols-[64px_176px_minmax(0,1fr)_248px_80px_88px]";
+    const row = runs.querySelector(":scope > div:nth-child(3)");
+    expect(runs.querySelector(":scope > div:nth-child(2)")).toHaveClass(
+      runTracks,
+      "hidden",
+      "md:grid",
+    );
+    expect(row).toHaveClass(runTracks, "grid-cols-[48px_minmax(0,1fr)_auto]");
+    const date = row?.querySelector(":scope > div:nth-child(2)");
+    expect(date).toHaveClass("row-start-2", "md:row-start-1");
+    expect(date).not.toHaveClass("hidden");
+  });
+
+  it("hydrates a neutral shortcut and then renders the Apple shortcut", () => {
+    const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+    const container = document.createElement("div");
+    document.body.append(container);
+    try {
+      container.innerHTML = renderToString(<ShortcutProbe />);
+      expect(container.firstElementChild).toHaveAttribute("aria-label", "Ctrl+Enter");
+      const onRecoverableError = vi.fn();
+
+      render(<ShortcutProbe />, { container, hydrate: true, onRecoverableError });
+      expect(container.firstElementChild).toHaveAttribute("aria-label", "⌘↩");
+      expect(onRecoverableError).not.toHaveBeenCalled();
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
+  it("uses the supplied focusable tooltip trigger as the only tab stop", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Tip
+          label="Подсказка"
+          renderTrigger={(props) => (
+            <button type="button" {...props}>
+              Действие
+            </button>
+          )}
+        />
+        <button type="button">Дальше</button>
+      </>,
+    );
+    await user.tab();
+    const button = screen.getByRole("button", { name: "Действие" });
+    expect(button).toHaveFocus();
+    expect(button).toHaveAccessibleDescription("Подсказка");
+    expect(screen.getByRole("tooltip")).toBeVisible();
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Дальше" })).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("keeps a clicked tooltip open across pointer re-entry", () => {
+    const { container } = render(<Tip label="Подсказка">Цель</Tip>);
+    const trigger = container.firstElementChild;
+    if (trigger === null) {
+      throw new TypeError("Missing tooltip trigger");
+    }
+
+    fireEvent.click(trigger);
+    fireEvent.pointerOut(trigger, { pointerType: "mouse" });
+    fireEvent.pointerOver(trigger, { pointerType: "mouse" });
+    fireEvent.pointerOut(trigger, { pointerType: "mouse" });
+    expect(screen.getByRole("tooltip")).toBeVisible();
+
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("repositions an open tooltip on viewport movement and hides it on Escape", () => {
+    const { container } = render(
+      <Tip label="Подсказка">
+        <span>Цель</span>
+      </Tip>,
+    );
+    const root = document.documentElement;
+    const clientWidth = vi.spyOn(root, "clientWidth", "get").mockReturnValue(400);
+    const clientHeight = vi.spyOn(root, "clientHeight", "get").mockReturnValue(300);
+    const trigger = container.firstElementChild;
+    const tooltip = container.lastElementChild;
+    if (!(trigger instanceof HTMLElement) || !(tooltip instanceof HTMLElement)) {
+      throw new TypeError("Missing tooltip or trigger");
+    }
+    const bounds = vi
+      .spyOn(trigger, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(100, 270, 40, 20));
+    vi.spyOn(tooltip, "offsetHeight", "get").mockReturnValue(24);
+    try {
+      fireEvent.focus(trigger);
+      expect(screen.getByRole("tooltip")).toHaveStyle({ top: "238px" });
+
+      bounds.mockReturnValue(new DOMRect(100, 50, 40, 20));
+      fireEvent.scroll(container);
+      expect(screen.getByRole("tooltip")).toHaveStyle({ top: "78px" });
+
+      bounds.mockReturnValue(new DOMRect(100, 20, 40, 20));
+      fireEvent.resize(globalThis.window);
+      expect(screen.getByRole("tooltip")).toHaveStyle({ top: "48px" });
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    } finally {
+      clientWidth.mockRestore();
+      clientHeight.mockRestore();
+    }
   });
 
   it("renders forms, tabs, splitter, toasts, KaTeX, verdicts, and skeletons", async () => {
@@ -474,10 +874,13 @@ describe("Kit components smoke tests", () => {
         />
         <Splitter
           ariaLabel="Разделитель"
+          max={500}
+          min={100}
           onDrag={() => undefined}
           onReset={onReset}
           onStep={onStep}
           orientation="vertical"
+          value={300}
         />
         <Toaster
           items={[
@@ -490,7 +893,7 @@ describe("Kit components smoke tests", () => {
         <VerdictChip verdict={{ kind: "unknown", code: 42 }} />
         <VerdictText verdict={{ kind: "WA" }}>Wrong answer</VerdictText>
         <DataCells data={{ input: "1 2", expected: "3", got: "4" }} />
-        <Kbd keys={SHORTCUTS.run} />
+        <ShortcutProbe />
         <Tip label="Подсказка">
           <button disabled type="button">
             Недоступно
@@ -516,10 +919,12 @@ describe("Kit components smoke tests", () => {
 
     const firstTab = screen.getByRole("tab", { name: "Условие" });
     firstTab.focus();
-    fireEvent.keyDown(firstTab, { key: "ArrowRight" });
+    expect(fireEvent.keyDown(firstTab, { key: "ArrowRight" })).toBe(false);
     expect(onTabChange).toHaveBeenCalledWith("b");
 
     const splitter = screen.getByRole("separator", { name: "Разделитель" });
+    expect(splitter).toHaveAttribute("aria-valuenow", "300");
+    expect(splitter).toHaveAttribute("tabindex", "0");
     fireEvent.keyDown(splitter, { key: "ArrowRight" });
     fireEvent.keyDown(splitter, { key: "Home" });
     expect(onStep).toHaveBeenCalledWith(16);
@@ -586,6 +991,26 @@ const withInjectedStyle = (css: string, run: () => void): void => {
 };
 
 describe("CSS cascade for KaTeX and button hover states", () => {
+  it("anchors the hit target without overriding explicit positioning utilities", async () => {
+    const css = await compileUiStylesheet(["hit-44", "absolute"]);
+    render(
+      <>
+        <button className="hit-44" type="button">
+          Обычная
+        </button>
+        <button className="hit-44 absolute" type="button">
+          Абсолютная
+        </button>
+      </>,
+    );
+    withInjectedStyle(css, () => {
+      expect(screen.getByRole("button", { name: "Обычная" })).toHaveStyle({ position: "relative" });
+      expect(screen.getByRole("button", { name: "Абсолютная" })).toHaveStyle({
+        position: "absolute",
+      });
+    });
+  });
+
   it("resets .katex-display margin to 0 inside Tex for both layered and unlayered KaTeX imports", async () => {
     expect(TOKENS_CSS).toContain('@import "katex/dist/katex.min.css" layer(base);');
     expect(KATEX_CSS).toContain(".katex-display{display:block;margin:1em 0");
