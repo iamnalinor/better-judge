@@ -102,8 +102,8 @@ const PaneQueryError = ({
           </Button>
         }
         description={copy.description}
-        summary={copy.summary}
         title={copy.title}
+        {...(copy.summary !== undefined && { summary: copy.summary })}
       />
     </div>
   );

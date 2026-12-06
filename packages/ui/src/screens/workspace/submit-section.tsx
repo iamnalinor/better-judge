@@ -33,7 +33,9 @@ export const SubmitErrorBanner = ({
       <div className="flex flex-col gap-0.5">
         <span className="font-semibold text-ink">{copy.title}</span>
         <span className="text-muted">{copy.description}</span>
-        <code className="mt-1 font-mono text-caption text-muted">{copy.summary}</code>
+        {copy.summary !== undefined && (
+          <code className="mt-1 font-mono text-caption text-muted">{copy.summary}</code>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {isOutcomeUnknown && (

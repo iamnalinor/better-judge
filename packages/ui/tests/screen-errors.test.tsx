@@ -39,7 +39,7 @@ describe("screen errors", () => {
     app.dispose();
   });
 
-  it("shows provider copy as plain text and keeps action and diagnostics separate", async () => {
+  it("shows provider copy as plain text and omits technical diagnostics when localized", async () => {
     const onCheckRuns = vi.fn();
     const error = providerError(
       { kind: "submitOutcomeUnknown", retryable: false },
@@ -51,8 +51,9 @@ describe("screen errors", () => {
     );
     render(<SubmitErrorBanner error={error} onCheckRuns={onCheckRuns} onDismiss={vi.fn()} />);
     expect(screen.getByText("Проверь посылку в разделе <Посылки>.")).toBeVisible();
-    expect(screen.getByText("submitOutcomeUnknown: MISSING_RECEIPT")).toBeVisible();
+    expect(screen.queryByText("submitOutcomeUnknown: MISSING_RECEIPT")).toBeNull();
     expect(screen.queryByText("sensitive reply")).toBeNull();
+    expect(describeUiError(error).summary).toBeUndefined();
     await userEvent.click(screen.getByRole("button", { name: "Проверить посылки" }));
     expect(onCheckRuns).toHaveBeenCalledOnce();
   });

@@ -9,7 +9,7 @@ import {
 export type ErrorCopy = {
   readonly title: string;
   readonly description: string;
-  readonly summary: string;
+  readonly summary?: string;
   readonly kind?: ProviderErrorKind;
   readonly userMessage?: string;
 };
@@ -76,11 +76,13 @@ export const describeUiError = (error: unknown): ErrorCopy => {
     const safe = projectProviderError(error);
     const copy = PROVIDER_ERROR_COPY[safe.kind];
     const userMessage = error.userMessage?.trim();
+    const hasUserMessage = userMessage !== undefined && userMessage !== "";
     return {
       title: copy.title,
-      description: userMessage === "" ? copy.description : (userMessage ?? copy.description),
-      ...(userMessage !== undefined && userMessage !== "" && { userMessage }),
-      summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}`,
+      description: hasUserMessage ? userMessage : copy.description,
+      ...(hasUserMessage
+        ? { userMessage }
+        : { summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}` }),
       kind: safe.kind,
     };
   }
@@ -101,5 +103,5 @@ export const formatInlineError = (error: unknown): string => {
     const detail = isProviderError(error) ? projectProviderError(error).detail : undefined;
     return detail === undefined ? copy.title : `${copy.title} (${detail})`;
   }
-  return `${copy.title}: ${copy.summary}`;
+  return copy.summary === undefined ? copy.title : `${copy.title}: ${copy.summary}`;
 };
