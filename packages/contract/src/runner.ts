@@ -1,17 +1,11 @@
+import type { Language, LanguageFamily } from "./models/language.ts";
 import type { ResourceLimits } from "./models/problem.ts";
 import type { SampleTest } from "./models/statement.ts";
-import type { LanguageId } from "./refs.ts";
-
-export type CompileProfile = {
-  readonly language: "c" | "cpp" | "python";
-  readonly flags: readonly string[];
-};
 
 export type LocalTest = SampleTest & { readonly id: string };
 export type RunJob = {
-  readonly languageId: LanguageId;
+  readonly language: Language;
   readonly source: string;
-  readonly profile: CompileProfile;
   readonly tests: readonly LocalTest[];
   readonly limits: Required<ResourceLimits>;
 };
@@ -30,11 +24,20 @@ export type LocalTestResult = (
   readonly memoryBytes?: number;
 };
 
+/** approximate is true when the contest toolchain had no match and the runner used its default profile. */
 export type RunReport =
-  | { readonly kind: "compileError"; readonly compilerLog: string }
-  | { readonly kind: "executed"; readonly tests: readonly LocalTestResult[] };
+  | { readonly kind: "compileError"; readonly compilerLog: string; readonly approximate: boolean }
+  | {
+      readonly kind: "executed";
+      readonly tests: readonly LocalTestResult[];
+      readonly approximate: boolean;
+    };
 
-export type Runner = { readonly run: (job: RunJob, signal?: AbortSignal) => Promise<RunReport> };
+export type Runner = {
+  /** The UI offers local execution when the contest language has a toolchain in one of these families. */
+  readonly families: readonly LanguageFamily[];
+  readonly run: (job: RunJob, signal?: AbortSignal) => Promise<RunReport>;
+};
 
 type FailedTest = { readonly id: string; readonly reason: FailureReason };
 export type LocalRunSummary =
