@@ -1,0 +1,99 @@
+name: Publish eJudge images
+
+on:
+  push:
+    branches: [main]
+    paths: ["docker/**"]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ejudge-images-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        EJUDGE_TAG: [v3.10.3, v3.14.0]
+    env:
+      EJUDGE_TAG: ${{ matrix.EJUDGE_TAG }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Resolve image and Compose target
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          version=${EJUDGE_TAG#v}
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "local=better-judge-ejudge:$version" >> "$GITHUB_OUTPUT"
+          echo "repository=ghcr.io/${OWNER,,}/better-judge-ejudge" >> "$GITHUB_OUTPUT"
+          echo "target=ejudge-${version//./-}" >> "$GITHUB_OUTPUT"
+          git_tree=$(git rev-parse HEAD:docker)
+          echo "tree=$git_tree" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
+        with:
+          source: ./docker
+          files: compose.yml
+          targets: ${{ steps.image.outputs.target }}
+          load: true
+          pull: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          set: |
+            *.args.JOBS=3
+            *.cache-from=type=gha,scope=ejudge-${{ matrix.EJUDGE_TAG }}
+            *.cache-to=type=gha,mode=max,scope=ejudge-${{ matrix.EJUDGE_TAG }}
+            *.labels.org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Test the built image
+        env:
+          IMAGE: ${{ steps.image.outputs.local }}
+        run: |
+          bash e2e/ejudge/run-stand.sh "$IMAGE"
+          EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image
+        env:
+          IMAGE: ${{ steps.image.outputs.local }}
+          REPOSITORY: ${{ steps.image.outputs.repository }}
+          VERSION: ${{ steps.image.outputs.version }}
+          DOCKER_TREE: ${{ steps.image.outputs.tree }}
+        run: |
+          commit_ref="$REPOSITORY:$VERSION-$GITHUB_SHA"
+          docker tag "$IMAGE" "$commit_ref"
+          pushed=$(docker push "$commit_ref")
+          printf '%s\n' "$pushed"
+          digest=$(awk '$2 == "digest:" { print $3 }' <<< "$pushed")
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Could not read the pushed image digest' >&2
+            exit 1
+          fi
+          printf 'eJudge %s: `%s@%s`\n' "$VERSION" "$REPOSITORY" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          docker tag "$IMAGE" "$REPOSITORY:$VERSION-docker-$DOCKER_TREE"
+          docker push "$REPOSITORY:$VERSION-docker-$DOCKER_TREE"
+          docker tag "$IMAGE" "$REPOSITORY:$VERSION"
+          docker push "$REPOSITORY:$VERSION"
