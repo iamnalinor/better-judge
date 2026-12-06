@@ -375,9 +375,18 @@ export default defineConfig([
     rules: {
       ...betterTailwind.configs["recommended-error"].rules,
       "better-tailwindcss/enforce-consistent-line-wrapping": "off",
+      // Hand-written component classes in packages/ui/src/source.css are detected automatically;
+      // only inline KaTeX marker classes without CSS rules are allowlisted.
+      "better-tailwindcss/no-unknown-classes": [
+        "error",
+        {
+          detectComponentClasses: true,
+          ignore: ["^math-inline$"],
+        },
+      ],
     },
     settings: {
-      "better-tailwindcss": { entryPoint: "node_modules/tailwindcss/index.css" },
+      "better-tailwindcss": { entryPoint: "packages/ui/src/tokens.example.css" },
     },
   },
 
@@ -394,8 +403,18 @@ export default defineConfig([
       "unicorn/no-await-expression-member": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
       "sonarjs/no-nested-functions": "off",
-      // Shared test tooling (e.g. vitest) lives in the workspace root devDependencies.
+      // Shared test tooling lives in the workspace root devDependencies.
       "import-x/no-extraneous-dependencies": ["error", { packageDir: [import.meta.dirname] }],
+    },
+  },
+  {
+    files: ["packages/ui/tests/**/*.{ts,tsx}"],
+    rules: {
+      // UI tests also import package-local devDependencies (react-router, @tanstack/react-query).
+      "import-x/no-extraneous-dependencies": [
+        "error",
+        { packageDir: [import.meta.dirname, "packages/ui"] },
+      ],
     },
   },
   {

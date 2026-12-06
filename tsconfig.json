@@ -8,6 +8,7 @@
     "checkJs": true,
     "types": ["node"],
     "paths": {
+      "@better-judge/ui/*": ["./packages/ui/src/*.ts"],
       "@better-judge/*": ["./packages/*/src/index.ts"]
     },
     "tsBuildInfoFile": ".cache/tsc/tools.tsbuildinfo"

@@ -33,6 +33,19 @@ const config = {
       },
     },
     {
+      name: "ui-core-must-not-import-react-router",
+      comment:
+        "The main @better-judge/ui entry must stay router-agnostic; only the @better-judge/ui/react-router subpath may import react-router.",
+      severity: "error",
+      from: {
+        path: "^packages/ui/src/",
+        pathNot: ["^packages/ui/src/react-router(?:[.]ts|/)"],
+      },
+      to: {
+        path: "(?:^|/)node_modules/react-router(?:/|$)|^react-router(?:/|$)|^packages/ui/src/react-router(?:[.]ts|/)",
+      },
+    },
+    {
       name: "runner-must-not-import-auth-or-providers",
       comment:
         "runner executes untrusted user code and must not import auth, providers, transports, or ui.",
@@ -103,6 +116,7 @@ const config = {
           "[.]config[.](ts|js)$",
           "^scripts/",
           "^packages/[^/]+/src/index[.]ts$", // library package public entry point
+          "^packages/ui/src/(?:react-router|monaco-preload)[.]ts$", // library package subpath entry points
           "^packages/[^/]+/dist/", // compiled output, not authored source
           "^apps/[^/]+/dist/", // compiled output, not authored source
         ],
@@ -126,7 +140,7 @@ const config = {
       },
       to: {
         dependencyTypes: ["npm-dev"],
-        dependencyTypesNot: ["type-only"],
+        dependencyTypesNot: ["type-only", "npm-peer"],
         pathNot: ["node_modules/@types/"],
       },
     },
