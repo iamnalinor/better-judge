@@ -3,11 +3,9 @@
 # Build one service at a time to keep memory use predictable in local builds and CI.
 services:
   ejudge-3-10-3:
+    # This service builds the Dockerfile's pinned default release.
     build:
       context: ./ejudge
-      args:
-        EJUDGE_TAG: v3.10.3
-        EJUDGE_SHA: 5857f1569f569f4b7ea28ef0885b148384825df2
     image: better-judge-ejudge:3.10.3
     # Bound to loopback: the image carries eJudge's well-known test-only administrator account.
     ports:
