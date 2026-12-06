@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import type { ContestRef, ContestSummary } from "@better-judge/contract";
 
-import type { Client } from "../client/ejudge-client.ts";
 import type { InstanceProfile } from "./instance-profile.ts";
 
+import { checkStatus, type Client } from "../client/ejudge-client.ts";
 import { inertHtml } from "../client/inert-html.ts";
 import { decode, entryUrl, malformed, numericId } from "../client/validation.ts";
 
@@ -16,6 +16,7 @@ export async function probe(
   return await api.read(
     { action: "probe" },
     async (res) => {
+      checkStatus(res.status);
       const body = await res.text();
       const doc = inertHtml(body);
       if (/invalid contest/iu.test(doc.textContent)) {

@@ -86,6 +86,27 @@ describe("participant replies", () => {
       undefined,
     );
   });
+  it.each([
+    [403, "forbidden"],
+    [404, "notFound"],
+    [500, "protocol"],
+  ] as const)(
+    "rejects anonymous HTML HTTP %s before recording catalog evidence",
+    async (status, kind) => {
+      const send = vi.fn<Transport["send"]>().mockResolvedValue(
+        new Response('<title>Invalid contest</title><a href="?contest_id=1">Contest</a>', {
+          status,
+          headers: { "content-type": "text/html" },
+        }),
+      );
+      const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
+      await expect(provider.probe(instance)).rejects.toMatchObject({
+        kind,
+        message: `${kind} (HTTP ${status})`,
+      });
+      expect(provider.profile(instance).contestList).toBe("unknown");
+    },
+  );
   it("keeps unavailable clocks and phase absent and recognizes compiler versions", () => {
     const contest = decodeContest(ref, {
       result: {
