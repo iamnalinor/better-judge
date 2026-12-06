@@ -1,6 +1,16 @@
-import { type JSX, type SyntheticEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type JSX,
+  type RefObject,
+  type SyntheticEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-import type { ContestRef } from "@better-judge/contract";
+import type { ContestRef, Credentials } from "@better-judge/contract";
 
 import {
   useContestApp,
@@ -8,6 +18,7 @@ import {
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { projectErrorForLog } from "../../app/safe-error.ts";
 import { contestHref } from "../../router/paths.ts";
 import { formatInlineError } from "../parts/error-view.ts";
 import {
@@ -52,7 +63,9 @@ const resolvePostLoginHref = async ({
       if (firstProblem !== undefined) {
         return contestHref.problem(basePath, ref.contestId, firstProblem.id);
       }
-    } catch {
+    } catch (error) {
+      // The destination screens request the same status and show the failure there.
+      app.logger.warn("Contest status after login failed", { error: projectErrorForLog(error) });
       return contestHref.runs(basePath, ref.contestId);
     }
   }
@@ -70,20 +83,21 @@ const validateLoginInputs = (
   return login.length === 0 || password.length === 0 ? "Введи логин и пароль" : null;
 };
 
-const useLoginMutation = (nextTarget: null | string, onSuccess?: (contestId: string) => void) => {
-  type LoginMutationVars = {
-    readonly ref: ContestRef;
-    readonly login: string;
-    readonly password: string;
-  };
+const useLoginAction = (nextTarget: null | string, onSuccess?: (contestId: string) => void) => {
+  // Credentials never become mutation variables: the mutation cache keeps those after unmounting.
+  const credentialsRef = useRef<Credentials | null>(null);
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
 
-  return useContestMutation({
-    mutationFn: async (vars: LoginMutationVars) => {
-      await app.login(vars.ref, { login: vars.login, password: vars.password });
-      return vars.ref;
+  const mutation = useContestMutation<ContestRef, Error, ContestRef>({
+    mutationFn: async (ref) => {
+      const credentials = credentialsRef.current;
+      if (credentials === null) {
+        throw new Error("Login credentials were not provided");
+      }
+      await app.login(ref, credentials);
+      return ref;
     },
     onSuccess: async (ref) => {
       if (onSuccess !== undefined) {
@@ -98,22 +112,48 @@ const useLoginMutation = (nextTarget: null | string, onSuccess?: (contestId: str
       });
       void navigate(target, { replace: true });
     },
+    onSettled: () => {
+      credentialsRef.current = null;
+    },
   });
+
+  const { mutate } = mutation;
+  const submit = useCallback(
+    (ref: ContestRef, credentials: Credentials): void => {
+      credentialsRef.current = credentials;
+      mutate(ref);
+    },
+    [mutate],
+  );
+
+  return { mutation, submit };
 };
 
-const useLoginForm = (
-  initialLogin: string,
-  fixedContestId: string | undefined,
-  mutation: ReturnType<typeof useLoginMutation>,
-) => {
-  const app = useContestApp();
-  const [manualContest, setManualContest] = useState("");
-  const [login, setLogin] = useState(initialLogin);
-  const [hasPassword, setHasPassword] = useState(false);
-  const [validationError, setValidationError] = useState<null | string>(null);
-  const loginRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
+type LoginAction = ReturnType<typeof useLoginAction>;
 
+type LoginFields = {
+  readonly loginRef: RefObject<HTMLInputElement | null>;
+  readonly passwordRef: RefObject<HTMLInputElement | null>;
+  readonly setHasPassword: (hasValue: boolean) => void;
+  readonly setLogin: (value: string) => void;
+};
+
+/** Reads both fields from the DOM: a password manager fills them without an event React can observe. */
+const syncFieldsFromDom = ({
+  loginRef,
+  passwordRef,
+  setHasPassword,
+  setLogin,
+}: LoginFields): void => {
+  const liveLogin = loginRef.current?.value;
+  if (liveLogin !== undefined) {
+    setLogin(liveLogin);
+  }
+  setHasPassword((passwordRef.current?.value.length ?? 0) > 0);
+};
+
+/** The password lives in the DOM only; it is wiped when the screen goes away. */
+const usePasswordCleanup = (passwordRef: RefObject<HTMLInputElement | null>): void => {
   useLayoutEffect(() => {
     const input = passwordRef.current;
     return () => {
@@ -121,12 +161,45 @@ const useLoginForm = (
         input.value = "";
       }
     };
-  }, []);
+  }, [passwordRef]);
+};
 
-  const resolvedContestId = fixedContestId ?? parseManualContestInput(manualContest) ?? undefined;
-  const isBusy = mutation.isPending;
-  const errorText =
-    validationError ?? (mutation.isError ? formatInlineError(mutation.error) : undefined);
+const AUTOFILL_SYNC_INTERVAL_MS = 200;
+
+/**
+Not every browser announces a password manager's fill with an input event, so both fields are
+read from the DOM until the form is complete; focus, input and Enter are covered as well.
+*/
+const useAutofillSync = (fields: LoginFields, isFilled: boolean): (() => void) => {
+  const syncFields = useCallback((): void => {
+    syncFieldsFromDom(fields);
+  }, [fields]);
+
+  useEffect(() => {
+    if (isFilled) {
+      return;
+    }
+    syncFields();
+    const timer = globalThis.setInterval(syncFields, AUTOFILL_SYNC_INTERVAL_MS);
+    return () => {
+      globalThis.clearInterval(timer);
+    };
+  }, [isFilled, syncFields]);
+
+  return syncFields;
+};
+
+type LoginSubmitInput = {
+  readonly action: LoginAction;
+  readonly fields: LoginFields;
+  readonly resolvedContestId: string | undefined;
+};
+
+const useLoginSubmit = ({ action, fields, resolvedContestId }: LoginSubmitInput) => {
+  const app = useContestApp();
+  const { mutation, submit } = action;
+  const { loginRef, passwordRef, setHasPassword, setLogin } = fields;
+  const [validationError, setValidationError] = useState<null | string>(null);
 
   const resetErrors = (): void => {
     setValidationError(null);
@@ -137,39 +210,72 @@ const useLoginForm = (
 
   const handleSubmit = (event: SyntheticEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (isBusy) {
+    if (mutation.isPending) {
       return;
     }
-    const liveLogin = (loginRef.current?.value ?? login).trim();
-    const livePassword = passwordRef.current?.value ?? "";
-    const problem = validateLoginInputs(resolvedContestId, liveLogin, livePassword);
+    // Both fields are read from the DOM: the browser may hold values React has not been told about.
+    const credentials = {
+      login: (loginRef.current?.value ?? "").trim(),
+      password: passwordRef.current?.value ?? "",
+    };
+    const problem = validateLoginInputs(resolvedContestId, credentials.login, credentials.password);
+    setValidationError(problem);
     if (problem !== null || resolvedContestId === undefined) {
-      setValidationError(problem);
       return;
     }
-    setValidationError(null);
     event.currentTarget.reset();
+    // The login stays for the next attempt; only the password is cleared.
+    if (loginRef.current !== null) {
+      loginRef.current.value = credentials.login;
+    }
     setHasPassword(false);
-    mutation.mutate({
-      ref: { instance: app.instance, contestId: resolvedContestId },
-      login: liveLogin,
-      password: livePassword,
-    });
+    setLogin(credentials.login);
+    submit({ instance: app.instance, contestId: resolvedContestId }, credentials);
   };
 
   return {
-    canSubmit: !isBusy && resolvedContestId !== undefined && login.trim().length > 0 && hasPassword,
-    errorText,
+    errorText:
+      validationError ?? (mutation.isError ? formatInlineError(mutation.error) : undefined),
     handleSubmit,
+    resetErrors,
+  };
+};
+
+const useLoginForm = (
+  initialLogin: string,
+  fixedContestId: string | undefined,
+  action: LoginAction,
+) => {
+  const [manualContest, setManualContest] = useState("");
+  const [login, setLogin] = useState(initialLogin);
+  const [hasPassword, setHasPassword] = useState(false);
+  const loginRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  usePasswordCleanup(passwordRef);
+
+  const fields = useMemo<LoginFields>(
+    () => ({ loginRef, passwordRef, setHasPassword, setLogin }),
+    [loginRef, passwordRef, setHasPassword, setLogin],
+  );
+  const syncFields = useAutofillSync(fields, login.trim().length > 0 && hasPassword);
+  const resolvedContestId = fixedContestId ?? parseManualContestInput(manualContest) ?? undefined;
+  const submit = useLoginSubmit({ action, fields, resolvedContestId });
+
+  const isBusy = action.mutation.isPending;
+
+  return {
+    canSubmit: !isBusy && resolvedContestId !== undefined && login.trim().length > 0 && hasPassword,
     isBusy,
     login,
     loginRef,
     manualContest,
     passwordRef,
-    resetErrors,
     setHasPassword,
     setLogin,
     setManualContest,
+    syncFields,
+    ...submit,
   };
 };
 
@@ -191,14 +297,14 @@ export const LoginView = ({
     document.title = "Вход в Better Judge";
   }, []);
 
-  const form = useLoginForm(initialLogin, fixedContestId, useLoginMutation(nextTarget, onSuccess));
+  const form = useLoginForm(initialLogin, fixedContestId, useLoginAction(nextTarget, onSuccess));
 
   return (
     <main className="flex flex-1 items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32">
       <LoginFormBody
         canSubmit={form.canSubmit}
         isBusy={form.isBusy}
-        login={form.login}
+        login={initialLogin}
         loginRef={form.loginRef}
         manualContest={form.manualContest}
         onLoginChange={(value) => {
@@ -214,6 +320,7 @@ export const LoginView = ({
           form.resetErrors();
         }}
         onSubmit={form.handleSubmit}
+        onSyncFields={form.syncFields}
         passwordRef={form.passwordRef}
         {...(form.errorText !== undefined && { errorText: form.errorText })}
         {...(fixedContestId !== undefined && { fixedContestId })}

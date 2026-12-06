@@ -8,12 +8,14 @@ type LoginFormBodyProps = {
   readonly errorText?: string;
   readonly fixedContestId?: string;
   readonly isBusy: boolean;
+  /** Initial value only: the field stays uncontrolled so a browser autofill is never overwritten by a render. */
   readonly login: string;
   readonly loginRef: RefObject<HTMLInputElement | null>;
   readonly manualContest: string;
   readonly onLoginChange: (value: string) => void;
   readonly onManualContestChange: (value: string) => void;
   readonly onPasswordPresenceChange: (hasValue: boolean) => void;
+  readonly onSyncFields: () => void;
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
 };
@@ -75,6 +77,7 @@ const LoginCredentials = ({
       <TextInput
         autoCapitalize="off"
         autoComplete="username"
+        defaultValue={login}
         disabled={isBusy}
         id={`${formId}-login`}
         invalid={hasError}
@@ -84,7 +87,6 @@ const LoginCredentials = ({
         }}
         ref={loginRef}
         spellCheck={false}
-        value={login}
       />
     </Field>
     <Field
@@ -120,6 +122,7 @@ export const LoginFormBody = ({
   onLoginChange,
   onManualContestChange,
   onPasswordPresenceChange,
+  onSyncFields,
   onSubmit,
   passwordRef,
 }: LoginFormBodyProps): JSX.Element => {
@@ -131,6 +134,14 @@ export const LoginFormBody = ({
     <form
       autoComplete="on"
       className="mx-auto flex w-full max-w-[380px] flex-col gap-5"
+      onFocus={onSyncFields}
+      onInput={onSyncFields}
+      onKeyDown={(event) => {
+        // Enter submits through the default button, which must be enabled before the browser acts on the key.
+        if (event.key === "Enter") {
+          onSyncFields();
+        }
+      }}
       onSubmit={onSubmit}
     >
       <h1 className="m-0 mb-2 text-headline font-bold tracking-[-0.01em] text-ink">
