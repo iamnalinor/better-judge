@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { formatInlineError } from "../../parts/error-view.ts";
+
 export type AttachmentLoader = (file: string, signal?: AbortSignal) => Promise<Blob>;
 
 const RELATIVE_GET_FILE_RE = /^(?:\.\/)?get-file\/(.+)$/i;
@@ -49,7 +51,8 @@ export const extractAttachmentFile = (rawUrl: string): null | string => {
 /** Allows only http/https/mailto links, anchor hashes, and root-relative paths. */
 export const isSafeExternalHref = (rawUrl: string): boolean => {
   const trimmed = rawUrl.trim();
-  if (trimmed.length === 0) {
+  // Browsers treat a backslash as a path separator, so `/\host` leaves the site like `//host`.
+  if (trimmed.length === 0 || trimmed.includes("\\")) {
     return false;
   }
   if (trimmed.startsWith("#") || (trimmed.startsWith("/") && !trimmed.startsWith("//"))) {
@@ -144,6 +147,17 @@ const applyResolvedUrl = (target: AttachmentTarget, objectUrl: string): void => 
   target.element.setAttribute("rel", "noopener noreferrer");
 };
 
+/** Keeps the failed element inert and states the reason next to it instead of silently dropping it. */
+const describeFailedAttachment = (target: AttachmentTarget, reason: string): void => {
+  const message = `Не удалось загрузить ${target.file}: ${reason}`;
+  const element: HTMLElement = target.element;
+  element.dataset["bjAttachmentState"] = "failed";
+  element.setAttribute("title", message);
+  if (element instanceof HTMLImageElement && element.alt.length === 0) {
+    element.alt = message;
+  }
+};
+
 /**
 Rewrites relative `get-file` images and links inside a sanitized HTML container to Blob URLs.
 Returns a cleanup function that aborts in-flight loads and revokes all created object URLs.
@@ -175,8 +189,11 @@ export const bindHtmlContainerAttachments = (
         const objectUrl = URL.createObjectURL(blob);
         createdUrls.push(objectUrl);
         applyResolvedUrl(target, objectUrl);
-      } catch {
-        // Leave unloaded attribute absent when attachment fails or is cancelled.
+      } catch (error) {
+        // The attribute stays absent, so the browser never requests the raw get-file URL.
+        if (!controller.signal.aborted) {
+          describeFailedAttachment(target, formatInlineError(error));
+        }
       }
     };
     void loadOne();

@@ -215,9 +215,10 @@ const useCatalogScreen = (defaultContestId?: string) => {
 export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
   const { catalogQuery, contests, isCatalogUnavailable, knownContestId, now } =
     useCatalogScreen(defaultContestId);
+  const isManualEntry = isCatalogUnavailable && knownContestId === undefined;
   useEffect(() => {
-    document.title = "Контесты · Better Judge";
-  }, []);
+    document.title = isManualEntry ? "Открыть контест · Better Judge" : "Контесты · Better Judge";
+  }, [isManualEntry]);
 
   if (isCatalogUnavailable) {
     return knownContestId === undefined ? <ManualContestEntry /> : null;
