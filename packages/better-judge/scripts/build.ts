@@ -20,6 +20,15 @@ const copyWorkspaceOutput = (): void => {
   }
 };
 
+const copyUiStyles = (): void => {
+  const css = readFileSync(path.join(packageDir, "../ui/src/source.css"), "utf8");
+  const workspaceScan = '@source "../dist";';
+  if (!css.includes(workspaceScan)) {
+    throw new Error("Update the packaged Tailwind scan path for ui/source.css.");
+  }
+  writeFileSync(path.join(dist, "ui", "source.css"), css.replace(workspaceScan, '@source ".";'));
+};
+
 const rewriteOutput = (): void => {
   const targets = new Map(
     exportsBySubpath.map(([subpath, entry]) => [
@@ -52,6 +61,7 @@ const checkExportTargets = (): void => {
 if (import.meta.main) {
   rmSync(dist, { recursive: true, force: true });
   copyWorkspaceOutput();
+  copyUiStyles();
   rewriteOutput();
   checkExportTargets();
 }

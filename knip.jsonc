@@ -10,8 +10,8 @@
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "packages/better-judge": {
-      // The copied UI entry point uses KaTeX and optional peers. The contract entry point does not.
-      "ignoreDependencies": ["katex", "react", "@tanstack/react-query"]
+      // The published UI and its router adapter use KaTeX and optional peers in generated dist.
+      "ignoreDependencies": ["katex", "react", "@tanstack/react-query", "react-router"]
     },
     "packages/ui": {
       "entry": ["src/index.ts", "src/react-router.ts", "src/monaco-preload.ts"],

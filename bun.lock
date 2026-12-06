@@ -74,7 +74,7 @@
         "@tanstack/react-query": "^5.108.4",
         "react": "^19.3.0",
         "react-dom": "^19.3.0",
-        "react-router": "8.5.3",
+        "react-router": "^8.5.1",
       },
       "optionalPeers": [
         "@tanstack/react-query",
