@@ -1,16 +1,11 @@
 # eJudge as a disposable stand for live E2E.
 # One Dockerfile serves every pinned upstream tag; the version is a build argument.
 
-ARG DEBIAN_BASE=debian:trixie-slim
-ARG DEBIAN_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # Bound compiler parallelism for predictable memory use in local builds and CI.
 ARG JOBS=3
 
-# Both stages start here, so the apt pin is written once.
-FROM ${DEBIAN_BASE}@${DEBIAN_DIGEST} AS base
-COPY --chmod=755 apt-snapshot.sh /usr/local/sbin/apt-snapshot
+FROM debian:trixie-slim AS base
 COPY --chmod=755 apt-install.sh /usr/local/sbin/apt-install
-RUN apt-snapshot
 
 # -----------------------------------------------------------------------------------------------
 FROM base AS build
@@ -92,8 +87,6 @@ RUN for plugin in common storage submit; do \
 FROM base AS runtime
 ARG EJUDGE_TAG
 ARG EJUDGE_SHA
-ARG DEBIAN_BASE
-ARG DEBIAN_DIGEST
 # Contest languages of the image. See the template pruning below.
 ARG EJ_LANGUAGES="gcc g++ python3"
 
@@ -189,7 +182,6 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["eju
 LABEL org.opencontainers.image.version="${EJUDGE_TAG:?pass EJUDGE_TAG via Compose or --build-arg}" \
       org.opencontainers.image.revision="${EJUDGE_SHA:?pass EJUDGE_SHA via Compose or --build-arg}" \
       org.opencontainers.image.licenses="GPL-2.0-or-later" \
-      org.opencontainers.image.base.name="${DEBIAN_BASE}" \
-      org.opencontainers.image.base.digest="${DEBIAN_DIGEST}"
+      org.opencontainers.image.base.name="debian:trixie-slim"
 
 ENTRYPOINT ["ejudge-entrypoint"]
