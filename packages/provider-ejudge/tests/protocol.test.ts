@@ -36,6 +36,16 @@ describe("participant replies", () => {
       unwrap(JSON.stringify({ ok: false, error: { symbol } }), "contest-status-json"),
     ).toThrow(`${kind} (${symbol})`);
   });
+  it.each([
+    [{ num: 25 }, "contestFinished"],
+    [{ symbol: "ERR_CONTEST_NOT_STARTED" }, "contestNotStarted"],
+    [{ num: 19 }, "unknownLogin"],
+    [{ symbol: "ERR_INV_USER_LOGIN" }, "invalidLogin"],
+  ])("exposes a precise reason for %j", (failure, reason) => {
+    expect(() => unwrap(JSON.stringify({ ok: false, error: failure }), "login-json")).toThrow(
+      expect.objectContaining({ reason }),
+    );
+  });
   it("distinguishes a login form from an unrelated HTML page", () => {
     expect(() => unwrap('<form><input type="password"></form>', "list-runs-json")).toThrow(
       "sessionExpired",
@@ -248,6 +258,7 @@ describe("submission transport", () => {
     if (!isProviderError(error)) {
       throw new Error("Missing provider error");
     }
+    expect(error.reason).toBe("accessDenied");
     expect(error.message).toBe("invalidCredentials (ERR_PERMISSION_DENIED)");
     const values = [
       error.message,
