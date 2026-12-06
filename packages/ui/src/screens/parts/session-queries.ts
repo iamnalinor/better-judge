@@ -241,6 +241,10 @@ const hasRunTarget = (
   id: RunId | undefined,
 ): boolean => ref !== undefined && userId !== undefined && id !== undefined;
 
+// Details answered within one polling step count as fresh: a second view of a run that is already
+// being observed (the workspace panel under the polled run) shows them without asking again.
+const RUN_DETAILS_FRESH_MS = 1500;
+
 export const useRunQuery = (
   ref: ContestRef | undefined,
   id: RunId | undefined,
@@ -269,6 +273,7 @@ export const useRunQuery = (
       ) ?? false,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await session.run(safeRunId, sig), signal),
+    staleTime: RUN_DETAILS_FRESH_MS,
   });
 
   useRunSummaryCache(ref, userId, query.data);
