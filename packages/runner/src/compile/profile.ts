@@ -20,7 +20,7 @@ export function compileProfile(toolchain: Toolchain): CompileProfile {
       flags:
         family === "cpp"
           ? ["-std=gnu++98", "-Werror=c++11-extensions", "-Wno-c++11-long-long"]
-          : ["-std=gnu89", "-Werror=c99-extensions"],
+          : ["-std=gnu89", "-Werror=gcc-compat"],
       approximate: false,
     };
   }

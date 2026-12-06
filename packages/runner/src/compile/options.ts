@@ -2,24 +2,24 @@ import type { AppliedCompileOptions, LocalCompileOptions, Toolchain } from "@bet
 
 import { compileProfile } from "./profile.ts";
 
+const LEGACY_STANDARDS = {
+  c: new Set(["c89", "gnu89", "c90", "gnu90", "iso9899:1990"]),
+  cpp: new Set(["c++98", "gnu++98", "c++03", "gnu++03"]),
+};
 const C_STANDARDS = new Set([
-  "c89",
-  "c90",
+  ...LEGACY_STANDARDS.c,
   "c99",
   "c11",
   "c17",
-  "gnu89",
-  "gnu90",
   "gnu99",
   "gnu11",
   "gnu17",
 ]);
 const CPP_STANDARDS = new Set([
-  "c++98",
+  ...LEGACY_STANDARDS.cpp,
   "c++11",
   "c++14",
   "c++17",
-  "gnu++98",
   "gnu++11",
   "gnu++14",
   "gnu++17",
@@ -52,6 +52,18 @@ function isSupportedStandard(token: string, family: "c" | "cpp"): boolean {
   return token.startsWith("-std=") && standards.has(token.slice(5));
 }
 
+function flagsForStandard(
+  profile: ReturnType<typeof compileProfile> & { family: "c" | "cpp" },
+  standard: string | undefined,
+): string[] {
+  if (standard === undefined) {
+    return profile.flags;
+  }
+  return LEGACY_STANDARDS[profile.family].has(standard.slice(5))
+    ? profile.flags.map((flag) => (flag.startsWith("-std=") ? standard : flag))
+    : [standard];
+}
+
 function nativeOptions(
   profile: ReturnType<typeof compileProfile> & { family: "c" | "cpp" },
   options: Pick<AppliedCompileOptions, "source" | "text">,
@@ -74,7 +86,7 @@ function nativeOptions(
   }
   return {
     ...profile,
-    flags: [...(standard === undefined ? profile.flags : [standard]), ...compileFlags],
+    flags: [...flagsForStandard(profile, standard), ...compileFlags],
     ...(isLinkMath && { linkMath: true }),
     options: { ...options, unsupported },
   };

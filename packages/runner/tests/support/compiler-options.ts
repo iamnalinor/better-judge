@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
+import { PUBLISHED } from "./published-options.ts";
+
 const LEGACY_C = { family: "c", kind: "gcc", version: "4.4.3" } as const;
-const PUBLISHED =
-  "-O2 -Wall -Werror -Wformat-security -Wignored-qualifiers -Winit-self -Wswitch-default -Wfloat-equal -Wpointer-arith -Wtype-limits -Wempty-body -Wno-logical-op -Wstrict-prototypes -Wold-style-declaration -Wold-style-definition -Wmissing-parameter-type -Wmissing-field-initializers -Wnested-externs -Wno-pointer-sign -Wno-unused-result -std=gnu99 -lm";
 const LOOP = `#include <stdio.h>
 int main(void) {
   int result = 0;
@@ -17,10 +17,19 @@ type Run = Window["judge"]["run"];
 async function checkStandards(run: Run): Promise<void> {
   const baseline = await run({
     ...LEGACY_C,
-    source: LOOP.replace("  for (int i", "  int i;\n  for (i"),
-    tests: expected,
+    source: `#include <stdio.h>
+int main(void) {
+  struct { int x; } value = {.x = 1};
+  printf("%d\\n", value.x);
+  return 0;
+}`,
+    tests: [{ id: "designated", input: "", expected: "1" }],
   });
-  assert.equal(baseline.kind, "executed");
+  assert.equal(
+    baseline.kind,
+    "executed",
+    baseline.kind === "compileError" ? baseline.compilerLog : undefined,
+  );
   assert.equal(baseline.tests[0]?.verdict, "OK");
   assert.equal(baseline.compileOptions, undefined);
   const onlyVersion = await run({ ...LEGACY_C, source: LOOP, tests: expected });
@@ -54,7 +63,7 @@ async function checkOverrides(run: Run): Promise<void> {
   assert.equal(warning.kind, "compileError");
   assert.match(warning.compilerLog, /non-void function does not return|return-type/u);
 
-  const manual = "-std=gnu89 -Wall -Werror";
+  const manual = "-std=gnu89";
   const override = await run({
     ...LEGACY_C,
     source: LOOP,

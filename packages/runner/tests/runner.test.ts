@@ -17,7 +17,7 @@ describe("contest toolchains", () => {
     });
     expect(compileProfile({ ...compiler, family: "c" }).flags).toEqual([
       "-std=gnu89",
-      "-Werror=c99-extensions",
+      "-Werror=gcc-compat",
     ]);
   });
   it("marks unmapped native and Python versions approximate", () => {
