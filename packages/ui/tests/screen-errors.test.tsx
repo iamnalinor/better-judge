@@ -41,11 +41,13 @@ describe("screen errors", () => {
 
   it("shows provider copy as plain text and keeps action and diagnostics separate", async () => {
     const onCheckRuns = vi.fn();
-    const error = Object.assign(
-      providerError({ kind: "submitOutcomeUnknown", retryable: false }, "sensitive reply", {
+    const error = providerError(
+      { kind: "submitOutcomeUnknown", retryable: false },
+      "sensitive reply",
+      {
         reason: "MISSING_RECEIPT",
-      }),
-      { userMessage: "Проверь посылку в разделе <Посылки>." },
+        userMessage: "Проверь посылку в разделе <Посылки>.",
+      },
     );
     render(<SubmitErrorBanner error={error} onCheckRuns={onCheckRuns} onDismiss={vi.fn()} />);
     expect(screen.getByText("Проверь посылку в разделе <Посылки>.")).toBeVisible();

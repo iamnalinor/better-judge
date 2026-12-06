@@ -13,49 +13,6 @@ const ERROR_KINDS = [
 
 export type ProviderErrorKind = (typeof ERROR_KINDS)[number];
 
-const ERROR_REASONS = [
-  "accessDenied",
-  "accountServiceUnavailable",
-  "contestFinished",
-  "contestNotStarted",
-  "contestUnavailable",
-  "databaseFailure",
-  "disqualified",
-  "duplicateSubmission",
-  "invalidContestId",
-  "invalidLanguageId",
-  "invalidLogin",
-  "invalidParameter",
-  "invalidProblemId",
-  "invalidRunId",
-  "invalidSession",
-  "invalidSubmissionId",
-  "languageDisabled",
-  "languageDisabledForProblem",
-  "languageUnavailable",
-  "participantsSuspended",
-  "pluginUnavailable",
-  "problemDeadlinePassed",
-  "problemUnavailable",
-  "rateExceeded",
-  "registrationIncomplete",
-  "reportMissing",
-  "reportUnavailable",
-  "reportViewingDisabled",
-  "serviceUnavailable",
-  "sourceMissing",
-  "sourceUnavailable",
-  "sourceViewingDisabled",
-  "submissionQuotaExceeded",
-  "testMissing",
-  "testUnavailable",
-  "tooManyAttempts",
-  "unknownLogin",
-] as const;
-
-/** Optional, provider-independent explanation for presenting a more precise error. */
-export type ProviderErrorReason = (typeof ERROR_REASONS)[number];
-
 type Failure =
   | { readonly kind: "submitOutcomeUnknown"; readonly retryable: false }
   | {
@@ -63,18 +20,19 @@ type Failure =
       readonly retryable: boolean;
     };
 
-/** Only the message is displayable. The underlying cause stays available for local diagnostics. */
+/** UI actions use kind/retryable. Providers may supply trusted display copy separately from diagnostics. */
 export type ProviderError = Error & {
-  readonly reason?: ProviderErrorReason;
+  readonly userMessage?: string;
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
 };
 
 /** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
-type FailureDetail =
+type FailureDetail = (
   | { readonly httpStatus: number }
-  | { readonly reason: string; readonly userReason?: ProviderErrorReason }
-  | { readonly timeoutMs: number };
+  | { readonly reason: string }
+  | { readonly timeoutMs: number }
+) & { readonly userMessage?: string };
 
 const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string => {
   if (detail === undefined) {
@@ -97,7 +55,7 @@ export const providerError = (
   Object.assign(new Error(failureMessage(kind, detail), { cause }), {
     kind,
     retryable,
-    ...(detail !== undefined && "userReason" in detail && { reason: detail.userReason }),
+    ...(detail?.userMessage !== undefined && { userMessage: detail.userMessage }),
   });
 
 const isErrorKind = (value: unknown): value is ProviderErrorKind =>
@@ -107,7 +65,7 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   error instanceof Error &&
   "kind" in error &&
   isErrorKind(error.kind) &&
-  (!("reason" in error) || ERROR_REASONS.some((reason) => reason === error.reason)) &&
+  (!("userMessage" in error) || typeof error.userMessage === "string") &&
   "cause" in error &&
   "retryable" in error &&
   typeof error.retryable === "boolean" &&
