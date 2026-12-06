@@ -8,6 +8,7 @@ import {
   languageId,
   problemId,
   providerError,
+  type PublishedCompilerOptions,
   type RunJob,
   type Runner,
   type RunReport,
@@ -31,12 +32,21 @@ const HSE_C: Language = {
   toolchain: { family: "c", kind: "gcc", version: "4.4.3" },
 };
 
+const HSE_CPP: Language = {
+  id: languageId("3"),
+  shortName: "g++",
+  name: "C++17 (G++ 9.2)",
+  toolchain: { family: "cpp", kind: "gcc", version: "9.2" },
+};
+
 const PY_LANG: Language = {
   id: languageId("2"),
   shortName: "py3",
   name: "Python 3.12",
   toolchain: { family: "python", kind: "python3", version: "3.12" },
 };
+
+const DEFAULT_LANGUAGES: readonly Language[] = [HSE_C, PY_LANG];
 
 const HSE_PUBLISHED = "-std=gnu99 -Werror -O2 -lm";
 const SUPPORTED_FLAGS = new Set(["-std=gnu99", "-std=c11", "-Werror", "-O2", "-Wall", "-lm"]);
@@ -73,6 +83,7 @@ const mountWorkspace = (options?: {
     readonly languageId: ReturnType<typeof languageId>;
     readonly text: string;
   }[];
+  readonly languages?: readonly Language[];
   readonly loadPublished?: NonNullable<ContestSession["compilerOptions"]>["load"];
   readonly runner?: Runner;
 }) => {
@@ -93,6 +104,7 @@ const mountWorkspace = (options?: {
     runner,
   });
   const baseSession = createMockSession();
+  const languages = options?.languages ?? DEFAULT_LANGUAGES;
   const problem = {
     id: problemId("1"),
     shortName: "A",
@@ -100,7 +112,7 @@ const mountWorkspace = (options?: {
     viewable: true,
     submittable: true,
     limits: { timeMs: 1000, memoryBytes: 64 * 1024 * 1024 },
-    languages: [HSE_C.id, PY_LANG.id],
+    languages: languages.map((language) => language.id),
     samples: [{ input: "1 2\n", expected: "3\n" }],
   };
   app.setSession({
@@ -111,7 +123,7 @@ const mountWorkspace = (options?: {
         title: "Контест HSE",
         phase: "running",
         problems: [problem],
-        languages: [HSE_C, PY_LANG],
+        languages,
       }),
     problem: () => Promise.resolve(problem),
     statement: () => Promise.resolve({ format: "text", body: "a + b", samples: problem.samples }),
@@ -308,6 +320,75 @@ describe("local compilation settings and reload persistence", () => {
     expect(save).toBeEnabled();
     await user.click(save);
     expect(localStorage.getItem(storageKey)).toBe("-O2");
+    dispose();
+  });
+
+  it("returns at once to loaded options after another language was closed before its answer", async () => {
+    const user = userEvent.setup();
+    const CPP_PUBLISHED = "-std=c++17 -O2";
+    const answers: ReturnType<typeof Promise.withResolvers<readonly PublishedCompilerOptions[]>>[] =
+      [];
+    const signals: (AbortSignal | undefined)[] = [];
+    const { dispose, loadPublished } = mountWorkspace({
+      languages: [HSE_C, HSE_CPP, PY_LANG],
+      loadPublished: (signal) => {
+        signals.push(signal);
+        const answer = Promise.withResolvers<readonly PublishedCompilerOptions[]>();
+        answers.push(answer);
+        return answer.promise;
+      },
+    });
+
+    const openSettings = async (label: string): Promise<HTMLElement> => {
+      await user.click(await screen.findByRole("button", { name: "Язык: C99" }));
+      await user.click(
+        await screen.findByRole("button", { name: `Аргументы компилятора: ${label}` }),
+      );
+      return await screen.findByRole("dialog", { name: `Флаги для локального запуска ${label}` });
+    };
+    const optionsOf = (dialog: HTMLElement): HTMLTextAreaElement =>
+      within(dialog).getByRole<HTMLTextAreaElement>("textbox", { name: "Аргументы компилятора" });
+
+    // C99 loads once and is remembered.
+    const cDialog = await openSettings("C99");
+    expect(optionsOf(cDialog)).toHaveValue("");
+    expect(within(cDialog).getByRole("button", { name: "Сохранить" })).toBeDisabled();
+    answers[0]?.resolve([{ languageId: HSE_C.id, text: HSE_PUBLISHED }]);
+    await waitFor(() => {
+      expect(optionsOf(cDialog)).toHaveValue(HSE_PUBLISHED);
+    });
+    await user.click(within(cDialog).getByRole("button", { name: "Закрыть" }));
+
+    // C++17 is opened and closed before its answer arrives.
+    const cppDialog = await openSettings("C++17");
+    await waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    expect(optionsOf(cppDialog)).toHaveValue("");
+    await user.click(within(cppDialog).getByRole("button", { name: "Закрыть" }));
+    expect(signals[1]?.aborted).toBe(true);
+
+    // The cancelled C++17 answer arrives after the dialog was closed and is dropped.
+    answers[1]?.resolve([{ languageId: HSE_CPP.id, text: CPP_PUBLISHED }]);
+
+    // Back on C99 the remembered options are shown immediately, with no new request.
+    const reopenedC = await openSettings("C99");
+    expect(optionsOf(reopenedC)).toHaveValue(HSE_PUBLISHED);
+    expect(within(reopenedC).getByRole("button", { name: "Сохранить" })).toBeEnabled();
+    expect(loadPublished).toHaveBeenCalledTimes(2);
+    await user.click(within(reopenedC).getByRole("button", { name: "Закрыть" }));
+
+    // A language whose request was cancelled is asked again when it is reopened.
+    const reopenedCpp = await openSettings("C++17");
+    await waitFor(() => {
+      expect(answers).toHaveLength(3);
+    });
+    expect(optionsOf(reopenedCpp)).toHaveValue("");
+    answers[2]?.resolve([{ languageId: HSE_CPP.id, text: CPP_PUBLISHED }]);
+    await waitFor(() => {
+      expect(optionsOf(reopenedCpp)).toHaveValue(CPP_PUBLISHED);
+    });
+    expect(loadPublished).toHaveBeenCalledTimes(3);
     dispose();
   });
 });
