@@ -1,6 +1,7 @@
 version: 2
 updates:
   # Every Dependabot PR costs CI minutes: monthly, minor/patch bumps grouped.
+  # The root Bun workspace includes the package manifests and owns their shared lockfile.
   - package-ecosystem: bun
     directory: /
     schedule:
@@ -33,11 +34,3 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  - package-ecosystem: bun
-    directory: /packages/runner
-    schedule:
-      interval: monthly
-    groups:
-      runner:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
