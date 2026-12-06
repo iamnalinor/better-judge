@@ -1,0 +1,129 @@
+import { type JSX, useEffect, useState } from "react";
+
+import type { ToastItem, ToastTone } from "../app/toast-store.ts";
+
+import { useContestApp, useToasts } from "../app/contest-app-provider.tsx";
+import { X } from "./icons.tsx";
+
+const LEAVE_DELAY_MS = 200;
+
+const TONE_INDICATOR: Readonly<Record<ToastTone, string>> = {
+  info: "bg-def",
+  success: "bg-ok",
+  warning: "bg-warn",
+  error: "bg-bad",
+};
+
+export type ToastProps = {
+  readonly item: ToastItem;
+  readonly onDismiss: (id: string) => void;
+};
+
+export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    const duration = item.durationMs ?? 0;
+    if (duration <= 0) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setLeaving(true);
+    }, duration);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [item.durationMs]);
+
+  useEffect(() => {
+    if (!leaving) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      onDismiss(item.id);
+    }, LEAVE_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [item.id, leaving, onDismiss]);
+
+  const close = (): void => {
+    setLeaving(true);
+  };
+
+  return (
+    <div
+      className="bj-toast pointer-events-auto flex w-full items-center gap-3 rounded-xl border border-rule bg-card py-2.5 pr-2 pl-3.5 text-ink shadow-lg sm:w-[360px]"
+      data-leaving={leaving ? "" : undefined}
+      role="status"
+    >
+      <span
+        aria-hidden="true"
+        className={`h-6 w-1 flex-none rounded-full ${TONE_INDICATOR[item.tone]}`}
+      />
+      <div className="min-w-0 flex-1">
+        <span className="block truncate text-subhead font-semibold text-ink">{item.title}</span>
+        {item.detail !== undefined && item.detail.length > 0 && (
+          <span className="block truncate text-footnote text-muted">{item.detail}</span>
+        )}
+      </div>
+      {item.action !== undefined && (
+        <button
+          className="bj-hov bj-press hit-44 relative flex-none rounded-md border border-rule bg-wash px-2.5 py-1 text-caption font-semibold text-ink"
+          onClick={() => {
+            item.action?.onClick?.();
+            close();
+          }}
+          type="button"
+        >
+          {item.action.label}
+        </button>
+      )}
+      <button
+        aria-label="Закрыть"
+        className="bj-hov bj-press hit-44 relative flex size-8 flex-none items-center justify-center rounded-md border-0 bg-transparent text-muted"
+        onClick={close}
+        type="button"
+      >
+        <X size={12} />
+      </button>
+    </div>
+  );
+};
+
+export type ToasterProps = {
+  readonly items?: readonly ToastItem[];
+  readonly onDismiss?: (id: string) => void;
+};
+
+const ConnectedToaster = (): JSX.Element => {
+  const app = useContestApp();
+  const items = useToasts();
+  return <ToasterList items={items} onDismiss={app.toasts.dismiss} />;
+};
+
+const ToasterList = ({
+  items,
+  onDismiss,
+}: {
+  readonly items: readonly ToastItem[];
+  readonly onDismiss: (id: string) => void;
+}): JSX.Element => (
+  <div
+    aria-live="polite"
+    className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto"
+  >
+    {items.map((item) => (
+      <Toast item={item} key={item.id} onDismiss={onDismiss} />
+    ))}
+  </div>
+);
+
+/** Renders the application toast queue; accepts explicit props for standalone usage. */
+export const Toaster = ({ items, onDismiss }: ToasterProps): JSX.Element => {
+  return items === undefined || onDismiss === undefined ? (
+    <ConnectedToaster />
+  ) : (
+    <ToasterList items={items} onDismiss={onDismiss} />
+  );
+};

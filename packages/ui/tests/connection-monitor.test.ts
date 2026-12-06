@@ -1,0 +1,230 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { providerError } from "@better-judge/contract";
+import {
+  computeBackoffDelay,
+  type ConnectionEnvironment,
+  createConnectionMonitor,
+} from "@better-judge/ui";
+
+type FakeEnv = {
+  readonly env: ConnectionEnvironment;
+  setHidden: (isHidden: boolean) => void;
+  fireOnline: () => void;
+  fireOffline: () => void;
+  readonly listenerCounts: () => { online: number; offline: number; visibility: number };
+};
+
+const createFakeEnvironment = (): FakeEnv => {
+  let isHidden = false;
+  const onlineHandlers = new Set<() => void>();
+  const offlineHandlers = new Set<() => void>();
+  const visibilityHandlers = new Set<() => void>();
+
+  return {
+    env: {
+      isHidden: () => isHidden,
+      onOnline: (handler) => {
+        onlineHandlers.add(handler);
+        return () => {
+          onlineHandlers.delete(handler);
+        };
+      },
+      onOffline: (handler) => {
+        offlineHandlers.add(handler);
+        return () => {
+          offlineHandlers.delete(handler);
+        };
+      },
+      onVisibilityChange: (handler) => {
+        visibilityHandlers.add(handler);
+        return () => {
+          visibilityHandlers.delete(handler);
+        };
+      },
+    },
+    setHidden: (next) => {
+      isHidden = next;
+      for (const handler of visibilityHandlers) {
+        handler();
+      }
+    },
+    fireOnline: () => {
+      for (const handler of onlineHandlers) {
+        handler();
+      }
+    },
+    fireOffline: () => {
+      for (const handler of offlineHandlers) {
+        handler();
+      }
+    },
+    listenerCounts: () => ({
+      online: onlineHandlers.size,
+      offline: offlineHandlers.size,
+      visibility: visibilityHandlers.size,
+    }),
+  };
+};
+
+describe("computeBackoffDelay", () => {
+  it("grows exponentially and caps at maxDelayMs with bounded jitter", () => {
+    const config = {
+      initialDelayMs: 1000,
+      maxDelayMs: 30_000,
+      jitterRatio: 0.2,
+      random: () => 1,
+    };
+    expect(computeBackoffDelay(0, config)).toBe(1000);
+    expect(computeBackoffDelay(1, config)).toBe(2000);
+    expect(computeBackoffDelay(2, config)).toBe(4000);
+    expect(computeBackoffDelay(5, config)).toBe(30_000);
+    expect(computeBackoffDelay(12, config)).toBe(30_000);
+
+    const minJitter = computeBackoffDelay(5, { ...config, random: () => 0 });
+    expect(minJitter).toBe(24_000);
+  });
+});
+
+describe("createConnectionMonitor", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("retries with capped exponential backoff and recovers to online on probe success", async () => {
+    const fakeEnv = createFakeEnvironment();
+    let shouldSucceed = false;
+    const probe = vi.fn(
+      (): Promise<void> =>
+        shouldSucceed
+          ? Promise.resolve()
+          : Promise.reject(providerError({ kind: "offline", retryable: true }, null)),
+    );
+
+    const monitor = createConnectionMonitor({
+      probe,
+      initialDelayMs: 1000,
+      maxDelayMs: 4000,
+      jitterRatio: 0,
+      environment: fakeEnv.env,
+    });
+
+    expect(monitor.getSnapshot()).toBe("online");
+    monitor.reportNetworkError(providerError({ kind: "timeout", retryable: true }, null));
+    expect(monitor.getSnapshot()).toBe("reconnecting");
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(probe).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(probe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(probe).toHaveBeenCalledTimes(2);
+
+    // Next delay is capped at 4000 ms (attempt 2 -> 4000, attempt 3 -> still 4000).
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(probe).toHaveBeenCalledTimes(3);
+
+    shouldSucceed = true;
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(probe).toHaveBeenCalledTimes(4);
+    expect(monitor.getSnapshot()).toBe("online");
+
+    // No further probes once online.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(probe).toHaveBeenCalledTimes(4);
+
+    monitor.dispose();
+  });
+
+  it("pauses while document is hidden and resumes when visible again", async () => {
+    const fakeEnv = createFakeEnvironment();
+    const probe = vi.fn(
+      (): Promise<void> =>
+        Promise.reject(providerError({ kind: "offline", retryable: true }, null)),
+    );
+
+    const monitor = createConnectionMonitor({
+      probe,
+      initialDelayMs: 1000,
+      jitterRatio: 0,
+      environment: fakeEnv.env,
+    });
+
+    monitor.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
+    fakeEnv.setHidden(true);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(probe).toHaveBeenCalledTimes(0);
+
+    fakeEnv.setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe).toHaveBeenCalledTimes(1);
+
+    monitor.dispose();
+  });
+
+  it("triggers an immediate probe on online event and cleans up all listeners on dispose", async () => {
+    const probe = vi.fn((): Promise<void> => Promise.resolve());
+    const monitor = createConnectionMonitor({
+      probe,
+      initialDelayMs: 10_000,
+      jitterRatio: 0,
+    });
+
+    monitor.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
+    expect(monitor.getSnapshot()).toBe("reconnecting");
+    expect(probe).toHaveBeenCalledTimes(0);
+
+    globalThis.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(monitor.getSnapshot()).toBe("online");
+
+    // Force offline then dispose before firing browser events.
+    globalThis.dispatchEvent(new Event("offline"));
+    expect(monitor.getSnapshot()).toBe("offline");
+
+    monitor.dispose();
+
+    globalThis.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("detaches custom environment listeners and stops timers on dispose", async () => {
+    const fakeEnv = createFakeEnvironment();
+    const probe = vi.fn(
+      (): Promise<void> =>
+        Promise.reject(providerError({ kind: "offline", retryable: true }, null)),
+    );
+    const monitor = createConnectionMonitor({
+      probe,
+      initialDelayMs: 1000,
+      jitterRatio: 0,
+      environment: fakeEnv.env,
+    });
+
+    expect(fakeEnv.listenerCounts()).toEqual({ online: 1, offline: 1, visibility: 1 });
+    monitor.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
+    monitor.dispose();
+
+    expect(fakeEnv.listenerCounts()).toEqual({ online: 0, offline: 0, visibility: 0 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(probe).toHaveBeenCalledTimes(0);
+  });
+
+  it("ignores non-network provider errors", () => {
+    const probe = vi.fn((): Promise<void> => Promise.resolve());
+    const monitor = createConnectionMonitor({ probe });
+
+    monitor.reportNetworkError(providerError({ kind: "forbidden", retryable: false }, null));
+    expect(monitor.getSnapshot()).toBe("online");
+    monitor.dispose();
+  });
+});

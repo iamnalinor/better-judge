@@ -367,9 +367,16 @@ export default defineConfig([
     rules: {
       ...betterTailwind.configs["recommended-error"].rules,
       "better-tailwindcss/enforce-consistent-line-wrapping": "off",
+      // Hand-written component classes in packages/ui/src/source.css and KaTeX wrappers.
+      "better-tailwindcss/no-unknown-classes": [
+        "error",
+        {
+          ignore: ["^bj-", "^math-display$", "^math-inline$"],
+        },
+      ],
     },
     settings: {
-      "better-tailwindcss": { entryPoint: "node_modules/tailwindcss/index.css" },
+      "better-tailwindcss": { entryPoint: "packages/ui/src/tokens.example.css" },
     },
   },
 
@@ -386,8 +393,11 @@ export default defineConfig([
       "unicorn/no-await-expression-member": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
       "sonarjs/no-nested-functions": "off",
-      // Shared test tooling (e.g. vitest) lives in the workspace root devDependencies.
-      "import-x/no-extraneous-dependencies": ["error", { packageDir: [import.meta.dirname] }],
+      // Shared test tooling lives in the workspace root devDependencies; package-local test deps live in the package.
+      "import-x/no-extraneous-dependencies": [
+        "error",
+        { packageDir: [import.meta.dirname, "packages/ui"] },
+      ],
     },
   },
   {
