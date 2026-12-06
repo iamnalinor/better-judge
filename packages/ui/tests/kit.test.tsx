@@ -48,13 +48,13 @@ import {
 } from "@better-judge/ui";
 
 import {
-  createStubProvider,
-  createStubRouter,
-  createStubSession,
+  createMockProvider,
+  createMockRouter,
+  createMockSession,
   TEST_CONTEST_REF,
   TEST_INSTANCE,
   TEST_USER,
-} from "./support/stub-provider.ts";
+} from "./support/mock-provider.ts";
 
 const ModalHarness = (): JSX.Element => {
   const [open, setOpen] = useState(false);
@@ -98,7 +98,7 @@ describe("ContestAppProvider and hooks", () => {
       defaultOptions: { mutations: { retry: 3 } },
     });
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
       queryClient: hostQueryClient,
     });
@@ -127,7 +127,7 @@ describe("ContestAppProvider and hooks", () => {
     };
 
     render(
-      <ContestAppProvider app={app} router={createStubRouter()}>
+      <ContestAppProvider app={app} router={createMockRouter()}>
         <Probe />
       </ContestAppProvider>,
     );
@@ -137,7 +137,7 @@ describe("ContestAppProvider and hooks", () => {
     expect(screen.getByTestId("conn")).toHaveTextContent("online");
 
     act(() => {
-      app.setSession(createStubSession({ withStandings: true }));
+      app.setSession(createMockSession({ withStandings: true }));
     });
     expect(screen.getByTestId("user")).toHaveTextContent("student1");
     expect(screen.getByTestId("standings")).toHaveTextContent("yes");
@@ -151,13 +151,13 @@ describe("ContestAppProvider and hooks", () => {
   it("renders default ReauthModal automatically on active reauth prompt and wires submit and cancel", async () => {
     const user = userEvent.setup();
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
     });
     const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
 
     render(
-      <ContestAppProvider app={app} router={createStubRouter()}>
+      <ContestAppProvider app={app} router={createMockRouter()}>
         <div>Контент</div>
       </ContestAppProvider>,
     );
@@ -203,7 +203,7 @@ describe("ContestAppProvider and hooks", () => {
   it("mounts a fresh empty password form when active reauth prompt switches users without closing", async () => {
     const user = userEvent.setup();
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
     });
     const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
@@ -211,7 +211,7 @@ describe("ContestAppProvider and hooks", () => {
     const bob = { id: "u-bob", login: "bob", displayName: "Bob" };
 
     render(
-      <ContestAppProvider app={app} router={createStubRouter()}>
+      <ContestAppProvider app={app} router={createMockRouter()}>
         <div>Контент</div>
       </ContestAppProvider>,
     );
@@ -317,7 +317,7 @@ describe("Toast action links", () => {
     const user = userEvent.setup();
     const onActionClick = vi.fn();
     const navigated: string[] = [];
-    const baseRouter = createStubRouter("/ejudge");
+    const baseRouter = createMockRouter("/ejudge");
     const router = {
       ...baseRouter,
       Link: ({ children, className, onClick, to }: RouterLinkProps): JSX.Element => (
@@ -336,7 +336,7 @@ describe("Toast action links", () => {
       ),
     };
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
     });
 

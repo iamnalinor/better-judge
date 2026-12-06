@@ -7,7 +7,7 @@ import {
   createConnectionMonitor,
 } from "@better-judge/ui";
 
-type FakeEnv = {
+type MockEnv = {
   readonly env: ConnectionEnvironment;
   setHidden: (isHidden: boolean) => void;
   fireOnline: () => void;
@@ -15,7 +15,7 @@ type FakeEnv = {
   readonly listenerCounts: () => { online: number; offline: number; visibility: number };
 };
 
-const createFakeEnvironment = (): FakeEnv => {
+const createMockEnvironment = (): MockEnv => {
   let isHidden = false;
   const onlineHandlers = new Set<() => void>();
   const offlineHandlers = new Set<() => void>();
@@ -96,7 +96,7 @@ describe("createConnectionMonitor", () => {
   });
 
   it("retries with capped exponential backoff and recovers to online on probe success", async () => {
-    const fakeEnv = createFakeEnvironment();
+    const mockEnv = createMockEnvironment();
     let shouldSucceed = false;
     const probe = vi.fn(
       (): Promise<void> =>
@@ -110,7 +110,7 @@ describe("createConnectionMonitor", () => {
       initialDelayMs: 1000,
       maxDelayMs: 4000,
       jitterRatio: 0,
-      environment: fakeEnv.env,
+      environment: mockEnv.env,
     });
 
     expect(monitor.getSnapshot()).toBe("online");
@@ -142,7 +142,7 @@ describe("createConnectionMonitor", () => {
   });
 
   it("pauses while document is hidden and resumes when visible again", async () => {
-    const fakeEnv = createFakeEnvironment();
+    const mockEnv = createMockEnvironment();
     const probe = vi.fn(
       (): Promise<void> =>
         Promise.reject(providerError({ kind: "offline", retryable: true }, null)),
@@ -152,16 +152,16 @@ describe("createConnectionMonitor", () => {
       probe,
       initialDelayMs: 1000,
       jitterRatio: 0,
-      environment: fakeEnv.env,
+      environment: mockEnv.env,
     });
 
     monitor.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
-    fakeEnv.setHidden(true);
+    mockEnv.setHidden(true);
 
     await vi.advanceTimersByTimeAsync(20_000);
     expect(probe).toHaveBeenCalledTimes(0);
 
-    fakeEnv.setHidden(false);
+    mockEnv.setHidden(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(probe).toHaveBeenCalledTimes(1);
 
@@ -198,7 +198,7 @@ describe("createConnectionMonitor", () => {
   });
 
   it("detaches custom environment listeners and stops timers on dispose", async () => {
-    const fakeEnv = createFakeEnvironment();
+    const mockEnv = createMockEnvironment();
     const probe = vi.fn(
       (): Promise<void> =>
         Promise.reject(providerError({ kind: "offline", retryable: true }, null)),
@@ -207,14 +207,14 @@ describe("createConnectionMonitor", () => {
       probe,
       initialDelayMs: 1000,
       jitterRatio: 0,
-      environment: fakeEnv.env,
+      environment: mockEnv.env,
     });
 
-    expect(fakeEnv.listenerCounts()).toEqual({ online: 1, offline: 1, visibility: 1 });
+    expect(mockEnv.listenerCounts()).toEqual({ online: 1, offline: 1, visibility: 1 });
     monitor.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
     monitor.dispose();
 
-    expect(fakeEnv.listenerCounts()).toEqual({ online: 0, offline: 0, visibility: 0 });
+    expect(mockEnv.listenerCounts()).toEqual({ online: 0, offline: 0, visibility: 0 });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(probe).toHaveBeenCalledTimes(0);
   });
@@ -229,7 +229,7 @@ describe("createConnectionMonitor", () => {
   });
 
   it("strips ProviderError cause and stack when logging probe failures", async () => {
-    const fakeEnv = createFakeEnvironment();
+    const mockEnv = createMockEnvironment();
     const debug = vi.fn();
     const logger: Logger = { debug, warn: vi.fn(), error: vi.fn() };
     const probeError = providerError(
@@ -243,7 +243,7 @@ describe("createConnectionMonitor", () => {
       probe,
       initialDelayMs: 1000,
       jitterRatio: 0,
-      environment: fakeEnv.env,
+      environment: mockEnv.env,
       logger,
     });
 
@@ -266,7 +266,7 @@ describe("createConnectionMonitor", () => {
   });
 
   it("preserves the new probe timeout and ignores stale results when an earlier probe settles late", async () => {
-    const fakeEnv = createFakeEnvironment();
+    const mockEnv = createMockEnvironment();
     const signals: AbortSignal[] = [];
     const deferreds: ReturnType<typeof Promise.withResolvers<undefined>>[] = [];
     const probe = vi.fn(async (signal: AbortSignal): Promise<void> => {
@@ -281,7 +281,7 @@ describe("createConnectionMonitor", () => {
       initialDelayMs: 1000,
       probeTimeoutMs: 5000,
       jitterRatio: 0,
-      environment: fakeEnv.env,
+      environment: mockEnv.env,
     });
 
     monitor.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
@@ -289,9 +289,9 @@ describe("createConnectionMonitor", () => {
     expect(probe).toHaveBeenCalledTimes(1);
 
     // Hide aborts probe 1 (though probe 1's promise has not settled yet), show starts probe 2.
-    fakeEnv.setHidden(true);
+    mockEnv.setHidden(true);
     expect(signals[0]?.aborted).toBe(true);
-    fakeEnv.setHidden(false);
+    mockEnv.setHidden(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(probe).toHaveBeenCalledTimes(2);
     expect(signals[1]?.aborted).toBe(false);

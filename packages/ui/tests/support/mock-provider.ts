@@ -40,7 +40,7 @@ const emptyStatus = (ref: ContestRef): ContestStatus => ({
   languages: [{ id: languageId("1"), shortName: "gcc", name: "GNU C" }],
 });
 
-export type StubSessionOptions = {
+export type MockSessionOptions = {
   readonly ref?: ContestRef;
   readonly user?: UserIdentity;
   readonly withStandings?: boolean;
@@ -48,7 +48,7 @@ export type StubSessionOptions = {
   readonly logout?: ContestSession["logout"];
 };
 
-export const createStubSession = (options: StubSessionOptions = {}): ContestSession => {
+export const createMockSession = (options: MockSessionOptions = {}): ContestSession => {
   const ref = options.ref ?? TEST_CONTEST_REF;
   const user = options.user ?? TEST_USER;
   return {
@@ -88,11 +88,11 @@ export const createStubSession = (options: StubSessionOptions = {}): ContestSess
   };
 };
 
-export type StubProviderOverrides = Partial<ContestProvider>;
+export type MockProviderOverrides = Partial<ContestProvider>;
 
-export const createStubProvider = (overrides: StubProviderOverrides = {}): ContestProvider => ({
-  kind: "stub",
-  probe: overrides.probe ?? ((instance) => Promise.resolve({ instance, title: "Stub Judge" })),
+export const createMockProvider = (overrides: MockProviderOverrides = {}): ContestProvider => ({
+  kind: "mock",
+  probe: overrides.probe ?? ((instance) => Promise.resolve({ instance, title: "Mock Judge" })),
   contestInfo:
     overrides.contestInfo ??
     ((ref): Promise<ContestSummary> => Promise.resolve({ ref, title: `Contest ${ref.contestId}` })),
@@ -105,7 +105,7 @@ export const createStubProvider = (overrides: StubProviderOverrides = {}): Conte
         );
       }
       return Promise.resolve(
-        createStubSession({
+        createMockSession({
           ref,
           user: { id: `u-${creds.login}`, login: creds.login, displayName: creds.login },
         }),
@@ -114,23 +114,23 @@ export const createStubProvider = (overrides: StubProviderOverrides = {}): Conte
   ...(overrides.catalog !== undefined && { catalog: overrides.catalog }),
 });
 
-const StubLink = ({ children, className, to, ...rest }: RouterLinkProps): JSX.Element =>
+const MockLink = ({ children, className, to, ...rest }: RouterLinkProps): JSX.Element =>
   createElement("a", { className, href: to, ...rest }, children);
 
 const noopNavigate = (): void => undefined;
-const stubNavigateHook = (): (() => void) => noopNavigate;
+const mockNavigateHook = (): (() => void) => noopNavigate;
 
-export const createStubRouter = (basePath = ""): RouterAdapter => {
+export const createMockRouter = (basePath = ""): RouterAdapter => {
   const location: RouterLocation = {
     pathname: basePath.length > 0 ? basePath : "/",
     search: "",
     hash: "",
   };
-  const stubLocationHook = (): RouterLocation => location;
+  const mockLocationHook = (): RouterLocation => location;
   return {
-    Link: StubLink,
-    useNavigate: stubNavigateHook,
-    useLocation: stubLocationHook,
+    Link: MockLink,
+    useNavigate: mockNavigateHook,
+    useLocation: mockLocationHook,
     basePath,
   };
 };
