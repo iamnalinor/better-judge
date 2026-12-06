@@ -239,6 +239,50 @@ describe("createReauthCoordinator", () => {
       coordinator.dispose();
     }
   });
+
+  it("removes a flight from flights immediately when its last waiter aborts so the next request starts fresh", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const deferreds = [
+      Promise.withResolvers<ContestSession>(),
+      Promise.withResolvers<ContestSession>(),
+    ];
+    let calls = 0;
+    const onSessionExpired = vi.fn((_ctx: unknown, signal?: AbortSignal) => {
+      signals.push(signal);
+      const current = deferreds[calls];
+      calls += 1;
+      // Deliberately ignores AbortSignal to verify flights cleanup does not wait for settlement.
+      return current === undefined ? Promise.reject(new Error("unexpected call")) : current.promise;
+    });
+    const coordinator = createReauthCoordinator({
+      provider: createStubProvider(),
+      onSessionExpired,
+    });
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+
+    const ac1 = new AbortController();
+    const p1 = coordinator.request(
+      { ref: TEST_CONTEST_REF, user: TEST_USER, error: expired },
+      ac1.signal,
+    );
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    expect(signals[0]?.aborted).toBe(false);
+
+    ac1.abort();
+    await expect(p1).rejects.toThrow();
+    expect(signals[0]?.aborted).toBe(true);
+
+    const p2 = coordinator.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
+    expect(onSessionExpired).toHaveBeenCalledTimes(2);
+    expect(signals[1]?.aborted).toBe(false);
+
+    const freshSession = createStubSession();
+    deferreds[1]?.resolve(freshSession);
+    await expect(p2).resolves.toBe(freshSession);
+
+    deferreds[0]?.resolve(createStubSession());
+    coordinator.dispose();
+  });
 });
 
 describe("createContestApp", () => {
@@ -458,6 +502,113 @@ describe("createContestApp", () => {
     expect(JSON.stringify(fields)).not.toContain("SECRET_LOGOUT_CAUSE_456");
     expect("cause" in (fields["error"] as object)).toBe(false);
     expect("stack" in (fields["error"] as object)).toBe(false);
+
+    app.dispose();
+  });
+
+  it("redacts raw error.message from non-ProviderError failures during logout", async () => {
+    const warn = vi.fn();
+    const logger: Logger = { debug: vi.fn(), warn, error: vi.fn() };
+    const transportError = new Error(
+      "Fetch failed: https://judge.example.test/cgi-bin/new-client?SID=SECRET_SID_999",
+    );
+    const app = createContestApp({
+      provider: createStubProvider(),
+      instance: TEST_INSTANCE,
+      logger,
+    });
+    app.setSession(createStubSession({ logout: () => Promise.reject(transportError) }));
+
+    await app.logout(TEST_CONTEST_REF);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [, fields] = warn.mock.calls[0] as [string, Record<string, unknown>];
+    expect(fields["error"]).toEqual({
+      name: "Error",
+      message: "Unexpected error",
+    });
+    expect(JSON.stringify(fields)).not.toContain("SECRET_SID_999");
+    expect(JSON.stringify(fields)).not.toContain("SID=");
+
+    app.dispose();
+  });
+
+  it("rejects reauth and does not retry when a different user or contest ref logs in", async () => {
+    const app = createContestApp({
+      provider: createStubProvider(),
+      instance: TEST_INSTANCE,
+    });
+    const alice = { id: "u-alice", login: "alice", displayName: "Alice" };
+    const sessionA = createStubSession({ user: alice });
+    app.setSession(sessionA);
+
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const taskForAlice = vi.fn((session: ContestSession) =>
+      session === sessionA
+        ? Promise.reject(expired)
+        : Promise.resolve(`data-of-${session.user.id}`),
+    );
+    const runAlice = app.runWithSession(TEST_CONTEST_REF, taskForAlice, {
+      retryOnSessionExpired: true,
+    });
+
+    await Promise.resolve();
+    expect(app.reauth.getPrompt()).not.toBeNull();
+    await app.reauth.submit({ login: "bob", password: "secret" });
+
+    await expect(runAlice).rejects.toBe(expired);
+    expect(taskForAlice).toHaveBeenCalledTimes(1);
+    expect(app.getSession(TEST_CONTEST_REF)).toBe(sessionA);
+    app.dispose();
+
+    const otherContestRef = { instance: TEST_INSTANCE, contestId: "9999" };
+    const mismatchedApp = createContestApp({
+      provider: createStubProvider(),
+      instance: TEST_INSTANCE,
+      onSessionExpired: () =>
+        Promise.resolve(createStubSession({ ref: otherContestRef, user: alice })),
+    });
+    mismatchedApp.setSession(sessionA);
+
+    const taskWrongRef = vi.fn((session: ContestSession) =>
+      session === sessionA ? Promise.reject(expired) : Promise.resolve("wrong-contest-data"),
+    );
+    await expect(
+      mismatchedApp.runWithSession(TEST_CONTEST_REF, taskWrongRef, {
+        retryOnSessionExpired: true,
+      }),
+    ).rejects.toBe(expired);
+    expect(taskWrongRef).toHaveBeenCalledTimes(1);
+    expect(mismatchedApp.getSession(TEST_CONTEST_REF)).toBe(sessionA);
+    mismatchedApp.dispose();
+  });
+
+  it("does not invoke the retry task if logout happens between session recovery and retry", async () => {
+    const initial = createStubSession();
+    const fresh = createStubSession();
+    const app = createContestApp({
+      provider: createStubProvider(),
+      instance: TEST_INSTANCE,
+      onSessionExpired: () => Promise.resolve(fresh),
+    });
+    app.setSession(initial);
+
+    app.subscribeSessions(() => {
+      if (app.getSession(TEST_CONTEST_REF) === fresh) {
+        void app.logout(TEST_CONTEST_REF);
+      }
+    });
+
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const task = vi.fn((session: ContestSession) =>
+      session === initial ? Promise.reject(expired) : Promise.resolve("should-not-run"),
+    );
+
+    await expect(
+      app.runWithSession(TEST_CONTEST_REF, task, { retryOnSessionExpired: true }),
+    ).rejects.toBe(expired);
+    expect(task).toHaveBeenCalledTimes(1);
+    expect(app.getSession(TEST_CONTEST_REF)).toBeUndefined();
 
     app.dispose();
   });

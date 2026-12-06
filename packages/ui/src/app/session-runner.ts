@@ -27,6 +27,14 @@ type SessionSnapshot = {
   readonly logoutEpoch: number;
 };
 
+const isSameContestRef = (left: ContestRef, right: ContestRef): boolean =>
+  left.instance.origin === right.instance.origin &&
+  left.instance.entryPath === right.instance.entryPath &&
+  left.contestId === right.contestId;
+
+const isMatchingSessionIdentity = (candidate: ContestSession, original: ContestSession): boolean =>
+  candidate.user.id === original.user.id && isSameContestRef(candidate.ref, original.ref);
+
 const readUnloggedSession = (
   registry: SessionRegistry,
   started: SessionSnapshot,
@@ -40,6 +48,9 @@ const resolveAfterRefresh = (
   started: SessionSnapshot,
   candidate: ContestSession,
 ): ContestSession | null => {
+  if (!isMatchingSessionIdentity(candidate, started.session)) {
+    return null;
+  }
   const latest = readUnloggedSession(registry, started);
   if (latest === null) {
     return null;
@@ -48,7 +59,7 @@ const resolveAfterRefresh = (
     registry.set(candidate);
     return candidate;
   }
-  return latest === candidate || latest.user.id === started.session.user.id ? latest : null;
+  return isMatchingSessionIdentity(latest, started.session) ? latest : null;
 };
 
 const obtainRefreshedSession = async (
@@ -62,7 +73,7 @@ const obtainRefreshedSession = async (
 ): Promise<ContestSession | null> => {
   const { error, latest, signal, started } = context;
   if (latest !== started.session) {
-    return latest.user.id === started.session.user.id ? latest : null;
+    return isMatchingSessionIdentity(latest, started.session) ? latest : null;
   }
   const candidate = await deps.reauth.request(
     {
@@ -83,7 +94,7 @@ const recoverSession = async (
     readonly error: unknown;
     readonly options?: RunWithSessionOptions;
   },
-): Promise<ContestSession> => {
+): Promise<void> => {
   const { error, options, started } = failure;
   deps.connection.reportNetworkError(error);
   if (!isProviderError(error) || error.kind !== "sessionExpired") {
@@ -102,7 +113,6 @@ const recoverSession = async (
   if (refreshed === null || options?.retryOnSessionExpired !== true) {
     throw error;
   }
-  return refreshed;
 };
 
 export const createSessionRunner =
@@ -126,12 +136,16 @@ export const createSessionRunner =
       deps.connection.reportSuccess();
       return result;
     } catch (error) {
-      const refreshed = await recoverSession(deps, {
+      await recoverSession(deps, {
         started,
         error,
         ...(options !== undefined && { options }),
       });
-      const retried = await task(refreshed, options?.signal);
+      const active = readUnloggedSession(deps.registry, started);
+      if (active === null || !isMatchingSessionIdentity(active, started.session)) {
+        throw error;
+      }
+      const retried = await task(active, options?.signal);
       deps.connection.reportSuccess();
       return retried;
     }

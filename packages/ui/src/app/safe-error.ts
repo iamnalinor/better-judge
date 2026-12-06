@@ -46,7 +46,7 @@ export const projectErrorForLog = (error: unknown): SafeLogError => {
   if (error instanceof Error) {
     return {
       name: error.name,
-      message: error.message,
+      message: "Unexpected error",
     };
   }
   return {

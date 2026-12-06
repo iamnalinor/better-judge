@@ -85,7 +85,7 @@ export const Tabs = <T extends string>({
           <button
             aria-controls={idPrefix === undefined ? undefined : `${idPrefix}-panel-${tab.id}`}
             aria-selected={isSelected}
-            className={`bj-quiet border-0 bg-transparent p-0 text-footnote font-semibold ${isSelected ? "text-ink" : "text-muted"}`}
+            className={`border-0 bg-transparent p-0 text-footnote font-semibold not-disabled:hover:text-ink ${isSelected ? "text-ink" : "text-muted"}`}
             id={idPrefix === undefined ? undefined : `${idPrefix}-tab-${tab.id}`}
             key={tab.id}
             onClick={() => {

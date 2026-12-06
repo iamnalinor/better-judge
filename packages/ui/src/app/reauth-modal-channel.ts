@@ -23,6 +23,7 @@ export type OnSessionExpired = (
 ) => Promise<ContestSession>;
 
 export type ReauthPromptState = {
+  readonly id: number;
   readonly ref: ContestRef;
   readonly user?: UserIdentity;
   readonly error: SafeProviderError;
@@ -89,8 +90,16 @@ const createModalStore = (): ModalStore => {
   };
 };
 
+const cancelActivePending = (store: ModalStore): void => {
+  const active = store.getPending();
+  if (active !== null) {
+    store.rejectPending(active.error);
+  }
+};
+
 export const createModalChannel = (provider: ContestProvider): ModalChannel => {
   const store = createModalStore();
+  let nextPromptId = 0;
 
   const open: OnSessionExpired = async (context, signal) =>
     await new Promise<ContestSession>((resolve, reject) => {
@@ -121,7 +130,9 @@ export const createModalChannel = (provider: ContestProvider): ModalChannel => {
       };
       signal?.addEventListener("abort", onAbort, { once: true });
       store.setPending(entry);
+      nextPromptId += 1;
       store.setPrompt({
+        id: nextPromptId,
         ref: context.ref,
         error: projectProviderError(context.error),
         busy: false,
@@ -158,16 +169,10 @@ export const createModalChannel = (provider: ContestProvider): ModalChannel => {
     open,
     submit,
     cancel: () => {
-      const active = store.getPending();
-      if (active !== null) {
-        store.rejectPending(active.error);
-      }
+      cancelActivePending(store);
     },
     dispose: () => {
-      const active = store.getPending();
-      if (active !== null) {
-        store.rejectPending(active.error);
-      }
+      cancelActivePending(store);
       store.clearListeners();
     },
   };

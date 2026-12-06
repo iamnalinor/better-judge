@@ -12,7 +12,7 @@ import { X } from "../primitives/icons.tsx";
 const LEAVE_DELAY_MS = 200;
 
 const ACTION_CLASS =
-  "bj-hov bj-press hit-44 relative flex-none rounded-md border border-rule bg-wash px-2.5 py-1 text-caption font-semibold text-ink no-underline";
+  "bj-press hit-44 relative flex-none rounded-md border border-rule bg-wash2 px-2.5 py-1 text-caption font-semibold text-ink no-underline hover:bg-wash";
 
 const isExternalHref = (href: string): boolean => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href);
 
@@ -115,7 +115,7 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
       {item.action !== undefined && <ToastActionControl action={item.action} onClose={close} />}
       <button
         aria-label="Закрыть"
-        className="bj-hov bj-press hit-44 relative flex size-8 flex-none items-center justify-center rounded-md border-0 bg-transparent text-muted"
+        className="bj-press hit-44 relative flex size-8 flex-none items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-wash hover:text-ink"
         onClick={close}
         type="button"
       >

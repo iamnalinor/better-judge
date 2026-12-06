@@ -14,9 +14,11 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> 
 };
 
 const VARIANT_CLASSES: Readonly<Record<ButtonVariant, string>> = {
-  primary: "bj-prim border-0 bg-ink text-paper disabled:bg-wash disabled:text-muted",
-  secondary: "bj-hov border border-rule bg-card text-ink disabled:opacity-60",
-  ghost: "bj-hov bj-quiet border-0 bg-transparent text-muted disabled:opacity-60",
+  primary:
+    "border-0 bg-ink text-paper not-disabled:hover:bg-ink-hover disabled:bg-wash disabled:text-muted",
+  secondary: "border border-rule bg-card text-ink not-disabled:hover:bg-wash disabled:opacity-60",
+  ghost:
+    "border-0 bg-transparent text-muted not-disabled:hover:bg-wash not-disabled:hover:text-ink disabled:opacity-60",
   danger: "border border-bad bg-bad-bg text-bad disabled:opacity-60",
 };
 

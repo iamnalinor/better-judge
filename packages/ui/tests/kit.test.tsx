@@ -1,7 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { type JSX, useState } from "react";
+import { compile } from "tailwindcss";
 import { describe, expect, it, vi } from "vitest";
 
 import { providerError } from "@better-judge/contract";
@@ -194,6 +197,59 @@ describe("ContestAppProvider and hooks", () => {
     expect(await secondOutcome).toBe(expired);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
+    app.dispose();
+  });
+
+  it("mounts a fresh empty password form when active reauth prompt switches users without closing", async () => {
+    const user = userEvent.setup();
+    const app = createContestApp({
+      provider: createStubProvider(),
+      instance: TEST_INSTANCE,
+    });
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const alice = { id: "u-alice", login: "alice", displayName: "Alice" };
+    const bob = { id: "u-bob", login: "bob", displayName: "Bob" };
+
+    render(
+      <ContestAppProvider app={app} router={createStubRouter()}>
+        <div>Контент</div>
+      </ContestAppProvider>,
+    );
+
+    let aliceRequest: Promise<unknown> | undefined;
+    act(() => {
+      aliceRequest = app.reauth.request({
+        ref: TEST_CONTEST_REF,
+        user: alice,
+        error: expired,
+      });
+    });
+    const aliceOutcome = captureRejection(aliceRequest);
+
+    expect(screen.getByLabelText("Логин")).toHaveValue("alice");
+    await user.type(screen.getByLabelText("Пароль"), "alice-secret-password");
+    expect(screen.getByRole("button", { name: "Войти" })).toBeEnabled();
+
+    let bobRequest: Promise<unknown> | undefined;
+    act(() => {
+      bobRequest = app.reauth.request({
+        ref: TEST_CONTEST_REF,
+        user: bob,
+        error: expired,
+      });
+    });
+    const bobOutcome = captureRejection(bobRequest);
+
+    expect(await aliceOutcome).toBe(expired);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Логин")).toHaveValue("bob");
+    expect(screen.getByLabelText<HTMLInputElement>("Пароль").value).toBe("");
+    expect(screen.getByRole("button", { name: "Войти" })).toBeDisabled();
+
+    act(() => {
+      app.reauth.cancel();
+    });
+    expect(await bobOutcome).toBe(expired);
     app.dispose();
   });
 });
@@ -471,5 +527,163 @@ describe("Kit components smoke tests", () => {
 
     await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     expect(screen.getByLabelText("Секрет")).toHaveAttribute("type", "text");
+  });
+});
+
+const TAILWIND_LAYER_ENTRY = [
+  "@layer theme, base, components, utilities;",
+  "@layer utilities {",
+  "  @tailwind utilities;",
+  "}",
+].join("\n");
+
+const uiRequire = createRequire(import.meta.url);
+
+const readTestCss = (target: string): string =>
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- test-only helper reading static package stylesheets
+  readFileSync(target, "utf8");
+
+const TOKENS_CSS = readTestCss(uiRequire.resolve("../src/tokens.example.css"));
+const SOURCE_CSS = readTestCss(uiRequire.resolve("../src/source.css"));
+const KATEX_CSS = readTestCss(uiRequire.resolve("katex/dist/katex.min.css"));
+
+const STYLESHEET_SOURCES: Readonly<Record<string, string>> = {
+  tailwindcss: TAILWIND_LAYER_ENTRY,
+  "./source.css": SOURCE_CSS,
+  "katex/dist/katex.min.css": KATEX_CSS,
+};
+
+const compileUiStylesheet = async (
+  candidates: readonly string[],
+  entryCss = TOKENS_CSS,
+): Promise<string> => {
+  const compiler = await compile(entryCss, {
+    base: "/virtual/packages/ui/src",
+    loadStylesheet: (id) => {
+      const content = STYLESHEET_SOURCES[id];
+      if (content === undefined) {
+        return Promise.reject(new Error(`Unexpected stylesheet import in test: ${id}`));
+      }
+      return Promise.resolve({
+        path: `/virtual/${id}`,
+        base: "/virtual/packages/ui/src",
+        content,
+      });
+    },
+  });
+  return compiler.build([...candidates]);
+};
+
+const withInjectedStyle = (css: string, run: () => void): void => {
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.append(style);
+  try {
+    run();
+  } finally {
+    style.remove();
+  }
+};
+
+describe("CSS cascade for KaTeX and button hover states", () => {
+  it("resets .katex-display margin to 0 inside Tex for both layered and unlayered KaTeX imports", async () => {
+    expect(TOKENS_CSS).toContain('@import "katex/dist/katex.min.css" layer(base);');
+    expect(KATEX_CSS).toContain(".katex-display{display:block;margin:1em 0");
+
+    const layeredCss = await compileUiStylesheet(["math-display"]);
+    const unlayeredTokens = TOKENS_CSS.replace(
+      '@import "katex/dist/katex.min.css" layer(base);',
+      '@import "katex/dist/katex.min.css";',
+    );
+    const unlayeredCss = await compileUiStylesheet(["math-display"], unlayeredTokens);
+    expect(layeredCss).toContain(".katex-display");
+    expect(layeredCss).toContain(".math-display .katex-display");
+
+    render(<Tex>{"$$c^2 = a^2 + b^2$$"}</Tex>);
+    const katexDisplay = document.querySelector<HTMLElement>(".math-display .katex-display");
+    expect(katexDisplay).not.toBeNull();
+    if (katexDisplay === null) {
+      return;
+    }
+
+    // Verify bare KaTeX CSS on its own sets non-zero margin, proving our cascade override is what resets it.
+    withInjectedStyle(KATEX_CSS, () => {
+      expect(globalThis.getComputedStyle(katexDisplay).margin).not.toBe("0px");
+    });
+    withInjectedStyle(layeredCss, () => {
+      expect(globalThis.getComputedStyle(katexDisplay).margin).toBe("0px");
+    });
+    withInjectedStyle(unlayeredCss, () => {
+      expect(globalThis.getComputedStyle(katexDisplay).margin).toBe("0px");
+    });
+  });
+
+  it("lets Button hover background and color utilities beat resting utility classes", async () => {
+    render(
+      <div>
+        <Button variant="primary">Отправить</Button>
+        <Button disabled variant="primary">
+          Недоступно
+        </Button>
+        <Button variant="secondary">Отмена</Button>
+        <Button variant="ghost">Скрыть</Button>
+      </div>,
+    );
+
+    const primary = screen.getByRole("button", { name: "Отправить" });
+    const primaryDisabled = screen.getByRole("button", { name: "Недоступно" });
+    const secondary = screen.getByRole("button", { name: "Отмена" });
+    const ghost = screen.getByRole("button", { name: "Скрыть" });
+
+    const candidates = new Set<string>();
+    for (const button of [primary, primaryDisabled, secondary, ghost]) {
+      for (const token of button.classList) {
+        candidates.add(token);
+      }
+    }
+
+    const compiledCss = await compileUiStylesheet([...candidates]);
+    expect(compiledCss).toContain(".bg-ink");
+    expect(compiledCss).toContain("bg-ink-hover");
+    expect(compiledCss).not.toContain(".bj-prim");
+    expect(compiledCss).not.toContain(".bj-hov");
+    expect(compiledCss).not.toContain(".bj-quiet");
+
+    // Emulate pointer hover in jsdom while preserving the exact @layer ordering produced by Tailwind.
+    // Concrete RGB token overrides let jsdom resolve var(--*) since cssstyle does not compute oklch().
+    const jsdomTokenColors =
+      ":root { --ink: #111111; --ink-hover: #333333; --paper: #fafafa; --card: #ffffff; --wash: #eeeeee; --muted: #666666; }";
+    const hoverTestableCss = `${compiledCss
+      .replaceAll("@media (hover: hover)", "@media all")
+      .replaceAll(
+        ":not(:disabled):hover",
+        ":not(:disabled)[data-test-hover]",
+      )}\n${jsdomTokenColors}`;
+
+    withInjectedStyle(hoverTestableCss, () => {
+      expect(globalThis.getComputedStyle(primary).backgroundColor).toBe("rgb(17, 17, 17)");
+      primary.dataset["testHover"] = "";
+      expect(globalThis.getComputedStyle(primary).backgroundColor).toBe("rgb(51, 51, 51)");
+
+      expect(globalThis.getComputedStyle(primaryDisabled).backgroundColor).toBe(
+        "rgb(238, 238, 238)",
+      );
+      primaryDisabled.dataset["testHover"] = "";
+      expect(globalThis.getComputedStyle(primaryDisabled).backgroundColor).toBe(
+        "rgb(238, 238, 238)",
+      );
+
+      expect(globalThis.getComputedStyle(secondary).backgroundColor).toBe("rgb(255, 255, 255)");
+      secondary.dataset["testHover"] = "";
+      expect(globalThis.getComputedStyle(secondary).backgroundColor).toBe("rgb(238, 238, 238)");
+
+      const ghostRestBg = globalThis.getComputedStyle(ghost).backgroundColor;
+      expect(globalThis.getComputedStyle(ghost).color).toBe("rgb(102, 102, 102)");
+      ghost.dataset["testHover"] = "";
+      const ghostHoverStyle = globalThis.getComputedStyle(ghost);
+      expect(ghostHoverStyle.backgroundColor).toBe("rgb(238, 238, 238)");
+      expect(ghostHoverStyle.backgroundColor).not.toBe(ghostRestBg);
+      expect(ghostHoverStyle.color).toBe("rgb(17, 17, 17)");
+    });
   });
 });

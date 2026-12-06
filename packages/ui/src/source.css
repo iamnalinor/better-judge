@@ -8,6 +8,7 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --ground: color-mix(in oklch, var(--wash) 80%, var(--rule));
   --rule2: color-mix(in oklch, var(--rule) 55%, var(--muted));
   --wash2: color-mix(in oklch, var(--wash) 60%, var(--paper));
+  --ink-hover: color-mix(in oklch, var(--ink) 85%, var(--paper));
   --brand-mark: var(--thm);
   --warn: color-mix(in oklch, var(--org) 70%, var(--ink));
   --warn-bg: color-mix(in oklch, var(--org) 14%, var(--paper));
@@ -48,6 +49,7 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --font-mono: var(--mono);
   --color-rule2: var(--rule2);
   --color-wash2: var(--wash2);
+  --color-ink-hover: var(--ink-hover);
   --color-ground: var(--ground);
   --color-brand-mark: var(--brand-mark);
   --color-ok: var(--ex);
@@ -88,17 +90,6 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   }
   .bj-press:active:not(:disabled) {
     transform: scale(0.97);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .bj-hov:hover:not(:disabled) {
-      background: var(--wash);
-    }
-    .bj-quiet:hover:not(:disabled) {
-      color: var(--ink);
-    }
-    .bj-prim:hover:not(:disabled) {
-      background: color-mix(in oklch, var(--ink) 85%, var(--paper));
-    }
   }
 
   /* Verdict chips: the code is always text, colour only helps to scan. */
@@ -432,14 +423,14 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     overflow-y: hidden;
     padding: 2px 0;
   }
-  .math-display .katex-display {
-    margin: 0;
-  }
 }
 
-/* Unlayered KaTeX override so font-size beats unlayered katex.min.css. */
+/* Unlayered KaTeX overrides so they beat katex.min.css even if a host omits layer(base). */
 .katex {
   font-size: 1.04em;
+}
+.math-display .katex-display {
+  margin: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
