@@ -1,4 +1,6 @@
-/** Participant status mapping (participant API §5.7):
+/** Providers map numeric eJudge run statuses to these submission verdicts.
+Source: https://github.com/blackav/ejudge/blob/v3.14.0/include/ejudge/runlog.h#L23-L65
+
 0 OK, 1 CE, 2 RT, 3 TL, 4 PE, 5 WA, 6 CF (checker failure), 7 PT, 8 AC (accepted for testing),
 9 IG, 10 DQ, 11 Q (pending), 12 ML, 13 SV, 14 ST (style), 15 WT (wall time),
 16 PR (pending review), 17 RJ, 18 SK, 19 SY (synchronization failure), 23 SM (summoned).
