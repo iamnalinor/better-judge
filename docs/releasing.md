@@ -1,6 +1,6 @@
 # Releasing Better Judge
 
-Use Node.js 24 and the repository's Bun version for release checks. `bun run verify-pack` installs the same tarball in a contract-only Node.js project and a TypeScript Vite/Tailwind project with Chromium. Install the browser with `bunx playwright install chromium` first.
+Use Node.js 24 and the repository's Bun version for release checks. `bun run verify-pack` installs the same tarball in a contract-only Node.js project and a TypeScript Vite/Tailwind project with Chromium. Install the browser and its system libraries with `bunx --no-install playwright install --with-deps chromium` first; CI runs the same command. Without `--with-deps` the browser downloads, but may fail to start on a machine that lacks the system libraries.
 
 ## Prepare and publish
 
@@ -44,7 +44,7 @@ From the Better Judge root, build and verify an archive.
 
 ```sh
 bun install --frozen-lockfile
-bunx playwright install chromium
+bunx --no-install playwright install --with-deps chromium
 bun run build
 bun run verify-pack /tmp/better-judge.tgz
 ```

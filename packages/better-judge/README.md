@@ -34,7 +34,7 @@ Define the host's semantic colors, text sizes and radii. Use the [example theme]
 To use `reactRouterAdapter` or `createContestRoutes` from `@iamnalinor/better-judge/ui/react-router`, install the optional peer explicitly.
 
 ```sh
-npm install 'react-router@^8.5.1'
+npm install 'react-router@^8.5.3'
 ```
 
 Hosts that use their own router can implement `RouterAdapter` with the core UI dependencies.

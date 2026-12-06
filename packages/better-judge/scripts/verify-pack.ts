@@ -195,7 +195,7 @@ const verifyConsumers = async (directory: string, tarball: string): Promise<void
   console.log(
     "Every Node-compatible export passed runtime and type resolution without React Router.",
   );
-  install(ui, ["react-router@8.5.1"]);
+  install(ui, ["react-router@8.5.3"]);
   await verifyUi(ui);
 };
 

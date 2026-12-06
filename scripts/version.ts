@@ -83,9 +83,13 @@ if (import.meta.main) {
   if (version === undefined || extra.length > 0) {
     throw new Error("Usage: bun run version <exact-semver>");
   }
+  if (process.versions["bun"] === undefined) {
+    throw new Error("Run the version command with Bun: bun run version <exact-semver>.");
+  }
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   syncWorkspaceVersions(cwd, version);
   // Bun's frozen install can accept stale versions in workspace records.
+  // Runs under Bun, so the executable is Bun itself.
   execFileSync(process.execPath, ["install", "--lockfile-only", "--ignore-scripts"], {
     cwd,
     stdio: "inherit",
