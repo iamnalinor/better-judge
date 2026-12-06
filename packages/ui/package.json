@@ -1,6 +1,7 @@
 {
-  "name": "@iamnalinor/better-judge-ui",
+  "name": "@better-judge/ui",
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "sideEffects": [
     "**/*.css"

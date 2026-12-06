@@ -1,6 +1,7 @@
 {
-  "name": "@iamnalinor/better-judge-transport-ext",
+  "name": "@better-judge/transport-ext",
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "sideEffects": false,
   "exports": {

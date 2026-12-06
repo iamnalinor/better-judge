@@ -19,7 +19,7 @@ const config = {
       severity: "error",
       from: { path: "^packages/contract/" },
       to: {
-        path: "(?:^packages/(?!contract/)|(?:^|/)@iamnalinor/better-judge-(?!contract(?:/|$)))",
+        path: "(?:^packages/(?!contract/)|(?:^|/)@better-judge/(?!contract(?:/|$)))",
       },
     },
     {
@@ -29,7 +29,7 @@ const config = {
       severity: "error",
       from: { path: "^packages/ui/", pathNot: "[.](?:test|spec)[.]tsx?$" },
       to: {
-        path: "(?:^packages/|(?:^|/)@iamnalinor/better-judge-)(?:provider-[^/]+|transport-[^/]+|adapters|runner)(?:/|$)",
+        path: "(?:^packages/|(?:^|/)@better-judge/)(?:provider-[^/]+|transport-[^/]+|adapters|runner)(?:/|$)",
       },
     },
     {
@@ -39,7 +39,7 @@ const config = {
       severity: "error",
       from: { path: "^packages/runner/" },
       to: {
-        path: "(?:^packages/|(?:^|/)@iamnalinor/better-judge-)(?:auth|provider-[^/]+|transport-[^/]+|ui)(?:/|$)",
+        path: "(?:^packages/|(?:^|/)@better-judge/)(?:auth|provider-[^/]+|transport-[^/]+|ui)(?:/|$)",
       },
     },
     {
@@ -49,7 +49,7 @@ const config = {
       severity: "error",
       from: { path: "^packages/provider-ejudge/" },
       to: {
-        path: "(?:^packages/|(?:^|/)@iamnalinor/better-judge-)(?:ui|auth)(?:/|$)|(?:^|/)node_modules/react(?:-dom)?(?:/|$)|^react(?:-dom)?(?:/|$)",
+        path: "(?:^packages/|(?:^|/)@better-judge/)(?:ui|auth)(?:/|$)|(?:^|/)node_modules/react(?:-dom)?(?:/|$)|^react(?:-dom)?(?:/|$)",
       },
     },
     {
@@ -58,13 +58,12 @@ const config = {
       severity: "error",
       from: { path: "^packages/" },
       to: {
-        path: "^(?:apps|e2e)/|(?:^|/)@iamnalinor/better-judge-(?:mock|extension|e2e)(?:/|$)",
+        path: "^(?:apps|e2e)/|(?:^|/)@better-judge/(?:mock|extension|e2e)(?:/|$)",
       },
     },
     {
       name: "no-cross-package-relative-imports",
-      comment:
-        "Cross-package imports must go through `@iamnalinor/better-judge-*`, never relative paths.",
+      comment: "Cross-package imports must go through `@better-judge/*`, never relative paths.",
       severity: "error",
       from: { path: "^(packages|apps)/([^/]+)/" },
       to: {
@@ -76,8 +75,7 @@ const config = {
     },
     {
       name: "no-e2e-relative-package-imports",
-      comment:
-        "e2e tests must import packages through `@iamnalinor/better-judge-*`, never relative paths.",
+      comment: "e2e tests must import packages through `@better-judge/*`, never relative paths.",
       severity: "error",
       from: { path: "^e2e/" },
       to: {

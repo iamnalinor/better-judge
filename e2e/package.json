@@ -1,5 +1,5 @@
 {
-  "name": "@iamnalinor/better-judge-e2e",
+  "name": "@better-judge/e2e",
   "version": "0.0.0",
   "private": true,
   "type": "module",

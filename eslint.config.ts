@@ -213,7 +213,7 @@ export default defineConfig([
       "perfectionist/sort-heritage-clauses": "error",
       "perfectionist/sort-imports": [
         "error",
-        { internalPattern: ["^@iamnalinor/better-judge-"], newlinesBetween: 1 },
+        { internalPattern: ["^@better-judge/"], newlinesBetween: 1 },
       ],
       "perfectionist/sort-intersection-types": "error",
       "perfectionist/sort-jsx-props": "error",

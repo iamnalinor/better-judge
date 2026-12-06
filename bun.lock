@@ -39,47 +39,47 @@
       },
     },
     "apps/extension": {
-      "name": "@iamnalinor/better-judge-extension",
+      "name": "@better-judge/extension",
       "version": "0.0.0",
     },
     "apps/mock": {
-      "name": "@iamnalinor/better-judge-mock",
+      "name": "@better-judge/mock",
       "version": "0.0.0",
     },
     "e2e": {
-      "name": "@iamnalinor/better-judge-e2e",
+      "name": "@better-judge/e2e",
       "version": "0.0.0",
     },
     "packages/adapters": {
-      "name": "@iamnalinor/better-judge-adapters",
+      "name": "@better-judge/adapters",
       "version": "0.0.0",
     },
     "packages/auth": {
-      "name": "@iamnalinor/better-judge-auth",
+      "name": "@better-judge/auth",
       "version": "0.0.0",
     },
     "packages/contract": {
-      "name": "@iamnalinor/better-judge-contract",
+      "name": "@better-judge/contract",
       "version": "0.0.0",
     },
     "packages/provider-ejudge": {
-      "name": "@iamnalinor/better-judge-provider-ejudge",
+      "name": "@better-judge/provider-ejudge",
       "version": "0.0.0",
     },
     "packages/provider-mock": {
-      "name": "@iamnalinor/better-judge-provider-mock",
+      "name": "@better-judge/provider-mock",
       "version": "0.0.0",
     },
     "packages/runner": {
-      "name": "@iamnalinor/better-judge-runner",
+      "name": "@better-judge/runner",
       "version": "0.0.0",
     },
     "packages/transport-ext": {
-      "name": "@iamnalinor/better-judge-transport-ext",
+      "name": "@better-judge/transport-ext",
       "version": "0.0.0",
     },
     "packages/ui": {
-      "name": "@iamnalinor/better-judge-ui",
+      "name": "@better-judge/ui",
       "version": "0.0.0",
     },
   },
@@ -115,6 +115,28 @@
     "@babel/traverse": ["@babel/traverse@7.29.17", "", { "dependencies": { "@babel/code-frame": "^7.29.17", "@babel/generator": "^7.29.17", "@babel/helper-globals": "^7.29.17", "@babel/parser": "^7.29.17", "@babel/template": "^7.29.17", "@babel/types": "^7.29.17", "debug": "^4.3.1" } }, "sha512-q+CnfQcmNfDdOUARkt9FWtdR0HPOCcyQBj1Z7l2SOpFIfUB/XI3dXS0B5UOlZWwQCun80xVhgcv4ip6w128u9g=="],
 
     "@babel/types": ["@babel/types@7.29.17", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.17", "@babel/helper-validator-identifier": "^7.29.17" } }, "sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q=="],
+
+    "@better-judge/adapters": ["@better-judge/adapters@workspace:packages/adapters"],
+
+    "@better-judge/auth": ["@better-judge/auth@workspace:packages/auth"],
+
+    "@better-judge/contract": ["@better-judge/contract@workspace:packages/contract"],
+
+    "@better-judge/e2e": ["@better-judge/e2e@workspace:e2e"],
+
+    "@better-judge/extension": ["@better-judge/extension@workspace:apps/extension"],
+
+    "@better-judge/mock": ["@better-judge/mock@workspace:apps/mock"],
+
+    "@better-judge/provider-ejudge": ["@better-judge/provider-ejudge@workspace:packages/provider-ejudge"],
+
+    "@better-judge/provider-mock": ["@better-judge/provider-mock@workspace:packages/provider-mock"],
+
+    "@better-judge/runner": ["@better-judge/runner@workspace:packages/runner"],
+
+    "@better-judge/transport-ext": ["@better-judge/transport-ext@workspace:packages/transport-ext"],
+
+    "@better-judge/ui": ["@better-judge/ui@workspace:packages/ui"],
 
     "@biomejs/biome": ["@biomejs/biome@2.6.9", "", { "optionalDependencies": { "@biomejs/cli-android-arm64": "2.6.9", "@biomejs/cli-android-x64": "2.6.9", "@biomejs/cli-darwin-arm64": "2.6.9", "@biomejs/cli-darwin-x64": "2.6.9", "@biomejs/cli-linux-arm64": "2.6.9", "@biomejs/cli-linux-arm64-musl": "2.6.9", "@biomejs/cli-linux-x64": "2.6.9", "@biomejs/cli-linux-x64-musl": "2.6.9", "@biomejs/cli-win32-arm64": "2.6.9", "@biomejs/cli-win32-x64": "2.6.9" }, "bin": { "biome": "bin/biome" } }, "sha512-RelCBDzTXu4DBU8c35P4iMrDO80SUjW0OgjDA7CT1z3UcCU5IclWTZ2XnMelI4frQL//xg2K2BQxAhcOKxdPQA=="],
 
@@ -193,28 +215,6 @@
     "@humanwhocodes/module-importer": ["@humanwhocodes/module-importer@1.0.1", "", {}, "sha512-bxveV4V8v5Yb4ncFTT3rPSgZBOpCkjfK0y4oVVVJwIuDVBRMDXrPyXRL988i5ap9m9bnyEEjWfm5WkBmtffLfA=="],
 
     "@humanwhocodes/retry": ["@humanwhocodes/retry@0.4.3", "", {}, "sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ=="],
-
-    "@iamnalinor/better-judge-adapters": ["@iamnalinor/better-judge-adapters@workspace:packages/adapters"],
-
-    "@iamnalinor/better-judge-auth": ["@iamnalinor/better-judge-auth@workspace:packages/auth"],
-
-    "@iamnalinor/better-judge-contract": ["@iamnalinor/better-judge-contract@workspace:packages/contract"],
-
-    "@iamnalinor/better-judge-e2e": ["@iamnalinor/better-judge-e2e@workspace:e2e"],
-
-    "@iamnalinor/better-judge-extension": ["@iamnalinor/better-judge-extension@workspace:apps/extension"],
-
-    "@iamnalinor/better-judge-mock": ["@iamnalinor/better-judge-mock@workspace:apps/mock"],
-
-    "@iamnalinor/better-judge-provider-ejudge": ["@iamnalinor/better-judge-provider-ejudge@workspace:packages/provider-ejudge"],
-
-    "@iamnalinor/better-judge-provider-mock": ["@iamnalinor/better-judge-provider-mock@workspace:packages/provider-mock"],
-
-    "@iamnalinor/better-judge-runner": ["@iamnalinor/better-judge-runner@workspace:packages/runner"],
-
-    "@iamnalinor/better-judge-transport-ext": ["@iamnalinor/better-judge-transport-ext@workspace:packages/transport-ext"],
-
-    "@iamnalinor/better-judge-ui": ["@iamnalinor/better-judge-ui@workspace:packages/ui"],
 
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
 

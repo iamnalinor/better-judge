@@ -1,6 +1,7 @@
 {
-  "name": "@iamnalinor/better-judge-adapters",
+  "name": "@better-judge/adapters",
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "sideEffects": false,
   "exports": {

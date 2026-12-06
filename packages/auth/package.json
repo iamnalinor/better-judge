@@ -1,6 +1,7 @@
 {
-  "name": "@iamnalinor/better-judge-auth",
+  "name": "@better-judge/auth",
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "sideEffects": false,
   "exports": {
