@@ -62,7 +62,7 @@ const ContestRow = ({
 
   return (
     <div
-      className={`bj-hov relative ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
+      className={`not-disabled:hover:bg-wash relative ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
     >
       <span className="px-3 font-semibold text-muted tabular-nums">{contest.ref.contestId}</span>
       <Link

@@ -94,7 +94,7 @@ export const providerError = (
   Object.assign(new Error(failureMessage(kind, detail), { cause }), {
     kind,
     retryable,
-    ...(detail && "userReason" in detail && { reason: detail.userReason }),
+    ...(detail !== undefined && "userReason" in detail && { reason: detail.userReason }),
   });
 
 const isErrorKind = (value: unknown): value is ProviderErrorKind =>

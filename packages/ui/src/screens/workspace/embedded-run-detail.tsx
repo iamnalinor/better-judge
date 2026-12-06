@@ -50,7 +50,7 @@ const EmbeddedRunContent = ({
     <div className="bj-fade-in flex flex-col gap-5 px-5 pt-3 pb-5">
       <div className="-ml-2 flex items-center gap-1 text-footnote">
         <button
-          className="bj-hov bj-press flex h-8 items-center gap-1 rounded-md border-0 bg-transparent px-2 text-muted"
+          className="not-disabled:hover:bg-wash bj-press flex h-8 items-center gap-1 rounded-md border-0 bg-transparent px-2 text-muted"
           onClick={onBack}
           type="button"
         >

@@ -117,7 +117,7 @@ const ProtocolRow = ({
       {isExpandable ? (
         <button
           aria-expanded={isExpanded}
-          className={`bj-hov grid w-full ${cols} items-center gap-2 border-0 bg-transparent text-left ${padClass}`}
+          className={`not-disabled:hover:bg-wash grid w-full ${cols} items-center gap-2 border-0 bg-transparent text-left ${padClass}`}
           onClick={onToggle}
           type="button"
         >

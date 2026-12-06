@@ -12,7 +12,7 @@ import type {
 import { useContestApp, useSession } from "../../../app/contest-app-provider.tsx";
 import { DataCells, type TestDataCellInput } from "../../../kit/display/data-cells.tsx";
 import { Button } from "../../../kit/primitives/button.tsx";
-import { describeUiError } from "../error-view.ts";
+import { formatInlineError } from "../error-view.ts";
 import { formatMemoryBytes, formatTimeMs } from "../format.ts";
 
 export type TestWithOptionalData = RunTestSummary & {
@@ -103,7 +103,7 @@ export const TestDetailBody = ({
     try {
       setLoaded(await fetchTestStreams(app, contestRef, { runId, testNum: test.number }));
     } catch (error) {
-      setErrorText(describeUiError(error).summary);
+      setErrorText(formatInlineError(error));
     } finally {
       setIsLoading(false);
     }

@@ -98,7 +98,7 @@ const RunNavigationFooter = ({
 }): JSX.Element => (
   <div className="mt-8 flex items-center justify-center gap-x-6 border-t border-rule pt-4 text-caption text-faint">
     <button
-      className="bj-hov bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-1 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
+      className="not-disabled:hover:bg-wash bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-1 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
       disabled={prevRun === undefined}
       onClick={() => {
         if (prevRun !== undefined) {
@@ -112,7 +112,7 @@ const RunNavigationFooter = ({
       <span>Предыдущая</span>
     </button>
     <button
-      className="bj-hov bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-1 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
+      className="not-disabled:hover:bg-wash bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-1 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
       disabled={nextRun === undefined}
       onClick={() => {
         if (nextRun !== undefined) {

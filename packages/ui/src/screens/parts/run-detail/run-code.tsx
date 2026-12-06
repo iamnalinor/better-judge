@@ -147,7 +147,7 @@ const DiffToggle = ({
   readonly onToggle: (isChecked: boolean) => void;
 }): JSX.Element => (
   <label
-    className={`bj-press flex h-8 cursor-pointer items-center gap-2 rounded-md border pr-2.5 pl-2 text-footnote text-ink select-none ${isShowingDiff ? "border-rule2 bg-wash" : "bj-hov border-rule bg-card"}`}
+    className={`bj-press flex h-8 cursor-pointer items-center gap-2 rounded-md border pr-2.5 pl-2 text-footnote text-ink select-none ${isShowingDiff ? "border-rule2 bg-wash" : "not-disabled:hover:bg-wash border-rule bg-card"}`}
   >
     <input
       checked={isShowingDiff}

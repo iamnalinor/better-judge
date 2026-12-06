@@ -154,7 +154,7 @@ export const StandingsRowView = ({
 
   return (
     <div
-      className={`bj-hov flex items-stretch border-b border-rule text-subhead sm:text-body ${row.isCurrentUser ? "bg-wash font-semibold" : "bg-paper"}`}
+      className={`not-disabled:hover:bg-wash flex items-stretch border-b border-rule text-subhead sm:text-body ${row.isCurrentUser ? "bg-wash font-semibold" : "bg-paper"}`}
     >
       <span className="flex w-16 flex-none items-center px-3 py-3.5 font-semibold whitespace-nowrap text-muted tabular-nums">
         {row.place ?? ""}

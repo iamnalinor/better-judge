@@ -135,7 +135,7 @@ const EditorFileUpload = ({
 
   return (
     <label
-      className="bj-hov relative flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-footnote text-muted"
+      className="not-disabled:hover:bg-wash relative flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-footnote text-muted"
       title="Загрузить файл"
     >
       <Clip size={15} />

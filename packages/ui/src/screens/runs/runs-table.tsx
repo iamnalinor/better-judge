@@ -63,7 +63,7 @@ export const RunRow = ({
 
   return (
     <Link
-      className={`bj-hov ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body`}
+      className={`not-disabled:hover:bg-wash ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body`}
       to={contestHref.run(router.basePath, contestId, run.id)}
     >
       <span className="row-span-2 self-start truncate px-1 text-muted md:row-span-1 md:self-center md:px-3 md:py-3.5">
@@ -129,7 +129,7 @@ export const PaginationBar = ({
     <nav aria-label="Страницы" className="mt-5 flex items-center gap-1">
       <button
         aria-label="Предыдущая страница"
-        className="bj-hov bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted disabled:opacity-35"
+        className="not-disabled:hover:bg-wash bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted disabled:opacity-35"
         disabled={page === 0}
         onClick={() => {
           onSelectPage(page - 1);
@@ -151,7 +151,7 @@ export const PaginationBar = ({
         ) : (
           <button
             aria-current={entry === page ? "page" : undefined}
-            className={`bj-press h-10 min-w-10 rounded-md border-0 px-1.5 text-subhead ${entry === page ? "bg-wash font-semibold text-ink" : "bj-hov bg-transparent text-muted"}`}
+            className={`bj-press h-10 min-w-10 rounded-md border-0 px-1.5 text-subhead ${entry === page ? "bg-wash font-semibold text-ink" : "not-disabled:hover:bg-wash bg-transparent text-muted"}`}
             key={entry}
             onClick={() => {
               onSelectPage(entry);
@@ -164,7 +164,7 @@ export const PaginationBar = ({
       )}
       <button
         aria-label="Следующая страница"
-        className="bj-hov bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted disabled:opacity-35"
+        className="not-disabled:hover:bg-wash bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted disabled:opacity-35"
         disabled={page >= pageCount - 1}
         onClick={() => {
           onSelectPage(page + 1);

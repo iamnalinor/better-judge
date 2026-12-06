@@ -5,6 +5,7 @@ import {
   projectProviderError,
   type SafeLogError,
 } from "../../app/safe-error.ts";
+import { reasonTitle } from "./error-reasons.ts";
 
 export type ErrorCopy = {
   readonly title: string;
@@ -32,8 +33,8 @@ const PROVIDER_ERROR_COPY: Readonly<Record<ProviderErrorKind, KindCopy>> = {
     description: "Требуется повторный вход, чтобы продолжить работу.",
   },
   invalidCredentials: {
-    title: "Неверный логин или пароль",
-    description: "Проверь введённые данные и попробуй ещё раз.",
+    title: "Не удалось войти",
+    description: "Сервер отклонил вход.",
   },
   forbidden: {
     title: "Доступ запрещён",
@@ -74,9 +75,10 @@ export const describeUiError = (error: unknown): ErrorCopy => {
   if (isProviderError(error)) {
     const safe = projectProviderError(error);
     const copy = PROVIDER_ERROR_COPY[safe.kind];
+    const title = error.reason === undefined ? undefined : reasonTitle(error.reason, safe.kind);
     return {
-      title: copy.title,
-      description: copy.description,
+      title: title ?? copy.title,
+      description: title === undefined || safe.kind === "sessionExpired" ? copy.description : "",
       summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}`,
       kind: safe.kind,
     };

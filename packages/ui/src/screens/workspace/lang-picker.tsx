@@ -57,7 +57,7 @@ const LangOptionsMenu = ({
       return (
         <button
           aria-selected={isSelected}
-          className={`bj-press grid h-9 w-full grid-cols-[16px_auto_1fr] items-center gap-2 rounded-md border-0 px-2 text-left text-footnote ${isSelected ? "bg-wash" : "bj-hov bg-transparent"}`}
+          className={`bj-press grid h-9 w-full grid-cols-[16px_auto_1fr] items-center gap-2 rounded-md border-0 px-2 text-left text-footnote ${isSelected ? "bg-wash" : "not-disabled:hover:bg-wash bg-transparent"}`}
           key={item.id}
           onClick={() => {
             onPick(item.id);
@@ -96,7 +96,7 @@ export const LangPicker = ({
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-label="Язык"
-        className={`bj-hov bj-press hit-44 relative -ml-2 flex h-8 items-center gap-1.5 rounded-md border-0 px-2 text-footnote disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
+        className={`not-disabled:hover:bg-wash bj-press hit-44 relative -ml-2 flex h-8 items-center gap-1.5 rounded-md border-0 px-2 text-footnote disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
         disabled={disabled || languages.length === 0}
         onClick={() => {
           setIsOpen((prev) => !prev);
