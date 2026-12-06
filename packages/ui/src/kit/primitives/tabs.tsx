@@ -41,11 +41,11 @@ export const Tabs = <T extends string>({
     const place = (): void => {
       const active = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
       const indicator = indicatorRef.current;
-      if (active === null || active === undefined || indicator === null) {
+      if (indicator === null) {
         return;
       }
-      indicator.style.translate = `${active.offsetLeft}px 0`;
-      indicator.style.width = `${active.offsetWidth}px`;
+      indicator.style.translate = `${active?.offsetLeft ?? 0}px 0`;
+      indicator.style.width = `${active?.offsetWidth ?? 0}px`;
     };
     place();
     const rafId = requestAnimationFrame(() => {
@@ -54,21 +54,19 @@ export const Tabs = <T extends string>({
     return () => {
       cancelAnimationFrame(rafId);
     };
-  }, [tabs.length, value]);
+  }, [tabs, value]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") {
       return;
     }
     const index = tabs.findIndex((tab) => tab.id === value);
-    if (index === -1 || tabs.length === 0) {
-      return;
-    }
     const delta = event.key === "ArrowRight" ? 1 : tabs.length - 1;
-    const next = tabs[(index + delta) % tabs.length];
+    const next = index === -1 ? undefined : tabs[(index + delta) % tabs.length];
     if (next === undefined) {
       return;
     }
+    event.preventDefault();
     onChange(next.id);
     moveFocus(listRef.current);
   };

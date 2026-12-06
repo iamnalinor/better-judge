@@ -8,6 +8,7 @@ import {
   type Credentials,
   type CredentialStore,
   type InstanceRef,
+  isProviderError,
   type Logger,
   noopLogger,
   type Runner,
@@ -103,19 +104,26 @@ const finishLogout = async (
 const buildProbe =
   (config: ContestAppConfig, registry: SessionRegistry) =>
   async (signal: AbortSignal): Promise<void> => {
-    const firstSession = registry.first();
-    if (firstSession !== undefined) {
-      await firstSession.status(signal);
-      return;
+    try {
+      const firstSession = registry.first();
+      if (firstSession !== undefined) {
+        await firstSession.status(signal);
+        return;
+      }
+      if (config.defaultContestId !== undefined) {
+        await config.provider.contestInfo(
+          { instance: config.instance, contestId: config.defaultContestId },
+          signal,
+        );
+        return;
+      }
+      await config.provider.probe(config.instance, signal);
+    } catch (error) {
+      // A server-side session rejection already confirms that the endpoint is reachable.
+      if (!isProviderError(error) || error.kind !== "sessionExpired") {
+        throw error;
+      }
     }
-    if (config.defaultContestId !== undefined) {
-      await config.provider.contestInfo(
-        { instance: config.instance, contestId: config.defaultContestId },
-        signal,
-      );
-      return;
-    }
-    await config.provider.probe(config.instance, signal);
   };
 
 /** Creates the framework-agnostic Better Judge application store outside React. */

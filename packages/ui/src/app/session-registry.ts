@@ -18,12 +18,21 @@ export type SessionRegistry = {
   readonly clear: () => void;
 };
 
-const contestScopeKey = (ref: ContestRef): string => `${ref.instance.origin}\0${ref.contestId}`;
+const contestScope = (ref: ContestRef): readonly [string, string, string] => [
+  ref.instance.origin,
+  ref.instance.entryPath,
+  ref.contestId,
+];
+
+const contestScopeKey = (ref: ContestRef): string => JSON.stringify(contestScope(ref));
 
 const sessionKey = (ref: ContestRef, userId: string): string =>
-  `${ref.instance.origin}\0${ref.contestId}\0${userId}`;
+  JSON.stringify([...contestScope(ref), userId]);
 
-/** Keeps ContestSession instances isolated inside a closure keyed by (origin, contestId, userId). */
+const isActive = (session: ContestSession, activeUsers: ReadonlyMap<string, string>): boolean =>
+  activeUsers.get(contestScopeKey(session.ref)) === session.user.id;
+
+/** Keeps sessions scoped to the endpoint, contest and user. */
 export const createSessionRegistry = (): SessionRegistry => {
   const sessions = new Map<string, ContestSession>();
   const activeUsers = new Map<string, string>();
@@ -50,6 +59,17 @@ export const createSessionRegistry = (): SessionRegistry => {
     return resolvedUserId === undefined ? undefined : sessions.get(sessionKey(ref, resolvedUserId));
   };
 
+  const removeAll = (): readonly ContestSession[] => {
+    const removed = [...sessions.values()];
+    sessions.clear();
+    activeUsers.clear();
+    for (const session of removed) {
+      bumpLogoutEpoch(session.ref);
+      notify(session.ref);
+    }
+    return removed;
+  };
+
   return {
     get,
     set: (session) => {
@@ -69,17 +89,8 @@ export const createSessionRegistry = (): SessionRegistry => {
       }
       return existing;
     },
-    removeAll: () => {
-      const removed = [...sessions.values()];
-      sessions.clear();
-      activeUsers.clear();
-      for (const session of removed) {
-        bumpLogoutEpoch(session.ref);
-        notify(session.ref);
-      }
-      return removed;
-    },
-    first: () => sessions.values().next().value,
+    removeAll,
+    first: () => [...sessions.values()].find((session) => isActive(session, activeUsers)),
     capabilities: (ref) => {
       const session = get(ref);
       if (session === undefined) {
@@ -102,8 +113,7 @@ export const createSessionRegistry = (): SessionRegistry => {
       };
     },
     clear: () => {
-      sessions.clear();
-      activeUsers.clear();
+      removeAll();
       listeners.clear();
     },
   };

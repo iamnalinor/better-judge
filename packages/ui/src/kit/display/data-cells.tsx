@@ -4,6 +4,8 @@ export type TestDataCellInput = {
   readonly input: string;
   readonly expected?: string;
   readonly got: null | string;
+  /** One or both compared streams are still previews or unavailable. */
+  readonly isComparisonIncomplete?: boolean;
   readonly signal?: string;
 };
 
@@ -44,31 +46,42 @@ const makeCell = (
   };
 };
 
-const buildCells = (data: TestDataCellInput): readonly DataCell[] => {
-  const hasExpected = data.expected !== undefined;
-  const expectedLines = hasExpected ? data.expected.split("\n") : null;
-  const gotLines = data.got === null ? null : data.got.split("\n");
-
-  const cells: DataCell[] = [makeCell("Ввод", data.input.split("\n"), { other: null, tone: "" })];
-
-  if (expectedLines !== null) {
-    cells.push(makeCell("Ожидается", expectedLines, { other: gotLines, tone: "ok" }));
-  }
-
+const buildReceivedCell = (data: TestDataCellInput, other: null | readonly string[]): DataCell => {
   if (data.got === null) {
-    cells.push({
+    const isUnavailable = data.isComparisonIncomplete === true && data.signal === undefined;
+    return {
       title: "Получено",
       lines: [],
-      whole: "bad",
-      note: data.signal ?? "Ошибка выполнения",
-    });
-  } else if (data.got.length === 0) {
-    cells.push({ title: "Получено", lines: [], whole: "", note: "Нет вывода" });
-  } else {
-    cells.push(makeCell("Получено", gotLines ?? [], { other: expectedLines, tone: "bad" }));
+      whole: isUnavailable ? "" : "bad",
+      note: isUnavailable ? "Вывод не загружен" : (data.signal ?? "Ошибка выполнения"),
+    };
   }
+  if (data.got.length === 0) {
+    const hasExpectedOutput = other?.some((line) => line.trimEnd().length > 0) === true;
+    return {
+      title: "Получено",
+      lines: [],
+      whole: hasExpectedOutput ? "bad" : "",
+      note: "Нет вывода",
+    };
+  }
+  return makeCell("Получено", data.got.split("\n"), { other, tone: "bad" });
+};
 
-  return cells;
+const buildCells = (data: TestDataCellInput): readonly DataCell[] => {
+  const expectedLines = data.expected?.split("\n");
+  const input = makeCell("Ввод", data.input.split("\n"), { other: null, tone: "" });
+  const canCompare = data.isComparisonIncomplete !== true;
+  const received = buildReceivedCell(data, canCompare ? (expectedLines ?? null) : null);
+
+  if (expectedLines === undefined) {
+    return [input, received];
+  }
+  const expected = makeCell("Ожидается", expectedLines, {
+    other: canCompare ? (data.got?.split("\n") ?? null) : null,
+    tone: "ok",
+  });
+  return [input, expected, received];
 };
 
 const LINE_TONE_CLASS: Readonly<Record<Tone, string>> = {

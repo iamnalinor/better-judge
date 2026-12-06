@@ -53,11 +53,12 @@ export const createBrowserEnvironment = (): ConnectionEnvironment => {
 /** Computes an exponential delay capped at maxDelayMs with bounded negative jitter. */
 export const computeBackoffDelay = (attempt: number, config: BackoffConfig): number => {
   const clampedAttempt = Math.max(0, attempt);
-  const base = Math.min(config.maxDelayMs, config.initialDelayMs * 2 ** clampedAttempt);
+  const maxDelayMs = Math.max(0, config.maxDelayMs);
+  const base = Math.min(maxDelayMs, config.initialDelayMs * 2 ** clampedAttempt);
   const ratio = Math.min(1, Math.max(0, config.jitterRatio));
   const spread = base * ratio;
   const factor = Math.min(1, Math.max(0, config.random()));
-  return Math.round(Math.min(config.maxDelayMs, Math.max(0, base - spread + spread * factor)));
+  return Math.round(Math.min(maxDelayMs, Math.max(0, base - spread + spread * factor)));
 };
 
 export type ProbeHandle = {
@@ -67,7 +68,7 @@ export type ProbeHandle = {
 };
 
 export type ProbeTracker = {
-  readonly startProbe: (timeoutMs: number) => null | ProbeHandle;
+  readonly startProbe: (timeoutMs: number, onTimeout: () => void) => null | ProbeHandle;
   readonly abortActiveProbe: () => void;
 };
 
@@ -78,14 +79,16 @@ export const createProbeTracker = (): ProbeTracker => {
   } = null;
 
   return {
-    startProbe: (timeoutMs) => {
+    startProbe: (timeoutMs, onTimeout) => {
       if (active !== null) {
         return null;
       }
       const controller = new AbortController();
       let timer: null | ReturnType<typeof setTimeout> = setTimeout(() => {
         timer = null;
+        active = null;
         controller.abort();
+        onTimeout();
       }, timeoutMs);
       const clearTimer = (): void => {
         if (timer === null) {

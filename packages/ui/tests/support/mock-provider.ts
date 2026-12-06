@@ -1,7 +1,5 @@
 import { createElement, type JSX } from "react";
 
-import type { RouterAdapter, RouterLinkProps, RouterLocation } from "@better-judge/ui";
-
 import {
   type ContestProvider,
   type ContestRef,
@@ -15,6 +13,12 @@ import {
   runId,
   type UserIdentity,
 } from "@better-judge/contract";
+import {
+  normalizeBasePath,
+  type RouterAdapter,
+  type RouterLinkProps,
+  type RouterLocation,
+} from "@better-judge/ui";
 
 export const TEST_INSTANCE: InstanceRef = {
   origin: "https://judge.example.test",
@@ -121,8 +125,9 @@ const noopNavigate = (): void => undefined;
 const mockNavigateHook = (): (() => void) => noopNavigate;
 
 export const createMockRouter = (basePath = ""): RouterAdapter => {
+  const normalized = normalizeBasePath(basePath);
   const location: RouterLocation = {
-    pathname: basePath.length > 0 ? basePath : "/",
+    pathname: normalized.length > 0 ? normalized : "/",
     search: "",
     hash: "",
   };
@@ -131,6 +136,6 @@ export const createMockRouter = (basePath = ""): RouterAdapter => {
     Link: MockLink,
     useNavigate: mockNavigateHook,
     useLocation: mockLocationHook,
-    basePath,
+    basePath: normalized,
   };
 };

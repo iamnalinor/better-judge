@@ -75,16 +75,21 @@ const obtainRefreshedSession = async (
   if (latest !== started.session) {
     return isMatchingSessionIdentity(latest, started.session) ? latest : null;
   }
-  const candidate = await deps.reauth.request(
-    {
-      ref: started.session.ref,
-      user: started.session.user,
-      sessionVersion: started.version,
-      error,
-    },
-    signal,
-  );
-  return resolveAfterRefresh(deps.registry, started, candidate);
+  try {
+    const candidate = await deps.reauth.request(
+      {
+        ref: started.session.ref,
+        user: started.session.user,
+        sessionVersion: started.version,
+        error,
+      },
+      signal,
+    );
+    return resolveAfterRefresh(deps.registry, started, candidate);
+  } catch (error_) {
+    deps.connection.reportNetworkError(error_);
+    throw error_;
+  }
 };
 
 const recoverSession = async (
@@ -96,10 +101,10 @@ const recoverSession = async (
   },
 ): Promise<void> => {
   const { error, options, started } = failure;
-  deps.connection.reportNetworkError(error);
   if (!isProviderError(error) || error.kind !== "sessionExpired") {
     throw error;
   }
+  deps.connection.reportSuccess();
   const latest = readUnloggedSession(deps.registry, started);
   if (latest === null) {
     throw error;
@@ -111,6 +116,17 @@ const recoverSession = async (
     ...(options?.signal !== undefined && { signal: options.signal }),
   });
   if (refreshed === null || options?.retryOnSessionExpired !== true) {
+    throw error;
+  }
+};
+
+const runRetry = async <T>(connection: ConnectionMonitor, task: () => Promise<T>): Promise<T> => {
+  try {
+    const result = await task();
+    connection.reportSuccess();
+    return result;
+  } catch (error) {
+    connection.reportNetworkError(error);
     throw error;
   }
 };
@@ -136,6 +152,7 @@ export const createSessionRunner =
       deps.connection.reportSuccess();
       return result;
     } catch (error) {
+      deps.connection.reportNetworkError(error);
       await recoverSession(deps, {
         started,
         error,
@@ -145,8 +162,6 @@ export const createSessionRunner =
       if (active === null || !isMatchingSessionIdentity(active, started.session)) {
         throw error;
       }
-      const retried = await task(active, options?.signal);
-      deps.connection.reportSuccess();
-      return retried;
+      return await runRetry(deps.connection, () => task(active, options?.signal));
     }
   };
