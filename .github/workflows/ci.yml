@@ -16,7 +16,7 @@ env:
   CI: 1
 
 jobs:
-  lint:
+  lint-and-unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
