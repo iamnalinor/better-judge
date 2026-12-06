@@ -23,7 +23,14 @@ function attach(event: MessageEvent<unknown>): void {
     } satisfies Reply);
   });
   port.addEventListener("message", (request: MessageEvent<unknown>) => {
-    const message = command.parse(request.data);
+    const decoded = command.safeParse(request.data);
+    if (!decoded.success) {
+      const reply = request.ports[0];
+      reply?.postMessage({ kind: "error", message: "Invalid engine request" } satisfies Reply);
+      reply?.close();
+      return;
+    }
+    const message = decoded.data;
     const transfers = message.kind === "load" ? Object.values(message.assets) : [];
     worker.postMessage(message, [...request.ports, ...transfers]);
   });

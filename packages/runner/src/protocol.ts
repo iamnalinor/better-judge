@@ -4,9 +4,10 @@ export const MAX_OUTPUT: number = 64 * 1024;
 export const MAX_ASSET: number = 25 * 1024 * 1024;
 const bytes = z.instanceof(ArrayBuffer);
 const bundle = z.record(z.string(), bytes);
+const assetName = z.string().regex(/^\w[\w.+-]*$/u);
 export const manifest: z.ZodType<Record<string, string[]>> = z.record(
-  z.string().regex(/^[\w.+-]+$/u),
-  z.array(z.string().regex(/^[\w.+-]+$/u)).nonempty(),
+  assetName,
+  z.array(assetName).nonempty(),
 );
 export const boot: z.ZodType<{ script: ArrayBuffer }> = z.object({ script: bytes });
 const program = bytes;
