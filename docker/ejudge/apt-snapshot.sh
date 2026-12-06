@@ -2,8 +2,7 @@
 # Pins apt to the snapshot.debian.org timestamp the base image was built from.
 #
 # Why: the official Debian image records that timestamp as a comment above every
-# URIs line (debuerreotype, https://github.com/debuerreotype/debuerreotype/blob/master/scripts.mk)
-# while pointing apt at the live mirror. Rewriting URIs to the recorded snapshot makes
+# URIs line while pointing apt at the live mirror. Rewriting URIs to the recorded snapshot makes
 # `apt-get install` resolve to the same package versions as the base layer instead of
 # whatever the mirror serves today. The timestamp is read from the image itself, so it
 # cannot drift from the pinned base digest.
@@ -32,8 +31,8 @@ awk '
 mv "$src.new" "$src"
 
 # Why: snapshot Release files are older than apt's Valid-Until window (hence
-# Check-Valid-Until above), and the snapshot service answers 429 to pipelined
-# bursts (https://snapshot.debian.org/), so requests are retried and not pipelined.
+# Check-Valid-Until above), and the snapshot service can return HTTP 429 on
+# pipelined bursts. Disable pipelining and retry transient failures.
 cat > /etc/apt/apt.conf.d/80snapshot <<'EOF'
 Acquire::Retries "5";
 Acquire::http::Pipeline-Depth "0";

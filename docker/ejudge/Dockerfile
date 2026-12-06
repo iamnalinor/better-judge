@@ -1,4 +1,4 @@
-# eJudge (https://github.com/blackav/ejudge) as a disposable stand for live E2E.
+# eJudge as a disposable stand for live E2E.
 # One Dockerfile serves every pinned upstream tag; the version is a build argument.
 
 ARG DEBIAN_BASE=debian:trixie-slim
@@ -6,8 +6,7 @@ ARG DEBIAN_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b048
 # Upstream tags are movable references; the SHA is the actual pin. The pair is verified after the clone.
 ARG EJUDGE_TAG=v3.10.3
 ARG EJUDGE_SHA=5857f1569f569f4b7ea28ef0885b148384825df2
-# `make` parallelism. The default keeps the build inside a modest RAM budget on a laptop;
-# CI runners may raise it with --build-arg JOBS=<n>.
+# Bound compiler parallelism for predictable memory use in local builds and CI.
 ARG JOBS=3
 
 # Both stages start here, so the apt pin is written once.
@@ -43,10 +42,6 @@ RUN resolved="$(git rev-parse "refs/tags/${EJUDGE_TAG}^{commit}")" \
  && { [ "${resolved}" = "${EJUDGE_SHA}" ] \
       || { echo "EJUDGE_TAG=${EJUDGE_TAG} resolves to ${resolved}, pinned is ${EJUDGE_SHA}" >&2; exit 1; }; } \
  && git checkout --quiet --detach "${EJUDGE_SHA}"
-
-# Both tags hard-code the XML userlist session lifetime. Patch the server-side expiry used by the participant API.
-COPY session-ttl.patch /tmp/session-ttl.patch
-RUN git apply /tmp/session-ttl.patch
 
 # Why: a fresh checkout carries mtimes in write order, so make tries to refresh the checked-in autotools
 # outputs and asks for the exact automake release upstream used (libdwarf/missing runs aclocal-1.16).
@@ -106,9 +101,10 @@ COPY --from=build /opt/ejudge /opt/ejudge
 #       and for ejudge-configure-compilers afterwards.
 # libmongoc-1.0-0, libzip5: runtime libraries of v3.14.0's bson and zip code; harmless for v3.10.3.
 # net-tools: the daemons list network interfaces by running /sbin/ifconfig, with no fallback (unix/ej_process.c).
+# make and gcc: eJudge builds legacy CSP pages on first access (lib/external_action.c).
 RUN apt-install \
         apache2 net-tools \
-        gcc g++ python3 gawk \
+        gcc g++ make python3 gawk \
         libexpat1 zlib1g libuuid1 libelf1 libncurses6 libmongoc-1.0-0 libzip5
 
 # Upstream's user model (docker/build.sh): ejudge owns the installation and runs the daemons, ejexec runs
@@ -199,10 +195,13 @@ install -d -m 0755 -o ejudge -g ejudge /home/ej-run-spool
 install -m 660 -o ejudge -g ejcompile /dev/null /home/judges/var/ej-compile.log
 SH
 
-# Why: Debian's default site and serve-cgi-bin.conf both claim /cgi-bin/, and cgid is the CGI module
-# for the threaded MPM Debian enables (mpm_event).
+# Debian's CGI alias would collide with eJudge's, and its catch-all access log records query strings.
+# The threaded mpm_event requires cgid.
 COPY apache-ejudge.conf /etc/apache2/sites-available/ejudge.conf
-RUN a2enmod -q cgid && a2dissite -q 000-default && a2disconf -q serve-cgi-bin && a2ensite -q ejudge
+RUN a2enmod -q cgid \
+ && a2dissite -q 000-default \
+ && a2disconf -q serve-cgi-bin other-vhosts-access-log \
+ && a2ensite -q ejudge
 
 COPY --chmod=755 entrypoint.sh /usr/local/sbin/ejudge-entrypoint
 COPY --chmod=755 healthcheck.py /usr/local/sbin/ejudge-healthcheck

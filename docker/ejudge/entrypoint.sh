@@ -10,8 +10,9 @@ readonly SOCKETS=/var/lib/ejudge/sockets
 # ejudge-control start returns once the daemons have daemonized, not when they accept connections.
 readonly SOCKETS_TIMEOUT=30
 readonly HTTP_TIMEOUT=60
-# `<daemon>-control stop` polls /proc until the process is gone: forever, if the process ignores TERM.
-readonly STOP_TIMEOUT=20
+# Leave room for both shutdown steps within the container's 30-second stop timeout.
+readonly APACHE_STOP_TIMEOUT=10
+readonly EJUDGE_STOP_TIMEOUT=15
 
 apache_pid=
 
@@ -39,17 +40,26 @@ wait_for() {
 stop() {
   trap '' TERM INT
   log "stopping"
-  # Apache goes first so that no request reaches a half-stopped system.
-  if [[ -n "${apache_pid}" ]] && kill -0 "${apache_pid}" 2>/dev/null; then
-    kill -TERM "${apache_pid}" 2>/dev/null || true
-    wait "${apache_pid}" 2>/dev/null || true
+  # Let Apache finish requests before stopping the eJudge daemons they need.
+  if [[ -n "${apache_pid}" ]]; then
+    kill -WINCH "${apache_pid}" 2>/dev/null || true
+    local deadline=$((SECONDS + APACHE_STOP_TIMEOUT))
+    while kill -0 "${apache_pid}" 2>/dev/null && ((SECONDS < deadline)); do
+      sleep 0.2
+    done
+    if kill -0 "${apache_pid}" 2>/dev/null; then
+      log "WARNING: Apache did not stop within ${APACHE_STOP_TIMEOUT}s; sending SIGKILL"
+      kill -KILL "${apache_pid}" 2>/dev/null || true
+    fi
+    # Also stop any workers left behind by a killed or crashed parent.
+    kill -KILL -- "-${apache_pid}" 2>/dev/null || true
   fi
-  timeout --kill-after=5 "${STOP_TIMEOUT}" "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge stop \
-    || log "WARNING: ejudge-control stop failed or timed out"
+  if timeout --kill-after=2 "${EJUDGE_STOP_TIMEOUT}" "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge stop; then
+    log "eJudge stopped"
+  else
+    log "WARNING: ejudge-control stop failed or timed out"
+  fi
 }
-
-# The trap is installed before anything is started: a TERM that arrives early still stops what exists.
-trap 'stop; exit 0' TERM INT
 
 if [[ ! -f /home/judges/data/ejudge.xml ]]; then
   log "ERROR: /home/judges/data/ejudge.xml is missing. The eJudge state is baked into the image; mounting an"
@@ -57,14 +67,9 @@ if [[ ! -f /home/judges/data/ejudge.xml ]]; then
   exit 1
 fi
 
-# Catch invalid test configuration before starting the userlist daemon.
-ttl=${EJUDGE_SESSION_TTL_SECONDS:-}
-if [[ -n "${ttl}" ]]; then
-  if [[ ! "${ttl}" =~ ^[1-9][0-9]{0,4}$ ]] || ((ttl > 86400)); then
-    log "ERROR: EJUDGE_SESSION_TTL_SECONDS must be an integer from 1 to 86400"
-    exit 1
-  fi
-fi
+# A failed startup or an early TERM must also stop the daemons that already started.
+trap stop EXIT
+trap 'exit 0' TERM INT
 
 # Apache's runtime state is normally managed by systemd-tmpfiles or apache2ctl, neither of which runs here.
 # Unless Apache was stopped cleanly, its pid file and CGI socket survive, and httpd then refuses to start or
@@ -77,17 +82,23 @@ install -d -m 0755 -o www-data -g www-data /var/run/apache2/socks /var/lock/apac
 wait_for "${SOCKETS_TIMEOUT}" "eJudge sockets" sockets_ready
 
 # Debian keeps the httpd paths in envvars. apache2ctl would load them, but it runs httpd as a child process,
-# and this script has to signal httpd itself. The file is not written for `set -u`.
-( set +u; . /etc/apache2/envvars && exec apache2 -DFOREGROUND ) &
+# and this script has to signal httpd itself. Give Apache its own process group for forced shutdown.
+( set +u; . /etc/apache2/envvars && exec setsid apache2 -DFOREGROUND ) &
 apache_pid=$!
 # The same request as the HEALTHCHECK: it reaches the contest server, not just the web server.
 wait_for "${HTTP_TIMEOUT}" "the HTTP endpoint" ejudge-healthcheck
 log "ready: eJudge serves on port 80"
 
-set +e
-wait "${apache_pid}"
-status=$?
-set -e
+# eJudge daemonizes, so Bash can wait on Apache but cannot wait directly on the workers.
+while kill -0 "${apache_pid}" 2>/dev/null; do
+  if ! ejudge-healthcheck --daemons-only; then
+    log "ERROR: a required eJudge daemon exited"
+    exit 1
+  fi
+  sleep 1
+done
+
+status=0
+wait "${apache_pid}" || status=$?
 log "ERROR: Apache exited with status ${status}"
-stop
-exit "${status}"
+exit "$((status == 0 ? 1 : status))"
