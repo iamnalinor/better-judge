@@ -1,0 +1,42 @@
+# Two eJudge versions from one Dockerfile (docker/ejudge/README.md).
+#
+# Build one service at a time to keep memory use predictable in local builds and CI.
+services:
+  ejudge-3-10-3:
+    build:
+      context: ./ejudge
+      args:
+        EJUDGE_TAG: v3.10.3
+        EJUDGE_SHA: 5857f1569f569f4b7ea28ef0885b148384825df2
+    image: better-judge-ejudge:3.10.3
+    # Bound to loopback: the image carries eJudge's well-known test-only administrator account.
+    ports:
+      - "127.0.0.1:8080:80"
+    # 1 GB leaves room for a compilation (up to 512M in serve.cfg) and several test runs (128M each).
+    # An equal swap limit keeps memory use within this budget.
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    # Allow 10 s for nginx and up to 17 s for ejudge-control before Docker kills PID 1.
+    stop_grace_period: 30s
+    healthcheck: &ejudge-healthcheck
+      test: ["CMD", "ejudge-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  ejudge-3-14-0:
+    build:
+      context: ./ejudge
+      args:
+        EJUDGE_TAG: v3.14.0
+        EJUDGE_SHA: 0a0ed280530b87c2ab7cdd210da211e5eb795bc0
+    image: better-judge-ejudge:3.14.0
+    ports:
+      - "127.0.0.1:8081:80"
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    stop_grace_period: 30s
+    healthcheck: *ejudge-healthcheck
