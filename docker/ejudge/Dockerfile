@@ -12,7 +12,8 @@ ARG JOBS=3
 
 # Both stages start here, so the apt pin is written once.
 FROM ${DEBIAN_BASE}@${DEBIAN_DIGEST} AS base
-COPY --chmod=755 apt-snapshot.sh apt-install.sh /usr/local/sbin/
+COPY --chmod=755 apt-snapshot.sh /usr/local/sbin/apt-snapshot
+COPY --chmod=755 apt-install.sh /usr/local/sbin/apt-install
 RUN apt-snapshot
 
 # -----------------------------------------------------------------------------------------------
@@ -23,11 +24,11 @@ ARG JOBS
 
 # gettext: without xgettext/msgfmt configure disables NLS, and both tags call gettext() directly
 #         (lib/new_server_html.c) and fail to compile.
-# libmongoc-dev: v3.14.0 compiles lib/testing_report_bson.c unconditionally and takes the include path for
-#         bson/bson.h from `pkg-config --cflags libmongoc-1.0` (configure.ac).
 # sharutils: make always regenerates contest-1/contest-1.c through uuencode (contest-1/make-c.sh) and silently
 #         writes an empty file when the tool is missing, which breaks the sample contest installation.
 # gawk, bzip2: configure refuses to start without them (configure.ac).
+# libmongoc-dev: v3.14.0 compiles lib/testing_report_bson.c unconditionally and takes the include path for
+#         bson/bson.h from `pkg-config --cflags libmongoc-1.0` (configure.ac).
 # ca-certificates: the -slim image has none, and the clone goes over https.
 RUN apt-install \
         build-essential bison flex gawk bzip2 pkg-config gettext sharutils \
@@ -62,6 +63,13 @@ RUN ./configure \
         --enable-run-spool-dir \
         --enable-contests-status-dir
 
+# Why: plugins/telegram/Makefile.in builds the plugin as soon as a mongo client library is detected, although
+# its main.make hard-codes a MySQL client and curl as well. Detecting a MySQL client is not an option: compiled
+# with it, ejudge-setup switches batch mode to MySQL databases with no way to turn that off
+# (initialize_mysql_vars in bin/ejudge-setup.c), which is why upstream's compose file runs MariaDB. The stand
+# has no Telegram notifications, so the plugin becomes upstream's own empty target.
+RUN cp plugins/telegram/empty.make plugins/telegram/Makefile
+
 # Why three invocations: `all` lists prereq_all, local_all and subdirs_all as independent prerequisites,
 # so a parallel make may link ej-page-gen before libdwarf from prereq_all exists (main.unix.make).
 # Each phase is parallel inside, the phases are sequential.
@@ -82,7 +90,7 @@ ARG EJUDGE_SHA
 ARG DEBIAN_BASE
 ARG DEBIAN_DIGEST
 # Contest languages of the image. See the template pruning below.
-ARG EJ_LANGUAGES=gcc g++ python3
+ARG EJ_LANGUAGES="gcc g++ python3"
 
 # Ordered after the build stage on purpose, so that package installation never overlaps with compilation.
 COPY --from=build /opt/ejudge /opt/ejudge
@@ -90,8 +98,9 @@ COPY --from=build /opt/ejudge /opt/ejudge
 # gawk: the compiler probes (`*-version` scripts) are shell scripts that need it, both for ejudge-setup below
 #       and for ejudge-configure-compilers afterwards.
 # libmongoc-1.0-0: runtime library of v3.14.0's bson code; harmless for v3.10.3.
+# net-tools: the daemons list network interfaces by running /sbin/ifconfig, with no fallback (unix/ej_process.c).
 RUN apt-install \
-        apache2 \
+        apache2 net-tools \
         gcc g++ python3 gawk \
         libexpat1 zlib1g libuuid1 libelf1 libncurses6 libmongoc-1.0-0
 
@@ -113,7 +122,7 @@ RUN cd /opt/ejudge/libexec/ejudge/bin && /opt/ejudge/bin/ejudge-suid-setup
 # ejudge-setup enables every language whose `*-version` probe finds a tool on PATH (reconfigure_all_languages
 # in lib/lang_config_vis.c), so perl or bash would become contest languages of this image. The probes are
 # copied from this template directory: keeping only the wanted templates is how the languages are chosen.
-# TODO(S1-03): remove together with the ejudge-setup sample contest if the real seed declares [language] itself.
+# TODO: remove together with the upstream sample contest once the real seed is baked into the image.
 RUN <<'SH'
 set -eu
 cd /opt/ejudge/libexec/ejudge/lang/in
@@ -127,7 +136,8 @@ SH
 # Non-interactive installation: `ejudge-setup -b` skips its ncurses UI and `-B` makes the generated script run
 # without the "are you sure" prompt. The tool switches to the ejudge user, so it writes its script into that
 # user's home directory; the script itself insists on root.
-# TODO(S1-03): the contest installed here is the upstream sample; the real seed replaces it.
+# TODO: the contest installed here is the upstream sample; remove this step once the real seed is baked into
+# the image.
 RUN cd /home/ejudge \
  && /opt/ejudge/bin/ejudge-setup -u ejudge -g ejudge -b -B \
  && sh /home/ejudge/ejudge-install.sh
@@ -145,17 +155,28 @@ if [ "${actual}" != "${expected}" ]; then
   exit 1
 fi
 
-# TODO(S1-03): the two edits below make the upstream sample contest usable until the real seed lands.
-# The sample contest lasts 5 minutes (`contest_time = 300`, generate_serve_cfg in bin/ejudge-setup.c);
-# without the directive the contest never ends.
-sed -i '/^contest_time = 300$/d' "${serve_cfg}"
-# ejudge-setup emits the sandbox directives only when configure detected a patched libcap or kernel
-# (CONF_HAS_SECURE_EXEC, configure.ac and bin/ejudge-setup.c). The sandbox is built regardless;
-# on a stock kernel these two lines switch it on.
-sed -i '/^compile_max_file_size = /a\
-secure_run\
-detect_violations' "${serve_cfg}"
-[ "$(grep -c -x -e secure_run -e detect_violations "${serve_cfg}")" -eq 2 ]
+# TODO: the three edits below make the upstream sample contest usable until the real seed is baked into the
+# image.
+# The sample contest lasts 5 hours (`contest_time = 300` minutes, generate_serve_cfg in bin/ejudge-setup.c).
+# Removing the line would not help: eJudge then falls back to its default of 5 hours (lib/prepare.c), so the
+# directive is set to 0, which means no end.
+sed -i 's/^contest_time = 300$/contest_time = 0/' "${serve_cfg}"
+grep -qx 'contest_time = 0' "${serve_cfg}"
+# The sandbox of a stock kernel is the setuid helper ej-suid-exec: solutions and checkers run as the ejexec
+# user. It is switched on per problem or language with `enable_suid_run`, which only applies while `secure_run`
+# is off (lib/serve_2.c). ejudge-setup emits `secure_run` and `detect_violations` instead, but just for a patched
+# kernel or libcap (CONF_HAS_SECURE_EXEC, configure.ac): with them a stock kernel fails every check
+# (`run: task_EnableSecureExec() failed`, lib/run_common.c). Both sample problems inherit the abstract one.
+sed -i '/^short_name = Generic$/,/^abstract$/ { /^abstract$/a\
+enable_suid_run
+}' "${serve_cfg}"
+[ "$(grep -c -x enable_suid_run "${serve_cfg}")" -eq 1 ]
+
+# eJudge starts a contest by itself only when its description carries a scheduled time in the past
+# ("it's time to start!" in lib/new_server_html.c); otherwise an administrator has to start it by hand.
+sed -i 's|^  <root_dir>|  <sched_time>2000-01-01 00:00:00</sched_time>\n  <root_dir>|' \
+  /home/judges/data/contests/000001.xml
+grep -q '^  <sched_time>2000-01-01 00:00:00</sched_time>$' /home/judges/data/contests/000001.xml
 
 # ejudge-setup writes the machine's host name into ejudge.xml (server_name, server_main_url, register_*),
 # and the compile server's spool directory is named after the host as well (os_NodeName() in

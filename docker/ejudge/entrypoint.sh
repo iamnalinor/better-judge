@@ -57,13 +57,18 @@ if [[ ! -f /home/judges/data/ejudge.xml ]]; then
   exit 1
 fi
 
-# Debian creates these through systemd-tmpfiles, which a container does not run.
-install -d -m 0755 /var/run/apache2 /var/lock/apache2
+# Apache's runtime directories are normally created by systemd-tmpfiles or apache2ctl, neither of which runs here.
+# The pid file of a previous run survives anything but a clean stop, and httpd refuses to start while it exists.
+install -d -m 0755 /var/run/apache2
+install -d -m 0755 -o www-data -g www-data /var/run/apache2/socks /var/lock/apache2
+rm -f /var/run/apache2/apache2.pid
 
 "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge start
 wait_for "${SOCKETS_TIMEOUT}" "eJudge sockets" sockets_ready
 
-apache2 -DFOREGROUND &
+# Debian keeps the httpd paths in envvars. apache2ctl would load them, but it runs httpd as a child process,
+# and this script has to signal httpd itself. The file is not written for `set -u`.
+( set +u; . /etc/apache2/envvars && exec apache2 -DFOREGROUND ) &
 apache_pid=$!
 # The same request as the HEALTHCHECK: it reaches the contest server, not just the web server.
 wait_for "${HTTP_TIMEOUT}" "the HTTP endpoint" ejudge-healthcheck
