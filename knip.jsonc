@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": ["*.config.ts"],
+      "project": ["*.{ts,mjs,css}"]
+    },
+    "packages/*": {
+      "project": ["src/**/*.{ts,tsx,css}"]
+    },
+    "apps/*": {},
+    "e2e": {}
+  }
+}
