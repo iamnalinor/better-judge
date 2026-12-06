@@ -17,7 +17,7 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { DEFAULT_LOCAL_LIMITS, LocalRunPanel } from "@better-judge/ui/local-run";
 
 import { resolveLimits } from "../src/local-run/local-run-model.ts";
-import { createStubProvider, createStubRouter, TEST_INSTANCE } from "./support/stub-provider.ts";
+import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
 const CPP_LANG: Language = {
   id: languageId("1"),
@@ -56,11 +56,11 @@ type PanelRenderOptions = {
 
 const renderPanel = (options: PanelRenderOptions) => {
   const app = createContestApp({
-    provider: createStubProvider(),
+    provider: createMockProvider(),
     instance: TEST_INSTANCE,
     ...(options.runner !== undefined && { runner: options.runner }),
   });
-  const router = createStubRouter();
+  const router = createMockRouter();
   const defaults = {
     language: CPP_LANG,
     problemId: problemId("A"),
