@@ -74,7 +74,7 @@ const PasswordToggle = ({
     <button
       aria-label={label}
       aria-pressed={isShown}
-      className="bj-hov bj-quiet hit-44 absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded-md border-0 bg-transparent text-muted"
+      className="hit-44 absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash not-disabled:hover:text-ink"
       disabled={disabled}
       onClick={onToggle}
       onMouseDown={(event) => {

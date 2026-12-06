@@ -18,7 +18,7 @@ const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element =
     <div className="border-t border-rule">
       <button
         aria-expanded={open}
-        className="bj-hov flex w-full items-center justify-between gap-2 border-0 bg-transparent px-3.5 py-2 text-caption font-semibold text-muted hover:text-ink"
+        className="flex w-full items-center justify-between gap-2 border-0 bg-transparent px-3.5 py-2 text-caption font-semibold text-muted hover:bg-wash hover:text-ink"
         onClick={() => {
           setOpen((prev) => !prev);
         }}
@@ -89,7 +89,7 @@ export const ErrorPanel = ({
           </code>
           <button
             aria-label="Скопировать ошибку"
-            className="bj-hov bj-press hit-44 relative flex size-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:text-ink"
+            className="bj-press hit-44 relative flex size-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-wash hover:text-ink"
             onClick={async () => {
               await handleCopy();
             }}

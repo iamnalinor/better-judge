@@ -56,6 +56,7 @@ const DefaultReauthModal = (): JSX.Element => {
   return (
     <ReauthModal
       busy={prompt?.busy ?? false}
+      key={prompt?.id ?? "closed"}
       onClose={app.reauth.cancel}
       onSubmit={(credentials) => {
         void app.reauth.submit(credentials);

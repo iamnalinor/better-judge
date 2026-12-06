@@ -149,7 +149,7 @@ export const Modal = ({
         <div className="bj-modal-card" ref={cardRef} tabIndex={-1}>
           <button
             aria-label="Закрыть"
-            className="bj-hov bj-press bj-quiet hit-44 absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted"
+            className="bj-press hit-44 absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash not-disabled:hover:text-ink"
             data-modal-close=""
             disabled={!dismissible}
             onClick={requestClose}

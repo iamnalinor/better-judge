@@ -134,9 +134,13 @@ const launchFlight = (
     },
     releaseWaiter: () => {
       waiters -= 1;
-      if (waiters <= 0) {
-        controller.abort();
+      if (waiters > 0) {
+        return;
       }
+      if (flights.get(key) === entry) {
+        flights.delete(key);
+      }
+      controller.abort();
     },
     invalidate: () => {
       if (flights.get(key) === entry) {

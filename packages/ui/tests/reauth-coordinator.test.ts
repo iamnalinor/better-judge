@@ -9,12 +9,12 @@ import {
 } from "@better-judge/ui";
 
 import {
-  createStubProvider,
-  createStubSession,
+  createMockProvider,
+  createMockSession,
   TEST_CONTEST_REF,
   TEST_INSTANCE,
   TEST_USER,
-} from "./support/stub-provider.ts";
+} from "./support/mock-provider.ts";
 
 describe("createReauthCoordinator", () => {
   it("coalesces 3 concurrent sessionExpired requests into one onSessionExpired call", async () => {
@@ -22,7 +22,7 @@ describe("createReauthCoordinator", () => {
     const onSessionExpired = vi.fn(() => deferred.promise);
 
     const coordinator = createReauthCoordinator({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       onSessionExpired,
     });
 
@@ -33,7 +33,7 @@ describe("createReauthCoordinator", () => {
 
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
 
-    const freshSession = createStubSession();
+    const freshSession = createMockSession();
     deferred.resolve(freshSession);
 
     const results = await Promise.all([p1, p2, p3]);
@@ -47,7 +47,7 @@ describe("createReauthCoordinator", () => {
     const onSessionExpired = vi.fn(() => activeDeferred.promise);
 
     const coordinator = createReauthCoordinator({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       onSessionExpired,
     });
 
@@ -77,7 +77,7 @@ describe("createReauthCoordinator", () => {
   });
 
   it("opens the default modal prompt and resolves waiters on submit or rejects on cancel", async () => {
-    const provider = createStubProvider();
+    const provider = createMockProvider();
     const coordinator = createReauthCoordinator({ provider });
     const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
 
@@ -101,14 +101,14 @@ describe("createReauthCoordinator", () => {
   it("rejects all 3 concurrent waiters and frees the flight key when default provider.login fails", async () => {
     const loginFailure = providerError({ kind: "invalidCredentials", retryable: false }, null);
     let loginAttempts = 0;
-    const provider = createStubProvider({
+    const provider = createMockProvider({
       login: (ref, creds) => {
         loginAttempts += 1;
         if (loginAttempts === 1) {
           return Promise.reject(loginFailure);
         }
         return Promise.resolve(
-          createStubSession({
+          createMockSession({
             ref,
             user: { id: `u-${creds.login}`, login: creds.login, displayName: creds.login },
           }),
@@ -145,7 +145,7 @@ describe("createReauthCoordinator", () => {
   it("clears getPrompt when the last waiter aborts and forwards AbortSignal to provider.login", async () => {
     let capturedSignal: AbortSignal | undefined;
     const loginDeferred = Promise.withResolvers<ContestSession>();
-    const provider = createStubProvider({
+    const provider = createMockProvider({
       login: (_ref, _creds, signal) => {
         capturedSignal = signal;
         return loginDeferred.promise;
@@ -185,7 +185,7 @@ describe("createReauthCoordinator", () => {
   });
 
   it("does not cache a synchronous throw from onSessionExpired in flights", async () => {
-    const fresh = createStubSession();
+    const fresh = createMockSession();
     let calls = 0;
     const onSessionExpired = vi.fn(() => {
       calls += 1;
@@ -195,7 +195,7 @@ describe("createReauthCoordinator", () => {
       return Promise.resolve(fresh);
     });
     const coordinator = createReauthCoordinator({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       onSessionExpired,
     });
     const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
@@ -212,7 +212,7 @@ describe("createReauthCoordinator", () => {
   });
 
   it("projects ProviderError safely into getPrompt without exposing cause or stack", async () => {
-    const coordinator = createReauthCoordinator({ provider: createStubProvider() });
+    const coordinator = createReauthCoordinator({ provider: createMockProvider() });
     const secretCause = { cookie: "SECRET_PROMPT_CAUSE_123" };
     const expired = providerError({ kind: "sessionExpired", retryable: false }, secretCause, {
       httpStatus: 401,
@@ -239,12 +239,56 @@ describe("createReauthCoordinator", () => {
       coordinator.dispose();
     }
   });
+
+  it("removes a flight from flights immediately when its last waiter aborts so the next request starts fresh", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const deferreds = [
+      Promise.withResolvers<ContestSession>(),
+      Promise.withResolvers<ContestSession>(),
+    ];
+    let calls = 0;
+    const onSessionExpired = vi.fn((_ctx: unknown, signal?: AbortSignal) => {
+      signals.push(signal);
+      const current = deferreds[calls];
+      calls += 1;
+      // Deliberately ignores AbortSignal to verify flights cleanup does not wait for settlement.
+      return current === undefined ? Promise.reject(new Error("unexpected call")) : current.promise;
+    });
+    const coordinator = createReauthCoordinator({
+      provider: createMockProvider(),
+      onSessionExpired,
+    });
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+
+    const ac1 = new AbortController();
+    const p1 = coordinator.request(
+      { ref: TEST_CONTEST_REF, user: TEST_USER, error: expired },
+      ac1.signal,
+    );
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    expect(signals[0]?.aborted).toBe(false);
+
+    ac1.abort();
+    await expect(p1).rejects.toThrow();
+    expect(signals[0]?.aborted).toBe(true);
+
+    const p2 = coordinator.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
+    expect(onSessionExpired).toHaveBeenCalledTimes(2);
+    expect(signals[1]?.aborted).toBe(false);
+
+    const freshSession = createMockSession();
+    deferreds[1]?.resolve(freshSession);
+    await expect(p2).resolves.toBe(freshSession);
+
+    deferreds[0]?.resolve(createMockSession());
+    coordinator.dispose();
+  });
 });
 
 describe("createContestApp", () => {
   it("defaults QueryClient mutations to retry: false and prefixes all query keys with bj", () => {
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
     });
 
@@ -266,15 +310,15 @@ describe("createContestApp", () => {
   });
 
   it("does not retry runWithSession by default and retries idempotent reads only on explicit opt-in", async () => {
-    const fresh = createStubSession();
+    const fresh = createMockSession();
     const onSessionExpired = vi.fn(() => Promise.resolve(fresh));
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
       onSessionExpired,
     });
 
-    const initial = createStubSession();
+    const initial = createMockSession();
     app.setSession(initial);
 
     // Safe default: non-idempotent mutations such as submit must NEVER retry automatically.
@@ -291,7 +335,7 @@ describe("createContestApp", () => {
     expect(app.getSession(TEST_CONTEST_REF)).toBe(fresh);
 
     // Explicit opt-in for idempotent reads retries once with the refreshed session.
-    const secondFresh = createStubSession();
+    const secondFresh = createMockSession();
     onSessionExpired.mockResolvedValueOnce(secondFresh);
     let readAttempts = 0;
     const value = await app.runWithSession(
@@ -313,7 +357,7 @@ describe("createContestApp", () => {
 
   it("invalidates pending reauth on logout and never resurrects a logged-out session", async () => {
     const lateLogin = Promise.withResolvers<ContestSession>();
-    const provider = createStubProvider({
+    const provider = createMockProvider({
       login: () => lateLogin.promise,
     });
     const app = createContestApp({
@@ -321,7 +365,7 @@ describe("createContestApp", () => {
       instance: TEST_INSTANCE,
     });
 
-    const initial = createStubSession();
+    const initial = createMockSession();
     app.setSession(initial);
 
     const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
@@ -341,7 +385,7 @@ describe("createContestApp", () => {
     await expect(runPromise).rejects.toBe(expired);
 
     // Late resolution must NOT resurrect the logged-out session.
-    lateLogin.resolve(createStubSession());
+    lateLogin.resolve(createMockSession());
     await submitPromise;
     await Promise.resolve();
     expect(app.getSession(TEST_CONTEST_REF)).toBeUndefined();
@@ -353,15 +397,15 @@ describe("createContestApp", () => {
     const lateReauth = Promise.withResolvers<ContestSession>();
     const onSessionExpired = vi.fn(() => lateReauth.promise);
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
       onSessionExpired,
     });
 
     const userA = { id: "user-a", login: "alice", displayName: "Alice" };
     const userB = { id: "user-b", login: "bob", displayName: "Bob" };
-    const sessionA = createStubSession({ user: userA });
-    const sessionB = createStubSession({ user: userB });
+    const sessionA = createMockSession({ user: userA });
+    const sessionB = createMockSession({ user: userB });
     app.setSession(sessionA);
 
     const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
@@ -377,7 +421,7 @@ describe("createContestApp", () => {
     await expect(runA).rejects.toBe(expired);
 
     // Late resolution for user A must not overwrite user B.
-    lateReauth.resolve(createStubSession({ user: userA }));
+    lateReauth.resolve(createMockSession({ user: userA }));
     await Promise.resolve();
     expect(app.getSession(TEST_CONTEST_REF)).toBe(sessionB);
 
@@ -385,11 +429,11 @@ describe("createContestApp", () => {
   });
 
   it("reuses an already-refreshed session when a second stale request fails later without extra login", async () => {
-    const session1 = createStubSession();
-    const session2 = createStubSession();
+    const session1 = createMockSession();
+    const session2 = createMockSession();
     const onSessionExpired = vi.fn(() => Promise.resolve(session2));
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
       onSessionExpired,
     });
@@ -439,11 +483,11 @@ describe("createContestApp", () => {
       { httpStatus: 502 },
     );
     const app = createContestApp({
-      provider: createStubProvider(),
+      provider: createMockProvider(),
       instance: TEST_INSTANCE,
       logger,
     });
-    app.setSession(createStubSession({ logout: () => Promise.reject(logoutError) }));
+    app.setSession(createMockSession({ logout: () => Promise.reject(logoutError) }));
 
     await app.logout(TEST_CONTEST_REF);
 
@@ -458,6 +502,113 @@ describe("createContestApp", () => {
     expect(JSON.stringify(fields)).not.toContain("SECRET_LOGOUT_CAUSE_456");
     expect("cause" in (fields["error"] as object)).toBe(false);
     expect("stack" in (fields["error"] as object)).toBe(false);
+
+    app.dispose();
+  });
+
+  it("redacts raw error.message from non-ProviderError failures during logout", async () => {
+    const warn = vi.fn();
+    const logger: Logger = { debug: vi.fn(), warn, error: vi.fn() };
+    const transportError = new Error(
+      "Fetch failed: https://judge.example.test/cgi-bin/new-client?SID=SECRET_SID_999",
+    );
+    const app = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+      logger,
+    });
+    app.setSession(createMockSession({ logout: () => Promise.reject(transportError) }));
+
+    await app.logout(TEST_CONTEST_REF);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [, fields] = warn.mock.calls[0] as [string, Record<string, unknown>];
+    expect(fields["error"]).toEqual({
+      name: "Error",
+      message: "Unexpected error",
+    });
+    expect(JSON.stringify(fields)).not.toContain("SECRET_SID_999");
+    expect(JSON.stringify(fields)).not.toContain("SID=");
+
+    app.dispose();
+  });
+
+  it("rejects reauth and does not retry when a different user or contest ref logs in", async () => {
+    const app = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+    });
+    const alice = { id: "u-alice", login: "alice", displayName: "Alice" };
+    const sessionA = createMockSession({ user: alice });
+    app.setSession(sessionA);
+
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const taskForAlice = vi.fn((session: ContestSession) =>
+      session === sessionA
+        ? Promise.reject(expired)
+        : Promise.resolve(`data-of-${session.user.id}`),
+    );
+    const runAlice = app.runWithSession(TEST_CONTEST_REF, taskForAlice, {
+      retryOnSessionExpired: true,
+    });
+
+    await Promise.resolve();
+    expect(app.reauth.getPrompt()).not.toBeNull();
+    await app.reauth.submit({ login: "bob", password: "secret" });
+
+    await expect(runAlice).rejects.toBe(expired);
+    expect(taskForAlice).toHaveBeenCalledTimes(1);
+    expect(app.getSession(TEST_CONTEST_REF)).toBe(sessionA);
+    app.dispose();
+
+    const otherContestRef = { instance: TEST_INSTANCE, contestId: "9999" };
+    const mismatchedApp = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+      onSessionExpired: () =>
+        Promise.resolve(createMockSession({ ref: otherContestRef, user: alice })),
+    });
+    mismatchedApp.setSession(sessionA);
+
+    const taskWrongRef = vi.fn((session: ContestSession) =>
+      session === sessionA ? Promise.reject(expired) : Promise.resolve("wrong-contest-data"),
+    );
+    await expect(
+      mismatchedApp.runWithSession(TEST_CONTEST_REF, taskWrongRef, {
+        retryOnSessionExpired: true,
+      }),
+    ).rejects.toBe(expired);
+    expect(taskWrongRef).toHaveBeenCalledTimes(1);
+    expect(mismatchedApp.getSession(TEST_CONTEST_REF)).toBe(sessionA);
+    mismatchedApp.dispose();
+  });
+
+  it("does not invoke the retry task if logout happens between session recovery and retry", async () => {
+    const initial = createMockSession();
+    const fresh = createMockSession();
+    const app = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+      onSessionExpired: () => Promise.resolve(fresh),
+    });
+    app.setSession(initial);
+
+    app.subscribeSessions(() => {
+      if (app.getSession(TEST_CONTEST_REF) === fresh) {
+        void app.logout(TEST_CONTEST_REF);
+      }
+    });
+
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const task = vi.fn((session: ContestSession) =>
+      session === initial ? Promise.reject(expired) : Promise.resolve("should-not-run"),
+    );
+
+    await expect(
+      app.runWithSession(TEST_CONTEST_REF, task, { retryOnSessionExpired: true }),
+    ).rejects.toBe(expired);
+    expect(task).toHaveBeenCalledTimes(1);
+    expect(app.getSession(TEST_CONTEST_REF)).toBeUndefined();
 
     app.dispose();
   });
