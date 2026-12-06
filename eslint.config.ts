@@ -193,7 +193,7 @@ export default defineConfig([
       "import-x/no-relative-packages": "error",
       "import-x/no-self-import": "error",
       "import-x/no-useless-path-segments": "error",
-      // Resolution is TypeScript's job (tsc runs in `bun run check`); avoids false positives on `bun:*`.
+      // Resolution is TypeScript's job (tsc runs in `bun run lint`); avoids false positives on `bun:*`.
       "import-x/no-unresolved": "off",
     },
     settings: {
