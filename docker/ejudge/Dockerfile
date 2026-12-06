@@ -129,8 +129,9 @@ RUN groupadd --gid 1000 ejudge \
 RUN cd /opt/ejudge/libexec/ejudge/bin && /opt/ejudge/bin/ejudge-suid-setup
 
 # ejudge-setup enables every language whose `*-version` probe finds a tool on PATH (reconfigure_all_languages
-# in lib/lang_config_vis.c), so perl or bash would become contest languages of this image. The probes are
+# in lib/lang_config_vis.c), so even make and perl would become contest languages. The probes are
 # copied from this template directory: keeping only the wanted templates is how the languages are chosen.
+# The seed uses these compiler definitions for its contests.
 RUN <<'SH'
 set -eu
 cd /opt/ejudge/libexec/ejudge/lang/in
