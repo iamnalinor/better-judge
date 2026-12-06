@@ -1,3 +1,25 @@
 # Better Judge
 
-Modern UI, provider SDK, local WASM runner, and browser extension for eJudge.
+Провайдер-агностичные библиотеки для тестирующих систем и встраиваемый UI контестов.
+
+```text
+better-judge/
+├── packages/
+│   ├── contract/         # доменный контракт провайдера, capabilities и модели
+│   ├── provider-ejudge/  # провайдер eJudge (JSON + legacy HTML)
+│   ├── provider-mock/    # офлайн-провайдер для разработки UI и стенда
+│   ├── auth/             # сессии и учётные данные
+│   ├── transport-ext/    # транспорт браузерного расширения MV3
+│   ├── adapters/         # детектор и адаптеры сайтов
+│   ├── runner/           # изолированный локальный запуск решений (WASM)
+│   └── ui/               # встраиваемые экраны, виджеты хедера и редактор
+├── apps/
+│   ├── extension/        # браузерное расширение (Chrome + Firefox MV3)
+│   └── mock/             # стенд с мок-провайдером
+├── e2e/                  # сквозные тесты
+└── .github/workflows/    # CI
+```
+
+- `bun install` — установка зависимостей и Git-хука (Bun 1.4.3).
+- `bun run check` — формат, ESLint, `tsc -b`, Knip, jscpd, dependency-cruiser и Vitest.
+- `bun run build` — сборка всех библиотек через TypeScript project references.
