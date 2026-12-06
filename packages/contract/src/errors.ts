@@ -26,18 +26,25 @@ export type ProviderError = Error & {
   readonly retryable: boolean;
 };
 
-type FailureDetail = { readonly httpStatus: number } | { readonly timeoutMs: number };
+type FailureDetail =
+  | { readonly httpStatus: number }
+  | { readonly timeoutMs: number }
+  /** The judge's short machine-readable rejection code must be safe to display and contain no request data. */
+  | { readonly reason: string };
 
 const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string => {
   if (detail === undefined) {
     return kind;
+  }
+  if ("reason" in detail) {
+    return `${kind} (${detail.reason})`;
   }
   return "httpStatus" in detail
     ? `${kind} (HTTP ${detail.httpStatus})`
     : `${kind} (${detail.timeoutMs} ms)`;
 };
 
-/** Build a safe message from domain facts. Arbitrary transport text can contain credentials. */
+/** Only numeric details and safe judge codes belong in the message. Keep raw transport text in cause. */
 export const providerError = (
   { kind, retryable }: Failure,
   cause: unknown,

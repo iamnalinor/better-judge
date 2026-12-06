@@ -13,6 +13,15 @@ it("keeps request secrets out of the visible message and serialized metadata", (
   expect(JSON.stringify(failure)).not.toContain(cause.message);
 });
 
+it("shows the judge's rejection code while keeping the request in the cause", () => {
+  const cause = new Error("sensitive request data");
+  const failure = providerError({ kind: "forbidden", retryable: false }, cause, {
+    reason: "QUOTA_EXCEEDED",
+  });
+  expect(failure.message).toBe("forbidden (QUOTA_EXCEEDED)");
+  expect(JSON.stringify(failure)).not.toContain(cause.message);
+});
+
 it("requires a known kind, a cause and consistent retry semantics", () => {
   const failure = providerError({ kind: "submitOutcomeUnknown", retryable: false }, undefined);
   const missingCause = Object.assign(new Error("timeout"), { kind: "timeout", retryable: true });
