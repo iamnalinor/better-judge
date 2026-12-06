@@ -52,6 +52,9 @@ export const StandingsHeader = ({
             ) : (
               problem.shortName
             )}
+            {hasVariant && (
+              <span className="sr-only">{` · ${isMine ? "твой вариант" : "другой вариант"}`}</span>
+            )}
           </span>
         );
       })}

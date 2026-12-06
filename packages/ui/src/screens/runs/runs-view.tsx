@@ -8,12 +8,12 @@ import { RunsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
+import { findActiveRun } from "../parts/active-run.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
-import { isPollableVerdict } from "../parts/verdict-format.ts";
 import { PaginationBar, RUN_TABLE_COLS, RunRow, RUNS_PER_PAGE } from "./runs-table.tsx";
 
 export type RunsViewProps = {
@@ -125,11 +125,11 @@ const RunsScreenBody = ({
   const statusQuery = useContestStatusQuery(contestRef);
   const runsQuery = useRunsQuery(contestRef);
   const orderedRuns = (runsQuery.data ?? []).toSorted((a, b) => b.submittedAt - a.submittedAt);
-  const activeRun = orderedRuns.find((item) => isPollableVerdict(item.verdict));
 
+  const activeRun = findActiveRun(runsQuery.data);
   useRunQuery(contestRef, activeRun?.id, {
     ...(activeRun !== undefined && { initialVerdict: activeRun.verdict }),
-    poll: activeRun !== undefined,
+    poll: true,
   });
 
   if (runsQuery.isPending) {

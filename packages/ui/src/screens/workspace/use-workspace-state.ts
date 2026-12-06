@@ -26,10 +26,12 @@ import {
   useSessionUser,
 } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { findActiveRun } from "../parts/active-run.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
   useProblemQuery,
+  useRunQuery,
   useRunsQuery,
   useStatementQuery,
 } from "../parts/session-queries.ts";
@@ -282,6 +284,13 @@ export const useWorkspaceModel = (
   const statusQuery = useContestStatusQuery(contestRef);
   const allRunsQuery = useRunsQuery(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
+
+  // A run being judged keeps updating while the statement tab is open or another run is selected.
+  const activeRun = useMemo(() => findActiveRun(allRunsQuery.data), [allRunsQuery.data]);
+  useRunQuery(contestRef, activeRun?.id, {
+    ...(activeRun !== undefined && { initialVerdict: activeRun.verdict }),
+    poll: true,
+  });
 
   const problem = useProblemWorkspaceData({
     contestRef,
