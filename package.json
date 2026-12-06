@@ -9,7 +9,7 @@
     "e2e"
   ],
   "scripts": {
-    "lint": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip && bun run lint:dup && bun run lint:arch",
+    "lint": "bun run lint:format && bun run typecheck && bun run lint:eslint && bun run lint:knip && bun run lint:dup && bun run lint:arch",
     "lint:format": "biome format .",
     "lint:eslint": "eslint . --max-warnings 0 --cache --cache-location .cache/eslint/",
     "typecheck": "tsc -b && tsc -p tsconfig.json && for f in packages/*/tsconfig.json; do tsc -p \"$f\" || exit 1; done",
