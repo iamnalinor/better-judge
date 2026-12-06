@@ -1,0 +1,45 @@
+# Two eJudge versions from one Dockerfile (docker/ejudge/README.md).
+#
+# Build the services one at a time: `docker compose -f docker/compose.yml build <service>`. A build takes
+# more memory than a running container, and two of them do not fit comfortably on a laptop next to the IDE.
+services:
+  ejudge-3-10-3:
+    build:
+      context: ./ejudge
+      args:
+        EJUDGE_TAG: v3.10.3
+        EJUDGE_SHA: 5857f1569f569f4b7ea28ef0885b148384825df2
+    image: better-judge-ejudge:3.10.3
+    # Bound to loopback: the image carries eJudge's well-known test-only administrator account.
+    ports:
+      - "127.0.0.1:8080:80"
+    # Why: the host is a laptop with 15 GB of RAM and swap already in use. An idle stand needs about
+    # 150 MB; 1 GB leaves room for one compilation (compile_max_vm_size = 512M in serve.cfg) and a few
+    # test runs (128M each). memswap_limit equal to mem_limit forbids the container to push the host
+    # into swap. The same limits for `docker run` are listed in the README.
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    # ejudge-control stop may need longer than Docker's default 10 s grace period.
+    stop_grace_period: 30s
+    healthcheck: &ejudge-healthcheck
+      test: ["CMD", "ejudge-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  ejudge-3-14-0:
+    build:
+      context: ./ejudge
+      args:
+        EJUDGE_TAG: v3.14.0
+        EJUDGE_SHA: 0a0ed280530b87c2ab7cdd210da211e5eb795bc0
+    image: better-judge-ejudge:3.14.0
+    ports:
+      - "127.0.0.1:8081:80"
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    stop_grace_period: 30s
+    healthcheck: *ejudge-healthcheck
