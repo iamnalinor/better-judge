@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { languageId, problemId, providerError, type Transport } from "@better-judge/contract";
 
 import { createEjudgeProvider } from "../src/index.ts";
+import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/client" };
 const ref = { instance, contestId: "1" };
@@ -32,7 +33,8 @@ async function opened() {
   // Session construction probes the standings and clarification pages; this stand has neither.
   send.mockImplementation(
     // eslint-disable-next-line @typescript-eslint/require-await -- The stand computes replies synchronously.
-    async () => new Response("<html><body></body></html>"),
+    async ({ body }) =>
+      new Response(body?.get("action") === "standings" ? disabledStandings : disabledClars),
   );
   const session = await judge.login(ref, credentials);
   send.mockClear();

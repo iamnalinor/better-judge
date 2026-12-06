@@ -10,6 +10,7 @@ import {
 } from "@better-judge/contract";
 
 import type { Client, SessionPair } from "../client/ejudge-client.ts";
+import type { ContestFlags } from "../decode/contest.ts";
 
 import { entryUrl, malformed, optional } from "../client/validation.ts";
 import { cellText, pageFragment } from "./html-document.ts";
@@ -17,14 +18,15 @@ import { legacyPage } from "./page.ts";
 
 /** Standings availability is a fact about served content, tied to one participant, so the cache
 key carries the user: a cached verdict for one account must never answer for another. */
-export type AvailabilityCache = Map<string, boolean>;
+const AVAILABILITY_TTL_MS = 60_000;
+export type AvailabilityCache = Map<string, { visible: boolean; expiresAt: number }>;
 export const availabilityKey = (ref: ContestRef, userId: string): string =>
   `${entryUrl(ref.instance).href}|${ref.contestId}|${userId}`;
 
 type ColumnKind = "penalty" | "place" | "score" | "solved" | "team";
 type Column =
-  | { readonly kind: "problem"; readonly index: number; readonly shortName: string }
-  | { readonly kind: ColumnKind; readonly index: number };
+  | { readonly kind: "ignored" | ColumnKind; readonly index: number }
+  | { readonly kind: "problem"; readonly index: number; readonly shortName: string };
 
 type ParsedRow = {
   readonly name: string;
@@ -39,9 +41,8 @@ type ParsedRow = {
 (csp/contests/int_standings.csp at v3.10.3 and v3.14.0, byte-identical on both stands).
 Contests overriding the stand attribute templates are out of scope here. */
 function columnOf(cell: Element, index: number): Column {
-  const shortName = cellText(cell);
   if (cell.classList.contains("st_prob")) {
-    return { kind: "problem", index, shortName };
+    return { kind: "problem", index, shortName: cellText(cell) };
   }
   if (cell.classList.contains("st_place")) {
     return { kind: "place", index };
@@ -58,12 +59,15 @@ function columnOf(cell: Element, index: number): Column {
   if (cell.classList.contains("st_pen")) {
     return { kind: "penalty", index };
   }
+  if (cell.matches(".st_avatar, .st_extra, .st_status, .st_warns")) {
+    return { kind: "ignored", index };
+  }
   throw malformed();
 }
 
-function columnsOf(header: Element): readonly Column[] {
-  const heads = header.querySelectorAll("th");
-  if (heads.length === 0) {
+function columnsOf(header: Element | null): readonly Column[] {
+  const heads = header?.querySelectorAll("th");
+  if (heads === undefined || heads.length === 0) {
     throw malformed();
   }
   const columns: Column[] = [];
@@ -92,15 +96,25 @@ function columnIndex(columns: readonly Column[], kind: ColumnKind): number {
   return column.index;
 }
 
+function directCellText(cell: Element): string {
+  return [...cell.childNodes]
+    .filter((node) => node.nodeType === node.TEXT_NODE)
+    .map((node) => node.textContent)
+    .join("")
+    .trim();
+}
+
 /** A cell carries only what the markup states. "+" and a bold score mean solved; "-" counts
 failed attempts and "?" hides a frozen result — neither yields a verdict. */
 function standingCell(cell: Element, problem: ProblemSummary): StandingCell | undefined {
-  const text = cellText(cell);
+  const bold = cell.querySelector(":scope > b");
+  // Upstream renders the attempt/time details in a sibling div.
+  const text = bold === null ? directCellText(cell) : cellText(bold);
   if (text === "" || text.startsWith("-") || text.startsWith("?")) {
     return undefined;
   }
   const score = /^\d+/u.exec(text)?.[0];
-  if (cell.querySelector("b") !== null || text.startsWith("+")) {
+  if (bold !== null || text.startsWith("+")) {
     return {
       problemId: problem.id,
       verdict: { kind: "OK" },
@@ -129,13 +143,13 @@ function participantRow(
   problems: readonly ProblemSummary[],
 ): ParsedRow | undefined {
   const marks = row.querySelectorAll("td");
-  if (marks.length !== columns.length) {
-    throw malformed();
-  }
   const place = cellText(marks.item(columnIndex(columns, "place")));
-  const name = cellText(marks.item(columnIndex(columns, "team")));
-  if (place === "" || name === "") {
+  if (place === "") {
     return undefined;
+  }
+  const name = cellText(marks.item(columnIndex(columns, "team")));
+  if (name === "" || marks.length !== columns.length) {
+    throw malformed();
   }
   const cells = columns.flatMap((column) => {
     if (column.kind !== "problem") {
@@ -155,19 +169,16 @@ function participantRow(
 }
 
 export type StandingsInput = {
-  readonly markup: string;
+  readonly table: Element;
   readonly problems: readonly ProblemSummary[];
   readonly selfName: string;
+  readonly selfLogin?: string;
   readonly frozen: boolean;
   readonly virtual: boolean;
 };
 
 export function parseStandings(input: StandingsInput): Standings {
-  const table = pageFragment(input.markup).querySelector("table.standings");
-  if (table === null) {
-    throw malformed();
-  }
-  const rows = [...table.querySelectorAll("tr")];
+  const rows = [...input.table.querySelectorAll("tr")];
   const header = rows.at(0);
   if (header === undefined) {
     throw malformed();
@@ -177,7 +188,8 @@ export function parseStandings(input: StandingsInput): Standings {
     const person = participantRow(row, columns, input.problems);
     return person === undefined ? [] : [person];
   });
-  const selfCount = people.filter((person) => person.name === input.selfName).length;
+  const isSelfName = (name: string) => name === input.selfName || name === input.selfLogin;
+  const selfCount = people.filter((person) => isSelfName(person.name)).length;
   const problemColumns = columns.flatMap((column) =>
     column.kind === "problem" ? [columnProblem(column.shortName, input.problems)] : [],
   );
@@ -188,7 +200,7 @@ export function parseStandings(input: StandingsInput): Standings {
     rows: people.map(
       ({ name, cells, place, solved, score, penalty }): StandingRow => ({
         displayName: name,
-        isCurrentUser: name === input.selfName && selfCount === 1,
+        isCurrentUser: selfCount === 1 && isSelfName(name),
         cells,
         ...optional("place", place),
         ...optional("solved", solved),
@@ -205,53 +217,80 @@ export type StandingsContext = {
   readonly ref: ContestRef;
   readonly userId: string;
   readonly selfName: string;
-  readonly virtual: boolean;
+  readonly selfLogin: string;
   readonly available: AvailabilityCache;
-  readonly contest: () => Promise<ContestStatus>;
+  readonly contest: (
+    signal?: AbortSignal,
+  ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
 };
 
-function standingsFeature(context: StandingsContext): StandingsFeature {
-  return {
-    load: async (signal) => {
-      const contest = await context.contest();
-      return await context.api.read(
-        { action: "standings" },
-        async (res) =>
-          parseStandings({
-            markup: await legacyPage(res, "standings", context.credentials()),
-            problems: contest.problems,
-            selfName: context.selfName,
-            frozen: contest.phase === "frozen",
-            virtual: context.virtual,
-          }),
-        signal,
-      );
-    },
-  };
+/** The disabled branch of unpriv_standings_page.csp emits only this notice below its heading. */
+function isUnavailable(page: DocumentFragment): boolean {
+  const notice = page.querySelector(".l14")?.querySelector(":scope > h2 + p:last-child") ?? null;
+  const text = cellText(notice);
+  return text === "Information is not available." || text === "Информация недоступна.";
 }
 
-async function isTableVisible(context: StandingsContext, signal?: AbortSignal): Promise<boolean> {
+async function readTable(context: StandingsContext, key: string, signal?: AbortSignal) {
   return await context.api.read(
     { action: "standings" },
-    async (res) =>
-      pageFragment(await legacyPage(res, "standings", context.credentials())).querySelector(
-        "table.standings",
-      ) !== null,
+    async (res) => {
+      const page = pageFragment(await legacyPage(res, "standings", context.credentials()));
+      const table = page.querySelector("table.standings");
+      try {
+        if (table === null) {
+          if (!isUnavailable(page)) {
+            throw malformed();
+          }
+        } else {
+          const columns = columnsOf(table.querySelector(":scope tr"));
+          columnIndex(columns, "place");
+          columnIndex(columns, "team");
+        }
+      } catch (error) {
+        context.available.delete(key);
+        throw error;
+      }
+      context.available.set(key, {
+        visible: table !== null,
+        expiresAt: Date.now() + AVAILABILITY_TTL_MS,
+      });
+      return table;
+    },
     signal,
   );
 }
 
-/** The feature exists only after the page proved accessible by content, never by HTTP status. */
+function standingsFeature(context: StandingsContext, key: string): StandingsFeature {
+  return {
+    load: async (signal) => {
+      const { status, flags } = await context.contest(signal);
+      const table = await readTable(context, key, signal);
+      if (table === null) {
+        throw malformed();
+      }
+      return parseStandings({
+        table,
+        problems: status.problems,
+        selfName: context.selfName,
+        selfLogin: context.selfLogin,
+        frozen: flags.frozen,
+        virtual: flags.virtual,
+      });
+    },
+  };
+}
+
 export async function resolveStandings(
   context: StandingsContext,
   signal?: AbortSignal,
 ): Promise<StandingsFeature | undefined> {
   const key = availabilityKey(context.ref, context.userId);
   const known = context.available.get(key);
-  if (known === true) {
-    return standingsFeature(context);
+  if (known !== undefined && Date.now() < known.expiresAt) {
+    return known.visible ? standingsFeature(context, key) : undefined;
   }
-  const isAvailable = await isTableVisible(context, signal);
-  context.available.set(key, isAvailable);
-  return isAvailable ? standingsFeature(context) : undefined;
+  return (await readTable(context, key, signal)) === null
+    ? undefined
+    : standingsFeature(context, key);
 }

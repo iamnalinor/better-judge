@@ -1,4 +1,9 @@
-import type { Clarification, ClarificationSummary, ClarsFeature } from "@better-judge/contract";
+import {
+  type Clarification,
+  type ClarificationSummary,
+  type ClarsFeature,
+  providerError,
+} from "@better-judge/contract";
 
 import type { Client, SessionPair } from "../client/ejudge-client.ts";
 
@@ -14,95 +19,85 @@ export type ClarsContext = {
   readonly startedAt?: number;
 };
 
-/** The locale-free availability anchor: `unpriv_main_clars.csp` always renders an all_clars
-toggle link, while a contest with clars disabled renders no messages block at all. */
-export function hasMessagesBlock(markup: string, base: URL): boolean {
-  return [...pageFragment(markup).querySelectorAll("a[href]")].some(
-    (link) => numericParam(link, base, "all_clars") !== undefined,
-  );
+function messagesTable(markup: string, base: URL): Element | null {
+  const page = pageFragment(markup);
+  const area = page.querySelector("td#probNavTaskArea")?.querySelector(":scope > div") ?? null;
+  if (area === null) {
+    throw malformed();
+  }
+  // With disable_clars, unpriv_main_page.csp leaves the task area empty.
+  if (area.children.length === 0 && cellText(area) === "") {
+    return null;
+  }
+  const table = area.querySelector(":scope > table.table");
+  const hasToggle = [...area.querySelectorAll("a[href]")].some((link) => {
+    const mode = numericParam(link, base, "all_clars");
+    return mode === "0" || mode === "1";
+  });
+  if (!hasToggle || table?.querySelector(":scope tr")?.querySelectorAll("th.b1").length !== 8) {
+    throw malformed();
+  }
+  return table;
 }
 
 const ELAPSED = /^(\d+):([0-5]\d):([0-5]\d)$/u;
-const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/u;
+const WALL_CLOCK = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u;
 
-/** Message times print as hours:minutes:seconds since the contest start (anchored to the real
-start_time from contest-status-json) or, on contests configured with astronomical times, as the
-server wall clock, read here as UTC. */
 export function clarTimestamp(text: string, startedAt?: number): number {
   const elapsed = ELAPSED.exec(text);
-  if (elapsed !== null) {
-    if (startedAt === undefined) {
-      throw malformed();
-    }
+  if (elapsed !== null && startedAt !== undefined) {
     return (
       startedAt + (Number(elapsed[1]) * 3600 + Number(elapsed[2]) * 60 + Number(elapsed[3])) * 1000
     );
   }
-  const clock = WALL_CLOCK.exec(text);
-  if (clock === null) {
-    throw malformed();
+  // eJudge uses its local zone for astronomical time and sends no offset with the timestamp.
+  if (WALL_CLOCK.test(text)) {
+    throw providerError({ kind: "protocol", retryable: false }, "unknown judge time zone");
   }
-  return Date.UTC(
-    Number(clock[1]),
-    Number(clock[2]) - 1,
-    Number(clock[3]),
-    Number(clock[4]),
-    Number(clock[5]),
-    Number(clock[6]),
-  );
+  throw malformed();
 }
 
-/** List rows have a fixed upstream layout: id, flags, time, size, from, to, subject, view link.
-Only rows carrying a numeric clar_id link are messages. Rows are read from the messages table
-itself because the page nests the whole content area inside a layout wrapper row. */
 export function parseClars(
   markup: string,
   base: URL,
   startedAt?: number,
 ): readonly ClarificationSummary[] {
-  const table = pageFragment(markup).querySelector("table.table");
+  const table = messagesTable(markup, base);
   if (table === null) {
     throw malformed();
   }
-  return [...table.querySelectorAll("tr")].flatMap((row) => {
-    const summary = rowSummary(row, base, startedAt);
-    return summary === undefined ? [] : [summary];
+  return [...table.querySelectorAll("tr")].slice(1).map((row) => {
+    const cells = row.querySelectorAll("td");
+    if (cells.length !== 8) {
+      throw malformed();
+    }
+    // A read clarification attached to a submission may link only to its run_id.
+    const id = numericId(cellText(cells.item(0)), true);
+    return {
+      id,
+      subject: cellText(cells.item(6)),
+      sentAt: clarTimestamp(cellText(cells.item(2)), startedAt),
+    };
   });
 }
 
-function rowSummary(row: Element, base: URL, startedAt?: number): ClarificationSummary | undefined {
-  const link = row.querySelector("a[href]");
-  const id = link === null ? undefined : numericParam(link, base, "clar_id");
-  if (id === undefined) {
-    return undefined;
-  }
-  const cells = row.querySelectorAll("td");
-  if (cells.length !== 8) {
-    throw malformed();
-  }
-  const time = cellText(cells.item(2));
-  const subject = cellText(cells.item(6));
-  return { id, subject, sentAt: clarTimestamp(time, startedAt) };
-}
-
-/** Message texts are stored upstream as `Subject: %s\n\n%s\n`
-(lib/new_server_html.c unpriv_submit_clar at v3.10.3 and v3.14.0); older or foreign records
-may lack the header, in which case the whole text is the body. */
+/** unpriv_clar_page.csp prints the stored subject separately from the message text. */
 export function parseClar(markup: string, id: string, startedAt?: number): Clarification {
   const doc = pageFragment(markup);
   const message = doc.querySelector("pre.message");
-  const table = doc.querySelector("table.table-14");
-  // HTML parsing nests bare rows into an implied tbody, so query rows as descendants.
-  const timeRow = table?.querySelectorAll("tr").item(1) ?? null;
-  if (message === null || timeRow === null) {
+  const fields = [...(doc.querySelector("table.table-14")?.querySelectorAll(":scope tr") ?? [])];
+  const value = (index: number) => fields[index]?.querySelectorAll("td").item(1) ?? null;
+  const time = value(1);
+  const subject = value(5);
+  if (message === null || time === null || subject === null || cellText(value(0)) !== id) {
     throw malformed();
   }
   const text = message.textContent;
-  const header = /^Subject: ([^\n]*)\n\n/u.exec(text);
+  const header = /^Subject: [^\n]*\n\n/u.exec(text);
   return {
     id,
-    subject: header?.[1] ?? "",
-    sentAt: clarTimestamp(cellText(timeRow.querySelectorAll("td").item(1)), startedAt),
+    subject: cellText(subject),
+    sentAt: clarTimestamp(cellText(time), startedAt),
     body: header === null ? text : text.slice(header[0].length),
   };
 }
@@ -115,7 +110,7 @@ export async function resolveClars(
     { action: "view-clars" },
     async (res) => {
       const markup = await legacyPage(res, "view-clars", context.credentials());
-      return hasMessagesBlock(markup, context.base);
+      return messagesTable(markup, context.base) !== null;
     },
     signal,
   );
@@ -126,7 +121,7 @@ function clarsFeature(context: ClarsContext): ClarsFeature {
   return {
     list: async (signal) =>
       await context.api.read(
-        { action: "view-clars" },
+        { action: "view-clars", params: { all_clars: "1" } },
         async (res) =>
           parseClars(
             await legacyPage(res, "view-clars", context.credentials()),

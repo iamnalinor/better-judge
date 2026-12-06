@@ -65,15 +65,22 @@ export function decodeContest(ref: ContestRef, reply: Reply): ContestStatus {
   };
 }
 
-/** Fields the contract keeps out of ContestStatus but legacy features need: the virtual flag of
-the contest and its real start time (never the scheduled substitute used by ContestStatus.startsAt). */
-const flags = z
-  .object({
-    contest: z.object({ is_virtual: z.boolean().optional(), start_time: timestamp }).loose(),
-  })
-  .loose();
-export type ContestFlags = { readonly virtual: boolean; readonly startedAt?: number };
+/** Legacy features need independent flags and the real, rather than scheduled, start time. */
+const flags = z.object({
+  contest: contest.pick({ is_frozen: true, start_time: true }).extend({
+    is_virtual: z.boolean().optional(),
+  }),
+});
+export type ContestFlags = {
+  readonly frozen: boolean;
+  readonly virtual: boolean;
+  readonly startedAt?: number;
+};
 export function decodeContestFlags(reply: Reply): ContestFlags {
   const { contest } = decode(flags, reply.result);
-  return { virtual: contest.is_virtual ?? false, ...optional("startedAt", contest.start_time) };
+  return {
+    frozen: contest.is_frozen ?? false,
+    virtual: contest.is_virtual ?? false,
+    ...optional("startedAt", contest.start_time),
+  };
 }

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { languageId, type Transport } from "@better-judge/contract";
 
 import { createEjudgeProvider } from "../src/index.ts";
+import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
 const SID = "01aa55aa77aa99aa";
 const EJSID = "02bb55bb77bb99bb";
@@ -40,7 +41,8 @@ async function fixture(page: string, pageStatus = 200) {
     async (request) => {
       const action = request.body instanceof URLSearchParams ? request.body.get("action") : null;
       const isInfo = action === "main-page";
-      return new Response(isInfo ? page : "<html><body></body></html>", {
+      const markup = action === "standings" ? disabledStandings : disabledClars;
+      return new Response(isInfo ? page : markup, {
         status: isInfo ? pageStatus : 200,
       });
     },

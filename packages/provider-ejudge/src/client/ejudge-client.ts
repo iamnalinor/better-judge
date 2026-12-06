@@ -22,16 +22,8 @@ export type Client = {
   ) => Promise<T>;
   readonly json: <T>(call: Call, parse: (reply: Reply) => T, signal?: AbortSignal) => Promise<T>;
 };
-/** Legacy HTML pages read EJSID from HTTP_COOKIE (upstream parse_cookie); SID stays a CGI
-parameter on every release. Passing json=1 with an EJSID parameter serves byte-identical pages,
-verified against the v3.10.3 and v3.14.0 Docker stands, but the cookie keeps one request shape. */
-const LEGACY_ACTIONS = new Set([
-  "contests-page",
-  "get-file",
-  "standings",
-  "view-clar",
-  "view-clars",
-]);
+// The HTML standings and clarification actions also accept the JSON-mode POST credentials.
+const LEGACY_ACTIONS = new Set(["contests-page", "get-file"]);
 function anonymousRequest(url: URL, call: Call): HttpRequest {
   const target = new URL(url);
   if (

@@ -98,9 +98,8 @@ async function poll<T>(deadline: number, read: () => Promise<T>, isFinal: (value
   throw new Error("Judge did not finish in time");
 }
 
-/** Seeds one clarification through the legacy form with an independent raw session; the judge
-prefixes the stored subject with the problem's short name, so the marker stays findable. */
-async function seedClar(base: string, marker: string): Promise<void> {
+/** eJudge prefixes the stored subject with the problem's short name. */
+async function seedClars(base: string, markers: readonly string[]): Promise<void> {
   const entry = `${instanceOf(base).origin}${instanceOf(base).entryPath}`;
   const login = new URLSearchParams({
     action: "login-json",
@@ -122,24 +121,24 @@ async function seedClar(base: string, marker: string): Promise<void> {
   if (typeof SID !== "string" || typeof EJSID !== "string") {
     throw new TypeError("Seed clar login returned no session pair");
   }
-  const clar = new URLSearchParams({
-    action: "submit-clar",
-    json: "1",
-    subject: marker,
-    text: "May submissions print extra newlines?",
-    prob_id: problemAId,
-    SID,
-    EJSID,
-  });
-  const submitted = await fetch(
-    new Request(entry, {
+  const send = async (action: string, params?: Record<string, string>) =>
+    await fetch(entry, {
       method: "POST",
-      body: clar,
-      headers: { Cookie: `EJSID=${EJSID}` },
+      body: new URLSearchParams({ ...params, action, json: "1", SID, EJSID }),
       redirect: "manual",
-    }),
-  );
-  await submitted.blob();
+    });
+  try {
+    for (const subject of markers) {
+      const submitted = await send("submit-clar", {
+        subject,
+        text: "May submissions print extra newlines?",
+        prob_id: problemAId,
+      });
+      await submitted.blob();
+    }
+  } finally {
+    await (await send("logout")).blob();
+  }
 }
 
 for (const { version, base } of targets) {
@@ -241,9 +240,13 @@ for (const { version, base } of targets) {
       }
     }, 90_000);
 
-    it("lists and reads clarifications seeded through the legacy form", async () => {
+    it("lists the full clarification archive and reads an older message", async () => {
       const marker = `clar-probe-${crypto.randomUUID()}`;
-      await seedClar(base ?? "http://127.0.0.1", marker);
+      const markers = Array.from(
+        { length: 17 },
+        (_, index) => `${marker}-${String(index).padStart(2, "0")}`,
+      );
+      await seedClars(base ?? "http://127.0.0.1", markers);
       const session = await createEjudgeProvider({ transport: transport() }).login(
         fullRef,
         aliceLogin,
@@ -253,9 +256,15 @@ for (const { version, base } of targets) {
         if (feature === undefined) {
           throw new Error("Missing clars feature");
         }
-        const mine = (await feature.list()).find((entry) => entry.subject.includes(marker));
+        const history = (await feature.list()).filter((entry) => entry.subject.includes(marker));
+        expect(history.map((entry) => entry.subject.split(": ").at(-1))).toEqual(
+          markers.toReversed(),
+        );
+        const mine = history.at(-1);
         expect(mine).toBeDefined();
         const clar = await feature.read(mine?.id ?? "");
+        expect(clar.subject).toBe(mine?.subject);
+        await expect(feature.read("999999")).rejects.toMatchObject({ kind: "notFound" });
         expect(clar.body).toContain("extra newlines");
         // The seeded contests start in 2000; any sane timestamp lies after that anchor.
         expect(clar.sentAt).toBeGreaterThan(Date.UTC(2000, 0, 1));

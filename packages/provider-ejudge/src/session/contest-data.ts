@@ -21,30 +21,28 @@ type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly hasCustomRun: boolean;
   readonly languages: () => readonly Language[];
   readonly startedAt: number | undefined;
-  readonly virtual: boolean;
+  readonly standingsStatus: (
+    signal?: AbortSignal,
+  ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
 };
 
 /** Contest facts fetched once per login: status reader plus the problem/deadline loader. */
 function contestReader(api: Client, ref: ContestRef) {
   let lastLanguages: readonly Language[] = [];
-  let flags: ContestFlags = { virtual: false };
-  const status: ContestSession["status"] = async (s) => {
-    const value = await api.json(
+  const read = async (
+    signal?: AbortSignal,
+  ): Promise<{ status: ContestStatus; flags: ContestFlags }> => {
+    const { status, flags } = await api.json(
       { action: "contest-status-json" },
-      (r) => {
-        const decoded = decodeContest(ref, r);
-        flags = decodeContestFlags(r);
-        return decoded;
-      },
-      s,
+      (r) => ({ status: decodeContest(ref, r), flags: decodeContestFlags(r) }),
+      signal,
     );
-    lastLanguages = value.languages;
-    return value;
+    lastLanguages = status.languages;
+    return { status, flags };
   };
   return {
-    status,
+    read,
     languages: () => lastLanguages,
-    flags: () => flags,
   };
 }
 
@@ -83,13 +81,17 @@ export async function contestData(
   signal?: AbortSignal,
 ): Promise<Data> {
   const reader = contestReader(api, context.ref);
-  const contest = await reader.status(signal);
+  const { status: contest, flags } = await reader.read(signal);
   const problems = problemReader(api, context, contest);
   await problems.load(signal);
   const hasCustomRun = await hasCustomRunForm(api, contest.problems, signal);
 
   return {
-    status: reader.status,
+    status: async (s) => {
+      const current = await reader.read(s);
+      return current.status;
+    },
+    standingsStatus: reader.read,
     problem: async (id, s) => {
       const result = await problems.readProblem(id, s);
       return result.details;
@@ -101,8 +103,7 @@ export async function contestData(
     },
     hasCustomRun,
     languages: reader.languages,
-    startedAt: reader.flags().startedAt,
-    virtual: reader.flags().virtual,
+    startedAt: flags.startedAt,
   };
 }
 
