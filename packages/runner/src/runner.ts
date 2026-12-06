@@ -10,12 +10,11 @@ import {
   type RunReport,
 } from "@better-judge/contract";
 
-import type { Execution, Program } from "./protocol.ts";
-
 import { compareOutput } from "./check/compare.ts";
 import { compileProfile } from "./compile/profile.ts";
 import { abortError, TestTimeout, withWatchdog } from "./limits/watchdog.ts";
 import { FamilySlot } from "./pool/worker-pool.ts";
+import { type Execution, MAX_OUTPUT, type Program } from "./protocol.ts";
 
 export type LocalRunner = Runner & {
   readonly preload: (family: LanguageFamily, signal?: AbortSignal) => Promise<void>;
@@ -24,15 +23,27 @@ export type LocalRunner = Runner & {
 type Options = { assetsBaseUrl: string | URL; logger?: Logger };
 type Context = { logger: Logger | undefined; slot: FamilySlot; signal: AbortSignal; job: RunJob };
 const DEFAULT_MEMORY = 64 * 1024 * 1024;
+function formatOutputOverflow(
+  overflow: NonNullable<Execution["overflow"]>,
+  stderr: string,
+): string {
+  const stream = overflow === "both" ? "stdout и stderr" : overflow;
+  const note = `Превышен лимит вывода локального запуска.\n${MAX_OUTPUT / 1024} КиБ на поток · ${stream}.\n\n`;
+  const encoder = new TextEncoder();
+  const buffer = new Uint8Array(MAX_OUTPUT - encoder.encode(note).length);
+  const { written } = encoder.encodeInto(stderr, buffer);
+  return note + new TextDecoder().decode(buffer.subarray(0, written));
+}
+
 function result(
   test: LocalTest,
   execution: Omit<Execution, "status"> & { status: "TL" | Execution["status"] },
 ): LocalTestResult {
-  const { stdout, stderr, timeMs, status } = execution;
+  const { overflow, stdout, stderr, timeMs, status } = execution;
   const detail = {
     id: test.id,
     stdout,
-    stderr: status === "output" ? `${stderr.slice(0, 65_000)}\nOutput limit exceeded` : stderr,
+    stderr: overflow === undefined ? stderr : formatOutputOverflow(overflow, stderr),
     timeMs,
   };
   if (test.expected === undefined) {
@@ -41,8 +52,7 @@ function result(
   if (status === "ok") {
     return { ...detail, expected: test.expected, verdict: compareOutput(stdout, test.expected) };
   }
-  const verdict = status === "output" ? "RT" : status;
-  return { ...detail, expected: test.expected, verdict };
+  return { ...detail, expected: test.expected, verdict: status };
 }
 async function runTest(
   context: Context,

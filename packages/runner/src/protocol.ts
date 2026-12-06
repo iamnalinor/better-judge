@@ -32,7 +32,8 @@ export const reply: z.ZodType<Reply> = z.discriminatedUnion("kind", [
     kind: z.literal("result"),
     stdout: z.string().max(MAX_OUTPUT),
     stderr: z.string().max(MAX_OUTPUT),
-    status: z.enum(["ok", "RT", "ML", "output"]),
+    status: z.enum(["ok", "RT", "ML"]),
+    overflow: z.enum(["both", "stderr", "stdout"]).optional(),
     timeMs: z.number().nonnegative(),
   }),
   z.object({ kind: z.literal("error"), message: z.string().max(512) }),
@@ -53,7 +54,8 @@ export type Execution = {
   kind: "result";
   stdout: string;
   stderr: string;
-  status: "ML" | "ok" | "output" | "RT";
+  status: "ML" | "ok" | "RT";
+  overflow?: "both" | "stderr" | "stdout" | undefined;
   timeMs: number;
 };
 export type Reply =

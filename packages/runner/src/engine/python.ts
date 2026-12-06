@@ -2,7 +2,7 @@ import type { loadPyodide, PyodideInterface } from "pyodide";
 
 import { type Assets, type Execution, MAX_OUTPUT, type Reply } from "../protocol.ts";
 import { serve } from "./dispatch.ts";
-import { OutputBuffer } from "./output.ts";
+import { OutputCapture } from "./output.ts";
 
 declare const loadPyodideRuntime: typeof loadPyodide;
 declare function configurePythonMemory(memory: WebAssembly.Memory): void;
@@ -67,13 +67,7 @@ def __bj_run():
     return "ok"
 __bj_run()
 `;
-async function runPython(
-  py: PyodideInterface,
-  program: ArrayBuffer,
-  input: string,
-): Promise<Execution> {
-  const stdout = new OutputBuffer(),
-    stderr = new OutputBuffer();
+function setPythonInput(py: PyodideInterface, input: string): void {
   const bytes = new TextEncoder().encode(input);
   let offset = 0;
   py.setStdin({
@@ -84,8 +78,16 @@ async function runPython(
       return chunk.length;
     },
   });
-  py.setStdout({ write: stdout.write });
-  py.setStderr({ write: stderr.write });
+}
+async function runPython(
+  py: PyodideInterface,
+  program: ArrayBuffer,
+  input: string,
+): Promise<Execution> {
+  const output = new OutputCapture();
+  setPythonInput(py, input);
+  py.setStdout({ write: output.stdout.write });
+  py.setStderr({ write: output.stderr.write });
   py.FS.writeFile("main.code", new Uint8Array(program));
   const before = performance.now();
   let status: Execution["status"] = "ok";
@@ -97,13 +99,7 @@ async function runPython(
   } catch (error) {
     status = error instanceof Error && error.message.includes("MemoryError") ? "ML" : "RT";
   }
-  return {
-    kind: "result",
-    status: stdout.overflow || stderr.overflow ? "output" : status,
-    stdout: stdout.text(),
-    stderr: stderr.text(),
-    timeMs: performance.now() - before,
-  };
+  return output.finish(status, performance.now() - before);
 }
 function startPython(): void {
   let py: PyodideInterface | undefined;

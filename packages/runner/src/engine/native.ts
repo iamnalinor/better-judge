@@ -4,7 +4,7 @@ import type { Execution, Reply } from "../protocol.ts";
 
 import { compileNative, loadNative, type NativeTools } from "../compile/native.ts";
 import { serve } from "./dispatch.ts";
-import { OutputBuffer, OutputLimit } from "./output.ts";
+import { OutputCapture } from "./output.ts";
 
 function isEntry(value: unknown): value is () => unknown {
   return typeof value === "function";
@@ -15,12 +15,11 @@ function stdin(text: string): OpenFile {
 }
 class MemoryLimit extends Error {}
 async function execute(program: ArrayBuffer, input: string): Promise<Execution> {
-  const stdout = new OutputBuffer(),
-    stderr = new OutputBuffer();
+  const output = new OutputCapture();
   const wasi = new WASI(
     ["main"],
     [],
-    [stdin(input), new ConsoleStdout(stdout.write), new ConsoleStdout(stderr.write)],
+    [stdin(input), new ConsoleStdout(output.stdout.write), new ConsoleStdout(output.stderr.write)],
   );
   const { instance } = await WebAssembly.instantiate(program, {
     wasi_snapshot_preview1: wasi.wasiImport,
@@ -42,17 +41,8 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
     }
   } catch (error) {
     status = error instanceof MemoryLimit ? "ML" : "RT";
-    if (error instanceof OutputLimit) {
-      status = "output";
-    }
   }
-  return {
-    kind: "result",
-    status,
-    stdout: stdout.text(),
-    stderr: stderr.text(),
-    timeMs: performance.now() - before,
-  };
+  return output.finish(status, performance.now() - before);
 }
 function startNative(): void {
   let tools: NativeTools | undefined;

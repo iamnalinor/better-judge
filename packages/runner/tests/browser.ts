@@ -9,6 +9,7 @@ import { chromium, type Page } from "playwright";
 import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
 import { brokenAssets } from "./support/assets.ts";
+import { checkOutputLimits } from "./support/output-limits.ts";
 
 const directory = path.join(import.meta.dirname, "../../../.cache/runner-browser");
 const assets = path.join(directory, "assets");
@@ -33,7 +34,7 @@ function serve(pathname: string, response: ServerResponse): void {
     return;
   }
   if (pathname === "/") {
-    response.setHeader("Content-Type", "text/html");
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.end('<script src="/host.js" defer></script>');
     return;
   }
@@ -44,7 +45,10 @@ function serve(pathname: string, response: ServerResponse): void {
   void sendFile(pathname, response);
 }
 async function sendFile(pathname: string, response: ServerResponse): Promise<void> {
-  const mime: Record<string, string> = { html: "text/html", js: "application/javascript" };
+  const mime: Record<string, string> = {
+    html: "text/html",
+    js: "application/javascript; charset=utf-8",
+  };
   response.setHeader(
     "Content-Type",
     mime[path.extname(pathname).slice(1)] ?? "application/octet-stream",
@@ -277,6 +281,9 @@ try {
   await pythonLimits();
   await checkLegacyCpp();
   await checkNative();
+  for (const family of ["c", "cpp", "python"] as const) {
+    await checkOutputLimits(run, family);
+  }
   await isolation(page);
   await cancellation();
   await page.evaluate(() => {
