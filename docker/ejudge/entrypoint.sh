@@ -42,6 +42,7 @@ wait_for() {
 
 stop() {
   trap '' TERM INT
+  local exit_status=$1 stop_status
   log "stopping"
   # Let nginx finish requests before stopping the eJudge daemons they need.
   if [[ -n "${nginx_pid}" ]]; then
@@ -63,7 +64,11 @@ stop() {
   if timeout --kill-after=2 "${EJUDGE_STOP_TIMEOUT}" "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge stop; then
     log "eJudge stopped"
   else
-    log "WARNING: ejudge-control stop failed or timed out"
+    stop_status=$?
+    log "WARNING: ejudge-control stop failed or timed out (status ${stop_status})"
+    if ((exit_status == 0)); then
+      exit_status=$stop_status
+    fi
   fi
   if [[ -n "${database_pid}" ]]; then
     kill -TERM "${database_pid}" 2>/dev/null || true
@@ -74,11 +79,11 @@ stop() {
       kill -KILL "${database_pid}" 2>/dev/null || true
     fi
   fi
+  exit "${exit_status}"
 }
 
 if [[ ! -f /home/judges/data/ejudge.xml ]]; then
-  log "ERROR: /home/judges/data/ejudge.xml is missing. The eJudge state is baked into the image; mounting an"
-  log "empty volume over /home/judges or /var/lib/ejudge removes it."
+  log "ERROR: /home/judges/data/ejudge.xml is missing. Check whether a mount at /home/judges hides the image's configuration."
   exit 1
 fi
 
@@ -90,7 +95,7 @@ sed -i -E 's/(enable_contest_select=")(yes|no)"/\1'"${contest_select}"'"/' \
   /home/judges/data/ejudge.xml
 
 # A failed startup or an early TERM must also stop the daemons that already started.
-trap stop EXIT
+trap 'stop "$?"' EXIT
 trap 'exit 0' TERM INT
 
 # A killed container can leave a stale FastCGI socket on its writable layer.
