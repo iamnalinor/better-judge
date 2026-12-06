@@ -37,9 +37,14 @@ export type ContestAppConfig = {
   readonly provider: ContestProvider;
   readonly instance: InstanceRef;
   readonly runner?: Runner;
+  /** The host's password manager; without it sign-ins are never offered to the browser. */
   readonly credentials?: CredentialStore;
   readonly queryClient?: QueryClient;
   readonly logger?: Logger;
+  /**
+Tries to restore an expired session without asking the user. When it rejects with
+`sessionExpired`, the re-authentication dialog opens for the same event instead.
+*/
   readonly onSessionExpired?: OnSessionExpired;
   readonly defaultContestId?: string;
   readonly connectionEnvironment?: ConnectionEnvironment;
@@ -49,6 +54,7 @@ export type ContestApp = {
   readonly provider: ContestProvider;
   readonly instance: InstanceRef;
   readonly runner?: Runner;
+  readonly credentials?: CredentialStore;
   readonly queryClient: QueryClient;
   readonly logger: Logger;
   readonly defaultContestId?: string;
@@ -157,6 +163,7 @@ export const createContestApp = (config: ContestAppConfig): ContestApp => {
     reauth,
     toasts,
     ...(config.runner !== undefined && { runner: config.runner }),
+    ...(config.credentials !== undefined && { credentials: config.credentials }),
     ...(config.defaultContestId !== undefined && { defaultContestId: config.defaultContestId }),
     login: async (ref, credentials, signal) => {
       try {

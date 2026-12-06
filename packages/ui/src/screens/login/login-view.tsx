@@ -2,12 +2,15 @@ import { type JSX, type SyntheticEvent, useEffect, useLayoutEffect, useRef, useS
 
 import type { ContestRef } from "@better-judge/contract";
 
+import type { ContestApp } from "../../app/create-contest-app.ts";
+
 import {
   useContestApp,
   useContestMutation,
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { projectErrorForLog } from "../../app/safe-error.ts";
 import { contestHref } from "../../router/paths.ts";
 import { formatInlineError } from "../parts/error-view.ts";
 import {
@@ -70,19 +73,40 @@ const validateLoginInputs = (
   return login.length === 0 || password.length === 0 ? "Введи логин и пароль" : null;
 };
 
+/** Offers the typed password to the password manager; a refusal never affects the signed-in state. */
+const persistCredentials = async (
+  app: ContestApp,
+  input: { readonly ref: ContestRef; readonly login: string; readonly password: string },
+): Promise<void> => {
+  if (app.credentials === undefined) {
+    return;
+  }
+  try {
+    await app.credentials.store({ login: input.login, password: input.password });
+  } catch (error) {
+    app.logger.warn("Credential store failed", {
+      contestId: input.ref.contestId,
+      error: projectErrorForLog(error),
+    });
+  }
+};
+
 const useLoginMutation = (nextTarget: null | string, onSuccess?: (contestId: string) => void) => {
-  type LoginMutationVars = {
-    readonly ref: ContestRef;
-    readonly login: string;
-    readonly password: string;
-  };
+  // The password is deliberately not part of the variables: the mutation cache keeps those for minutes.
+  type LoginMutationVars = { readonly ref: ContestRef; readonly login: string };
+
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
+  const passwordRef = useRef<HTMLInputElement>(null);
 
-  return useContestMutation({
+  const mutation = useContestMutation({
     mutationFn: async (vars: LoginMutationVars) => {
-      await app.login(vars.ref, { login: vars.login, password: vars.password });
+      // The password lives only in the input until here and then in this call; the form is cleared first.
+      const password = passwordRef.current?.value ?? "";
+      passwordRef.current?.form?.reset();
+      const user = await app.login(vars.ref, { login: vars.login, password });
+      void persistCredentials(app, { ref: vars.ref, login: user.login, password });
       return vars.ref;
     },
     onSuccess: async (ref) => {
@@ -99,20 +123,22 @@ const useLoginMutation = (nextTarget: null | string, onSuccess?: (contestId: str
       void navigate(target, { replace: true });
     },
   });
+
+  return { mutation, passwordRef };
 };
 
 const useLoginForm = (
   initialLogin: string,
   fixedContestId: string | undefined,
-  mutation: ReturnType<typeof useLoginMutation>,
+  submission: ReturnType<typeof useLoginMutation>,
 ) => {
+  const { mutation, passwordRef } = submission;
   const app = useContestApp();
   const [manualContest, setManualContest] = useState("");
   const [login, setLogin] = useState(initialLogin);
   const [hasPassword, setHasPassword] = useState(false);
   const [validationError, setValidationError] = useState<null | string>(null);
   const loginRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
     const input = passwordRef.current;
@@ -121,7 +147,7 @@ const useLoginForm = (
         input.value = "";
       }
     };
-  }, []);
+  }, [passwordRef]);
 
   const resolvedContestId = fixedContestId ?? parseManualContestInput(manualContest) ?? undefined;
   const isBusy = mutation.isPending;
@@ -148,12 +174,10 @@ const useLoginForm = (
       return;
     }
     setValidationError(null);
-    event.currentTarget.reset();
     setHasPassword(false);
     mutation.mutate({
       ref: { instance: app.instance, contestId: resolvedContestId },
       login: liveLogin,
-      password: livePassword,
     });
   };
 
