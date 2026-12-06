@@ -1,6 +1,7 @@
 import type {
   ContestRef,
   ContestSession,
+  ContestStatus,
   DeadlineNote,
   Language,
   ProblemId,
@@ -12,31 +13,44 @@ import { checkStatus, type Client } from "../client/ejudge-client.ts";
 import { checkLoginPage, unwrap } from "../client/envelope.ts";
 import { inertHtml } from "../client/inert-html.ts";
 import { malformed, numericId } from "../client/validation.ts";
-import { decodeContest } from "../decode/contest.ts";
+import { type ContestFlags, decodeContest, decodeContestFlags } from "../decode/contest.ts";
 import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
 
 type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly deadlines: ContestSession["deadlines"];
   readonly hasCustomRun: boolean;
   readonly languages: () => readonly Language[];
+  readonly startedAt: number | undefined;
+  readonly virtual: boolean;
 };
-export async function contestData(
-  api: Client,
-  context: { ref: ContestRef; observe: Observe },
-  signal?: AbortSignal,
-): Promise<Data> {
+
+/** Contest facts fetched once per login: status reader plus the problem/deadline loader. */
+function contestReader(api: Client, ref: ContestRef) {
   let lastLanguages: readonly Language[] = [];
+  let flags: ContestFlags = { virtual: false };
   const status: ContestSession["status"] = async (s) => {
     const value = await api.json(
       { action: "contest-status-json" },
-      (r) => decodeContest(context.ref, r),
+      (r) => {
+        const decoded = decodeContest(ref, r);
+        flags = decodeContestFlags(r);
+        return decoded;
+      },
       s,
     );
     lastLanguages = value.languages;
     return value;
   };
-  const contest = await status(signal);
-  const languages = contest.languages.map((l) => l.id);
+  return {
+    status,
+    languages: () => lastLanguages,
+    flags: () => flags,
+  };
+}
+
+/** Problem reader that records deadline notes and reports soft-deadline evidence. */
+function problemReader(api: Client, context: { observe: Observe }, contest: ContestStatus) {
+  const languages = contest.languages.map((language) => language.id);
   const notes = new Map<ProblemId, DeadlineNote[]>();
   const readProblem = async (id: ProblemId, s?: AbortSignal): Promise<ProblemResult> => {
     const result = await api.json(
@@ -60,19 +74,35 @@ export async function contestData(
     }
     return [...notes.values()].flat();
   };
-  await load(signal);
+  return { readProblem, load, notes };
+}
+
+export async function contestData(
+  api: Client,
+  context: { ref: ContestRef; observe: Observe },
+  signal?: AbortSignal,
+): Promise<Data> {
+  const reader = contestReader(api, context.ref);
+  const contest = await reader.status(signal);
+  const problems = problemReader(api, context, contest);
+  await problems.load(signal);
   const hasCustomRun = await hasCustomRunForm(api, contest.problems, signal);
+
   return {
-    status,
+    status: reader.status,
     problem: async (id, s) => {
-      const result = await readProblem(id, s);
+      const result = await problems.readProblem(id, s);
       return result.details;
     },
     get deadlines() {
-      return [...notes.values()].some((n) => n.length > 0) ? { load } : undefined;
+      return [...problems.notes.values()].some((n) => n.length > 0)
+        ? { load: problems.load }
+        : undefined;
     },
     hasCustomRun,
-    languages: () => lastLanguages,
+    languages: reader.languages,
+    startedAt: reader.flags().startedAt,
+    virtual: reader.flags().virtual,
   };
 }
 

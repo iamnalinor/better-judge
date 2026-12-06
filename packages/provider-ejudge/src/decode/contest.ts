@@ -64,3 +64,16 @@ export function decodeContest(ref: ContestRef, reply: Reply): ContestStatus {
     ...(clock !== undefined && { serverTime: clock, clockOffsetMs: clock - Date.now() }),
   };
 }
+
+/** Fields the contract keeps out of ContestStatus but legacy features need: the virtual flag of
+the contest and its real start time (never the scheduled substitute used by ContestStatus.startsAt). */
+const flags = z
+  .object({
+    contest: z.object({ is_virtual: z.boolean().optional(), start_time: timestamp }).loose(),
+  })
+  .loose();
+export type ContestFlags = { readonly virtual: boolean; readonly startedAt?: number };
+export function decodeContestFlags(reply: Reply): ContestFlags {
+  const { contest } = decode(flags, reply.result);
+  return { virtual: contest.is_virtual ?? false, ...optional("startedAt", contest.start_time) };
+}

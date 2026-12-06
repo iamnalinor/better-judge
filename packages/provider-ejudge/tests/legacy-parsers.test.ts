@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+
+import { problemId } from "@better-judge/contract";
+
+import { clarTimestamp, hasMessagesBlock, parseClar, parseClars } from "../src/legacy/clars.ts";
+import { parseContestCatalog } from "../src/legacy/contest-catalog.ts";
+import { parseStandings } from "../src/legacy/standings.ts";
+
+const base = new URL("https://judge.invalid/cgi-bin/new-client");
+const problems = [
+  { id: problemId("1"), shortName: "A", title: "A+B" },
+  { id: problemId("2"), shortName: "B", title: "Sum" },
+];
+const kirov = `<table width="100%" class="standings">
+  <tr><th class="st_place">Place</th><th class="st_team">User</th>
+    <th class="st_prob">A</th><th class="st_prob">B</th>
+    <th class="st_total">Solved</th><th class="st_score">Score</th></tr>
+  <tr><td class="st_place">1-3</td><td class="st_team">alice</td>
+    <td class="st_prob"><b>100</b> <div>(1)</div></td><td class="st_prob">50 <div>(3)</div></td>
+    <td class="st_total">1</td><td class="st_score">150</td></tr>
+  <tr><td class="st_place">1-3</td><td class="st_team">bob</td>
+    <td class="st_prob">+2</td><td class="st_prob">-4</td>
+    <td class="st_total">1</td><td class="st_score">2</td></tr>
+  <tr><td class="st_place">&nbsp;</td><td class="st_team">Total:</td>
+    <td class="st_prob">2</td><td class="st_prob">0</td>
+    <td class="st_total">2</td><td class="st_score">152</td></tr>
+</table>`;
+const acm = `<table class="standings">
+  <tr><th class="st_place">Place</th><th class="st_team">User</th>
+    <th class="st_prob">A</th><th class="st_prob">B</th>
+    <th class="st_total">Total</th><th class="st_pen">Penalty</th></tr>
+  <tr><td class="st_place">1</td><td class="st_team">alice</td>
+    <td class="st_prob">+</td><td class="st_prob">?7</td>
+    <td class="st_total">1</td><td class="st_pen">15</td></tr>
+</table>`;
+const clarsPage = `<div class="h2-long"><h2>Messages (last 15)</h2></div>
+<table class="table">
+  <tr><th class="b1">Clar ID</th><th class="b1">Flags</th><th class="b1">Time</th>
+    <th class="b1">Size</th><th class="b1">From</th><th class="b1">To</th>
+    <th class="b1">Subject</th><th class="b1">View</th></tr>
+  <tr><td class="b1">4</td><td class="b1">U</td><td class="b1">0:03:05</td><td class="b1">55</td>
+    <td class="b1">alice</td><td class="b1"><b>judges</b></td><td class="b1">A: Long output?</td>
+    <td class="b1"><a href="${base.href}?action=39&amp;clar_id=4">View</a></td></tr>
+</table>
+<p><a href="${base.href}?action=142&amp;all_clars=1">View all</a></p>`;
+const clarPage = `<h2>Message #4</h2>
+<table class="table-14">
+  <tr><td>Number:</td><td>4</td></tr>
+  <tr><td>Time:</td><td>0:03:05</td></tr>
+  <tr><td>Size:</td><td>55</td></tr>
+  <tr><td>Sender:</td><td>alice</td></tr>
+  <tr><td>Subject:</td><td>A: Long output?</td></tr>
+</table>
+<hr/>
+<pre class="message">Subject: A: Long output?
+
+May we print extra newlines?
+</pre>`;
+const catalogPage = `<h2>Select one of available contests</h2>
+<table class="b1"><tr><td class="b1">N</td><td class="b1">Contest name</td></tr>
+<tr bgcolor="#d0d0d0"><td class="b1">1</td>
+  <td class="b1"><a href="${base.href}?contest_id=1">BJ Full</a></td></tr>
+<tr bgcolor="#e0e0e0"><td class="b1">2</td>
+  <td class="b1"><a href="${base.href}?contest_id=2&amp;locale_id=0">BJ Minimal</a></td></tr>
+</table>`;
+
+describe("legacy contest catalog markup", () => {
+  it("lists contests from selection page rows, skipping the header", () => {
+    expect(parseContestCatalog(catalogPage, base)).toEqual([
+      { contestId: "1", name: "BJ Full" },
+      { contestId: "2", name: "BJ Minimal" },
+    ]);
+  });
+  it("rejects a page without the catalog table", () => {
+    expect(() => parseContestCatalog("<main>Nothing here</main>", base)).toThrow();
+  });
+});
+
+describe("legacy standings markup", () => {
+  it("parses Kirov rows with score cells and skips summary footers", () => {
+    const standings = parseStandings({
+      markup: kirov,
+      problems,
+      selfName: "alice",
+      frozen: false,
+      virtual: false,
+    });
+    expect(standings.problems.map((problem) => problem.id)).toEqual(["1", "2"]);
+    expect(standings.rows).toHaveLength(2);
+    expect(standings.rows[0]).toEqual({
+      displayName: "alice",
+      isCurrentUser: true,
+      place: "1-3",
+      solved: 1,
+      score: 150,
+      cells: [
+        { problemId: "1", verdict: { kind: "OK" }, score: 100 },
+        { problemId: "2", score: 50 },
+      ],
+    });
+    expect(standings.rows[1]?.cells).toEqual([{ problemId: "1", verdict: { kind: "OK" } }]);
+    expect(standings.rows[1]?.isCurrentUser).toBe(false);
+    expect(standings.frozen).toBe(false);
+  });
+  it("marks the self row only when the display name is unique", () => {
+    const standings = parseStandings({
+      markup: kirov.replace("bob", "alice"),
+      problems,
+      selfName: "alice",
+      frozen: false,
+      virtual: false,
+    });
+    expect(standings.rows.some((row) => row.isCurrentUser)).toBe(false);
+  });
+  it("parses ACM totals, dropping failed attempts and frozen-hidden results", () => {
+    const standings = parseStandings({
+      markup: acm,
+      problems,
+      selfName: "nobody",
+      frozen: true,
+      virtual: false,
+    });
+    expect(standings.rows[0]?.cells).toEqual([{ problemId: "1", verdict: { kind: "OK" } }]);
+    expect(standings.rows[0]?.penalty).toBe(15);
+    expect(standings.frozen).toBe(true);
+  });
+  it("keeps an unmatched column label as a display-only id", () => {
+    const standings = parseStandings({
+      markup: kirov.replaceAll('class="st_prob">B', 'class="st_prob">X'),
+      problems,
+      selfName: "alice",
+      frozen: false,
+      virtual: false,
+    });
+    expect(standings.problems[1]).toEqual({ id: "X", shortName: "X" });
+  });
+  it("rejects markup without the standings table or with unknown column classes", () => {
+    const unavailable = "<h2>Standings</h2><p>Information is not available.</p>";
+    expect(() => parseStandings({ ...self, markup: unavailable })).toThrow();
+    expect(() =>
+      parseStandings({
+        ...self,
+        markup: kirov.replace('<th class="st_score">Score</th>', "<th>Score</th>"),
+      }),
+    ).toThrow();
+  });
+});
+
+describe("legacy clarification markup", () => {
+  const startedAt = Date.UTC(2000, 0, 1);
+  it("detects the messages block through the all_clars toggle only", () => {
+    expect(hasMessagesBlock(clarsPage, base)).toBe(true);
+    expect(hasMessagesBlock("<p>Information is not available.</p>", base)).toBe(false);
+  });
+  it("lists messages with ids from view links and anchored relative times", () => {
+    expect(parseClars(clarsPage, base, startedAt)).toEqual([
+      { id: "4", subject: "A: Long output?", sentAt: startedAt + 185_000 },
+    ]);
+  });
+  it("reads a message, splitting the stored subject header from the body", () => {
+    const clar = parseClar(clarPage, "4", startedAt);
+    expect(clar).toEqual({
+      id: "4",
+      subject: "A: Long output?",
+      sentAt: startedAt + 185_000,
+      body: "May we print extra newlines?\n",
+    });
+  });
+  it("keeps the whole text as the body when the subject header is missing", () => {
+    const clar = parseClar(clarPage.replace("Subject: A: Long output?\n\n", ""), "4", startedAt);
+    expect(clar.subject).toBe("");
+    expect(clar.body).toBe("May we print extra newlines?\n");
+  });
+  it("parses absolute wall-clock times and rejects unknown formats", () => {
+    expect(clarTimestamp("2026-12-06 20:57:36")).toBe(Date.UTC(2026, 11, 6, 20, 57, 36));
+    expect(() => clarTimestamp("soon", startedAt)).toThrow();
+    expect(() => clarTimestamp("1:02:03")).toThrow();
+  });
+});
+
+const self = {
+  problems,
+  selfName: "alice",
+  frozen: false,
+  virtual: true,
+};

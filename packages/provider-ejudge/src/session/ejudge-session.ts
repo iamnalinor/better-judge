@@ -14,6 +14,8 @@ import { unwrap } from "../client/envelope.ts";
 import { entryUrl, malformed, numericId } from "../client/validation.ts";
 import { decodeRun } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
+import { resolveClars } from "../legacy/clars.ts";
+import { type AvailabilityCache, resolveStandings } from "../legacy/standings.ts";
 import { inlineEvidence, type Observe } from "../profile/instance-profile.ts";
 import { decodeStatement } from "../statement/statement.ts";
 import { compilerOptions } from "./compiler-options.ts";
@@ -27,7 +29,13 @@ export type EjudgeSession = ContestSession & {
     signal?: AbortSignal,
   ) => Promise<readonly ClarificationSummary[]>;
 };
-type Context = { ref: ContestRef; user: UserIdentity; transport: Transport; observe: Observe };
+type Context = {
+  ref: ContestRef;
+  user: UserIdentity;
+  transport: Transport;
+  observe: Observe;
+  available: AvailabilityCache;
+};
 function credentials(initial: SessionPair) {
   let pair: SessionPair | undefined = initial;
   return {
@@ -96,6 +104,44 @@ function sessionReads(
   return { run, statement, depth: () => depth };
 }
 
+/** Resolves the legacy HTML features by probing both pages once for this participant. */
+async function legacyFeatures(
+  parts: {
+    api: ReturnType<typeof client>;
+    auth: ReturnType<typeof credentials>;
+    contest: Awaited<ReturnType<typeof contestData>>;
+    session: Context;
+  },
+  signal?: AbortSignal,
+) {
+  const { api, auth, contest: data, session: ctx } = parts;
+  const [standings, clars] = await Promise.all([
+    resolveStandings(
+      {
+        api,
+        credentials: auth.read,
+        ref: ctx.ref,
+        userId: ctx.user.id,
+        selfName: ctx.user.displayName,
+        virtual: data.virtual,
+        available: ctx.available,
+        contest: data.status,
+      },
+      signal,
+    ),
+    resolveClars(
+      {
+        api,
+        credentials: auth.read,
+        base: entryUrl(ctx.ref.instance),
+        ...(data.startedAt !== undefined && { startedAt: data.startedAt }),
+      },
+      signal,
+    ),
+  ]);
+  return { standings, clars };
+}
+
 export async function openSession(
   ctx: Context,
   pair: SessionPair,
@@ -112,6 +158,10 @@ export async function openSession(
     const data = await contestData(api, ctx, signal);
     const reads = sessionReads(api, ctx, auth);
     const binary = files(api);
+    const { standings, clars } = await legacyFeatures(
+      { api, auth, contest: data, session: ctx },
+      signal,
+    );
     const session: EjudgeSession = {
       runMessages: async (id, s) =>
         await api.json(
@@ -127,6 +177,8 @@ export async function openSession(
       problem: data.problem,
 
       ...(data.hasCustomRun && { customRun: customRun(api) }),
+      ...(standings !== undefined && { standings }),
+      ...(clars !== undefined && { clars }),
       ...submissions(api),
       run: reads.run,
       statement: reads.statement,

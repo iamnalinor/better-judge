@@ -29,6 +29,7 @@ const targets = [
   { version: "v3.10.3", base: env["EJ_BASE_3_10_3"] },
   { version: "v3.14.0", base: env["EJ_BASE_3_14_0"] },
 ] as const;
+const select = (env["EJ_CONTEST_SELECT"] ?? "no") === "yes" ? "yes" : "no";
 const [full, minimal, closed] = manifest.contests;
 const alice = manifest.users.find((u) => u.login === "bj-alice");
 const observer = manifest.users.find((u) => u.login === "bj-observer");
@@ -124,7 +125,8 @@ for (const { version, base } of targets) {
     const ref = { instance, contestId: full.id };
     const expected = full.expected[version];
     it("probes, authenticates, reads statements, and downloads the seeded PNG", async () => {
-      expect((await provider.probe(instance)).contestList).toBe("no");
+      // The stand is recreated per selection mode; the probe reflects the served page.
+      expect((await provider.probe(instance)).contestList).toBe(select);
       expect((await provider.contestInfo(ref)).title).toBe(full.name);
       const session = await provider.login(ref, alice);
       try {
@@ -163,7 +165,7 @@ for (const { version, base } of targets) {
         expect(ok.verdict.kind).toBe("OK");
         expect(ok.protocolDepth).toBe(expected.protocolDepth);
         expect(provider.profile(instance)).toMatchObject({
-          contestList: "no",
+          contestList: select,
           inlineTests: version === "v3.10.3" ? "no" : "yes",
           softDeadlines: expected.deadlines ? "yes" : "unknown",
           markdownStatements: "unknown",

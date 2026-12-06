@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
 import { languageId, problemId, providerError, type Transport } from "@better-judge/contract";
@@ -28,6 +29,11 @@ async function opened() {
     }),
   );
   send.mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }));
+  // Session construction probes the standings and clarification pages; this stand has neither.
+  send.mockImplementation(
+    // eslint-disable-next-line @typescript-eslint/require-await -- The stand computes replies synchronously.
+    async () => new Response("<html><body></body></html>"),
+  );
   const session = await judge.login(ref, credentials);
   send.mockClear();
   return { session, send };
@@ -77,10 +83,15 @@ describe("public provider retry policy", () => {
   it("reports missing DOM support as a provider error", async () => {
     const { judge, send } = provider();
     send.mockResolvedValueOnce(new Response("<p>Participant catalog</p>"));
-    await expect(judge.probe(instance)).rejects.toMatchObject({
-      kind: "protocol",
-      message: "protocol (DOM_UNAVAILABLE)",
-    });
+    vi.stubGlobal("document", undefined);
+    try {
+      await expect(judge.probe(instance)).rejects.toMatchObject({
+        kind: "protocol",
+        message: "protocol (DOM_UNAVAILABLE)",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("never automatically repeats logout", async () => {
