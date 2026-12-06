@@ -1,9 +1,9 @@
-import type { JSX } from "react";
-
-import { render, screen, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type JSX, useState } from "react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   type ContestProvider,
@@ -29,13 +29,35 @@ const LocationLine = (): JSX.Element => {
   return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 };
 
-const mountLogin = (provider: ContestProvider, entry: string) => {
+/** The login form inside a host that can drop it the way leaving the screen does. */
+const LoginHost = (): JSX.Element => {
+  const [isShown, setIsShown] = useState(true);
+  return (
+    <>
+      {isShown && <LoginView />}
+      <button
+        onClick={() => {
+          setIsShown(false);
+        }}
+        type="button"
+      >
+        Покинуть вход
+      </button>
+    </>
+  );
+};
+
+const mountLogin = (
+  provider: ContestProvider,
+  entry: string,
+  options?: { readonly canLeave?: boolean },
+) => {
   const app = createContestApp({ provider, instance: TEST_INSTANCE });
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={[entry]}>
         <LocationLine />
-        <LoginView />
+        {options?.canLeave === true ? <LoginHost /> : <LoginView />}
       </MemoryRouter>
     </ContestAppProvider>,
   );
@@ -66,7 +88,19 @@ const sessionWithFirstProblem = async (): Promise<ContestSession> => {
 const passwordInput = (): HTMLInputElement =>
   screen.getByLabelText<HTMLInputElement>("Пароль", { selector: "input" });
 
+const enterCredentials = async (
+  user: ReturnType<typeof userEvent.setup>,
+  password = "s3cret",
+): Promise<void> => {
+  await user.type(screen.getByLabelText("Логин"), "hse26111");
+  await user.type(passwordInput(), password);
+};
+
 describe("login screen", () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
   it("signs in with the entered credentials and opens the first problem", async () => {
     const user = userEvent.setup();
     const session = await sessionWithFirstProblem();
@@ -176,6 +210,89 @@ describe("login screen", () => {
     expect(login).toHaveBeenCalledTimes(1);
 
     unmount();
+    expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("never signs in with the password of a form that was left while offline", async () => {
+    const user = userEvent.setup();
+    const login = vi.fn<ContestProvider["login"]>((ref) =>
+      Promise.resolve({ ...createMockSession(), ref }),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      canLeave: true,
+    });
+    onlineManager.setOnline(false);
+    await enterCredentials(user);
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    // Offline: the sign-in waits for the connection, and the password field is already empty.
+    expect(login).not.toHaveBeenCalled();
+    expect(passwordInput()).toHaveValue("");
+
+    // The user leaves the form; the connection returns afterwards.
+    await user.click(screen.getByRole("button", { name: "Покинуть вход" }));
+    expect(screen.queryByLabelText("Логин")).toBeNull();
+    await act(async () => {
+      onlineManager.setOnline(true);
+      await app.queryClient.resumePausedMutations();
+    });
+
+    expect(login).not.toHaveBeenCalled();
+    expect(hasPasswordInMutationCache(app)).toBe(false);
+    // The deferred request is closed, not left waiting for another chance.
+    expect(
+      app.queryClient
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state.status),
+    ).toEqual(["error"]);
+    expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/login?contestId=2401");
+    app.dispose();
+  });
+
+  it("signs in once the connection is back while the form is still open", async () => {
+    const user = userEvent.setup();
+    const session = await sessionWithFirstProblem();
+    const login = vi.fn<ContestProvider["login"]>((ref) => Promise.resolve({ ...session, ref }));
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401");
+    onlineManager.setOnline(false);
+    await enterCredentials(user);
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(login).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Входим" })).toBeDisabled();
+
+    // The connection returns while the form is still open: the waiting request is sent once.
+    await act(async () => {
+      onlineManager.setOnline(true);
+      await app.queryClient.resumePausedMutations();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/2401/7");
+    });
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(login.mock.calls[0]?.[1]).toEqual({ login: "hse26111", password: "s3cret" });
+    expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("sends only the password entered for the current attempt", async () => {
+    const user = userEvent.setup();
+    const login = vi.fn<ContestProvider["login"]>(() =>
+      Promise.reject(providerError({ kind: "invalidCredentials", retryable: false }, null)),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401");
+    await enterCredentials(user, "first");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(await screen.findByText("Не удалось войти")).toBeVisible();
+
+    // The field was cleared by the failed attempt; the next password is entered afresh.
+    fireEvent.input(passwordInput(), { target: { value: "second" } });
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledTimes(2);
+    });
+    expect(login.mock.calls.map((call) => call[1].password)).toEqual(["first", "second"]);
     expect(hasPasswordInMutationCache(app)).toBe(false);
     app.dispose();
   });
