@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: ejudge-images-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   publish:
@@ -29,6 +29,8 @@ jobs:
       EJUDGE_TAG: ${{ matrix.EJUDGE_TAG }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
@@ -43,6 +45,8 @@ jobs:
           echo "local=better-judge-ejudge:$version" >> "$GITHUB_OUTPUT"
           echo "repository=ghcr.io/${OWNER,,}/better-judge-ejudge" >> "$GITHUB_OUTPUT"
           echo "target=ejudge-${version//./-}" >> "$GITHUB_OUTPUT"
+          git_tree=$(git rev-parse HEAD:docker)
+          echo "tree=$git_tree" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
@@ -51,6 +55,8 @@ jobs:
           files: compose.yml
           targets: ${{ steps.image.outputs.target }}
           load: true
+          pull: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
           set: |
             *.args.JOBS=3
             *.cache-from=type=gha,scope=ejudge-${{ matrix.EJUDGE_TAG }}
@@ -74,8 +80,11 @@ jobs:
           IMAGE: ${{ steps.image.outputs.local }}
           REPOSITORY: ${{ steps.image.outputs.repository }}
           VERSION: ${{ steps.image.outputs.version }}
+          DOCKER_TREE: ${{ steps.image.outputs.tree }}
         run: |
           docker tag "$IMAGE" "$REPOSITORY:$VERSION-$GITHUB_SHA"
           docker push "$REPOSITORY:$VERSION-$GITHUB_SHA"
+          docker tag "$IMAGE" "$REPOSITORY:$VERSION-docker-$DOCKER_TREE"
+          docker push "$REPOSITORY:$VERSION-docker-$DOCKER_TREE"
           docker tag "$IMAGE" "$REPOSITORY:$VERSION"
           docker push "$REPOSITORY:$VERSION"
