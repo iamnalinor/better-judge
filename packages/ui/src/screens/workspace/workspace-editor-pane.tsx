@@ -1,4 +1,11 @@
-import { type ChangeEvent, type JSX, type ReactNode, useRef } from "react";
+import {
+  type ChangeEvent,
+  type JSX,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type {
   Language,
@@ -116,37 +123,60 @@ const EditorFileUpload = ({
 }: {
   readonly onLoaded: (content: string) => void;
 }): JSX.Element => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const generationRef = useRef(0);
+  const [hasReadError, setHasReadError] = useState(false);
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.target.files?.[0];
-    if (fileInputRef.current !== null) {
-      fileInputRef.current.value = "";
-    }
+  useLayoutEffect(
+    () => () => {
+      generationRef.current += 1;
+    },
+    [],
+  );
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
     if (file === undefined) {
       return;
     }
-    const readFile = async (): Promise<void> => {
-      const content = await file.text();
+    const generation = ++generationRef.current;
+    setHasReadError(false);
+    let content: string;
+    try {
+      content = await file.text();
+    } catch {
+      if (generation === generationRef.current) {
+        setHasReadError(true);
+      }
+      return;
+    }
+    if (generation === generationRef.current) {
       onLoaded(content.replaceAll("\r\n", "\n"));
-    };
-    void readFile();
+    }
   };
 
   return (
-    <label
-      className="not-disabled:hover:bg-wash relative flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-footnote text-muted"
-      title="Загрузить файл"
-    >
-      <Clip size={15} />
-      <span className="hidden sm:inline">Загрузить</span>
-      <input
-        className="absolute size-px opacity-0"
-        onChange={handleFileChange}
-        ref={fileInputRef}
-        type="file"
-      />
-    </label>
+    <div className="flex flex-none items-center gap-2">
+      <label
+        className="relative flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-footnote text-muted not-disabled:hover:bg-wash"
+        title="Загрузить файл"
+      >
+        <Clip size={15} />
+        <span className="hidden sm:inline">Загрузить</span>
+        <input
+          aria-label="Загрузить файл"
+          className="absolute size-px opacity-0"
+          onChange={handleFileChange}
+          type="file"
+        />
+      </label>
+      {hasReadError && (
+        <span className="text-caption text-bad" role="alert">
+          Не удалось прочитать файл
+        </span>
+      )}
+    </div>
   );
 };
 
@@ -209,7 +239,7 @@ export const WorkspaceEditorCard = ({
           {...(selectedLangId !== undefined && { value: selectedLangId })}
         />
         <div className="flex-1" />
-        <EditorFileUpload onLoaded={onCodeChange} />
+        <EditorFileUpload key={draftKey} onLoaded={onCodeChange} />
         <SubmitButtonGroup
           blockingNotice={blockingNotice}
           canSubmit={canSubmit}

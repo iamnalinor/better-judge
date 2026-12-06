@@ -44,6 +44,8 @@ export function reasonTitle(
   reason: ProviderErrorReason,
   kind: ProviderErrorKind,
 ): string | undefined {
-  if (reason === "accessDenied" && kind === "invalidCredentials") {return "Сервер отказал во входе";}
+  if (reason === "accessDenied" && kind === "invalidCredentials") {
+    return "Сервер отказал во входе";
+  }
   return Object.hasOwn(REASON_TITLES, reason) ? REASON_TITLES[reason] : undefined;
 }
