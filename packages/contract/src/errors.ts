@@ -13,45 +13,48 @@ const ERROR_KINDS = [
 
 export type ProviderErrorKind = (typeof ERROR_KINDS)[number];
 
+const ERROR_REASONS = [
+  "accessDenied",
+  "accountServiceUnavailable",
+  "contestFinished",
+  "contestNotStarted",
+  "contestUnavailable",
+  "databaseFailure",
+  "disqualified",
+  "duplicateSubmission",
+  "invalidContestId",
+  "invalidLanguageId",
+  "invalidLogin",
+  "invalidParameter",
+  "invalidProblemId",
+  "invalidRunId",
+  "invalidSession",
+  "invalidSubmissionId",
+  "languageDisabled",
+  "languageDisabledForProblem",
+  "languageUnavailable",
+  "participantsSuspended",
+  "pluginUnavailable",
+  "problemDeadlinePassed",
+  "problemUnavailable",
+  "rateExceeded",
+  "registrationIncomplete",
+  "reportMissing",
+  "reportUnavailable",
+  "reportViewingDisabled",
+  "serviceUnavailable",
+  "sourceMissing",
+  "sourceUnavailable",
+  "sourceViewingDisabled",
+  "submissionQuotaExceeded",
+  "testMissing",
+  "testUnavailable",
+  "tooManyAttempts",
+  "unknownLogin",
+] as const;
+
 /** Optional, provider-independent explanation for presenting a more precise error. */
-export type ProviderErrorReason =
-  | "accessDenied"
-  | "accountServiceUnavailable"
-  | "contestFinished"
-  | "contestNotStarted"
-  | "contestUnavailable"
-  | "databaseFailure"
-  | "disqualified"
-  | "duplicateSubmission"
-  | "invalidContestId"
-  | "invalidLanguageId"
-  | "invalidLogin"
-  | "invalidParameter"
-  | "invalidProblemId"
-  | "invalidRunId"
-  | "invalidSession"
-  | "invalidSubmissionId"
-  | "languageDisabled"
-  | "languageDisabledForProblem"
-  | "languageUnavailable"
-  | "participantsSuspended"
-  | "pluginUnavailable"
-  | "problemDeadlinePassed"
-  | "problemUnavailable"
-  | "rateExceeded"
-  | "registrationIncomplete"
-  | "reportMissing"
-  | "reportUnavailable"
-  | "reportViewingDisabled"
-  | "serviceUnavailable"
-  | "sourceMissing"
-  | "sourceUnavailable"
-  | "sourceViewingDisabled"
-  | "submissionQuotaExceeded"
-  | "testMissing"
-  | "testUnavailable"
-  | "tooManyAttempts"
-  | "unknownLogin";
+export type ProviderErrorReason = (typeof ERROR_REASONS)[number];
 
 type Failure =
   | { readonly kind: "submitOutcomeUnknown"; readonly retryable: false }
@@ -104,6 +107,7 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   error instanceof Error &&
   "kind" in error &&
   isErrorKind(error.kind) &&
+  (!("reason" in error) || ERROR_REASONS.some((reason) => reason === error.reason)) &&
   "cause" in error &&
   "retryable" in error &&
   typeof error.retryable === "boolean" &&
