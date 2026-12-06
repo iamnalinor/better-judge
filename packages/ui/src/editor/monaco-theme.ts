@@ -7,21 +7,21 @@ export const MONACO_THEME_NAME = "bj-theme";
 const readTokenHex = (style: CSSStyleDeclaration, token: string): null | string =>
   normalizeCssColor(style.getPropertyValue(`--${token}`));
 
-const isDarkThemeActive = (): boolean => {
-  if (typeof document === "undefined") {
-    return false;
+// A custom property preserves color-mix() as tokens. A color property computes the actual mix.
+const readRule2 = (style: CSSStyleDeclaration): null | string => {
+  const raw = style.getPropertyValue("--rule2").trim();
+  if (!raw.startsWith("color-mix(")) {
+    return normalizeCssColor(raw);
   }
-  const root = document.documentElement;
-  if (root.dataset["theme"] === "dark" || root.classList.contains("dark")) {
-    return true;
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  probe.style.color = "var(--rule2)";
+  document.documentElement.append(probe);
+  try {
+    return normalizeCssColor(getComputedStyle(probe).color);
+  } finally {
+    probe.remove();
   }
-  if (root.dataset["theme"] === "light") {
-    return false;
-  }
-  return (
-    typeof globalThis.matchMedia === "function" &&
-    globalThis.matchMedia("(prefers-color-scheme: dark)").matches
-  );
 };
 
 const withAlpha = (hex: null | string, alphaHex: string): null | string =>
@@ -49,6 +49,7 @@ const TOKEN_RULES: readonly ThemeRuleSpec[] = [
 
 const buildThemeColors = (style: CSSStyleDeclaration): Record<string, string> => {
   const token = (name: string): null | string => readTokenHex(style, name);
+  const rule2 = readRule2(style);
   const candidates: Readonly<Record<string, null | string>> = {
     "editor.background": token("card"),
     "editor.foreground": token("ink"),
@@ -64,28 +65,28 @@ const buildThemeColors = (style: CSSStyleDeclaration): Record<string, string> =>
     "editor.lineHighlightBackground": withAlpha(token("wash"), "00"),
     "editor.lineHighlightBorder": token("wash"),
     "editorIndentGuide.background1": token("rule"),
-    "editorIndentGuide.activeBackground1": token("rule2"),
+    "editorIndentGuide.activeBackground1": rule2,
     "editorBracketMatch.background": withAlpha(token("def"), "1f"),
     "editorBracketMatch.border": withAlpha(token("def"), "66"),
-    "editorWhitespace.foreground": token("rule2"),
+    "editorWhitespace.foreground": rule2,
     "editorWidget.background": token("card"),
-    "editorWidget.border": token("rule2"),
+    "editorWidget.border": rule2,
     "editorSuggestWidget.background": token("card"),
-    "editorSuggestWidget.border": token("rule2"),
+    "editorSuggestWidget.border": rule2,
     "editorSuggestWidget.foreground": token("ink"),
     "editorSuggestWidget.selectedBackground": token("wash"),
     "editorSuggestWidget.selectedForeground": token("ink"),
     "editorSuggestWidget.highlightForeground": token("def"),
     "editorSuggestWidget.focusHighlightForeground": token("def"),
     "editorHoverWidget.background": token("card"),
-    "editorHoverWidget.border": token("rule2"),
+    "editorHoverWidget.border": rule2,
     "list.hoverBackground": token("wash"),
     focusBorder: withAlpha(token("def"), "00"),
     "scrollbarSlider.background": withAlpha(token("ink"), "22"),
     "scrollbarSlider.hoverBackground": withAlpha(token("ink"), "33"),
     "scrollbarSlider.activeBackground": withAlpha(token("ink"), "44"),
     "input.background": token("paper"),
-    "input.border": token("rule2"),
+    "input.border": rule2,
   };
 
   const colors: Record<string, string> = {};
@@ -126,7 +127,7 @@ export const applyMonacoTheme = (monaco: MonacoApi): void => {
   }
   const style = getComputedStyle(document.documentElement);
   monaco.editor.defineTheme(MONACO_THEME_NAME, {
-    base: isDarkThemeActive() ? "vs-dark" : "vs",
+    base: document.documentElement.dataset["theme"] === "dark" ? "vs-dark" : "vs",
     inherit: true,
     rules: buildTokenRules(style),
     colors: buildThemeColors(style),

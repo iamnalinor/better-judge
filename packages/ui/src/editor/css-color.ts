@@ -124,20 +124,14 @@ const linearToSrgbByte = (channel: number): number => {
   return encoded * 255;
 };
 
-const oklchToHex = (input: {
-  readonly l: number;
-  readonly c: number;
-  readonly hDeg: number;
-  readonly alpha: number | undefined;
-}): string => {
-  const hRad = (input.hDeg * Math.PI) / 180;
-  const a = input.c * Math.cos(hRad);
-  const b = input.c * Math.sin(hRad);
+type LinearRgb = readonly [number, number, number];
 
-  const lPrime = input.l + 0.3963377774 * a + 0.2158037573 * b;
-  const mPrime = input.l - 0.1055613458 * a - 0.0638541728 * b;
-  const sPrime = input.l - 0.0894841775 * a - 1.291485548 * b;
-
+const toLinearRgb = (lightness: number, chroma: number, hue: number): LinearRgb => {
+  const a = chroma * Math.cos(hue);
+  const b = chroma * Math.sin(hue);
+  const lPrime = lightness + 0.3963377774 * a + 0.2158037573 * b;
+  const mPrime = lightness - 0.1055613458 * a - 0.0638541728 * b;
+  const sPrime = lightness - 0.0894841775 * a - 1.291485548 * b;
   const lCube = lPrime ** 3;
   const mCube = mPrime ** 3;
   const sCube = sPrime ** 3;
@@ -146,10 +140,42 @@ const oklchToHex = (input: {
   const gLin = -1.2684380046 * lCube + 2.6097574011 * mCube - 0.3413193965 * sCube;
   const bLin = -0.0041960863 * lCube - 0.7034186147 * mCube + 1.707614701 * sCube;
 
+  return [rLin, gLin, bLin];
+};
+
+const isInGamut = (rgb: LinearRgb): boolean =>
+  rgb.every((channel) => channel >= -1e-7 && channel <= 1 + 1e-7);
+
+const mapToSrgb = (lightness: number, chroma: number, hue: number): LinearRgb => {
+  const rgb = toLinearRgb(lightness, chroma, hue);
+  if (isInGamut(rgb)) {
+    return rgb;
+  }
+  // All sRGB colors have OKLCH chroma below 0.5. Search at fixed lightness and hue.
+  let low = 0;
+  let high = Math.min(chroma, 0.5);
+  for (let i = 0; i < 20; i += 1) {
+    const mid = (low + high) / 2;
+    if (isInGamut(toLinearRgb(lightness, mid, hue))) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return toLinearRgb(lightness, low, hue);
+};
+
+const oklchToHex = (input: {
+  readonly l: number;
+  readonly c: number;
+  readonly hDeg: number;
+  readonly alpha: number | undefined;
+}): string => {
+  const [r, g, b] = mapToSrgb(input.l, input.c, ((input.hDeg % 360) * Math.PI) / 180);
   return formatHex({
-    r: linearToSrgbByte(rLin),
-    g: linearToSrgbByte(gLin),
-    b: linearToSrgbByte(bLin),
+    r: linearToSrgbByte(r),
+    g: linearToSrgbByte(g),
+    b: linearToSrgbByte(b),
     alpha: input.alpha,
   });
 };

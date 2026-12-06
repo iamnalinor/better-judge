@@ -199,6 +199,7 @@ const ReportDetailSection = ({
       <pre
         aria-label="Вывод компилятора"
         className="m-0 max-h-56 overflow-auto rounded-md border border-rule bg-wash2 px-3 py-2.5 font-mono text-caption/5 whitespace-pre-wrap text-ink"
+        role="region"
       >
         {summary.compilerLog}
       </pre>

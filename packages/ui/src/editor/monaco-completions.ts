@@ -187,16 +187,17 @@ export const registerEditorCompletions = (monaco: MonacoApi): void => {
           startColumn: word.startColumn,
           endColumn: word.endColumn,
         };
-        const before = model.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
+        const line = model.getLineContent(pos.lineNumber);
+        const before = line.slice(0, pos.column - 1);
         const includeMatch = INCLUDE_RE.exec(before);
         if (includeMatch !== null) {
           const typed = includeMatch[1] ?? "";
+          const closeChar = before.includes("<") ? ">" : '"';
           const headerRange = {
             ...range,
             startColumn: pos.column - typed.length,
-            endColumn: pos.column,
+            endColumn: line[pos.column - 1] === closeChar ? pos.column + 1 : pos.column,
           };
-          const closeChar = before.includes("<") ? ">" : '"';
           return {
             suggestions: spec.headers.map((header) => ({
               label: header,

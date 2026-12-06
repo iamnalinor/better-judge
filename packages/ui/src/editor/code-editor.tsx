@@ -1,4 +1,12 @@
-import { type JSX, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type JSX,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   applyEditorHandoff,
@@ -50,13 +58,17 @@ const useSyncEditorOptions = (
   }, [isReady, mountedRef, props.ariaLabel, props.readOnly]);
 };
 
-const useMonacoEditor = (
-  hostRef: RefObject<HTMLDivElement | null>,
-  textareaRef: RefObject<HTMLTextAreaElement | null>,
-  props: LatestEditorProps,
-): { readonly isReady: boolean; readonly loadError: null | string } => {
-  const mountedRef = useRef<MountedMonaco | null>(null);
+const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: LatestEditorProps) => {
   const pendingHandoffRef = useRef<null | TextareaHandoff>(null);
+  // React runs the ref cleanup just before removing the fallback from the DOM.
+  const textareaRef = useCallback(
+    (textarea: HTMLTextAreaElement | null) => () => {
+      pendingHandoffRef.current = captureTextareaHandoff(textarea);
+    },
+    [],
+  );
+
+  const mountedRef = useRef<MountedMonaco | null>(null);
   const syncingRef = useRef(false);
   const latestRef = useRef(props);
   const [isReady, setIsReady] = useState(false);
@@ -75,14 +87,12 @@ const useMonacoEditor = (
         if (!isAlive || hostRef.current === null) {
           return;
         }
-        const handoff = captureTextareaHandoff(textareaRef.current);
         mountedRef.current = mountMonacoInstance({
           monaco,
           host: hostRef.current,
           latestRef,
           syncingRef,
         });
-        pendingHandoffRef.current = handoff;
         setLoadError(null);
         setIsReady(true);
       } catch (error) {
@@ -96,13 +106,12 @@ const useMonacoEditor = (
 
     return () => {
       isAlive = false;
-      pendingHandoffRef.current = null;
       mountedRef.current?.dispose();
       mountedRef.current = null;
     };
-  }, [hostRef, textareaRef]);
+  }, [hostRef]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const model = mountedRef.current?.model;
     if (model === undefined || model.getValue() === props.value) {
       return;
@@ -117,7 +126,7 @@ const useMonacoEditor = (
 
   useSyncEditorOptions(mountedRef, { isReady, props });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isReady) {
       return;
     }
@@ -130,7 +139,7 @@ const useMonacoEditor = (
     applyEditorHandoff(mounted, handoff);
   }, [isReady]);
 
-  return { isReady, loadError };
+  return { isReady, loadError, textareaRef };
 };
 
 /**
@@ -146,8 +155,7 @@ export const CodeEditor = ({
   value,
 }: CodeEditorProps): JSX.Element => {
   const hostRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { isReady, loadError } = useMonacoEditor(hostRef, textareaRef, {
+  const { isReady, loadError, textareaRef } = useMonacoEditor(hostRef, {
     value,
     onChange,
     language,

@@ -26,17 +26,19 @@ const MONACO_FEATURE_MODULES = [
   "monaco-editor/languages/definitions/python/register.js",
 ] as const;
 
+class FakeWorker {
+  readonly options: WorkerOptions;
+
+  constructor(options: WorkerOptions) {
+    this.options = options;
+  }
+}
+
 const stubMonacoImports = (options: {
   readonly onApiImport: () => Record<string, unknown>;
-  readonly onWorkerImport?: () => unknown;
 }): void => {
   vi.doMock("monaco-editor/editor/editor.worker.js?worker", () => ({
-    default:
-      options.onWorkerImport ??
-      (() => ({
-        postMessage: vi.fn(),
-        terminate: vi.fn(),
-      })),
+    default: FakeWorker,
   }));
   for (const id of MONACO_FEATURE_MODULES) {
     vi.doMock(id, () => ({}));
@@ -71,7 +73,9 @@ describe("preloadMonaco", () => {
 
     expect(first).toBe(second);
     expect(apiSpy).toHaveBeenCalledTimes(1);
-    expect(typeof globalThis.MonacoEnvironment?.getWorker).toBe("function");
+    expect(globalThis.MonacoEnvironment?.getWorker?.("editor", "cpp")).toEqual(
+      new FakeWorker({ name: "cpp" }),
+    );
   });
 
   it("clears cached failure so a subsequent loadMonaco retries", async () => {
@@ -90,9 +94,8 @@ describe("preloadMonaco", () => {
     const { loadMonaco } = await import("../src/editor/monaco-loader.ts");
 
     preloadMonaco();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
+    await expect(loadMonaco()).rejects.toThrow();
+    expect(apiSpy).toHaveBeenCalledTimes(1);
 
     const recovered = await loadMonaco();
     expect(recovered).toBeDefined();

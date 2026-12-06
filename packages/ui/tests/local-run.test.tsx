@@ -134,6 +134,22 @@ describe("LocalRunPanel", () => {
     app.dispose();
   });
 
+  it("selects late-arriving samples until a user chooses custom input", async () => {
+    const user = userEvent.setup();
+    const runner = { families: ["cpp"], run: vi.fn() } satisfies Runner;
+    const { app, rerenderPanel } = renderPanel({ runner, samples: [] });
+    rerenderPanel({ samples: SAMPLES });
+    expect(screen.getByRole("button", { name: "На примерах" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "Свой ввод" }));
+    rerenderPanel({ samples: [] });
+    rerenderPanel({ samples: SAMPLES });
+    expect(screen.getByLabelText("Свой ввод")).toBeInTheDocument();
+    app.dispose();
+  });
+
   it("passes the full Language object in RunJob and renders OK summary with approximation note", async () => {
     const user = userEvent.setup();
     const runSpy = vi.fn(
@@ -199,7 +215,7 @@ describe("LocalRunPanel", () => {
     await waitFor(() => {
       expect(screen.getByText("Ошибка компиляции")).toBeInTheDocument();
     });
-    expect(screen.getByLabelText("Вывод компилятора")).toHaveTextContent(
+    expect(screen.getByRole("region", { name: "Вывод компилятора" })).toHaveTextContent(
       "main.cpp:3:5: error: expected ';'",
     );
     expect(
@@ -245,6 +261,8 @@ describe("LocalRunPanel", () => {
     expect(screen.getByText("RT")).toBeInTheDocument();
     expect(screen.getByText("TL")).toBeInTheDocument();
     expect(screen.getByText("ML")).toBeInTheDocument();
+    expect(screen.getByText("Удалено")).toBeInTheDocument();
+    expect(screen.getByText("Добавлено")).toBeInTheDocument();
     // First failed test (WA) is selected by default and displays the diff view.
     expect(screen.getByRole("region", { name: "Сравнение вывода" })).toBeInTheDocument();
     app.dispose();
@@ -418,7 +436,7 @@ describe("LocalRunPanel", () => {
 
     rerenderPanel({ problemId: problemId("B"), language: PYTHON_LANG });
     expect(screen.queryByText("Ошибка компиляции")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Вывод компилятора")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Вывод компилятора" })).not.toBeInTheDocument();
 
     // 3. Start a Python run on problem B, then switch to an unsupported language: must still abort.
     await user.click(screen.getByRole("button", { name: "Запустить" }));
@@ -450,7 +468,9 @@ describe("LocalRunPanel", () => {
     expect(runButton).toBeEnabled();
     await user.click(runButton);
     expect(newRun).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText("Вывод компилятора")).toHaveTextContent("new runner diagnostic");
+    expect(screen.getByRole("region", { name: "Вывод компилятора" })).toHaveTextContent(
+      "new runner diagnostic",
+    );
 
     await act(async () => {
       pending.resolve({
@@ -460,8 +480,12 @@ describe("LocalRunPanel", () => {
       });
       await pending.promise;
     });
-    expect(screen.getByLabelText("Вывод компилятора")).toHaveTextContent("new runner diagnostic");
+    expect(screen.getByRole("region", { name: "Вывод компилятора" })).toHaveTextContent(
+      "new runner diagnostic",
+    );
     expect(screen.queryByText("stale diagnostic")).not.toBeInTheDocument();
+    rerenderPanel({ runner: { families: ["cpp"], run: oldRun } });
+    expect(screen.queryByRole("region", { name: "Вывод компилятора" })).not.toBeInTheDocument();
     app.dispose();
   });
 

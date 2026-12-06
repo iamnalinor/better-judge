@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type JSX, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,40 @@ describe("CodeEditor", () => {
     unmount();
     expect(editor?.dispose).toHaveBeenCalledTimes(1);
     expect(model?.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("transfers input and selection changed after the loader resolves but before the switch commits", async () => {
+    render(<ControlledEditorHarness initialValue="abc" />);
+    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код решения" });
+    textarea.focus();
+    textarea.setSelectionRange(1, 1);
+    await act(async () => {
+      loaderHarness.deferred.resolve(fake.api);
+      await loaderHarness.deferred.promise;
+      fireEvent.change(textarea, { target: { value: "abcd" } });
+      textarea.setSelectionRange(4, 4);
+    });
+    expect(fake.lastModel()?.getValue()).toBe("abcd");
+    expect(fake.lastEditor()?.lastSelection()?.positionColumn).toBe(5);
+    expect(fake.lastEditor()?.focus).toHaveBeenCalledOnce();
+  });
+
+  it("delivers model changes only to their own editor", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    render(
+      <>
+        <CodeEditor ariaLabel="A" language="c" onChange={first} value="a" />
+        <CodeEditor ariaLabel="B" language="c" onChange={second} value="b" />
+      </>,
+    );
+    await act(async () => {
+      loaderHarness.deferred.resolve(fake.api);
+      await loaderHarness.deferred.promise;
+    });
+    fake.lastModel()?.setValueFromUser("updated");
+    expect(second).toHaveBeenCalledWith("updated");
+    expect(first).not.toHaveBeenCalled();
   });
 
   it("unmounts safely while Monaco is still loading without leaking editor or model instances", async () => {

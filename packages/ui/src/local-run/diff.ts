@@ -1,7 +1,6 @@
-export type DiffSegment = {
-  readonly text: string;
-  readonly highlight: boolean;
-};
+import { computeInlinePair, type DiffSegment } from "./inline-diff.ts";
+
+export type { DiffSegment } from "./inline-diff.ts";
 
 export type DiffRowKind = "add" | "del" | "same";
 
@@ -19,7 +18,6 @@ export type DiffStat = {
 
 /** Maximum DP cell budget (~400k cells) before falling back to a fast linear diff. */
 const MAX_DP_CELLS = 400_000;
-const MAX_INLINE_LENGTH = 2000;
 
 type PlainRowInput = {
   readonly kind: DiffRowKind;
@@ -34,45 +32,6 @@ const plainRow = ({ curLine, kind, prevLine, text }: PlainRowInput): DiffRow => 
   curLine,
   segments: [{ text, highlight: false }],
 });
-
-const splitInline = (
-  text: string,
-  prefixLen: number,
-  suffixLen: number,
-): readonly DiffSegment[] => [
-  { text: text.slice(0, prefixLen), highlight: false },
-  { text: text.slice(prefixLen, text.length - suffixLen), highlight: true },
-  { text: text.slice(text.length - suffixLen), highlight: false },
-];
-
-const computeInlinePair = (
-  deletedText: string,
-  insertedText: string,
-): null | { readonly del: readonly DiffSegment[]; readonly add: readonly DiffSegment[] } => {
-  if (deletedText.length > MAX_INLINE_LENGTH || insertedText.length > MAX_INLINE_LENGTH) {
-    return null;
-  }
-  let prefix = 0;
-  while (
-    prefix < deletedText.length &&
-    prefix < insertedText.length &&
-    deletedText[prefix] === insertedText[prefix]
-  ) {
-    prefix += 1;
-  }
-  let suffix = 0;
-  while (
-    suffix < deletedText.length - prefix &&
-    suffix < insertedText.length - prefix &&
-    deletedText[deletedText.length - 1 - suffix] === insertedText[insertedText.length - 1 - suffix]
-  ) {
-    suffix += 1;
-  }
-  return {
-    del: splitInline(deletedText, prefix, suffix),
-    add: splitInline(insertedText, prefix, suffix),
-  };
-};
 
 const highlightAdjacentPair = (
   prevRow: DiffRow | undefined,
@@ -295,7 +254,7 @@ export const diffLines = (prev: readonly string[], cur: readonly string[]): read
   }
 
   const middleRows =
-    midN * midM <= MAX_DP_CELLS
+    midN > 0 && midM > 0 && (midN + 1) * (midM + 1) <= MAX_DP_CELLS
       ? diffMiddleLcs(prev, cur, slice)
       : diffMiddleLinear(prev, cur, slice);
   const suffixRows = collectSameRange(prev, {

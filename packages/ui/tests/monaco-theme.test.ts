@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { normalizeCssColor } from "../src/editor/css-color.ts";
 import { applyMonacoTheme } from "../src/editor/monaco-theme.ts";
@@ -66,9 +66,11 @@ describe("normalizeCssColor", () => {
     expect(normalizeCssColor("oklch(76.87% 0.0977 157.93 / 0.35)")).toMatch(/^#[\da-f]{6}59$/);
     expect(normalizeCssColor("oklch(0.5 0.1 0.5turn)")).toMatch(/^#[\da-f]{6}$/);
 
-    expect(normalizeCssColor("oklch(0.5 0.1 100grad)")).toBe(
-      normalizeCssColor("oklch(0.5 0.1 90deg)"),
-    );
+    const degrees = normalizeCssColor("oklch(0.5 0.1 90deg)");
+    expect(degrees).toMatch(HEX_COLOR_RE);
+    expect(normalizeCssColor("oklch(0.5 0.1 100grad)")).toBe(degrees);
+    // At L=0.5 and h=30°, the sRGB boundary is near C=0.2005.
+    expect(normalizeCssColor("oklch(0.5 0.4 30 / 50%)")).toBe("#bb0c0080");
     expect(normalizeCssColor("")).toBeNull();
     expect(normalizeCssColor("transparent")).toBeNull();
     expect(normalizeCssColor("oklch(bad)")).toBeNull();
@@ -103,6 +105,26 @@ describe("applyMonacoTheme with tokens.example.css oklch() values", () => {
   afterEach(() => {
     document.documentElement.removeAttribute("style");
     delete document.documentElement.dataset["theme"];
+  });
+
+  it("follows the host theme attribute and resolves the source.css mixed border token", () => {
+    const fake = createFakeMonaco();
+    document.documentElement.classList.add("dark");
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    applyCssVars({
+      "--rule": "#000",
+      "--muted": "#fff",
+      "--rule2": "color-mix(in oklch, var(--rule) 55%, var(--muted))",
+    });
+    try {
+      applyMonacoTheme(fake.api);
+      const theme = fake.defineTheme.mock.calls[0]?.[1] as CapturedTheme;
+      expect(theme.base).toBe("vs");
+      expect(theme.colors["editorWidget.border"]).toBe("#555555");
+    } finally {
+      document.documentElement.classList.remove("dark");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("populates non-empty colors and rules for both light and dark oklch() themes", () => {

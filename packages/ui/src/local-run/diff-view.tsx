@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, useMemo } from "react";
 
 import { type DiffRowKind, diffStat, diffText } from "./diff.ts";
 
@@ -28,8 +28,8 @@ const HIGHLIGHT_CLASS: Readonly<Record<DiffRowKind, string>> = {
 
 /** Renders a line-by-line diff between expected output (−) and actual program output (+). */
 export const DiffView = ({ actual, className = "", expected }: DiffViewProps): JSX.Element => {
-  const rows = diffText(expected, actual);
-  const stat = diffStat(rows);
+  const rows = useMemo(() => diffText(expected, actual), [expected, actual]);
+  const stat = useMemo(() => diffStat(rows), [rows]);
 
   return (
     <div
@@ -57,8 +57,11 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
             <span className="pr-1.5 text-right text-faint tabular-nums select-none">
               {row.curLine ?? ""}
             </span>
-            <span aria-hidden="true" className="select-none">
-              {MARKER[row.kind]}
+            <span className="select-none">
+              <span aria-hidden="true">{MARKER[row.kind]}</span>
+              {row.kind !== "same" && (
+                <span className="sr-only">{row.kind === "del" ? "Удалено" : "Добавлено"}</span>
+              )}
             </span>
             <span>
               {row.segments.map((segment, segIndex) =>

@@ -32,20 +32,26 @@ export default defineConfig({
 
 Чтобы чанк Monaco не попадал в основной бандл хоста, импортируйте `preloadMonaco` из `@better-judge/ui/monaco-preload` (модуль не тянет ни React, ни `monaco-editor` статически) и вызывайте его при наведении/фокусе на ссылку контестов или при входе в раздел:
 
-```ts
+```tsx
 import { preloadMonaco } from "@better-judge/ui/monaco-preload";
 
-onPointerEnter={() => preloadMonaco()}
+export function ContestsLink() {
+  return (
+    <a href="/contests" onPointerEnter={preloadMonaco} onFocus={preloadMonaco}>
+      Контесты
+    </a>
+  );
+}
 ```
 
 ### Сборщики без встроенной поддержки `?worker` и `MonacoEnvironment`
 
-`dist/editor/monaco-loader.js` содержит статически анализируемый динамический импорт `monaco-editor/editor/editor.worker.js?worker`. Сборщик хоста **должен уметь обрабатывать суффикс `?worker`**:
+`dist/editor/monaco-loader.js` динамически импортирует `monaco-editor/editor/editor.worker.js?worker`. Загрузчик вызывает экспорт по умолчанию через `new EditorWorker({ name: label })`.
 
-- **Vite** поддерживает `?worker` из коробки (при условии `optimizeDeps.exclude: ["@better-judge/ui"]`).
-- **Сборщики без нативной поддержки `?worker`** (esbuild, webpack, Rollup, Bun bundler и др.) упадут на этапе сборки при резолвинге `monaco-editor/editor/editor.worker.js?worker`, если не подключён соответствующий плагин/лоадер или не настроен алиас/заглушка для этого спецификатора.
+- **Vite** преобразует импорт с `?worker` в конструктор воркера. Настройка `optimizeDeps.exclude` приведена выше.
+- **Для других сборщиков** настройте плагин, загрузчик или алиас, который предоставит такой же конструктор. Сборка может завершиться успешно и с обычным JS-модулем по этому пути. Тогда ошибка проявится при создании воркера.
 
-Установка `globalThis.MonacoEnvironment` (с собственным `getWorker` или `getWorkerUrl`) до первого вызова `preloadMonaco()` / монтирования `CodeEditor` позволяет переопределить создание воркера **в рантайме** (например, в расширении браузера со статически скопированным воркером), но **не отменяет резолвинг `?worker`-импорта сборщиком на этапе бандлинга** — для таких сборщиков всё равно требуется плагин `?worker` или алиас/заглушка спецификатора `monaco-editor/editor/editor.worker.js?worker`.
+Если хост заранее устанавливает `globalThis.MonacoEnvironment.getWorker` или `getWorkerUrl`, редактор использует фабрику хоста. Это подходит, например, для расширения браузера со статически скопированным воркером. Сборщик всё равно анализирует динамический импорт с `?worker`. Если ему нужен алиас, в этом случае достаточно заглушки для указанного пути, поскольку загрузчик пропустит импорт при выполнении.
 
 ### Content Security Policy (CSP)
 

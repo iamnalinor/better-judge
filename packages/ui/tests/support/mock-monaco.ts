@@ -22,6 +22,7 @@ export type FakeMonacoControls = {
 };
 
 export type FakeModel = {
+  onDidChangeContent: FakeEditor["onDidChangeModelContent"];
   getValue: () => string;
   setValue: (next: string) => void;
   getLanguageId: () => string;
@@ -59,24 +60,28 @@ export const createFakeMonaco = (options?: {
 }): FakeMonacoControls => {
   let activeModel: FakeModel | null = null;
   let activeEditor: FakeEditor | null = null;
-  const contentListeners = new Set<() => void>();
 
   const createModel = vi.fn((initialValue: string, initialLanguage: string): FakeModel => {
+    const contentListeners = new Set<() => void>();
     let value = initialValue;
     let languageId = initialLanguage;
+    const setValue = (next: string): void => {
+      value = next;
+      for (const listener of contentListeners) {
+        listener();
+      }
+    };
     const model: FakeModel = {
       getValue: () => value,
-      setValue: (next: string) => {
-        value = next;
-        for (const listener of contentListeners) {
-          listener();
-        }
-      },
-      setValueFromUser: (next: string) => {
-        value = next;
-        for (const listener of contentListeners) {
-          listener();
-        }
+      setValue,
+      setValueFromUser: setValue,
+      onDidChangeContent: (listener: () => void) => {
+        contentListeners.add(listener);
+        return {
+          dispose: () => {
+            contentListeners.delete(listener);
+          },
+        };
       },
       getLanguageId: () => languageId,
       setLanguageInternal: (nextLang: string) => {
@@ -90,35 +95,30 @@ export const createFakeMonaco = (options?: {
     return model;
   });
 
-  const createEditor = vi.fn((host: HTMLElement): FakeEditor => {
-    let isDisposed = false;
-    let selection: FakeSelection | null = null;
-    const editor: FakeEditor = {
-      dispose: vi.fn(() => {
-        isDisposed = true;
-      }),
-      focus: vi.fn(() => {
-        options?.onFocus?.(host);
-      }),
-      updateOptions: vi.fn(),
-      setSelection: vi.fn((next: FakeSelection) => {
-        selection = next;
-        options?.onSetSelection?.(host, next);
-      }),
-      onDidChangeModelContent: (listener: () => void) => {
-        contentListeners.add(listener);
-        return {
-          dispose: () => {
-            contentListeners.delete(listener);
-          },
-        };
-      },
-      lastSelection: () => selection,
-      disposed: () => isDisposed,
-    };
-    activeEditor = editor;
-    return editor;
-  });
+  const createEditor = vi.fn(
+    (host: HTMLElement, { model }: { readonly model: FakeModel }): FakeEditor => {
+      let isDisposed = false;
+      let selection: FakeSelection | null = null;
+      const editor: FakeEditor = {
+        dispose: vi.fn(() => {
+          isDisposed = true;
+        }),
+        focus: vi.fn(() => {
+          options?.onFocus?.(host);
+        }),
+        updateOptions: vi.fn(),
+        setSelection: vi.fn((next: FakeSelection) => {
+          selection = next;
+          options?.onSetSelection?.(host, next);
+        }),
+        onDidChangeModelContent: model.onDidChangeContent,
+        lastSelection: () => selection,
+        disposed: () => isDisposed,
+      };
+      activeEditor = editor;
+      return editor;
+    },
+  );
 
   const defineTheme = vi.fn();
   const setTheme = vi.fn();

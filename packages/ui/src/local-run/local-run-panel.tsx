@@ -159,7 +159,7 @@ const LocalRunPanelBody = ({
 }: LocalRunPanelProps): JSX.Element | null => {
   const { runner } = useContestApp();
   const hasSamples = samples.length > 0;
-  const [mode, setMode] = useState<RunMode>(hasSamples ? "samples" : "custom");
+  const [mode, setMode] = useState<RunMode>();
   const [sampleIndex, setSampleIndex] = useState(0);
   const [customInput, setCustomInput] = useState("");
   const [checkExpected, setCheckExpected] = useState(false);
@@ -181,7 +181,7 @@ const LocalRunPanelBody = ({
     );
   }
 
-  const effectiveMode: RunMode = hasSamples ? mode : "custom";
+  const effectiveMode: RunMode = hasSamples && mode !== "custom" ? "samples" : "custom";
 
   const handleRun = (): void => {
     const tests = buildRunTests({

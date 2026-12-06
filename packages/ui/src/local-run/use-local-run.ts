@@ -52,22 +52,6 @@ export type LocalRunExecution = {
   readonly stop: () => void;
 };
 
-type ExecutionScope = {
-  readonly resetKey: string;
-  readonly runner: Runner | undefined;
-};
-
-const reconcileScopeState = (
-  prev: LocalRunState,
-  prevScope: ExecutionScope,
-  nextScope: ExecutionScope,
-): LocalRunState => {
-  if (prevScope.resetKey !== nextScope.resetKey) {
-    return INITIAL_RUN_STATE;
-  }
-  return prev.running ? { ...prev, running: false, cancelled: true } : prev;
-};
-
 /**
 Manages local run execution with double-click protection, Stop cancellation,
 scope-change reset/abort (problem, language, or runner switch), and unmount abort.
@@ -77,15 +61,14 @@ export const useLocalRunExecution = (
   resetKey = "",
 ): LocalRunExecution => {
   const [state, setState] = useState<LocalRunState>(INITIAL_RUN_STATE);
-  const [prevScope, setPrevScope] = useState<ExecutionScope>({ resetKey, runner });
+  const [prevScope, setPrevScope] = useState({ resetKey, runner });
   const runningRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
 
   if (prevScope.resetKey !== resetKey || prevScope.runner !== runner) {
-    const nextScope: ExecutionScope = { resetKey, runner };
-    setPrevScope(nextScope);
-    setState((prev) => reconcileScopeState(prev, prevScope, nextScope));
+    setPrevScope({ resetKey, runner });
+    setState(INITIAL_RUN_STATE);
   }
 
   useEffect(() => {

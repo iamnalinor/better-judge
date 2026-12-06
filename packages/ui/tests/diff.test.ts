@@ -39,6 +39,20 @@ describe("diffLines, diffText, and diffStat", () => {
     expect(diffStat(rows)).toEqual({ added: 1, removed: 1 });
   });
 
+  it.each([
+    ["😀", "😁"],
+    ["😀", "🨀"],
+  ])("highlights whole code points for %s and %s", (a, b) => {
+    const rows = diffText(`x${a}y`, `x${b}y`);
+    expect(rows.map((row) => row.segments)).toEqual(
+      [a, b].map((text) => [
+        { text: "x", highlight: false },
+        { text, highlight: true },
+        { text: "y", highlight: false },
+      ]),
+    );
+  });
+
   it("computes minimal LCS insertions and deletions around common prefix and suffix", () => {
     const rows = diffLines(["a", "b", "c", "d"], ["a", "x", "c", "y", "d"]);
     expect(rows.map((row) => [row.kind, row.prevLine, row.curLine])).toEqual([
@@ -60,11 +74,13 @@ describe("diffLines, diffText, and diffStat", () => {
   });
 
   it("falls back to linear diff when DP budget is exceeded", () => {
-    // 700 * 700 = 490_000 > MAX_DP_CELLS (400_000) with completely diverged middle lines.
-    const prev = Array.from({ length: 700 }, (_, i) => `old-${i}`);
-    const cur = Array.from({ length: 700 }, (_, i) => `new-${i}`);
+    // The payload fits (632²), but the table with its sentinel row and column (633²) does not.
+    const prev = Array.from({ length: 632 }, (_, i) => `old-${i}`);
+    const cur = Array.from({ length: 632 }, (_, i) => `new-${i}`);
+    prev[1] = "shared";
+    cur[1] = "shared";
     const rows = diffLines(prev, cur);
-    expect(rows).toHaveLength(1400);
-    expect(diffStat(rows)).toEqual({ added: 700, removed: 700 });
+    expect(rows).toHaveLength(1264);
+    expect(diffStat(rows)).toEqual({ added: 632, removed: 632 });
   });
 });
