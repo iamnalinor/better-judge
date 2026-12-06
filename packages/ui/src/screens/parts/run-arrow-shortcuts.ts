@@ -19,6 +19,14 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   );
 };
 
+/** ArrowLeft / ArrowRight without a modifier: the keys the footer shows. */
+const isBareArrowKey = (event: KeyboardEvent): boolean =>
+  (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.altKey &&
+  !event.shiftKey;
+
 /** Binds ArrowLeft / ArrowRight to the previous and next submission outside editable and overlay targets. */
 export const useRunArrowShortcuts = (options: {
   readonly isActive: boolean;
@@ -31,13 +39,9 @@ export const useRunArrowShortcuts = (options: {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-        return;
-      }
-      if (
-        (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
-        isEditableTarget(event.target)
-      ) {
+      // A control that handled the key (the statement tabs, a menu) has prevented its default:
+      // the key is taken, and switching submissions on top of it would undo the control's work.
+      if (!isBareArrowKey(event) || event.defaultPrevented || isEditableTarget(event.target)) {
         return;
       }
       const action = event.key === "ArrowLeft" ? onPrev : onNext;
