@@ -16,7 +16,7 @@ Each service in [compose.yml](../compose.yml) supplies its upstream tag and comm
 
 Use `docker compose -f docker/compose.yml build --pull --no-cache <service>` to refresh the Debian base and reinstall the current system packages. To run an exact published image, pass its registry reference with `@sha256:<digest>` to `docker run`.
 
-The healthcheck verifies the required processes, then requests the public registration page through nginx, fcgiwrap and eJudge. Its contest selection page loads even when the catalog is empty.
+The healthcheck verifies the required processes and pings MariaDB through its local socket, then requests the public registration page through nginx, fcgiwrap and eJudge. Its contest selection page loads even when the catalog is empty.
 
 The [stand tests](../../e2e/ejudge/stand.test.ts) check the seeded contests against the manifest. To inspect the first contest manually, request its public information.
 
@@ -55,7 +55,7 @@ EJUDGE_TAG=v3.10.3 EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh better-jud
 
 The publication workflow runs these checks on the built image before uploading it to GHCR. It tags that image with the version, the version and repository commit SHA, and the version and Git tree SHA of `docker/`. Pull request CI can reuse the last tag when its Docker inputs match. If the tag is unavailable, CI builds the image locally.
 
-The weekly run and a manual dispatch both pull the current Debian base and rerun all build steps, including APT installation. Ordinary pushes reuse cached build layers.
+The weekly run and a manual dispatch on `main` both pull the current Debian base and rerun all build steps, including APT installation. Ordinary pushes to `main` reuse cached build layers. The workflow summary lists the registry reference with the digest of each image that passed the stand tests. Pass that exact reference to `docker run` to reproduce the tested setup.
 
 ## Sandbox and runtime
 

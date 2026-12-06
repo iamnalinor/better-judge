@@ -1,5 +1,5 @@
 {
-  "path": ["packages", "apps"],
+  "path": ["packages", "apps", "e2e"],
   "format": ["typescript", "tsx", "css"],
   "minTokens": 50,
   "threshold": 0,

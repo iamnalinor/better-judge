@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -82,8 +83,16 @@ jobs:
           VERSION: ${{ steps.image.outputs.version }}
           DOCKER_TREE: ${{ steps.image.outputs.tree }}
         run: |
-          docker tag "$IMAGE" "$REPOSITORY:$VERSION-$GITHUB_SHA"
-          docker push "$REPOSITORY:$VERSION-$GITHUB_SHA"
+          commit_ref="$REPOSITORY:$VERSION-$GITHUB_SHA"
+          docker tag "$IMAGE" "$commit_ref"
+          pushed=$(docker push "$commit_ref")
+          printf '%s\n' "$pushed"
+          digest=$(awk '$2 == "digest:" { print $3 }' <<< "$pushed")
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Could not read the pushed image digest' >&2
+            exit 1
+          fi
+          printf 'eJudge %s: `%s@%s`\n' "$VERSION" "$REPOSITORY" "$digest" >> "$GITHUB_STEP_SUMMARY"
           docker tag "$IMAGE" "$REPOSITORY:$VERSION-docker-$DOCKER_TREE"
           docker push "$REPOSITORY:$VERSION-docker-$DOCKER_TREE"
           docker tag "$IMAGE" "$REPOSITORY:$VERSION"

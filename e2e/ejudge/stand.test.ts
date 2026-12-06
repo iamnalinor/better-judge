@@ -45,12 +45,13 @@ test("the seed manifest matches its JSON Schema", () => {
   expect(isValid, ajv.errorsText(isValidManifest.errors)).toBe(true);
 });
 
-test("the seed manifest uses unique contest, account and compiler identities", () => {
+test("the seed manifest uses unique contest, problem, account and compiler identities", () => {
   const identities = [
     manifest.contests.map((contest) => contest.id),
     manifest.users.map((user) => user.id),
     manifest.users.map((user) => user.login),
     manifest.languages.map((language) => language.id),
+    ...manifest.contests.map((contest) => contest.problems.map((problem) => problem.id)),
   ];
   for (const values of identities) {
     expect(new Set(values).size).toBe(values.length);

@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 
 import { errorSymbol, login, request, result, type Session, submission } from "./protocol";
-import { alice, type Capabilities, type Contest, type Problem, python } from "./stand-manifest";
+import {
+  alice,
+  type Capabilities,
+  type Contest,
+  manifest,
+  type Problem,
+  python,
+} from "./stand-manifest";
 
 const RunId = z.object({ run_id: z.number().int().nonnegative() });
 const TestReport = z.object({ num: z.number(), status: z.number() });
@@ -138,10 +145,73 @@ function testOtherSubmissions(contest: Contest) {
   }
 }
 
+const VERDICT_CASES = [
+  {
+    name: "valid C",
+    compiler: "gcc",
+    filename: "solution.c",
+    status: OK,
+    text: '#include <stdio.h>\nint main(void) { int a, b; scanf("%d%d", &a, &b); printf("%d\\n", a + b); }',
+  },
+  {
+    name: "valid C++",
+    compiler: "g++",
+    filename: "solution.cpp",
+    status: OK,
+    text: '#include <iostream>\nint main() { int a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; }',
+  },
+  {
+    name: "wrong answer",
+    compiler: "python3",
+    filename: "solution.py",
+    status: 5,
+    text: "print(-999999999)\n",
+  },
+  {
+    name: "compile error",
+    compiler: "gcc",
+    filename: "solution.c",
+    status: 1,
+    text: "int main(void) { return ; syntax error }",
+  },
+  {
+    name: "runtime error",
+    compiler: "python3",
+    filename: "solution.py",
+    status: 2,
+    text: 'raise RuntimeError("sample")\n',
+  },
+];
+
+function testVerdicts(contest: Contest, sum: Problem) {
+  // ACM exposes the single verdict to the participant. Kirov can aggregate failures as Partial.
+  for (const { compiler, filename, name, status, text } of VERDICT_CASES) {
+    test(
+      name,
+      async () => {
+        const language = manifest.languages.find((candidate) => candidate.shortName === compiler);
+        if (language === undefined) {
+          throw new Error(`Missing compiler for ${name}: ${compiler}`);
+        }
+        const session = await login(contest, alice);
+        const { report } = await judge(
+          session,
+          submission(sum.id, language.id, { filename, text }),
+        );
+        expect(report.run.status).toBe(status);
+      },
+      POLL_TIMEOUT,
+    );
+  }
+}
+
 export function testSubmissions(contest: Contest, expected: Capabilities) {
   const sum = contest.problems.find((problem) => problem.shortName === "A");
   if (sum !== undefined) {
     testSumSubmissions(contest, sum, expected);
+    if (contest.scoreSystem === "acm") {
+      testVerdicts(contest, sum);
+    }
   }
   testOtherSubmissions(contest);
 }

@@ -99,11 +99,17 @@ export async function catalog() {
   return await fetch(endpoint, { redirect: "error", signal: AbortSignal.timeout(10_000) });
 }
 
-export function submission(problemId: string, languageId: string, source: string) {
+export function submission(
+  problemId: string,
+  languageId: string,
+  source: string | { filename: string; text: string },
+) {
   const body = new FormData();
   body.set("prob_id", problemId);
   body.set("lang_id", languageId);
-  body.set("file", new File([source], "solution.py", { type: "text/plain" }));
+  const { filename, text } =
+    typeof source === "string" ? { filename: "solution.py", text: source } : source;
+  body.set("file", new File([text], filename, { type: "text/plain" }));
   return body;
 }
 
