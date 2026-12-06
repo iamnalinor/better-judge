@@ -17,9 +17,11 @@
     "lint:dup": "jscpd",
     "lint:arch": "depcruise packages apps e2e --config .dependency-cruiser.mjs",
     "test": "tsc -b && vitest run",
-    "build": "tsc -b",
+    "build": "tsc -b && bun packages/better-judge/scripts/build.ts",
     "prepare": "lefthook install",
-    "clean": "rm -rf .cache/tsc packages/*/dist"
+    "clean": "rm -rf .cache/tsc packages/*/dist",
+    "version": "bun scripts/version.ts",
+    "verify-pack": "node packages/better-judge/scripts/verify-pack.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

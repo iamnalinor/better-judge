@@ -329,11 +329,19 @@ export default defineConfig([
 
   // ── Dev scripts own stdout/stderr and the exit code ──────────────────────────
   {
-    files: ["scripts/**"],
+    files: ["scripts/**", "packages/better-judge/scripts/**"],
     rules: {
       "no-console": "off",
       "unicorn/no-process-exit": "off",
       "security/detect-non-literal-fs-filename": "off",
+    },
+  },
+
+  {
+    files: ["packages/better-judge/scripts/**"],
+    rules: {
+      // Packaging scripts use the shared TypeScript toolchain from the workspace root.
+      "import-x/no-extraneous-dependencies": ["error", { packageDir: [import.meta.dirname] }],
     },
   },
 
