@@ -1,0 +1,71 @@
+import type {
+  AdaptableProvider,
+  ContestRef,
+  Credentials,
+  InstanceRef,
+  Logger,
+  Transport,
+} from "@better-judge/contract";
+
+import { client } from "./client/ejudge-client.ts";
+import { entryUrl, numericId } from "./client/validation.ts";
+import { decodeLogin } from "./decode/login.ts";
+import { initialProfile, type InstanceProfile, type Observe } from "./profile/instance-profile.ts";
+import { contestInfo, probe } from "./profile/probe.ts";
+import { type EjudgeSession, openSession } from "./session/ejudge-session.ts";
+
+type EjudgeProvider = Omit<AdaptableProvider, "login" | "probe"> & {
+  readonly login: (
+    ref: ContestRef,
+    credentials: Credentials,
+    signal?: AbortSignal,
+  ) => Promise<EjudgeSession>;
+  readonly probe: (instance: InstanceRef, signal?: AbortSignal) => Promise<InstanceProfile>;
+  readonly profile: (instance: InstanceRef) => InstanceProfile;
+};
+export function createEjudgeProvider({
+  transport,
+  logger,
+}: {
+  readonly transport: Transport;
+  readonly logger?: Logger;
+}): EjudgeProvider {
+  const profiles = new Map<string, InstanceProfile>();
+  const profile = (instance: InstanceRef) =>
+    profiles.get(entryUrl(instance).href) ?? initialProfile(instance);
+  const connection = (instance: InstanceRef) => {
+    const key = entryUrl(instance).href;
+    const observe: Observe = (field, value) =>
+      profiles.set(key, { ...profile(instance), [field]: value });
+    return { transport, instance, observe };
+  };
+  return {
+    kind: "ejudge",
+    transport,
+    profile,
+    probe: async (instance, signal) => {
+      const ctx = connection(instance);
+      ctx.observe("contestList", await probe(client(ctx), instance, signal));
+      return profile(instance);
+    },
+    contestInfo: async (ref, signal) =>
+      await contestInfo(client(connection(ref.instance)), ref, signal),
+    login: async (ref: ContestRef, credentials: Credentials, signal) => {
+      const ctx = connection(ref.instance);
+      const { user, pair } = await client(ctx).json(
+        {
+          action: "login-json",
+          params: {
+            contest_id: numericId(ref.contestId),
+            login: credentials.login,
+            password: credentials.password,
+          },
+        },
+        (r) => decodeLogin(r.result, ref.contestId),
+        signal,
+      );
+      logger?.debug("eJudge participant session opened");
+      return await openSession({ ...ctx, ref, user }, pair, signal);
+    },
+  };
+}

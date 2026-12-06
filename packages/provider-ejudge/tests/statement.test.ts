@@ -1,0 +1,41 @@
+// @vitest-environment jsdom
+import { expect, it } from "vitest";
+
+import { decodeStatement } from "../src/statement/statement.ts";
+
+const base = new URL("https://judge.example/cgi-bin/client");
+it("keeps math, enforces link and image origins and drops active markup", () => {
+  const markup =
+    '<math><mrow><mi>x</mi></mrow></math><span class="katex">a</span><img src="?action=get-file&amp;SID=private" onerror="unused"><img src="https://other.example/test"><a href="javascript:void(0)">bad</a><a href="/docs">docs</a><svg><use href="#x"></use></svg><iframe srcdoc="unused"></iframe><p style="background:url(example)">p</p>';
+  const s = decodeStatement(markup, "text/json", base);
+  const fragment = document.createElement("template");
+  fragment.innerHTML = s.body;
+  expect(fragment.content.querySelector("math")?.querySelector("mi")?.textContent).toBe("x");
+  expect(fragment.content.querySelector("span.katex")).not.toBeNull();
+  expect(fragment.content.querySelectorAll("img[src]")).toHaveLength(1);
+  expect(fragment.content.querySelector("a[target=_blank]")?.getAttribute("rel")).toBe("noopener");
+  expect(s.body).not.toMatch(
+    /onerror|javascript:|<svg|<use|srcdoc|<iframe|style=|SID=|other\.example/iu,
+  );
+});
+it("keeps reparsed mixed HTML and MathML free of executable elements", () => {
+  const s = decodeStatement(
+    '<math><mtext><table><tr><td><img onerror="unused"></table></math><style>unused</style>',
+    "text/html",
+    base,
+  );
+  const doc = new DOMParser().parseFromString(s.body, "text/html");
+  expect(doc.querySelector("[onerror],script,style")).toBeNull();
+});
+it("extracts paired XML samples without losing whitespace or empty output", () => {
+  const s = decodeStatement(
+    "<problem><examples><example><input>  1\n</input><output></output></example></examples></problem>",
+    "application/xml",
+    base,
+  );
+  expect(s.samples).toEqual([{ input: "  1\n", expected: "" }]);
+  expect(decodeStatement("# Title\n", "text/markdown", base)).toEqual({
+    format: "markdown",
+    body: "# Title\n",
+  });
+});
