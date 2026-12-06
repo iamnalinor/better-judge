@@ -5,14 +5,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type Language,
   languageId,
+  type ProblemId,
+  problemId,
+  type ResourceLimits,
   type RunJob,
   type Runner,
   type RunReport,
   type SampleTest,
 } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
-import { LocalRunPanel } from "@better-judge/ui/local-run";
+import { DEFAULT_LOCAL_LIMITS, LocalRunPanel } from "@better-judge/ui/local-run";
 
+import { resolveLimits } from "../src/local-run/local-run-model.ts";
 import { createStubProvider, createStubRouter, TEST_INSTANCE } from "./support/stub-provider.ts";
 
 const CPP_LANG: Language = {
@@ -40,29 +44,56 @@ const SAMPLES: readonly SampleTest[] = [
   { input: "10 20\n", expected: "30\n" },
 ];
 
-const renderPanel = (options: {
+type PanelRenderOptions = {
+  readonly problemId?: ProblemId;
   readonly runner?: Runner;
   readonly language?: Language;
   readonly samples?: readonly SampleTest[];
+  readonly limits?: ResourceLimits;
+  readonly defaultLimits?: ResourceLimits;
   readonly source?: string;
-}) => {
+};
+
+const renderPanel = (options: PanelRenderOptions) => {
   const app = createContestApp({
     provider: createStubProvider(),
     instance: TEST_INSTANCE,
     ...(options.runner !== undefined && { runner: options.runner }),
   });
+  const router = createStubRouter();
+  const defaults = {
+    language: CPP_LANG,
+    problemId: problemId("A"),
+    samples: SAMPLES,
+    source: "int main() { return 0; }",
+    ...options,
+  };
 
-  const view = render(
-    <ContestAppProvider app={app} router={createStubRouter()}>
-      <LocalRunPanel
-        language={options.language ?? CPP_LANG}
-        samples={options.samples ?? SAMPLES}
-        source={options.source ?? "int main() { return 0; }"}
-      />
-    </ContestAppProvider>,
-  );
+  const buildElement = (overrides: PanelRenderOptions) => {
+    const merged = { ...defaults, ...overrides };
+    return (
+      <ContestAppProvider app={app} router={router}>
+        <LocalRunPanel
+          {...(merged.defaultLimits !== undefined && { defaultLimits: merged.defaultLimits })}
+          language={merged.language}
+          {...(merged.limits !== undefined && { limits: merged.limits })}
+          problemId={merged.problemId}
+          samples={merged.samples}
+          source={merged.source}
+        />
+      </ContestAppProvider>
+    );
+  };
 
-  return { app, ...view };
+  const view = render(buildElement({}));
+
+  return {
+    app,
+    ...view,
+    rerenderPanel: (overrides: PanelRenderOptions) => {
+      view.rerender(buildElement(overrides));
+    },
+  };
 };
 
 describe("LocalRunPanel", () => {
@@ -326,6 +357,197 @@ describe("LocalRunPanel", () => {
       expect(screen.getByText("Ошибка локального запуска")).toBeInTheDocument();
     });
     expect(screen.getByText("WASM OOM (64 MiB)")).toBeInTheDocument();
+    app.dispose();
+  });
+
+  it("aborts an in-flight run and clears stale results when problemId or language changes", async () => {
+    const user = userEvent.setup();
+    const signals: (AbortSignal | undefined)[] = [];
+    const deferreds: PromiseWithResolvers<RunReport>[] = [];
+    const runner: Runner = {
+      families: ["cpp", "python"],
+      run: vi.fn((_job: RunJob, signal?: AbortSignal): Promise<RunReport> => {
+        signals.push(signal);
+        const deferred = Promise.withResolvers<RunReport>();
+        deferreds.push(deferred);
+        return deferred.promise;
+      }),
+    };
+
+    const { app, rerenderPanel } = renderPanel({
+      problemId: problemId("A"),
+      language: CPP_LANG,
+      runner,
+    });
+
+    // 1. Start a C++ run on problem A and switch to problem B (Python) while it is in flight.
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+    expect(screen.getByRole("button", { name: "Остановить" })).toBeInTheDocument();
+
+    rerenderPanel({ problemId: problemId("B"), language: PYTHON_LANG });
+    expect(signals[0]?.aborted).toBe(true);
+    expect(screen.getByRole("button", { name: "Запустить" })).toBeInTheDocument();
+
+    // Even if the stale problem-A promise later resolves with a C++ CE log, it must never render.
+    act(() => {
+      deferreds[0]?.resolve({
+        kind: "compileError",
+        compilerLog: "problem-A.cpp:1:1: error: stale",
+        approximate: false,
+      });
+    });
+    await Promise.resolve();
+    expect(screen.queryByText("Ошибка компиляции")).not.toBeInTheDocument();
+
+    // 2. Complete a CE run on problem B (C++), then switch language to Python on the same problem.
+    rerenderPanel({ problemId: problemId("B"), language: CPP_LANG });
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    act(() => {
+      deferreds[1]?.resolve({
+        kind: "compileError",
+        compilerLog: "problem-B.cpp:4:2: error: missing semicolon",
+        approximate: false,
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Ошибка компиляции")).toBeInTheDocument();
+    });
+
+    rerenderPanel({ problemId: problemId("B"), language: PYTHON_LANG });
+    expect(screen.queryByText("Ошибка компиляции")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Вывод компилятора")).not.toBeInTheDocument();
+
+    // 3. Start a Python run on problem B, then switch to an unsupported language: must still abort.
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    expect(signals).toHaveLength(3);
+    expect(signals[2]?.aborted).toBe(false);
+
+    rerenderPanel({ problemId: problemId("B"), language: HASKELL_LANG });
+    expect(signals[2]?.aborted).toBe(true);
+    app.dispose();
+  });
+
+  it("resets running state and unlocks Run button if runner.run self-aborts with AbortError", async () => {
+    const user = userEvent.setup();
+    const seenSignals: (AbortSignal | undefined)[] = [];
+    let attempt = 0;
+    const runner: Runner = {
+      families: ["cpp"],
+      run: vi.fn((_job: RunJob, signal?: AbortSignal): Promise<RunReport> => {
+        seenSignals.push(signal);
+        attempt += 1;
+        if (attempt === 1) {
+          return Promise.reject(new DOMException("Worker self-aborted", "AbortError"));
+        }
+        return Promise.resolve({
+          kind: "executed",
+          approximate: false,
+          tests: [{ id: "sample-1", expected: "3\n", verdict: "OK", stdout: "3\n", stderr: "" }],
+        });
+      }),
+    };
+
+    const { app } = renderPanel({ runner });
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Запустить" })).toBeInTheDocument();
+    });
+    expect(seenSignals[0]?.aborted).toBe(false);
+    expect(screen.queryByRole("button", { name: "Остановить" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Локальный запуск отменён.");
+
+    // Clicking Run again must work immediately because runningRef was cleared.
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("OK").length).toBeGreaterThan(0);
+    });
+    expect(runner.run).toHaveBeenCalledTimes(2);
+    app.dispose();
+  });
+
+  it("merges incomplete problem limits with contest defaultLimits and fallback defaults", async () => {
+    expect(resolveLimits()).toEqual(DEFAULT_LOCAL_LIMITS);
+    expect(
+      resolveLimits({
+        limits: { timeMs: 2500 },
+        defaultLimits: { timeMs: 5000, memoryBytes: 256 * 1024 * 1024 },
+      }),
+    ).toEqual({ timeMs: 2500, memoryBytes: 256 * 1024 * 1024 });
+    expect(
+      resolveLimits({
+        limits: { memoryBytes: 128 * 1024 * 1024 },
+        defaultLimits: { timeMs: 3000 },
+      }),
+    ).toEqual({
+      timeMs: 3000,
+      memoryBytes: 128 * 1024 * 1024,
+    });
+    expect(resolveLimits({ defaultLimits: { memoryBytes: 512 * 1024 * 1024 } })).toEqual({
+      timeMs: DEFAULT_LOCAL_LIMITS.timeMs,
+      memoryBytes: 512 * 1024 * 1024,
+    });
+
+    const user = userEvent.setup();
+    const runSpy = vi.fn(
+      (_job: RunJob): Promise<RunReport> =>
+        Promise.resolve({
+          kind: "executed",
+          approximate: false,
+          tests: [{ id: "sample-1", expected: "3\n", verdict: "OK", stdout: "3\n", stderr: "" }],
+        }),
+    );
+    const { app } = renderPanel({
+      runner: { families: ["cpp"], run: runSpy },
+      limits: { timeMs: 2500 },
+      defaultLimits: { timeMs: 5000, memoryBytes: 256 * 1024 * 1024 },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    await waitFor(() => {
+      expect(runSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(runSpy.mock.calls[0]?.[0].limits).toEqual({
+      timeMs: 2500,
+      memoryBytes: 256 * 1024 * 1024,
+    });
+    app.dispose();
+  });
+
+  it("applies relative hit-44 touch target classes to sample and result switcher buttons", async () => {
+    const user = userEvent.setup();
+    const runner: Runner = {
+      families: ["cpp"],
+      run: vi.fn(
+        (): Promise<RunReport> =>
+          Promise.resolve({
+            kind: "executed",
+            approximate: false,
+            tests: [
+              { id: "sample-1", expected: "3\n", verdict: "OK", stdout: "3\n", stderr: "" },
+              { id: "sample-2", expected: "30\n", verdict: "WA", stdout: "99\n", stderr: "" },
+            ],
+          }),
+      ),
+    };
+    const { app } = renderPanel({ runner });
+
+    const sampleButton = screen.getByRole("button", { name: "Пример 1" });
+    expect(sampleButton).toHaveClass("hit-44", "relative");
+
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    await waitFor(() => {
+      expect(screen.getByText("Пройден 1 из 2 тестов")).toBeInTheDocument();
+    });
+
+    const resultButtons = screen.getAllByRole("button", { name: /Пример [12]/ });
+    // 2 sample switcher buttons + 2 result switcher buttons.
+    expect(resultButtons).toHaveLength(4);
+    for (const button of resultButtons) {
+      expect(button).toHaveClass("hit-44", "relative");
+    }
     app.dispose();
   });
 });

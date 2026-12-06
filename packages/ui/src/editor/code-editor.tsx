@@ -1,9 +1,12 @@
 import { type JSX, type RefObject, useEffect, useRef, useState } from "react";
 
 import {
+  applyEditorHandoff,
+  captureTextareaHandoff,
   type LatestEditorProps,
   type MountedMonaco,
   mountMonacoInstance,
+  type TextareaHandoff,
 } from "./monaco-instance.ts";
 import { loadMonaco, resolveMonacoLanguage } from "./monaco-loader.ts";
 
@@ -20,12 +23,40 @@ export type CodeEditorProps = {
 const formatLoadError = (error: unknown): string =>
   error instanceof Error && error.message.length > 0 ? error.message : String(error);
 
+const useSyncEditorOptions = (
+  mountedRef: RefObject<MountedMonaco | null>,
+  params: { readonly isReady: boolean; readonly props: LatestEditorProps },
+): void => {
+  const { isReady, props } = params;
+
+  useEffect(() => {
+    const mounted = mountedRef.current;
+    if (mounted === null) {
+      return;
+    }
+    const languageId = resolveMonacoLanguage(props.language);
+    if (mounted.model.getLanguageId() === languageId) {
+      return;
+    }
+    mounted.monaco.editor.setModelLanguage(mounted.model, languageId);
+    mounted.model.updateOptions({ insertSpaces: languageId === "python" });
+  }, [isReady, mountedRef, props.language]);
+
+  useEffect(() => {
+    mountedRef.current?.editor.updateOptions({
+      readOnly: props.readOnly,
+      ariaLabel: props.ariaLabel,
+    });
+  }, [isReady, mountedRef, props.ariaLabel, props.readOnly]);
+};
+
 const useMonacoEditor = (
   hostRef: RefObject<HTMLDivElement | null>,
   textareaRef: RefObject<HTMLTextAreaElement | null>,
   props: LatestEditorProps,
 ): { readonly isReady: boolean; readonly loadError: null | string } => {
   const mountedRef = useRef<MountedMonaco | null>(null);
+  const pendingHandoffRef = useRef<null | TextareaHandoff>(null);
   const syncingRef = useRef(false);
   const latestRef = useRef(props);
   const [isReady, setIsReady] = useState(false);
@@ -44,13 +75,14 @@ const useMonacoEditor = (
         if (!isAlive || hostRef.current === null) {
           return;
         }
+        const handoff = captureTextareaHandoff(textareaRef.current);
         mountedRef.current = mountMonacoInstance({
           monaco,
           host: hostRef.current,
-          textarea: textareaRef.current,
           latestRef,
           syncingRef,
         });
+        pendingHandoffRef.current = handoff;
         setLoadError(null);
         setIsReady(true);
       } catch (error) {
@@ -64,6 +96,7 @@ const useMonacoEditor = (
 
     return () => {
       isAlive = false;
+      pendingHandoffRef.current = null;
       mountedRef.current?.dispose();
       mountedRef.current = null;
     };
@@ -82,25 +115,20 @@ const useMonacoEditor = (
     }
   }, [isReady, props.value]);
 
-  useEffect(() => {
-    const mounted = mountedRef.current;
-    if (mounted === null) {
-      return;
-    }
-    const languageId = resolveMonacoLanguage(props.language);
-    if (mounted.model.getLanguageId() === languageId) {
-      return;
-    }
-    mounted.monaco.editor.setModelLanguage(mounted.model, languageId);
-    mounted.model.updateOptions({ insertSpaces: languageId === "python" });
-  }, [isReady, props.language]);
+  useSyncEditorOptions(mountedRef, { isReady, props });
 
   useEffect(() => {
-    mountedRef.current?.editor.updateOptions({
-      readOnly: props.readOnly,
-      ariaLabel: props.ariaLabel,
-    });
-  }, [isReady, props.ariaLabel, props.readOnly]);
+    if (!isReady) {
+      return;
+    }
+    const mounted = mountedRef.current;
+    const handoff = pendingHandoffRef.current;
+    if (mounted === null || handoff === null) {
+      return;
+    }
+    pendingHandoffRef.current = null;
+    applyEditorHandoff(mounted, handoff);
+  }, [isReady]);
 
   return { isReady, loadError };
 };

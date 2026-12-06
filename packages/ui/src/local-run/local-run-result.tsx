@@ -158,7 +158,7 @@ const ExecutedResultsBody = ({
           return (
             <button
               aria-pressed={isSelected}
-              className={`bj-press inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-footnote ${toneClass} ${
+              className={`bj-press hit-44 relative inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-footnote ${toneClass} ${
                 isSelected ? "border-current font-semibold" : "border-transparent"
               }`}
               key={test.id}

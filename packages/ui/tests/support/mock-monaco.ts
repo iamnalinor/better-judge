@@ -53,7 +53,10 @@ const positionAtOffset = (
   return { lineNumber: lines.length, column: lastLine.length + 1 };
 };
 
-export const createFakeMonaco = (): FakeMonacoControls => {
+export const createFakeMonaco = (options?: {
+  readonly onFocus?: (host: HTMLElement) => void;
+  readonly onSetSelection?: (host: HTMLElement, selection: FakeSelection) => void;
+}): FakeMonacoControls => {
   let activeModel: FakeModel | null = null;
   let activeEditor: FakeEditor | null = null;
   const contentListeners = new Set<() => void>();
@@ -87,17 +90,20 @@ export const createFakeMonaco = (): FakeMonacoControls => {
     return model;
   });
 
-  const createEditor = vi.fn((): FakeEditor => {
+  const createEditor = vi.fn((host: HTMLElement): FakeEditor => {
     let isDisposed = false;
     let selection: FakeSelection | null = null;
     const editor: FakeEditor = {
       dispose: vi.fn(() => {
         isDisposed = true;
       }),
-      focus: vi.fn(),
+      focus: vi.fn(() => {
+        options?.onFocus?.(host);
+      }),
       updateOptions: vi.fn(),
       setSelection: vi.fn((next: FakeSelection) => {
         selection = next;
+        options?.onSetSelection?.(host, next);
       }),
       onDidChangeModelContent: (listener: () => void) => {
         contentListeners.add(listener);

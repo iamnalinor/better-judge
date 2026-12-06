@@ -195,4 +195,93 @@ describe("CodeEditor", () => {
     expect(fake.defineTheme).toHaveBeenCalledTimes(2);
     delete document.documentElement.dataset["theme"];
   });
+
+  it("switches the Monaco host to visible before restoring selection and calling editor.focus()", async () => {
+    const user = userEvent.setup();
+    const hostHiddenAtFocus: boolean[] = [];
+    const hostHiddenAtSelection: boolean[] = [];
+    const textareaPresentAtFocus: boolean[] = [];
+    fake = createFakeMonaco({
+      onSetSelection: (host) => {
+        hostHiddenAtSelection.push(host.classList.contains("hidden"));
+      },
+      onFocus: (host) => {
+        hostHiddenAtFocus.push(host.classList.contains("hidden"));
+        textareaPresentAtFocus.push(
+          screen.queryByRole("textbox", { name: "Код решения" }) !== null,
+        );
+      },
+    });
+
+    render(<ControlledEditorHarness initialValue={"abc\ndef"} language="cpp" />);
+    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код решения" });
+    await user.click(textarea);
+    textarea.setSelectionRange(5, 7);
+
+    act(() => {
+      loaderHarness.deferred.resolve(fake.api);
+    });
+
+    await waitFor(() => {
+      expect(fake.lastEditor()?.focus).toHaveBeenCalledTimes(1);
+    });
+
+    expect(hostHiddenAtSelection).toEqual([false]);
+    expect(hostHiddenAtFocus).toEqual([false]);
+    expect(textareaPresentAtFocus).toEqual([false]);
+    expect(fake.lastEditor()?.lastSelection()).toEqual({
+      startLineNumber: 2,
+      startColumn: 2,
+      endLineNumber: 2,
+      endColumn: 4,
+    });
+  });
+
+  it("does not steal focus when the fallback textarea was not focused during Monaco handoff", async () => {
+    render(<ControlledEditorHarness initialValue="print(1)" language="python" />);
+
+    act(() => {
+      loaderHarness.deferred.resolve(fake.api);
+    });
+
+    await waitFor(() => {
+      expect(fake.lastEditor()?.setSelection).toHaveBeenCalledTimes(1);
+    });
+
+    expect(fake.lastEditor()?.focus).not.toHaveBeenCalled();
+  });
+
+  it("disposes the created model and theme subscription if monaco.editor.create() throws", async () => {
+    const removeListener = vi.fn();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      addEventListener: vi.fn(),
+      matches: false,
+      media: query,
+      removeEventListener: removeListener,
+    }));
+    fake.createEditor.mockImplementationOnce(() => {
+      throw new Error("WebGL context lost");
+    });
+
+    render(<ControlledEditorHarness initialValue="int main() {}" language="cpp" />);
+
+    act(() => {
+      loaderHarness.deferred.resolve(fake.api);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("WebGL context lost");
+    });
+
+    expect(fake.lastModel()?.dispose).toHaveBeenCalledTimes(1);
+    expect(removeListener).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("textbox", { name: "Код решения" })).toHaveValue("int main() {}");
+
+    // Theme observer must also be disconnected so subsequent theme changes do not trigger defineTheme.
+    const callsAfterError = fake.defineTheme.mock.calls.length;
+    document.documentElement.dataset["theme"] = "dark";
+    await Promise.resolve();
+    expect(fake.defineTheme).toHaveBeenCalledTimes(callsAfterError);
+    delete document.documentElement.dataset["theme"];
+  });
 });

@@ -25,6 +25,12 @@ export type MountedMonaco = {
   readonly dispose: () => void;
 };
 
+export type TextareaHandoff = {
+  readonly start: null | number;
+  readonly end: null | number;
+  readonly hadFocus: boolean;
+};
+
 const readMonoFont = (): string | undefined => {
   if (typeof document === "undefined") {
     return undefined;
@@ -33,24 +39,33 @@ const readMonoFont = (): string | undefined => {
   return value.length > 0 ? value : undefined;
 };
 
-const restoreSelection = (
-  editor: MonacoEditorInstance,
-  model: MonacoTextModel,
-  textarea: HTMLTextAreaElement | null,
-): void => {
-  const fallbackEnd = model.getValue().length;
-  const start = textarea?.selectionStart ?? fallbackEnd;
-  const end = textarea?.selectionEnd ?? start;
-  const startPos = model.getPositionAt(start);
-  const endPos = model.getPositionAt(end);
-  editor.setSelection({
+/** Captures selection offsets and focus state from the fallback textarea before unmounting it. */
+export const captureTextareaHandoff = (textarea: HTMLTextAreaElement | null): TextareaHandoff => {
+  if (textarea === null) {
+    return { start: null, end: null, hadFocus: false };
+  }
+  return {
+    start: textarea.selectionStart,
+    end: textarea.selectionEnd,
+    hadFocus: typeof document !== "undefined" && document.activeElement === textarea,
+  };
+};
+
+/** Restores caret selection and focus once the Monaco host container is visible in the DOM. */
+export const applyEditorHandoff = (mounted: MountedMonaco, handoff: TextareaHandoff): void => {
+  const fallbackEnd = mounted.model.getValue().length;
+  const start = handoff.start ?? fallbackEnd;
+  const end = handoff.end ?? start;
+  const startPos = mounted.model.getPositionAt(start);
+  const endPos = mounted.model.getPositionAt(end);
+  mounted.editor.setSelection({
     startLineNumber: startPos.lineNumber,
     startColumn: startPos.column,
     endLineNumber: endPos.lineNumber,
     endColumn: endPos.column,
   });
-  if (textarea !== null && document.activeElement === textarea) {
-    editor.focus();
+  if (handoff.hadFocus) {
+    mounted.editor.focus();
   }
 };
 
@@ -105,45 +120,62 @@ const createEditorInstance = (params: {
   });
 };
 
-/** Mounts Monaco into host, restores fallback textarea selection, and returns a single dispose handle. */
+type MountResources = {
+  stopTheme?: () => void;
+  model?: MonacoTextModel;
+  editor?: MonacoEditorInstance;
+  contentSub?: { readonly dispose: () => void };
+};
+
+const disposeMountResources = (resources: MountResources): void => {
+  resources.contentSub?.dispose();
+  resources.stopTheme?.();
+  resources.editor?.dispose();
+  resources.model?.dispose();
+};
+
+/** Mounts Monaco into host and returns a single dispose handle; cleans up partial resources on error. */
 export const mountMonacoInstance = (params: {
   readonly monaco: MonacoApi;
   readonly host: HTMLDivElement;
-  readonly textarea: HTMLTextAreaElement | null;
   readonly latestRef: RefObject<LatestEditorProps>;
   readonly syncingRef: RefObject<boolean>;
 }): MountedMonaco => {
   registerEditorCompletions(params.monaco);
-  const stopTheme = subscribeMonacoTheme(params.monaco);
-  const latest = params.latestRef.current;
-  const languageId = resolveMonacoLanguage(latest.language);
-  const model = params.monaco.editor.createModel(latest.value, languageId);
-  model.updateOptions({ tabSize: 4, indentSize: 4, insertSpaces: languageId === "python" });
+  const resources: MountResources = {};
+  try {
+    resources.stopTheme = subscribeMonacoTheme(params.monaco);
+    const latest = params.latestRef.current;
+    const languageId = resolveMonacoLanguage(latest.language);
+    const model = params.monaco.editor.createModel(latest.value, languageId);
+    resources.model = model;
+    model.updateOptions({ tabSize: 4, indentSize: 4, insertSpaces: languageId === "python" });
 
-  const editor = createEditorInstance({
-    monaco: params.monaco,
-    host: params.host,
-    model,
-    languageId,
-    readOnly: latest.readOnly,
-    ariaLabel: latest.ariaLabel,
-  });
-  const contentSub = editor.onDidChangeModelContent(() => {
-    if (!params.syncingRef.current) {
-      params.latestRef.current.onChange(model.getValue());
-    }
-  });
-  restoreSelection(editor, model, params.textarea);
+    const editor = createEditorInstance({
+      monaco: params.monaco,
+      host: params.host,
+      model,
+      languageId,
+      readOnly: latest.readOnly,
+      ariaLabel: latest.ariaLabel,
+    });
+    resources.editor = editor;
+    resources.contentSub = editor.onDidChangeModelContent(() => {
+      if (!params.syncingRef.current) {
+        params.latestRef.current.onChange(model.getValue());
+      }
+    });
 
-  return {
-    monaco: params.monaco,
-    editor,
-    model,
-    dispose: () => {
-      contentSub.dispose();
-      stopTheme();
-      editor.dispose();
-      model.dispose();
-    },
-  };
+    return {
+      monaco: params.monaco,
+      editor,
+      model,
+      dispose: () => {
+        disposeMountResources(resources);
+      },
+    };
+  } catch (error) {
+    disposeMountResources(resources);
+    throw error;
+  }
 };

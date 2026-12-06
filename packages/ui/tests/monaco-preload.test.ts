@@ -99,3 +99,20 @@ describe("preloadMonaco", () => {
     expect(apiSpy).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("resolveMonacoLanguage", () => {
+  it("maps known languages and falls back to plaintext for unknown or Object.prototype keys", async () => {
+    const { resolveMonacoLanguage } = await import("../src/editor/monaco-loader.ts");
+
+    expect(resolveMonacoLanguage("c")).toBe("c");
+    expect(resolveMonacoLanguage("cpp")).toBe("cpp");
+    expect(resolveMonacoLanguage(" C++ ")).toBe("cpp");
+    expect(resolveMonacoLanguage("py")).toBe("python");
+    expect(resolveMonacoLanguage("Python")).toBe("python");
+    expect(resolveMonacoLanguage("rust")).toBe("plaintext");
+    expect(resolveMonacoLanguage("constructor")).toBe("plaintext");
+    expect(resolveMonacoLanguage("__proto__")).toBe("plaintext");
+    expect(resolveMonacoLanguage("toString")).toBe("plaintext");
+    expect(resolveMonacoLanguage("hasOwnProperty")).toBe("plaintext");
+  });
+});

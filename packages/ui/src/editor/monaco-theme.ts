@@ -1,33 +1,8 @@
 import type { MonacoApi } from "./monaco-loader.ts";
 
+import { normalizeCssColor } from "./css-color.ts";
+
 export const MONACO_THEME_NAME = "bj-theme";
-
-const HEX_SHORT_RE = /^#([\da-f])([\da-f])([\da-f])$/i;
-const HEX_FULL_RE = /^#[\da-f]{6}$/i;
-const RGB_RE = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/i;
-
-const toHexByte = (raw: string): string => {
-  const value = Math.max(0, Math.min(255, Number(raw)));
-  return value.toString(16).padStart(2, "0");
-};
-
-const normalizeCssColor = (raw: string): null | string => {
-  const trimmed = raw.trim();
-  if (HEX_FULL_RE.test(trimmed)) {
-    return trimmed;
-  }
-  const shortMatch = HEX_SHORT_RE.exec(trimmed);
-  if (shortMatch !== null) {
-    const [, r = "", g = "", b = ""] = shortMatch;
-    return `#${r}${r}${g}${g}${b}${b}`;
-  }
-  const rgbMatch = RGB_RE.exec(trimmed);
-  if (rgbMatch !== null) {
-    const [, r = "0", g = "0", b = "0"] = rgbMatch;
-    return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
-  }
-  return null;
-};
 
 const readTokenHex = (style: CSSStyleDeclaration, token: string): null | string =>
   normalizeCssColor(style.getPropertyValue(`--${token}`));
@@ -50,7 +25,7 @@ const isDarkThemeActive = (): boolean => {
 };
 
 const withAlpha = (hex: null | string, alphaHex: string): null | string =>
-  hex === null ? null : `${hex}${alphaHex}`;
+  hex === null ? null : `${hex.slice(0, 7)}${alphaHex}`;
 
 type ThemeRuleSpec = {
   readonly token: string;

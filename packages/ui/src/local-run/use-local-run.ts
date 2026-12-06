@@ -9,6 +9,7 @@ export type LocalRunState = {
   readonly report: null | RunReport;
   readonly submittedTests: readonly LocalTest[];
   readonly error: null | string;
+  readonly cancelled: boolean;
 };
 
 const INITIAL_RUN_STATE: LocalRunState = {
@@ -16,10 +17,34 @@ const INITIAL_RUN_STATE: LocalRunState = {
   report: null,
   submittedTests: [],
   error: null,
+  cancelled: false,
 };
 
 const formatRunError = (error: unknown): string =>
   error instanceof Error && error.message.length > 0 ? error.message : String(error);
+
+const buildFailureState = (
+  submittedTests: readonly LocalTest[],
+  error: unknown,
+  isSignalAborted: boolean,
+): LocalRunState => {
+  if (isSignalAborted || isAbortError(error)) {
+    return {
+      running: false,
+      report: null,
+      submittedTests,
+      error: null,
+      cancelled: true,
+    };
+  }
+  return {
+    running: false,
+    report: null,
+    submittedTests,
+    error: formatRunError(error),
+    cancelled: false,
+  };
+};
 
 export type LocalRunExecution = {
   readonly state: LocalRunState;
@@ -27,28 +52,48 @@ export type LocalRunExecution = {
   readonly stop: () => void;
 };
 
-/** Manages local run execution with double-click protection, Stop cancellation, and unmount abort. */
-export const useLocalRunExecution = (runner: Runner | undefined): LocalRunExecution => {
+/**
+Manages local run execution with double-click protection, Stop cancellation,
+scope-change reset/abort (problem or language switch), and unmount abort.
+*/
+export const useLocalRunExecution = (
+  runner: Runner | undefined,
+  resetKey = "",
+): LocalRunExecution => {
   const [state, setState] = useState<LocalRunState>(INITIAL_RUN_STATE);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
   const runningRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
+
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    setState(INITIAL_RUN_STATE);
+  }
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       abortRef.current?.abort();
       abortRef.current = null;
       runningRef.current = false;
     };
-  }, []);
+  }, [resetKey, runner]);
 
   const stop = (): void => {
+    if (!runningRef.current) {
+      return;
+    }
     abortRef.current?.abort();
     abortRef.current = null;
     runningRef.current = false;
-    setState((prev) => ({ ...prev, running: false }));
+    setState((prev) => ({ ...prev, running: false, cancelled: true }));
   };
 
   const start = (job: RunJob): void => {
@@ -58,29 +103,36 @@ export const useLocalRunExecution = (runner: Runner | undefined): LocalRunExecut
     const controller = new AbortController();
     abortRef.current = controller;
     runningRef.current = true;
-    setState({ running: true, report: null, submittedTests: job.tests, error: null });
+    setState({
+      running: true,
+      report: null,
+      submittedTests: job.tests,
+      error: null,
+      cancelled: false,
+    });
 
     const execute = async (): Promise<void> => {
       try {
         const report = await runner.run(job, controller.signal);
-        if (!mountedRef.current || controller.signal.aborted) {
-          return;
-        }
-        runningRef.current = false;
-        abortRef.current = null;
-        setState({ running: false, report, submittedTests: job.tests, error: null });
-      } catch (error) {
-        if (!mountedRef.current || controller.signal.aborted || isAbortError(error)) {
+        if (!mountedRef.current || abortRef.current !== controller) {
           return;
         }
         runningRef.current = false;
         abortRef.current = null;
         setState({
           running: false,
-          report: null,
+          report,
           submittedTests: job.tests,
-          error: formatRunError(error),
+          error: null,
+          cancelled: false,
         });
+      } catch (error) {
+        if (!mountedRef.current || abortRef.current !== controller) {
+          return;
+        }
+        runningRef.current = false;
+        abortRef.current = null;
+        setState(buildFailureState(job.tests, error, controller.signal.aborted));
       }
     };
 

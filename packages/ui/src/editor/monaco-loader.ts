@@ -5,17 +5,17 @@ export type MonacoEditorInstance = ReturnType<MonacoApi["editor"]["create"]>;
 export type MonacoTextModel = ReturnType<MonacoApi["editor"]["createModel"]>;
 export type MonacoLanguageId = "c" | "cpp" | "plaintext" | "python";
 
-const LANGUAGE_MAP: Readonly<Record<string, MonacoLanguageId>> = {
-  c: "c",
-  cpp: "cpp",
-  "c++": "cpp",
-  py: "python",
-  python: "python",
-};
+const LANGUAGE_MAP: ReadonlyMap<string, MonacoLanguageId> = new Map<string, MonacoLanguageId>([
+  ["c", "c"],
+  ["cpp", "cpp"],
+  ["c++", "cpp"],
+  ["py", "python"],
+  ["python", "python"],
+]);
 
 /** Maps a contest language family or short name to a registered Monaco language id. */
 export const resolveMonacoLanguage = (language: string): MonacoLanguageId =>
-  LANGUAGE_MAP[language.trim().toLowerCase()] ?? "plaintext";
+  LANGUAGE_MAP.get(language.trim().toLowerCase()) ?? "plaintext";
 
 const configureMonacoWorker = async (): Promise<void> => {
   const existing = globalThis.MonacoEnvironment;

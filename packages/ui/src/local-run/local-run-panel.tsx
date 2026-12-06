@@ -1,6 +1,12 @@
 import { type JSX, useState } from "react";
 
-import type { Language, LocalTest, ResourceLimits, SampleTest } from "@better-judge/contract";
+import type {
+  Language,
+  LocalTest,
+  ProblemId,
+  ResourceLimits,
+  SampleTest,
+} from "@better-judge/contract";
 
 import { useContestApp } from "../app/contest-app-provider.tsx";
 import { ErrorPanel } from "../kit/feedback/error-panel.tsx";
@@ -18,10 +24,12 @@ import { LocalRunResult } from "./local-run-result.tsx";
 import { type LocalRunState, useLocalRunExecution } from "./use-local-run.ts";
 
 export type LocalRunPanelProps = {
+  readonly problemId: ProblemId;
   readonly language: Language | undefined;
   readonly source: string;
   readonly samples?: readonly SampleTest[];
   readonly limits?: ResourceLimits;
+  readonly defaultLimits?: ResourceLimits;
   readonly className?: string;
 };
 
@@ -100,6 +108,11 @@ const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Eleme
         <span>Выполняется локальный запуск…</span>
       </div>
     )}
+    {state.cancelled && !state.running && state.error === null && state.report === null && (
+      <div className="text-footnote text-muted" role="status">
+        Локальный запуск отменён.
+      </div>
+    )}
     {state.error !== null && <ErrorPanel summary={state.error} title="Ошибка локального запуска" />}
     {state.report !== null && (
       <LocalRunResult report={state.report} submittedTests={state.submittedTests} />
@@ -107,11 +120,40 @@ const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Eleme
   </>
 );
 
-/** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
-export const LocalRunPanel = ({
+const buildRunTests = (params: {
+  readonly effectiveMode: RunMode;
+  readonly samples: readonly SampleTest[];
+  readonly customInput: string;
+  readonly checkExpected: boolean;
+  readonly customExpected: string;
+}): readonly LocalTest[] =>
+  params.effectiveMode === "samples"
+    ? buildSampleTests(params.samples)
+    : [
+        buildCustomTest(
+          params.customInput,
+          params.checkExpected ? params.customExpected : undefined,
+        ),
+      ];
+
+const buildResetKey = (id: ProblemId, language: Language | undefined): string =>
+  `${id}\0${language?.id ?? ""}`;
+
+const resolvePanelLimits = (
+  limits: ResourceLimits | undefined,
+  defaultLimits: ResourceLimits | undefined,
+): Required<ResourceLimits> =>
+  resolveLimits({
+    ...(limits !== undefined && { limits }),
+    ...(defaultLimits !== undefined && { defaultLimits }),
+  });
+
+const LocalRunPanelBody = ({
   className = "",
+  defaultLimits,
   language,
   limits,
+  problemId,
   samples = EMPTY_SAMPLES,
   source,
 }: LocalRunPanelProps): JSX.Element | null => {
@@ -122,7 +164,7 @@ export const LocalRunPanel = ({
   const [customInput, setCustomInput] = useState("");
   const [checkExpected, setCheckExpected] = useState(false);
   const [customExpected, setCustomExpected] = useState("");
-  const execution = useLocalRunExecution(runner);
+  const execution = useLocalRunExecution(runner, buildResetKey(problemId, language));
 
   if (runner === undefined) {
     return null;
@@ -142,11 +184,14 @@ export const LocalRunPanel = ({
   const effectiveMode: RunMode = hasSamples ? mode : "custom";
 
   const handleRun = (): void => {
-    const tests: readonly LocalTest[] =
-      effectiveMode === "samples"
-        ? buildSampleTests(samples)
-        : [buildCustomTest(customInput, checkExpected ? customExpected : undefined)];
-    execution.start({ language, source, tests, limits: resolveLimits(limits) });
+    const tests = buildRunTests({
+      effectiveMode,
+      samples,
+      customInput,
+      checkExpected,
+      customExpected,
+    });
+    execution.start({ language, source, tests, limits: resolvePanelLimits(limits, defaultLimits) });
   };
 
   return (
@@ -188,3 +233,8 @@ export const LocalRunPanel = ({
     </section>
   );
 };
+
+/** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
+export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => (
+  <LocalRunPanelBody key={props.problemId} {...props} />
+);
