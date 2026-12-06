@@ -156,24 +156,16 @@ const ExecutedResults = ({
   );
 };
 
-/** Displays built-in local run results with verdict summary and applied/skipped compile flags. */
+/** Displays built-in local run results derived from contract summarizeLocalRun(report). */
 export const WorkspaceLocalRunResult = ({
   report,
   submittedTests,
 }: WorkspaceLocalRunResultProps): JSX.Element => {
   const summary = summarizeLocalRun(report);
 
-  const unsupported = report.compileOptions?.unsupported ?? [];
-
   return (
     <div aria-live="polite" className="bj-fade-in flex flex-col gap-3">
       <SummaryHeadline summary={summary} />
-      {unsupported.length > 0 && (
-        <p className="m-0 text-caption text-muted">
-          Пропущены локальным компилятором:{" "}
-          <span className="font-mono">{unsupported.join(" ")}</span>
-        </p>
-      )}
       {report.approximate && (
         <p className="m-0 rounded-md border border-rule bg-warn-bg px-3 py-1.5 text-caption text-warn">
           Версия компилятора приближённая и может отличаться от проверяющей системы.

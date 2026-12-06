@@ -26,7 +26,7 @@ import {
 const HSE_C: Language = {
   id: languageId("1"),
   shortName: "gcc",
-  name: "C GNU 4.4.3",
+  name: "C99 (GCC 4.4.3)",
   toolchain: { family: "c", kind: "gcc", version: "4.4.3" },
 };
 
@@ -122,50 +122,56 @@ const mountWorkspace = (options?: {
   return { ...view, app, loadPublished, run, dispose: app.dispose };
 };
 
+const openCompilerModal = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole("button", { name: "Язык: C99" }));
+  await user.click(await screen.findByRole("button", { name: "Аргументы компилятора: C99" }));
+  return await screen.findByRole("dialog", { name: "Флаги для локального запуска C99" });
+};
+
 describe("local compilation settings and reload persistence", () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
-  it("lazily loads HSE published args in the single-field popover and reports applied and skipped flags", async () => {
+  it("opens the compiler modal from inside the language menu, lazily loads HSE options, warns on unsupported flags, and discards unsaved edits", async () => {
     const user = userEvent.setup();
     const { dispose, loadPublished, run } = mountWorkspace({
       published: [{ languageId: HSE_C.id, text: `${HSE_PUBLISHED} -pipe` }],
     });
 
-    const gear = await screen.findByRole("button", { name: "Параметры локальной компиляции" });
+    expect(await screen.findByRole("button", { name: "Язык: C99" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Аргументы компилятора/ })).not.toBeInTheDocument();
     expect(loadPublished).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Запустить" }));
-    await waitFor(() => {
-      expect(run).toHaveBeenCalledTimes(1);
-    });
-    expect(loadPublished).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0]?.[0].compileOptions).toEqual({
-      published: `${HSE_PUBLISHED} -pipe`,
-    });
-
-    expect(await screen.findByText("-pipe")).toBeVisible();
-
-    await user.click(gear);
-    const dialog = await screen.findByRole("dialog", { name: "Аргументы компилятора" });
+    const dialog = await openCompilerModal(user);
     const input = within(dialog).getByRole("textbox", { name: "Аргументы компилятора" });
     await waitFor(() => {
       expect(input).toHaveValue(`${HSE_PUBLISHED} -pipe`);
     });
-    expect(within(dialog).getByText("Только для локального запуска")).toBeVisible();
-    expect(within(dialog).getByText(HSE_PUBLISHED)).toBeVisible();
+    expect(within(dialog).getByText(/Не поддерживаются локальным компилятором/)).toBeVisible();
     expect(within(dialog).getByText("-pipe")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Сохранить" })).toBeVisible();
+    expect(within(dialog).queryByText("Сбросить")).not.toBeInTheDocument();
+
+    // Closing without clicking Save discards draft edits.
+    await user.type(input, " -O3");
+    await user.click(within(dialog).getByRole("button", { name: "Закрыть" }));
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    await waitFor(() => {
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+    expect(run.mock.calls[0]?.[0].compileOptions).toEqual({
+      published: `${HSE_PUBLISHED} -pipe`,
+    });
     dispose();
   });
 
-  it("persists manual override, empty fallback override, and reset across reload", async () => {
+  it("persists saved manual override, empty fallback override, and returning to published options across reload", async () => {
     const user = userEvent.setup();
     const storageKey = buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id);
 
     const first = mountWorkspace();
-    await user.click(await screen.findByRole("button", { name: "Параметры локальной компиляции" }));
-    const dialog1 = await screen.findByRole("dialog", { name: "Аргументы компилятора" });
+    const dialog1 = await openCompilerModal(user);
     const input1 = within(dialog1).getByRole("textbox", { name: "Аргументы компилятора" });
     await waitFor(() => {
       expect(input1).toHaveValue(HSE_PUBLISHED);
@@ -173,6 +179,9 @@ describe("local compilation settings and reload persistence", () => {
 
     await user.clear(input1);
     await user.type(input1, "-std=c11 -O2 -static");
+    expect(within(dialog1).getByText("-static")).toBeVisible();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    await user.click(within(dialog1).getByRole("button", { name: "Сохранить" }));
     expect(localStorage.getItem(storageKey)).toBe("-std=c11 -O2 -static");
     first.unmount();
     first.dispose();
@@ -187,13 +196,12 @@ describe("local compilation settings and reload persistence", () => {
     expect(second.run.mock.calls[0]?.[0].compileOptions).toEqual({
       manual: "-std=c11 -O2 -static",
     });
-    expect(await screen.findByText("-static")).toBeVisible();
 
-    // Clearing the field removes published options (empty manual string -> fallback profile flags) across reload.
-    await user.click(screen.getByRole("button", { name: "Параметры локальной компиляции" }));
-    const dialog2 = await screen.findByRole("dialog", { name: "Аргументы компилятора" });
+    // Clearing the textarea and saving stores empty manual override (fallback profile) across reload.
+    const dialog2 = await openCompilerModal(user);
     const input2 = within(dialog2).getByRole("textbox", { name: "Аргументы компилятора" });
     await user.clear(input2);
+    await user.click(within(dialog2).getByRole("button", { name: "Сохранить" }));
     expect(localStorage.getItem(storageKey)).toBe("");
     second.unmount();
     second.dispose();
@@ -206,10 +214,11 @@ describe("local compilation settings and reload persistence", () => {
     expect(third.loadPublished).not.toHaveBeenCalled();
     expect(third.run.mock.calls[0]?.[0].compileOptions).toEqual({ manual: "" });
 
-    // Reset clears localStorage and restores published profile after reload.
-    await user.click(screen.getByRole("button", { name: "Параметры локальной компиляции" }));
-    const dialog3 = await screen.findByRole("dialog", { name: "Аргументы компилятора" });
-    await user.click(within(dialog3).getByRole("button", { name: "Сбросить" }));
+    // Saving the published options removes the redundant override and restores published profile.
+    const dialog3 = await openCompilerModal(user);
+    const input3 = within(dialog3).getByRole("textbox", { name: "Аргументы компилятора" });
+    await user.type(input3, HSE_PUBLISHED);
+    await user.click(within(dialog3).getByRole("button", { name: "Сохранить" }));
     expect(localStorage.getItem(storageKey)).toBeNull();
     third.unmount();
     third.dispose();
@@ -234,10 +243,8 @@ describe("local compilation settings and reload persistence", () => {
     });
     expect(run.mock.calls[0]?.[0].compileOptions).toBeUndefined();
 
-    await user.click(screen.getByRole("button", { name: "Параметры локальной компиляции" }));
-    const dialog = await screen.findByRole("dialog", { name: "Аргументы компилятора" });
+    const dialog = await openCompilerModal(user);
     expect(within(dialog).getByRole("textbox", { name: "Аргументы компилятора" })).toHaveValue("");
-    expect(within(dialog).getByText("по умолчанию")).toBeVisible();
     dispose();
   });
 });

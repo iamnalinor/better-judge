@@ -12,15 +12,24 @@ import {
 import type { Language, LanguageId } from "@better-judge/contract";
 
 import { Check, ChevronDown } from "../../kit/primitives/icons.tsx";
+import {
+  CompilerArgsModal,
+  GearIcon,
+  type LangCompileOptionsConfig,
+} from "./compiler-args-modal.tsx";
+import { formatLangDisplay } from "./compiler-settings.ts";
+
+export type { LangCompileOptionsConfig } from "./compiler-args-modal.tsx";
 
 export type LangPickerProps = {
   readonly languages: readonly Language[];
   readonly value?: LanguageId;
   readonly onChange: (id: LanguageId) => void;
   readonly disabled?: boolean;
+  readonly compileOptions?: LangCompileOptionsConfig;
 };
 
-const EMPTY_LANGUAGE = { shortName: "Язык не задан", name: undefined, id: undefined };
+const EMPTY_LANGUAGE = { shortName: "Язык не задан", name: "", id: undefined };
 
 const useDropdownDismiss = (
   isOpen: boolean,
@@ -44,7 +53,7 @@ const useDropdownDismiss = (
 };
 
 const optionButtons = (menu: HTMLElement): readonly HTMLButtonElement[] => [
-  ...menu.querySelectorAll<HTMLButtonElement>(':scope > [role="option"]'),
+  ...menu.querySelectorAll<HTMLButtonElement>('[role="option"]'),
 ];
 
 const moveOptionFocus = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -64,18 +73,80 @@ const moveOptionFocus = (event: KeyboardEvent<HTMLDivElement>): void => {
   options[move()]?.focus();
 };
 
+const LangOptionRow = ({
+  compileOptions,
+  isSelected,
+  item,
+  onOpenSettings,
+  onPick,
+}: {
+  readonly compileOptions?: LangCompileOptionsConfig;
+  readonly isSelected: boolean;
+  readonly item: Language;
+  readonly onOpenSettings: (id: LanguageId) => void;
+  readonly onPick: (id: LanguageId) => void;
+}): JSX.Element => {
+  const display = formatLangDisplay(item);
+  const isModified = compileOptions !== undefined && compileOptions.getOverride(item.id) !== null;
+
+  return (
+    <div
+      className={`flex items-center gap-0.5 rounded-md ${isSelected ? "bg-wash" : "hover:bg-wash"}`}
+    >
+      <button
+        aria-selected={isSelected}
+        className="bj-press grid h-9 min-w-0 flex-1 grid-cols-[16px_auto_1fr] items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-footnote"
+        onClick={() => {
+          onPick(item.id);
+        }}
+        role="option"
+        tabIndex={-1}
+        type="button"
+      >
+        <Check className={isSelected ? "text-ink" : "opacity-0"} size={14} />
+        <span className="font-semibold whitespace-nowrap text-ink">{display.label}</span>
+        <span className="truncate text-right text-muted">{display.detail ?? ""}</span>
+      </button>
+      {compileOptions !== undefined && (
+        <button
+          aria-label={`Аргументы компилятора: ${display.label}`}
+          className="bj-press relative mr-1 inline-flex size-7 flex-none items-center justify-center rounded-sm border-0 bg-transparent text-faint hover:bg-wash2 hover:text-ink"
+          onClick={() => {
+            onOpenSettings(item.id);
+          }}
+          title="Аргументы локальной компиляции"
+          type="button"
+        >
+          <GearIcon size={13} />
+          {isModified && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1 right-1 size-1.5 rounded-full bg-brand-mark"
+            />
+          )}
+        </button>
+      )}
+    </div>
+  );
+};
+
 const LangOptionsMenu = ({
+  compileOptions,
   currentId,
   id,
   languages,
+  onOpenSettings,
   onPick,
 }: {
+  readonly compileOptions?: LangCompileOptionsConfig;
   readonly languages: readonly Language[];
   readonly currentId: LanguageId | undefined;
   readonly id: string;
+  readonly onOpenSettings: (id: LanguageId) => void;
   readonly onPick: (id: LanguageId) => void;
 }): JSX.Element => {
   const menuRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const menu = menuRef.current;
     if (menu === null) {
@@ -86,36 +157,27 @@ const LangOptionsMenu = ({
       options.find((option) => option.getAttribute("aria-selected") === "true") ?? options[0]
     )?.focus();
   }, []);
+
   return (
     <div
       aria-label="Языки программирования"
-      className="bj-pop absolute top-[38px] -left-2 z-20 w-[260px] rounded-[10px] border border-rule bg-card p-1 shadow-lg"
+      className="bj-pop absolute top-[38px] -left-2 z-20 w-[268px] max-w-[calc(100vw-2rem)] rounded-[10px] border border-rule bg-card p-1 shadow-lg"
       data-open=""
       id={id}
       onKeyDown={moveOptionFocus}
       ref={menuRef}
       role="listbox"
     >
-      {languages.map((item) => {
-        const isSelected = item.id === currentId;
-        return (
-          <button
-            aria-selected={isSelected}
-            className={`bj-press grid h-9 w-full grid-cols-[16px_auto_1fr] items-center gap-2 rounded-md border-0 px-2 text-left text-footnote ${isSelected ? "bg-wash" : "bg-transparent not-disabled:hover:bg-wash"}`}
-            key={item.id}
-            onClick={() => {
-              onPick(item.id);
-            }}
-            role="option"
-            tabIndex={-1}
-            type="button"
-          >
-            <Check className={isSelected ? "text-ink" : "opacity-0"} size={14} />
-            <span className="font-semibold whitespace-nowrap text-ink">{item.shortName}</span>
-            <span className="truncate text-right text-muted">{item.name}</span>
-          </button>
-        );
-      })}
+      {languages.map((item) => (
+        <LangOptionRow
+          isSelected={item.id === currentId}
+          item={item}
+          key={item.id}
+          onOpenSettings={onOpenSettings}
+          onPick={onPick}
+          {...(compileOptions !== undefined && { compileOptions })}
+        />
+      ))}
     </div>
   );
 };
@@ -171,6 +233,7 @@ const useLangMenu = (isDisabled: boolean, languageCount: number) => {
 
 /** Dropdown language selector sourced strictly from the problem's allowed languages. */
 export const LangPicker = ({
+  compileOptions,
   disabled = false,
   languages,
   onChange,
@@ -179,8 +242,8 @@ export const LangPicker = ({
   const {
     boxRef,
     closeAndFocus,
-    dismissWithKeyboard,
     dismissOnBlur,
+    dismissWithKeyboard,
     isOpen,
     isUnavailable,
     openWithKeyboard,
@@ -188,8 +251,9 @@ export const LangPicker = ({
     triggerRef,
   } = useLangMenu(disabled, languages.length);
   const current = languages.find((item) => item.id === value) ?? languages[0] ?? EMPTY_LANGUAGE;
-  const currentLabel = current.shortName;
+  const currentDisplay = formatLangDisplay(current);
   const listId = useId();
+  const [modalLangId, setModalLangId] = useState<LanguageId | null>(null);
 
   return (
     <div className="relative" onBlur={dismissOnBlur} onKeyDown={dismissWithKeyboard} ref={boxRef}>
@@ -197,7 +261,7 @@ export const LangPicker = ({
         aria-controls={isOpen ? listId : undefined}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        aria-label={`Язык: ${currentLabel}`}
+        aria-label={`Язык: ${currentDisplay.label}`}
         className={`bj-press hit-44 relative -ml-2 flex h-8 items-center gap-1.5 rounded-md border-0 px-2 text-footnote not-disabled:hover:bg-wash disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
         disabled={isUnavailable}
         onClick={() => {
@@ -205,10 +269,10 @@ export const LangPicker = ({
         }}
         onKeyDown={openWithKeyboard}
         ref={triggerRef}
-        title={current.name}
+        title={currentDisplay.detail ?? current.name}
         type="button"
       >
-        <span className="font-semibold text-ink">{currentLabel}</span>
+        <span className="font-semibold text-ink">{currentDisplay.label}</span>
         <ChevronDown
           className={`text-faint transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
           size={14}
@@ -219,12 +283,25 @@ export const LangPicker = ({
           currentId={current.id}
           id={listId}
           languages={languages}
+          onOpenSettings={(id) => {
+            setIsOpen(false);
+            setModalLangId(id);
+          }}
           onPick={(id) => {
             onChange(id);
             closeAndFocus();
           }}
+          {...(compileOptions !== undefined && { compileOptions })}
         />
       )}
+      <CompilerArgsModal
+        config={compileOptions}
+        languageId={modalLangId}
+        languages={languages}
+        onClose={() => {
+          setModalLangId(null);
+        }}
+      />
     </div>
   );
 };

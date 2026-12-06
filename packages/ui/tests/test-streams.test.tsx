@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -75,7 +75,7 @@ const renderRun = (
 };
 
 describe("run test streams", () => {
-  it("shows a compact truncated preview on the workspace without fetching, then expands on the full page", async () => {
+  it("shows a compact truncated preview on the workspace without fetching, then expands via checkbox on the full page", async () => {
     const user = userEvent.setup();
     const encoder = new TextEncoder();
     const fullAnswer = "42\nexpected line 2";
@@ -140,7 +140,7 @@ describe("run test streams", () => {
     expect(await screen.findByText("Вывод обрезан на 6 Б")).toBeVisible();
     const fullLink = screen.getByRole("link", { name: "Страница посылки" });
     expect(fullLink).toHaveAttribute("href", "/ejudge/2401/runs/1");
-    expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
     workspace.unmount();
 
@@ -150,13 +150,15 @@ describe("run test streams", () => {
       </ContestAppProvider>,
     );
 
-    expect(await screen.findByText("Вывод обрезан на 6 Б")).toBeVisible();
+    const toggle = await screen.findByRole("checkbox", { name: EXPAND_LABEL });
+    expect(screen.queryByText(/Вывод обрезан/)).not.toBeInTheDocument();
     expect(fullPage.container.querySelector(":scope .bj-tone-bad")).toBeNull();
-    await user.click(screen.getByRole("button", { name: EXPAND_LABEL }));
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
     expect(await screen.findByText("actual line 2")).toBeVisible();
+    expect(toggle).toBeChecked();
     expect(fullPage.container.querySelector(":scope .bj-tone-bad")).toBeTruthy();
     expect(screen.queryByText(/Вывод обрезан/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     expect(load.mock.calls.map((call) => call[2])).toEqual(["output", "answer"]);
     app.dispose();
   });
@@ -182,19 +184,18 @@ describe("run test streams", () => {
         load,
       );
       expect(await screen.findByText("полн")).toBeVisible();
-      expect(screen.getByText(/Вывод обрезан на/)).toBeVisible();
+      expect(screen.queryByText(/Вывод обрезан/)).not.toBeInTheDocument();
       expect(container.querySelector(":scope .bj-tone-bad-text")).toBeNull();
 
-      await user.click(screen.getByRole("button", { name: EXPAND_LABEL }));
+      await user.click(screen.getByRole("checkbox", { name: EXPAND_LABEL }));
       expect(await screen.findAllByText(result)).not.toHaveLength(0);
       expect(container.querySelector(":scope .bj-tone-bad-text") !== null).toBe(tone);
-      expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
       expect(load).toHaveBeenCalledTimes(2);
       dispose();
     },
   );
 
-  it("does not re-fetch already loaded streams when switching between tests", async () => {
+  it("does not re-fetch already loaded streams when switching between tests or toggling the checkbox", async () => {
     const user = userEvent.setup();
     const encoder = new TextEncoder();
     const load = vi
@@ -204,15 +205,21 @@ describe("run test streams", () => {
       { number: 2, comment: "Второй тест" },
     ]);
 
-    await user.click(await screen.findByRole("button", { name: EXPAND_LABEL }));
+    const toggle = await screen.findByRole("checkbox", { name: EXPAND_LABEL });
+    await user.click(toggle);
     expect(await screen.findByText("полный текст")).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    await user.click(toggle);
+    expect(screen.getByText("фрагм")).toBeVisible();
+    await user.click(toggle);
+    expect(screen.getByText("полный текст")).toBeVisible();
     expect(load).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: /^2/u }));
     expect(screen.getByText("Второй тест")).toBeVisible();
     await user.click(screen.getByRole("button", { name: /^1/u }));
     expect(screen.getByText("полный текст")).toBeVisible();
-    expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(1);
     dispose();
   });
@@ -230,7 +237,7 @@ describe("run test streams", () => {
     expect(await screen.findByText(answer)).toBeVisible();
     expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
     expect(screen.queryByText(/Вывод обрезан/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
     dispose();
   });
@@ -256,20 +263,19 @@ describe("run test streams", () => {
     expect(screen.queryByText(/Вывод обрезан/)).not.toBeInTheDocument();
     expect(container.querySelector(":scope .bj-tone-bad-text")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: EXPAND_LABEL }));
+    await user.click(screen.getByRole("checkbox", { name: EXPAND_LABEL }));
     expect(await screen.findAllByText("готово")).toHaveLength(2);
     expect(load.mock.calls.map((call) => call[2])).toEqual(["output", "answer"]);
     dispose();
   });
 
-  it("shows no-permission state without a load action when session.runTest is absent", async () => {
+  it("hides the full-output checkbox silently when session.runTest is absent", async () => {
     const { dispose } = renderRun({
       output: { sizeBytes: 200, preview: "начало" },
       answer: { sizeBytes: 200, preview: "эталон" },
     });
     expect(await screen.findByText(/Вывод обрезан на/)).toBeVisible();
-    expect(screen.getByText("Полные данные теста недоступны для текущей сессии")).toBeVisible();
-    expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     dispose();
   });
 
@@ -279,10 +285,10 @@ describe("run test streams", () => {
     const { dispose } = renderRun({ output: { sizeBytes: 120 } }, load, [
       { number: 2, comment: "Второй тест" },
     ]);
-    expect(await screen.findByRole("button", { name: EXPAND_LABEL })).toBeVisible();
+    expect(await screen.findByRole("checkbox", { name: EXPAND_LABEL })).toBeVisible();
     await user.click(screen.getByRole("button", { name: /^2/u }));
     expect(screen.getByText("Второй тест")).toBeVisible();
-    expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
     dispose();
   });
@@ -312,16 +318,15 @@ describe("run test streams", () => {
       );
 
       await user.click(await screen.findByRole("button", { name: /^2/u }));
-      await user.click(screen.getByRole("button", { name: EXPAND_LABEL }));
+      await user.click(screen.getByRole("checkbox", { name: EXPAND_LABEL }));
       expect(await screen.findByText("разрешённый тест 2")).toBeVisible();
 
       await user.click(screen.getByRole("button", { name: /^1/u }));
       expect(screen.getByText("устаревший фрагмент")).toBeVisible();
-      await user.click(screen.getByRole("button", { name: EXPAND_LABEL }));
+      await user.click(screen.getByRole("checkbox", { name: EXPAND_LABEL }));
       expect(await screen.findByText("полный эталон")).toBeVisible();
       expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить данные теста");
       expect(screen.queryByText("устаревший фрагмент")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /^2/u }));
       expect(screen.getByText("разрешённый тест 2")).toBeVisible();
@@ -330,7 +335,7 @@ describe("run test streams", () => {
     },
   );
 
-  it("clears loaded stream data and hides the load button when session access is revoked", async () => {
+  it("clears loaded stream data and hides the checkbox when session access is revoked", async () => {
     const user = userEvent.setup();
     const load = vi
       .fn<NonNullable<ContestSession["runTest"]>>()
@@ -340,7 +345,7 @@ describe("run test streams", () => {
       load,
     );
 
-    await user.click(await screen.findByRole("button", { name: EXPAND_LABEL }));
+    await user.click(await screen.findByRole("checkbox", { name: EXPAND_LABEL }));
     expect(await screen.findByText("секретный полный вывод")).toBeVisible();
 
     const { runTest: _revoked, ...withoutRunTest } = session;
@@ -349,10 +354,7 @@ describe("run test streams", () => {
     });
 
     expect(screen.queryByText("секретный полный вывод")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: EXPAND_LABEL })).not.toBeInTheDocument();
-    expect(
-      within(document.body).getByText("Полные данные теста недоступны для текущей сессии"),
-    ).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     dispose();
   });
 });

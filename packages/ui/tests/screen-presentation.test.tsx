@@ -106,7 +106,7 @@ describe("workspace controls", () => {
         value={first}
       />,
     );
-    const trigger = screen.getByRole("button", { name: "Язык: gcc" });
+    const trigger = screen.getByRole("button", { name: "Язык: GNU C" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("option", { selected: true })).toHaveFocus();

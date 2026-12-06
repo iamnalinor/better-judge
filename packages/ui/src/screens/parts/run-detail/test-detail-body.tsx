@@ -9,7 +9,7 @@ import type {
 } from "./test-streams.ts";
 
 import { DataCells, type TestDataCellInput } from "../../../kit/display/data-cells.tsx";
-import { Button } from "../../../kit/primitives/button.tsx";
+import { Spinner } from "../../../kit/primitives/icons.tsx";
 import { formatMemoryBytes, formatTimeMs } from "../format.ts";
 
 export type { TestWithOptionalData } from "./test-streams.ts";
@@ -92,47 +92,58 @@ const CheckerMessage = ({ text }: { readonly text?: string }): JSX.Element | nul
     </div>
   );
 
-const hasLoadableIncompleteStream = (streams: ResolvedTestStreams): boolean =>
-  [streams.input, streams.answer, streams.output, streams.checker].some(
-    (stream) =>
-      stream.state === "prefix" || stream.state === "metadata" || stream.state === "unknown",
+const FullOutputToggle = ({
+  isLoading,
+  isShowingFull,
+  onShowFull,
+  onShowPreview,
+}: {
+  readonly isLoading: boolean;
+  readonly isShowingFull: boolean;
+  readonly onShowFull: () => void;
+  readonly onShowPreview: () => void;
+}): JSX.Element => (
+  <label className="inline-flex cursor-pointer items-center gap-2 self-start text-caption text-muted hover:text-ink">
+    <input
+      checked={isShowingFull}
+      className="size-3.5 accent-ink"
+      disabled={isLoading}
+      onChange={(event) => {
+        if (event.target.checked) {
+          onShowFull();
+        } else {
+          onShowPreview();
+        }
+      }}
+      type="checkbox"
+    />
+    <span>Показать полный вывод</span>
+    {isLoading && <Spinner size={12} />}
+  </label>
+);
+
+const TruncationNote = ({ bytes }: { readonly bytes: number | undefined }): JSX.Element | null =>
+  bytes === undefined ? null : (
+    <p className="m-0 text-caption text-muted">Вывод обрезан на {formatTruncatedLimit(bytes)}</p>
   );
 
-const PageLoadControl = ({
-  canLoadData,
-  hasStreamAccess,
-  isLoading,
-  onLoadData,
-  streams,
+const StreamErrorAlert = ({
+  errorText,
 }: {
-  readonly canLoadData: boolean;
-  readonly hasStreamAccess: boolean;
-  readonly isLoading: boolean;
-  readonly onLoadData: () => void;
-  readonly streams: ResolvedTestStreams;
-}): JSX.Element | null => {
-  if (canLoadData) {
-    return (
-      <Button
-        className="self-start"
-        loading={isLoading}
-        onClick={onLoadData}
-        size="sm"
-        variant="secondary"
-      >
-        {isLoading ? "Загружаем полный вывод" : "Показать полный вывод"}
-      </Button>
-    );
-  }
-  if (!hasStreamAccess && hasLoadableIncompleteStream(streams)) {
-    return (
-      <p className="m-0 text-caption text-muted">
-        Полные данные теста недоступны для текущей сессии
-      </p>
-    );
-  }
-  return null;
-};
+  readonly errorText: null | string;
+}): JSX.Element | null =>
+  errorText === null ? null : (
+    <div className="text-caption text-bad" role="alert">
+      Не удалось загрузить данные теста: {errorText}
+    </div>
+  );
+
+const CompactTestMetrics = ({ test }: { readonly test: TestWithOptionalData }): JSX.Element => (
+  <div className="flex gap-4 text-caption text-faint">
+    <span>Время: {formatTimeMs(test.timeMs)}</span>
+    <span>Память: {formatMemoryBytes(test.memoryBytes)}</span>
+  </div>
+);
 
 export type TestDetailBodyProps = {
   readonly test: TestWithOptionalData;
@@ -141,10 +152,10 @@ export type TestDetailBodyProps = {
 };
 
 export const TestDetailBody = ({ isPage, streamModel, test }: TestDetailBodyProps): JSX.Element => {
-  const { canLoadData, errorText, hasStreamAccess, isLoading, loadData, streams } = streamModel;
+  const { canToggleFull, errorText, isLoading, isShowingFull, showFull, showPreview, streams } =
+    streamModel;
   const cellData = buildDataCellInput(streams.input, streams.answer, streams.output);
   const checkerText = streams.checker.text ?? test.comment;
-  const truncatedBytes = findTruncatedBytes(streams);
 
   return (
     <div
@@ -152,32 +163,19 @@ export const TestDetailBody = ({ isPage, streamModel, test }: TestDetailBodyProp
     >
       <CheckerMessage {...(checkerText !== undefined && { text: checkerText })} />
       {cellData !== null && <DataCells data={cellData} size={isPage ? "md" : "sm"} />}
-      {truncatedBytes !== undefined && (
-        <p className="m-0 text-caption text-muted">
-          Вывод обрезан на {formatTruncatedLimit(truncatedBytes)}
-        </p>
+      {isPage && canToggleFull ? (
+        <FullOutputToggle
+          isLoading={isLoading}
+          isShowingFull={isShowingFull}
+          onShowFull={showFull}
+          onShowPreview={showPreview}
+        />
+      ) : (
+        <TruncationNote bytes={findTruncatedBytes(streams)} />
       )}
       <StreamNoteList streams={streams} />
-      {isPage && (
-        <PageLoadControl
-          canLoadData={canLoadData}
-          hasStreamAccess={hasStreamAccess}
-          isLoading={isLoading}
-          onLoadData={loadData}
-          streams={streams}
-        />
-      )}
-      {errorText !== null && (
-        <div className="text-caption text-bad" role="alert">
-          Не удалось загрузить данные теста: {errorText}
-        </div>
-      )}
-      {!isPage && (
-        <div className="flex gap-4 text-caption text-faint">
-          <span>Время: {formatTimeMs(test.timeMs)}</span>
-          <span>Память: {formatMemoryBytes(test.memoryBytes)}</span>
-        </div>
-      )}
+      <StreamErrorAlert errorText={errorText} />
+      {!isPage && <CompactTestMetrics test={test} />}
     </div>
   );
 };

@@ -8,19 +8,16 @@ import {
 } from "react";
 
 import type {
-  AppliedCompileOptions,
   ContestRef,
   Language,
   LanguageId,
   ProblemId,
   ResourceLimits,
-  RunReport,
   SampleTest,
 } from "@better-judge/contract";
 
 import { Clip } from "../../kit/primitives/icons.tsx";
-import { LocalCompileSettingsButton } from "./compiler-options-popover.tsx";
-import { LangPicker } from "./lang-picker.tsx";
+import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
 import { WorkspaceLocalRunPanel } from "./local-run-panel.tsx";
 import { SubmitButtonGroup, SubmitErrorBanner } from "./submit-section.tsx";
 
@@ -162,7 +159,7 @@ export type WorkspaceEditorCardProps = {
   readonly onDismissSubmitError: () => void;
   readonly embedded?: boolean;
   readonly renderEditor?: ((props: WorkspaceEditorSlotProps) => ReactNode) | undefined;
-  readonly compileOptionsControl?: ReactNode;
+  readonly compileOptions?: LangCompileOptionsConfig;
 };
 
 /** Code editor panel with language selector, file upload, submit controls, and pluggable editor slot. */
@@ -170,7 +167,7 @@ export const WorkspaceEditorCard = ({
   blockingNotice,
   canSubmit,
   code,
-  compileOptionsControl,
+  compileOptions,
   draftKey,
   embedded = false,
   justSent,
@@ -199,14 +196,12 @@ export const WorkspaceEditorCard = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-rule bg-card">
       <div className="flex min-h-11 flex-none flex-wrap items-center gap-2 border-b border-rule px-4 py-1.5">
-        <div className="flex items-center gap-0.5">
-          <LangPicker
-            languages={languages}
-            onChange={onSelectLang}
-            {...(selectedLangId !== undefined && { value: selectedLangId })}
-          />
-          {compileOptionsControl}
-        </div>
+        <LangPicker
+          languages={languages}
+          onChange={onSelectLang}
+          {...(compileOptions !== undefined && { compileOptions })}
+          {...(selectedLangId !== undefined && { value: selectedLangId })}
+        />
         <div className="flex-1" />
         <EditorFileUpload key={draftKey} onLoaded={onCodeChange} />
         <SubmitButtonGroup
@@ -240,7 +235,6 @@ export const WorkspaceEditorCard = ({
 export type WorkspaceBottomCardProps = {
   readonly slotProps: WorkspaceLocalRunSlotProps;
   readonly manualOverride: null | string;
-  readonly onReport?: (report: RunReport) => void;
   readonly rawLoadPublishedCompilerOptions?:
     | ((signal: AbortSignal) => Promise<string | undefined>)
     | undefined;
@@ -249,7 +243,6 @@ export type WorkspaceBottomCardProps = {
 
 export const WorkspaceBottomCard = ({
   manualOverride,
-  onReport,
   rawLoadPublishedCompilerOptions,
   renderLocalRun,
   slotProps,
@@ -265,21 +258,9 @@ export const WorkspaceBottomCard = ({
         manualOverride={manualOverride}
         problemId={slotProps.problemId}
         samples={slotProps.samples}
-        {...(onReport !== undefined && { onReport })}
       />
     ) : (
       renderLocalRun(slotProps)
     )}
   </div>
 );
-
-export const renderCompileSettingsTrigger = (params: {
-  readonly hasRunWithCurrentSetting: boolean;
-  readonly language: Language | undefined;
-  readonly lastApplied: AppliedCompileOptions | null;
-  readonly loadPublishedCompilerOptions:
-    | ((signal: AbortSignal) => Promise<string | undefined>)
-    | undefined;
-  readonly manualOverride: null | string;
-  readonly onChangeOverride: (next: null | string) => void;
-}): JSX.Element => <LocalCompileSettingsButton {...params} />;

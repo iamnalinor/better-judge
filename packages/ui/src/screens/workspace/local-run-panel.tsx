@@ -6,7 +6,6 @@ import type {
   LocalTest,
   ProblemId,
   ResourceLimits,
-  RunReport,
   SampleTest,
 } from "@better-judge/contract";
 
@@ -203,7 +202,6 @@ export type WorkspaceLocalRunPanelProps = {
   readonly limits: ResourceLimits;
   readonly loadPublishedCompilerOptions?: PublishedOptionsLoader | undefined;
   readonly manualOverride: null | string;
-  readonly onReport?: (report: RunReport) => void;
   readonly problemId: ProblemId;
   readonly samples: readonly SampleTest[];
 };
@@ -230,7 +228,6 @@ export const WorkspaceLocalRunPanel = ({
   limits,
   loadPublishedCompilerOptions,
   manualOverride,
-  onReport,
   problemId,
   samples,
 }: WorkspaceLocalRunPanelProps): JSX.Element => {
@@ -242,7 +239,6 @@ export const WorkspaceLocalRunPanel = ({
   const execution = useWorkspaceLocalRunner(
     runner,
     buildResetKey({ contestRef, language, manualOverride, problemId }),
-    onReport,
   );
   const canRun =
     runner !== undefined &&

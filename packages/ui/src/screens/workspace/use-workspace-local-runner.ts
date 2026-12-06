@@ -104,7 +104,6 @@ export type WorkspaceLocalRunnerHandle = {
 export const useWorkspaceLocalRunner = (
   runner: Runner | undefined,
   resetKey: string,
-  onReport?: (report: RunReport) => void,
 ): WorkspaceLocalRunnerHandle => {
   const [record, setRecord] = useState<{
     readonly resetKey: string;
@@ -155,7 +154,6 @@ export const useWorkspaceLocalRunner = (
           return;
         }
         abortRef.current = null;
-        onReport?.(report);
         setRecord({
           resetKey,
           state: {
