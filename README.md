@@ -25,3 +25,7 @@ better-judge/
 - `bun run test` — тесты Vitest. Тесты пакета живут в `packages/<пакет>/tests/`, исходники — в `src/`.
 - `bun run build` — сборка всех библиотек через TypeScript project references.
 - `bun run clean` — очистка всех `dist/` и `.cache/tsc`. Перед полной пересборкой удаляйте их вместе: сохранённый `tsBuildInfoFile` может пометить проект актуальным даже после удаления `dist/`.
+
+## Лицензия
+
+Код Better Judge распространяется по [GNU General Public License версии 3](LICENSE) (GPL-3.0-only). Сторонние зависимости и материалы сохраняют лицензии и уведомления своих правообладателей.

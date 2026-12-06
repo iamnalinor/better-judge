@@ -25,3 +25,7 @@ npm install --save-dev '@types/react@19' '@types/react-dom@19'
 React Router is optional. The UI can use the host's router through its `RouterAdapter`.
 
 See the repository's [release guide](https://github.com/iamnalinor/better-judge/blob/main/docs/releasing.md) for registry setup and local development.
+
+## License
+
+Better Judge is licensed under the GNU General Public License version 3 (GPL-3.0-only). See the LICENSE file included in this package. Third-party dependencies and assets retain their own licenses and notices.

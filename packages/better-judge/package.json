@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": false,
   "description": "Provider-agnostic programming contest tooling",
+  "license": "GPL-3.0-only",
   "type": "module",
   "repository": {
     "type": "git",
