@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from "react";
 
-import { Spinner } from "./icons.tsx";
+import { Spinner } from "../primitives/icons.tsx";
 import { Modal } from "./modal.tsx";
 
 export type CaptchaModalProps = {

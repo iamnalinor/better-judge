@@ -2,8 +2,8 @@ import { type JSX, type SyntheticEvent, useId, useState } from "react";
 
 import type { Credentials } from "@better-judge/contract";
 
-import { Button } from "./button.tsx";
-import { Field, PasswordInput, TextInput } from "./field.tsx";
+import { Button } from "../primitives/button.tsx";
+import { Field, PasswordInput, TextInput } from "../primitives/field.tsx";
 import { Modal } from "./modal.tsx";
 
 export type ReauthModalProps = {

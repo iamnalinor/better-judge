@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import { LAYOUT_PAGE } from "./brand.tsx";
+import { LAYOUT_PAGE } from "../primitives/brand.tsx";
 
 const BAR = "rounded-md bg-wash motion-safe:animate-pulse";
 

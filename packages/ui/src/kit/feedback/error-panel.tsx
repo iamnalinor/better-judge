@@ -1,6 +1,6 @@
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { Check, ChevronDown, Copy } from "./icons.tsx";
+import { Check, ChevronDown, Copy } from "../primitives/icons.tsx";
 
 export type ErrorPanelProps = {
   readonly title: string;

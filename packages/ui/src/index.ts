@@ -47,12 +47,48 @@ export {
   type ToastStore,
   type ToastTone,
 } from "./app/toast-store.ts";
-export { BrandMark, BrandWordmark, LAYOUT_EDGE, LAYOUT_PAGE } from "./kit/brand.tsx";
-export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./kit/button.tsx";
-export { CaptchaModal, type CaptchaModalProps } from "./kit/captcha-modal.tsx";
-export { DataCells, type DataCellsProps, type TestDataCellInput } from "./kit/data-cells.tsx";
-export { Empty, type EmptyProps } from "./kit/empty.tsx";
-export { ErrorPanel, type ErrorPanelProps } from "./kit/error-panel.tsx";
+export {
+  DataCells,
+  type DataCellsProps,
+  type TestDataCellInput,
+} from "./kit/display/data-cells.tsx";
+export { Splitter, type SplitterProps } from "./kit/display/splitter.tsx";
+export { Tex, type TexProps } from "./kit/display/tex.tsx";
+export {
+  hasFailedTest,
+  isAcceptedVerdict,
+  isTransitionalVerdict,
+  VerdictChip,
+  type VerdictChipProps,
+  type VerdictChipTone,
+  verdictInfo,
+  type VerdictMeta,
+  VerdictText,
+  type VerdictTextProps,
+} from "./kit/display/verdict.tsx";
+export { Empty, type EmptyProps } from "./kit/feedback/empty.tsx";
+export { ErrorPanel, type ErrorPanelProps } from "./kit/feedback/error-panel.tsx";
+export { NotFound, type NotFoundProps } from "./kit/feedback/not-found.tsx";
+export {
+  ContestsSkeleton,
+  RunPageSkeleton,
+  RunPanelSkeleton,
+  RunsSkeleton,
+  StandingsSkeleton,
+  StatementSkeleton,
+} from "./kit/feedback/skeletons.tsx";
+export { CaptchaModal, type CaptchaModalProps } from "./kit/overlays/captcha-modal.tsx";
+export { Modal, type ModalProps, type ModalSize } from "./kit/overlays/modal.tsx";
+export { ReauthModal, type ReauthModalProps } from "./kit/overlays/reauth-modal.tsx";
+export { Toast, Toaster, type ToasterProps, type ToastProps } from "./kit/overlays/toast.tsx";
+export { Tip, type TipProps } from "./kit/overlays/tooltip.tsx";
+export { BrandMark, BrandWordmark, LAYOUT_EDGE, LAYOUT_PAGE } from "./kit/primitives/brand.tsx";
+export {
+  Button,
+  type ButtonProps,
+  type ButtonSize,
+  type ButtonVariant,
+} from "./kit/primitives/button.tsx";
 export {
   Field,
   type FieldProps,
@@ -60,7 +96,7 @@ export {
   type PasswordInputProps,
   TextInput,
   type TextInputProps,
-} from "./kit/field.tsx";
+} from "./kit/primitives/field.tsx";
 export {
   ArrowLeft,
   ArrowRight,
@@ -84,36 +120,16 @@ export {
   type SpinnerProps,
   Upload,
   X,
-} from "./kit/icons.tsx";
-export { IS_MAC, Kbd, type KbdProps, KEY_LABELS, keysText, SHORTCUTS } from "./kit/kbd.tsx";
-export { Modal, type ModalProps, type ModalSize } from "./kit/modal.tsx";
-export { NotFound, type NotFoundProps } from "./kit/not-found.tsx";
-export { ReauthModal, type ReauthModalProps } from "./kit/reauth-modal.tsx";
+} from "./kit/primitives/icons.tsx";
 export {
-  ContestsSkeleton,
-  RunPageSkeleton,
-  RunPanelSkeleton,
-  RunsSkeleton,
-  StandingsSkeleton,
-  StatementSkeleton,
-} from "./kit/skeletons.tsx";
-export { Splitter, type SplitterProps } from "./kit/splitter.tsx";
-export { type TabOption, Tabs, type TabsProps } from "./kit/tabs.tsx";
-export { Tex, type TexProps } from "./kit/tex.tsx";
-export { Toast, Toaster, type ToasterProps, type ToastProps } from "./kit/toast.tsx";
-export { Tip, type TipProps } from "./kit/tooltip.tsx";
-export {
-  hasFailedTest,
-  isAcceptedVerdict,
-  isTransitionalVerdict,
-  VerdictChip,
-  type VerdictChipProps,
-  type VerdictChipTone,
-  verdictInfo,
-  type VerdictMeta,
-  VerdictText,
-  type VerdictTextProps,
-} from "./kit/verdict.tsx";
+  IS_MAC,
+  Kbd,
+  type KbdProps,
+  KEY_LABELS,
+  keysText,
+  SHORTCUTS,
+} from "./kit/primitives/kbd.tsx";
+export { type TabOption, Tabs, type TabsProps } from "./kit/primitives/tabs.tsx";
 export {
   CONTEST_ROUTE_PATTERNS,
   contestHref,

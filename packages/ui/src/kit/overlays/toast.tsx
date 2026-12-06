@@ -1,9 +1,9 @@
 import { type JSX, useEffect, useState } from "react";
 
-import type { ToastItem, ToastTone } from "../app/toast-store.ts";
+import type { ToastItem, ToastTone } from "../../app/toast-store.ts";
 
-import { useContestApp, useToasts } from "../app/contest-app-provider.tsx";
-import { X } from "./icons.tsx";
+import { useContestApp, useToasts } from "../../app/contest-app-provider.tsx";
+import { X } from "../primitives/icons.tsx";
 
 const LEAVE_DELAY_MS = 200;
 

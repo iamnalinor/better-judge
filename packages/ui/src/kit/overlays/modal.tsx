@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { X } from "./icons.tsx";
+import { X } from "../primitives/icons.tsx";
 
 export type ModalSize = "md" | "sm";
 

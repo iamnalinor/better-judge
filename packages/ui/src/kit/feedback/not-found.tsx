@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from "react";
 
-import { LAYOUT_PAGE } from "./brand.tsx";
+import { LAYOUT_PAGE } from "../primitives/brand.tsx";
 
 const GLYPH_4 = [
   ".....###..",
