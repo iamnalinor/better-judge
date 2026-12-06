@@ -25,7 +25,9 @@ runner.dispose();
 
 `runner.families` lists the supported toolchain families. Preloading is optional. Construction performs no requests. The first preload or run loads the selected family from `assetsBaseUrl`. The standard output checker compares whitespace-delimited tokens. Omit `expected` for ungraded input. Set it to `""` to check for empty output. Use the contract's `summarizeLocalRun` for the overall result.
 
-The runner chooses flags from `language.toolchain`. GCC 4.4.3 maps to GNU89 or GNU++98, including the GNU C++ extension for `long long`. GCC 11–14 maps to GNU17 or GNU++17, and CPython 3.12 maps to Pyodide. The language metadata supplies a compiler and version. Per-contest flags and GNU extensions can differ from these browser profiles. Unknown toolchains in a supported family use the default profile and set `approximate` on both successful runs and compile errors. An optional contract `logger` receives phase names and compilation duration, without source, inputs or outputs.
+The runner chooses flags from `language.toolchain`. GCC 4.4.3 maps to GNU89 or GNU++98, including the GNU C++ extension for `long long`. GCC 11–14 maps to GNU17 or GNU++17, and CPython 3.12 maps to Pyodide. The language metadata supplies a compiler and version. GNU extensions and diagnostics can differ between GCC and the browser compiler. Unknown toolchains in a supported family use the default profile and set `approximate` on both successful runs and compile errors. An optional contract `logger` receives phase names and compilation duration, without source, inputs or outputs.
+
+Supply contest-specific options in `job.compileOptions.published` and user overrides in `job.compileOptions.manual`. Manual options take precedence. When neither is supplied, the toolchain version determines the profile. The native runner supports selected C/C++ standards, optimization and warning flags, and links `-lm` in the linker stage. The report retains the original option text and lists the options the browser compiler skipped. Options that only affect GCC, such as `-Wswitch-default` and `-Wno-logical-op`, are skipped.
 
 ## Isolation and CSP
 

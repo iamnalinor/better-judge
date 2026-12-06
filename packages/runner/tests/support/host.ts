@@ -1,6 +1,7 @@
 import {
   type LanguageFamily,
   languageId,
+  type LocalCompileOptions,
   type LocalTest,
   type ResourceLimits,
 } from "@better-judge/contract";
@@ -14,6 +15,7 @@ function host() {
     limits?: Required<ResourceLimits>;
     kind?: string;
     version?: string;
+    compileOptions?: LocalCompileOptions;
   };
   let phaseToAbort = "";
   const timing = { compileMs: 0 };
@@ -48,7 +50,15 @@ function host() {
     abort: () => {
       active.abort();
     },
-    run: async ({ family, source, tests, limits, kind = "unknown", version = "0" }: BrowserJob) => {
+    run: async ({
+      family,
+      source,
+      tests,
+      limits,
+      kind = "unknown",
+      version = "0",
+      compileOptions,
+    }: BrowserJob) => {
       active = new AbortController();
       const language = {
         id: languageId("local"),
@@ -61,6 +71,7 @@ function host() {
           language,
           source,
           tests,
+          ...(compileOptions !== undefined && { compileOptions }),
           limits: limits ?? { timeMs: 2000, memoryBytes: 64 * 1024 * 1024 },
         },
         active.signal,

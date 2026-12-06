@@ -9,6 +9,7 @@ import { chromium, type Page } from "playwright";
 import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
 import { brokenAssets } from "./support/assets.ts";
+import { checkCompilerOptions } from "./support/compiler-options.ts";
 import { checkOutputLimits } from "./support/output-limits.ts";
 
 const directory = path.join(import.meta.dirname, "../../../.cache/runner-browser");
@@ -280,6 +281,7 @@ try {
   }
   await pythonLimits();
   await checkLegacyCpp();
+  await checkCompilerOptions(run);
   await checkNative();
   for (const family of ["c", "cpp", "python"] as const) {
     await checkOutputLimits(run, family);

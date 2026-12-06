@@ -19,6 +19,7 @@ export const command: z.ZodType<Command> = z.discriminatedUnion("kind", [
     source: z.string(),
     family: z.enum(["c", "cpp", "python"]),
     flags,
+    linkMath: z.literal(true).optional(),
     memoryBytes: z.number().int().positive(),
   }),
   z.object({ kind: z.literal("test"), input: z.string(), program }),
@@ -46,6 +47,7 @@ export type Command =
       source: string;
       family: "c" | "cpp" | "python";
       flags: string[];
+      linkMath?: true | undefined;
       memoryBytes: number;
     }
   | { kind: "load"; assets: Assets; memoryBytes: number }

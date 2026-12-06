@@ -15,7 +15,10 @@ describe("contest toolchains", () => {
       flags: ["-std=gnu++98", "-Werror=c++11-extensions", "-Wno-c++11-long-long"],
       approximate: false,
     });
-    expect(compileProfile({ ...compiler, family: "c" }).flags).toEqual(["-std=gnu89"]);
+    expect(compileProfile({ ...compiler, family: "c" }).flags).toEqual([
+      "-std=gnu89",
+      "-Werror=c99-extensions",
+    ]);
   });
   it("marks unmapped native and Python versions approximate", () => {
     for (const family of ["cpp", "c", "python"] as const) {

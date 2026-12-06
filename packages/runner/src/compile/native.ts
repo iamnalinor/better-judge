@@ -93,6 +93,7 @@ function linkerArgs(job: Compilation): string[] {
     "stack-size=65536",
     ...(job.family === "cpp" ? ["-lc++", "-lc++abi"] : []),
     "-lc",
+    ...(job.linkMath === true ? ["-lm"] : []),
     `${RESOURCE}/lib/wasm32-unknown-wasi/libclang_rt.builtins.a`,
     "-o",
     "main.wasm",

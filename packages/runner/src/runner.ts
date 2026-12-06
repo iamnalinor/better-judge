@@ -11,7 +11,7 @@ import {
 } from "@better-judge/contract";
 
 import { compareOutput } from "./check/compare.ts";
-import { compileProfile } from "./compile/profile.ts";
+import { type CompilePlan, resolveCompileOptions } from "./compile/options.ts";
 import { abortError, TestTimeout, withWatchdog } from "./limits/watchdog.ts";
 import { FamilySlot } from "./pool/worker-pool.ts";
 import { type Execution, MAX_OUTPUT, type Program } from "./protocol.ts";
@@ -91,7 +91,7 @@ async function runTest(
     });
   }
 }
-async function compileJob(context: Context, profile: ReturnType<typeof compileProfile>) {
+async function compileJob(context: Context, profile: CompilePlan) {
   const { slot, signal, job } = context;
   const worker = await slot.prepare(job.limits.memoryBytes, signal);
   context.logger?.debug("compile");
@@ -105,6 +105,7 @@ async function compileJob(context: Context, profile: ReturnType<typeof compilePr
           kind: "compile",
           family: profile.family,
           flags: profile.flags,
+          ...(profile.linkMath === true && { linkMath: true }),
           source: job.source,
           memoryBytes: job.limits.memoryBytes,
         },
@@ -117,21 +118,21 @@ async function compileJob(context: Context, profile: ReturnType<typeof compilePr
   }
   return compilation;
 }
-async function execute(
-  context: Context,
-  profile: ReturnType<typeof compileProfile>,
-): Promise<RunReport> {
+async function execute(context: Context, profile: CompilePlan): Promise<RunReport> {
   const { job, slot } = context;
   const compilation = await compileJob(context, profile);
-  const { approximate } = profile;
+  const metadata = {
+    approximate: profile.approximate,
+    ...(profile.options !== undefined && { compileOptions: profile.options }),
+  };
   if (compilation.kind === "ce") {
-    return { kind: "compileError", compilerLog: compilation.log, approximate };
+    return { kind: "compileError", compilerLog: compilation.log, ...metadata };
   }
   if (compilation.kind === "oversized") {
     slot.reset();
     return {
       kind: "executed",
-      approximate,
+      ...metadata,
       tests: job.tests.map((test) =>
         result(test, {
           kind: "result",
@@ -150,7 +151,7 @@ async function execute(
   for (const test of job.tests) {
     tests.push(await runTest(context, compilation.program, test));
   }
-  return { kind: "executed", tests, approximate };
+  return { kind: "executed", tests, ...metadata };
 }
 function assetDirectory(url: string | URL): URL {
   const base = new URL(url, document.baseURI);
@@ -200,7 +201,7 @@ export function createRunner(options: Options): LocalRunner {
           reason: "unsupported-language",
         });
       }
-      const profile = compileProfile(job.language.toolchain);
+      const profile = resolveCompileOptions(job.language.toolchain, job.compileOptions);
       return await use(
         profile.family,
         signal,
