@@ -25,9 +25,12 @@ export type MountedMonaco = {
   readonly dispose: () => void;
 };
 
+export type SelectionDirection = "backward" | "forward" | "none";
+
 export type TextareaHandoff = {
   readonly start: null | number;
   readonly end: null | number;
+  readonly direction: SelectionDirection;
   readonly hadFocus: boolean;
 };
 
@@ -39,30 +42,33 @@ const readMonoFont = (): string | undefined => {
   return value.length > 0 ? value : undefined;
 };
 
-/** Captures selection offsets and focus state from the fallback textarea before unmounting it. */
+/** Captures selection offsets, direction, and focus state from the fallback textarea before unmounting it. */
 export const captureTextareaHandoff = (textarea: HTMLTextAreaElement | null): TextareaHandoff => {
   if (textarea === null) {
-    return { start: null, end: null, hadFocus: false };
+    return { start: null, end: null, direction: "none", hadFocus: false };
   }
   return {
     start: textarea.selectionStart,
     end: textarea.selectionEnd,
+    direction: textarea.selectionDirection,
     hadFocus: typeof document !== "undefined" && document.activeElement === textarea,
   };
 };
 
-/** Restores caret selection and focus once the Monaco host container is visible in the DOM. */
+/** Restores caret selection (including backward direction) and focus once the Monaco host is visible. */
 export const applyEditorHandoff = (mounted: MountedMonaco, handoff: TextareaHandoff): void => {
   const fallbackEnd = mounted.model.getValue().length;
   const start = handoff.start ?? fallbackEnd;
   const end = handoff.end ?? start;
   const startPos = mounted.model.getPositionAt(start);
   const endPos = mounted.model.getPositionAt(end);
+  const anchor = handoff.direction === "backward" ? endPos : startPos;
+  const active = handoff.direction === "backward" ? startPos : endPos;
   mounted.editor.setSelection({
-    startLineNumber: startPos.lineNumber,
-    startColumn: startPos.column,
-    endLineNumber: endPos.lineNumber,
-    endColumn: endPos.column,
+    selectionStartLineNumber: anchor.lineNumber,
+    selectionStartColumn: anchor.column,
+    positionLineNumber: active.lineNumber,
+    positionColumn: active.column,
   });
   if (handoff.hadFocus) {
     mounted.editor.focus();

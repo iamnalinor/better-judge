@@ -66,6 +66,7 @@ describe("normalizeCssColor", () => {
     expect(normalizeCssColor("oklch(76.87% 0.0977 157.93 / 0.35)")).toMatch(/^#[\da-f]{6}59$/);
     expect(normalizeCssColor("oklch(0.5 0.1 0.5turn)")).toMatch(/^#[\da-f]{6}$/);
 
+    expect(normalizeCssColor("oklch(0.5 0.1 100grad)")).toBe(normalizeCssColor("oklch(0.5 0.1 90deg)"));
     expect(normalizeCssColor("")).toBeNull();
     expect(normalizeCssColor("transparent")).toBeNull();
     expect(normalizeCssColor("oklch(bad)")).toBeNull();

@@ -81,10 +81,10 @@ describe("CodeEditor", () => {
     expect(screen.queryByRole("textbox", { name: "Код решения" })).not.toBeInTheDocument();
     expect(fake.createModel).toHaveBeenCalledWith("int x = 1;", "cpp");
     expect(fake.lastEditor()?.lastSelection()).toEqual({
-      startLineNumber: 1,
-      startColumn: 5,
-      endLineNumber: 1,
-      endColumn: 5,
+      selectionStartLineNumber: 1,
+      selectionStartColumn: 5,
+      positionLineNumber: 1,
+      positionColumn: 5,
     });
     expect(fake.lastEditor()?.focus).toHaveBeenCalledTimes(1);
 
@@ -216,7 +216,7 @@ describe("CodeEditor", () => {
     render(<ControlledEditorHarness initialValue={"abc\ndef"} language="cpp" />);
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код решения" });
     await user.click(textarea);
-    textarea.setSelectionRange(5, 7);
+    textarea.setSelectionRange(5, 7, "backward");
 
     act(() => {
       loaderHarness.deferred.resolve(fake.api);
@@ -230,10 +230,10 @@ describe("CodeEditor", () => {
     expect(hostHiddenAtFocus).toEqual([false]);
     expect(textareaPresentAtFocus).toEqual([false]);
     expect(fake.lastEditor()?.lastSelection()).toEqual({
-      startLineNumber: 2,
-      startColumn: 2,
-      endLineNumber: 2,
-      endColumn: 4,
+      selectionStartLineNumber: 2,
+      selectionStartColumn: 4,
+      positionLineNumber: 2,
+      positionColumn: 2,
     });
   });
 

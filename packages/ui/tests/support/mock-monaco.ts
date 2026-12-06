@@ -3,10 +3,10 @@ import { vi } from "vitest";
 import type { MonacoApi } from "../../src/editor/monaco-loader.ts";
 
 export type FakeSelection = {
-  readonly startLineNumber: number;
-  readonly startColumn: number;
-  readonly endLineNumber: number;
-  readonly endColumn: number;
+  readonly selectionStartLineNumber: number;
+  readonly selectionStartColumn: number;
+  readonly positionLineNumber: number;
+  readonly positionColumn: number;
 };
 
 export type FakeMonacoControls = {

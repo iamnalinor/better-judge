@@ -3,8 +3,8 @@ const FUNC_RE = /^([a-z]+)\(([^()]+)\)$/i;
 
 const ANGLE_UNITS: readonly (readonly [string, number])[] = [
   ["deg", 1],
-  ["rad", 180 / Math.PI],
   ["grad", 0.9],
+  ["rad", 180 / Math.PI],
   ["turn", 360],
 ];
 

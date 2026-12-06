@@ -62,7 +62,7 @@ const LocalRunToolbar = ({
           className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${
             effectiveMode === "samples"
               ? "border-ink bg-wash font-semibold text-ink"
-              : "bj-hov border-rule bg-card text-muted"
+              : "border-rule bg-card text-muted not-disabled:hover:bg-wash"
           }`}
           onClick={() => {
             onModeChange("samples");
@@ -77,7 +77,7 @@ const LocalRunToolbar = ({
         className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${
           effectiveMode === "custom"
             ? "border-ink bg-wash font-semibold text-ink"
-            : "bj-hov border-rule bg-card text-muted"
+            : "border-rule bg-card text-muted not-disabled:hover:bg-wash"
         }`}
         onClick={() => {
           onModeChange("custom");

@@ -68,11 +68,20 @@ const HTML_BRANDING_DYNAMIC_IMPORT_RULE = {
     "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
 } as const;
 
-const MONACO_DYNAMIC_IMPORT_RULE = {
-  selector: "ImportExpression > Literal[value=/^monaco-editor(\\/|$)/]",
-  message:
-    "Dynamic imports of monaco-editor are only allowed inside packages/ui/src/editor/monaco-loader.ts.",
-} as const;
+const MONACO_DYNAMIC_IMPORT_MESSAGE =
+  "Dynamic imports of monaco-editor are only allowed inside packages/ui/src/editor/monaco-loader.ts.";
+
+const MONACO_DYNAMIC_IMPORT_RULES = [
+  {
+    selector: "ImportExpression > Literal[value=/^monaco-editor(\\/|$)/]",
+    message: MONACO_DYNAMIC_IMPORT_MESSAGE,
+  },
+  {
+    selector:
+      "ImportExpression[source.type='TemplateLiteral'][source.quasis.0.value.cooked=/^monaco-editor(\\/|$)/]",
+    message: MONACO_DYNAMIC_IMPORT_MESSAGE,
+  },
+] as const;
 
 const HTML_BRANDING_ALLOWED = [
   "packages/contract/src/index.ts",
@@ -318,7 +327,7 @@ export default defineConfig([
         "error",
         ...RESTRICTED_SYNTAX,
         HTML_BRANDING_DYNAMIC_IMPORT_RULE,
-        MONACO_DYNAMIC_IMPORT_RULE,
+        ...MONACO_DYNAMIC_IMPORT_RULES,
       ],
       "@typescript-eslint/no-restricted-imports": [
         "error",
@@ -359,7 +368,7 @@ export default defineConfig([
     // Provider HTML sanitizers, mock provider, and contract index may dynamically import the branding module.
     files: HTML_BRANDING_ALLOWED,
     rules: {
-      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX, MONACO_DYNAMIC_IMPORT_RULE],
+      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX, ...MONACO_DYNAMIC_IMPORT_RULES],
     },
   },
   {
