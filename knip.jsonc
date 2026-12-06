@@ -7,7 +7,7 @@
       "project": ["*.{ts,mjs,css}"]
     },
     "packages/*": {
-      "project": ["src/**/*.{ts,tsx,css}"]
+      "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "apps/*": {},
     "e2e": {}

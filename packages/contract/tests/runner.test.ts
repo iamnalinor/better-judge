@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { type LocalTestResult, summarizeLocalRun } from "./index.ts";
+import { type LocalTestResult, summarizeLocalRun } from "@better-judge/contract";
 
 const output = { id: "example", stdout: "", stderr: "" };
 const unchecked: LocalTestResult = { ...output, verdict: "unchecked" };

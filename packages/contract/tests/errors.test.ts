@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { isProviderError, providerError } from "./index.ts";
+import { isProviderError, providerError } from "@better-judge/contract";
 
 it("keeps request secrets out of the visible message and serialized metadata", () => {
   const cause = new Error("sensitive URL and password");

@@ -22,6 +22,6 @@ better-judge/
 
 - `bun install` — установка зависимостей и Git-хука (Bun 1.4.3).
 - `bun run lint` — формат, ESLint, `tsc`, Knip, jscpd и dependency-cruiser.
-- `bun run test` — тесты Vitest.
+- `bun run test` — тесты Vitest. Тесты пакета живут в `packages/<пакет>/tests/`, исходники — в `src/`.
 - `bun run build` — сборка всех библиотек через TypeScript project references.
 - `bun run clean` — очистка всех `dist/` и `.cache/tsc`. Перед полной пересборкой удаляйте их вместе: сохранённый `tsBuildInfoFile` может пометить проект актуальным даже после удаления `dist/`.

@@ -1,17 +1,16 @@
 import { expect, expectTypeOf, it } from "vitest";
 
-import type {
-  CatalogContext,
-  HttpRequest,
-  LanguageId,
-  LocalTestResult,
-  ProblemId,
-  RunDetails,
-  RunId,
-  Statement,
-} from "./index.ts";
-
-import { problemId } from "./refs.ts";
+import {
+  type CatalogContext,
+  type HttpRequest,
+  type LanguageId,
+  type LocalTestResult,
+  type ProblemId,
+  problemId,
+  type RunDetails,
+  type RunId,
+  type Statement,
+} from "@better-judge/contract";
 
 it("preserves opaque IDs and enforces public type boundaries", () => {
   expect(problemId("001")).toBe("001");

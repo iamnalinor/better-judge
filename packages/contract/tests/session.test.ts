@@ -9,7 +9,7 @@ import {
   type SiteAdapter,
   type Transport,
   withAdapters,
-} from "./index.ts";
+} from "@better-judge/contract";
 
 const instance = { origin: "https://example.test", entryPath: "/judge" };
 const other = { ...instance, entryPath: "/archive" };
