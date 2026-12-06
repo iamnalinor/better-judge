@@ -3,9 +3,6 @@
 
 ARG DEBIAN_BASE=debian:trixie-slim
 ARG DEBIAN_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
-# Upstream tags are movable references; the SHA is the actual pin. The pair is verified after the clone.
-ARG EJUDGE_TAG=v3.10.3
-ARG EJUDGE_SHA=5857f1569f569f4b7ea28ef0885b148384825df2
 # Bound compiler parallelism for predictable memory use in local builds and CI.
 ARG JOBS=3
 
@@ -193,8 +190,9 @@ EXPOSE 80
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["ejudge-healthcheck"]
 
-LABEL org.opencontainers.image.version="${EJUDGE_TAG}" \
-      org.opencontainers.image.revision="${EJUDGE_SHA}" \
+# Compose supplies both pins. BuildKit checks these expansions before executing RUN steps.
+LABEL org.opencontainers.image.version="${EJUDGE_TAG:?pass EJUDGE_TAG via Compose or --build-arg}" \
+      org.opencontainers.image.revision="${EJUDGE_SHA:?pass EJUDGE_SHA via Compose or --build-arg}" \
       org.opencontainers.image.licenses="GPL-2.0-or-later" \
       org.opencontainers.image.base.name="${DEBIAN_BASE}" \
       org.opencontainers.image.base.digest="${DEBIAN_DIGEST}"
