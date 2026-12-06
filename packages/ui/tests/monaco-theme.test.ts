@@ -76,6 +76,20 @@ describe("normalizeCssColor", () => {
     expect(normalizeCssColor("oklch(bad)")).toBeNull();
     expect(normalizeCssColor("rgb(1, 2)")).toBeNull();
   });
+
+  it.each([
+    "rgb(0x10 0 0)",
+    "rgb(0b10% 0 0)",
+    "rgb(0 0 0 / 0o1)",
+    "rgb(1. 0 0)",
+    "oklch(.5 .1 0x10deg)",
+  ])("rejects non-CSS numbers in %s", (color) => {
+    expect(normalizeCssColor(color)).toBeNull();
+  });
+
+  it("accepts signed CSS decimals and exponents", () => {
+    expect(normalizeCssColor("rgb(+.5e2 -5 1E+2 / .5)")).toBe("#32006480");
+  });
 });
 
 describe("applyMonacoTheme with tokens.example.css oklch() values", () => {

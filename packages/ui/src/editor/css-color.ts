@@ -1,4 +1,6 @@
 const HEX_DIGITS_RE = /^#[\da-f]+$/i;
+const CSS_MANTISSA_RE = /^[+-]?(?:\d+|\d*\.\d+)$/;
+const CSS_EXPONENT_RE = /^[+-]?\d+$/;
 const FUNC_RE = /^([a-z]+)\(([^()]+)\)$/i;
 
 const ANGLE_UNITS: readonly (readonly [string, number])[] = [
@@ -24,7 +26,12 @@ const formatHex = (channels: {
 };
 
 const parseFinite = (raw: string): null | number => {
-  if (raw.length === 0) {
+  const [mantissa = "", exponent, extra] = raw.split(/e/i, 3);
+  if (
+    extra !== undefined ||
+    !CSS_MANTISSA_RE.test(mantissa) ||
+    (exponent !== undefined && !CSS_EXPONENT_RE.test(exponent))
+  ) {
     return null;
   }
   const value = Number(raw);

@@ -339,9 +339,10 @@ describe("LocalRunPanel", () => {
     const { app, unmount } = renderPanel({ runner });
     const runButton = screen.getByRole("button", { name: "Запустить" });
 
-    // Two synchronous clicks in the same tick must invoke runner.run strictly once.
+    // Batch both clicks before React commits the switch to the Stop button.
     act(() => {
       fireEvent.click(runButton);
+      expect(screen.getByRole("button", { name: "Запустить" })).toBe(runButton);
       fireEvent.click(runButton);
     });
     expect(signals).toHaveLength(1);

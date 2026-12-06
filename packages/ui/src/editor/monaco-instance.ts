@@ -70,6 +70,12 @@ export const applyEditorHandoff = (mounted: MountedMonaco, handoff: TextareaHand
     positionLineNumber: active.lineNumber,
     positionColumn: active.column,
   });
+  // Monaco was created while the host was hidden. Measure it before checking the viewport.
+  mounted.editor.layout();
+  mounted.editor.revealPositionInCenterIfOutsideViewport(
+    active,
+    mounted.monaco.editor.ScrollType.Immediate,
+  );
   if (handoff.hadFocus) {
     mounted.editor.focus();
   }

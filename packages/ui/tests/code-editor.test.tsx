@@ -269,6 +269,11 @@ describe("CodeEditor", () => {
       positionLineNumber: 2,
       positionColumn: 2,
     });
+    expect(fake.lastEditor()?.layout).toHaveBeenCalledOnce();
+    expect(fake.lastEditor()?.revealPositionInCenterIfOutsideViewport).toHaveBeenCalledWith(
+      { lineNumber: 2, column: 2 },
+      fake.api.editor.ScrollType.Immediate,
+    );
   });
 
   it("does not steal focus when the fallback textarea was not focused during Monaco handoff", async () => {

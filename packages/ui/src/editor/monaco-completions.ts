@@ -45,7 +45,7 @@ const CPP_HEADERS = [
 const CPP_STD = "cin cout vector string pair sort min max getline".split(" ");
 
 const PY_KEYWORDS =
-  "False None True and as break class continue def elif else for from if import in is not or pass return while".split(
+  "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(
     " ",
   );
 

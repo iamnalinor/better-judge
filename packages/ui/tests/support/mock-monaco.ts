@@ -36,6 +36,8 @@ export type FakeModel = {
 export type FakeEditor = {
   dispose: ReturnType<typeof vi.fn>;
   focus: ReturnType<typeof vi.fn>;
+  layout: ReturnType<typeof vi.fn>;
+  revealPositionInCenterIfOutsideViewport: ReturnType<typeof vi.fn>;
   updateOptions: ReturnType<typeof vi.fn>;
   setSelection: ReturnType<typeof vi.fn>;
   onDidChangeModelContent: (listener: () => void) => { readonly dispose: () => void };
@@ -106,6 +108,8 @@ export const createFakeMonaco = (options?: {
         focus: vi.fn(() => {
           options?.onFocus?.(host);
         }),
+        layout: vi.fn(),
+        revealPositionInCenterIfOutsideViewport: vi.fn(),
         updateOptions: vi.fn(),
         setSelection: vi.fn((next: FakeSelection) => {
           selection = next;
@@ -130,6 +134,7 @@ export const createFakeMonaco = (options?: {
   // Minimal runtime shape matching the MonacoApi surface used by CodeEditor, theme, and completions.
   const api = {
     editor: {
+      ScrollType: { Immediate: 1 },
       create: createEditor,
       createModel,
       defineTheme,
