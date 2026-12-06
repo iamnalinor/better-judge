@@ -19,7 +19,7 @@ export type ContestProvider = {
   readonly contestInfo: (ref: ContestRef, signal?: AbortSignal) => Promise<ContestSummary>;
   readonly login: (
     ref: ContestRef,
-    credentials?: Credentials,
+    credentials: Credentials,
     signal?: AbortSignal,
   ) => Promise<ContestSession>;
 };

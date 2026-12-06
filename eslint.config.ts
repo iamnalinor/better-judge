@@ -51,6 +51,17 @@ const PURE_LAYERS = [
   "apps/*/src/domain/**/*.ts",
 ];
 
+const RESTRICTED_SYNTAX = [
+  {
+    message: "Use a union of string literals instead of enum.",
+    selector: "TSEnumDeclaration",
+  },
+  {
+    message: "for..in iterates inherited keys; use Object.entries/keys.",
+    selector: "ForInStatement",
+  },
+] as const;
+
 export default defineConfig([
   globalIgnores(["playwright-report/", "test-results/", "**/dist/", ".cache/", "coverage/"]),
 
@@ -125,17 +136,7 @@ export default defineConfig([
       "no-else-return": ["error", { allowElseIf: false }],
       "no-implicit-coercion": "error",
       "no-param-reassign": ["error", { props: true }],
-      "no-restricted-syntax": [
-        "error",
-        {
-          message: "Use a union of string literals instead of enum.",
-          selector: "TSEnumDeclaration",
-        },
-        {
-          message: "for..in iterates inherited keys; use Object.entries/keys.",
-          selector: "ForInStatement",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX],
       "no-useless-rename": "error",
       "object-shorthand": ["error", "always"],
       "prefer-const": "error",
@@ -301,6 +302,15 @@ export default defineConfig([
       "packages/provider-mock/**",
     ],
     rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...RESTRICTED_SYNTAX,
+        {
+          selector: "ImportExpression > Literal[value=/contract|\\/statement/]",
+          message:
+            "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
+        },
+      ],
       "no-restricted-imports": [
         "error",
         {

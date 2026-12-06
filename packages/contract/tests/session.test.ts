@@ -166,6 +166,6 @@ describe("withAdapters", () => {
     expect(decorated).toEqual({ ...session, deadlines, variant });
     expect(session).not.toHaveProperty("deadlines");
     expect(skip).not.toHaveBeenCalled();
-    expect(await provider.login({ ...ref, instance: other })).toBe(session);
+    expect(await provider.login({ ...ref, instance: other }, credentials)).toBe(session);
   });
 });

@@ -2,8 +2,6 @@ export type HttpRequest = {
   readonly method: "GET" | "POST";
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
-  /** Omission also requires manual redirect handling. */
-  readonly redirect?: "manual";
   readonly body?: FormData | URLSearchParams;
   readonly timeoutMs?: number;
 };
@@ -17,7 +15,12 @@ export type HttpResponse = {
   readonly bytes: () => Promise<Uint8Array>;
 };
 
-/** Implementations use manual redirects and apply the request deadline and signal through the last body read. */
+/**
+Transports handle redirects manually so callers can inspect each response. The
+request deadline and signal apply through the last body read. Signal cancellation
+rejects with the standard fetch AbortError so connectivity monitors can distinguish
+a caller's cancellation from a ProviderError indicating a lost connection.
+*/
 export type Transport = {
   readonly kind: "ext" | "fetch" | "wsproxy";
   readonly send: (request: HttpRequest, signal?: AbortSignal) => Promise<HttpResponse>;

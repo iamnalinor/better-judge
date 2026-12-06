@@ -5,9 +5,12 @@ export type RunFilter = { readonly problemId?: ProblemId };
 export type RunSummary = {
   readonly id: RunId;
   readonly problemId: ProblemId;
+  /** Milliseconds since the Unix epoch. */
   readonly submittedAt: number;
   readonly verdict: Verdict;
   readonly languageId?: LanguageId;
+  readonly timeMs?: number;
+  readonly memoryBytes?: number;
   readonly failedTest?: number;
   readonly passedTests?: number;
   readonly score?: number;
@@ -46,6 +49,4 @@ export type RunDetails = RunProtocol &
   RunSummary & {
     readonly compilerLog?: string;
     readonly source?: string;
-    readonly timeMs?: number;
-    readonly memoryBytes?: number;
   };

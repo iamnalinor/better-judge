@@ -15,8 +15,8 @@ export type Language = {
   readonly name: string;
   readonly sourceExtension?: string;
   /**
-   * Providers describe the contest toolchain from its language list so the runner can
-   * choose a local toolchain and flags. Omit it for languages without local execution.
-   */
+  Providers describe the contest toolchain from its language list so the runner can
+  choose a local toolchain and flags. Omit it for languages without local execution.
+  */
   readonly toolchain?: Toolchain;
 };

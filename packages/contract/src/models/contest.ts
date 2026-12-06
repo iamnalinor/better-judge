@@ -5,7 +5,9 @@ import type { ProblemSummary } from "./problem.ts";
 export type ContestSummary = {
   readonly ref: ContestRef;
   readonly title: string;
+  /** Milliseconds since the Unix epoch. */
   readonly startsAt?: number;
+  /** Milliseconds since the Unix epoch. */
   readonly endsAt?: number;
 };
 

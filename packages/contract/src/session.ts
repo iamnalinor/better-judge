@@ -23,11 +23,11 @@ export type StandingsFeature = { readonly load: Load<Standings> };
 export type VariantFeature = { readonly load: Load<readonly ProblemId[]> };
 
 /**
- * Providers return every deadline, including past ones, in any order. The UI sorts
- * by time and uses it to show upcoming deadlines, elapsed deadlines and time remaining.
- * The provider owns scoring tiers, penalties and formulas. New rules need only new
- * wording here, so the UI can present them without interpreting the scoring model.
- */
+Providers return every deadline, including past ones, with no guaranteed order. The UI sorts
+by time and uses it to show upcoming deadlines, elapsed deadlines and time remaining.
+The provider owns scoring tiers, penalties and formulas. New rules need only new
+wording here, so the UI can present them without interpreting the scoring model.
+*/
 export type DeadlineNote = {
   /** Milliseconds since the Unix epoch. */
   readonly at: number;

@@ -19,7 +19,7 @@ it("preserves opaque IDs and enforces public type boundaries", () => {
   expectTypeOf<CatalogContext>().not.toHaveProperty("user");
   expectTypeOf<ProblemId>().not.toExtend<LanguageId>();
   expectTypeOf<ProblemId>().not.toExtend<RunId>();
-  expectTypeOf<HttpRequest["redirect"]>().toEqualTypeOf<"manual" | undefined>();
+  expectTypeOf<HttpRequest>().not.toHaveProperty("redirect");
 
   expectTypeOf<Extract<RunDetails, { protocolDepth: "verdict" }>>().not.toHaveProperty("tests");
   expectTypeOf<

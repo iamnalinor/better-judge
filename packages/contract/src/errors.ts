@@ -26,11 +26,11 @@ export type ProviderError = Error & {
   readonly retryable: boolean;
 };
 
+/** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
 type FailureDetail =
   | { readonly httpStatus: number }
-  | { readonly timeoutMs: number }
-  /** The judge's short machine-readable rejection code must be safe to display and contain no request data. */
-  | { readonly reason: string };
+  | { readonly reason: string }
+  | { readonly timeoutMs: number };
 
 const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string => {
   if (detail === undefined) {
