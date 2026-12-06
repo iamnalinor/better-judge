@@ -21,6 +21,7 @@ type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly hasCustomRun: boolean;
   readonly languages: () => readonly Language[];
   readonly startedAt: number | undefined;
+  readonly initialPhase: ContestStatus["phase"];
   readonly standingsStatus: (
     signal?: AbortSignal,
   ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
@@ -104,6 +105,7 @@ export async function contestData(
     hasCustomRun,
     languages: reader.languages,
     startedAt: flags.startedAt,
+    initialPhase: contest.phase,
   };
 }
 

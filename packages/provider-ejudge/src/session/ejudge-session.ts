@@ -1,5 +1,4 @@
 import {
-  type ClarificationSummary,
   type ContestRef,
   type ContestSession,
   type ProtocolDepth,
@@ -27,7 +26,7 @@ export type EjudgeSession = ContestSession & {
   readonly runMessages: (
     id: RunId,
     signal?: AbortSignal,
-  ) => Promise<readonly ClarificationSummary[]>;
+  ) => Promise<ReturnType<typeof decodeMessages>>;
 };
 type Context = {
   ref: ContestRef;
@@ -126,6 +125,7 @@ async function legacyFeatures(
         selfLogin: ctx.user.login,
         available: ctx.available,
         contest: data.standingsStatus,
+        initialPhase: data.initialPhase,
       },
       signal,
     ),

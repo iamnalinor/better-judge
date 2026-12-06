@@ -209,6 +209,93 @@ describe("legacy feature wiring", () => {
     },
   );
 
+  it.each(["Standings [not started]", "Положение [не начат]"])(
+    "opens before the virtual start on the stock page %s and reprobes after the start",
+    async (heading) => {
+      const pages = {
+        standings: `<div class="l14"><h2>${heading}</h2></div>`,
+        clars: "",
+        clar: "",
+      };
+      const contest = { ...status.contest, is_started: false };
+      const { judge } = standWith(pages, { contest });
+      expect((await judge.login(ref, credentials)).standings).toBeUndefined();
+      contest.is_started = true;
+      pages.standings = standingsPage;
+      expect((await judge.login(ref, credentials)).standings).toBeDefined();
+    },
+  );
+
+  it("rejects a not-started standings page when the status says the contest is running", async () => {
+    const { judge } = standWith(
+      {
+        standings: '<div class="l14"><h2>Standings [not started]</h2></div>',
+        clars: "",
+        clar: "",
+      },
+      { contest: { ...status.contest, is_started: true } },
+    );
+    await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
+  });
+
+  it("rejects unexpected content alongside the pre-start heading", async () => {
+    const { judge } = standWith(
+      {
+        standings: '<div class="l14"><h2>Standings [not started]</h2>Maintenance</div>',
+        clars: "",
+        clar: "",
+      },
+      { contest: { ...status.contest, is_started: false } },
+    );
+    await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
+  });
+
+  it("keeps login working when a present standings table customizes its column attributes", async () => {
+    const { judge } = standWith({
+      standings: standingsPage.replaceAll("st_team", "team"),
+      clars: "",
+      clar: "",
+    });
+    const session = await judge.login(ref, credentials);
+    expect(session.standings).toBeDefined();
+    await expect(session.standings?.load()).rejects.toMatchObject({ kind: "protocol" });
+  });
+
+  it.each([
+    { title: "Standings [2025-01-01 00:00:00, frozen]", flag: {}, expected: true },
+    { title: "Положение участников [окончено, заморожено]", flag: {}, expected: true },
+    { title: "Standings [over, frozen]", flag: { is_frozen: false }, expected: false },
+    { title: "Standings [over]", flag: {}, expected: false },
+  ])(
+    "uses the frozen marker in $title only if the flag is absent",
+    async ({ title, flag, expected }) => {
+      const pages = {
+        standings: `<div class="l14"><h2>${title}</h2>${standingsPage}</div>`,
+        clars: "",
+        clar: "",
+      };
+      const { judge } = standWith(pages, { contest: { ...status.contest, ...flag } });
+      const session = await judge.login(ref, credentials);
+      await expect(session.standings?.load()).resolves.toMatchObject({ frozen: expected });
+    },
+  );
+
+  it("keeps the subject and body with the judge's local wall-clock text", async () => {
+    const text = "2026-12-06 20:57:36";
+    const { judge } = standWith({
+      standings: "",
+      clars: clarsPage(clarRow.replace("0:00:10", () => text)),
+      clar: clarPage.replace("0:00:10", () => text),
+    });
+    const session = await judge.login(ref, credentials);
+    const summary = { id: "9", subject: "A: Hi", serverTime: { text, label: "Время сервера" } };
+    await expect(session.clars?.list()).resolves.toEqual([summary]);
+    await expect(session.clars?.read("9")).resolves.toEqual({
+      ...summary,
+      body: "Please clarify.\n",
+    });
+  });
+
   it("lists and reads clarifications anchored to the contest start", async () => {
     const { judge } = standWith({ standings: "", clars: clarsPage(clarRow), clar: clarPage });
     const session = await judge.login(ref, credentials);
@@ -301,6 +388,17 @@ describe("legacy feature wiring", () => {
     await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
     pages.standings = standingsPage;
     expect((await judge.login(ref, credentials)).standings).toBeDefined();
+  });
+
+  it("reprobes after an unexpected successful JSON reply on load", async () => {
+    const { judge, send } = standWith({ standings: standingsPage, clars: "", clar: "" });
+    const session = await judge.login(ref, credentials);
+    send.mockResolvedValueOnce(jsonReply({ ok: true, result: status }));
+    send.mockResolvedValueOnce(jsonReply({ ok: true, result: {} }));
+    await expect(session.standings?.load()).rejects.toMatchObject({ kind: "protocol" });
+    send.mockClear();
+    expect((await judge.login(ref, credentials)).standings).toBeDefined();
+    expect(send.mock.calls.map(([req]) => actionOf(req))).toContain("standings");
   });
 
   it("caches standings availability per participant, never across users", async () => {

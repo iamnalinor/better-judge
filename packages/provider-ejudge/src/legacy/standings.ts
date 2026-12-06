@@ -1,6 +1,7 @@
 import {
   type ContestRef,
   type ContestStatus,
+  isProviderError,
   problemId,
   type ProblemSummary,
   type StandingCell,
@@ -179,11 +180,9 @@ export type StandingsInput = {
 
 export function parseStandings(input: StandingsInput): Standings {
   const rows = [...input.table.querySelectorAll("tr")];
-  const header = rows.at(0);
-  if (header === undefined) {
-    throw malformed();
-  }
-  const columns = columnsOf(header);
+  const columns = columnsOf(rows[0] ?? null);
+  columnIndex(columns, "place");
+  columnIndex(columns, "team");
   const people = rows.slice(1).flatMap((row) => {
     const person = participantRow(row, columns, input.problems);
     return person === undefined ? [] : [person];
@@ -219,43 +218,77 @@ export type StandingsContext = {
   readonly selfName: string;
   readonly selfLogin: string;
   readonly available: AvailabilityCache;
+  readonly initialPhase: ContestStatus["phase"];
   readonly contest: (
     signal?: AbortSignal,
   ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
 };
 
 /** The disabled branch of unpriv_standings_page.csp emits only this notice below its heading. */
-function isUnavailable(page: DocumentFragment): boolean {
-  const notice = page.querySelector(".l14")?.querySelector(":scope > h2 + p:last-child") ?? null;
-  const text = cellText(notice);
+function isUnavailable(layout: Element | null): boolean {
+  const text = cellText(layout?.querySelector(":scope > h2 + p:last-child") ?? null);
   return text === "Information is not available." || text === "Информация недоступна.";
 }
 
-async function readTable(context: StandingsContext, key: string, signal?: AbortSignal) {
+function isBeforeStart(layout: Element | null, heading: string): boolean {
+  return (
+    (heading === "Standings [not started]" || heading === "Положение [не начат]") &&
+    layout?.children.length === 1 &&
+    cellText(layout) === heading
+  );
+}
+
+const FROZEN_HEADING =
+  /^(?:Standings \[[^\]\n]+, frozen|Положение участников \[[^\]\n]+, заморожено)\]$/u;
+
+function classifyPage(page: DocumentFragment, phase: ContestStatus["phase"]) {
+  const table = page.querySelector("table.standings");
+  const layout = page.querySelector(".l14");
+  const heading = cellText(layout?.querySelector(":scope > h2") ?? null);
+  if (table !== null) {
+    return { kind: "available", table, heading } as const;
+  }
+  if (phase === "notStarted" && isBeforeStart(layout, heading)) {
+    return { kind: "notStarted" } as const;
+  }
+  if (isUnavailable(layout)) {
+    return { kind: "disabled" } as const;
+  }
+  throw malformed();
+}
+
+async function readTable(
+  context: StandingsContext,
+  { key, phase }: { key: string; phase: ContestStatus["phase"] },
+  signal?: AbortSignal,
+) {
   return await context.api.read(
     { action: "standings" },
     async (res) => {
-      const page = pageFragment(await legacyPage(res, "standings", context.credentials()));
-      const table = page.querySelector("table.standings");
       try {
-        if (table === null) {
-          if (!isUnavailable(page)) {
-            throw malformed();
-          }
+        const markup = await legacyPage(res, "standings", context.credentials());
+        const page = classifyPage(pageFragment(markup), phase);
+        if (page.kind === "notStarted") {
+          // A virtual start can make the table available immediately.
+          context.available.delete(key);
         } else {
-          const columns = columnsOf(table.querySelector(":scope tr"));
-          columnIndex(columns, "place");
-          columnIndex(columns, "team");
+          context.available.set(key, {
+            visible: page.kind === "available",
+            expiresAt: Date.now() + AVAILABILITY_TTL_MS,
+          });
         }
+        return page.kind === "available" ? page : null;
       } catch (error) {
-        context.available.delete(key);
+        if (
+          res.status >= 200 &&
+          res.status < 300 &&
+          isProviderError(error) &&
+          error.kind === "protocol"
+        ) {
+          context.available.delete(key);
+        }
         throw error;
       }
-      context.available.set(key, {
-        visible: table !== null,
-        expiresAt: Date.now() + AVAILABILITY_TTL_MS,
-      });
-      return table;
     },
     signal,
   );
@@ -265,16 +298,16 @@ function standingsFeature(context: StandingsContext, key: string): StandingsFeat
   return {
     load: async (signal) => {
       const { status, flags } = await context.contest(signal);
-      const table = await readTable(context, key, signal);
-      if (table === null) {
+      const page = await readTable(context, { key, phase: status.phase }, signal);
+      if (page === null) {
         throw malformed();
       }
       return parseStandings({
-        table,
+        table: page.table,
         problems: status.problems,
         selfName: context.selfName,
         selfLogin: context.selfLogin,
-        frozen: flags.frozen,
+        frozen: flags.frozen ?? FROZEN_HEADING.test(page.heading),
         virtual: flags.virtual,
       });
     },
@@ -287,10 +320,14 @@ export async function resolveStandings(
 ): Promise<StandingsFeature | undefined> {
   const key = availabilityKey(context.ref, context.userId);
   const known = context.available.get(key);
-  if (known !== undefined && Date.now() < known.expiresAt) {
+  if (
+    known !== undefined &&
+    context.initialPhase !== "notStarted" &&
+    Date.now() < known.expiresAt
+  ) {
     return known.visible ? standingsFeature(context, key) : undefined;
   }
-  return (await readTable(context, key, signal)) === null
+  return (await readTable(context, { key, phase: context.initialPhase }, signal)) === null
     ? undefined
     : standingsFeature(context, key);
 }

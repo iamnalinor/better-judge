@@ -1,8 +1,8 @@
-import {
-  type Clarification,
-  type ClarificationSummary,
-  type ClarsFeature,
-  providerError,
+import type {
+  Clarification,
+  ClarificationSummary,
+  ClarificationTime,
+  ClarsFeature,
 } from "@better-judge/contract";
 
 import type { Client, SessionPair } from "../client/ejudge-client.ts";
@@ -43,16 +43,15 @@ function messagesTable(markup: string, base: URL): Element | null {
 const ELAPSED = /^(\d+):([0-5]\d):([0-5]\d)$/u;
 const WALL_CLOCK = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u;
 
-export function clarTimestamp(text: string, startedAt?: number): number {
+export function clarTime(text: string, startedAt?: number): ClarificationTime {
   const elapsed = ELAPSED.exec(text);
   if (elapsed !== null && startedAt !== undefined) {
-    return (
-      startedAt + (Number(elapsed[1]) * 3600 + Number(elapsed[2]) * 60 + Number(elapsed[3])) * 1000
-    );
+    const seconds = Number(elapsed[1]) * 3600 + Number(elapsed[2]) * 60 + Number(elapsed[3]);
+    return { sentAt: startedAt + seconds * 1000 };
   }
   // eJudge uses its local zone for astronomical time and sends no offset with the timestamp.
   if (WALL_CLOCK.test(text)) {
-    throw providerError({ kind: "protocol", retryable: false }, "unknown judge time zone");
+    return { serverTime: { text, label: "Время сервера" } };
   }
   throw malformed();
 }
@@ -76,7 +75,7 @@ export function parseClars(
     return {
       id,
       subject: cellText(cells.item(6)),
-      sentAt: clarTimestamp(cellText(cells.item(2)), startedAt),
+      ...clarTime(cellText(cells.item(2)), startedAt),
     };
   });
 }
@@ -97,7 +96,7 @@ export function parseClar(markup: string, id: string, startedAt?: number): Clari
   return {
     id,
     subject: cellText(subject),
-    sentAt: clarTimestamp(cellText(time), startedAt),
+    ...clarTime(cellText(time), startedAt),
     body: header === null ? text : text.slice(header[0].length),
   };
 }

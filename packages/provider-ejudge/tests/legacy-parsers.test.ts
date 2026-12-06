@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { problemId } from "@better-judge/contract";
 
-import { clarTimestamp, parseClar, parseClars } from "../src/legacy/clars.ts";
+import { clarTime, parseClar, parseClars } from "../src/legacy/clars.ts";
 import { parseContestCatalog } from "../src/legacy/contest-catalog.ts";
 import { parseStandings as parseTable } from "../src/legacy/standings.ts";
 
@@ -200,10 +200,9 @@ describe("legacy clarification markup", () => {
     expect(clar.subject).toBe("A: Long output?");
     expect(clar.body).toBe("May we print extra newlines?\n");
   });
-  it("rejects absolute times with no known zone and unknown formats", () => {
-    expect(() => clarTimestamp("2026-12-06 20:57:36")).toThrow();
-    expect(() => clarTimestamp("soon", startedAt)).toThrow();
-    expect(() => clarTimestamp("1:02:03")).toThrow();
+  it("rejects unknown formats and relative times without a start", () => {
+    expect(() => clarTime("soon", startedAt)).toThrow();
+    expect(() => clarTime("1:02:03")).toThrow();
   });
 });
 

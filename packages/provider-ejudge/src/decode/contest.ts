@@ -72,14 +72,14 @@ const flags = z.object({
   }),
 });
 export type ContestFlags = {
-  readonly frozen: boolean;
+  readonly frozen?: boolean;
   readonly virtual: boolean;
   readonly startedAt?: number;
 };
 export function decodeContestFlags(reply: Reply): ContestFlags {
   const { contest } = decode(flags, reply.result);
   return {
-    frozen: contest.is_frozen ?? false,
+    ...optional("frozen", contest.is_frozen),
     virtual: contest.is_virtual ?? false,
     ...optional("startedAt", contest.start_time),
   };
