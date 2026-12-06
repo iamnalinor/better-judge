@@ -1,4 +1,4 @@
-import { computeInlinePair, type DiffSegment } from "./inline-diff.ts";
+import { type ChangedLine, type DiffSegment, highlightInlineBlock } from "./inline-diff.ts";
 
 export type { DiffSegment } from "./inline-diff.ts";
 
@@ -19,6 +19,9 @@ export type DiffStat = {
 /** Maximum DP cell budget (~400k cells) before falling back to a fast linear diff. */
 const MAX_DP_CELLS = 400_000;
 
+/** Total pair comparisons allowed for character-level highlighting in one diff. */
+const MAX_INLINE_COMPARISONS = 4096;
+
 type PlainRowInput = {
   readonly kind: DiffRowKind;
   readonly prevLine: null | number;
@@ -30,42 +33,41 @@ const plainRow = ({ curLine, kind, prevLine, text }: PlainRowInput): DiffRow => 
   kind,
   prevLine,
   curLine,
-  segments: [{ text, highlight: false }],
+  segments: [{ text, highlight: kind !== "same" }],
 });
 
-const highlightAdjacentPair = (
-  prevRow: DiffRow | undefined,
-  curRow: DiffRow | undefined,
-): null | { readonly del: DiffRow; readonly add: DiffRow } => {
-  if (prevRow?.kind !== "del" || curRow?.kind !== "add") {
-    return null;
-  }
-  const deletedText = prevRow.segments[0]?.text;
-  const insertedText = curRow.segments[0]?.text;
-  if (deletedText === undefined || insertedText === undefined) {
-    return null;
-  }
-  const pair = computeInlinePair(deletedText, insertedText);
-  if (pair === null) {
-    return null;
-  }
-  return {
-    del: { ...prevRow, segments: pair.del },
-    add: { ...curRow, segments: pair.add },
-  };
-};
-
 const highlightInlinePairs = (rows: readonly DiffRow[]): readonly DiffRow[] => {
-  const result = [...rows];
-  for (let i = 1; i < result.length; i += 1) {
-    const highlighted = highlightAdjacentPair(result[i - 1], result[i]);
-    if (highlighted === null) {
-      continue;
+  const highlights = new Map<number, readonly DiffSegment[]>();
+  const deleted: ChangedLine[] = [];
+  const added: ChangedLine[] = [];
+  let remaining = MAX_INLINE_COMPARISONS;
+
+  const highlightBlock = (): void => {
+    const comparisons = deleted.length * added.length;
+    if (comparisons > 0 && comparisons <= remaining) {
+      for (const { rowIndex, segments } of highlightInlineBlock(deleted, added)) {
+        highlights.set(rowIndex, segments);
+      }
+      remaining -= comparisons;
     }
-    result[i - 1] = highlighted.del;
-    result[i] = highlighted.add;
+    deleted.length = 0;
+    added.length = 0;
+  };
+
+  for (const [rowIndex, row] of rows.entries()) {
+    if (row.kind === "same") {
+      highlightBlock();
+    } else {
+      const block = row.kind === "del" ? deleted : added;
+      block.push({ rowIndex, text: row.segments[0]?.text ?? "" });
+    }
   }
-  return result;
+  highlightBlock();
+
+  return rows.map((row, rowIndex) => {
+    const segments = highlights.get(rowIndex);
+    return segments === undefined ? row : { ...row, segments };
+  });
 };
 
 type EdgeSlice = {
@@ -255,7 +257,7 @@ export const diffLines = (prev: readonly string[], cur: readonly string[]): read
 
   const middleRows =
     midN > 0 && midM > 0 && (midN + 1) * (midM + 1) <= MAX_DP_CELLS
-      ? diffMiddleLcs(prev, cur, slice)
+      ? highlightInlinePairs(diffMiddleLcs(prev, cur, slice))
       : diffMiddleLinear(prev, cur, slice);
   const suffixRows = collectSameRange(prev, {
     prevOffset: slice.endA,
@@ -263,7 +265,7 @@ export const diffLines = (prev: readonly string[], cur: readonly string[]): read
     count: prev.length - slice.endA,
   });
 
-  return highlightInlinePairs([...prefixRows, ...middleRows, ...suffixRows]);
+  return [...prefixRows, ...middleRows, ...suffixRows];
 };
 
 /** Computes a line diff between two multi-line strings. */

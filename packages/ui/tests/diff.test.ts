@@ -39,6 +39,68 @@ describe("diffLines, diffText, and diffStat", () => {
     expect(diffStat(rows)).toEqual({ added: 1, removed: 1 });
   });
 
+  it.each([{ insertions: [] }, { insertions: ["header"] }])(
+    "pairs separate replacements within a block with $insertions inserted first",
+    ({ insertions }) => {
+      const rows = diffLines(["alpha=1", "beta=2"], [...insertions, "alpha=3", "beta=4"]);
+      expect(
+        rows.map(({ segments }) =>
+          segments.filter(({ highlight }) => highlight).map(({ text }) => text),
+        ),
+      ).toEqual([["1"], ["2"], ...insertions.map((text) => [text]), ["3"], ["4"]]);
+    },
+  );
+
+  it.each([
+    { before: ["value=1", "value=2"], after: ["value=3"] },
+    { before: ["value=1"], after: ["value=2", "value=3"] },
+    { before: ["sample value=1"], after: ["sample value=2", "sample value=33"] },
+    { before: ["        cats"], after: ["        dogs"] },
+  ])(
+    "highlights whole lines for ambiguous or unrelated candidates ($before → $after)",
+    ({ before, after }) => {
+      const rows = diffLines(before, after);
+      expect(rows.map(({ segments }) => segments)).toEqual(
+        [...before, ...after].map((text) => [{ text, highlight: true }]),
+      );
+    },
+  );
+
+  it("does not match across unchanged lines", () => {
+    const rows = diffLines(["alpha=1", "anchor", "beta=2"], ["beta=3", "anchor", "alpha=4"]);
+    expect(rows.map(({ segments }) => segments)).toEqual(
+      ["alpha=1", "beta=3", "anchor", "beta=2", "alpha=4"].map((text) => [
+        { text, highlight: text !== "anchor" },
+      ]),
+    );
+  });
+
+  it("bounds similarity work across all changed blocks", () => {
+    const keys = Array.from({ length: 64 }, (_, i) => String(i).padStart(2, "0").repeat(8));
+    const before = keys.map((key) => `${key}=1`);
+    const after = keys.map((key) => `${key}=2`);
+    const rows = diffLines([...before, "anchor", ...before], [...after, "anchor", ...after]);
+    const inline = rows.filter(({ segments }) => segments.length > 1);
+    expect(inline).toHaveLength(128);
+    expect(inline.every(({ prevLine, curLine }) => (prevLine ?? curLine ?? 0) <= 64)).toBe(true);
+    expect(rows.at(-1)?.segments).toEqual([{ text: after.at(-1), highlight: true }]);
+  });
+
+  it("leaves oversized blocks and long lines fully highlighted", () => {
+    const before = Array.from({ length: 65 }, (_, i) => `answer ${i} = 1`);
+    const after = Array.from({ length: 65 }, (_, i) => `answer ${i} = 2`);
+    const longLine = "x".repeat(2000);
+    const rows = diffLines(
+      [...before, "anchor", `${longLine}1`],
+      [...after, "anchor", `${longLine}2`],
+    );
+    expect(rows.map(({ segments }) => segments)).toEqual(
+      [...before, ...after, "anchor", `${longLine}1`, `${longLine}2`].map((text) => [
+        { text, highlight: text !== "anchor" },
+      ]),
+    );
+  });
+
   it.each([
     ["😀", "😁"],
     ["😀", "🨀"],
@@ -82,5 +144,8 @@ describe("diffLines, diffText, and diffStat", () => {
     const rows = diffLines(prev, cur);
     expect(rows).toHaveLength(1264);
     expect(diffStat(rows)).toEqual({ added: 632, removed: 632 });
+    expect(
+      rows.every(({ segments }) => segments.length === 1 && segments[0]?.highlight === true),
+    ).toBe(true);
   });
 });

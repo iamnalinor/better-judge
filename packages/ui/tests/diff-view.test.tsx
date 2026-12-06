@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { DiffView } from "@better-judge/ui/local-run";
@@ -19,4 +19,13 @@ it("reuses the diff and statistics for unchanged output", () => {
   } finally {
     vi.restoreAllMocks();
   }
+});
+
+it("highlights a whole inserted line and only the changed characters of a matched line", () => {
+  render(<DiffView actual={"header\nalpha=3\nbeta=4"} expected={"alpha=1\nbeta=2"} />);
+
+  expect(screen.getByText("header")).toHaveClass("bj-tone-bad");
+  expect(screen.getByText("4")).toHaveClass("bj-tone-bad");
+  expect(screen.getAllByText("beta=")[0]).not.toHaveClass("bj-tone-ok");
+  expect(screen.getAllByText("beta=")[1]).not.toHaveClass("bj-tone-bad");
 });
