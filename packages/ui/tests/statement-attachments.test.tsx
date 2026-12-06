@@ -1,7 +1,9 @@
+import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { providerError } from "@better-judge/contract";
 
+import { MarkdownStatementBody } from "../src/screens/workspace/statement/markdown-view.tsx";
 import {
   bindHtmlContainerAttachments,
   isSafeExternalHref,
@@ -12,6 +14,38 @@ const fragment = (markup: string): ParentNode => {
   template.innerHTML = markup;
   return template.content;
 };
+
+/** Replaces the object URL API missing in jsdom; every created URL gets its own name. */
+const stubObjectUrls = () => {
+  const originals = ["createObjectURL", "revokeObjectURL"].map(
+    (name) => [name, Object.getOwnPropertyDescriptor(URL, name)] as const,
+  );
+  let created = 0;
+  const nextUrl = (): string => {
+    created += 1;
+    return `blob:created-${created}`;
+  };
+  const revoke = vi.fn();
+  Object.defineProperties(URL, {
+    createObjectURL: { configurable: true, value: vi.fn(nextUrl) },
+    revokeObjectURL: { configurable: true, value: revoke },
+  });
+  return {
+    revoke,
+    restore: () => {
+      for (const [name, descriptor] of originals) {
+        if (descriptor === undefined) {
+          Reflect.deleteProperty(URL, name);
+        } else {
+          Object.defineProperty(URL, name, descriptor);
+        }
+      }
+    },
+  };
+};
+
+const noteAfter = (element: Element): string | undefined =>
+  element.nextElementSibling?.textContent ?? undefined;
 
 describe("statement attachments", () => {
   it("keeps the browser on the site when a link tries to leave it", () => {
@@ -24,29 +58,68 @@ describe("statement attachments", () => {
     expect(isSafeExternalHref("javascript:alert(1)")).toBe(false);
   });
 
-  it("states the reason next to an attachment that failed to load", async () => {
+  it("writes the reason as text next to an attachment that failed to load", async () => {
     const container = fragment(
-      '<img src="get-file/pic.png" /><img src="get-file/schema.png" alt="схема" /><a href="get-file/data.zip">данные</a>',
+      '<img src="get-file/pic.png" /><img src="get-file/schema.png" alt="схема" /><p><a href="get-file/data.zip" title="архив">данные</a></p>',
     );
-    const [picture, schema, link] = [...container.querySelectorAll("img, a")];
+    const elements = [...container.querySelectorAll<HTMLElement>("img, a")];
+    const [picture, schema, link] = elements;
     const load = vi.fn(() =>
       Promise.reject(providerError({ kind: "forbidden", retryable: false }, null)),
     );
 
     const cleanup = bindHtmlContainerAttachments(container, load);
 
+    // Every element is followed by a visible note naming its file and the reason.
+    const REASON = /^Не удалось загрузить (\S+): .+/u;
     await vi.waitFor(() => {
-      expect(link?.hasAttribute("data-bj-attachment-state")).toBe(true);
+      const files = elements.map((element) => REASON.exec(noteAfter(element) ?? "")?.[1]);
+      expect(files).toEqual(["pic.png", "schema.png", "data.zip"]);
     });
-    // The raw get-file URL is never requested: the attribute stays absent.
-    expect(picture?.getAttribute("src")).toBeNull();
-    expect(link?.getAttribute("href")).toBeNull();
-    expect(picture?.getAttribute("alt")).toMatch(/^Не удалось загрузить pic\.png: /u);
-    expect(picture?.getAttribute("title")).toContain("pic.png");
+    // The raw get-file URL is never requested: the attribute stays absent and the element is
+    // marked as failed. The statement's own alt and title stay as written.
+    expect(
+      elements.map((element) => element.getAttribute("src") ?? element.getAttribute("href")),
+    ).toEqual([null, null, null]);
+    expect(elements.map((element) => element.dataset["bjAttachmentState"] ?? null)).toEqual([
+      "failed",
+      "failed",
+      "failed",
+    ]);
+    expect(picture?.getAttribute("alt")).toBeNull();
     expect(schema?.getAttribute("alt")).toBe("схема");
-    expect(schema?.getAttribute("title")).toContain("schema.png");
-    expect(link?.getAttribute("title")).toContain("data.zip");
+    expect(link?.getAttribute("title")).toBe("архив");
+    expect(picture?.getAttribute("title")).toBeNull();
     cleanup();
+  });
+
+  it("shows nothing from the previous loader while the same attachment loads again", async () => {
+    const urls = stubObjectUrls();
+    const second = Promise.withResolvers<Blob>();
+    const secondLoader = vi.fn(() => second.promise);
+    const body = "![схема](get-file/pic.png)";
+    const view = render(
+      <MarkdownStatementBody body={body} loadAttachment={() => Promise.resolve(new Blob())} />,
+    );
+    expect(await view.findByRole("img", { name: "схема" })).toHaveAttribute(
+      "src",
+      "blob:created-1",
+    );
+
+    view.rerender(<MarkdownStatementBody body={body} loadAttachment={secondLoader} />);
+
+    // The first URL is revoked together with the previous loader: it is not shown while the
+    // new one is still loading.
+    expect(urls.revoke).toHaveBeenCalledWith("blob:created-1");
+    expect(view.queryByRole("img", { name: "схема" })).toBeNull();
+    expect(secondLoader).toHaveBeenCalledWith("pic.png", expect.any(AbortSignal));
+
+    second.resolve(new Blob());
+    expect(await view.findByRole("img", { name: "схема" })).toHaveAttribute(
+      "src",
+      "blob:created-2",
+    );
+    urls.restore();
   });
 
   it("leaves attachments untouched when the statement goes away before they load", async () => {
@@ -62,5 +135,6 @@ describe("statement attachments", () => {
     expect(picture?.hasAttribute("data-bj-attachment-state")).toBe(false);
     expect(picture?.getAttribute("title")).toBeNull();
     expect(picture?.getAttribute("src")).toBeNull();
+    expect(picture?.nextElementSibling).toBeNull();
   });
 });
