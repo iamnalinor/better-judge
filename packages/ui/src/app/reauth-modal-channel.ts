@@ -1,10 +1,11 @@
-import type {
-  ContestProvider,
-  ContestRef,
-  ContestSession,
-  Credentials,
-  ProviderError,
-  UserIdentity,
+import {
+  type ContestProvider,
+  type ContestRef,
+  type ContestSession,
+  type Credentials,
+  isProviderError,
+  type ProviderError,
+  type UserIdentity,
 } from "@better-judge/contract";
 
 import { createListenerHub } from "./listeners.ts";
@@ -97,6 +98,21 @@ const cancelActivePending = (store: ModalStore): void => {
   }
 };
 
+const handleLoginFailure = (
+  store: ModalStore,
+  attempt: { readonly pending: PendingModal; readonly prompt: ReauthPromptState },
+  error: unknown,
+): void => {
+  if (store.getPending() !== attempt.pending) {
+    return;
+  }
+  if (isProviderError(error) && error.kind === "invalidCredentials") {
+    store.setPrompt({ ...attempt.prompt, busy: false, error: projectProviderError(error) });
+    return;
+  }
+  store.rejectPending(error instanceof Error ? error : attempt.pending.error);
+};
+
 export const createModalChannel = (provider: ContestProvider): ModalChannel => {
   const store = createModalStore();
   let nextPromptId = 0;
@@ -154,10 +170,7 @@ export const createModalChannel = (provider: ContestProvider): ModalChannel => {
       store.setPrompt(null);
       active.resolve(session);
     } catch (error) {
-      if (store.getPending() !== active) {
-        return;
-      }
-      store.rejectPending(error instanceof Error ? error : active.error);
+      handleLoginFailure(store, { pending: active, prompt: current }, error);
     }
   };
 

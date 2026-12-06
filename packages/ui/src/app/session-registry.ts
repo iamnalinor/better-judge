@@ -29,6 +29,9 @@ const contestScopeKey = (ref: ContestRef): string => JSON.stringify(contestScope
 const sessionKey = (ref: ContestRef, userId: string): string =>
   JSON.stringify([...contestScope(ref), userId]);
 
+const isActive = (session: ContestSession, activeUsers: ReadonlyMap<string, string>): boolean =>
+  activeUsers.get(contestScopeKey(session.ref)) === session.user.id;
+
 /** Keeps sessions scoped to the endpoint, contest and user. */
 export const createSessionRegistry = (): SessionRegistry => {
   const sessions = new Map<string, ContestSession>();
@@ -87,7 +90,7 @@ export const createSessionRegistry = (): SessionRegistry => {
       return existing;
     },
     removeAll,
-    first: () => sessions.values().next().value,
+    first: () => [...sessions.values()].find((session) => isActive(session, activeUsers)),
     capabilities: (ref) => {
       const session = get(ref);
       if (session === undefined) {

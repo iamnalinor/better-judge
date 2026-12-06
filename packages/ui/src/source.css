@@ -292,6 +292,7 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     inset: 0;
     z-index: 80;
     display: grid;
+    box-sizing: border-box;
     width: 100vw;
     height: 100dvh;
     max-width: none;

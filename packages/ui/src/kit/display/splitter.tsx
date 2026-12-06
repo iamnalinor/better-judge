@@ -66,11 +66,11 @@ const handleSplitterKeyDown = (
     callbacks.onStep(delta);
     return;
   }
-  if (event.key !== "Home") {
+  if (event.key !== "Home" || callbacks.onReset === undefined) {
     return;
   }
   event.preventDefault();
-  callbacks.onReset?.();
+  callbacks.onReset();
 };
 
 const applyBodyDragStyle = (cursor: string): (() => void) => {

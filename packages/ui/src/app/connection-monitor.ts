@@ -259,7 +259,7 @@ export const createConnectionMonitor = (options: ConnectionMonitorOptions): Conn
     getSnapshot: core.getState,
     subscribe: core.subscribe,
     reportNetworkError: (error) => {
-      if (core.isDisposed() || !isNetworkFailure(error) || core.getState() === "reconnecting") {
+      if (core.isDisposed() || !isNetworkFailure(error) || core.getState() !== "online") {
         return;
       }
       core.resetAttempt();

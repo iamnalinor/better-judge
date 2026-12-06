@@ -198,6 +198,24 @@ describe("createConnectionMonitor", () => {
     expect(probe).toHaveBeenCalledTimes(1);
   });
 
+  it("stays offline on a late request failure until the browser goes online", async () => {
+    const mockEnv = createMockEnvironment();
+    const probe = vi.fn(() => Promise.resolve());
+    const monitor = createConnectionMonitor({ environment: mockEnv.env, probe });
+    mockEnv.fireOffline();
+
+    monitor.reportNetworkError(providerError({ kind: "timeout", retryable: true }, null));
+    expect(monitor.getSnapshot()).toBe("offline");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(probe).not.toHaveBeenCalled();
+
+    mockEnv.fireOnline();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe).toHaveBeenCalledOnce();
+    expect(monitor.getSnapshot()).toBe("online");
+    monitor.dispose();
+  });
+
   it("detaches custom environment listeners and stops timers on dispose", async () => {
     const mockEnv = createMockEnvironment();
     const probe = vi.fn(

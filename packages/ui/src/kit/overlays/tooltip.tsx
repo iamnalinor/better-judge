@@ -134,7 +134,7 @@ export const Tip = ({ children, className = "", label, renderTrigger }: TipProps
         }}
         onPointerEnter={(event) => {
           if (label !== null && event.pointerType === "mouse") {
-            setTrigger((prev) => (prev === "focus" ? prev : "hover"));
+            setTrigger((prev) => (prev === "focus" || prev === "click" ? prev : "hover"));
           }
         }}
         onPointerLeave={() => {

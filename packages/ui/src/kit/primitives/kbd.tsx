@@ -82,12 +82,13 @@ export const Kbd = ({ keys }: KbdProps): JSX.Element => {
   const keyboard = useKeyboardShortcuts();
   return (
     <span aria-label={keyboard.keysText(keys)} className="inline-flex gap-1">
-      {keys.map((keyLabel) => {
+      {keys.map((keyLabel, index) => {
         const { content, isSquare } = keyCapContent(keyLabel);
         return (
           <kbd
             className={`inline-flex items-center justify-center rounded-[5px] border border-b-2 border-rule2 bg-card font-sans text-caption font-semibold text-muted ${isSquare ? "size-[22px] p-0" : "h-[22px] min-w-[22px] px-1.5"}`}
-            key={keyLabel}
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed positions in a shortcut sequence
+            key={`${index}:${keyLabel}`}
           >
             {content}
           </kbd>

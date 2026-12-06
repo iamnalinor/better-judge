@@ -63,6 +63,9 @@ const DefaultReauthModal = (): JSX.Element => {
       }}
       open={prompt !== null}
       {...(prompt?.user !== undefined && { initialLogin: prompt.user.login })}
+      {...(prompt?.error.kind === "invalidCredentials" && {
+        error: "Не удалось войти. Проверьте логин и пароль.",
+      })}
     />
   );
 };

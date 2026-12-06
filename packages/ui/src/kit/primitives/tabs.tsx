@@ -41,11 +41,11 @@ export const Tabs = <T extends string>({
     const place = (): void => {
       const active = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
       const indicator = indicatorRef.current;
-      if (active === null || active === undefined || indicator === null) {
+      if (indicator === null) {
         return;
       }
-      indicator.style.translate = `${active.offsetLeft}px 0`;
-      indicator.style.width = `${active.offsetWidth}px`;
+      indicator.style.translate = `${active?.offsetLeft ?? 0}px 0`;
+      indicator.style.width = `${active?.offsetWidth ?? 0}px`;
     };
     place();
     const rafId = requestAnimationFrame(() => {

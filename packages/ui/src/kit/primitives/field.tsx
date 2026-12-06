@@ -91,8 +91,8 @@ const PasswordToggle = ({
   );
 };
 
-const hasNonEmptyString = (value: unknown): boolean =>
-  typeof value === "string" && value.length > 0;
+const hasPasswordValue = (value: PasswordInputProps["value"]): boolean =>
+  value !== undefined && String(value).length > 0;
 
 const optionalValueProps = (
   value: PasswordInputProps["value"],
@@ -110,10 +110,10 @@ const usePasswordVisibility = (
 } => {
   const [visible, setVisible] = useState(false);
   const [hasUncontrolledValue, setHasUncontrolledValue] = useState(() =>
-    hasNonEmptyString(defaultValue),
+    hasPasswordValue(defaultValue),
   );
   const isControlled = value !== undefined;
-  const hasValue = isControlled ? hasNonEmptyString(value) : hasUncontrolledValue;
+  const hasValue = isControlled ? hasPasswordValue(value) : hasUncontrolledValue;
 
   if (visible && !hasValue) {
     setVisible(false);

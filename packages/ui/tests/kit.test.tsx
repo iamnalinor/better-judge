@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { type JSX, useState } from "react";
+import { type JSX, useRef, useState } from "react";
 import { renderToString } from "react-dom/server";
 import { compile } from "tailwindcss";
 import { describe, expect, it, vi } from "vitest";
@@ -221,6 +221,37 @@ describe("ContestAppProvider and hooks", () => {
     app.dispose();
   });
 
+  it("shows failed credentials at both fields and accepts a reauth retry", async () => {
+    const user = userEvent.setup();
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    render(
+      <ContestAppProvider app={app} router={createMockRouter()}>
+        Контент
+      </ContestAppProvider>,
+    );
+
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    let request: Promise<unknown> | undefined;
+    act(() => {
+      request = app.reauth.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
+    });
+
+    await user.type(screen.getByLabelText("Пароль"), "bad");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    const message = "Не удалось войти. Проверьте логин и пароль.";
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByLabelText("Логин")).toHaveAccessibleDescription(message);
+    const password = screen.getByLabelText("Пароль");
+    expect(password).toHaveAccessibleDescription(message);
+    expect(password).toHaveValue("");
+
+    await user.type(password, "corrected");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    await expect(request).resolves.toMatchObject({ user: { login: "student1" } });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    app.dispose();
+  });
+
   it("mounts a fresh empty password form when active reauth prompt switches users without closing", async () => {
     const user = userEvent.setup();
     const app = createContestApp({
@@ -275,21 +306,37 @@ describe("ContestAppProvider and hooks", () => {
   });
 });
 
-const collectReactHookStrings = (element: Element): string[] => {
-  const fiberEntry = Object.entries(element).find(([key]) => key.startsWith("__reactFiber$"));
-  if (fiberEntry === undefined) {
-    return [];
+const collectNestedStrings = (
+  value: unknown,
+  strings: Set<string>,
+  seen: WeakSet<object>,
+): void => {
+  if (typeof value === "string") {
+    strings.add(value);
+    return;
   }
-  const values: string[] = [];
-  let fiber: unknown = fiberEntry[1];
+  // The uncontrolled input's DOM value is allowed. Inspect the ref's contents only
+  // if they are runtime data outside the DOM.
+  if (value === null || typeof value !== "object" || value instanceof Node || seen.has(value)) {
+    return;
+  }
+  seen.add(value);
+  for (const nested of Object.values(value)) {
+    collectNestedStrings(nested, strings, seen);
+  }
+};
+
+const collectReactHookStrings = (element: Element): Set<string> => {
+  const values = new Set<string>();
+  const seen = new WeakSet<object>();
+  const fiberEntry = Object.entries(element).find(([key]) => key.startsWith("__reactFiber$"));
+  let fiber: unknown = fiberEntry?.[1];
   while (fiber !== null && typeof fiber === "object") {
     const record = fiber as Record<string, unknown>;
     let hook: unknown = record["memoizedState"];
     while (hook !== null && typeof hook === "object") {
       const hookRecord = hook as Record<string, unknown>;
-      if (typeof hookRecord["memoizedState"] === "string") {
-        values.push(hookRecord["memoizedState"]);
-      }
+      collectNestedStrings(hookRecord["memoizedState"], values, seen);
       hook = hookRecord["next"];
     }
     fiber = record["return"];
@@ -297,7 +344,42 @@ const collectReactHookStrings = (element: Element): string[] => {
   return values;
 };
 
+const NestedHookProbe = ({ value }: { readonly value: string }): JSX.Element => {
+  useRef({ credentials: [value] });
+  return <div data-testid="nested-hook" />;
+};
+
 describe("ReauthModal password hygiene", () => {
+  it("detects strings held in nested React ref values", () => {
+    render(<NestedHookProbe value="nested-secret" />);
+    expect(collectReactHookStrings(screen.getByTestId("nested-hook"))).toContain("nested-secret");
+  });
+
+  it("clears the previous password if the host changes the initial login while open", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ReauthModal initialLogin="alice" onClose={onClose} onSubmit={onSubmit} open />,
+    );
+    const oldInput = screen.getByLabelText<HTMLInputElement>("Пароль");
+    await user.type(oldInput, "alice-secret");
+    await user.click(screen.getByRole("button", { name: "Показать пароль" }));
+
+    rerender(<ReauthModal initialLogin="bob" onClose={onClose} onSubmit={onSubmit} open />);
+    expect(screen.getByLabelText("Логин")).toHaveValue("bob");
+    expect(screen.getByLabelText("Логин")).toHaveFocus();
+    const password = screen.getByLabelText("Пароль");
+    expect(password).toHaveValue("");
+    expect(password).toHaveAttribute("type", "password");
+    expect(oldInput.value).toBe("");
+    expect(screen.getByRole("button", { name: "Войти" })).toBeDisabled();
+
+    await user.type(password, "bob-secret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ login: "bob", password: "bob-secret" });
+  });
+
   it("keeps password out of React state and clears input.value on submit, close, and open=false", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
@@ -311,7 +393,9 @@ describe("ReauthModal password hygiene", () => {
     const enteredSecret = ["never", "in", "react", "state"].join("-");
     await user.type(passwordInput, enteredSecret);
 
-    expect(collectReactHookStrings(passwordInput)).not.toContain(enteredSecret);
+    const hookStrings = collectReactHookStrings(passwordInput);
+    expect(hookStrings).toContain("student1");
+    expect(hookStrings).not.toContain(enteredSecret);
 
     await user.click(screen.getByRole("button", { name: "Войти" }));
     expect(onSubmit).toHaveBeenCalledWith({
@@ -479,6 +563,18 @@ describe("Kit components smoke tests", () => {
     expect(screen.queryByRole("button", { name: "Показать пароль" })).not.toBeInTheDocument();
   });
 
+  it("shows reveal controls for both controlled and uncontrolled numeric passwords", () => {
+    render(
+      <>
+        <PasswordInput aria-label="Контролируемый" readOnly value={0} />
+        <PasswordInput aria-label="Неконтролируемый" defaultValue={123} />
+      </>,
+    );
+    expect(screen.getByLabelText("Контролируемый")).toHaveValue("0");
+    expect(screen.getByLabelText("Неконтролируемый")).toHaveValue("123");
+    expect(screen.getAllByRole("button", { name: "Показать пароль" })).toHaveLength(2);
+  });
+
   it("hides a controlled password again after the host clears the value", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<PasswordInput aria-label="Секрет" readOnly value="first" />);
@@ -489,6 +585,21 @@ describe("Kit components smoke tests", () => {
     rerender(<PasswordInput aria-label="Секрет" readOnly value="" />);
     rerender(<PasswordInput aria-label="Секрет" readOnly value="second" />);
     expect(password).toHaveAttribute("type", "password");
+  });
+
+  it("leaves Home to the browser on a keyboard splitter without reset", () => {
+    render(
+      <Splitter
+        ariaLabel="Разделитель"
+        max={100}
+        min={0}
+        onDrag={vi.fn()}
+        onStep={vi.fn()}
+        orientation="vertical"
+        value={50}
+      />,
+    );
+    expect(fireEvent.keyDown(screen.getByRole("separator"), { key: "Home" })).toBe(true);
   });
 
   it("restores existing host body styles when splitter drag ends or unmounts", () => {
@@ -557,6 +668,9 @@ describe("Kit components smoke tests", () => {
 
     rerender(<Tabs onChange={onChange} tabs={[{ id: "a", label: "Longer label" }]} value="a" />);
     expect(container.querySelector(":scope .bj-tind")).toHaveStyle({ width: "120px" });
+
+    rerender(<Tabs onChange={onChange} tabs={[]} value="a" />);
+    expect(container.querySelector(":scope .bj-tind")).toHaveStyle({ width: "0px" });
   });
 
   it("announces both successful and failed error copying", async () => {
@@ -572,6 +686,67 @@ describe("Kit components smoke tests", () => {
     await user.click(screen.getByRole("button", { name: "Скопировано" }));
     expect(screen.getByRole("status")).toHaveTextContent("Не удалось скопировать ошибку");
     expect(screen.getByRole("button", { name: "Скопировать ошибку" })).toBeVisible();
+  });
+
+  it("uses distinct React keys when a shortcut repeats a label", () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      render(<Kbd keys={["A", "A"]} />);
+      expect(screen.getAllByText("A")).toHaveLength(2);
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("shows preview text and waits for both full streams before coloring differences", () => {
+    const { container, rerender } = render(
+      <DataCells
+        data={{ input: "", expected: "complete", got: "comp", isComparisonIncomplete: true }}
+      />,
+    );
+    expect(screen.getByText("comp")).toBeVisible();
+    expect(screen.getByText("complete")).toBeVisible();
+    expect(container.querySelector(":scope .bj-tone-ok-text, :scope .bj-tone-bad-text")).toBeNull();
+
+    rerender(<DataCells data={{ input: "", expected: "complete", got: "" }} />);
+    expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
+  });
+
+  it("uses the contest and run table tracks in both loading layouts", () => {
+    render(
+      <>
+        <ContestsSkeleton />
+        <RunsSkeleton />
+      </>,
+    );
+    const contests = screen.getByRole("status", { name: "Загрузка контестов" });
+    const contestTracks = "md:grid-cols-[72px_minmax(0,1fr)_180px]";
+    const sections = contests.querySelectorAll(":scope section");
+    expect(sections).toHaveLength(2);
+    for (const section of sections) {
+      expect(section.querySelector(":scope > div:nth-child(2)")).toHaveClass(
+        contestTracks,
+        "hidden",
+        "md:grid",
+      );
+      const row = section.querySelector(":scope > div:nth-child(3)");
+      expect(row).toHaveClass(contestTracks, "grid");
+      expect(row?.children).toHaveLength(3);
+    }
+
+    const runs = screen.getByRole("status", { name: "Загрузка посылок" });
+    const runTracks = "md:grid-cols-[64px_176px_minmax(0,1fr)_248px_80px_88px]";
+    const row = runs.querySelector(":scope > div:nth-child(3)");
+    expect(runs.querySelector(":scope > div:nth-child(2)")).toHaveClass(
+      runTracks,
+      "hidden",
+      "md:grid",
+    );
+    expect(row).toHaveClass(runTracks, "grid-cols-[48px_minmax(0,1fr)_auto]");
+    const date = row?.querySelector(":scope > div:nth-child(2)");
+    expect(date).toHaveClass("row-start-2", "md:row-start-1");
+    expect(date).not.toHaveClass("hidden");
   });
 
   it("hydrates a neutral shortcut and then renders the Apple shortcut", () => {
@@ -614,6 +789,23 @@ describe("Kit components smoke tests", () => {
 
     await user.tab();
     expect(screen.getByRole("button", { name: "Дальше" })).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("keeps a clicked tooltip open across pointer re-entry", () => {
+    const { container } = render(<Tip label="Подсказка">Цель</Tip>);
+    const trigger = container.firstElementChild;
+    if (trigger === null) {
+      throw new TypeError("Missing tooltip trigger");
+    }
+
+    fireEvent.click(trigger);
+    fireEvent.pointerOut(trigger, { pointerType: "mouse" });
+    fireEvent.pointerOver(trigger, { pointerType: "mouse" });
+    fireEvent.pointerOut(trigger, { pointerType: "mouse" });
+    expect(screen.getByRole("tooltip")).toBeVisible();
+
+    fireEvent.click(trigger);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 

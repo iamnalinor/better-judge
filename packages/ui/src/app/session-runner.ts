@@ -104,6 +104,7 @@ const recoverSession = async (
   if (!isProviderError(error) || error.kind !== "sessionExpired") {
     throw error;
   }
+  deps.connection.reportSuccess();
   const latest = readUnloggedSession(deps.registry, started);
   if (latest === null) {
     throw error;

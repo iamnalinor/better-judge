@@ -114,8 +114,32 @@ describe("createReauthCoordinator", () => {
     coordinator.dispose();
   });
 
+  it("keeps all reauth waiters until the user cancels after invalid credentials", async () => {
+    const coordinator = createReauthCoordinator({ provider: createMockProvider() });
+    const error = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const context = { ref: TEST_CONTEST_REF, error };
+    const pending = Promise.allSettled([
+      coordinator.request(context),
+      coordinator.request(context),
+    ]);
+    const id = coordinator.getPrompt()?.id;
+    await coordinator.submit({ login: "student1", password: "bad" });
+
+    expect(coordinator.getPrompt()).toMatchObject({
+      id,
+      busy: false,
+      error: { kind: "invalidCredentials" },
+    });
+    coordinator.cancel();
+    expect(await pending).toEqual([
+      { status: "rejected", reason: error },
+      { status: "rejected", reason: error },
+    ]);
+    coordinator.dispose();
+  });
+
   it("rejects all 3 concurrent waiters and frees the flight key when default provider.login fails", async () => {
-    const loginFailure = providerError({ kind: "invalidCredentials", retryable: false }, null);
+    const loginFailure = providerError({ kind: "timeout", retryable: true }, null);
     let loginAttempts = 0;
     const provider = createMockProvider({
       login: (ref, creds) => {
@@ -302,6 +326,49 @@ describe("createReauthCoordinator", () => {
 });
 
 describe("createContestApp", () => {
+  it("probes only the active user after a session switch", async () => {
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    const first = createMockSession();
+    const active = createMockSession({ user: { ...TEST_USER, id: "another-user" } });
+    const firstStatus = vi.spyOn(first, "status");
+    const activeStatus = vi.spyOn(active, "status");
+    app.setSession(first);
+    app.setSession(active);
+
+    app.connection.checkNow();
+    await vi.waitFor(() => {
+      expect(app.connection.getSnapshot()).toBe("online");
+    });
+    expect(firstStatus).not.toHaveBeenCalled();
+    expect(activeStatus).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
+  it("restores online on a foreground expiry before reauth without retrying a mutation", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const fresh = createMockSession();
+    const refreshed = Promise.withResolvers<ContestSession>();
+    const onSessionExpired = vi.fn(() => refreshed.promise);
+    const app = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+      onSessionExpired,
+    });
+    app.setSession(createMockSession());
+    app.connection.reportNetworkError(providerError({ kind: "timeout", retryable: true }, null));
+    const task = vi.fn(() => Promise.reject(expired));
+    const result = app.runWithSession(TEST_CONTEST_REF, task);
+
+    await Promise.resolve();
+    expect(onSessionExpired).toHaveBeenCalledOnce();
+    expect(app.connection.getSnapshot()).toBe("online");
+
+    refreshed.resolve(fresh);
+    await expect(result).rejects.toBe(expired);
+    expect(task).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
   it("recognizes reachability on an expired probe without opening background reauthentication", async () => {
     const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
     const fresh = createMockSession();
@@ -507,13 +574,13 @@ describe("createContestApp", () => {
     await Promise.resolve();
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
 
-    // Switch active session to user B while user A's reauth is still pending.
+    // Exercise the runner's identity check independently of coordinator cancellation.
+    const invalidate = vi.spyOn(app.reauth, "invalidate").mockImplementationOnce(() => undefined);
     app.setSession(sessionB);
-    await expect(runA).rejects.toBe(expired);
+    expect(invalidate).toHaveBeenCalledWith(TEST_CONTEST_REF);
 
-    // Late resolution for user A must not overwrite user B.
     lateReauth.resolve(createMockSession({ user: userA }));
-    await Promise.resolve();
+    await expect(runA).rejects.toBe(expired);
     expect(app.getSession(TEST_CONTEST_REF)).toBe(sessionB);
 
     app.dispose();
