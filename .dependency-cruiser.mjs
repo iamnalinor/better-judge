@@ -138,9 +138,13 @@ const config = {
         path: "^(?:packages|apps)/[^/]+/src/",
         pathNot: ["[.](?:test|spec)[.]tsx?$"],
       },
+      // `combinedDependencies` unions the manifests from the importing package up to the root, so
+      // a module that the importing package declares as a runtime dependency is also typed
+      // `npm-dev` as soon as the root lists it for tooling. Only a module that is available as
+      // nothing but a dev dependency violates this rule.
       to: {
         dependencyTypes: ["npm-dev"],
-        dependencyTypesNot: ["type-only", "npm-peer"],
+        dependencyTypesNot: ["type-only", "npm-peer", "npm"],
         pathNot: ["node_modules/@types/"],
       },
     },
