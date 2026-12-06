@@ -98,7 +98,7 @@ jobs:
           elif docker pull "$published" > "$RUNNER_TEMP/ejudge-pull.log" 2>&1; then
             docker tag "$published" "$image"
             exit 0
-          elif rg -qi 'manifest unknown|name unknown|not found|denied|unauthorized' "$RUNNER_TEMP/ejudge-pull.log"; then
+          elif grep -qiE 'manifest unknown|name unknown|not found|denied|unauthorized' "$RUNNER_TEMP/ejudge-pull.log"; then
             echo "Published eJudge image unavailable to this workflow. Building locally."
             cat "$RUNNER_TEMP/ejudge-pull.log"
           else
