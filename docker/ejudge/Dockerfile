@@ -29,17 +29,24 @@ ARG JOBS
 # gawk, bzip2: configure refuses to start without them (configure.ac).
 # libmongoc-dev: v3.14.0 compiles lib/testing_report_bson.c unconditionally and takes the include path for
 #         bson/bson.h from `pkg-config --cflags libmongoc-1.0` (configure.ac).
+# libzip-dev: v3.14.0 includes zip.h unconditionally (lib/ejudge_problem_impl.c).
 # ca-certificates: the -slim image has none, and the clone goes over https.
 RUN apt-install \
         build-essential bison flex gawk bzip2 pkg-config gettext sharutils \
-        libexpat1-dev zlib1g-dev uuid-dev libelf-dev libncurses-dev libmongoc-dev \
+        libexpat1-dev zlib1g-dev uuid-dev libelf-dev libncurses-dev libmongoc-dev libzip-dev \
         git ca-certificates
 
 WORKDIR /src
-RUN git clone --quiet --depth 1 --branch "${EJUDGE_TAG}" https://github.com/blackav/ejudge.git ejudge
+RUN git clone --quiet --no-checkout --depth 1 --branch "${EJUDGE_TAG}" https://github.com/blackav/ejudge.git ejudge
 WORKDIR /src/ejudge
-RUN [ "$(git rev-parse HEAD)" = "${EJUDGE_SHA}" ] \
-    || { echo "EJUDGE_TAG=${EJUDGE_TAG} now resolves to $(git rev-parse HEAD), pinned is ${EJUDGE_SHA}" >&2; exit 1; }
+RUN resolved="$(git rev-parse "refs/tags/${EJUDGE_TAG}^{commit}")" \
+ && { [ "${resolved}" = "${EJUDGE_SHA}" ] \
+      || { echo "EJUDGE_TAG=${EJUDGE_TAG} resolves to ${resolved}, pinned is ${EJUDGE_SHA}" >&2; exit 1; }; } \
+ && git checkout --quiet --detach "${EJUDGE_SHA}"
+
+# Both tags hard-code the XML userlist session lifetime. Patch the server-side expiry used by the participant API.
+COPY session-ttl.patch /tmp/session-ttl.patch
+RUN git apply /tmp/session-ttl.patch
 
 # Why: a fresh checkout carries mtimes in write order, so make tries to refresh the checked-in autotools
 # outputs and asks for the exact automake release upstream used (libdwarf/missing runs aclocal-1.16).
@@ -97,12 +104,12 @@ COPY --from=build /opt/ejudge /opt/ejudge
 
 # gawk: the compiler probes (`*-version` scripts) are shell scripts that need it, both for ejudge-setup below
 #       and for ejudge-configure-compilers afterwards.
-# libmongoc-1.0-0: runtime library of v3.14.0's bson code; harmless for v3.10.3.
+# libmongoc-1.0-0, libzip5: runtime libraries of v3.14.0's bson and zip code; harmless for v3.10.3.
 # net-tools: the daemons list network interfaces by running /sbin/ifconfig, with no fallback (unix/ej_process.c).
 RUN apt-install \
         apache2 net-tools \
         gcc g++ python3 gawk \
-        libexpat1 zlib1g libuuid1 libelf1 libncurses6 libmongoc-1.0-0
+        libexpat1 zlib1g libuuid1 libelf1 libncurses6 libmongoc-1.0-0 libzip5
 
 # Upstream's user model (docker/build.sh): ejudge owns the installation and runs the daemons, ejexec runs
 # submitted solutions, ejcompile compiles them. Fixed ids keep the layers independent of the build host.

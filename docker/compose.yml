@@ -22,6 +22,8 @@ services:
     cpus: 2
     # ejudge-control stop may need longer than Docker's default 10 s grace period.
     stop_grace_period: 30s
+    environment:
+      EJUDGE_SESSION_TTL_SECONDS: "${EJUDGE_SESSION_TTL_SECONDS:-}"
     healthcheck: &ejudge-healthcheck
       test: ["CMD", "ejudge-healthcheck"]
       interval: 10s
@@ -42,4 +44,6 @@ services:
     memswap_limit: 1g
     cpus: 2
     stop_grace_period: 30s
+    environment:
+      EJUDGE_SESSION_TTL_SECONDS: "${EJUDGE_SESSION_TTL_SECONDS:-}"
     healthcheck: *ejudge-healthcheck

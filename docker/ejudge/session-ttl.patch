@@ -1,0 +1,23 @@
+--- a/lib/uldb_plugin_xml.c
++++ b/lib/uldb_plugin_xml.c
+@@ -29,6 +29,7 @@
+ #include "ejudge/osdeps.h"
+ #include "ejudge/xml_utils.h"
+ 
++#include <stdlib.h>
+ #include <string.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+@@ -1025,7 +1026,11 @@
+     // FIXME: check for uniqueness
+   }
+ 
+-  if (!expire) expire = time(0) + 24 * 60 * 60;
++  if (!expire) {
++    // The test image can shorten regular participant sessions to exercise expiry.
++    const char *ttl = team_login && !is_ws ? getenv("EJUDGE_SESSION_TTL_SECONDS") : NULL;
++    expire = time(0) + (ttl && *ttl ? strtol(ttl, NULL, 10) : 24 * 60 * 60);
++  }
+ 
+   if (!(cs = u->cookies)) {
+     u->cookies = cs = userlist_node_alloc(USERLIST_T_COOKIES);

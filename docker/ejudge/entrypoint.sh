@@ -57,11 +57,21 @@ if [[ ! -f /home/judges/data/ejudge.xml ]]; then
   exit 1
 fi
 
-# Apache's runtime directories are normally created by systemd-tmpfiles or apache2ctl, neither of which runs here.
-# The pid file of a previous run survives anything but a clean stop, and httpd refuses to start while it exists.
+# Catch invalid test configuration before starting the userlist daemon.
+ttl=${EJUDGE_SESSION_TTL_SECONDS:-}
+if [[ -n "${ttl}" ]]; then
+  if [[ ! "${ttl}" =~ ^[1-9][0-9]{0,4}$ ]] || ((ttl > 86400)); then
+    log "ERROR: EJUDGE_SESSION_TTL_SECONDS must be an integer from 1 to 86400"
+    exit 1
+  fi
+fi
+
+# Apache's runtime state is normally managed by systemd-tmpfiles or apache2ctl, neither of which runs here.
+# Unless Apache was stopped cleanly, its pid file and CGI socket survive, and httpd then refuses to start or
+# to serve CGI; the directory is recreated empty.
+rm -rf /var/run/apache2
 install -d -m 0755 /var/run/apache2
 install -d -m 0755 -o www-data -g www-data /var/run/apache2/socks /var/lock/apache2
-rm -f /var/run/apache2/apache2.pid
 
 "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge start
 wait_for "${SOCKETS_TIMEOUT}" "eJudge sockets" sockets_ready
