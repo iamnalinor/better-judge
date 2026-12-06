@@ -1,12 +1,12 @@
 #!/usr/bin/python3
-"""Check the eJudge daemons, Apache log filters, and public contest API."""
+"""Check the eJudge daemons, Apache log filters, and public registration page."""
 
 import json
 import os
 import sys
 from pathlib import Path
 
-URL = "http://127.0.0.1/cgi-bin/new-client?action=contest-info-json&json=1&contest_id=1"
+URL = "http://127.0.0.1/cgi-bin/new-register?locale_id=0"
 REQUIRED_DAEMONS = {
     b"ej-compile",
     b"ej-contests",
@@ -86,19 +86,19 @@ def check_loggers(*, record: bool = False) -> bool:
     return True
 
 
-def check_api() -> int:
+def check_http() -> int:
     import urllib.request
 
     try:
         with urllib.request.urlopen(URL, timeout=4) as response:
             status = response.status
-            payload = json.loads(response.read())
-    except (OSError, ValueError) as error:
+            # The English catalog title appears before the list, even when it is empty.
+            header = response.read(4096)
+    except OSError as error:
         print(f"unhealthy: {URL}: {error}", file=sys.stderr)
         return 1
-    if status != 200 or not isinstance(payload, dict) or payload.get("ok") is not True:
-        ok = payload.get("ok") if isinstance(payload, dict) else payload
-        print(f"unhealthy: {URL}: HTTP {status}, ok={ok!r}", file=sys.stderr)
+    if status != 200 or b"<title>Contest selection</title>" not in header:
+        print(f"unhealthy: {URL}: HTTP {status}, expected contest selection page", file=sys.stderr)
         return 1
     return 0
 
@@ -107,8 +107,8 @@ if __name__ == "__main__":
     if not check_daemons():
         sys.exit(1)
     if sys.argv[1:] == ["--startup"]:
-        sys.exit(check_api() or not check_loggers(record=True))
+        sys.exit(check_http() or not check_loggers(record=True))
     if not check_loggers():
         sys.exit(1)
     if sys.argv[1:] != ["--daemons-only"]:
-        sys.exit(check_api())
+        sys.exit(check_http())
