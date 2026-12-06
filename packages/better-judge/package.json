@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": false,
   "description": "Provider-agnostic programming contest tooling",
-  "license": "GPL-3.0-only",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "repository": {
     "type": "git",

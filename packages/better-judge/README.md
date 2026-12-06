@@ -28,4 +28,4 @@ See the repository's [release guide](https://github.com/iamnalinor/better-judge/
 
 ## License
 
-Better Judge is licensed under the GNU General Public License version 3 (GPL-3.0-only). See the LICENSE file included in this package. Third-party dependencies and assets retain their own licenses and notices.
+Better Judge is licensed under the PolyForm Noncommercial License 1.0.0 (PolyForm-Noncommercial-1.0.0). See the LICENSE file included in this package. Third-party dependencies and assets retain their own licenses and notices.

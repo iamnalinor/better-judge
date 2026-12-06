@@ -28,4 +28,4 @@ better-judge/
 
 ## Лицензия
 
-Код Better Judge распространяется по [GNU General Public License версии 3](LICENSE) (GPL-3.0-only). Сторонние зависимости и материалы сохраняют лицензии и уведомления своих правообладателей.
+Код Better Judge распространяется по [PolyForm Noncommercial 1.0.0](LICENSE) (PolyForm-Noncommercial-1.0.0). Сторонние зависимости и материалы сохраняют лицензии и уведомления своих правообладателей.
