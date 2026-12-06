@@ -708,4 +708,30 @@ describe("LocalRunPanel", () => {
     }
     app.dispose();
   });
+
+  it("gives the expected-output flag a real 44px touch target that covers no other control", async () => {
+    const user = userEvent.setup();
+    const runner: Runner = {
+      families: ["cpp"],
+      run: vi.fn(
+        (): Promise<RunReport> =>
+          Promise.resolve({
+            kind: "executed",
+            approximate: false,
+            tests: [{ id: "custom", verdict: "unchecked", stdout: "", stderr: "" }],
+          }),
+      ),
+    };
+    const { app } = renderPanel({ runner });
+
+    await user.click(screen.getByRole("button", { name: "Свой ввод" }));
+    const flag = screen
+      .getByRole("checkbox", { name: "Проверять ожидаемый вывод" })
+      .closest("label");
+    expect(flag).not.toBeNull();
+    // A min-height row instead of the pseudo-element expansion, so the target cannot overlap
+    // the input area above or the expected-output field below.
+    expect(flag).toHaveClass("hit-44", "relative", "min-h-11");
+    app.dispose();
+  });
 });

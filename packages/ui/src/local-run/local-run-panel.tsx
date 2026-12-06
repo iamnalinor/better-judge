@@ -97,7 +97,7 @@ const LocalRunToolbar = ({
         Остановить
       </Button>
     ) : (
-      <Button disabled={running} onClick={onRun} size="sm" variant="primary">
+      <Button onClick={onRun} size="sm" variant="primary">
         <Play size={14} />
         Запустить
       </Button>

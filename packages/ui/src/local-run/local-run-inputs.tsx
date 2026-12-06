@@ -98,7 +98,7 @@ export const CustomInputForm = ({
         value={input}
       />
     </label>
-    <label className="inline-flex items-center gap-2 text-footnote text-ink select-none">
+    <label className="hit-44 relative inline-flex min-h-11 items-center gap-2 text-footnote text-ink select-none">
       <input
         checked={checkExpected}
         className="size-4 accent-ink"
