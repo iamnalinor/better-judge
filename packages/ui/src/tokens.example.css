@@ -1,0 +1,154 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css" layer(base);
+@import "./source.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --paper: oklch(98.45% 0.0026 106.45);
+  --card: oklch(100% 0 0);
+  --ink: oklch(22.73% 0.0038 286.09);
+  --muted: oklch(48.69% 0.0063 286.16);
+  --faint: oklch(52.95% 0.0077 286.13);
+  --rule: oklch(91.8% 0.004 106.48);
+  --rule2: oklch(78.46% 0.0056 106.53);
+  --wash: oklch(95.73% 0.004 106.47);
+  --wash2: oklch(97.23% 0.004 106.47);
+  --ground: oklch(94.83% 0.004 106.48);
+  --brand: oklch(31.55% 0.1113 262.15);
+  --brand-mark: oklch(51.93% 0.1272 49.02);
+  --def: oklch(47.15% 0.1356 260.27);
+  --thm: oklch(51.93% 0.1272 49.02);
+  --ex: oklch(50.17% 0.0894 158.21);
+  --prob: oklch(46.69% 0.12 293.32);
+  --red: oklch(51.75% 0.1557 29.24);
+  --org: oklch(61.95% 0.1496 57.16);
+  --warn: oklch(50.78% 0.108 73.3);
+  --warn-bg: oklch(96.04% 0.0297 85.56);
+  --bad-bg: oklch(94.51% 0.0169 31.08);
+  --ce-bg: oklch(94.86% 0.015 298.56);
+  --ok-bg: oklch(94.79% 0.0149 158.24);
+  --flash: oklch(75.76% 0.1444 88.3);
+
+  --v-ok-fg: oklch(100% 0 0);
+  --v-ok-bg: oklch(43.93% 0.0842 156.83);
+  --v-ok-ring: transparent;
+  --v-ok-text: oklch(40.05% 0.0773 156.28);
+  --v-ac-fg: oklch(45.49% 0.0952 156.46);
+  --v-ac-bg: oklch(90.49% 0.0391 158.3);
+  --v-ac-text: oklch(49.02% 0.094 155.63);
+  --v-rj-fg: oklch(100% 0 0);
+  --v-rj-bg: oklch(51.75% 0.1557 29.24);
+  --v-rj-ring: transparent;
+  --v-dq-fg: oklch(100% 0 0);
+  --v-dq-bg: oklch(17.81% 0.002 286.19);
+  --v-dq-ring: transparent;
+  --v-bad-fg: oklch(47.45% 0.1603 29.8);
+  --v-bad-bg: oklch(90.55% 0.0346 31.16);
+  --v-ce-fg: oklch(41.92% 0.136 290.57);
+  --v-ce-bg: oklch(90.92% 0.0317 297.69);
+  --v-warn-fg: oklch(45.84% 0.0992 70.16);
+  --v-warn-bg: oklch(91.6% 0.0617 85.45);
+  --v-empty: oklch(92.38% 0.0054 106.5);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: oklch(19.17% 0.002 286.21);
+  --card: oklch(22.73% 0.0038 286.09);
+  --ink: oklch(94.37% 0.0027 286.35);
+  --muted: oklch(71.7% 0.0072 286.22);
+  --faint: oklch(64.83% 0.0073 286.19);
+  --rule: oklch(29.39% 0.0036 286.18);
+  --rule2: oklch(40.27% 0.005 286.17);
+  --wash: oklch(25.7% 0.0037 286.14);
+  --wash2: oklch(24.43% 0.0038 286.12);
+  --ground: oklch(17.35% 0.002 286.18);
+  --brand: oklch(44.04% 0.1198 263.14);
+  --brand-mark: oklch(57.64% 0.1384 49.69);
+  --def: oklch(76.94% 0.0973 257.8);
+  --thm: oklch(76.77% 0.103 58.16);
+  --ex: oklch(76.87% 0.0977 157.93);
+  --prob: oklch(76.33% 0.0921 297.08);
+  --red: oklch(73.47% 0.122 28.4);
+  --org: oklch(76.46% 0.1296 68.54);
+  --warn: oklch(76.46% 0.1296 68.54);
+  --warn-bg: oklch(28.27% 0.0286 68.5);
+  --bad-bg: oklch(26.4% 0.032 28.79);
+  --ce-bg: oklch(26.71% 0.0372 295.24);
+  --ok-bg: oklch(27.26% 0.0252 160.84);
+  --flash: oklch(83.58% 0.1285 91.31);
+
+  --v-ok-fg: oklch(96.08% 0.0222 160.23);
+  --v-ok-bg: oklch(30.78% 0.0554 156.54);
+  --v-ok-ring: oklch(76.87% 0.0977 157.93 / 0.35);
+  --v-ok-text: oklch(76.87% 0.0977 157.93);
+  --v-rj-fg: oklch(94.73% 0.0232 24.13);
+  --v-rj-bg: oklch(29.53% 0.0852 27.56);
+  --v-rj-ring: oklch(73.47% 0.122 28.4 / 0.38);
+  --v-dq-fg: oklch(94.37% 0.0027 286.35);
+  --v-dq-bg: oklch(11.56% 0.0032 285.88);
+  --v-dq-ring: oklch(100% 0 0 / 0.28);
+  --v-ac-fg: oklch(97.5% 0.0148 158.25);
+  --v-ac-bg: oklch(48.93% 0.0878 157.22);
+  --v-ac-text: oklch(86.66% 0.0766 157.86);
+  --v-bad-fg: oklch(96.64% 0.0165 26.65);
+  --v-bad-bg: oklch(42.75% 0.1135 27.76);
+  --v-ce-fg: oklch(94.89% 0.0233 299.36);
+  --v-ce-bg: oklch(40.31% 0.0986 293.79);
+  --v-warn-fg: oklch(96.77% 0.0237 79.74);
+  --v-warn-bg: oklch(44.64% 0.0781 73.79);
+  --v-empty: oklch(28.62% 0.0054 286.05);
+}
+
+@theme {
+  --text-*: initial;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-footnote: 13px;
+  --text-footnote--line-height: 18px;
+  --text-subhead: 15px;
+  --text-subhead--line-height: 21px;
+  --text-body: 17px;
+  --text-body--line-height: 26px;
+  --text-title3: 20px;
+  --text-title3--line-height: 26px;
+  --text-title2: 24px;
+  --text-title2--line-height: 30px;
+  --text-headline: 28px;
+  --text-headline--line-height: 34px;
+  --text-title1: 32px;
+  --text-title1--line-height: 38px;
+  --text-large: 40px;
+  --text-large--line-height: 44px;
+  --text-display: 56px;
+  --text-display--line-height: 58px;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}
+
+@theme inline {
+  --font-sans: "HSE Sans", "Helvetica Neue", arial, sans-serif;
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-rule: var(--rule);
+  --color-wash: var(--wash);
+  --color-brand: var(--brand);
+  --color-def: var(--def);
+  --color-thm: var(--thm);
+  --color-ex: var(--ex);
+  --color-prob: var(--prob);
+  --color-red: var(--red);
+  --color-org: var(--org);
+}

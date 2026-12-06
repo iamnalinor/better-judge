@@ -10,12 +10,45 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./react-router": {
+      "types": "./dist/react-router.d.ts",
+      "default": "./dist/react-router.js"
+    },
+    "./monaco-preload": {
+      "types": "./dist/monaco-preload.d.ts",
+      "default": "./dist/monaco-preload.js"
+    },
+    "./source.css": "./src/source.css",
+    "./tokens.example.css": "./src/tokens.example.css"
   },
   "files": [
-    "dist"
+    "dist",
+    "src/source.css",
+    "src/tokens.example.css"
   ],
   "scripts": {
     "build": "tsc -b tsconfig.build.json"
+  },
+  "dependencies": {
+    "@better-judge/contract": "workspace:*",
+    "katex": "0.19.1"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.3"
+  },
+  "peerDependenciesMeta": {
+    "react-router": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react-router": "8.5.3"
   }
 }
