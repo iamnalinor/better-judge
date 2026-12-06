@@ -26,6 +26,7 @@ import type { ContestApp } from "./create-contest-app.ts";
 import type { ReauthPromptState } from "./reauth-coordinator.ts";
 import type { ToastItem } from "./toast-store.ts";
 
+import { ReauthModal } from "../kit/overlays/reauth-modal.tsx";
 import { NO_RETRY_MUTATION_OPTIONS } from "./query-keys.ts";
 
 type ContestContextValue = {
@@ -49,6 +50,22 @@ export type ContestAppProviderProps = {
   readonly children: ReactNode;
 };
 
+const DefaultReauthModal = (): JSX.Element => {
+  const app = useContestApp();
+  const prompt = useReauthPrompt();
+  return (
+    <ReauthModal
+      busy={prompt?.busy ?? false}
+      onClose={app.reauth.cancel}
+      onSubmit={(credentials) => {
+        void app.reauth.submit(credentials);
+      }}
+      open={prompt !== null}
+      {...(prompt?.user !== undefined && { initialLogin: prompt.user.login })}
+    />
+  );
+};
+
 /** Provides the external ContestApp store and host RouterAdapter without storing sessions in React state. */
 export const ContestAppProvider = ({
   app,
@@ -58,7 +75,10 @@ export const ContestAppProvider = ({
   const value = useMemo<ContestContextValue>(() => ({ app, router }), [app, router]);
   return (
     <QueryClientProvider client={app.queryClient}>
-      <ContestAppContext value={value}>{children}</ContestAppContext>
+      <ContestAppContext value={value}>
+        {children}
+        <DefaultReauthModal />
+      </ContestAppContext>
     </QueryClientProvider>
   );
 };
@@ -66,6 +86,10 @@ export const ContestAppProvider = ({
 export const useContestApp = (): ContestApp => useContestContext().app;
 
 export const useRouterAdapter = (): RouterAdapter => useContestContext().router;
+
+/** Internal helper allowing standalone kit components to degrade gracefully to <a> outside ContestAppProvider. */
+export const useOptionalRouterAdapter = (): null | RouterAdapter =>
+  useContext(ContestAppContext)?.router ?? null;
 
 /** Reads the active session on demand from the store closure; React tracks only a numeric version. */
 export const useSession = (contestRef: ContestRef): ContestSession | undefined => {

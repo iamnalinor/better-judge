@@ -12,6 +12,19 @@ export const BJ_QUERY_PREFIX = "bj" as const;
 
 export const NO_RETRY_MUTATION_OPTIONS: { readonly retry: false } = { retry: false } as const;
 
+export type RunsQueryKey =
+  | readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "runs", "all"]
+  | readonly [
+      typeof BJ_QUERY_PREFIX,
+      "contest",
+      string,
+      string,
+      string,
+      "runs",
+      "problem",
+      ProblemId,
+    ];
+
 export const contestQueryKeys: {
   readonly all: readonly [typeof BJ_QUERY_PREFIX];
   readonly catalog: (
@@ -37,11 +50,7 @@ export const contestQueryKeys: {
     userId: string,
     problemId: ProblemId,
   ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "statement", ProblemId];
-  readonly runs: (
-    ref: ContestRef,
-    userId: string,
-    problemId?: ProblemId,
-  ) => readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "runs", string];
+  readonly runs: (ref: ContestRef, userId: string, problemId?: ProblemId) => RunsQueryKey;
   readonly run: (
     ref: ContestRef,
     userId: string,
@@ -112,20 +121,27 @@ export const contestQueryKeys: {
       "statement",
       problemId,
     ] as const,
-  runs: (
-    ref: ContestRef,
-    userId: string,
-    problemId?: ProblemId,
-  ): readonly [typeof BJ_QUERY_PREFIX, "contest", string, string, string, "runs", string] =>
-    [
-      BJ_QUERY_PREFIX,
-      "contest",
-      ref.instance.origin,
-      ref.contestId,
-      userId,
-      "runs",
-      problemId ?? "all",
-    ] as const,
+  runs: (ref: ContestRef, userId: string, problemId?: ProblemId): RunsQueryKey =>
+    problemId === undefined
+      ? ([
+          BJ_QUERY_PREFIX,
+          "contest",
+          ref.instance.origin,
+          ref.contestId,
+          userId,
+          "runs",
+          "all",
+        ] as const)
+      : ([
+          BJ_QUERY_PREFIX,
+          "contest",
+          ref.instance.origin,
+          ref.contestId,
+          userId,
+          "runs",
+          "problem",
+          problemId,
+        ] as const),
   run: (
     ref: ContestRef,
     userId: string,

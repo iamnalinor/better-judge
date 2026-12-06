@@ -1,33 +1,23 @@
-import {
-  type ContestProvider,
-  type ContestRef,
-  type ContestSession,
-  type Credentials,
-  isProviderError,
-  type ProviderError,
-  type UserIdentity,
+import type {
+  ContestProvider,
+  ContestRef,
+  ContestSession,
+  Credentials,
 } from "@better-judge/contract";
 
-import { createListenerHub } from "./listeners.ts";
+import {
+  createAbortError,
+  createModalChannel,
+  type OnSessionExpired,
+  type ReauthPromptState,
+  type SessionExpiredContext,
+} from "./reauth-modal-channel.ts";
 
-export type SessionExpiredContext = {
-  readonly ref: ContestRef;
-  readonly user?: UserIdentity;
-  readonly error: ProviderError;
-};
-
-export type OnSessionExpired = (
-  context: SessionExpiredContext,
-  signal?: AbortSignal,
-) => Promise<ContestSession>;
-
-export type ReauthPromptState = {
-  readonly ref: ContestRef;
-  readonly user?: UserIdentity;
-  readonly error: ProviderError;
-  readonly busy: boolean;
-  readonly failureMessage?: string;
-};
+export type {
+  OnSessionExpired,
+  ReauthPromptState,
+  SessionExpiredContext,
+} from "./reauth-modal-channel.ts";
 
 export type ReauthCoordinatorOptions = {
   readonly provider: ContestProvider;
@@ -39,6 +29,7 @@ export type ReauthCoordinator = {
     context: SessionExpiredContext,
     signal?: AbortSignal,
   ) => Promise<ContestSession>;
+  readonly invalidate: (ref?: ContestRef) => void;
   readonly getPrompt: () => null | ReauthPromptState;
   readonly subscribe: (listener: () => void) => () => void;
   readonly submit: (credentials: Credentials) => Promise<void>;
@@ -47,31 +38,27 @@ export type ReauthCoordinator = {
 };
 
 type FlightEntry = {
+  readonly ref: ContestRef;
   readonly promise: Promise<ContestSession>;
   readonly addWaiter: () => void;
   readonly releaseWaiter: () => void;
-  readonly abort: () => void;
+  readonly invalidate: () => void;
 };
 
-const contestFlightKey = (ref: ContestRef): string =>
-  `${ref.instance.origin}\0${ref.instance.entryPath}\0${ref.contestId}`;
+const contestFlightKey = (context: SessionExpiredContext): string =>
+  [
+    context.ref.instance.origin,
+    context.ref.instance.entryPath,
+    context.ref.contestId,
+    context.user?.id ?? "",
+    context.sessionVersion ?? "",
+  ].join("\0");
 
-const createAbortError = (signal: AbortSignal): Error =>
-  signal.reason instanceof Error
-    ? signal.reason
-    : new DOMException("Re-authentication aborted", "AbortError");
-
-const formatLoginFailure = (error: unknown): string => {
-  if (isProviderError(error)) {
-    return error.kind === "invalidCredentials"
-      ? "Неверный логин или пароль"
-      : `Не удалось войти: ${error.message}`;
-  }
-  if (error instanceof Error && error.message.length > 0) {
-    return `Не удалось войти: ${error.message}`;
-  }
-  return "Не удалось войти: неизвестная ошибка";
-};
+const isMatchingContestRef = (left: ContestRef, right?: ContestRef): boolean =>
+  right === undefined ||
+  (left.instance.origin === right.instance.origin &&
+    left.instance.entryPath === right.instance.entryPath &&
+    left.contestId === right.contestId);
 
 const awaitAbort = (
   signal: AbortSignal,
@@ -117,136 +104,63 @@ const raceWithSignal = async (
   }
 };
 
-type ModalChannel = {
-  readonly getPrompt: () => null | ReauthPromptState;
-  readonly subscribe: (listener: () => void) => () => void;
-  readonly open: OnSessionExpired;
-  readonly submit: (credentials: Credentials) => Promise<void>;
-  readonly cancel: () => void;
-  readonly dispose: () => void;
-};
-
-type PendingModal = {
-  readonly ref: ContestRef;
-  readonly error: ProviderError;
-  readonly resolve: (session: ContestSession) => void;
-  readonly reject: (reason: Error) => void;
-};
-
-type ModalStore = {
-  readonly getPrompt: () => null | ReauthPromptState;
-  readonly setPrompt: (next: null | ReauthPromptState) => void;
-  readonly getPending: () => null | PendingModal;
-  readonly setPending: (next: null | PendingModal) => void;
-  readonly rejectPending: (reason: Error) => void;
-  readonly subscribe: (listener: () => void) => () => void;
-  readonly clearListeners: () => void;
-};
-
-const createModalStore = (): ModalStore => {
-  const hub = createListenerHub();
-  let prompt: null | ReauthPromptState = null;
-  let pending: null | PendingModal = null;
-
-  const setPrompt = (next: null | ReauthPromptState): void => {
-    prompt = next;
-    hub.emit();
-  };
-
-  return {
-    getPrompt: () => prompt,
-    setPrompt,
-    getPending: () => pending,
-    setPending: (next) => {
-      pending = next;
-    },
-    rejectPending: (reason) => {
-      const active = pending;
-      pending = null;
-      setPrompt(null);
-      active?.reject(reason);
-    },
-    subscribe: hub.subscribe,
-    clearListeners: hub.clear,
-  };
-};
-
-const createModalChannel = (provider: ContestProvider): ModalChannel => {
-  const store = createModalStore();
-
-  const open: OnSessionExpired = async (context, signal) =>
-    await new Promise<ContestSession>((resolve, reject) => {
-      if (store.getPending() !== null) {
-        store.rejectPending(context.error);
-      }
-      const onAbort = (): void => {
-        if (store.getPending()?.resolve === resolve) {
-          store.rejectPending(signal === undefined ? context.error : createAbortError(signal));
-        }
-      };
-      signal?.addEventListener("abort", onAbort, { once: true });
-      store.setPending({
-        ref: context.ref,
-        error: context.error,
-        resolve: (session) => {
-          signal?.removeEventListener("abort", onAbort);
-          resolve(session);
-        },
-        reject: (reason) => {
-          signal?.removeEventListener("abort", onAbort);
-          reject(reason);
-        },
-      });
-      store.setPrompt({
-        ref: context.ref,
-        error: context.error,
-        busy: false,
-        ...(context.user !== undefined && { user: context.user }),
-      });
-    });
-
-  const submit = async (credentials: Credentials): Promise<void> => {
-    const active = store.getPending();
-    const current = store.getPrompt();
-    if (active === null || current === null || current.busy) {
-      return;
-    }
-    store.setPrompt({ ...current, busy: true });
+const observeSettled = (promise: Promise<ContestSession>): void => {
+  const ignore = async (): Promise<void> => {
     try {
-      const session = await provider.login(active.ref, credentials);
-      if (store.getPending() !== active) {
-        return;
+      await promise;
+    } catch {
+      // Waiters handle the rejection directly; keep internal promise observed.
+    }
+  };
+  void ignore();
+};
+
+const launchFlight = (
+  flights: Map<string, FlightEntry>,
+  handler: OnSessionExpired,
+  request: { readonly key: string; readonly context: SessionExpiredContext },
+): FlightEntry => {
+  const { context, key } = request;
+  const controller = new AbortController();
+  const settled = Promise.withResolvers<ContestSession>();
+  observeSettled(settled.promise);
+  let waiters = 0;
+
+  const entry: FlightEntry = {
+    ref: context.ref,
+    promise: settled.promise,
+    addWaiter: () => {
+      waiters += 1;
+    },
+    releaseWaiter: () => {
+      waiters -= 1;
+      if (waiters <= 0) {
+        controller.abort();
       }
-      store.setPending(null);
-      store.setPrompt(null);
-      active.resolve(session);
+    },
+    invalidate: () => {
+      if (flights.get(key) === entry) {
+        flights.delete(key);
+      }
+      controller.abort(context.error);
+      settled.reject(context.error);
+    },
+  };
+  flights.set(key, entry);
+
+  const execute = async (): Promise<void> => {
+    try {
+      settled.resolve(await handler(context, controller.signal));
     } catch (error) {
-      const latest = store.getPrompt();
-      if (latest !== null && store.getPending() === active) {
-        store.setPrompt({ ...latest, busy: false, failureMessage: formatLoginFailure(error) });
+      settled.reject(error);
+    } finally {
+      if (flights.get(key) === entry) {
+        flights.delete(key);
       }
     }
   };
-
-  return {
-    getPrompt: store.getPrompt,
-    subscribe: store.subscribe,
-    open,
-    submit,
-    cancel: () => {
-      const active = store.getPending();
-      if (active !== null) {
-        store.rejectPending(active.error);
-      }
-    },
-    dispose: () => {
-      const active = store.getPending();
-      if (active !== null) {
-        store.rejectPending(active.error);
-      }
-      store.clearListeners();
-    },
-  };
+  void execute();
+  return entry;
 };
 
 export const createReauthCoordinator = (options: ReauthCoordinatorOptions): ReauthCoordinator => {
@@ -255,33 +169,12 @@ export const createReauthCoordinator = (options: ReauthCoordinatorOptions): Reau
   const handler = options.onSessionExpired ?? modal.open;
   let isDisposed = false;
 
-  const startFlight = (key: string, context: SessionExpiredContext): FlightEntry => {
-    const controller = new AbortController();
-    let waiters = 0;
-    const run = async (): Promise<ContestSession> => {
-      try {
-        return await handler(context, controller.signal);
-      } finally {
-        flights.delete(key);
+  const invalidate = (ref?: ContestRef): void => {
+    for (const entry of flights.values()) {
+      if (isMatchingContestRef(entry.ref, ref)) {
+        entry.invalidate();
       }
-    };
-    const entry: FlightEntry = {
-      promise: run(),
-      addWaiter: () => {
-        waiters += 1;
-      },
-      releaseWaiter: () => {
-        waiters -= 1;
-        if (waiters <= 0) {
-          controller.abort();
-        }
-      },
-      abort: () => {
-        controller.abort();
-      },
-    };
-    flights.set(key, entry);
-    return entry;
+    }
   };
 
   return {
@@ -289,11 +182,15 @@ export const createReauthCoordinator = (options: ReauthCoordinatorOptions): Reau
       if (isDisposed) {
         throw context.error;
       }
-      const key = contestFlightKey(context.ref);
-      const entry = flights.get(key) ?? startFlight(key, context);
+      if (signal?.aborted === true) {
+        throw createAbortError(signal);
+      }
+      const key = contestFlightKey(context);
+      const entry = flights.get(key) ?? launchFlight(flights, handler, { key, context });
       entry.addWaiter();
       return await raceWithSignal(entry, signal);
     },
+    invalidate,
     getPrompt: modal.getPrompt,
     subscribe: modal.subscribe,
     submit: modal.submit,
@@ -303,9 +200,7 @@ export const createReauthCoordinator = (options: ReauthCoordinatorOptions): Reau
         return;
       }
       isDisposed = true;
-      for (const entry of flights.values()) {
-        entry.abort();
-      }
+      invalidate();
       flights.clear();
       modal.dispose();
     },

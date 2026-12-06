@@ -5,22 +5,22 @@ Fallback UI-specific tokens derived from host semantic variables so hosts that o
 the core surface/ink/accent tokens get working verdict chips, borders and surfaces out of the box.
 */
 :where(:root) {
-  --ground: color-mix(in srgb, var(--wash) 80%, var(--rule));
-  --rule2: color-mix(in srgb, var(--rule) 55%, var(--muted));
-  --wash2: color-mix(in srgb, var(--wash) 60%, var(--paper));
+  --ground: color-mix(in oklch, var(--wash) 80%, var(--rule));
+  --rule2: color-mix(in oklch, var(--rule) 55%, var(--muted));
+  --wash2: color-mix(in oklch, var(--wash) 60%, var(--paper));
   --brand-mark: var(--thm);
-  --warn: color-mix(in srgb, var(--org) 70%, var(--ink));
-  --warn-bg: color-mix(in srgb, var(--org) 14%, var(--paper));
-  --bad-bg: color-mix(in srgb, var(--red) 12%, var(--paper));
-  --ce-bg: color-mix(in srgb, var(--prob) 12%, var(--paper));
-  --ok-bg: color-mix(in srgb, var(--ex) 14%, var(--paper));
+  --warn: color-mix(in oklch, var(--org) 70%, var(--ink));
+  --warn-bg: color-mix(in oklch, var(--org) 14%, var(--paper));
+  --bad-bg: color-mix(in oklch, var(--red) 12%, var(--paper));
+  --ce-bg: color-mix(in oklch, var(--prob) 12%, var(--paper));
+  --ok-bg: color-mix(in oklch, var(--ex) 14%, var(--paper));
 
   --v-ok-fg: var(--paper);
   --v-ok-bg: var(--ex);
   --v-ok-ring: transparent;
   --v-ok-text: var(--ex);
   --v-ac-fg: var(--ex);
-  --v-ac-bg: color-mix(in srgb, var(--ex) 20%, var(--paper));
+  --v-ac-bg: color-mix(in oklch, var(--ex) 20%, var(--paper));
   --v-ac-text: var(--ex);
   --v-rj-fg: var(--paper);
   --v-rj-bg: var(--red);
@@ -29,12 +29,16 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --v-dq-bg: var(--ink);
   --v-dq-ring: transparent;
   --v-bad-fg: var(--red);
-  --v-bad-bg: color-mix(in srgb, var(--red) 18%, var(--paper));
+  --v-bad-bg: color-mix(in oklch, var(--red) 18%, var(--paper));
   --v-ce-fg: var(--prob);
-  --v-ce-bg: color-mix(in srgb, var(--prob) 18%, var(--paper));
+  --v-ce-bg: color-mix(in oklch, var(--prob) 18%, var(--paper));
   --v-warn-fg: var(--warn);
-  --v-warn-bg: color-mix(in srgb, var(--org) 22%, var(--paper));
-  --v-empty: color-mix(in srgb, var(--rule) 80%, var(--wash));
+  --v-warn-bg: color-mix(in oklch, var(--org) 22%, var(--paper));
+  --v-empty: color-mix(in oklch, var(--rule) 80%, var(--wash));
+
+  --modal-backdrop: color-mix(in oklch, oklch(0% 0 0) 36%, transparent);
+  --modal-shadow-sm: color-mix(in oklch, oklch(0% 0 0) 8%, transparent);
+  --modal-shadow-lg: color-mix(in oklch, oklch(0% 0 0) 18%, transparent);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -56,376 +60,386 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --color-ce-bg: var(--ce-bg);
 }
 
-/* Expand compact controls to a 44px touch target without changing visual geometry. */
+/* Expand compact controls to at least a 44px touch target without changing visual geometry. */
 @utility hit-44 {
   isolation: isolate;
   &::after {
     content: "";
     position: absolute;
-    inset: -3px;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    min-width: 44px;
+    min-height: 44px;
+    transform: translate(-50%, -50%);
     z-index: -1;
   }
 }
 
-.bj-press {
-  transition:
-    transform 160ms var(--ease-out),
-    color 150ms ease,
-    background-color 150ms ease,
-    border-color 150ms ease,
-    opacity 150ms ease;
-}
-.bj-press:active:not(:disabled) {
-  transform: scale(0.97);
-}
-@media (hover: hover) and (pointer: fine) {
-  .bj-hov:hover:not(:disabled) {
-    background: var(--wash);
+@layer components {
+  .bj-press {
+    transition:
+      transform 160ms var(--ease-out),
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      opacity 150ms ease;
   }
-  .bj-quiet:hover:not(:disabled) {
+  .bj-press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .bj-hov:hover:not(:disabled) {
+      background: var(--wash);
+    }
+    .bj-quiet:hover:not(:disabled) {
+      color: var(--ink);
+    }
+    .bj-prim:hover:not(:disabled) {
+      background: color-mix(in oklch, var(--ink) 85%, var(--paper));
+    }
+  }
+
+  /* Verdict chips: the code is always text, colour only helps to scan. */
+  .bj-vchip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 32px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-size: 12px;
+    line-height: 1;
+    white-space: pre;
+    letter-spacing: 0.02em;
+    -webkit-text-stroke: 0.35px currentColor;
+    color: var(--faint);
+    background: var(--wash);
+    transition:
+      color 200ms ease,
+      background-color 200ms ease;
+  }
+  .bj-vchip[data-v="OK"] {
+    color: var(--v-ok-fg);
+    background: var(--v-ok-bg);
+    box-shadow: inset 0 0 0 1px var(--v-ok-ring);
+  }
+  .bj-vchip[data-v="AC"] {
+    color: var(--v-ac-fg);
+    background: var(--v-ac-bg);
+  }
+  .bj-vchip[data-v="WA"],
+  .bj-vchip[data-v="RT"],
+  .bj-vchip[data-v="SV"],
+  .bj-vchip[data-v="CF"],
+  .bj-vchip[data-v="SY"] {
+    color: var(--v-bad-fg);
+    background: var(--v-bad-bg);
+  }
+  .bj-vchip[data-v="WA"] {
+    text-indent: 1px;
+  }
+  .bj-vchip[data-v="CE"],
+  .bj-vchip[data-v="PE"],
+  .bj-vchip[data-v="ST"] {
+    color: var(--v-ce-fg);
+    background: var(--v-ce-bg);
+  }
+  .bj-vchip[data-v="TL"],
+  .bj-vchip[data-v="ML"],
+  .bj-vchip[data-v="WT"],
+  .bj-vchip[data-v="PT"] {
+    color: var(--v-warn-fg);
+    background: var(--v-warn-bg);
+  }
+  .bj-vchip[data-v="RJ"] {
+    color: var(--v-rj-fg);
+    background: var(--v-rj-bg);
+    box-shadow: inset 0 0 0 1px var(--v-rj-ring);
+  }
+  .bj-vchip[data-v="DQ"] {
+    color: var(--v-dq-fg);
+    background: var(--v-dq-bg);
+    box-shadow: inset 0 0 0 1px var(--v-dq-ring);
+  }
+  .bj-vchip[data-v="partial"] {
+    color: var(--v-ok-text);
+    background: color-mix(in oklch, var(--v-ok-bg) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--v-ok-bg) 50%, transparent);
+  }
+  .bj-vchip[data-v="zero"],
+  .bj-vchip[data-v="none"] {
+    color: var(--muted);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--rule2);
+  }
+  .bj-vchip[data-v="empty"] {
+    background: var(--v-empty);
+  }
+
+  .bj-vtext {
+    -webkit-text-stroke: 0.35px currentColor;
+    letter-spacing: 0.02em;
+  }
+  .bj-vtext.bj-vtext-plain {
+    -webkit-text-stroke: 0;
+    letter-spacing: 0.01em;
+  }
+  .bj-vtext.bj-vtext-head {
+    -webkit-text-stroke: 0;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+  }
+  .bj-vtext[data-v="OK"] {
+    color: var(--v-ok-text);
+  }
+  .bj-vtext[data-v="AC"] {
+    color: var(--v-ac-text);
+  }
+  .bj-vtext[data-v="WA"],
+  .bj-vtext[data-v="RT"],
+  .bj-vtext[data-v="RJ"],
+  .bj-vtext[data-v="SV"],
+  .bj-vtext[data-v="CF"],
+  .bj-vtext[data-v="SY"] {
+    color: var(--red);
+  }
+  .bj-vtext[data-v="CE"],
+  .bj-vtext[data-v="PE"],
+  .bj-vtext[data-v="ST"] {
+    color: var(--prob);
+  }
+  .bj-vtext[data-v="TL"],
+  .bj-vtext[data-v="ML"],
+  .bj-vtext[data-v="WT"],
+  .bj-vtext[data-v="PT"] {
+    color: var(--warn);
+  }
+  .bj-vtext[data-v="DQ"] {
     color: var(--ink);
   }
-  .bj-prim:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--ink) 85%, var(--paper));
+
+  /* Sliding tab indicator. */
+  .bj-tind {
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+    transition:
+      translate 260ms var(--ease-out),
+      width 260ms var(--ease-out);
   }
-}
 
-/* Verdict chips: the code is always text, colour only helps to scan. */
-.bj-vchip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: 32px;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 5px;
-  font-size: 12px;
-  line-height: 1;
-  white-space: pre;
-  letter-spacing: 0.02em;
-  -webkit-text-stroke: 0.35px currentColor;
-  color: var(--faint);
-  background: var(--wash);
-  transition:
-    color 200ms ease,
-    background-color 200ms ease;
-}
-.bj-vchip[data-v="OK"] {
-  color: var(--v-ok-fg);
-  background: var(--v-ok-bg);
-  box-shadow: inset 0 0 0 1px var(--v-ok-ring);
-}
-.bj-vchip[data-v="AC"] {
-  color: var(--v-ac-fg);
-  background: var(--v-ac-bg);
-}
-.bj-vchip[data-v="WA"],
-.bj-vchip[data-v="RT"],
-.bj-vchip[data-v="SV"],
-.bj-vchip[data-v="CF"],
-.bj-vchip[data-v="SY"] {
-  color: var(--v-bad-fg);
-  background: var(--v-bad-bg);
-}
-.bj-vchip[data-v="WA"] {
-  text-indent: 1px;
-}
-.bj-vchip[data-v="CE"],
-.bj-vchip[data-v="PE"],
-.bj-vchip[data-v="ST"] {
-  color: var(--v-ce-fg);
-  background: var(--v-ce-bg);
-}
-.bj-vchip[data-v="TL"],
-.bj-vchip[data-v="ML"],
-.bj-vchip[data-v="WT"],
-.bj-vchip[data-v="PT"] {
-  color: var(--v-warn-fg);
-  background: var(--v-warn-bg);
-}
-.bj-vchip[data-v="RJ"] {
-  color: var(--v-rj-fg);
-  background: var(--v-rj-bg);
-  box-shadow: inset 0 0 0 1px var(--v-rj-ring);
-}
-.bj-vchip[data-v="DQ"] {
-  color: var(--v-dq-fg);
-  background: var(--v-dq-bg);
-  box-shadow: inset 0 0 0 1px var(--v-dq-ring);
-}
-.bj-vchip[data-v="partial"] {
-  color: var(--v-ok-text);
-  background: color-mix(in srgb, var(--v-ok-bg) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-bg) 50%, transparent);
-}
-.bj-vchip[data-v="zero"],
-.bj-vchip[data-v="none"] {
-  color: var(--muted);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--rule2);
-}
-.bj-vchip[data-v="empty"] {
-  background: var(--v-empty);
-}
+  /* Collapsible note / stack panel. */
+  .bj-note {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows 280ms var(--ease-out),
+      visibility 280ms;
+  }
+  .bj-note[data-open="false"] {
+    grid-template-rows: 0fr;
+    visibility: hidden;
+  }
 
-.bj-vtext {
-  -webkit-text-stroke: 0.35px currentColor;
-  letter-spacing: 0.02em;
-}
-.bj-vtext.bj-vtext-plain {
-  -webkit-text-stroke: 0;
-  letter-spacing: 0.01em;
-}
-.bj-vtext.bj-vtext-head {
-  -webkit-text-stroke: 0;
-  letter-spacing: -0.01em;
-  font-weight: 600;
-}
-.bj-vtext[data-v="OK"] {
-  color: var(--v-ok-text);
-}
-.bj-vtext[data-v="AC"] {
-  color: var(--v-ac-text);
-}
-.bj-vtext[data-v="WA"],
-.bj-vtext[data-v="RT"],
-.bj-vtext[data-v="RJ"],
-.bj-vtext[data-v="SV"],
-.bj-vtext[data-v="CF"],
-.bj-vtext[data-v="SY"] {
-  color: var(--red);
-}
-.bj-vtext[data-v="CE"],
-.bj-vtext[data-v="PE"],
-.bj-vtext[data-v="ST"] {
-  color: var(--prob);
-}
-.bj-vtext[data-v="TL"],
-.bj-vtext[data-v="ML"],
-.bj-vtext[data-v="WT"],
-.bj-vtext[data-v="PT"] {
-  color: var(--warn);
-}
-.bj-vtext[data-v="DQ"] {
-  color: var(--ink);
-}
+  /* Popover / tooltip fade-in. */
+  .bj-pop {
+    transform-origin: top center;
+    transition:
+      opacity 160ms var(--ease-out),
+      scale 160ms var(--ease-out);
+  }
 
-/* Sliding tab indicator. */
-.bj-tind {
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--ink);
-  transition:
-    translate 260ms var(--ease-out),
-    width 260ms var(--ease-out);
-}
+  .bj-fade-in {
+    animation: bj-fade-in 180ms ease-out both;
+  }
+  @keyframes bj-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
 
-/* Collapsible note / stack panel. */
-.bj-note {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 280ms var(--ease-out),
-    visibility 280ms;
-}
-.bj-note[data-open="false"] {
-  grid-template-rows: 0fr;
-  visibility: hidden;
-}
+  .bj-spin {
+    animation: bj-spin 0.7s linear infinite;
+  }
+  @keyframes bj-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
-/* Popover / tooltip fade-in. */
-.bj-pop {
-  transform-origin: top center;
-  transition:
-    opacity 160ms var(--ease-out),
-    scale 160ms var(--ease-out);
-}
-
-.bj-fade-in {
-  animation: bj-fade-in 180ms ease-out both;
-}
-@keyframes bj-fade-in {
-  from {
+  /* Toasts. */
+  .bj-toast {
+    transition:
+      opacity 320ms ease,
+      transform 320ms ease;
+  }
+  .bj-toast[data-leaving] {
     opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    transition-duration: 200ms;
+  }
+
+  /* Modal dialog. */
+  .bj-modal-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 16px;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+  .bj-modal-dialog::backdrop {
+    background: transparent;
+  }
+  .bj-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(3px);
+  }
+  .bj-modal-slot {
+    position: relative;
+    z-index: 1;
+    width: min(420px, 100%);
+  }
+  .bj-modal-slot[data-size="sm"] {
+    width: min(372px, 100%);
+  }
+  .bj-modal-card {
+    position: relative;
+    width: 100%;
+    padding: 24px;
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+    background: var(--card);
+    color: var(--ink);
+    box-shadow:
+      0 2px 6px var(--modal-shadow-sm),
+      0 16px 48px var(--modal-shadow-lg);
+  }
+
+  /* Workspace resizable splitter: 3-dot grip. */
+  .bj-splitter {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    user-select: none;
+    outline: none;
+    border-radius: 4px;
+    transition: background-color 150ms ease;
+  }
+  .bj-splitter:focus-visible {
+    outline: 2px solid var(--def);
+    outline-offset: -3px;
+  }
+  .bj-splitter[data-orientation="vertical"] {
+    width: 10px;
+    cursor: col-resize;
+  }
+  .bj-splitter[data-orientation="horizontal"] {
+    height: 10px;
+    cursor: row-resize;
+  }
+  .bj-splitter:hover,
+  .bj-splitter[data-dragging="true"],
+  .bj-splitter:focus-visible {
+    background: color-mix(in oklch, var(--ink) 6%, transparent);
+  }
+  .bj-splitter-dots {
+    display: flex;
+    gap: 3px;
+  }
+  .bj-splitter[data-orientation="vertical"] .bj-splitter-dots {
+    flex-direction: column;
+  }
+  .bj-splitter[data-orientation="horizontal"] .bj-splitter-dots {
+    flex-direction: row;
+  }
+  .bj-splitter-dots > i {
+    display: block;
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background: var(--rule2);
+    transition: background-color 150ms ease;
+  }
+  .bj-splitter:hover .bj-splitter-dots > i,
+  .bj-splitter:focus-visible .bj-splitter-dots > i {
+    background: var(--muted);
+  }
+  .bj-splitter[data-dragging="true"] .bj-splitter-dots > i {
+    background: var(--def);
+  }
+
+  /* 404 pixel grid backdrop. */
+  .bj-nf-px-grid-line {
+    stroke: color-mix(in oklch, var(--ink) 5%, transparent);
+    stroke-width: 1;
+  }
+  .bj-nf-px-stroke-four {
+    fill: none;
+    stroke: color-mix(in oklch, var(--ink) 14%, transparent);
+    stroke-width: 1.35;
+    stroke-linecap: square;
+  }
+  .bj-nf-px-stroke-zero {
+    fill: none;
+    stroke: color-mix(in oklch, var(--thm) 36%, transparent);
+    stroke-width: 1.5;
+    stroke-linecap: square;
+  }
+
+  /* Tone highlights for test data cells. */
+  .bj-tone-ok {
+    background: var(--ok-bg);
+    color: var(--ex);
+  }
+  .bj-tone-bad {
+    background: var(--bad-bg);
+    color: var(--red);
+  }
+  .bj-tone-ok-text {
+    color: var(--ex);
+  }
+  .bj-tone-bad-text {
+    color: var(--red);
+  }
+
+  /* KaTeX math blocks. */
+  .math-display {
+    display: block;
+    margin: 0.6em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 0;
+  }
+  .math-display .katex-display {
+    margin: 0;
   }
 }
 
-.bj-spin {
-  animation: bj-spin 0.7s linear infinite;
-}
-@keyframes bj-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* Toasts. */
-.bj-toast {
-  transition:
-    opacity 320ms ease,
-    transform 320ms ease;
-}
-.bj-toast[data-leaving] {
-  opacity: 0;
-  transform: translateY(8px) scale(0.98);
-  transition-duration: 200ms;
-}
-
-/* Modal dialog. */
-.bj-modal-dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  display: grid;
-  width: 100vw;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 16px;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  overflow: visible;
-}
-.bj-modal-dialog::backdrop {
-  background: transparent;
-}
-.bj-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.36);
-  backdrop-filter: blur(3px);
-}
-.bj-modal-slot {
-  position: relative;
-  z-index: 1;
-  width: min(420px, 100%);
-}
-.bj-modal-slot[data-size="sm"] {
-  width: min(372px, 100%);
-}
-.bj-modal-card {
-  position: relative;
-  width: 100%;
-  padding: 24px;
-  border: 1px solid var(--rule);
-  border-radius: 16px;
-  background: var(--card);
-  color: var(--ink);
-  box-shadow:
-    0 2px 6px rgb(0 0 0 / 0.08),
-    0 16px 48px rgb(0 0 0 / 0.18);
-}
-
-/* Workspace resizable splitter: 3-dot grip. */
-.bj-splitter {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  touch-action: none;
-  user-select: none;
-  outline: none;
-  border-radius: 4px;
-  transition: background-color 150ms ease;
-}
-.bj-splitter:focus-visible {
-  outline: 2px solid var(--def);
-  outline-offset: -3px;
-}
-.bj-splitter[data-orientation="vertical"] {
-  width: 10px;
-  cursor: col-resize;
-}
-.bj-splitter[data-orientation="horizontal"] {
-  height: 10px;
-  cursor: row-resize;
-}
-.bj-splitter:hover,
-.bj-splitter[data-dragging="true"],
-.bj-splitter:focus-visible {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.bj-splitter-dots {
-  display: flex;
-  gap: 3px;
-}
-.bj-splitter[data-orientation="vertical"] .bj-splitter-dots {
-  flex-direction: column;
-}
-.bj-splitter[data-orientation="horizontal"] .bj-splitter-dots {
-  flex-direction: row;
-}
-.bj-splitter-dots > i {
-  display: block;
-  width: 3px;
-  height: 3px;
-  border-radius: 9999px;
-  background: var(--rule2);
-  transition: background-color 150ms ease;
-}
-.bj-splitter:hover .bj-splitter-dots > i,
-.bj-splitter:focus-visible .bj-splitter-dots > i {
-  background: var(--muted);
-}
-.bj-splitter[data-dragging="true"] .bj-splitter-dots > i {
-  background: var(--def);
-}
-
-/* 404 pixel grid backdrop. */
-.bj-nf-px-grid-line {
-  stroke: color-mix(in srgb, var(--ink) 5%, transparent);
-  stroke-width: 1;
-}
-.bj-nf-px-stroke-four {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ink) 14%, transparent);
-  stroke-width: 1.35;
-  stroke-linecap: square;
-}
-.bj-nf-px-stroke-zero {
-  fill: none;
-  stroke: color-mix(in srgb, var(--thm) 36%, transparent);
-  stroke-width: 1.5;
-  stroke-linecap: square;
-}
-
-/* Tone highlights for test data cells. */
-.bj-tone-ok {
-  background: var(--ok-bg);
-  color: var(--ex);
-}
-.bj-tone-bad {
-  background: var(--bad-bg);
-  color: var(--red);
-}
-.bj-tone-ok-text {
-  color: var(--ex);
-}
-.bj-tone-bad-text {
-  color: var(--red);
-}
-
-/* KaTeX math blocks. */
+/* Unlayered KaTeX override so font-size beats unlayered katex.min.css. */
 .katex {
   font-size: 1.04em;
-}
-.math-display {
-  display: block;
-  margin: 0.6em 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 2px 0;
-}
-.math-display .katex-display {
-  margin: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

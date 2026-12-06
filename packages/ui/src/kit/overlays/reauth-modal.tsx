@@ -1,4 +1,12 @@
-import { type JSX, type SyntheticEvent, useId, useState } from "react";
+import {
+  type JSX,
+  type RefObject,
+  type SyntheticEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { Credentials } from "@better-judge/contract";
 
@@ -20,27 +28,45 @@ type ReauthFormProps = {
   readonly busy: boolean;
   readonly error?: string;
   readonly login: string;
-  readonly password: string;
+  readonly hasPassword: boolean;
+  readonly passwordRef: RefObject<HTMLInputElement | null>;
   readonly onLoginChange: (value: string) => void;
-  readonly onPasswordChange: (value: string) => void;
+  readonly onPasswordPresenceChange: (hasValue: boolean) => void;
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
+};
+
+const clearPasswordRef = (ref: RefObject<HTMLInputElement | null>): void => {
+  const input = ref.current;
+  if (input !== null) {
+    input.value = "";
+  }
 };
 
 const ReauthForm = ({
   busy,
   error,
+  hasPassword,
   login,
   onLoginChange,
-  onPasswordChange,
+  onPasswordPresenceChange,
   onSubmit,
-  password,
+  passwordRef,
 }: ReauthFormProps): JSX.Element => {
   const formId = useId();
   const loginId = `${formId}-login`;
   const passwordId = `${formId}-password`;
   const errorId = `${formId}-error`;
   const hasError = error !== undefined && error.length > 0;
-  const canSubmit = login.trim().length > 0 && password.length > 0 && !busy;
+  const canSubmit = login.trim().length > 0 && hasPassword && !busy;
+
+  useLayoutEffect(() => {
+    const input = passwordRef.current;
+    return () => {
+      if (input !== null) {
+        input.value = "";
+      }
+    };
+  }, [passwordRef]);
 
   return (
     <form autoComplete="on" className="flex flex-col gap-4" onSubmit={onSubmit}>
@@ -68,9 +94,9 @@ const ReauthForm = ({
           invalid={hasError}
           name="password"
           onChange={(event) => {
-            onPasswordChange(event.target.value);
+            onPasswordPresenceChange(event.target.value.length > 0);
           }}
-          value={password}
+          ref={passwordRef}
         />
       </Field>
       <Button
@@ -87,7 +113,7 @@ const ReauthForm = ({
   );
 };
 
-/** Presentational re-authentication dialog; credential exchange stays outside the component. */
+/** Presentational re-authentication dialog; password stays uncontrolled in the DOM and is cleared on submit/close. */
 export const ReauthModal = ({
   busy = false,
   error,
@@ -98,25 +124,33 @@ export const ReauthModal = ({
   title = "Войди, чтобы продолжить",
 }: ReauthModalProps): JSX.Element | null => {
   const [login, setLogin] = useState(initialLogin);
-  const [password, setPassword] = useState("");
+  const [hasPassword, setHasPassword] = useState(false);
   const [syncedInitial, setSyncedInitial] = useState(initialLogin);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   if (syncedInitial !== initialLogin) {
     setSyncedInitial(initialLogin);
     setLogin(initialLogin);
   }
+  if (!open && hasPassword) {
+    setHasPassword(false);
+  }
 
   const handleClose = (): void => {
-    setPassword("");
+    clearPasswordRef(passwordRef);
+    setHasPassword(false);
     onClose();
   };
 
   const handleSubmit = (event: SyntheticEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmed = login.trim();
+    const password = passwordRef.current?.value ?? "";
     if (busy || trimmed.length === 0 || password.length === 0) {
       return;
     }
+    clearPasswordRef(passwordRef);
+    setHasPassword(false);
     onSubmit({ login: trimmed, password });
   };
 
@@ -124,11 +158,12 @@ export const ReauthModal = ({
     <Modal dismissible={!busy} onClose={handleClose} open={open} size="md" title={title}>
       <ReauthForm
         busy={busy}
+        hasPassword={hasPassword}
         login={login}
         onLoginChange={setLogin}
-        onPasswordChange={setPassword}
+        onPasswordPresenceChange={setHasPassword}
         onSubmit={handleSubmit}
-        password={password}
+        passwordRef={passwordRef}
         {...(error !== undefined && { error })}
       />
     </Modal>

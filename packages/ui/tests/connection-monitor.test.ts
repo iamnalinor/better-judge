@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { providerError } from "@better-judge/contract";
+import { type Logger, providerError } from "@better-judge/contract";
 import {
   computeBackoffDelay,
   type ConnectionEnvironment,
@@ -225,6 +225,87 @@ describe("createConnectionMonitor", () => {
 
     monitor.reportNetworkError(providerError({ kind: "forbidden", retryable: false }, null));
     expect(monitor.getSnapshot()).toBe("online");
+    monitor.dispose();
+  });
+
+  it("strips ProviderError cause and stack when logging probe failures", async () => {
+    const fakeEnv = createFakeEnvironment();
+    const debug = vi.fn();
+    const logger: Logger = { debug, warn: vi.fn(), error: vi.fn() };
+    const probeError = providerError(
+      { kind: "timeout", retryable: true },
+      { header: "SECRET_PROBE_CAUSE_789" },
+      { timeoutMs: 5000 },
+    );
+    const probe = vi.fn((): Promise<void> => Promise.reject(probeError));
+
+    const monitor = createConnectionMonitor({
+      probe,
+      initialDelayMs: 1000,
+      jitterRatio: 0,
+      environment: fakeEnv.env,
+      logger,
+    });
+
+    monitor.reportNetworkError(probeError);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(debug).toHaveBeenCalledTimes(1);
+    const [, fields] = debug.mock.calls[0] as [string, Record<string, unknown>];
+    expect(fields["error"]).toEqual({
+      kind: "timeout",
+      retryable: true,
+      message: "timeout (5000 ms)",
+      detail: "5000 ms",
+    });
+    expect(JSON.stringify(fields)).not.toContain("SECRET_PROBE_CAUSE_789");
+    expect("cause" in (fields["error"] as object)).toBe(false);
+    expect("stack" in (fields["error"] as object)).toBe(false);
+
+    monitor.dispose();
+  });
+
+  it("preserves the new probe timeout and ignores stale results when an earlier probe settles late", async () => {
+    const fakeEnv = createFakeEnvironment();
+    const signals: AbortSignal[] = [];
+    const deferreds: ReturnType<typeof Promise.withResolvers<undefined>>[] = [];
+    const probe = vi.fn(async (signal: AbortSignal): Promise<void> => {
+      signals.push(signal);
+      const d = Promise.withResolvers<undefined>();
+      deferreds.push(d);
+      await d.promise;
+    });
+
+    const monitor = createConnectionMonitor({
+      probe,
+      initialDelayMs: 1000,
+      probeTimeoutMs: 5000,
+      jitterRatio: 0,
+      environment: fakeEnv.env,
+    });
+
+    monitor.reportNetworkError(providerError({ kind: "offline", retryable: true }, null));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(probe).toHaveBeenCalledTimes(1);
+
+    // Hide aborts probe 1 (though probe 1's promise has not settled yet), show starts probe 2.
+    fakeEnv.setHidden(true);
+    expect(signals[0]?.aborted).toBe(true);
+    fakeEnv.setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(signals[1]?.aborted).toBe(false);
+
+    // Stale probe 1 resolves late: must NOT clear probe 2's timeout or switch state to online.
+    deferreds[0]?.resolve(undefined);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(monitor.getSnapshot()).toBe("reconnecting");
+
+    // Advancing past probe 2's timeout MUST still abort probe 2.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(signals[1]?.aborted).toBe(true);
+
     monitor.dispose();
   });
 });

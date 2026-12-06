@@ -8,7 +8,6 @@ import {
   type Credentials,
   type CredentialStore,
   type InstanceRef,
-  isProviderError,
   type Logger,
   noopLogger,
   type Runner,
@@ -26,8 +25,12 @@ import {
   type OnSessionExpired,
   type ReauthCoordinator,
 } from "./reauth-coordinator.ts";
+import { projectErrorForLog } from "./safe-error.ts";
 import { createSessionRegistry, type SessionRegistry } from "./session-registry.ts";
+import { createSessionRunner, type RunWithSessionOptions } from "./session-runner.ts";
 import { createToastStore, type ToastStore } from "./toast-store.ts";
+
+export type { RunWithSessionOptions } from "./session-runner.ts";
 
 export type ContestAppConfig = {
   readonly provider: ContestProvider;
@@ -39,12 +42,6 @@ export type ContestAppConfig = {
   readonly onSessionExpired?: OnSessionExpired;
   readonly defaultContestId?: string;
   readonly connectionEnvironment?: ConnectionEnvironment;
-};
-
-export type RunWithSessionOptions = {
-  /** Must be set to false for non-idempotent mutations such as submit. */
-  readonly retryOnSessionExpired?: boolean;
-  readonly signal?: AbortSignal;
 };
 
 export type ContestApp = {
@@ -87,7 +84,10 @@ const finishLogout = async (
     try {
       await session.logout(signal);
     } catch (error) {
-      deps.logger.warn("Session logout failed", { contestId: session.ref.contestId, error });
+      deps.logger.warn("Session logout failed", {
+        contestId: session.ref.contestId,
+        error: projectErrorForLog(error),
+      });
     }
   }
   if (deps.credentials === undefined) {
@@ -96,7 +96,7 @@ const finishLogout = async (
   try {
     await deps.credentials.preventSilentAccess(signal);
   } catch (error) {
-    deps.logger.warn("Credential preventSilentAccess failed", { error });
+    deps.logger.warn("Credential preventSilentAccess failed", { error: projectErrorForLog(error) });
   }
 };
 
@@ -116,63 +116,6 @@ const buildProbe =
       return;
     }
     await config.provider.probe(config.instance, signal);
-  };
-
-type RunnerDeps = {
-  readonly registry: SessionRegistry;
-  readonly connection: ConnectionMonitor;
-  readonly reauth: ReauthCoordinator;
-};
-
-const recoverSession = async (
-  deps: RunnerDeps,
-  failure: {
-    readonly current: ContestSession;
-    readonly error: unknown;
-    readonly options?: RunWithSessionOptions;
-  },
-): Promise<ContestSession> => {
-  const { current, error, options } = failure;
-  deps.connection.reportNetworkError(error);
-  if (!isProviderError(error) || error.kind !== "sessionExpired") {
-    throw error;
-  }
-  const refreshed = await deps.reauth.request(
-    { ref: current.ref, user: current.user, error },
-    options?.signal,
-  );
-  deps.registry.set(refreshed);
-  if (options?.retryOnSessionExpired === false) {
-    throw error;
-  }
-  return refreshed;
-};
-
-const createSessionRunner =
-  (deps: RunnerDeps) =>
-  async <T>(
-    ref: ContestRef,
-    task: (session: ContestSession, signal?: AbortSignal) => Promise<T>,
-    options?: RunWithSessionOptions,
-  ): Promise<T> => {
-    const current = deps.registry.get(ref);
-    if (current === undefined) {
-      throw new Error(`No active session for contest ${ref.contestId}`);
-    }
-    try {
-      const result = await task(current, options?.signal);
-      deps.connection.reportSuccess();
-      return result;
-    } catch (error) {
-      const refreshed = await recoverSession(deps, {
-        current,
-        error,
-        ...(options !== undefined && { options }),
-      });
-      const retried = await task(refreshed, options?.signal);
-      deps.connection.reportSuccess();
-      return retried;
-    }
   };
 
 /** Creates the framework-agnostic Better Judge application store outside React. */
@@ -212,21 +155,27 @@ export const createContestApp = (config: ContestAppConfig): ContestApp => {
         const session = await config.provider.login(ref, credentials, signal);
         connection.reportSuccess();
         registry.set(session);
+        reauth.invalidate(ref);
         return session.user;
       } catch (error) {
         connection.reportNetworkError(error);
         throw error;
       }
     },
-    setSession: registry.set,
+    setSession: (session) => {
+      registry.set(session);
+      reauth.invalidate(session.ref);
+    },
     logout: async (ref, signal) => {
       const removed = registry.remove(ref);
+      reauth.invalidate(ref);
       await queryClient.cancelQueries({ queryKey: contestQueryKeys.contestScope(ref) });
       queryClient.removeQueries({ queryKey: contestQueryKeys.contestScope(ref) });
       await finishLogout(removed === undefined ? [] : [removed], logoutDeps, signal);
     },
     logoutAll: async (signal) => {
       const removed = registry.removeAll();
+      reauth.invalidate();
       await queryClient.cancelQueries({ queryKey: contestQueryKeys.all });
       queryClient.removeQueries({ queryKey: contestQueryKeys.all });
       await finishLogout(removed, logoutDeps, signal);

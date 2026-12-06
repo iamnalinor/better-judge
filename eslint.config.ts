@@ -367,11 +367,13 @@ export default defineConfig([
     rules: {
       ...betterTailwind.configs["recommended-error"].rules,
       "better-tailwindcss/enforce-consistent-line-wrapping": "off",
-      // Hand-written component classes in packages/ui/src/source.css and KaTeX wrappers.
+      // Hand-written component classes in packages/ui/src/source.css are detected automatically;
+      // only inline KaTeX marker classes without CSS rules are allowlisted.
       "better-tailwindcss/no-unknown-classes": [
         "error",
         {
-          ignore: ["^bj-", "^math-display$", "^math-inline$"],
+          detectComponentClasses: true,
+          ignore: ["^math-inline$"],
         },
       ],
     },
@@ -393,7 +395,14 @@ export default defineConfig([
       "unicorn/no-await-expression-member": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
       "sonarjs/no-nested-functions": "off",
-      // Shared test tooling lives in the workspace root devDependencies; package-local test deps live in the package.
+      // Shared test tooling lives in the workspace root devDependencies.
+      "import-x/no-extraneous-dependencies": ["error", { packageDir: [import.meta.dirname] }],
+    },
+  },
+  {
+    files: ["packages/ui/tests/**/*.{ts,tsx}"],
+    rules: {
+      // UI tests also import package-local devDependencies (react-router, @tanstack/react-query).
       "import-x/no-extraneous-dependencies": [
         "error",
         { packageDir: [import.meta.dirname, "packages/ui"] },

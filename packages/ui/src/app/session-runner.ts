@@ -1,0 +1,138 @@
+import {
+  type ContestRef,
+  type ContestSession,
+  isProviderError,
+  type ProviderError,
+} from "@better-judge/contract";
+
+import type { ConnectionMonitor } from "./connection-monitor.ts";
+import type { ReauthCoordinator } from "./reauth-coordinator.ts";
+import type { SessionRegistry } from "./session-registry.ts";
+
+export type RunWithSessionOptions = {
+  /** Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never auto-retry. */
+  readonly retryOnSessionExpired?: boolean;
+  readonly signal?: AbortSignal;
+};
+
+type RunnerDeps = {
+  readonly registry: SessionRegistry;
+  readonly connection: ConnectionMonitor;
+  readonly reauth: ReauthCoordinator;
+};
+
+type SessionSnapshot = {
+  readonly session: ContestSession;
+  readonly version: number;
+  readonly logoutEpoch: number;
+};
+
+const readUnloggedSession = (
+  registry: SessionRegistry,
+  started: SessionSnapshot,
+): ContestSession | null =>
+  registry.logoutEpoch(started.session.ref) === started.logoutEpoch
+    ? (registry.get(started.session.ref) ?? null)
+    : null;
+
+const resolveAfterRefresh = (
+  registry: SessionRegistry,
+  started: SessionSnapshot,
+  candidate: ContestSession,
+): ContestSession | null => {
+  const latest = readUnloggedSession(registry, started);
+  if (latest === null) {
+    return null;
+  }
+  if (latest === started.session) {
+    registry.set(candidate);
+    return candidate;
+  }
+  return latest === candidate || latest.user.id === started.session.user.id ? latest : null;
+};
+
+const obtainRefreshedSession = async (
+  deps: RunnerDeps,
+  context: {
+    readonly started: SessionSnapshot;
+    readonly latest: ContestSession;
+    readonly error: ProviderError;
+    readonly signal?: AbortSignal;
+  },
+): Promise<ContestSession | null> => {
+  const { error, latest, signal, started } = context;
+  if (latest !== started.session) {
+    return latest.user.id === started.session.user.id ? latest : null;
+  }
+  const candidate = await deps.reauth.request(
+    {
+      ref: started.session.ref,
+      user: started.session.user,
+      sessionVersion: started.version,
+      error,
+    },
+    signal,
+  );
+  return resolveAfterRefresh(deps.registry, started, candidate);
+};
+
+const recoverSession = async (
+  deps: RunnerDeps,
+  failure: {
+    readonly started: SessionSnapshot;
+    readonly error: unknown;
+    readonly options?: RunWithSessionOptions;
+  },
+): Promise<ContestSession> => {
+  const { error, options, started } = failure;
+  deps.connection.reportNetworkError(error);
+  if (!isProviderError(error) || error.kind !== "sessionExpired") {
+    throw error;
+  }
+  const latest = readUnloggedSession(deps.registry, started);
+  if (latest === null) {
+    throw error;
+  }
+  const refreshed = await obtainRefreshedSession(deps, {
+    started,
+    latest,
+    error,
+    ...(options?.signal !== undefined && { signal: options.signal }),
+  });
+  if (refreshed === null || options?.retryOnSessionExpired !== true) {
+    throw error;
+  }
+  return refreshed;
+};
+
+export const createSessionRunner =
+  (deps: RunnerDeps) =>
+  async <T>(
+    ref: ContestRef,
+    task: (session: ContestSession, signal?: AbortSignal) => Promise<T>,
+    options?: RunWithSessionOptions,
+  ): Promise<T> => {
+    const current = deps.registry.get(ref);
+    if (current === undefined) {
+      throw new Error(`No active session for contest ${ref.contestId}`);
+    }
+    const started: SessionSnapshot = {
+      session: current,
+      version: deps.registry.version(ref),
+      logoutEpoch: deps.registry.logoutEpoch(ref),
+    };
+    try {
+      const result = await task(current, options?.signal);
+      deps.connection.reportSuccess();
+      return result;
+    } catch (error) {
+      const refreshed = await recoverSession(deps, {
+        started,
+        error,
+        ...(options !== undefined && { options }),
+      });
+      const retried = await task(refreshed, options?.signal);
+      deps.connection.reportSuccess();
+      return retried;
+    }
+  };

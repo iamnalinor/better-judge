@@ -6,8 +6,10 @@ import {
   type ConnectionEnvironment,
   createBrowserEnvironment,
   createProbeTracker,
+  type ProbeHandle,
 } from "./connection-backoff.ts";
 import { createListenerHub } from "./listeners.ts";
+import { projectErrorForLog } from "./safe-error.ts";
 
 export {
   computeBackoffDelay,
@@ -55,8 +57,7 @@ type MonitorCore = {
   readonly hasRetryTimer: () => boolean;
   readonly setRetryTimer: (timer: ReturnType<typeof setTimeout>) => void;
   readonly clearRetryTimer: () => void;
-  readonly startProbe: (timeoutMs: number) => AbortController | null;
-  readonly finishProbe: (controller: AbortController) => void;
+  readonly startProbe: (timeoutMs: number) => null | ProbeHandle;
   readonly abortActiveProbe: () => void;
   readonly subscribe: (listener: () => void) => () => void;
   readonly clearListeners: () => void;
@@ -186,24 +187,27 @@ const createProbeScheduler = (
     if (core.isDisposed() || env.isHidden()) {
       return;
     }
-    const controller = core.startProbe(probeTimeoutMs);
-    if (controller === null) {
+    const activeProbe = core.startProbe(probeTimeoutMs);
+    if (activeProbe === null) {
       return;
     }
     try {
-      await probe(controller.signal);
-      if (!core.isDisposed()) {
+      await probe(activeProbe.controller.signal);
+      if (!core.isDisposed() && activeProbe.isActive()) {
         core.resetAttempt();
         core.setState("online");
       }
     } catch (error) {
-      if (!core.isDisposed() && core.getState() === "reconnecting") {
-        logger.debug("Connection probe failed", { attempt: core.getAttempt(), error });
+      if (!core.isDisposed() && activeProbe.isActive() && core.getState() === "reconnecting") {
+        logger.debug("Connection probe failed", {
+          attempt: core.getAttempt(),
+          error: projectErrorForLog(error),
+        });
         core.bumpAttempt();
         scheduleNextProbe();
       }
     } finally {
-      core.finishProbe(controller);
+      activeProbe.finish();
     }
   };
 

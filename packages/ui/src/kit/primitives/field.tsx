@@ -88,6 +88,53 @@ const PasswordToggle = ({
   );
 };
 
+const hasNonEmptyString = (value: unknown): boolean =>
+  typeof value === "string" && value.length > 0;
+
+const optionalValueProps = (
+  value: PasswordInputProps["value"],
+): { readonly value?: PasswordInputProps["value"] } => (value === undefined ? {} : { value });
+
+const usePasswordVisibility = (
+  value: PasswordInputProps["value"],
+  defaultValue: PasswordInputProps["defaultValue"],
+): {
+  readonly hasValue: boolean;
+  readonly isShown: boolean;
+  readonly syncFromText: (text: string) => void;
+  readonly toggle: (input: HTMLInputElement | null | undefined) => void;
+} => {
+  const [visible, setVisible] = useState(false);
+  const [hasUncontrolledValue, setHasUncontrolledValue] = useState(() =>
+    hasNonEmptyString(defaultValue),
+  );
+  const isControlled = value !== undefined;
+  const hasValue = isControlled ? hasNonEmptyString(value) : hasUncontrolledValue;
+
+  return {
+    hasValue,
+    isShown: visible && hasValue,
+    syncFromText: (text) => {
+      const hasText = text.length > 0;
+      if (!isControlled) {
+        setHasUncontrolledValue(hasText);
+      }
+      if (!hasText) {
+        setVisible(false);
+      }
+    },
+    toggle: (input) => {
+      if (!isControlled && input?.value.length === 0) {
+        setHasUncontrolledValue(false);
+        setVisible(false);
+        return;
+      }
+      setVisible((prev) => !prev);
+      input?.focus({ preventScroll: true });
+    },
+  };
+};
+
 export const PasswordInput = ({
   className = "",
   disabled = false,
@@ -100,9 +147,10 @@ export const PasswordInput = ({
 }: PasswordInputProps): JSX.Element => {
   const fallbackId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  const hasValue = typeof value === "string" && value.length > 0;
-  const isShown = visible && hasValue;
+  const { hasValue, isShown, syncFromText, toggle } = usePasswordVisibility(
+    value,
+    rest.defaultValue,
+  );
 
   return (
     <div className="relative" ref={wrapperRef}>
@@ -112,13 +160,11 @@ export const PasswordInput = ({
         id={id ?? fallbackId}
         invalid={invalid}
         onChange={(event) => {
-          if (event.target.value.length === 0) {
-            setVisible(false);
-          }
+          syncFromText(event.target.value);
           onChange?.(event);
         }}
         type={isShown ? "text" : "password"}
-        value={value}
+        {...optionalValueProps(value)}
         {...(ref !== undefined && { ref })}
         {...rest}
       />
@@ -127,8 +173,7 @@ export const PasswordInput = ({
           disabled={disabled}
           isShown={isShown}
           onToggle={() => {
-            setVisible((prev) => !prev);
-            wrapperRef.current?.querySelector("input")?.focus({ preventScroll: true });
+            toggle(wrapperRef.current?.querySelector("input"));
           }}
         />
       )}

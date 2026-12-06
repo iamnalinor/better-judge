@@ -30,6 +30,7 @@ export {
   contestQueryKeys,
   createDefaultQueryClient,
   NO_RETRY_MUTATION_OPTIONS,
+  type RunsQueryKey,
 } from "./app/query-keys.ts";
 export {
   createReauthCoordinator,
@@ -39,6 +40,7 @@ export {
   type ReauthPromptState,
   type SessionExpiredContext,
 } from "./app/reauth-coordinator.ts";
+export { type SafeProviderError } from "./app/safe-error.ts";
 export {
   createToastStore,
   type ToastAction,

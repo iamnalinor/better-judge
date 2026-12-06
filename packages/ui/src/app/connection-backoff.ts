@@ -60,49 +60,61 @@ export const computeBackoffDelay = (attempt: number, config: BackoffConfig): num
   return Math.round(Math.min(config.maxDelayMs, Math.max(0, base - spread + spread * factor)));
 };
 
+export type ProbeHandle = {
+  readonly controller: AbortController;
+  readonly isActive: () => boolean;
+  readonly finish: () => void;
+};
+
 export type ProbeTracker = {
-  readonly startProbe: (timeoutMs: number) => AbortController | null;
-  readonly finishProbe: (controller: AbortController) => void;
+  readonly startProbe: (timeoutMs: number) => null | ProbeHandle;
   readonly abortActiveProbe: () => void;
 };
 
 export const createProbeTracker = (): ProbeTracker => {
-  let probeTimer: null | ReturnType<typeof setTimeout> = null;
-  let activeProbe: AbortController | null = null;
-
-  const clearProbeTimer = (): void => {
-    if (probeTimer === null) {
-      return;
-    }
-    clearTimeout(probeTimer);
-    probeTimer = null;
-  };
+  let active: null | {
+    readonly controller: AbortController;
+    readonly clearTimer: () => void;
+  } = null;
 
   return {
     startProbe: (timeoutMs) => {
-      if (activeProbe !== null) {
+      if (active !== null) {
         return null;
       }
       const controller = new AbortController();
-      activeProbe = controller;
-      probeTimer = setTimeout(() => {
+      let timer: null | ReturnType<typeof setTimeout> = setTimeout(() => {
+        timer = null;
         controller.abort();
       }, timeoutMs);
-      return controller;
-    },
-    finishProbe: (controller) => {
-      clearProbeTimer();
-      if (activeProbe === controller) {
-        activeProbe = null;
-      }
+      const clearTimer = (): void => {
+        if (timer === null) {
+          return;
+        }
+        clearTimeout(timer);
+        timer = null;
+      };
+      const entry = { controller, clearTimer };
+      active = entry;
+      return {
+        controller,
+        isActive: () => active === entry,
+        finish: () => {
+          clearTimer();
+          if (active === entry) {
+            active = null;
+          }
+        },
+      };
     },
     abortActiveProbe: () => {
-      clearProbeTimer();
-      if (activeProbe === null) {
+      if (active === null) {
         return;
       }
-      activeProbe.abort();
-      activeProbe = null;
+      const current = active;
+      active = null;
+      current.clearTimer();
+      current.controller.abort();
     },
   };
 };

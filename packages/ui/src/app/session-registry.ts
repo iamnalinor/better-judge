@@ -13,6 +13,7 @@ export type SessionRegistry = {
   readonly first: () => ContestSession | undefined;
   readonly capabilities: (ref: ContestRef) => Capabilities | undefined;
   readonly version: (ref: ContestRef) => number;
+  readonly logoutEpoch: (ref: ContestRef) => number;
   readonly subscribe: (listener: () => void) => () => void;
   readonly clear: () => void;
 };
@@ -27,8 +28,14 @@ export const createSessionRegistry = (): SessionRegistry => {
   const sessions = new Map<string, ContestSession>();
   const activeUsers = new Map<string, string>();
   const versions = new Map<string, number>();
+  const logoutEpochs = new Map<string, number>();
   const capabilitiesCache = new WeakMap<ContestSession, Capabilities>();
   const listeners = new Set<() => void>();
+
+  const bumpLogoutEpoch = (ref: ContestRef): void => {
+    const scope = contestScopeKey(ref);
+    logoutEpochs.set(scope, (logoutEpochs.get(scope) ?? 0) + 1);
+  };
 
   const notify = (ref: ContestRef): void => {
     const scope = contestScopeKey(ref);
@@ -54,6 +61,7 @@ export const createSessionRegistry = (): SessionRegistry => {
       const scope = contestScopeKey(ref);
       const userId = activeUsers.get(scope);
       const existing = get(ref, userId);
+      bumpLogoutEpoch(ref);
       if (userId !== undefined) {
         sessions.delete(sessionKey(ref, userId));
         activeUsers.delete(scope);
@@ -66,6 +74,7 @@ export const createSessionRegistry = (): SessionRegistry => {
       sessions.clear();
       activeUsers.clear();
       for (const session of removed) {
+        bumpLogoutEpoch(session.ref);
         notify(session.ref);
       }
       return removed;
@@ -85,6 +94,7 @@ export const createSessionRegistry = (): SessionRegistry => {
       return derived;
     },
     version: (ref) => versions.get(contestScopeKey(ref)) ?? 0,
+    logoutEpoch: (ref) => logoutEpochs.get(contestScopeKey(ref)) ?? 0,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

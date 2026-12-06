@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { type JSX, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { providerError } from "@better-judge/contract";
 import {
   BrandMark,
   BrandWordmark,
@@ -21,6 +22,7 @@ import {
   NotFound,
   PasswordInput,
   ReauthModal,
+  type RouterLinkProps,
   RunPageSkeleton,
   RunPanelSkeleton,
   RunsSkeleton,
@@ -48,6 +50,7 @@ import {
   createStubSession,
   TEST_CONTEST_REF,
   TEST_INSTANCE,
+  TEST_USER,
 } from "./support/stub-provider.ts";
 
 const ModalHarness = (): JSX.Element => {
@@ -74,6 +77,15 @@ const ModalHarness = (): JSX.Element => {
       </Modal>
     </div>
   );
+};
+
+const captureRejection = async (promise: Promise<unknown> | undefined): Promise<unknown> => {
+  try {
+    await promise;
+    return null;
+  } catch (error) {
+    return error;
+  }
 };
 
 describe("ContestAppProvider and hooks", () => {
@@ -131,6 +143,193 @@ describe("ContestAppProvider and hooks", () => {
     expect(submitAttempt).toHaveBeenCalledTimes(1);
 
     app.dispose();
+  });
+
+  it("renders default ReauthModal automatically on active reauth prompt and wires submit and cancel", async () => {
+    const user = userEvent.setup();
+    const app = createContestApp({
+      provider: createStubProvider(),
+      instance: TEST_INSTANCE,
+    });
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+
+    render(
+      <ContestAppProvider app={app} router={createStubRouter()}>
+        <div>Контент</div>
+      </ContestAppProvider>,
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    let firstRequest: Promise<unknown> | undefined;
+    act(() => {
+      firstRequest = app.reauth.request({
+        ref: TEST_CONTEST_REF,
+        user: TEST_USER,
+        error: expired,
+      });
+    });
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Логин")).toHaveValue("student1");
+
+    await user.type(screen.getByLabelText("Пароль"), "fresh-pass");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    await expect(firstRequest).resolves.toMatchObject({ user: { login: "student1" } });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    let secondRequest: Promise<unknown> | undefined;
+    act(() => {
+      secondRequest = app.reauth.request({
+        ref: TEST_CONTEST_REF,
+        user: TEST_USER,
+        error: expired,
+      });
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    const secondOutcome = captureRejection(secondRequest);
+    await user.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(await secondOutcome).toBe(expired);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    app.dispose();
+  });
+});
+
+const collectReactHookStrings = (element: Element): string[] => {
+  const fiberEntry = Object.entries(element).find(([key]) => key.startsWith("__reactFiber$"));
+  if (fiberEntry === undefined) {
+    return [];
+  }
+  const values: string[] = [];
+  let fiber: unknown = fiberEntry[1];
+  while (fiber !== null && typeof fiber === "object") {
+    const record = fiber as Record<string, unknown>;
+    let hook: unknown = record["memoizedState"];
+    while (hook !== null && typeof hook === "object") {
+      const hookRecord = hook as Record<string, unknown>;
+      if (typeof hookRecord["memoizedState"] === "string") {
+        values.push(hookRecord["memoizedState"]);
+      }
+      hook = hookRecord["next"];
+    }
+    fiber = record["return"];
+  }
+  return values;
+};
+
+describe("ReauthModal password hygiene", () => {
+  it("keeps password out of React state and clears input.value on submit, close, and open=false", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const onClose = vi.fn();
+
+    const { rerender } = render(
+      <ReauthModal initialLogin="student1" onClose={onClose} onSubmit={onSubmit} open />,
+    );
+
+    const passwordInput = screen.getByLabelText<HTMLInputElement>("Пароль");
+    const enteredSecret = ["never", "in", "react", "state"].join("-");
+    await user.type(passwordInput, enteredSecret);
+
+    expect(collectReactHookStrings(passwordInput)).not.toContain(enteredSecret);
+
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(onSubmit).toHaveBeenCalledWith({
+      login: "student1",
+      password: enteredSecret,
+    });
+    expect(passwordInput.value).toBe("");
+
+    await user.type(passwordInput, "cleared-on-close");
+    await user.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(passwordInput.value).toBe("");
+
+    await user.type(passwordInput, "cleared-on-prop-close");
+    rerender(
+      <ReauthModal initialLogin="student1" onClose={onClose} onSubmit={onSubmit} open={false} />,
+    );
+    expect(passwordInput.value).toBe("");
+  });
+});
+
+describe("Toast action links", () => {
+  it("renders a link via router.Link when action.href is provided inside ContestAppProvider", async () => {
+    const user = userEvent.setup();
+    const onActionClick = vi.fn();
+    const navigated: string[] = [];
+    const baseRouter = createStubRouter("/ejudge");
+    const router = {
+      ...baseRouter,
+      Link: ({ children, className, onClick, to }: RouterLinkProps): JSX.Element => (
+        <a
+          className={className}
+          data-router-link=""
+          href={to}
+          onClick={(event) => {
+            event.preventDefault();
+            navigated.push(to);
+            onClick?.();
+          }}
+        >
+          {children}
+        </a>
+      ),
+    };
+    const app = createContestApp({
+      provider: createStubProvider(),
+      instance: TEST_INSTANCE,
+    });
+
+    render(
+      <ContestAppProvider app={app} router={router}>
+        <Toaster />
+      </ContestAppProvider>,
+    );
+
+    act(() => {
+      app.toasts.push({
+        title: "Посылка проверена",
+        tone: "success",
+        durationMs: 0,
+        action: { label: "Открыть посылку", href: "/ejudge/2401/runs/7", onClick: onActionClick },
+      });
+    });
+
+    const link = screen.getByRole("link", { name: "Открыть посылку" });
+    expect(link).toHaveAttribute("href", "/ejudge/2401/runs/7");
+    expect(link).toHaveAttribute("data-router-link", "");
+    expect(screen.queryByRole("button", { name: "Открыть посылку" })).not.toBeInTheDocument();
+
+    await user.click(link);
+    expect(navigated).toEqual(["/ejudge/2401/runs/7"]);
+    expect(onActionClick).toHaveBeenCalledTimes(1);
+
+    app.dispose();
+  });
+
+  it("renders a native anchor when action.href is used in a standalone Toaster", () => {
+    render(
+      <Toaster
+        items={[
+          {
+            id: "t-link",
+            title: "Готово",
+            tone: "info",
+            durationMs: 0,
+            action: { label: "Перейти", href: "/runs/9" },
+          },
+        ]}
+        onDismiss={() => undefined}
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "Перейти" });
+    expect(link).toHaveAttribute("href", "/runs/9");
+    expect(screen.queryByRole("button", { name: "Перейти" })).not.toBeInTheDocument();
   });
 });
 

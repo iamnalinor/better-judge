@@ -1,11 +1,56 @@
 import { type JSX, useEffect, useState } from "react";
 
-import type { ToastItem, ToastTone } from "../../app/toast-store.ts";
+import type { ToastAction, ToastItem, ToastTone } from "../../app/toast-store.ts";
 
-import { useContestApp, useToasts } from "../../app/contest-app-provider.tsx";
+import {
+  useContestApp,
+  useOptionalRouterAdapter,
+  useToasts,
+} from "../../app/contest-app-provider.tsx";
 import { X } from "../primitives/icons.tsx";
 
 const LEAVE_DELAY_MS = 200;
+
+const ACTION_CLASS =
+  "bj-hov bj-press hit-44 relative flex-none rounded-md border border-rule bg-wash px-2.5 py-1 text-caption font-semibold text-ink no-underline";
+
+const isExternalHref = (href: string): boolean => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href);
+
+const ToastActionControl = ({
+  action,
+  onClose,
+}: {
+  readonly action: ToastAction;
+  readonly onClose: () => void;
+}): JSX.Element => {
+  const router = useOptionalRouterAdapter();
+  const handleClick = (): void => {
+    action.onClick?.();
+    onClose();
+  };
+
+  if (action.href !== undefined) {
+    if (router !== null && !isExternalHref(action.href)) {
+      const Link = router.Link;
+      return (
+        <Link className={ACTION_CLASS} onClick={handleClick} to={action.href}>
+          {action.label}
+        </Link>
+      );
+    }
+    return (
+      <a className={ACTION_CLASS} href={action.href} onClick={handleClick}>
+        {action.label}
+      </a>
+    );
+  }
+
+  return (
+    <button className={ACTION_CLASS} onClick={handleClick} type="button">
+      {action.label}
+    </button>
+  );
+};
 
 const TONE_INDICATOR: Readonly<Record<ToastTone, string>> = {
   info: "bg-def",
@@ -67,18 +112,7 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
           <span className="block truncate text-footnote text-muted">{item.detail}</span>
         )}
       </div>
-      {item.action !== undefined && (
-        <button
-          className="bj-hov bj-press hit-44 relative flex-none rounded-md border border-rule bg-wash px-2.5 py-1 text-caption font-semibold text-ink"
-          onClick={() => {
-            item.action?.onClick?.();
-            close();
-          }}
-          type="button"
-        >
-          {item.action.label}
-        </button>
-      )}
+      {item.action !== undefined && <ToastActionControl action={item.action} onClose={close} />}
       <button
         aria-label="Закрыть"
         className="bj-hov bj-press hit-44 relative flex size-8 flex-none items-center justify-center rounded-md border-0 bg-transparent text-muted"
