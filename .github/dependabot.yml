@@ -2,7 +2,9 @@ version: 2
 updates:
   # Every Dependabot PR costs CI minutes: monthly, minor/patch bumps grouped.
   - package-ecosystem: bun
-    directory: /
+    directories:
+      - /
+      - /packages/provider-mock
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

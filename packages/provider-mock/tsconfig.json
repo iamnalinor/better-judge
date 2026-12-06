@@ -3,7 +3,11 @@
   "compilerOptions": {
     "noEmit": true,
     "isolatedDeclarations": false,
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    "paths": {
+      "@better-judge/contract": ["../contract/src/index.ts"],
+      "@better-judge/provider-mock": ["./src/index.ts"]
+    }
   },
   "include": ["src", "tests"],
   "references": [

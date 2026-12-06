@@ -15,5 +15,9 @@
   ],
   "scripts": {
     "build": "tsc -b tsconfig.build.json"
+  },
+  "dependencies": {
+    "@better-judge/contract": "workspace:*",
+    "katex": "0.19.1"
   }
 }
