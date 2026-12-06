@@ -46,7 +46,7 @@ The default root entrypoint starts the eJudge daemons, fcgiwrap and nginx. The e
 
 nginx serves static assets under `/ejudge/` and forwards `/cgi-bin/` requests to fcgiwrap over a private Unix socket. fcgiwrap runs the installed CGI programs as `www-data`. eJudge compiles legacy CSP pages on first access. Access logs omit query strings and Referer. The web log filters redact session tokens from paths and diagnostics.
 
-The entrypoint exits with an error if nginx, fcgiwrap, a web log filter or a required eJudge daemon exits unexpectedly. On shutdown it gives nginx up to 10 seconds before moving on to eJudge. During startup it clears the nginx PID file and FastCGI socket, which can survive an abrupt stop of the container.
+The entrypoint exits with an error if nginx, fcgiwrap, a web log filter or a required eJudge daemon exits unexpectedly. On shutdown it gives nginx up to 10 seconds before moving on to eJudge. If `ejudge-control stop` fails or times out, the container reports the stop status unless an earlier failure already supplied a nonzero exit code. During startup it clears the nginx PID file and FastCGI socket, which can survive an abrupt stop of the container.
 
 ## Source and build notes
 
