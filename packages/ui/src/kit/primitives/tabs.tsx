@@ -54,21 +54,19 @@ export const Tabs = <T extends string>({
     return () => {
       cancelAnimationFrame(rafId);
     };
-  }, [tabs.length, value]);
+  }, [tabs, value]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") {
       return;
     }
     const index = tabs.findIndex((tab) => tab.id === value);
-    if (index === -1 || tabs.length === 0) {
-      return;
-    }
     const delta = event.key === "ArrowRight" ? 1 : tabs.length - 1;
-    const next = tabs[(index + delta) % tabs.length];
+    const next = index === -1 ? undefined : tabs[(index + delta) % tabs.length];
     if (next === undefined) {
       return;
     }
+    event.preventDefault();
     onChange(next.id);
     moveFocus(listRef.current);
   };

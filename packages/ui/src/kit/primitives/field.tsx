@@ -3,6 +3,8 @@ import {
   type JSX,
   type ReactNode,
   type Ref,
+  type RefObject,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -11,7 +13,8 @@ import {
 import { Eye } from "./icons.tsx";
 
 export type FieldProps = {
-  readonly id?: string;
+  /** The id of the input or another labelable control. */
+  readonly id: string;
   readonly label: string;
   readonly error?: string;
   readonly errorId?: string;
@@ -25,7 +28,7 @@ export const Field = ({ children, error, errorId, hint, id, label }: FieldProps)
       {label}
     </label>
     {children}
-    {hint !== undefined && error === undefined && (
+    {hint !== undefined && (error === undefined || error.length === 0) && (
       <p className="m-0 text-caption text-muted">{hint}</p>
     )}
     {error !== undefined && error.length > 0 && (
@@ -96,6 +99,7 @@ const optionalValueProps = (
 ): { readonly value?: PasswordInputProps["value"] } => (value === undefined ? {} : { value });
 
 const usePasswordVisibility = (
+  wrapperRef: RefObject<HTMLDivElement | null>,
   value: PasswordInputProps["value"],
   defaultValue: PasswordInputProps["defaultValue"],
 ): {
@@ -110,6 +114,34 @@ const usePasswordVisibility = (
   );
   const isControlled = value !== undefined;
   const hasValue = isControlled ? hasNonEmptyString(value) : hasUncontrolledValue;
+
+  if (visible && !hasValue) {
+    setVisible(false);
+  }
+
+  useEffect(() => {
+    const input = wrapperRef.current?.querySelector("input");
+    const form = input?.form;
+    if (form === undefined || form === null || input === undefined || input === null) {
+      return;
+    }
+    const reset = (event: Event): void => {
+      // Read the input after the browser has applied its default value.
+      queueMicrotask(() => {
+        if (event.defaultPrevented || !input.isConnected) {
+          return;
+        }
+        setVisible(false);
+        if (!isControlled) {
+          setHasUncontrolledValue(input.value.length > 0);
+        }
+      });
+    };
+    form.addEventListener("reset", reset);
+    return () => {
+      form.removeEventListener("reset", reset);
+    };
+  }, [isControlled, wrapperRef]);
 
   return {
     hasValue,
@@ -148,6 +180,7 @@ export const PasswordInput = ({
   const fallbackId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { hasValue, isShown, syncFromText, toggle } = usePasswordVisibility(
+    wrapperRef,
     value,
     rest.defaultValue,
   );

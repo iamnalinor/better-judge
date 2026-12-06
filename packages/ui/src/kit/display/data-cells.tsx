@@ -63,7 +63,13 @@ const buildCells = (data: TestDataCellInput): readonly DataCell[] => {
       note: data.signal ?? "Ошибка выполнения",
     });
   } else if (data.got.length === 0) {
-    cells.push({ title: "Получено", lines: [], whole: "", note: "Нет вывода" });
+    const hasExpectedOutput = expectedLines?.some((line) => line.trimEnd().length > 0) === true;
+    cells.push({
+      title: "Получено",
+      lines: [],
+      whole: hasExpectedOutput ? "bad" : "",
+      note: "Нет вывода",
+    });
   } else {
     cells.push(makeCell("Получено", gotLines ?? [], { other: expectedLines, tone: "bad" }));
   }

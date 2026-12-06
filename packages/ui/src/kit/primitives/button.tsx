@@ -53,10 +53,11 @@ export const Button = ({
   size = "md",
   type = "button",
   variant = "secondary",
+  "aria-busy": ariaBusy,
   ...rest
 }: ButtonProps): JSX.Element => (
   <button
-    aria-busy={loading || undefined}
+    aria-busy={loading || ariaBusy}
     className={composeButtonClass({ variant, size, loading, className })}
     disabled={disabled || loading}
     type={type}

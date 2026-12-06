@@ -83,6 +83,7 @@ describe("computeBackoffDelay", () => {
 
     const minJitter = computeBackoffDelay(5, { ...config, random: () => 0 });
     expect(minJitter).toBe(24_000);
+    expect(computeBackoffDelay(5, { ...config, maxDelayMs: -1 })).toBe(0);
   });
 });
 
@@ -262,6 +263,36 @@ describe("createConnectionMonitor", () => {
     expect("cause" in (fields["error"] as object)).toBe(false);
     expect("stack" in (fields["error"] as object)).toBe(false);
 
+    monitor.dispose();
+  });
+
+  it("retries a timed-out manual check even when the probe ignores abort", async () => {
+    const late = Promise.withResolvers<undefined>();
+    const retry = Promise.withResolvers<undefined>();
+    const probe = vi
+      .fn<(signal: AbortSignal) => Promise<void>>()
+      .mockReturnValueOnce(late.promise)
+      .mockReturnValueOnce(retry.promise);
+    const monitor = createConnectionMonitor({
+      probe,
+      initialDelayMs: 100,
+      probeTimeoutMs: 500,
+      jitterRatio: 0,
+    });
+
+    monitor.checkNow();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(probe.mock.calls[0]?.[0].aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(probe).toHaveBeenCalledTimes(2);
+
+    late.resolve(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(monitor.getSnapshot()).toBe("reconnecting");
+
+    retry.resolve(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(monitor.getSnapshot()).toBe("online");
     monitor.dispose();
   });
 

@@ -28,7 +28,9 @@ const MATH_SELECTOR = ".math-display, .math-inline, .katex-display, .katex";
 
 const findMathRoot = (node: Node): Element | null => {
   const element = node instanceof Element ? node : node.parentElement;
-  return element?.closest(MATH_SELECTOR) ?? null;
+  return (
+    element?.closest(".math-display, .katex-display") ?? element?.closest(MATH_SELECTOR) ?? null
+  );
 };
 
 const texSourceOf = (element: Element): string => {

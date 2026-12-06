@@ -107,9 +107,7 @@ export const createModalChannel = (provider: ContestProvider): ModalChannel => {
         reject(createAbortError(signal));
         return;
       }
-      if (store.getPending() !== null) {
-        store.rejectPending(context.error);
-      }
+      cancelActivePending(store);
       const onAbort = (): void => {
         if (store.getPending() === entry) {
           store.rejectPending(signal === undefined ? context.error : createAbortError(signal));

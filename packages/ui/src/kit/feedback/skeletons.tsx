@@ -206,7 +206,7 @@ export const StatementSkeleton = (): JSX.Element => (
   <div
     aria-busy="true"
     aria-label="Загрузка условия"
-    className="flex flex-col gap-4 p-5"
+    className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-5"
     role="status"
   >
     <div className={`h-6 w-3/4 ${BAR}`} />
@@ -231,7 +231,7 @@ export const StatementSkeleton = (): JSX.Element => (
       <div className={`h-4 w-4/5 ${BAR}`} />
     </div>
     <div className={`mt-2 h-4 w-32 ${BAR}`} />
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div className={`h-20 ${BAR}`} />
       <div className={`h-20 ${BAR}`} />
     </div>

@@ -35,13 +35,6 @@ type ReauthFormProps = {
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
 };
 
-const clearPasswordRef = (ref: RefObject<HTMLInputElement | null>): void => {
-  const input = ref.current;
-  if (input !== null) {
-    input.value = "";
-  }
-};
-
 const ReauthForm = ({
   busy,
   error,
@@ -72,6 +65,7 @@ const ReauthForm = ({
     <form autoComplete="on" className="flex flex-col gap-4" onSubmit={onSubmit}>
       <Field id={loginId} label="Логин">
         <TextInput
+          aria-describedby={hasError ? errorId : undefined}
           autoCapitalize="off"
           autoComplete="username"
           disabled={busy}
@@ -137,7 +131,7 @@ export const ReauthModal = ({
   }
 
   const handleClose = (): void => {
-    clearPasswordRef(passwordRef);
+    passwordRef.current?.form?.reset();
     setHasPassword(false);
     onClose();
   };
@@ -149,7 +143,7 @@ export const ReauthModal = ({
     if (busy || trimmed.length === 0 || password.length === 0) {
       return;
     }
-    clearPasswordRef(passwordRef);
+    event.currentTarget.reset();
     setHasPassword(false);
     onSubmit({ login: trimmed, password });
   };
