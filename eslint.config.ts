@@ -292,6 +292,31 @@ export default defineConfig([
     },
   },
 
+  {
+    files: ["**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
+    // The contract entry point re-exports the constructor for trusted consumers.
+    ignores: [
+      "packages/contract/src/index.ts",
+      "packages/provider-*/src/sanitize/sanitize-html.ts",
+      "packages/provider-mock/**",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex:
+                "(^|/)contract(/|$)|^\\./index(\\.[cm]?[jt]s)?$|(^|/)statement(\\.[cm]?[jt]s)?$",
+              importNames: ["assumeSanitizedHtml"],
+              message: "Only a provider HTML sanitizer or the mock provider may brand HTML.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // ── Dev scripts own stdout/stderr and the exit code ──────────────────────────
   {
     files: ["scripts/**"],

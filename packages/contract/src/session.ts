@@ -1,0 +1,65 @@
+import type { Clarification, ClarificationSummary } from "./models/clarification.ts";
+import type { ContestStatus, ContestSummary } from "./models/contest.ts";
+import type { CustomRunResult } from "./models/custom-run.ts";
+import type { UserIdentity } from "./models/identity.ts";
+import type { ProblemDetails } from "./models/problem.ts";
+import type {
+  ByteRange,
+  ProtocolDepth,
+  RunDetails,
+  RunFilter,
+  RunSummary,
+  TestDataKind,
+} from "./models/run.ts";
+import type { Standings } from "./models/standings.ts";
+import type { Statement } from "./models/statement.ts";
+import type { SubmitInput, SubmitReceipt } from "./models/submission.ts";
+import type { ContestRef, ProblemId, RunId } from "./refs.ts";
+
+type Load<T> = (signal?: AbortSignal) => Promise<T>;
+
+export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
+export type StandingsFeature = { readonly load: Load<Standings> };
+export type VariantFeature = { readonly load: Load<readonly ProblemId[]> };
+export type Deadline = { readonly at: number; readonly problemId?: ProblemId };
+export type DeadlinesFeature = { readonly load: Load<readonly Deadline[]> };
+export type ClarsFeature = {
+  readonly list: Load<readonly ClarificationSummary[]>;
+  readonly read: (id: string, signal?: AbortSignal) => Promise<Clarification>;
+};
+
+export type CustomRunFeature = {
+  readonly submit: (
+    input: SubmitInput & { readonly stdin: string },
+    signal?: AbortSignal,
+  ) => Promise<string>;
+  readonly result: (id: string, signal?: AbortSignal) => Promise<CustomRunResult>;
+};
+
+export type ContestSession = {
+  readonly ref: ContestRef;
+  readonly user: UserIdentity;
+  readonly protocolDepth: ProtocolDepth;
+  readonly status: Load<ContestStatus>;
+  readonly problem: (id: ProblemId, signal?: AbortSignal) => Promise<ProblemDetails>;
+  readonly statement: (id: ProblemId, signal?: AbortSignal) => Promise<Statement>;
+  readonly attachment: (id: ProblemId, file: string, signal?: AbortSignal) => Promise<Blob>;
+  readonly submit: (input: SubmitInput, signal?: AbortSignal) => Promise<SubmitReceipt>;
+  readonly runs: (filter: RunFilter, signal?: AbortSignal) => Promise<readonly RunSummary[]>;
+  readonly run: (id: RunId, signal?: AbortSignal) => Promise<RunDetails>;
+  readonly runTest?: (
+    ...args: readonly [
+      id: RunId,
+      testNum: number,
+      kind: TestDataKind,
+      range?: ByteRange,
+      signal?: AbortSignal,
+    ]
+  ) => Promise<Uint8Array>;
+  readonly logout: Load<void>;
+  readonly standings?: StandingsFeature;
+  readonly customRun?: CustomRunFeature;
+  readonly clars?: ClarsFeature;
+  readonly deadlines?: DeadlinesFeature;
+  readonly variant?: VariantFeature;
+};
