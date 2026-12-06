@@ -22,8 +22,4 @@ export type ProblemDetails = ProblemSummary & {
   readonly attempts?: number;
   readonly bestRun?: RunId;
   readonly bestScore?: number;
-  /** Deadlines are Unix milliseconds. The penalty is the current loss in points. */
-  readonly deadline?: number;
-  readonly nextSoftDeadline?: number;
-  readonly datePenalty?: number;
 };

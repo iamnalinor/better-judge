@@ -21,8 +21,27 @@ type Load<T> = (signal?: AbortSignal) => Promise<T>;
 export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
 export type StandingsFeature = { readonly load: Load<Standings> };
 export type VariantFeature = { readonly load: Load<readonly ProblemId[]> };
-export type Deadline = { readonly at: number; readonly problemId?: ProblemId };
-export type DeadlinesFeature = { readonly load: Load<readonly Deadline[]> };
+
+/**
+ * Providers return every deadline, including past ones, in any order. The UI sorts
+ * by time and uses it to show upcoming deadlines, elapsed deadlines and time remaining.
+ * The provider owns scoring tiers, penalties and formulas. New rules need only new
+ * wording here, so the UI can present them without interpreting the scoring model.
+ */
+export type DeadlineNote = {
+  /** Milliseconds since the Unix epoch. */
+  readonly at: number;
+  /** A missing ID makes this a contest-wide deadline. */
+  readonly problemId?: ProblemId;
+  /** Short nominative label in the UI language, displayed without inflection. */
+  readonly title: string;
+  /** Provider wording that explains the consequence for the participant. */
+  readonly note?: string;
+  /** After this moment submissions close, so the UI can explain a disabled submit action. */
+  readonly blocksSubmission?: boolean;
+};
+
+export type DeadlinesFeature = { readonly load: Load<readonly DeadlineNote[]> };
 export type ClarsFeature = {
   readonly list: Load<readonly ClarificationSummary[]>;
   readonly read: (id: string, signal?: AbortSignal) => Promise<Clarification>;
