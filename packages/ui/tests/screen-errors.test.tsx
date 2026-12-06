@@ -7,6 +7,7 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { LoginView } from "@better-judge/ui/screens";
 
 import { describeUiError } from "../src/screens/parts/error-view.ts";
+import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
 describe("screen errors", () => {
@@ -15,7 +16,6 @@ describe("screen errors", () => {
     const login = vi.fn().mockRejectedValue(
       providerError({ kind: "invalidCredentials", retryable: false }, "sensitive server reply", {
         reason: "ERR_PERMISSION_DENIED",
-        userReason: "accessDenied",
       }),
     );
     const app = createContestApp({
@@ -29,23 +29,41 @@ describe("screen errors", () => {
     );
     await user.type(screen.getByLabelText("Логин"), "participant");
     await user.type(screen.getByLabelText("Пароль", { selector: "input" }), "example");
+    await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    expect(
-      await screen.findByText("Сервер отказал во входе (ERR_PERMISSION_DENIED)"),
-    ).toBeVisible();
+    expect(await screen.findByText("Не удалось войти (ERR_PERMISSION_DENIED)")).toBeVisible();
     expect(screen.queryByText(/sensitive server reply/u)).toBeNull();
+    expect(screen.getByLabelText("Пароль", { selector: "input" })).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Показать пароль" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Скрыть пароль" })).toBeNull();
     app.dispose();
   });
 
-  it.each([
-    ["contestFinished", "Контест уже завершён"],
-    ["contestNotStarted", "Контест ещё не начался"],
-  ] as const)("distinguishes contest state %s", (userReason, title) => {
+  it("shows provider copy as plain text and keeps action and diagnostics separate", async () => {
+    const onCheckRuns = vi.fn();
+    const error = Object.assign(
+      providerError({ kind: "submitOutcomeUnknown", retryable: false }, "sensitive reply", {
+        reason: "MISSING_RECEIPT",
+      }),
+      { userMessage: "Проверь посылку в разделе <Посылки>." },
+    );
+    render(<SubmitErrorBanner error={error} onCheckRuns={onCheckRuns} onDismiss={vi.fn()} />);
+    expect(screen.getByText("Проверь посылку в разделе <Посылки>.")).toBeVisible();
+    expect(screen.getByText("submitOutcomeUnknown: MISSING_RECEIPT")).toBeVisible();
+    expect(screen.queryByText("sensitive reply")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Проверить посылки" }));
+    expect(onCheckRuns).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to the error kind without a user message", () => {
     const error = providerError({ kind: "contestNotRunning", retryable: false }, null, {
       reason: "CONTEST_STATE",
-      userReason,
     });
-    expect(describeUiError(error).title).toBe(title);
+    expect(describeUiError(error)).toMatchObject({
+      title: "Контест недоступен",
+      description: "Контест ещё не начался или уже завершён.",
+      summary: "contestNotRunning: CONTEST_STATE",
+    });
   });
 
   it("keeps a neutral title when the provider gives no precise login reason", () => {

@@ -35,13 +35,33 @@ const formatContestEndLabel = (
     : formatShortDate(endsAt);
 };
 
+type ContestGroup = "closed" | "open" | "upcoming";
+
+const contestGroup = ({ startsAt, endsAt }: ContestSummary, now: number): ContestGroup => {
+  if (endsAt !== undefined && endsAt <= now) {
+    return "closed";
+  }
+  return startsAt !== undefined && startsAt > now ? "upcoming" : "open";
+};
+
+const CONTEST_GROUP_LABELS: Readonly<Record<ContestGroup, string>> = {
+  upcoming: "Предстоящие",
+  open: "Идут",
+  closed: "Закрыты",
+};
+
+const contestRowTime = (contest: ContestSummary, group: ContestGroup, now: number): string =>
+  group === "upcoming" && contest.startsAt !== undefined
+    ? formatShortDate(contest.startsAt)
+    : formatContestEndLabel(contest.endsAt, group === "closed", now);
+
 const ContestRow = ({
   contest,
-  isClosed,
+  group,
   now,
 }: {
   readonly contest: ContestSummary;
-  readonly isClosed: boolean;
+  readonly group: ContestGroup;
   readonly now: number;
 }): JSX.Element => {
   const router = useRouterAdapter();
@@ -59,25 +79,25 @@ const ContestRow = ({
     >
       <span className="px-3 font-semibold text-muted tabular-nums">{contest.ref.contestId}</span>
       <Link
-        className={`min-w-0 truncate px-3 after:absolute after:inset-0 ${isClosed ? "text-muted" : "text-ink"}`}
+        className={`min-w-0 truncate px-3 after:absolute after:inset-0 ${group === "closed" ? "text-muted" : "text-ink"}`}
         to={href}
       >
         {contest.title}
       </Link>
       <span className="px-3 text-right text-footnote whitespace-nowrap text-muted md:text-body">
-        {formatContestEndLabel(contest.endsAt, isClosed, now)}
+        {contestRowTime(contest, group, now)}
       </span>
     </div>
   );
 };
 
-const TableHeader = (): JSX.Element => (
+const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element => (
   <div
     className={`${ROW_COLS} hidden border-b border-rule2 text-footnote font-semibold text-muted md:grid`}
   >
     <span className="px-3 py-2.5">№</span>
     <span className="px-3 py-2.5">Контест</span>
-    <span className="px-3 py-2.5 text-right">Окончание</span>
+    <span className="px-3 py-2.5 text-right">{group === "upcoming" ? "Начало" : "Окончание"}</span>
   </div>
 );
 
@@ -91,32 +111,37 @@ const ContestsSections = ({
   if (contests.length === 0) {
     return <Empty title="Контестов пока нет" />;
   }
-  const open = contests.filter((item) => item.endsAt === undefined || item.endsAt > now);
-  const closed = contests
-    .filter((item) => item.endsAt !== undefined && item.endsAt <= now)
-    .toSorted((a, b) => (b.endsAt ?? 0) - (a.endsAt ?? 0));
+  const byGroup = Map.groupBy(contests, (contest) => contestGroup(contest, now));
+  const groups = [
+    { type: "open", items: byGroup.get("open") ?? [] },
+    {
+      type: "upcoming",
+      items: (byGroup.get("upcoming") ?? []).toSorted(
+        (a, b) => (a.startsAt ?? 0) - (b.startsAt ?? 0),
+      ),
+    },
+    {
+      type: "closed",
+      items: (byGroup.get("closed") ?? []).toSorted((a, b) => (b.endsAt ?? 0) - (a.endsAt ?? 0)),
+    },
+  ] as const;
 
   return (
-    <>
-      {open.length > 0 && (
-        <section>
-          <h2 className="m-0 mb-2 text-title3 font-semibold text-ink">Идут</h2>
-          <TableHeader />
-          {open.map((contest) => (
-            <ContestRow contest={contest} isClosed={false} key={contest.ref.contestId} now={now} />
-          ))}
-        </section>
-      )}
-      {closed.length > 0 && (
-        <section className={open.length > 0 ? "mt-12" : ""}>
-          <h2 className="m-0 mb-2 text-title3 font-semibold text-ink">Закрыты</h2>
-          <TableHeader />
-          {closed.map((contest) => (
-            <ContestRow contest={contest} isClosed key={contest.ref.contestId} now={now} />
-          ))}
-        </section>
-      )}
-    </>
+    <div className="flex flex-col gap-12">
+      {groups
+        .filter(({ items }) => items.length > 0)
+        .map(({ type, items }) => (
+          <section aria-label={CONTEST_GROUP_LABELS[type]} key={type}>
+            <h2 className="m-0 mb-2 text-title3 font-semibold text-ink">
+              {CONTEST_GROUP_LABELS[type]}
+            </h2>
+            <TableHeader group={type} />
+            {items.map((contest) => (
+              <ContestRow contest={contest} group={type} key={contest.ref.contestId} now={now} />
+            ))}
+          </section>
+        ))}
+    </div>
   );
 };
 

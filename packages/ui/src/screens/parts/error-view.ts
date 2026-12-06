@@ -5,13 +5,13 @@ import {
   projectProviderError,
   type SafeLogError,
 } from "../../app/safe-error.ts";
-import { reasonTitle } from "./error-reasons.ts";
 
 export type ErrorCopy = {
   readonly title: string;
   readonly description: string;
   readonly summary: string;
   readonly kind?: ProviderErrorKind;
+  readonly userMessage?: string;
 };
 
 type KindCopy = {
@@ -75,10 +75,16 @@ export const describeUiError = (error: unknown): ErrorCopy => {
   if (isProviderError(error)) {
     const safe = projectProviderError(error);
     const copy = PROVIDER_ERROR_COPY[safe.kind];
-    const title = error.reason === undefined ? undefined : reasonTitle(error.reason, safe.kind);
+    const userMessage =
+      "userMessage" in error &&
+      typeof error.userMessage === "string" &&
+      error.userMessage.trim().length > 0
+        ? error.userMessage
+        : undefined;
     return {
-      title: title ?? copy.title,
-      description: title === undefined || safe.kind === "sessionExpired" ? copy.description : "",
+      title: copy.title,
+      description: userMessage ?? copy.description,
+      ...(userMessage !== undefined && { userMessage }),
       summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}`,
       kind: safe.kind,
     };
@@ -93,6 +99,9 @@ export const describeUiError = (error: unknown): ErrorCopy => {
 /** Formats a single-line inline error message with concrete technical detail for forms. */
 export const formatInlineError = (error: unknown): string => {
   const copy = describeUiError(error);
+  if (copy.userMessage !== undefined) {
+    return copy.userMessage;
+  }
   if (copy.kind === "invalidCredentials") {
     const detail = isProviderError(error) ? projectProviderError(error).detail : undefined;
     return detail === undefined ? copy.title : `${copy.title} (${detail})`;
