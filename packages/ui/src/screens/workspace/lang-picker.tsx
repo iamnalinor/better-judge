@@ -17,7 +17,7 @@ import {
   GearIcon,
   type LangCompileOptionsConfig,
 } from "./compiler-args-modal.tsx";
-import { formatLangDisplay } from "./compiler-settings.ts";
+import { formatLangDisplay, hasLocalCompileFlags } from "./compiler-settings.ts";
 
 export type { LangCompileOptionsConfig } from "./compiler-args-modal.tsx";
 
@@ -87,7 +87,8 @@ const LangOptionRow = ({
   readonly onPick: (id: LanguageId) => void;
 }): JSX.Element => {
   const display = formatLangDisplay(item);
-  const isModified = compileOptions !== undefined && compileOptions.getOverride(item.id) !== null;
+  const canConfigure = compileOptions !== undefined && hasLocalCompileFlags(item);
+  const isModified = canConfigure && compileOptions.getOverride(item.id) !== null;
 
   return (
     <div
@@ -107,7 +108,7 @@ const LangOptionRow = ({
         <span className="font-semibold whitespace-nowrap text-ink">{display.label}</span>
         <span className="truncate text-right text-muted">{display.detail ?? ""}</span>
       </button>
-      {compileOptions !== undefined && (
+      {canConfigure && (
         <button
           aria-label={`Аргументы компилятора: ${display.label}`}
           className="bj-press relative mr-1 inline-flex size-7 flex-none items-center justify-center rounded-sm border-0 bg-transparent text-faint hover:bg-wash2 hover:text-ink"

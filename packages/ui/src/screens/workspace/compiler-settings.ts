@@ -122,6 +122,12 @@ export const formatLangDisplay = (
     : { label: short, detail: full };
 };
 
+/** Returns true when the local runner accepts compiler flags for this language. */
+export const hasLocalCompileFlags = (language: Language): boolean => {
+  const family = language.toolchain?.family;
+  return family === "c" || family === "cpp";
+};
+
 /** Returns flags from input text that the local runner will ignore for the given language. */
 export const findUnsupportedLocalFlags = (text: string, language: Language): readonly string[] => {
   const tokens = text.match(/\S+/gu) ?? [];

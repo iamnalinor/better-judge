@@ -139,34 +139,36 @@ const CompilerArgsModalBody = ({
   };
 
   return (
-    <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-      <div className="relative">
-        <textarea
-          aria-label="Аргументы компилятора"
-          className="w-full resize-none rounded-lg border border-rule2 bg-paper px-3 py-2.5 font-mono text-footnote leading-[20px] text-ink outline-none focus:border-ink"
-          onChange={(event) => {
-            setDraft(event.target.value);
-          }}
-          placeholder={isLoadingDefault ? "Загружаем…" : "Аргументы компилятора"}
-          rows={3}
-          spellCheck={false}
-          value={inputValue}
-        />
-        {isLoadingDefault && (
-          <span className="pointer-events-none absolute top-3 right-3 text-faint">
-            <Spinner size={14} />
-          </span>
+    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <div className="flex flex-col gap-1.5">
+        <div className="relative">
+          <textarea
+            aria-label="Аргументы компилятора"
+            className="block w-full resize-none rounded-lg border border-rule2 bg-paper px-3 py-2.5 font-mono text-footnote leading-[20px] text-ink outline-none focus:border-ink"
+            onChange={(event) => {
+              setDraft(event.target.value);
+            }}
+            placeholder={isLoadingDefault ? "Загружаем…" : "Аргументы компилятора"}
+            rows={3}
+            spellCheck={false}
+            value={inputValue}
+          />
+          {isLoadingDefault && (
+            <span className="pointer-events-none absolute top-3 right-3 text-faint">
+              <Spinner size={14} />
+            </span>
+          )}
+        </div>
+        {unsupported.length > 0 && (
+          <p className="m-0 text-caption/snug text-warn">
+            Не поддерживаются локальным компилятором:{" "}
+            <span className="font-mono">{unsupported.join(" ")}</span>
+          </p>
+        )}
+        {publishedState.kind === "error" && (
+          <p className="m-0 text-caption/snug text-bad">{publishedState.message}</p>
         )}
       </div>
-      {unsupported.length > 0 && (
-        <p className="m-0 text-caption text-warn">
-          Не поддерживаются локальным компилятором:{" "}
-          <span className="font-mono">{unsupported.join(" ")}</span>
-        </p>
-      )}
-      {publishedState.kind === "error" && (
-        <p className="m-0 text-caption text-bad">{publishedState.message}</p>
-      )}
       <Button
         className="w-full"
         disabled={isLoadingDefault && draft === null}

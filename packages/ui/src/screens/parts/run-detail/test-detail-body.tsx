@@ -9,7 +9,7 @@ import type {
 } from "./test-streams.ts";
 
 import { DataCells, type TestDataCellInput } from "../../../kit/display/data-cells.tsx";
-import { Spinner } from "../../../kit/primitives/icons.tsx";
+import { Check, Spinner } from "../../../kit/primitives/icons.tsx";
 import { formatMemoryBytes, formatTimeMs } from "../format.ts";
 
 export type { TestWithOptionalData } from "./test-streams.ts";
@@ -103,10 +103,10 @@ const FullOutputToggle = ({
   readonly onShowFull: () => void;
   readonly onShowPreview: () => void;
 }): JSX.Element => (
-  <label className="inline-flex cursor-pointer items-center gap-2 self-start text-caption text-muted hover:text-ink">
+  <label className="bj-press inline-flex cursor-pointer items-center gap-2 self-start text-caption text-muted select-none hover:text-ink">
     <input
       checked={isShowingFull}
-      className="size-3.5 accent-ink"
+      className="peer sr-only"
       disabled={isLoading}
       onChange={(event) => {
         if (event.target.checked) {
@@ -117,6 +117,12 @@ const FullOutputToggle = ({
       }}
       type="checkbox"
     />
+    <span
+      aria-hidden="true"
+      className={`flex size-4 flex-none items-center justify-center rounded-sm border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-def ${isShowingFull ? "border-ink bg-ink text-paper" : "border-rule2 bg-card text-transparent"}`}
+    >
+      <Check className="block" size={12} />
+    </span>
     <span>Показать полный вывод</span>
     {isLoading && <Spinner size={12} />}
   </label>

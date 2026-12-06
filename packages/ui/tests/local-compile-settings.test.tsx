@@ -143,7 +143,12 @@ describe("local compilation settings and reload persistence", () => {
     expect(screen.queryByRole("button", { name: /Аргументы компилятора/ })).not.toBeInTheDocument();
     expect(loadPublished).not.toHaveBeenCalled();
 
-    const dialog = await openCompilerModal(user);
+    await user.click(screen.getByRole("button", { name: "Язык: C99" }));
+    expect(
+      screen.queryByRole("button", { name: "Аргументы компилятора: Python 3.12" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Аргументы компилятора: C99" }));
+    const dialog = await screen.findByRole("dialog", { name: "Флаги для локального запуска C99" });
     const input = within(dialog).getByRole("textbox", { name: "Аргументы компилятора" });
     await waitFor(() => {
       expect(input).toHaveValue(`${HSE_PUBLISHED} -pipe`);
