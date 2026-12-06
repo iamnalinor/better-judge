@@ -1,0 +1,95 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { languageId, problemId, providerError, type Transport } from "@better-judge/contract";
+
+import { createEjudgeProvider } from "../src/index.ts";
+
+const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/client" };
+const ref = { instance, contestId: "1" };
+const credentials = { login: "student", password: "example" };
+
+function provider() {
+  const send = vi.fn<Transport["send"]>();
+  return { send, judge: createEjudgeProvider({ transport: { kind: "fetch", send } }) };
+}
+
+async function opened() {
+  const { judge, send } = provider();
+  send.mockResolvedValueOnce(
+    Response.json({
+      ok: true,
+      result: {
+        SID: "01aa55aa77aa99aa",
+        EJSID: "02bb55bb77bb99bb",
+        user_id: 1,
+        user_login: credentials.login,
+        contest_id: 1,
+      },
+    }),
+  );
+  send.mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }));
+  const session = await judge.login(ref, credentials);
+  send.mockClear();
+  return { session, send };
+}
+
+describe("public provider retry policy", () => {
+  it.each([
+    ["offline", false, 1],
+    ["timeout", false, 1],
+    ["offline", true, 2],
+    ["timeout", true, 2],
+  ] as const)(
+    "reads after %s with retryable=%s at most %i times",
+    async (kind, retryable, calls) => {
+      const { session, send } = await opened();
+      send.mockRejectedValue(providerError({ kind, retryable }, undefined));
+      await expect(session.status()).rejects.toMatchObject({ kind, retryable });
+      expect(send).toHaveBeenCalledTimes(calls);
+    },
+  );
+
+  it("returns the result of the one successful retry", async () => {
+    const { session, send } = await opened();
+    send.mockRejectedValueOnce(providerError({ kind: "timeout", retryable: true }, undefined));
+    send.mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }));
+    await expect(session.status()).resolves.toMatchObject({ ref });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([false, true])("never resends a submission when retryable=%s", async (retryable) => {
+    const { session, send } = await opened();
+    send.mockRejectedValue(providerError({ kind: "offline", retryable }, undefined));
+    await expect(
+      session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
+    ).rejects.toMatchObject({ kind: "submitOutcomeUnknown", retryable: false });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["login", "probe"] as const)("never automatically repeats %s", async (action) => {
+    const { judge, send } = provider();
+    send.mockRejectedValue(providerError({ kind: "offline", retryable: true }, undefined));
+    const result = action === "login" ? judge.login(ref, credentials) : judge.probe(instance);
+    await expect(result).rejects.toMatchObject({ kind: "offline" });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("never automatically repeats logout", async () => {
+    const { session, send } = await opened();
+    send.mockRejectedValue(providerError({ kind: "timeout", retryable: true }, undefined));
+    await expect(session.logout()).rejects.toMatchObject({ kind: "timeout" });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not repeat a read cancelled during transport", async () => {
+    const { session, send } = await opened();
+    const controller = new AbortController();
+    const pending = Promise.withResolvers<Response>();
+    send.mockReturnValue(pending.promise);
+    const result = session.status(controller.signal);
+    controller.abort();
+    pending.reject(providerError({ kind: "offline", retryable: true }, undefined));
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});

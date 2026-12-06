@@ -36,7 +36,7 @@ function canRetry(action: string, error: ProviderError): boolean {
     }
     return false;
   }
-  return isLost && !["login-json", "logout", "probe"].includes(action);
+  return error.retryable && isLost && !["login-json", "logout", "probe"].includes(action);
 }
 export async function execute<T>(
   action: string,
