@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { LocalTest, RunJob, Runner, RunReport } from "@better-judge/contract";
+import {
+  isProviderError,
+  type LocalTest,
+  type RunJob,
+  type Runner,
+  type RunReport,
+} from "@better-judge/contract";
 
 import { isAbortError } from "./local-run-model.ts";
 
@@ -46,9 +52,46 @@ const buildFailureState = (
   };
 };
 
+type LoadPublishedOptions = (signal: AbortSignal) => Promise<string | undefined>;
+
+const withPublishedOptions = async (
+  job: RunJob,
+  load: LoadPublishedOptions,
+  signal: AbortSignal,
+): Promise<RunJob> => {
+  try {
+    const published = await load(signal);
+    return published === undefined ? job : { ...job, compileOptions: { published } };
+  } catch (error) {
+    if (isProviderError(error) && (error.kind === "offline" || error.kind === "timeout")) {
+      return job;
+    }
+    throw error;
+  }
+};
+
+const runJob = async (
+  runner: Runner,
+  job: RunJob,
+  {
+    signal,
+    loadPublishedOptions,
+  }: {
+    readonly signal: AbortSignal;
+    readonly loadPublishedOptions: LoadPublishedOptions | undefined;
+  },
+): Promise<RunReport> => {
+  const prepared =
+    loadPublishedOptions === undefined || job.compileOptions?.manual !== undefined
+      ? job
+      : await withPublishedOptions(job, loadPublishedOptions, signal);
+  signal.throwIfAborted();
+  return await runner.run(prepared, signal);
+};
+
 export type LocalRunExecution = {
   readonly state: LocalRunState;
-  readonly start: (job: RunJob) => void;
+  readonly start: (job: RunJob, loadPublishedOptions?: LoadPublishedOptions) => void;
   readonly stop: () => void;
 };
 
@@ -96,7 +139,7 @@ export const useLocalRunExecution = (
     setState((prev) => ({ ...prev, running: false, cancelled: true }));
   };
 
-  const start = (job: RunJob): void => {
+  const start = (job: RunJob, loadPublishedOptions?: LoadPublishedOptions): void => {
     if (runner === undefined || runningRef.current) {
       return;
     }
@@ -113,7 +156,10 @@ export const useLocalRunExecution = (
 
     const execute = async (): Promise<void> => {
       try {
-        const report = await runner.run(job, controller.signal);
+        const report = await runJob(runner, job, {
+          signal: controller.signal,
+          loadPublishedOptions,
+        });
         if (!mountedRef.current || abortRef.current !== controller) {
           return;
         }

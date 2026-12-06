@@ -1,10 +1,12 @@
 import { type JSX, useState } from "react";
 
 import type {
+  ContestRef,
   Language,
   LocalTest,
   ProblemId,
   ResourceLimits,
+  Runner,
   SampleTest,
 } from "@better-judge/contract";
 
@@ -27,6 +29,9 @@ export type LocalRunPanelProps = {
   readonly problemId: ProblemId;
   readonly language: Language | undefined;
   readonly source: string;
+  readonly contestRef?: ContestRef;
+  readonly loadPublishedCompilerOptions?: (signal: AbortSignal) => Promise<string | undefined>;
+  readonly manualCompilerOptions?: string;
   readonly samples?: readonly SampleTest[];
   readonly limits?: ResourceLimits;
   readonly defaultLimits?: ResourceLimits;
@@ -148,38 +153,29 @@ const resolvePanelLimits = (
     ...(defaultLimits !== undefined && { defaultLimits }),
   });
 
-const LocalRunPanelBody = ({
+const ActiveLocalRunPanel = ({
   className = "",
+  contestRef,
   defaultLimits,
   language,
   limits,
+  loadPublishedCompilerOptions,
+  manualCompilerOptions,
   problemId,
   samples = EMPTY_SAMPLES,
   source,
-}: LocalRunPanelProps): JSX.Element | null => {
-  const { runner } = useContestApp();
+  runner,
+}: LocalRunPanelProps & { readonly runner: Runner; readonly language: Language }): JSX.Element => {
   const hasSamples = samples.length > 0;
   const [mode, setMode] = useState<RunMode>();
   const [sampleIndex, setSampleIndex] = useState(0);
   const [customInput, setCustomInput] = useState("");
   const [checkExpected, setCheckExpected] = useState(false);
   const [customExpected, setCustomExpected] = useState("");
-  const execution = useLocalRunExecution(runner, buildResetKey(problemId, language));
-
-  if (runner === undefined) {
-    return null;
-  }
-
-  if (language === undefined || !isLanguageLocallyRunnable(runner, language)) {
-    return (
-      <section
-        aria-label="Локальный запуск"
-        className={`rounded-lg border border-rule bg-card px-4 py-3 text-footnote text-muted ${className}`.trim()}
-      >
-        Локальный запуск недоступен для выбранного языка.
-      </section>
-    );
-  }
+  const execution = useLocalRunExecution(
+    runner,
+    JSON.stringify([buildResetKey(problemId, language), contestRef, manualCompilerOptions]),
+  );
 
   const effectiveMode: RunMode = hasSamples && mode !== "custom" ? "samples" : "custom";
 
@@ -191,7 +187,13 @@ const LocalRunPanelBody = ({
       checkExpected,
       customExpected,
     });
-    execution.start({ language, source, tests, limits: resolvePanelLimits(limits, defaultLimits) });
+    const job = { language, source, tests, limits: resolvePanelLimits(limits, defaultLimits) };
+    execution.start(
+      manualCompilerOptions === undefined
+        ? job
+        : { ...job, compileOptions: { manual: manualCompilerOptions } },
+      loadPublishedCompilerOptions,
+    );
   };
 
   return (
@@ -235,6 +237,23 @@ const LocalRunPanelBody = ({
 };
 
 /** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
-export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => (
-  <LocalRunPanelBody key={props.problemId} {...props} />
-);
+export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => {
+  const { runner } = useContestApp();
+  const { className = "", language } = props;
+  if (runner === undefined) {
+    return null;
+  }
+  if (language === undefined || !isLanguageLocallyRunnable(runner, language)) {
+    return (
+      <section
+        aria-label="Локальный запуск"
+        className={`rounded-lg border border-rule bg-card px-4 py-3 text-footnote text-muted ${className}`.trim()}
+      >
+        Локальный запуск недоступен для выбранного языка.
+      </section>
+    );
+  }
+  return (
+    <ActiveLocalRunPanel key={props.problemId} {...props} language={language} runner={runner} />
+  );
+};

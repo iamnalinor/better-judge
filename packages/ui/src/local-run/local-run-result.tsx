@@ -225,6 +225,21 @@ export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps):
           {LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE}
         </p>
       )}
+      {report.compileOptions !== undefined && (
+        <div className="text-caption text-muted">
+          <p>
+            {report.compileOptions.source === "published"
+              ? "Опции компилятора из контеста"
+              : "Свои опции компилятора"}
+          </p>
+          <pre className="whitespace-pre-wrap">
+            {report.compileOptions.text === "" ? "Нет опций" : report.compileOptions.text}
+          </pre>
+          {report.compileOptions.unsupported.length > 0 && (
+            <p>Локальный компилятор не применил: {report.compileOptions.unsupported.join(" ")}</p>
+          )}
+        </div>
+      )}
       <ReportDetailSection report={report} submittedTests={submittedTests} summary={summary} />
     </div>
   );

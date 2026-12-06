@@ -14,7 +14,11 @@ import {
   type SampleTest,
 } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
-import { DEFAULT_LOCAL_LIMITS, LocalRunPanel } from "@better-judge/ui/local-run";
+import {
+  DEFAULT_LOCAL_LIMITS,
+  LocalRunPanel,
+  type LocalRunPanelProps,
+} from "@better-judge/ui/local-run";
 
 import { resolveLimits } from "../src/local-run/local-run-model.ts";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
@@ -52,6 +56,8 @@ type PanelRenderOptions = {
   readonly limits?: ResourceLimits;
   readonly defaultLimits?: ResourceLimits;
   readonly source?: string;
+  readonly loadPublishedCompilerOptions?: LocalRunPanelProps["loadPublishedCompilerOptions"];
+  readonly manualCompilerOptions?: string;
 };
 
 const renderPanel = (options: PanelRenderOptions) => {
@@ -78,6 +84,12 @@ const renderPanel = (options: PanelRenderOptions) => {
           {...(merged.defaultLimits !== undefined && { defaultLimits: merged.defaultLimits })}
           language={merged.language}
           {...(merged.limits !== undefined && { limits: merged.limits })}
+          {...(merged.loadPublishedCompilerOptions !== undefined && {
+            loadPublishedCompilerOptions: merged.loadPublishedCompilerOptions,
+          })}
+          {...(merged.manualCompilerOptions !== undefined && {
+            manualCompilerOptions: merged.manualCompilerOptions,
+          })}
           problemId={merged.problemId}
           samples={merged.samples}
           source={merged.source}
@@ -98,6 +110,48 @@ const renderPanel = (options: PanelRenderOptions) => {
 };
 
 describe("LocalRunPanel", () => {
+  it("loads published options on demand, applies them and shows the original text", async () => {
+    const user = userEvent.setup();
+    const text = "-std=gnu++17 -Wno-logical-op";
+    const load = vi.fn().mockResolvedValue(text);
+    const run = vi.fn<Runner["run"]>().mockResolvedValue({
+      kind: "compileError",
+      compilerLog: "example",
+      approximate: false,
+      compileOptions: { source: "published", text, unsupported: ["-Wno-logical-op"] },
+    });
+    const { app } = renderPanel({
+      runner: { families: ["cpp"], run },
+      loadPublishedCompilerOptions: load,
+    });
+    expect(load).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.getByText(/Локальный компилятор не применил/u)).toBeVisible();
+    expect(run.mock.lastCall?.[0].compileOptions).toEqual({ published: text });
+    expect(load.mock.lastCall?.[0]).toBe(run.mock.lastCall?.[1]);
+    app.dispose();
+  });
+
+  it("uses an explicitly empty manual profile without importing options", async () => {
+    const user = userEvent.setup();
+    const load = vi.fn();
+    const run = vi.fn<Runner["run"]>().mockResolvedValue({
+      kind: "executed",
+      tests: [],
+      approximate: false,
+    });
+    const { app } = renderPanel({
+      runner: { families: ["cpp"], run },
+      loadPublishedCompilerOptions: load,
+      manualCompilerOptions: "",
+    });
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    expect(load).not.toHaveBeenCalled();
+    expect(run.mock.lastCall?.[0].compileOptions).toEqual({ manual: "" });
+    app.dispose();
+  });
+
   it("renders nothing when ContestApp has no runner", () => {
     const { app, container } = renderPanel({});
     expect(container).toBeEmptyDOMElement();
