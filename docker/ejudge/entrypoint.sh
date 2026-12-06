@@ -11,10 +11,11 @@ readonly SOCKETS=/var/lib/ejudge/sockets
 readonly SOCKETS_TIMEOUT=30
 readonly HTTP_TIMEOUT=60
 # Leave room for both shutdown steps within the container's 30-second stop timeout.
-readonly APACHE_STOP_TIMEOUT=10
+readonly NGINX_STOP_TIMEOUT=10
 readonly EJUDGE_STOP_TIMEOUT=15
 
-apache_pid=
+nginx_pid=
+fcgi_pid=
 database_pid=
 
 log() {
@@ -41,19 +42,22 @@ wait_for() {
 stop() {
   trap '' TERM INT
   log "stopping"
-  # Let Apache finish requests before stopping the eJudge daemons they need.
-  if [[ -n "${apache_pid}" ]]; then
-    kill -WINCH "${apache_pid}" 2>/dev/null || true
-    local deadline=$((SECONDS + APACHE_STOP_TIMEOUT))
-    while kill -0 "${apache_pid}" 2>/dev/null && ((SECONDS < deadline)); do
+  # Let nginx finish requests before stopping the eJudge daemons they need.
+  if [[ -n "${nginx_pid}" ]]; then
+    kill -QUIT "${nginx_pid}" 2>/dev/null || true
+    local deadline=$((SECONDS + NGINX_STOP_TIMEOUT))
+    while kill -0 "${nginx_pid}" 2>/dev/null && ((SECONDS < deadline)); do
       sleep 0.2
     done
-    if kill -0 "${apache_pid}" 2>/dev/null; then
-      log "WARNING: Apache did not stop within ${APACHE_STOP_TIMEOUT}s; sending SIGKILL"
-      kill -KILL "${apache_pid}" 2>/dev/null || true
+    if kill -0 "${nginx_pid}" 2>/dev/null; then
+      log "WARNING: nginx did not stop within ${NGINX_STOP_TIMEOUT}s; sending SIGKILL"
+      kill -KILL "${nginx_pid}" 2>/dev/null || true
     fi
     # Also stop any workers left behind by a killed or crashed parent.
-    kill -KILL -- "-${apache_pid}" 2>/dev/null || true
+    kill -KILL -- "-${nginx_pid}" 2>/dev/null || true
+  fi
+  if [[ -n "${fcgi_pid}" ]]; then
+    kill -TERM -- "-${fcgi_pid}" 2>/dev/null || true
   fi
   if timeout --kill-after=2 "${EJUDGE_STOP_TIMEOUT}" "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge stop; then
     log "eJudge stopped"
@@ -83,12 +87,9 @@ sed -i -E 's/(enable_contest_select=")(yes|no)"/\1'"${contest_select}"'"/' \
 trap stop EXIT
 trap 'exit 0' TERM INT
 
-# Apache's runtime state is normally managed by systemd-tmpfiles or apache2ctl, neither of which runs here.
-# Unless Apache was stopped cleanly, its pid file and CGI socket survive, and httpd then refuses to start or
-# to serve CGI; the directory is recreated empty.
-rm -rf /var/run/apache2
-install -d -m 0755 /var/run/apache2
-install -d -m 0755 -o www-data -g www-data /var/run/apache2/socks /var/lock/apache2
+# A killed container can leave a stale FastCGI socket on its writable layer.
+install -d -m 0750 -o www-data -g www-data /run/ejudge-web
+rm -f /run/ejudge-web/fcgiwrap.sock /run/nginx.pid
 
 ejudge-seed-db &
 database_pid=$!
@@ -97,28 +98,39 @@ wait_for "${SOCKETS_TIMEOUT}" "the custom-run database" mariadb-admin --socket=/
 "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge start
 wait_for "${SOCKETS_TIMEOUT}" "eJudge sockets" sockets_ready
 
-# Debian keeps the httpd paths in envvars. apache2ctl would load them, but it runs httpd as a child process,
-# and this script has to signal httpd itself. Give Apache its own process group for forced shutdown.
-( set +u; . /etc/apache2/envvars && exec setsid apache2 -DFOREGROUND ) &
-apache_pid=$!
-# Use the HEALTHCHECK request to reach the contest server and record both log filters at startup.
-wait_for "${HTTP_TIMEOUT}" "the HTTP endpoint and log filters" ejudge-healthcheck --startup
+# Keep the original child PIDs so a failed log filter or gateway stops the stand.
+exec {access_fd}> >(exec ejudge-redact-web-log)
+access_pid=$!
+exec {error_fd}> >(exec ejudge-redact-web-log >&2)
+error_pid=$!
+setsid setpriv --reuid=www-data --regid=www-data --init-groups \
+  fcgiwrap -c 4 -s unix:/run/ejudge-web/fcgiwrap.sock 2>&"${error_fd}" &
+fcgi_pid=$!
+setsid nginx -e stderr >&"${access_fd}" 2>&"${error_fd}" &
+nginx_pid=$!
+wait_for "${HTTP_TIMEOUT}" "the eJudge HTTP endpoint" ejudge-healthcheck
 log "ready: eJudge serves on port 80"
 
-# eJudge daemonizes, so Bash can wait on Apache but cannot wait directly on the workers.
-while kill -0 "${apache_pid}" 2>/dev/null; do
+# eJudge daemonizes, so also check the required processes in /proc.
+while kill -0 "${nginx_pid}" 2>/dev/null; do
   if ! kill -0 "${database_pid}" 2>/dev/null; then
     log "ERROR: the custom-run database exited"
     exit 1
   fi
+  for pid in "${fcgi_pid}" "${access_pid}" "${error_pid}"; do
+    if ! kill -0 "${pid}" 2>/dev/null; then
+      log "ERROR: fcgiwrap or a web log filter exited"
+      exit 1
+    fi
+  done
   if ! ejudge-healthcheck --daemons-only; then
-    log "ERROR: a required eJudge daemon or Apache log filter exited"
+    log "ERROR: a required process exited"
     exit 1
   fi
   sleep 1
 done
 
 status=0
-wait "${apache_pid}" || status=$?
-log "ERROR: Apache exited with status ${status}"
+wait "${nginx_pid}" || status=$?
+log "ERROR: nginx exited with status ${status}"
 exit "$((status == 0 ? 1 : status))"

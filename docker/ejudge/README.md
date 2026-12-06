@@ -14,7 +14,7 @@ docker compose -f docker/compose.yml ps
 
 Each service in [compose.yml](../compose.yml) supplies its upstream tag and commit SHA. A direct `docker build` requires both `--build-arg EJUDGE_TAG=…` and `--build-arg EJUDGE_SHA=…`. The build verifies that the tag resolves to the supplied commit before compiling eJudge. The image records the SHA in its OCI revision label. Both stages use the same Debian Trixie Slim digest and signed Debian archive snapshot (`20261123T000000Z`). The pin fixes the build inputs. Upstream's reported compile timestamp still reflects the build time.
 
-The healthcheck verifies the required eJudge daemons and Apache log filters, then requests the public registration page through Apache, CGI and eJudge. Its contest selection page loads even when the catalog is empty.
+The healthcheck verifies the required processes, then requests the public registration page through nginx, fcgiwrap and eJudge. Its contest selection page loads even when the catalog is empty.
 
 The [stand tests](../../e2e/ejudge/stand.test.ts) check the seeded contests against the manifest. To inspect the first contest manually, request its public information.
 
@@ -61,11 +61,11 @@ docker run --rm --name ejudge-3-10-3 \
   -p 127.0.0.1:8080:80 better-judge-ejudge:3.10.3
 ```
 
-The default root entrypoint starts the eJudge daemons and Apache. The eJudge setuid helpers switch compilation to `ejcompile` and run submissions under the separate `ejexec` account. The seed enables `enable_suid_run` on every problem. The upstream `secure_run` path requires secure-exec support unavailable on the stock kernel used here. The setuid path still applies ordinary process resource limits and returns real time-limit and runtime-error verdicts. The default Docker settings here use no `--privileged`, `--cap-add` or `--security-opt` overrides. The filesystem containing the helpers must honor setuid, and Docker must allow these privilege transitions. Use this image for controlled E2E submissions.
+The default root entrypoint starts the eJudge daemons, fcgiwrap and nginx. The eJudge setuid helpers switch compilation to `ejcompile` and run submissions under the separate `ejexec` account. The seed enables `enable_suid_run` on every problem. The upstream `secure_run` path requires secure-exec support unavailable on the stock kernel used here. The setuid path still applies ordinary process resource limits and returns real time-limit and runtime-error verdicts. The default Docker settings here use no `--privileged`, `--cap-add` or `--security-opt` overrides. The filesystem containing the helpers must honor setuid, and Docker must allow these privilege transitions. Use this image for controlled E2E submissions.
 
-Apache's packaged `mod_cgid` runs the upstream CGI programs directly. eJudge compiles legacy CSP pages on first access, and Apache serves the installed static assets under `/ejudge/`. Apache logs request paths without query strings and omits the Referer header.
+nginx serves static assets under `/ejudge/` and forwards `/cgi-bin/` requests to fcgiwrap over a private Unix socket. fcgiwrap runs the installed CGI programs as `www-data`. eJudge compiles legacy CSP pages on first access. Access logs omit query strings and Referer. The web log filters redact session tokens from paths and diagnostics.
 
-MariaDB serves the custom-run plugins through a Unix socket. The entrypoint exits with an error if Apache, MariaDB or a required eJudge daemon exits unexpectedly. On shutdown it gives Apache up to 10 seconds before moving on to eJudge. During startup it clears Apache's transient PID and CGI socket files, which can survive an abrupt stop of the container.
+MariaDB serves the custom-run plugins through a Unix socket. The entrypoint exits with an error if nginx, fcgiwrap, a web log filter, MariaDB or a required eJudge daemon exits unexpectedly. On shutdown it gives nginx up to 10 seconds before moving on to eJudge. During startup it clears the nginx PID file and FastCGI socket, which can survive an abrupt stop of the container.
 
 ## Source and build notes
 

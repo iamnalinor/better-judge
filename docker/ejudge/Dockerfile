@@ -106,7 +106,7 @@ COPY --from=build /opt/ejudge /opt/ejudge
 # net-tools: the daemons list network interfaces by running /sbin/ifconfig, with no fallback (unix/ej_process.c).
 # make and gcc: eJudge builds legacy CSP pages on first access (lib/external_action.c).
 RUN apt-install \
-        apache2 net-tools \
+        nginx fcgiwrap net-tools \
         gcc g++ make python3 gawk \
         libexpat1 zlib1g libuuid1 libelf1 libncurses6 libmongoc-1.0-0 libzip5
 
@@ -173,14 +173,9 @@ RUN --mount=type=bind,source=seed,target=/seed \
  && /seed/install-custom-run-db.sh \
  && chown -R ejudge:ejudge /home/judges/00000[123] /home/judges/data
 
-# Debian's CGI alias would collide with eJudge's, and its catch-all access log records query strings.
-# The threaded mpm_event requires cgid.
-COPY --chmod=755 redact-apache-log.py /usr/local/bin/ejudge-redact-apache-log
-COPY apache-ejudge.conf /etc/apache2/sites-available/ejudge.conf
-RUN a2enmod -q cgid \
- && a2dissite -q 000-default \
- && a2disconf -q serve-cgi-bin other-vhosts-access-log \
- && a2ensite -q ejudge
+COPY --chmod=755 redact-web-log.py /usr/local/bin/ejudge-redact-web-log
+COPY nginx.conf /etc/nginx/nginx.conf
+RUN nginx -t
 
 COPY --chmod=755 entrypoint.sh /usr/local/sbin/ejudge-entrypoint
 COPY --chmod=755 healthcheck.py /usr/local/sbin/ejudge-healthcheck
