@@ -51,6 +51,17 @@ const PURE_LAYERS = [
   "apps/*/src/domain/**/*.ts",
 ];
 
+const RESTRICTED_SYNTAX = [
+  {
+    message: "Use a union of string literals instead of enum.",
+    selector: "TSEnumDeclaration",
+  },
+  {
+    message: "for..in iterates inherited keys; use Object.entries/keys.",
+    selector: "ForInStatement",
+  },
+] as const;
+
 export default defineConfig([
   globalIgnores(["playwright-report/", "test-results/", "**/dist/", ".cache/", "coverage/"]),
 
@@ -125,17 +136,7 @@ export default defineConfig([
       "no-else-return": ["error", { allowElseIf: false }],
       "no-implicit-coercion": "error",
       "no-param-reassign": ["error", { props: true }],
-      "no-restricted-syntax": [
-        "error",
-        {
-          message: "Use a union of string literals instead of enum.",
-          selector: "TSEnumDeclaration",
-        },
-        {
-          message: "for..in iterates inherited keys; use Object.entries/keys.",
-          selector: "ForInStatement",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX],
       "no-useless-rename": "error",
       "object-shorthand": ["error", "always"],
       "prefer-const": "error",
@@ -193,7 +194,7 @@ export default defineConfig([
       "import-x/no-relative-packages": "error",
       "import-x/no-self-import": "error",
       "import-x/no-useless-path-segments": "error",
-      // Resolution is TypeScript's job (tsc runs in `bun run check`); avoids false positives on `bun:*`.
+      // Resolution is TypeScript's job (tsc runs in `bun run lint`); avoids false positives on `bun:*`.
       "import-x/no-unresolved": "off",
     },
     settings: {
@@ -289,6 +290,40 @@ export default defineConfig([
       "functional/no-throw-statements": "error",
       "functional/prefer-property-signatures": "error",
       "functional/readonly-type": ["error", "keyword"],
+    },
+  },
+
+  {
+    files: ["**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
+    // The contract entry point re-exports the constructor for trusted consumers.
+    ignores: [
+      "packages/contract/src/index.ts",
+      "packages/provider-*/src/sanitize/sanitize-html.ts",
+      "packages/provider-mock/**",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...RESTRICTED_SYNTAX,
+        {
+          selector: "ImportExpression > Literal[value=/contract|\\/statement/]",
+          message:
+            "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
+        },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex:
+                "(^|/)contract(/|$)|^\\./index(\\.[cm]?[jt]s)?$|(^|/)statement(\\.[cm]?[jt]s)?$",
+              importNames: ["assumeSanitizedHtml"],
+              message: "Only a provider HTML sanitizer or the mock provider may brand HTML.",
+            },
+          ],
+        },
+      ],
     },
   },
 
