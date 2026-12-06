@@ -69,7 +69,7 @@ const HTML_BRANDING_DYNAMIC_IMPORT_RULE = {
 } as const;
 
 const MONACO_DYNAMIC_IMPORT_MESSAGE =
-  "Dynamic imports of monaco-editor are only allowed inside packages/ui/src/editor/monaco-loader.ts.";
+  "Dynamic imports of monaco-editor are only allowed inside packages/ui/src/editor/monaco-bundle.ts.";
 
 const MONACO_DYNAMIC_IMPORT_RULES = [
   {
@@ -377,8 +377,8 @@ export default defineConfig([
     },
   },
   {
-    // Only monaco-loader.ts may dynamically import monaco-editor modules.
-    files: ["packages/ui/src/editor/monaco-loader.ts"],
+    // Only monaco-bundle.ts may dynamically import monaco-editor modules.
+    files: ["packages/ui/src/editor/monaco-bundle.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX, HTML_BRANDING_DYNAMIC_IMPORT_RULE],
     },

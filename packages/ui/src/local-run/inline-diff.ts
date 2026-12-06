@@ -1,9 +1,12 @@
+import { lcsEdits } from "./lcs.ts";
+
 export type DiffSegment = {
   readonly text: string;
   readonly highlight: boolean;
 };
 
 const MAX_INLINE_LENGTH = 2000;
+const MAX_PAIR_DP_CELLS = 65_536;
 const MIN_SIMILARITY = 50;
 const MIN_SIMILARITY_LEAD = 10;
 
@@ -65,6 +68,77 @@ const commonEdges = (before: string, after: string) => {
   return { prefix, suffix };
 };
 
+type SegmentBuffer = { text: string; readonly highlight: boolean };
+
+const appendSegment = (segments: SegmentBuffer[], text: string, isHighlighted: boolean): void => {
+  const last = segments.at(-1);
+  if (last?.highlight === isHighlighted) {
+    last.text += text;
+  } else {
+    segments.push({ text, highlight: isHighlighted });
+  }
+};
+
+const diffInterior = (before: readonly string[], after: readonly string[]) => {
+  const deleted: SegmentBuffer[] = [];
+  const added: SegmentBuffer[] = [];
+  const edits = lcsEdits(before, after, {
+    start: 0,
+    endA: before.length,
+    endB: after.length,
+  });
+  for (const { kind, text } of edits) {
+    if (kind !== "add") {
+      appendSegment(deleted, text, kind === "del");
+    }
+    if (kind !== "del") {
+      appendSegment(added, text, kind === "add");
+    }
+  }
+  return { deleted, added };
+};
+
+const codePoints = (text: string): readonly string[] => {
+  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match the code-point boundaries used by commonEdges.
+  return [...text];
+};
+
+const diffMatchedPair = (
+  before: string,
+  after: string,
+  canSpendCells: (cells: number) => boolean,
+): { readonly deleted: readonly DiffSegment[]; readonly added: readonly DiffSegment[] } => {
+  const { prefix, suffix } = commonEdges(before, after);
+  const deleted = codePoints(before.slice(prefix, before.length - suffix));
+  const added = codePoints(after.slice(prefix, after.length - suffix));
+  const cells = (deleted.length + 1) * (added.length + 1);
+  if (
+    deleted.length === 0 ||
+    added.length === 0 ||
+    cells > MAX_PAIR_DP_CELLS ||
+    !canSpendCells(cells)
+  ) {
+    return {
+      deleted: splitInline(before, prefix, suffix),
+      added: splitInline(after, prefix, suffix),
+    };
+  }
+
+  const middle = diffInterior(deleted, added);
+  return {
+    deleted: [
+      { text: before.slice(0, prefix), highlight: false },
+      ...middle.deleted,
+      { text: before.slice(before.length - suffix), highlight: false },
+    ],
+    added: [
+      { text: after.slice(0, prefix), highlight: false },
+      ...middle.added,
+      { text: after.slice(after.length - suffix), highlight: false },
+    ],
+  };
+};
+
 const similarity = (before: string, after: string): number => {
   if (before.length === 0 || after.length === 0) {
     return 0;
@@ -112,6 +186,7 @@ const isConfident = (match: Candidate | undefined): match is Candidate =>
 export const highlightInlineBlock = (
   deleted: readonly ChangedLine[],
   added: readonly ChangedLine[],
+  canSpendCells: (cells: number) => boolean,
 ): readonly { readonly rowIndex: number; readonly segments: readonly DiffSegment[] }[] => {
   const { fromDeleted, fromAdded } = findCandidates(deleted, added);
   return deleted.flatMap((line, delIndex) => {
@@ -124,10 +199,10 @@ export const highlightInlineBlock = (
     if (inserted === undefined || !isConfident(reverse) || reverse.index !== delIndex) {
       return [];
     }
-    const { prefix, suffix } = commonEdges(line.text, inserted.text);
+    const segments = diffMatchedPair(line.text, inserted.text, canSpendCells);
     return [
-      { rowIndex: line.rowIndex, segments: splitInline(line.text, prefix, suffix) },
-      { rowIndex: inserted.rowIndex, segments: splitInline(inserted.text, prefix, suffix) },
+      { rowIndex: line.rowIndex, segments: segments.deleted },
+      { rowIndex: inserted.rowIndex, segments: segments.added },
     ];
   });
 };

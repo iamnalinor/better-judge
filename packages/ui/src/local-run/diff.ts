@@ -1,4 +1,5 @@
 import { type ChangedLine, type DiffSegment, highlightInlineBlock } from "./inline-diff.ts";
+import { type EdgeSlice, lcsEdits } from "./lcs.ts";
 
 export type { DiffSegment } from "./inline-diff.ts";
 
@@ -22,6 +23,9 @@ const MAX_DP_CELLS = 400_000;
 /** Total pair comparisons allowed for character-level highlighting in one diff. */
 const MAX_INLINE_COMPARISONS = 4096;
 
+/** Total DP cell budget for character diffs across matched pairs. */
+const MAX_INLINE_DP_CELLS = 262_144;
+
 type PlainRowInput = {
   readonly kind: DiffRowKind;
   readonly prevLine: null | number;
@@ -40,15 +44,24 @@ const highlightInlinePairs = (rows: readonly DiffRow[]): readonly DiffRow[] => {
   const highlights = new Map<number, readonly DiffSegment[]>();
   const deleted: ChangedLine[] = [];
   const added: ChangedLine[] = [];
-  let remaining = MAX_INLINE_COMPARISONS;
+  let remainingComparisons = MAX_INLINE_COMPARISONS;
+  let remainingCells = MAX_INLINE_DP_CELLS;
+
+  const canSpendCells = (cells: number): boolean => {
+    if (cells > remainingCells) {
+      return false;
+    }
+    remainingCells -= cells;
+    return true;
+  };
 
   const highlightBlock = (): void => {
     const comparisons = deleted.length * added.length;
-    if (comparisons > 0 && comparisons <= remaining) {
-      for (const { rowIndex, segments } of highlightInlineBlock(deleted, added)) {
+    if (comparisons > 0 && comparisons <= remainingComparisons) {
+      for (const { rowIndex, segments } of highlightInlineBlock(deleted, added, canSpendCells)) {
         highlights.set(rowIndex, segments);
       }
-      remaining -= comparisons;
+      remainingComparisons -= comparisons;
     }
     deleted.length = 0;
     added.length = 0;
@@ -70,12 +83,6 @@ const highlightInlinePairs = (rows: readonly DiffRow[]): readonly DiffRow[] => {
   });
 };
 
-type EdgeSlice = {
-  readonly start: number;
-  readonly endA: number;
-  readonly endB: number;
-};
-
 const trimCommonEdges = (prev: readonly string[], cur: readonly string[]): EdgeSlice => {
   let start = 0;
   while (start < prev.length && start < cur.length && prev[start] === cur[start]) {
@@ -90,117 +97,19 @@ const trimCommonEdges = (prev: readonly string[], cur: readonly string[]): EdgeS
   return { start, endA, endB };
 };
 
-const buildLcsTable = (
-  prev: readonly string[],
-  cur: readonly string[],
-  slice: EdgeSlice,
-): Int32Array => {
-  const midN = slice.endA - slice.start;
-  const midM = slice.endB - slice.start;
-  const stride = midM + 1;
-  const dp = new Int32Array((midN + 1) * stride);
-  for (let i = midN - 1; i >= 0; i -= 1) {
-    const prevVal = prev[slice.start + i];
-    const rowOff = i * stride;
-    const nextOff = (i + 1) * stride;
-    for (let j = midM - 1; j >= 0; j -= 1) {
-      const diag = dp[nextOff + j + 1] ?? 0;
-      const down = dp[nextOff + j] ?? 0;
-      const right = dp[rowOff + j + 1] ?? 0;
-      dp[rowOff + j] = prevVal === cur[slice.start + j] ? diag + 1 : Math.max(down, right);
-    }
-  }
-  return dp;
-};
-
-const shouldTakeDel = (
-  dp: Int32Array,
-  pos: { readonly x: number; readonly y: number; readonly midM: number },
-): boolean =>
-  pos.y >= pos.midM ||
-  (dp[(pos.x + 1) * (pos.midM + 1) + pos.y] ?? 0) >= (dp[pos.x * (pos.midM + 1) + pos.y + 1] ?? 0);
-
-type LcsStep = { readonly row: DiffRow; readonly dx: number; readonly dy: number };
-
-const nextLcsStep = (
-  dp: Int32Array,
-  state: {
-    readonly aText: string | undefined;
-    readonly bText: string | undefined;
-    readonly start: number;
-    readonly x: number;
-    readonly y: number;
-    readonly midM: number;
-  },
-): LcsStep | null => {
-  if (state.aText !== undefined && state.bText !== undefined && state.aText === state.bText) {
-    return {
-      row: plainRow({
-        kind: "same",
-        prevLine: state.start + state.x + 1,
-        curLine: state.start + state.y + 1,
-        text: state.aText,
-      }),
-      dx: 1,
-      dy: 1,
-    };
-  }
-  if (state.aText !== undefined && shouldTakeDel(dp, state)) {
-    return {
-      row: plainRow({
-        kind: "del",
-        prevLine: state.start + state.x + 1,
-        curLine: null,
-        text: state.aText,
-      }),
-      dx: 1,
-      dy: 0,
-    };
-  }
-  if (state.bText !== undefined) {
-    return {
-      row: plainRow({
-        kind: "add",
-        prevLine: null,
-        curLine: state.start + state.y + 1,
-        text: state.bText,
-      }),
-      dx: 0,
-      dy: 1,
-    };
-  }
-  return null;
-};
-
 const diffMiddleLcs = (
   prev: readonly string[],
   cur: readonly string[],
   slice: EdgeSlice,
-): readonly DiffRow[] => {
-  const midN = slice.endA - slice.start;
-  const midM = slice.endB - slice.start;
-  const dp = buildLcsTable(prev, cur, slice);
-  const rows: DiffRow[] = [];
-  let x = 0;
-  let y = 0;
-  while (x < midN || y < midM) {
-    const step = nextLcsStep(dp, {
-      aText: x < midN ? prev[slice.start + x] : undefined,
-      bText: y < midM ? cur[slice.start + y] : undefined,
-      start: slice.start,
-      x,
-      y,
-      midM,
-    });
-    if (step === null) {
-      break;
-    }
-    rows.push(step.row);
-    x += step.dx;
-    y += step.dy;
-  }
-  return rows;
-};
+): readonly DiffRow[] =>
+  Array.from(lcsEdits(prev, cur, slice), ({ kind, prevIndex, curIndex, text }) =>
+    plainRow({
+      kind,
+      prevLine: prevIndex === null ? null : prevIndex + 1,
+      curLine: curIndex === null ? null : curIndex + 1,
+      text,
+    }),
+  );
 
 const diffMiddleLinear = (
   prev: readonly string[],

@@ -230,51 +230,60 @@ describe("CodeEditor", () => {
     delete document.documentElement.dataset["theme"];
   });
 
-  it("switches the Monaco host to visible before restoring selection and calling editor.focus()", async () => {
-    const user = userEvent.setup();
-    const hostHiddenAtFocus: boolean[] = [];
-    const hostHiddenAtSelection: boolean[] = [];
-    const textareaPresentAtFocus: boolean[] = [];
-    fake = createFakeMonaco({
-      onSetSelection: (host) => {
-        hostHiddenAtSelection.push(host.classList.contains("hidden"));
-      },
-      onFocus: (host) => {
-        hostHiddenAtFocus.push(host.classList.contains("hidden"));
-        textareaPresentAtFocus.push(
-          screen.queryByRole("textbox", { name: "Код решения" }) !== null,
-        );
-      },
-    });
+  it.each([
+    { eol: "\n", direction: "backward", anchor: [3, 3], active: [2, 2] },
+    { eol: "\r\n", direction: "backward", anchor: [3, 3], active: [2, 2] },
+    { eol: "\r\n", direction: "forward", anchor: [2, 2], active: [3, 3] },
+  ] as const)(
+    "reveals the visible editor at the active end of a $direction selection with $eol",
+    async ({ eol, direction, anchor, active }) => {
+      const user = userEvent.setup();
+      const hostHiddenAtFocus: boolean[] = [];
+      const hostHiddenAtSelection: boolean[] = [];
+      const textareaPresentAtFocus: boolean[] = [];
+      fake = createFakeMonaco({
+        onSetSelection: (host) => {
+          hostHiddenAtSelection.push(host.classList.contains("hidden"));
+        },
+        onFocus: (host) => {
+          hostHiddenAtFocus.push(host.classList.contains("hidden"));
+          textareaPresentAtFocus.push(
+            screen.queryByRole("textbox", { name: "Код решения" }) !== null,
+          );
+        },
+      });
 
-    render(<ControlledEditorHarness initialValue={"abc\ndef"} language="cpp" />);
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код решения" });
-    await user.click(textarea);
-    textarea.setSelectionRange(5, 7, "backward");
+      render(
+        <ControlledEditorHarness initialValue={["abc", "def", "ghi"].join(eol)} language="cpp" />,
+      );
+      const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код решения" });
+      await user.click(textarea);
+      textarea.setSelectionRange(5, 10, direction);
 
-    act(() => {
-      loaderHarness.deferred.resolve(fake.api);
-    });
+      act(() => {
+        loaderHarness.deferred.resolve(fake.api);
+      });
 
-    await waitFor(() => {
-      expect(fake.lastEditor()?.focus).toHaveBeenCalledTimes(1);
-    });
+      await waitFor(() => {
+        expect(fake.lastEditor()?.focus).toHaveBeenCalledTimes(1);
+      });
 
-    expect(hostHiddenAtSelection).toEqual([false]);
-    expect(hostHiddenAtFocus).toEqual([false]);
-    expect(textareaPresentAtFocus).toEqual([false]);
-    expect(fake.lastEditor()?.lastSelection()).toEqual({
-      selectionStartLineNumber: 2,
-      selectionStartColumn: 4,
-      positionLineNumber: 2,
-      positionColumn: 2,
-    });
-    expect(fake.lastEditor()?.layout).toHaveBeenCalledOnce();
-    expect(fake.lastEditor()?.revealPositionInCenterIfOutsideViewport).toHaveBeenCalledWith(
-      { lineNumber: 2, column: 2 },
-      fake.api.editor.ScrollType.Immediate,
-    );
-  });
+      expect(hostHiddenAtSelection).toEqual([false]);
+      expect(hostHiddenAtFocus).toEqual([false]);
+      expect(textareaPresentAtFocus).toEqual([false]);
+      expect(fake.lastEditor()?.lastSelection()).toEqual({
+        selectionStartLineNumber: anchor[0],
+        selectionStartColumn: anchor[1],
+        positionLineNumber: active[0],
+        positionColumn: active[1],
+      });
+      expect(fake.lastEditor()?.layout).toHaveBeenCalledOnce();
+      expect(fake.lastEditor()?.revealPositionInCenterIfOutsideViewport).toHaveBeenCalledWith(
+        { lineNumber: active[0], column: active[1] },
+        fake.api.editor.ScrollType.Immediate,
+      );
+    },
+  );
 
   it("does not steal focus when the fallback textarea was not focused during Monaco handoff", async () => {
     render(<ControlledEditorHarness initialValue="print(1)" language="python" />);

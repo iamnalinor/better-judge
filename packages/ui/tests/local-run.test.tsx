@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  type ContestRef,
   type Language,
   languageId,
   type ProblemId,
@@ -49,6 +50,7 @@ const SAMPLES: readonly SampleTest[] = [
 ];
 
 type PanelRenderOptions = {
+  readonly contestRef?: ContestRef;
   readonly problemId?: ProblemId;
   readonly runner?: Runner;
   readonly language?: Language;
@@ -81,6 +83,7 @@ const renderPanel = (options: PanelRenderOptions) => {
     return (
       <ContestAppProvider app={panelApp} router={router}>
         <LocalRunPanel
+          {...(merged.contestRef !== undefined && { contestRef: merged.contestRef })}
           {...(merged.defaultLimits !== undefined && { defaultLimits: merged.defaultLimits })}
           language={merged.language}
           {...(merged.limits !== undefined && { limits: merged.limits })}
@@ -203,6 +206,46 @@ describe("LocalRunPanel", () => {
     expect(screen.getByLabelText("Свой ввод")).toBeInTheDocument();
     app.dispose();
   });
+
+  it.each([
+    { instance: TEST_INSTANCE, contestId: "2" },
+    { instance: { ...TEST_INSTANCE, entryPath: "/another" }, contestId: "1" },
+    { instance: { ...TEST_INSTANCE, origin: "https://another.example" }, contestId: "1" },
+  ])(
+    "resets the form when the contest identity changes to $contestId at $instance",
+    async (contestRef) => {
+      const user = userEvent.setup();
+      const runner = { families: ["cpp"], run: vi.fn() } satisfies Runner;
+      const first = { instance: TEST_INSTANCE, contestId: "1" };
+      const { app, rerenderPanel } = renderPanel({ runner, contestRef: first });
+
+      await user.click(screen.getByRole("button", { name: "Свой ввод" }));
+      await user.type(screen.getByRole("textbox", { name: "Свой ввод" }), "previous input");
+      await user.click(screen.getByRole("checkbox"));
+      await user.type(screen.getByRole("textbox", { name: "Ожидаемый вывод" }), "previous output");
+
+      rerenderPanel({
+        contestRef: { contestId: first.contestId, instance: { ...first.instance } },
+      });
+      expect(screen.getByRole("textbox", { name: "Свой ввод" })).toHaveValue("previous input");
+      expect(screen.getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveValue(
+        "previous output",
+      );
+
+      rerenderPanel({ contestRef });
+      expect(screen.getByRole("button", { name: "На примерах" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await user.click(screen.getByRole("button", { name: "Свой ввод" }));
+      expect(screen.getByRole("textbox", { name: "Свой ввод" })).toHaveValue("");
+      const checkExpected = screen.getByRole("checkbox");
+      expect(checkExpected).not.toBeChecked();
+      await user.click(checkExpected);
+      expect(screen.getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveValue("");
+      app.dispose();
+    },
+  );
 
   it("passes the full Language object in RunJob and renders OK summary with approximation note", async () => {
     const user = userEvent.setup();

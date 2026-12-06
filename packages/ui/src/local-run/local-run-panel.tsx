@@ -141,9 +141,6 @@ const buildRunTests = (params: {
         ),
       ];
 
-const buildResetKey = (id: ProblemId, language: Language | undefined): string =>
-  `${id}\0${language?.id ?? ""}`;
-
 const resolvePanelLimits = (
   limits: ResourceLimits | undefined,
   defaultLimits: ResourceLimits | undefined,
@@ -155,13 +152,11 @@ const resolvePanelLimits = (
 
 const ActiveLocalRunPanel = ({
   className = "",
-  contestRef,
   defaultLimits,
   language,
   limits,
   loadPublishedCompilerOptions,
   manualCompilerOptions,
-  problemId,
   samples = EMPTY_SAMPLES,
   source,
   runner,
@@ -174,7 +169,7 @@ const ActiveLocalRunPanel = ({
   const [customExpected, setCustomExpected] = useState("");
   const execution = useLocalRunExecution(
     runner,
-    JSON.stringify([buildResetKey(problemId, language), contestRef, manualCompilerOptions]),
+    JSON.stringify([language.id, manualCompilerOptions]),
   );
 
   const effectiveMode: RunMode = hasSamples && mode !== "custom" ? "samples" : "custom";
@@ -239,7 +234,7 @@ const ActiveLocalRunPanel = ({
 /** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
 export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => {
   const { runner } = useContestApp();
-  const { className = "", language } = props;
+  const { className = "", contestRef, language, problemId } = props;
   if (runner === undefined) {
     return null;
   }
@@ -253,7 +248,11 @@ export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => 
       </section>
     );
   }
-  return (
-    <ActiveLocalRunPanel key={props.problemId} {...props} language={language} runner={runner} />
-  );
+  const problemScope = JSON.stringify([
+    contestRef?.instance.origin,
+    contestRef?.instance.entryPath,
+    contestRef?.contestId,
+    problemId,
+  ]);
+  return <ActiveLocalRunPanel key={problemScope} {...props} language={language} runner={runner} />;
 };

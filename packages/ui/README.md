@@ -14,7 +14,7 @@
 
 ## Интеграция Vite
 
-Редактор кода загружает `monaco-editor` и его базовый Web Worker динамически внутри `dist/editor/monaco-loader.js` через Vite-запрос `?worker`.
+Редактор кода загружает `monaco-editor` из отдельного чанка при первом обращении. Базовый Web Worker загружается через Vite-запрос `?worker`.
 
 ### `vite.config.ts`
 
@@ -46,7 +46,7 @@ export function ContestsLink() {
 
 ### Сборщики без встроенной поддержки `?worker` и `MonacoEnvironment`
 
-`dist/editor/monaco-loader.js` динамически импортирует `monaco-editor/editor/editor.worker.js?worker`. Загрузчик вызывает экспорт по умолчанию через `new EditorWorker({ name: label })`.
+`dist/editor/monaco-bundle.js` динамически импортирует `monaco-editor/editor/editor.worker.js?worker`. Загрузчик вызывает экспорт по умолчанию через `new EditorWorker({ name: label })`.
 
 - **Vite** преобразует импорт с `?worker` в конструктор воркера. Настройка `optimizeDeps.exclude` приведена выше.
 - **Для других сборщиков** настройте плагин, загрузчик или алиас, который предоставит такой же конструктор. Сборка может завершиться успешно и с обычным JS-модулем по этому пути. Тогда ошибка проявится при создании воркера.

@@ -27,9 +27,11 @@ export type MountedMonaco = {
 
 export type SelectionDirection = "backward" | "forward" | "none";
 
+type TextPosition = Parameters<MonacoEditorInstance["revealPositionInCenterIfOutsideViewport"]>[0];
+
 export type TextareaHandoff = {
-  readonly start: null | number;
-  readonly end: null | number;
+  readonly start: null | TextPosition;
+  readonly end: null | TextPosition;
   readonly direction: SelectionDirection;
   readonly hadFocus: boolean;
 };
@@ -42,14 +44,30 @@ const readMonoFont = (): string | undefined => {
   return value.length > 0 ? value : undefined;
 };
 
-/** Captures selection offsets, direction, and focus state from the fallback textarea before unmounting it. */
+const textareaPositionAt = (value: string, offset: number): TextPosition => {
+  let lineNumber = 1;
+  let lineStart = 0;
+  for (
+    let newline = value.indexOf("\n");
+    newline >= 0 && newline < offset;
+    newline = value.indexOf("\n", lineStart)
+  ) {
+    lineNumber += 1;
+    lineStart = newline + 1;
+  }
+  return { lineNumber, column: offset - lineStart + 1 };
+};
+
+/** Captures both ends in textarea coordinates, where the browser normalizes line endings to LF. */
 export const captureTextareaHandoff = (textarea: HTMLTextAreaElement | null): TextareaHandoff => {
   if (textarea === null) {
     return { start: null, end: null, direction: "none", hadFocus: false };
   }
+  const { selectionStart, selectionEnd, value } = textarea;
+  const start = textareaPositionAt(value, selectionStart);
   return {
-    start: textarea.selectionStart,
-    end: textarea.selectionEnd,
+    start,
+    end: selectionStart === selectionEnd ? start : textareaPositionAt(value, selectionEnd),
     direction: textarea.selectionDirection,
     hadFocus: typeof document !== "undefined" && document.activeElement === textarea,
   };
@@ -57,11 +75,8 @@ export const captureTextareaHandoff = (textarea: HTMLTextAreaElement | null): Te
 
 /** Restores caret selection (including backward direction) and focus once the Monaco host is visible. */
 export const applyEditorHandoff = (mounted: MountedMonaco, handoff: TextareaHandoff): void => {
-  const fallbackEnd = mounted.model.getValue().length;
-  const start = handoff.start ?? fallbackEnd;
-  const end = handoff.end ?? start;
-  const startPos = mounted.model.getPositionAt(start);
-  const endPos = mounted.model.getPositionAt(end);
+  const startPos = handoff.start ?? mounted.model.getPositionAt(mounted.model.getValue().length);
+  const endPos = handoff.end ?? startPos;
   const anchor = handoff.direction === "backward" ? endPos : startPos;
   const active = handoff.direction === "backward" ? startPos : endPos;
   mounted.editor.setSelection({

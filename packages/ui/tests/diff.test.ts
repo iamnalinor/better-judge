@@ -51,6 +51,54 @@ describe("diffLines, diffText, and diffStat", () => {
     },
   );
 
+  it("keeps unchanged text between edits of a confidently matched line", () => {
+    const rows = diffText("value=1 + 2 units", "value=3 + 4 units");
+    expect(rows.map(({ segments }) => segments)).toEqual(
+      [
+        ["1", "2"],
+        ["3", "4"],
+      ].map(([first, second]) => [
+        { text: "value=", highlight: false },
+        { text: first, highlight: true },
+        { text: " + ", highlight: false },
+        { text: second, highlight: true },
+        { text: " units", highlight: false },
+      ]),
+    );
+  });
+
+  it("keeps a single highlighted span when the interior exceeds the character diff budget", () => {
+    const start = "a".repeat(600);
+    const before = `${"x".repeat(260)} + ${"y".repeat(260)}`;
+    const after = `${"X".repeat(260)} + ${"Y".repeat(260)}`;
+    const rows = diffText(`${start}${before} units`, `${start}${after} units`);
+
+    expect(rows.map(({ segments }) => segments)).toEqual(
+      [before, after].map((text) => [
+        { text: start, highlight: false },
+        { text, highlight: true },
+        { text: " units", highlight: false },
+      ]),
+    );
+  });
+
+  it("shares the character diff budget across changed blocks", () => {
+    const prefix = "key=".repeat(75);
+    const deleted = `${"x".repeat(120)} + ${"y".repeat(120)}`;
+    const added = `${"X".repeat(120)} + ${"Y".repeat(120)}`;
+    const anchors = ["one", "two", "three", "four", "five"];
+    const rows = diffLines(
+      anchors.flatMap((anchor) => [prefix + deleted, anchor]),
+      anchors.flatMap((anchor) => [prefix + added, anchor]),
+    );
+
+    const removed = rows.filter(({ kind }) => kind === "del");
+    expect(removed.map(({ segments }) => segments.map(({ text }) => text))).toEqual([
+      ...anchors.slice(0, 4).map(() => [prefix, "x".repeat(120), " + ", "y".repeat(120), ""]),
+      [prefix, deleted, ""],
+    ]);
+  });
+
   it.each([
     { before: ["value=1", "value=2"], after: ["value=3"] },
     { before: ["value=1"], after: ["value=2", "value=3"] },
