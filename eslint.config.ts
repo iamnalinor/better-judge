@@ -326,6 +326,24 @@ export default defineConfig([
       ],
     },
   },
+  {
+    files: ["**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^monaco-editor(?:/|$)",
+              allowTypeImports: true,
+              message:
+                "Static runtime imports of monaco-editor are forbidden; load Monaco dynamically via monaco-loader.ts.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 
   // ── Dev scripts own stdout/stderr and the exit code ──────────────────────────
   {
