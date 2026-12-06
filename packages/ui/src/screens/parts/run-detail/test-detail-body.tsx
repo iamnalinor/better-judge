@@ -1,12 +1,13 @@
-import { type JSX, useState } from "react";
+import { type JSX, useEffect, useMemo, useRef, useState } from "react";
 
-import type {
-  ContestRef,
-  RunDetails,
-  RunId,
-  RunTestSummary,
-  TestData,
-  TestDataKind,
+import {
+  type ContestRef,
+  isProviderError,
+  type RunDetails,
+  type RunId,
+  type RunTestSummary,
+  type TestData,
+  type TestDataKind,
 } from "@better-judge/contract";
 
 import { useContestApp, useSession } from "../../../app/contest-app-provider.tsx";
@@ -70,10 +71,11 @@ const readStream = (
 const canLoadStream = (data: TestStreams, stream: TestStream, kind: TestDataKind): boolean => {
   const metadata = data?.[kind];
   return (
-    (data === undefined || metadata !== undefined) &&
-    metadata?.binary !== true &&
-    metadata?.tooLarge !== true &&
-    stream.state !== "complete"
+    metadata !== undefined &&
+    metadata.binary !== true &&
+    metadata.tooLarge !== true &&
+    stream.state !== "complete" &&
+    stream.state !== "unavailable"
   );
 };
 
@@ -114,6 +116,17 @@ const StreamNote = ({
   );
 };
 
+type StreamFetchResult = {
+  readonly loaded: LoadedTestStreams;
+  readonly denied: readonly TestDataKind[];
+  readonly errorText: null | string;
+};
+
+const EMPTY_FETCH: StreamFetchResult = { loaded: {}, denied: [], errorText: null };
+
+const isStreamUnavailable = (error: unknown): boolean =>
+  isProviderError(error) && (error.kind === "forbidden" || error.kind === "notFound");
+
 const fetchTestStreams = async (
   app: ReturnType<typeof useContestApp>,
   contestRef: ContestRef,
@@ -121,22 +134,35 @@ const fetchTestStreams = async (
     readonly runId: RunId;
     readonly testNum: number;
     readonly kinds: readonly TestDataKind[];
+    readonly signal: AbortSignal;
   },
-): Promise<LoadedTestStreams> => {
+): Promise<StreamFetchResult> => {
   const decoder = new TextDecoder();
-  const next: LoadedTestStreams = {};
+  const loaded: LoadedTestStreams = {};
+  const denied: TestDataKind[] = [];
+  let errorText: null | string = null;
   for (const kind of target.kinds) {
-    const bytes = await app.runWithSession(
-      contestRef,
-      async (active, sig) =>
-        await active.runTest?.(target.runId, target.testNum, kind, undefined, sig),
-      { retryOnSessionExpired: true },
-    );
-    if (bytes !== undefined) {
-      next[kind] = decoder.decode(bytes);
+    if (target.signal.aborted) {
+      break;
+    }
+    try {
+      const bytes = await app.runWithSession(
+        contestRef,
+        async (active, sig) =>
+          await active.runTest?.(target.runId, target.testNum, kind, undefined, sig),
+        { retryOnSessionExpired: true, signal: target.signal },
+      );
+      if (bytes !== undefined) {
+        loaded[kind] = decoder.decode(bytes);
+      }
+    } catch (error) {
+      if (isStreamUnavailable(error)) {
+        denied.push(kind);
+      }
+      errorText ??= formatInlineError(error);
     }
   }
-  return next;
+  return { loaded, denied, errorText };
 };
 
 export type TestDetailBodyProps = {
@@ -157,36 +183,77 @@ const useTestStreamLoad = ({
   const app = useContestApp();
   const session = useSession(contestRef);
   const hasStreamAccess = isPage && protocolDepth === "testData" && session?.runTest !== undefined;
-  const [loaded, setLoaded] = useState<LoadedTestStreams>({});
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorText, setErrorText] = useState<null | string>(null);
+  const scope = useMemo(
+    () => [contestRef, session, runId, test.number, test.data, hasStreamAccess] as const,
+    [contestRef, session, runId, test.number, test.data, hasStreamAccess],
+  );
+  const [state, setState] = useState<{ scope: typeof scope; value: StreamFetchResult }>();
+  const [pendingScope, setPendingScope] = useState<typeof scope>();
+  const activeRequestRef = useRef<null | { scope: typeof scope; controller: AbortController }>(
+    null,
+  );
+  useEffect(
+    () => () => {
+      if (activeRequestRef.current?.scope !== scope) {
+        return;
+      }
+
+      activeRequestRef.current.controller.abort();
+      activeRequestRef.current = null;
+    },
+    [scope],
+  );
+  const load = state?.scope === scope ? state.value : EMPTY_FETCH;
+  const read = (kind: TestDataKind): TestStream =>
+    load.denied.includes(kind)
+      ? { state: "unavailable" }
+      : readStream(test.data, load.loaded, kind);
   const streams = {
-    input: readStream(test.data, loaded, "input"),
-    answer: readStream(test.data, loaded, "answer"),
-    output: readStream(test.data, loaded, "output"),
-    checker: readStream(test.data, loaded, "checker"),
+    input: read("input"),
+    answer: read("answer"),
+    output: read("output"),
+    checker: read("checker"),
   };
   const kinds = hasStreamAccess
     ? DATA_KINDS.filter((kind) => canLoadStream(test.data, streams[kind], kind))
     : [];
+  const isLoading = pendingScope === scope;
 
   const handleLoadData = async (): Promise<void> => {
     if (isLoading || kinds.length === 0) {
       return;
     }
-    setIsLoading(true);
-    setErrorText(null);
-    try {
-      const next = await fetchTestStreams(app, contestRef, { kinds, runId, testNum: test.number });
-      setLoaded((previous) => ({ ...previous, ...next }));
-    } catch (error) {
-      setErrorText(formatInlineError(error));
-    } finally {
-      setIsLoading(false);
+    const controller = new AbortController();
+    activeRequestRef.current = { scope, controller };
+    setPendingScope(scope);
+    const next = await fetchTestStreams(app, contestRef, {
+      kinds,
+      runId,
+      testNum: test.number,
+      signal: controller.signal,
+    });
+    if (controller.signal.aborted) {
+      return;
     }
+    setState({
+      scope,
+      value: {
+        loaded: { ...load.loaded, ...next.loaded },
+        denied: [...load.denied, ...next.denied],
+        errorText: next.errorText,
+      },
+    });
+    activeRequestRef.current = null;
+    setPendingScope(undefined);
   };
 
-  return { canLoadData: kinds.length > 0, errorText, handleLoadData, isLoading, streams };
+  return {
+    canLoadData: kinds.length > 0,
+    errorText: load.errorText,
+    handleLoadData,
+    isLoading,
+    streams,
+  };
 };
 
 const CheckerMessage = ({ text }: { readonly text?: string }): JSX.Element | null =>

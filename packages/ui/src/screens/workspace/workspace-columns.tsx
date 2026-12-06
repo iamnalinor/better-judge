@@ -125,7 +125,7 @@ export const WorkspaceStatement = ({
   readonly width?: number;
 }): JSX.Element => {
   const app = useContestApp();
-  const { activeProblemId, statusQuery } = model;
+  const { activeProblemId, problemRunsQuery, statusQuery } = model;
   const loadAttachment = useCallback(
     async (file: string, signal?: AbortSignal): Promise<Blob> => {
       if (activeProblemId === undefined) {
@@ -143,6 +143,7 @@ export const WorkspaceStatement = ({
   return (
     <WorkspaceStatementPane
       adjustedNow={model.adjustedNow}
+      areRunsPending={problemRunsQuery.isPending}
       contestRef={contestRef}
       deadlineNotes={model.hasDeadlines ? (model.deadlinesQuery.data ?? []) : []}
       editorCode={model.draft.code}
@@ -163,8 +164,18 @@ export const WorkspaceStatement = ({
       openRunId={tabs.openRunId}
       phase={statusQuery.data?.phase}
       problemDetails={model.problemQuery.data}
-      problemRuns={model.problemRunsQuery.data ?? []}
+      problemRuns={problemRunsQuery.data ?? []}
       problemSummary={model.activeProblemSummary}
+      runsError={
+        problemRunsQuery.isError
+          ? {
+              error: problemRunsQuery.error,
+              retry: () => {
+                void problemRunsQuery.refetch();
+              },
+            }
+          : undefined
+      }
       statement={model.statementQuery.data}
       statementError={model.statementQuery.isError ? model.statementQuery.error : null}
       width={width}

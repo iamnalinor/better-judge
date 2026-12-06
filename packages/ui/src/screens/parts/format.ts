@@ -1,4 +1,4 @@
-import type { ProblemSummary } from "@better-judge/contract";
+import type { ProblemSummary, RunSummary } from "@better-judge/contract";
 
 const MONTHS_SHORT = [
   "янв",
@@ -133,5 +133,22 @@ export const formatProblemLabel = (
   if (problem === undefined) {
     return fallbackId;
   }
-  return problem.title === undefined ? problem.shortName : `${problem.shortName}. ${problem.title}`;
+  return problem.title === undefined || problem.title.length === 0
+    ? problem.shortName
+    : `${problem.shortName}. ${problem.title}`;
+};
+export const formatRunTime = (run: RunSummary): null | string => {
+  if (run.timeMs === undefined) {
+    return null;
+  }
+  const formatted = formatTimeMs(run.timeMs);
+  return run.verdict.kind === "TL" || run.verdict.kind === "WT" ? `> ${formatted}` : formatted;
+};
+
+export const formatRunMemory = (run: RunSummary): null | string => {
+  if (run.memoryBytes === undefined) {
+    return null;
+  }
+  const formatted = formatMemoryBytes(run.memoryBytes);
+  return run.verdict.kind === "ML" ? `> ${formatted}` : formatted;
 };

@@ -2,7 +2,6 @@ import { type JSX, useState } from "react";
 
 import type { ContestRef, RunDetails, RunId } from "@better-judge/contract";
 
-import { useSession } from "../../../app/contest-app-provider.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../../kit/display/verdict.tsx";
 import { ChevronDown } from "../../../kit/primitives/icons.tsx";
 import { formatMemoryBytes, formatTimeMs } from "../format.ts";
@@ -11,10 +10,9 @@ import { TestDetailBody, type TestWithOptionalData } from "./test-detail-body.ts
 const canExpandTest = (
   test: TestWithOptionalData,
   protocolDepth: RunDetails["protocolDepth"],
-  hasRunTestLoader: boolean,
 ): boolean =>
   (test.comment !== undefined && test.comment.length > 0) ||
-  (protocolDepth === "testData" && (test.data !== undefined || hasRunTestLoader));
+  (protocolDepth === "testData" && Object.keys(test.data ?? {}).length > 0);
 
 const gridColsClass = (isPage: boolean, hasAnyExpandable: boolean): string => {
   if (isPage) {
@@ -141,10 +139,9 @@ const ProtocolRow = ({
 const findInitialOpenTest = (
   tests: readonly TestWithOptionalData[],
   protocolDepth: RunDetails["protocolDepth"],
-  hasRunTest: boolean,
 ): null | number => {
   const failed = tests.find(
-    (item) => item.verdict.kind !== "OK" && canExpandTest(item, protocolDepth, hasRunTest),
+    (item) => item.verdict.kind !== "OK" && canExpandTest(item, protocolDepth),
   );
   return failed?.number ?? null;
 };
@@ -167,19 +164,17 @@ export const ProtocolSection = ({
   run,
   size,
 }: ProtocolSectionProps): JSX.Element | null => {
-  const session = useSession(contestRef);
-  const hasRunTest = session?.runTest !== undefined;
   const tests: readonly TestWithOptionalData[] = run.protocolDepth === "verdict" ? [] : run.tests;
-  const [selectedTest, setSelectedTest] = useState<null | number>(() =>
-    findInitialOpenTest(tests, run.protocolDepth, hasRunTest),
-  );
+  const [selection, setSelection] = useState<null | number | undefined>(undefined);
+  const selectedTest =
+    selection === undefined ? findInitialOpenTest(tests, run.protocolDepth) : selection;
 
   if (shouldHideProtocol(run, tests.length)) {
     return null;
   }
 
   const isPage = size === "page";
-  const hasAnyExpandable = tests.some((test) => canExpandTest(test, run.protocolDepth, hasRunTest));
+  const hasAnyExpandable = tests.some((test) => canExpandTest(test, run.protocolDepth));
   const cols = gridColsClass(isPage, hasAnyExpandable);
   const headingClass = isPage
     ? "m-0 mb-3 text-body font-semibold"
@@ -199,7 +194,7 @@ export const ProtocolSection = ({
           {hasAnyExpandable && <span aria-hidden="true" />}
         </div>
         {tests.map((test, index) => {
-          const isExpandable = canExpandTest(test, run.protocolDepth, hasRunTest);
+          const isExpandable = canExpandTest(test, run.protocolDepth);
           const isExpanded = isExpandable && selectedTest === test.number;
           return (
             <ProtocolRow
@@ -212,7 +207,7 @@ export const ProtocolSection = ({
               isPage={isPage}
               key={test.number}
               onToggle={() => {
-                setSelectedTest(isExpanded ? null : test.number);
+                setSelection(isExpanded ? null : test.number);
               }}
               protocolDepth={run.protocolDepth}
               runId={run.id}

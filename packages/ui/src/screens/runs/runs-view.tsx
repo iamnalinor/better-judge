@@ -172,8 +172,9 @@ export const RunsView = ({ contestId: contestIdProp }: RunsViewProps): JSX.Eleme
   const hasSession = useHasSession(contestRef);
 
   useEffect(() => {
-    document.title = "Мои посылки · Better Judge";
-  }, []);
+    document.title =
+      contestId === undefined ? "Страница не найдена · Better Judge" : "Мои посылки · Better Judge";
+  }, [contestId]);
 
   if (contestId === undefined || contestRef === undefined) {
     return <NotFoundView title="Контест не найден" />;

@@ -30,6 +30,7 @@ const RowVerdictBadge = ({
     return (
       <span className="flex h-6 min-w-8 items-center justify-center text-muted">
         <Spinner size={14} />
+        <span className="sr-only">проверяется</span>
       </span>
     );
   }

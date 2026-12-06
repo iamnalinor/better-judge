@@ -8,10 +8,10 @@ import { External } from "../../../kit/primitives/icons.tsx";
 import { contestHref } from "../../../router/paths.ts";
 import {
   formatFullDate,
-  formatMemoryBytes,
   formatProblemLabel,
+  formatRunMemory,
+  formatRunTime,
   formatShortDate,
-  formatTimeMs,
 } from "../format.ts";
 
 export type RunFactsProps = {
@@ -34,22 +34,6 @@ const Fact = ({
     <dd className="m-0 truncate text-subhead text-ink">{children}</dd>
   </div>
 );
-
-const formatRunTime = (run: RunSummary): null | string => {
-  if (run.timeMs === undefined) {
-    return null;
-  }
-  const formatted = formatTimeMs(run.timeMs);
-  return run.verdict.kind === "TL" || run.verdict.kind === "WT" ? `> ${formatted}` : formatted;
-};
-
-const formatRunMemory = (run: RunSummary): null | string => {
-  if (run.memoryBytes === undefined) {
-    return null;
-  }
-  const formatted = formatMemoryBytes(run.memoryBytes);
-  return run.verdict.kind === "ML" ? `> ${formatted}` : formatted;
-};
 
 const DoneMetrics = ({ run }: { readonly run: RunSummary }): JSX.Element | null => {
   if (isTransitionalVerdict(run.verdict)) {

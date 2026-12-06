@@ -21,12 +21,20 @@ export const useHasSession = (ref: ContestRef | undefined): boolean => {
     }
     const params = new URLSearchParams();
     params.set("contestId", ref.contestId);
-    const currentTarget = `${location.pathname}${location.search}`;
+    const currentTarget = `${location.pathname}${location.search}${location.hash}`;
     if (currentTarget.length > 0) {
       params.set("next", currentTarget);
     }
     void navigate(buildQueryHref(contestHref.login(router.basePath), params), { replace: true });
-  }, [hasSession, location.pathname, location.search, navigate, ref, router.basePath]);
+  }, [
+    hasSession,
+    location.hash,
+    location.pathname,
+    location.search,
+    navigate,
+    ref,
+    router.basePath,
+  ]);
 
   return hasSession;
 };

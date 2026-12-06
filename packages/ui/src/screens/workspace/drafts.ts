@@ -17,10 +17,17 @@ export type SplitSizes = {
 };
 
 export const DEFAULT_SPLIT: SplitSizes = { listW: 340, stmtW: 420, bottomH: 300 };
+export const SPLIT_LIMITS = {
+  listW: { min: 220, max: 480 },
+  stmtW: { min: 280, max: 960 },
+  bottomH: { min: 200, max: 560 },
+};
 const SPLIT_STORAGE_KEY = "bj:workspace-split";
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
+export const clampSplitSize = (key: keyof SplitSizes, value: number): number => {
+  const { max, min } = SPLIT_LIMITS[key];
+  return Math.max(min, Math.min(max, value));
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -30,9 +37,6 @@ export const buildDraftKey = (ref: ContestRef, problemId: ProblemId, userId: str
   `bj:draft:${encodeURIComponent(ref.instance.origin)}:${encodeURIComponent(ref.contestId)}:${encodeURIComponent(problemId)}:${encodeURIComponent(userId)}`;
 
 export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
-  if (typeof localStorage === "undefined") {
-    return null;
-  }
   try {
     const raw = localStorage.getItem(storageKey);
     if (raw === null) {
@@ -53,9 +57,6 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
 };
 
 export const saveProblemDraft = (storageKey: string, draft: ProblemDraft): void => {
-  if (typeof localStorage === "undefined") {
-    return;
-  }
   try {
     localStorage.setItem(storageKey, JSON.stringify(draft));
   } catch {
@@ -64,9 +65,6 @@ export const saveProblemDraft = (storageKey: string, draft: ProblemDraft): void 
 };
 
 export const loadSplitSizes = (): SplitSizes => {
-  if (typeof localStorage === "undefined") {
-    return DEFAULT_SPLIT;
-  }
   try {
     const raw = localStorage.getItem(SPLIT_STORAGE_KEY);
     if (raw === null) {
@@ -76,29 +74,19 @@ export const loadSplitSizes = (): SplitSizes => {
     if (!isRecord(parsed)) {
       return DEFAULT_SPLIT;
     }
-    return {
-      listW:
-        typeof parsed["listW"] === "number"
-          ? clamp(parsed["listW"], 220, 480)
-          : DEFAULT_SPLIT.listW,
-      stmtW:
-        typeof parsed["stmtW"] === "number"
-          ? clamp(parsed["stmtW"], 280, 1800)
-          : DEFAULT_SPLIT.stmtW,
-      bottomH:
-        typeof parsed["bottomH"] === "number"
-          ? clamp(parsed["bottomH"], 140, 560)
-          : DEFAULT_SPLIT.bottomH,
+    const getSize = (key: keyof SplitSizes): number => {
+      const value = parsed[key];
+      return typeof value === "number" && Number.isFinite(value)
+        ? clampSplitSize(key, value)
+        : DEFAULT_SPLIT[key];
     };
+    return { listW: getSize("listW"), stmtW: getSize("stmtW"), bottomH: getSize("bottomH") };
   } catch {
     return DEFAULT_SPLIT;
   }
 };
 
 export const saveSplitSizes = (sizes: SplitSizes): void => {
-  if (typeof localStorage === "undefined") {
-    return;
-  }
   try {
     localStorage.setItem(SPLIT_STORAGE_KEY, JSON.stringify(sizes));
   } catch {

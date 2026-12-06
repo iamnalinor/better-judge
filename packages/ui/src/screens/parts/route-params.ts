@@ -53,11 +53,8 @@ export const parseContestRoute = (pathname: string, basePath: string): ParsedCon
 
 export const readSearchParams = (search: string): URLSearchParams => new URLSearchParams(search);
 
-const isWithinBasePath = (raw: string, normalizedBase: string): boolean =>
-  normalizedBase.length === 0 ||
-  raw === normalizedBase ||
-  raw.startsWith(`${normalizedBase}/`) ||
-  raw.startsWith(`${normalizedBase}?`);
+const isWithinBasePath = (pathname: string, basePath: string): boolean =>
+  basePath.length === 0 || pathname === basePath || pathname.startsWith(`${basePath}/`);
 
 /** Rejects protocol-relative or external redirect targets to prevent open redirects. */
 export const sanitizeNextPath = (raw: null | string, basePath: string): null | string => {
@@ -70,8 +67,16 @@ export const sanitizeNextPath = (raw: null | string, basePath: string): null | s
   ) {
     return null;
   }
-  const normalizedBase = normalizeBasePath(basePath);
-  return isWithinBasePath(raw, normalizedBase) ? raw : null;
+  const origin = "https://better-judge.invalid";
+  try {
+    const url = new URL(raw, origin);
+    const isInternal = url.origin === origin && !url.pathname.startsWith("//");
+    return isInternal && isWithinBasePath(url.pathname, normalizeBasePath(basePath))
+      ? `${url.pathname}${url.search}${url.hash}`
+      : null;
+  } catch {
+    return null;
+  }
 };
 
 export const buildQueryHref = (pathname: string, params: URLSearchParams): string => {

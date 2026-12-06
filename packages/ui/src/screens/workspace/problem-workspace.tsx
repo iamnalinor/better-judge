@@ -11,6 +11,7 @@ import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
+import { formatProblemLabel } from "../parts/format.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref } from "../parts/route-params.ts";
 import { useHasSession } from "../parts/session-guard.tsx";
@@ -34,15 +35,18 @@ export type ProblemWorkspaceProps = {
 
 type WorkspaceModel = ReturnType<typeof useWorkspaceModel>;
 
-const useProblemDocumentTitle = (summary: WorkspaceModel["activeProblemSummary"]): void => {
+const useProblemDocumentTitle = (
+  summary: WorkspaceModel["activeProblemSummary"],
+  isNotFound: boolean,
+): void => {
   useEffect(() => {
-    if (summary === undefined) {
+    if (isNotFound) {
+      document.title = "Задача не найдена · Better Judge";
       return;
     }
-    const label =
-      summary.title === undefined ? summary.shortName : `${summary.shortName}. ${summary.title}`;
-    document.title = `${label} · Better Judge`;
-  }, [summary]);
+    const title = summary === undefined ? "Задачи" : formatProblemLabel(summary, summary.id);
+    document.title = `${title} · Better Judge`;
+  }, [isNotFound, summary]);
 };
 
 const WorkspaceLayout = ({
@@ -111,7 +115,11 @@ const WorkspaceContent = ({
   const tabs = useWorkspaceTabState();
   const isWide = useIsWideViewport();
 
-  useProblemDocumentTitle(model.activeProblemSummary);
+  const isNotFound =
+    rawProblemId !== undefined &&
+    model.statusQuery.isSuccess &&
+    model.activeProblemSummary === undefined;
+  useProblemDocumentTitle(model.activeProblemSummary, isNotFound);
 
   const handleCheckRuns = (): void => {
     if (model.user !== undefined) {
@@ -149,11 +157,7 @@ const WorkspaceContent = ({
       />
     );
   }
-  if (
-    rawProblemId !== undefined &&
-    model.statusQuery.isSuccess &&
-    model.activeProblemSummary === undefined
-  ) {
+  if (isNotFound) {
     return (
       <NotFoundView
         actionLabel="К посылкам контеста"

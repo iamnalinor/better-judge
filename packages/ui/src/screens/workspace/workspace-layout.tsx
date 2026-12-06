@@ -3,7 +3,14 @@ import { type JSX, type ReactNode, useRef, useState } from "react";
 import type { ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
 import { Splitter } from "../../kit/display/splitter.tsx";
-import { DEFAULT_SPLIT, loadSplitSizes, saveSplitSizes, type SplitSizes } from "./drafts.ts";
+import {
+  clampSplitSize,
+  DEFAULT_SPLIT,
+  loadSplitSizes,
+  saveSplitSizes,
+  SPLIT_LIMITS,
+  type SplitSizes,
+} from "./drafts.ts";
 import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
 
 export type WorkspaceDesktopLayoutProps = {
@@ -16,14 +23,10 @@ export type WorkspaceDesktopLayoutProps = {
   readonly bottomCard: ReactNode;
 };
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
-
 const BoundSplitter = ({
   ariaLabel,
   invert = false,
-  max,
-  min,
+  pane,
   onChange,
   onCommit,
   onReset,
@@ -32,15 +35,15 @@ const BoundSplitter = ({
 }: {
   readonly ariaLabel: string;
   readonly orientation: "horizontal" | "vertical";
-  readonly min: number;
-  readonly max: number;
+  readonly pane: keyof SplitSizes;
   readonly value: number;
   readonly invert?: boolean;
   readonly onChange: (next: number) => void;
-  readonly onCommit: () => void;
+  readonly onCommit: (next: number) => void;
   readonly onReset: () => void;
 }): JSX.Element => {
-  const startRef = useRef(0);
+  const dragRef = useRef({ start: value, latest: value });
+  const { max, min } = SPLIT_LIMITS[pane];
   return (
     <Splitter
       ariaLabel={ariaLabel}
@@ -48,13 +51,19 @@ const BoundSplitter = ({
       min={min}
       onDrag={(delta) => {
         const signed = invert ? -delta : delta;
-        onChange(clamp(startRef.current + signed, min, max));
+        dragRef.current.latest = clampSplitSize(pane, dragRef.current.start + signed);
+        onChange(dragRef.current.latest);
       }}
-      onDragEnd={onCommit}
+      onDragEnd={() => {
+        onCommit(dragRef.current.latest);
+      }}
       onDragStart={() => {
-        startRef.current = value;
+        dragRef.current = { start: value, latest: value };
       }}
       onReset={onReset}
+      onStep={(delta) => {
+        onCommit(clampSplitSize(pane, value + (invert ? -delta : delta)));
+      }}
       orientation={orientation}
       value={value}
     />
@@ -78,7 +87,7 @@ const ResizableSidebar = ({
 > & {
   readonly isListOpen: boolean;
   readonly onChange: (value: number) => void;
-  readonly onCommit: () => void;
+  readonly onCommit: (next: number) => void;
   readonly onReset: () => void;
   readonly onToggle: () => void;
   readonly width: number;
@@ -96,18 +105,29 @@ const ResizableSidebar = ({
     {isListOpen ? (
       <BoundSplitter
         ariaLabel="Изменить ширину списка задач"
-        max={480}
-        min={220}
         onChange={onChange}
         onCommit={onCommit}
         onReset={onReset}
         orientation="vertical"
+        pane="listW"
         value={width}
       />
     ) : (
       <div className="w-2 flex-none" />
     )}
   </>
+);
+
+const BottomPanel = ({
+  children,
+  height,
+}: {
+  readonly children: ReactNode;
+  readonly height: number;
+}): JSX.Element => (
+  <div className="flex flex-none flex-col" style={{ height, minHeight: SPLIT_LIMITS.bottomH.min }}>
+    {children}
+  </div>
 );
 
 export const WorkspaceDesktopLayout = ({
@@ -134,8 +154,8 @@ export const WorkspaceDesktopLayout = ({
         onChange={(listW) => {
           setSplit((prev) => ({ ...prev, listW }));
         }}
-        onCommit={() => {
-          saveSplitSizes(split);
+        onCommit={(listW) => {
+          commit({ ...split, listW });
         }}
         onPickProblem={onPickProblem}
         onReset={() => {
@@ -151,18 +171,17 @@ export const WorkspaceDesktopLayout = ({
       {renderStatement(split.stmtW)}
       <BoundSplitter
         ariaLabel="Изменить ширину условия"
-        max={960}
-        min={280}
         onChange={(stmtW) => {
           setSplit((prev) => ({ ...prev, stmtW }));
         }}
-        onCommit={() => {
-          saveSplitSizes(split);
+        onCommit={(stmtW) => {
+          commit({ ...split, stmtW });
         }}
         onReset={() => {
           commit({ ...split, stmtW: DEFAULT_SPLIT.stmtW });
         }}
         orientation="vertical"
+        pane="stmtW"
         value={split.stmtW}
       />
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -170,23 +189,20 @@ export const WorkspaceDesktopLayout = ({
         <BoundSplitter
           ariaLabel="Изменить высоту нижней панели"
           invert
-          max={560}
-          min={140}
           onChange={(bottomH) => {
             setSplit((prev) => ({ ...prev, bottomH }));
           }}
-          onCommit={() => {
-            saveSplitSizes(split);
+          onCommit={(bottomH) => {
+            commit({ ...split, bottomH });
           }}
           onReset={() => {
             commit({ ...split, bottomH: DEFAULT_SPLIT.bottomH });
           }}
           orientation="horizontal"
+          pane="bottomH"
           value={split.bottomH}
         />
-        <div className="flex min-h-[200px] flex-none flex-col" style={{ height: split.bottomH }}>
-          {bottomCard}
-        </div>
+        <BottomPanel height={split.bottomH}>{bottomCard}</BottomPanel>
       </section>
     </main>
   );

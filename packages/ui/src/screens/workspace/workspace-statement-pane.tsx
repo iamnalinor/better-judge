@@ -1,4 +1,4 @@
-import { type JSX, useId } from "react";
+import { type JSX, type ReactNode, useId } from "react";
 
 import type {
   ContestRef,
@@ -47,6 +47,8 @@ export type WorkspaceStatementPaneProps = {
   readonly leftTab: "desc" | "subs";
   readonly onChangeLeftTab: (tab: "desc" | "subs") => void;
   readonly problemRuns: readonly RunSummary[];
+  readonly areRunsPending: boolean;
+  readonly runsError: undefined | { readonly error: unknown; readonly retry: () => void };
   readonly openRunId: null | RunId;
   readonly onSelectRun: (id: null | RunId) => void;
   readonly languages: readonly Language[];
@@ -83,7 +85,7 @@ const ProblemMetaRow = ({
   );
 };
 
-const StatementError = ({
+const PaneQueryError = ({
   error,
   onRetry,
 }: {
@@ -155,7 +157,7 @@ const StatementDescriptionTab = ({
     return <StatementSkeleton />;
   }
   if (statementError !== null && statementError !== undefined) {
-    return <StatementError error={statementError} onRetry={onRetryStatement} />;
+    return <PaneQueryError error={statementError} onRetry={onRetryStatement} />;
   }
 
   return (
@@ -173,6 +175,53 @@ const StatementDescriptionTab = ({
         />
       )}
     </div>
+  );
+};
+
+const WorkspaceTabPanel = ({
+  children,
+  id,
+  prefix,
+  selected,
+}: {
+  readonly children: ReactNode;
+  readonly id: "desc" | "subs";
+  readonly prefix: string;
+  readonly selected: boolean;
+}): JSX.Element => (
+  <div
+    aria-labelledby={`${prefix}-tab-${id}`}
+    className={selected ? "flex min-h-0 flex-1 flex-col" : undefined}
+    hidden={!selected}
+    id={`${prefix}-panel-${id}`}
+    role="tabpanel"
+    tabIndex={0}
+  >
+    {selected && children}
+  </div>
+);
+
+const WorkspaceSubmissionsTab = (props: WorkspaceStatementPaneProps): JSX.Element => {
+  if (props.openRunId === null && props.areRunsPending) {
+    return (
+      <span className="p-5 text-subhead text-muted" role="status">
+        Загружаем посылки…
+      </span>
+    );
+  }
+  if (props.openRunId === null && props.runsError !== undefined) {
+    return <PaneQueryError error={props.runsError.error} onRetry={props.runsError.retry} />;
+  }
+  return (
+    <SubmissionsPanel
+      contestRef={props.contestRef}
+      editorCode={props.editorCode}
+      languages={props.languages}
+      onSelectRun={props.onSelectRun}
+      openRunId={props.openRunId}
+      runs={props.problemRuns}
+      {...(props.problemSummary !== undefined && { problem: props.problemSummary })}
+    />
   );
 };
 
@@ -203,7 +252,7 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
         ]}
         value={props.leftTab}
       />
-      {props.leftTab === "desc" ? (
+      <WorkspaceTabPanel id="desc" prefix={leftTabsId} selected={props.leftTab === "desc"}>
         <StatementDescriptionTab
           adjustedNow={props.adjustedNow}
           deadlineNotes={props.deadlineNotes}
@@ -217,17 +266,10 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
           {...(props.problemSummary !== undefined && { problemSummary: props.problemSummary })}
           {...(props.statement !== undefined && { statement: props.statement })}
         />
-      ) : (
-        <SubmissionsPanel
-          contestRef={props.contestRef}
-          editorCode={props.editorCode}
-          languages={props.languages}
-          onSelectRun={props.onSelectRun}
-          openRunId={props.openRunId}
-          runs={props.problemRuns}
-          {...(props.problemSummary !== undefined && { problem: props.problemSummary })}
-        />
-      )}
+      </WorkspaceTabPanel>
+      <WorkspaceTabPanel id="subs" prefix={leftTabsId} selected={props.leftTab === "subs"}>
+        <WorkspaceSubmissionsTab {...props} />
+      </WorkspaceTabPanel>
     </article>
   );
 };

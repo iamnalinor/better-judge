@@ -8,10 +8,10 @@ import { ChevronLeft, ChevronRight, Spinner } from "../../kit/primitives/icons.t
 import { contestHref } from "../../router/paths.ts";
 import {
   formatFullDate,
-  formatMemoryBytes,
   formatProblemLabel,
+  formatRunMemory,
+  formatRunTime,
   formatShortDate,
-  formatTimeMs,
 } from "../parts/format.ts";
 import { verdictDetailText, verdictShortLabel, verdictTooltip } from "../parts/verdict-format.ts";
 
@@ -98,10 +98,10 @@ export const RunRow = ({
         )}
       </span>
       <span className="hidden px-3 py-3.5 text-right whitespace-nowrap text-muted tabular-nums md:block">
-        {formatTimeMs(run.timeMs)}
+        {formatRunTime(run) ?? "—"}
       </span>
       <span className="hidden px-3 py-3.5 text-right whitespace-nowrap text-muted tabular-nums md:block">
-        {formatMemoryBytes(run.memoryBytes)}
+        {formatRunMemory(run) ?? "—"}
       </span>
     </Link>
   );

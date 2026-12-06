@@ -46,12 +46,12 @@ const TransitionalVerdict = ({
   const meta = verdictInfo(run.verdict);
   const hasTestNumber = run.passedTests !== undefined && run.verdict.kind === "RUN";
   return (
-    <span aria-live="polite" className="block">
+    <span className="block">
       <span
         className={`flex items-center gap-2.5 text-muted ${isPage ? "text-title3" : "text-body"}`}
       >
         <Spinner size={isPage ? 18 : 15} />
-        <span>{meta.ru}</span>
+        <span aria-live="polite">{meta.ru}</span>
         {hasTestNumber && (
           <span className="text-faint tabular-nums">тест {run.passedTests + 1}</span>
         )}

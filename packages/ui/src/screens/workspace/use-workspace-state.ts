@@ -148,9 +148,6 @@ const filterAllowedLanguages = (
   all: readonly Language[],
   allowedIds: readonly LanguageId[],
 ): readonly Language[] => {
-  if (allowedIds.length === 0) {
-    return all;
-  }
   const allowed = new Set(allowedIds);
   return all.filter((item) => allowed.has(item.id));
 };

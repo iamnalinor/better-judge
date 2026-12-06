@@ -25,10 +25,13 @@ export const useNow = (isActive: boolean, intervalMs: number): number => {
     if (!isActive || !isVisible) {
       return;
     }
-    const timer = globalThis.setInterval(() => {
+    const refresh = (): void => {
       setNow(Date.now());
-    }, intervalMs);
+    };
+    const initialRefresh = globalThis.setTimeout(refresh, 0);
+    const timer = globalThis.setInterval(refresh, intervalMs);
     return () => {
+      globalThis.clearTimeout(initialRefresh);
       globalThis.clearInterval(timer);
     };
   }, [intervalMs, isActive, isVisible]);
