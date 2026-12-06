@@ -41,9 +41,9 @@ export class SavedPassword implements Credential {
 }
 
 /**
- * Puts the Chromium password-manager surface on the global object. Call `vi.unstubAllGlobals()`
- * in `afterEach` to remove it.
- */
+Puts the Chromium password-manager surface on the global object. Call `vi.unstubAllGlobals()`
+in `afterEach` to remove it.
+*/
 export const installPasswordManager = (
   behaviour: PasswordManagerBehaviour = {},
 ): PasswordManagerCalls => {

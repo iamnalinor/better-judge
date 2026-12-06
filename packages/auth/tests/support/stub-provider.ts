@@ -1,3 +1,5 @@
+import { type Mock, vi } from "vitest";
+
 import {
   type ContestProvider,
   type ContestRef,
@@ -6,7 +8,11 @@ import {
   runId,
   type UserIdentity,
 } from "@better-judge/contract";
-import { type Mock, vi } from "vitest";
+
+/** One microtask, the shortest a real provider takes to answer. */
+export const tick = async (): Promise<void> => {
+  await Promise.resolve();
+};
 
 export const STUB_INSTANCE = {
   origin: "https://judge.example.test",
@@ -18,12 +24,17 @@ export const STUB_CONTEST: ContestRef = { instance: STUB_INSTANCE, contestId: "2
 export const ALICE: UserIdentity = { id: "u-alice", login: "alice", displayName: "Alice" };
 export const BOB: UserIdentity = { id: "u-bob", login: "bob", displayName: "Bob" };
 
-export type StubSession = ContestSession & {
+/** The request methods are mocks, so a test can script `logout` and count the others. */
+export type StubSession = Omit<ContestSession, "logout" | "runs" | "status" | "submit"> & {
+  readonly logout: Mock<ContestSession["logout"]>;
+  readonly submit: Mock<ContestSession["submit"]>;
+  readonly runs: Mock<ContestSession["runs"]>;
+  readonly status: Mock<ContestSession["status"]>;
   readonly logoutCalls: () => number;
   readonly submitCalls: () => number;
 };
 
-type StubSessionOptions = {
+export type StubSessionOptions = {
   readonly ref?: ContestRef;
   readonly user?: UserIdentity;
 };
@@ -61,7 +72,7 @@ export type LoginAttempt = {
   readonly signal: AbortSignal | undefined;
 };
 
-/** A provider whose `login` is a mock: script it with `mockResolvedValue`, `mockRejectedValue` or `mockReturnValue`. */
+/** A provider whose `login` is a mock. By default it answers with a fresh session for the requested contest and account; script it with `mockResolvedValue`, `mockRejectedValue`, `mockReturnValue` or `mockImplementation`. */
 export type StubProvider = Omit<ContestProvider, "login"> & {
   readonly login: Mock<ContestProvider["login"]>;
   /** Every login attempt with the credential it carried and the signal it was given. */
@@ -71,7 +82,10 @@ export type StubProvider = Omit<ContestProvider, "login"> & {
 export const createStubProvider = (): StubProvider => {
   const login: Mock<ContestProvider["login"]> = vi
     .fn<ContestProvider["login"]>()
-    .mockResolvedValue(createStubSession());
+    .mockImplementation(async (ref) => {
+      await tick();
+      return createStubSession({ ref });
+    });
   return {
     kind: "stub",
     probe: vi.fn<ContestProvider["probe"]>().mockResolvedValue({ instance: STUB_INSTANCE }),

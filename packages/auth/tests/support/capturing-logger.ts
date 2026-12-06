@@ -1,5 +1,6 @@
-import type { Logger } from "@better-judge/contract";
 import { vi } from "vitest";
+
+import type { Logger } from "@better-judge/contract";
 
 export type CapturingLogger = Logger & {
   /** Everything logged so far as JSON, so a test can search it for secrets. */

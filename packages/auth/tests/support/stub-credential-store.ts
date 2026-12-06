@@ -1,5 +1,6 @@
-import type { CredentialStore, Credentials } from "@better-judge/contract";
 import { type Mock, vi } from "vitest";
+
+import type { Credentials, CredentialStore } from "@better-judge/contract";
 
 /** A credential store with scripted answers; by default it holds the given pair or nothing. */
 export type StubCredentialStore = {

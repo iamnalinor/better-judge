@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { providerError } from "@better-judge/contract";
 import { passwordCredentialStore } from "@better-judge/auth";
+import { providerError } from "@better-judge/contract";
 
 import { createCapturingLogger } from "./support/capturing-logger.ts";
 import {
+  installPasswordManager,
   type PasswordManagerBehaviour,
   SavedPassword,
-  installPasswordManager,
 } from "./support/fake-password-manager.ts";
 
 const PASSWORD = "correct horse battery staple";
 
-type GetOverride = NonNullable<PasswordManagerBehaviour["get"]>;
-
 describe("passwordCredentialStore", () => {
+  type GetOverride = NonNullable<PasswordManagerBehaviour["get"]>;
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
