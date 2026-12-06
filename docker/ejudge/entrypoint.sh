@@ -10,9 +10,10 @@ readonly SOCKETS=/var/lib/ejudge/sockets
 # ejudge-control start returns once the daemons have daemonized, not when they accept connections.
 readonly SOCKETS_TIMEOUT=30
 readonly HTTP_TIMEOUT=60
-# Leave room for both shutdown steps within the container's 30-second stop timeout.
-readonly NGINX_STOP_TIMEOUT=10
+# Leave room for all shutdown steps within the container's 30-second stop timeout.
+readonly NGINX_STOP_TIMEOUT=8
 readonly EJUDGE_STOP_TIMEOUT=15
+readonly DATABASE_STOP_TIMEOUT=3
 
 nginx_pid=
 fcgi_pid=
@@ -66,7 +67,12 @@ stop() {
   fi
   if [[ -n "${database_pid}" ]]; then
     kill -TERM "${database_pid}" 2>/dev/null || true
-    wait "${database_pid}" || true
+    if timeout "${DATABASE_STOP_TIMEOUT}" tail --pid="${database_pid}" -f /dev/null -s 0.1; then
+      wait "${database_pid}" || true
+    else
+      log "WARNING: MariaDB did not stop within ${DATABASE_STOP_TIMEOUT}s; sending SIGKILL"
+      kill -KILL "${database_pid}" 2>/dev/null || true
+    fi
   fi
 }
 

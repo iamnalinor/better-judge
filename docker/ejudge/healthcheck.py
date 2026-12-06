@@ -2,10 +2,12 @@
 """Check the required processes and public registration page."""
 
 import os
+import subprocess
 import sys
 
 URL = "http://127.0.0.1/cgi-bin/new-register?locale_id=0"
 REQUIRED_DAEMONS = {
+    b"mariadbd",
     b"nginx",
     b"fcgiwrap",
     b"ej-compile",
@@ -45,11 +47,27 @@ def check_daemons() -> bool:
     return False
 
 
+def check_database() -> bool:
+    try:
+        result = subprocess.run(
+            ["mariadb-admin", "--socket=/run/bj-seed-db/mysql.sock", "ping"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=1,
+        )
+        if result.returncode == 0:
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    print("unhealthy: MariaDB did not respond", file=sys.stderr)
+    return False
+
+
 def check_http() -> int:
     import urllib.request
 
     try:
-        with urllib.request.urlopen(URL, timeout=4) as response:
+        with urllib.request.urlopen(URL, timeout=3) as response:
             status = response.status
             # The English catalog title appears before the list, even when it is empty.
             header = response.read(4096)
@@ -66,4 +84,4 @@ if __name__ == "__main__":
     if not check_daemons():
         sys.exit(1)
     if sys.argv[1:] != ["--daemons-only"]:
-        sys.exit(check_http())
+        sys.exit(check_http() if check_database() else 1)

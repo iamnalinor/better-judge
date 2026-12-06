@@ -75,7 +75,7 @@
       "required": ["id", "shortName", "name", "languages", "limits", "testCount"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
-        "shortName": { "type": "string", "pattern": "^[A-Z]+$" },
+        "shortName": { "enum": ["A", "B", "C", "D"] },
         "name": { "type": "string", "minLength": 1 },
         "languages": { "$ref": "#/$defs/ids" },
         "limits": {

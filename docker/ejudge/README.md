@@ -12,9 +12,11 @@ docker compose -f docker/compose.yml up -d --wait ejudge-3-10-3
 docker compose -f docker/compose.yml ps
 ```
 
-Each service in [compose.yml](../compose.yml) supplies its upstream tag and commit SHA. A direct `docker build` requires both `--build-arg EJUDGE_TAG=…` and `--build-arg EJUDGE_SHA=…`. The build verifies that the tag resolves to the supplied commit before compiling eJudge. The image records the SHA in its OCI revision label. Both stages use the same Debian Trixie Slim digest and signed Debian archive snapshot (`20261123T000000Z`). The pin fixes the build inputs. Upstream's reported compile timestamp still reflects the build time.
+Each service in [compose.yml](../compose.yml) supplies its upstream tag and commit SHA. A direct `docker build` requires both `--build-arg EJUDGE_TAG=…` and `--build-arg EJUDGE_SHA=…`. The build verifies that the tag resolves to the supplied commit before compiling eJudge. The image records the SHA in its OCI revision label. Both stages use `debian:trixie-slim` and Debian's current Trixie and Trixie security repositories. APT verifies archive signatures and metadata expiry with its standard settings. Package versions can change between builds.
 
-The healthcheck verifies the required processes, then requests the public registration page through nginx, fcgiwrap and eJudge. Its contest selection page loads even when the catalog is empty.
+Use `docker compose -f docker/compose.yml build --pull --no-cache <service>` to refresh the Debian base and reinstall the current system packages. To run an exact published image, pass its registry reference with `@sha256:<digest>` to `docker run`.
+
+The healthcheck verifies the required processes and pings MariaDB through its local socket, then requests the public registration page through nginx, fcgiwrap and eJudge. Its contest selection page loads even when the catalog is empty.
 
 The [stand tests](../../e2e/ejudge/stand.test.ts) check the seeded contests against the manifest. To inspect the first contest manually, request its public information.
 
@@ -24,7 +26,9 @@ curl -fsSi "http://127.0.0.1:8080/cgi-bin/new-client?action=contest-info-json&js
 
 The body has `ok: true`. The two releases return different media types (`text/json` and `application/json`, respectively). With `login-json`, read both `SID` and `EJSID` from the JSON body. On these versions, the login response has no `Set-Cookie: EJSID` header. Pass both values on authenticated calls. The seed exposes GCC, G++ and Python 3 as submission languages. For participant requests, use the numeric IDs listed by `contest-status-json`.
 
-Use `docker compose -f docker/compose.yml down` when done. To switch releases, repeat the build and run commands for `ejudge-3-14-0` and use port 8081. The contest and userlist are baked into the image. A restart of the same container retains submissions. A newly created container starts with the same seeded users, problems and languages. An empty bind mount over `/home/judges` or `/var/lib/ejudge` hides the installed state.
+Use `docker compose -f docker/compose.yml down` when done. To switch releases, repeat the build and run commands for `ejudge-3-14-0` and use port 8081. The contest and userlist are baked into the image. A restart of the same container retains submissions. A newly created container starts with the same seeded users, problems and languages. An empty bind mount over `/home/judges` hides the seeded contests and exits at startup because `data/ejudge.xml` is missing. On both releases an empty bind mount over `/var/lib/ejudge` hides the prepared runtime directories and `ej-compile` fails before HTTP readiness. A new named volume is populated from the image by default, so it can retain those directories and start normally.
+
+Compose project names isolate containers and networks. Both projects still use the same local image tags and fixed loopback ports (8080 and 8081). Running the same service in two projects at once requires a different host port; building it in either project updates the shared local tag.
 
 To test an invalidated session, call the server's `logout` with that session and then retry an authenticated request with the same `SID` and `EJSID`.
 
@@ -49,7 +53,9 @@ EJUDGE_TAG=v3.10.3 bash e2e/ejudge/run-stand.sh better-judge-ejudge:3.10.3
 EJUDGE_TAG=v3.10.3 EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh better-judge-ejudge:3.10.3
 ```
 
-The same checks run before publishing each version to GHCR. The publication workflow tags the verified image with the version and the version plus the repository commit SHA.
+The publication workflow runs these checks on the built image before uploading it to GHCR. It tags that image with the version, the version and repository commit SHA, and the version and Git tree SHA of `docker/`. Pull request CI can reuse the last tag when its Docker inputs match. If the tag is unavailable, CI builds the image locally.
+
+The weekly run and a manual dispatch on `main` both pull the current Debian base and rerun all build steps, including APT installation. Ordinary pushes to `main` reuse cached build layers. The workflow summary lists the registry reference with the digest of each image that passed the stand tests. Pass that exact reference to `docker run` to reproduce the tested setup.
 
 ## Sandbox and runtime
 
@@ -65,11 +71,11 @@ The default root entrypoint starts the eJudge daemons, fcgiwrap and nginx. The e
 
 nginx serves static assets under `/ejudge/` and forwards `/cgi-bin/` requests to fcgiwrap over a private Unix socket. fcgiwrap runs the installed CGI programs as `www-data`. eJudge compiles legacy CSP pages on first access. Access logs omit query strings and Referer. The web log filters redact session tokens from paths and diagnostics.
 
-MariaDB serves the custom-run plugins through a Unix socket. The entrypoint exits with an error if nginx, fcgiwrap, a web log filter, MariaDB or a required eJudge daemon exits unexpectedly. On shutdown it gives nginx up to 10 seconds before moving on to eJudge. During startup it clears the nginx PID file and FastCGI socket, which can survive an abrupt stop of the container.
+MariaDB serves the custom-run plugins through a Unix socket. The entrypoint exits with an error if nginx, fcgiwrap, a web log filter, MariaDB or a required eJudge daemon exits unexpectedly. On shutdown it gives nginx up to 8 seconds, eJudge up to 17 seconds and MariaDB up to 3 seconds. During startup it clears the nginx PID file and FastCGI socket, which can survive an abrupt stop of the container.
 
 ## Source and build notes
 
 - Build-time seeding reuses the compiler probes from upstream's batch setup and checks their IDs against the manifest. The start dates and user IDs are fixed. The built-in administrator account is also test-only.
 - eJudge 3.14.0 compiles BSON reports and ZIP problem support unconditionally. Both builds install the BSON and ZIP development libraries, and their shared libraries are available at runtime. Both releases can emit deprecation warnings for Expat line and column functions when built on Debian Trixie. [BSON code](https://github.com/blackav/ejudge/blob/v3.14.0/lib/testing_report_bson.c), [ZIP code](https://github.com/blackav/ejudge/blob/v3.14.0/lib/ejudge_problem_impl.c), [Expat wrapper](https://github.com/blackav/ejudge/blob/v3.14.0/lib/expat_iface.c).
 - With Mongo C libraries detected, the optional Telegram plugin also tries to link MySQL and curl. Both builds use the upstream empty Telegram target. The build compiles the MySQL plugins for custom runs after building core eJudge so the batch setup still produces an XML userlist. [Telegram build](https://github.com/blackav/ejudge/blob/v3.14.0/plugins/telegram/Makefile.in), [batch setup](https://github.com/blackav/ejudge/blob/v3.14.0/bin/ejudge-setup.c).
-- The build normalizes upstream source mtimes to avoid rebuilding checked-in autotools output, then runs the upstream make phases in order to avoid a parallel link race. Upstream installs the setuid helpers with `ejudge-suid-setup`. The runtime stage runs it on the copied binaries so their setuid modes are established there. [Build phases](https://github.com/blackav/ejudge/blob/v3.10.3/main.unix.make), [upstream Docker build](https://github.com/blackav/ejudge/blob/v3.14.0/docker/build.sh).
+- The build normalizes upstream source mtimes to avoid rebuilding checked-in autotools output, then runs the upstream make phases in order to avoid a parallel link race. The upstream `make install` does not install the sandbox helpers. The build stage runs `ejudge-suid-setup` to install them from the build tree. The runtime stage runs it again from the installed helper directory to set ownership and setuid permissions in the final image. [Build phases](https://github.com/blackav/ejudge/blob/v3.10.3/main.unix.make), [upstream Docker build](https://github.com/blackav/ejudge/blob/v3.14.0/docker/build.sh).

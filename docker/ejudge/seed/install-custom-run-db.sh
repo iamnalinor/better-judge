@@ -14,7 +14,7 @@ users = ET.parse("/home/judges/data/db/userlist.xml").getroot().findall("user")
 print(", ".join(f"({int(user.attrib['id'])})" for user in users))
 PYTHON
 )
-for attempt in $(seq 1 50); do
+for _ in $(seq 1 150); do
     if mariadb-admin --socket="$socket" ping >/dev/null 2>&1; then
         mariadb --socket="$socket" <<SQL
 CREATE DATABASE ejudge CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
