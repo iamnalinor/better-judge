@@ -29,10 +29,11 @@ export const useRunSummaryCache = (
       return;
     }
     const summary = toRunSummary(details);
+    // Fields missing from the details keep the value the list already has.
     const updateList = (
       list: readonly RunSummary[] | undefined,
     ): readonly RunSummary[] | undefined =>
-      list?.map((item) => (item.id === summary.id ? summary : item));
+      list?.map((item) => (item.id === summary.id ? { ...item, ...summary } : item));
     app.queryClient.setQueryData(contestQueryKeys.runs(ref, userId), updateList);
     app.queryClient.setQueryData(contestQueryKeys.runs(ref, userId, details.problemId), updateList);
   }, [app.queryClient, details, ref, userId]);
