@@ -71,8 +71,9 @@ const renderPanel = (options: PanelRenderOptions) => {
 
   const buildElement = (overrides: PanelRenderOptions) => {
     const merged = { ...defaults, ...overrides };
+    const panelApp = overrides.runner === undefined ? app : { ...app, runner: overrides.runner };
     return (
-      <ContestAppProvider app={app} router={router}>
+      <ContestAppProvider app={panelApp} router={router}>
         <LocalRunPanel
           {...(merged.defaultLimits !== undefined && { defaultLimits: merged.defaultLimits })}
           language={merged.language}
@@ -426,6 +427,41 @@ describe("LocalRunPanel", () => {
 
     rerenderPanel({ problemId: problemId("B"), language: HASKELL_LANG });
     expect(signals[2]?.aborted).toBe(true);
+    app.dispose();
+  });
+
+  it("lets a replacement runner run the same problem and ignores the old runner's late report", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<RunReport>();
+    const oldRun = vi.fn<Runner["run"]>().mockReturnValue(pending.promise);
+    const { app, rerenderPanel } = renderPanel({ runner: { families: ["cpp"], run: oldRun } });
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    const originalSignal = oldRun.mock.calls[0]?.[1];
+    expect(originalSignal?.aborted).toBe(false);
+
+    const newRun = vi.fn<Runner["run"]>().mockResolvedValue({
+      kind: "compileError",
+      compilerLog: "new runner diagnostic",
+      approximate: false,
+    });
+    rerenderPanel({ runner: { families: ["cpp"], run: newRun } });
+    expect(originalSignal?.aborted).toBe(true);
+    const runButton = screen.getByRole("button", { name: "Запустить" });
+    expect(runButton).toBeEnabled();
+    await user.click(runButton);
+    expect(newRun).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Вывод компилятора")).toHaveTextContent("new runner diagnostic");
+
+    await act(async () => {
+      pending.resolve({
+        kind: "compileError",
+        compilerLog: "stale diagnostic",
+        approximate: false,
+      });
+      await pending.promise;
+    });
+    expect(screen.getByLabelText("Вывод компилятора")).toHaveTextContent("new runner diagnostic");
+    expect(screen.queryByText("stale diagnostic")).not.toBeInTheDocument();
     app.dispose();
   });
 
