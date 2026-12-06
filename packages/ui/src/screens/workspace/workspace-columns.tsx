@@ -1,13 +1,25 @@
-import { type JSX, type ReactNode, useCallback } from "react";
+import { type JSX, type ReactNode, useCallback, useState } from "react";
 
-import type { ContestRef, LanguageId, ProblemId, RunId } from "@better-judge/contract";
+import type {
+  AppliedCompileOptions,
+  ContestRef,
+  LanguageId,
+  ProblemId,
+  RunId,
+} from "@better-judge/contract";
 
 import type { WorkspaceTabState } from "./workspace-route.ts";
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
+import {
+  buildCompileSettingsKey,
+  loadCompileOverride,
+  saveCompileOverride,
+} from "./compiler-settings.ts";
 import { formatBlockingDeadlineNotice } from "./deadline-helpers.tsx";
 import { useSubmitAction, type WorkspaceModel } from "./use-workspace-state.ts";
 import {
+  renderCompileSettingsTrigger,
   WorkspaceBottomCard,
   WorkspaceEditorCard,
   type WorkspaceEditorSlotProps,
@@ -27,6 +39,7 @@ type WorkspaceEditorColumnProps = {
 
 const editorCard = ({
   activeProblemId,
+  compileOptionsControl,
   isWide,
   model,
   onCheckRuns,
@@ -34,6 +47,7 @@ const editorCard = ({
   submit,
 }: Pick<WorkspaceEditorColumnProps, "isWide" | "model" | "onCheckRuns" | "renderEditor"> & {
   readonly activeProblemId: ProblemId;
+  readonly compileOptionsControl: ReactNode;
   readonly submit: ReturnType<typeof useSubmitAction>;
 }): JSX.Element => {
   const { adjustedNow, availableLanguages, draft, draftKey, hasDeadlines, selectedLangId } = model;
@@ -53,6 +67,7 @@ const editorCard = ({
       blockingNotice={blockingNotice}
       canSubmit={canSubmit}
       code={draft.code}
+      compileOptionsControl={compileOptionsControl}
       draftKey={draftKey}
       embedded={!isWide}
       justSent={isJustSent}
@@ -103,15 +118,85 @@ function usePublishedCompilerOptions(
   return hasPublishedOptions && languageId !== undefined ? load : undefined;
 }
 
+const readStoredOverride = (storageKey: null | string): null | string =>
+  storageKey === null ? null : loadCompileOverride(storageKey);
+
+function usePersistedCompileOverride(
+  contestRef: ContestRef,
+  languageId: LanguageId | undefined,
+): {
+  readonly manualOverride: null | string;
+  readonly setManualOverride: (next: null | string) => void;
+} {
+  const storageKey =
+    languageId === undefined ? null : buildCompileSettingsKey(contestRef, languageId);
+  const [record, setRecord] = useState<{
+    readonly key: null | string;
+    readonly value: null | string;
+  }>(() => ({
+    key: storageKey,
+    value: readStoredOverride(storageKey),
+  }));
+
+  const manualOverride = record.key === storageKey ? record.value : readStoredOverride(storageKey);
+
+  const setManualOverride = useCallback(
+    (next: null | string): void => {
+      if (storageKey !== null) {
+        saveCompileOverride(storageKey, next);
+      }
+      setRecord({ key: storageKey, value: next });
+    },
+    [storageKey],
+  );
+
+  return { manualOverride, setManualOverride };
+}
+
+const buildLocalRunSlotProps = (params: {
+  readonly activeProblemId: ProblemId;
+  readonly contestRef: ContestRef;
+  readonly manualOverride: null | string;
+  readonly model: WorkspaceModel;
+  readonly rawLoadPublished: WorkspaceLocalRunSlotProps["loadPublishedCompilerOptions"];
+}): WorkspaceLocalRunSlotProps => {
+  const { activeProblemId, contestRef, manualOverride, model, rawLoadPublished } = params;
+  return {
+    code: model.draft.code,
+    contestRef,
+    loadPublishedCompilerOptions: rawLoadPublished,
+    ...(manualOverride !== null && { manualCompilerOptions: manualOverride }),
+    samples: model.statementQuery.data?.samples ?? model.problemQuery.data?.samples ?? [],
+    limits: model.problemQuery.data?.limits ?? {},
+    problemId: activeProblemId,
+    language: model.selectedLanguage,
+  };
+};
+
 export const useWorkspaceEditorColumn = (
   props: WorkspaceEditorColumnProps,
 ): { readonly editorCard: ReactNode; readonly bottomCard: ReactNode } => {
   const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
-  const { activeProblemId, draft, problemQuery, selectedLanguage, statementQuery, user } = model;
-  const loadPublishedCompilerOptions = usePublishedCompilerOptions(
+  const { activeProblemId, user } = model;
+  const rawLoadPublishedCompilerOptions = usePublishedCompilerOptions(
     contestRef,
     model.selectedLangId,
   );
+  const { manualOverride, setManualOverride } = usePersistedCompileOverride(
+    contestRef,
+    model.selectedLangId,
+  );
+  const compileScopeKey = JSON.stringify([
+    contestRef.instance.origin,
+    contestRef.contestId,
+    model.selectedLangId ?? "",
+    manualOverride,
+  ]);
+  const [lastRun, setLastRun] = useState<null | {
+    readonly key: string;
+    readonly compileOptions: AppliedCompileOptions | null;
+  }>(null);
+  const hasCurrentRun = lastRun !== null && lastRun.key === compileScopeKey;
   const submit = useSubmitAction({
     contestRef,
     onSubmitted: onAfterSubmit,
@@ -121,20 +206,32 @@ export const useWorkspaceEditorColumn = (
   if (activeProblemId === undefined) {
     return { editorCard: null, bottomCard: null };
   }
+  const slotProps = buildLocalRunSlotProps({
+    activeProblemId,
+    contestRef,
+    manualOverride,
+    model,
+    rawLoadPublished: rawLoadPublishedCompilerOptions,
+  });
+  const compileOptionsControl = renderCompileSettingsTrigger({
+    hasRunWithCurrentSetting: hasCurrentRun,
+    language: model.selectedLanguage,
+    lastApplied: hasCurrentRun ? lastRun.compileOptions : null,
+    loadPublishedCompilerOptions: rawLoadPublishedCompilerOptions,
+    manualOverride,
+    onChangeOverride: setManualOverride,
+  });
   return {
-    editorCard: editorCard({ ...props, activeProblemId, submit }),
+    editorCard: editorCard({ ...props, activeProblemId, compileOptionsControl, submit }),
     bottomCard: (
       <WorkspaceBottomCard
-        renderLocalRun={renderLocalRun}
-        slotProps={{
-          code: draft.code,
-          contestRef,
-          loadPublishedCompilerOptions,
-          samples: statementQuery.data?.samples ?? problemQuery.data?.samples ?? [],
-          limits: problemQuery.data?.limits ?? {},
-          problemId: activeProblemId,
-          language: selectedLanguage,
+        manualOverride={manualOverride}
+        onReport={(report) => {
+          setLastRun({ key: compileScopeKey, compileOptions: report.compileOptions ?? null });
         }}
+        rawLoadPublishedCompilerOptions={rawLoadPublishedCompilerOptions}
+        renderLocalRun={renderLocalRun}
+        slotProps={slotProps}
       />
     ),
   };

@@ -1,83 +1,18 @@
-import { type JSX, useEffect, useMemo, useRef, useState } from "react";
+import type { JSX } from "react";
 
-import {
-  type ContestRef,
-  isProviderError,
-  type RunDetails,
-  type RunId,
-  type RunTestSummary,
-  type TestData,
-  type TestDataKind,
-} from "@better-judge/contract";
+import type {
+  ResolvedTestStreams,
+  StreamState,
+  TestStream,
+  TestStreamViewModel,
+  TestWithOptionalData,
+} from "./test-streams.ts";
 
-import { useContestApp, useSession } from "../../../app/contest-app-provider.tsx";
 import { DataCells, type TestDataCellInput } from "../../../kit/display/data-cells.tsx";
 import { Button } from "../../../kit/primitives/button.tsx";
-import { formatInlineError } from "../error-view.ts";
 import { formatMemoryBytes, formatTimeMs } from "../format.ts";
 
-export type TestWithOptionalData = RunTestSummary & {
-  readonly data?: Readonly<Partial<Record<TestDataKind, TestData>>>;
-};
-
-type LoadedTestStreams = Partial<Record<TestDataKind, string>>;
-type TestStreams = TestWithOptionalData["data"];
-
-const DATA_KINDS = ["input", "output", "answer", "checker"] as const;
-
-type StreamState = "complete" | "metadata" | "prefix" | "unavailable" | "unknown";
-
-type TestStream = {
-  readonly state: StreamState;
-  readonly text?: string;
-};
-
-const encoder = new TextEncoder();
-
-const inspectPreview = (stream: TestData): TestStream => {
-  if (stream.binary === true || stream.tooLarge === true) {
-    return { state: "metadata" };
-  }
-  if (stream.sizeBytes === 0) {
-    return { state: "complete", text: "" };
-  }
-  const text = stream.preview;
-  if (text === undefined) {
-    return { state: "metadata" };
-  }
-  if (stream.sizeBytes === undefined || text.includes("�")) {
-    return { state: "unknown", text };
-  }
-  const actualBytes = encoder.encode(text).byteLength;
-  if (actualBytes === stream.sizeBytes) {
-    return { state: "complete", text };
-  }
-  return { state: actualBytes < stream.sizeBytes ? "prefix" : "unknown", text };
-};
-
-const readStream = (
-  data: TestStreams,
-  loaded: LoadedTestStreams,
-  kind: TestDataKind,
-): TestStream => {
-  const full = loaded[kind];
-  if (full !== undefined) {
-    return { state: "complete", text: full };
-  }
-  const stream = data?.[kind];
-  return stream === undefined ? { state: "unavailable" } : inspectPreview(stream);
-};
-
-const canLoadStream = (data: TestStreams, stream: TestStream, kind: TestDataKind): boolean => {
-  const metadata = data?.[kind];
-  return (
-    metadata !== undefined &&
-    metadata.binary !== true &&
-    metadata.tooLarge !== true &&
-    stream.state !== "complete" &&
-    stream.state !== "unavailable"
-  );
-};
+export type { TestWithOptionalData } from "./test-streams.ts";
 
 const buildDataCellInput = (
   input: TestStream,
@@ -95,165 +30,58 @@ const buildDataCellInput = (
     : null;
 };
 
+const formatTruncatedLimit = (bytes: number): string => {
+  if (bytes >= 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return `${Number.isSafeInteger(mb) ? String(mb) : mb.toFixed(1)} МБ`;
+  }
+  if (bytes >= 1024) {
+    const kb = bytes / 1024;
+    return `${Number.isSafeInteger(kb) ? String(kb) : kb.toFixed(1)} КБ`;
+  }
+  return `${bytes} Б`;
+};
+
+const findTruncatedBytes = (streams: ResolvedTestStreams): number | undefined => {
+  const truncated = [streams.output, streams.answer, streams.input, streams.checker].filter(
+    (stream) => stream.state === "prefix" && stream.previewBytes !== undefined,
+  );
+  return truncated.length === 0
+    ? undefined
+    : Math.max(...truncated.map((stream) => stream.previewBytes ?? 0));
+};
+
 const STREAM_NOTES: Partial<Record<StreamState, string>> = {
+  binary: "бинарный файл",
   metadata: "доступны только сведения о файле",
-  prefix: "показан фрагмент",
+  tooLarge: "файл слишком большой для просмотра",
   unknown: "полнота текста неизвестна",
 };
 
-const StreamNote = ({
-  label,
-  stream,
+const StreamNoteList = ({
+  streams,
 }: {
-  readonly label: string;
-  readonly stream: TestStream;
+  readonly streams: ResolvedTestStreams;
 }): JSX.Element | null => {
-  const note = STREAM_NOTES[stream.state];
-  return note === undefined ? null : (
-    <p className="m-0 text-caption text-muted">
-      {label}: {note}
-    </p>
-  );
-};
+  const items = [
+    { label: "Ввод", stream: streams.input },
+    { label: "Ожидается", stream: streams.answer },
+    { label: "Получено", stream: streams.output },
+    { label: "Чекер", stream: streams.checker },
+  ].filter((item) => STREAM_NOTES[item.stream.state] !== undefined);
 
-type StreamFetchResult = {
-  readonly loaded: LoadedTestStreams;
-  readonly denied: readonly TestDataKind[];
-  readonly errorText: null | string;
-};
-
-const EMPTY_FETCH: StreamFetchResult = { loaded: {}, denied: [], errorText: null };
-
-const isStreamUnavailable = (error: unknown): boolean =>
-  isProviderError(error) && (error.kind === "forbidden" || error.kind === "notFound");
-
-const fetchTestStreams = async (
-  app: ReturnType<typeof useContestApp>,
-  contestRef: ContestRef,
-  target: {
-    readonly runId: RunId;
-    readonly testNum: number;
-    readonly kinds: readonly TestDataKind[];
-    readonly signal: AbortSignal;
-  },
-): Promise<StreamFetchResult> => {
-  const decoder = new TextDecoder();
-  const loaded: LoadedTestStreams = {};
-  const denied: TestDataKind[] = [];
-  let errorText: null | string = null;
-  for (const kind of target.kinds) {
-    if (target.signal.aborted) {
-      break;
-    }
-    try {
-      const bytes = await app.runWithSession(
-        contestRef,
-        async (active, sig) =>
-          await active.runTest?.(target.runId, target.testNum, kind, undefined, sig),
-        { retryOnSessionExpired: true, signal: target.signal },
-      );
-      if (bytes !== undefined) {
-        loaded[kind] = decoder.decode(bytes);
-      }
-    } catch (error) {
-      if (isStreamUnavailable(error)) {
-        denied.push(kind);
-      }
-      errorText ??= formatInlineError(error);
-    }
+  if (items.length === 0) {
+    return null;
   }
-  return { loaded, denied, errorText };
-};
-
-export type TestDetailBodyProps = {
-  readonly contestRef: ContestRef;
-  readonly runId: RunId;
-  readonly test: TestWithOptionalData;
-  readonly protocolDepth: RunDetails["protocolDepth"];
-  readonly isPage: boolean;
-};
-
-const useTestStreamLoad = ({
-  contestRef,
-  isPage,
-  protocolDepth,
-  runId,
-  test,
-}: TestDetailBodyProps) => {
-  const app = useContestApp();
-  const session = useSession(contestRef);
-  const hasStreamAccess = isPage && protocolDepth === "testData" && session?.runTest !== undefined;
-  const scope = useMemo(
-    () => [contestRef, session, runId, test.number, test.data, hasStreamAccess] as const,
-    [contestRef, session, runId, test.number, test.data, hasStreamAccess],
+  return (
+    <div className="flex flex-col gap-1">
+      {items.map((item) => (
+        <p className="m-0 text-caption text-muted" key={item.label}>
+          {item.label}: {STREAM_NOTES[item.stream.state]}
+        </p>
+      ))}
+    </div>
   );
-  const [state, setState] = useState<{ scope: typeof scope; value: StreamFetchResult }>();
-  const [pendingScope, setPendingScope] = useState<typeof scope>();
-  const activeRequestRef = useRef<null | { scope: typeof scope; controller: AbortController }>(
-    null,
-  );
-  useEffect(
-    () => () => {
-      if (activeRequestRef.current?.scope !== scope) {
-        return;
-      }
-
-      activeRequestRef.current.controller.abort();
-      activeRequestRef.current = null;
-    },
-    [scope],
-  );
-  const load = state?.scope === scope ? state.value : EMPTY_FETCH;
-  const read = (kind: TestDataKind): TestStream =>
-    load.denied.includes(kind)
-      ? { state: "unavailable" }
-      : readStream(test.data, load.loaded, kind);
-  const streams = {
-    input: read("input"),
-    answer: read("answer"),
-    output: read("output"),
-    checker: read("checker"),
-  };
-  const kinds = hasStreamAccess
-    ? DATA_KINDS.filter((kind) => canLoadStream(test.data, streams[kind], kind))
-    : [];
-  const isLoading = pendingScope === scope;
-
-  const handleLoadData = async (): Promise<void> => {
-    if (isLoading || kinds.length === 0) {
-      return;
-    }
-    const controller = new AbortController();
-    activeRequestRef.current = { scope, controller };
-    setPendingScope(scope);
-    const next = await fetchTestStreams(app, contestRef, {
-      kinds,
-      runId,
-      testNum: test.number,
-      signal: controller.signal,
-    });
-    if (controller.signal.aborted) {
-      return;
-    }
-    setState({
-      scope,
-      value: {
-        loaded: { ...load.loaded, ...next.loaded },
-        denied: [...load.denied, ...next.denied],
-        errorText: next.errorText,
-      },
-    });
-    activeRequestRef.current = null;
-    setPendingScope(undefined);
-  };
-
-  return {
-    canLoadData: kinds.length > 0,
-    errorText: load.errorText,
-    handleLoadData,
-    isLoading,
-    streams,
-  };
 };
 
 const CheckerMessage = ({ text }: { readonly text?: string }): JSX.Element | null =>
@@ -264,11 +92,59 @@ const CheckerMessage = ({ text }: { readonly text?: string }): JSX.Element | nul
     </div>
   );
 
-export const TestDetailBody = (props: TestDetailBodyProps): JSX.Element => {
-  const { isPage, test } = props;
-  const { canLoadData, errorText, handleLoadData, isLoading, streams } = useTestStreamLoad(props);
+const hasLoadableIncompleteStream = (streams: ResolvedTestStreams): boolean =>
+  [streams.input, streams.answer, streams.output, streams.checker].some(
+    (stream) =>
+      stream.state === "prefix" || stream.state === "metadata" || stream.state === "unknown",
+  );
+
+const PageLoadControl = ({
+  canLoadData,
+  hasStreamAccess,
+  isLoading,
+  onLoadData,
+  streams,
+}: {
+  readonly canLoadData: boolean;
+  readonly hasStreamAccess: boolean;
+  readonly isLoading: boolean;
+  readonly onLoadData: () => void;
+  readonly streams: ResolvedTestStreams;
+}): JSX.Element | null => {
+  if (canLoadData) {
+    return (
+      <Button
+        className="self-start"
+        loading={isLoading}
+        onClick={onLoadData}
+        size="sm"
+        variant="secondary"
+      >
+        {isLoading ? "Загружаем полный вывод" : "Показать полный вывод"}
+      </Button>
+    );
+  }
+  if (!hasStreamAccess && hasLoadableIncompleteStream(streams)) {
+    return (
+      <p className="m-0 text-caption text-muted">
+        Полные данные теста недоступны для текущей сессии
+      </p>
+    );
+  }
+  return null;
+};
+
+export type TestDetailBodyProps = {
+  readonly test: TestWithOptionalData;
+  readonly isPage: boolean;
+  readonly streamModel: TestStreamViewModel;
+};
+
+export const TestDetailBody = ({ isPage, streamModel, test }: TestDetailBodyProps): JSX.Element => {
+  const { canLoadData, errorText, hasStreamAccess, isLoading, loadData, streams } = streamModel;
   const cellData = buildDataCellInput(streams.input, streams.answer, streams.output);
   const checkerText = streams.checker.text ?? test.comment;
+  const truncatedBytes = findTruncatedBytes(streams);
 
   return (
     <div
@@ -276,20 +152,20 @@ export const TestDetailBody = (props: TestDetailBodyProps): JSX.Element => {
     >
       <CheckerMessage {...(checkerText !== undefined && { text: checkerText })} />
       {cellData !== null && <DataCells data={cellData} size={isPage ? "md" : "sm"} />}
-      <StreamNote label="Ожидается" stream={streams.answer} />
-      <StreamNote label="Получено" stream={streams.output} />
-      {canLoadData && (
-        <Button
-          className="self-start"
-          loading={isLoading}
-          onClick={() => {
-            void handleLoadData();
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          {isLoading ? "Загружаем данные теста" : "Загрузить данные теста"}
-        </Button>
+      {truncatedBytes !== undefined && (
+        <p className="m-0 text-caption text-muted">
+          Вывод обрезан на {formatTruncatedLimit(truncatedBytes)}
+        </p>
+      )}
+      <StreamNoteList streams={streams} />
+      {isPage && (
+        <PageLoadControl
+          canLoadData={canLoadData}
+          hasStreamAccess={hasStreamAccess}
+          isLoading={isLoading}
+          onLoadData={loadData}
+          streams={streams}
+        />
       )}
       {errorText !== null && (
         <div className="text-caption text-bad" role="alert">

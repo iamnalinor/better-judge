@@ -1,11 +1,12 @@
 import { type JSX, useState } from "react";
 
-import type { ContestRef, RunDetails, RunId } from "@better-judge/contract";
+import type { ContestRef, RunDetails } from "@better-judge/contract";
 
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../../kit/display/verdict.tsx";
 import { ChevronDown } from "../../../kit/primitives/icons.tsx";
 import { formatMemoryBytes, formatTimeMs } from "../format.ts";
 import { TestDetailBody, type TestWithOptionalData } from "./test-detail-body.tsx";
+import { type TestStreamViewModel, useRunTestStreams } from "./test-streams.ts";
 
 const canExpandTest = (
   test: TestWithOptionalData,
@@ -76,27 +77,23 @@ const ProtocolRowCells = ({
 
 const ProtocolRow = ({
   cols,
-  contestRef,
   hasAnyExpandable,
   isExpandable,
   isExpanded,
   isLast,
   isPage,
   onToggle,
-  protocolDepth,
-  runId,
+  streamModel,
   test,
 }: {
   readonly cols: string;
-  readonly contestRef: ContestRef;
   readonly hasAnyExpandable: boolean;
   readonly isExpandable: boolean;
   readonly isExpanded: boolean;
   readonly isLast: boolean;
   readonly isPage: boolean;
   readonly onToggle: () => void;
-  readonly protocolDepth: RunDetails["protocolDepth"];
-  readonly runId: RunId;
+  readonly streamModel?: TestStreamViewModel;
   readonly test: TestWithOptionalData;
 }): JSX.Element => {
   const padClass = isPage ? "px-3.5 py-2.5 text-footnote" : "px-3 py-2 text-footnote";
@@ -123,14 +120,8 @@ const ProtocolRow = ({
       ) : (
         <div className={`grid ${cols} items-center gap-2 ${padClass}`}>{cells}</div>
       )}
-      {isExpanded && (
-        <TestDetailBody
-          contestRef={contestRef}
-          isPage={isPage}
-          protocolDepth={protocolDepth}
-          runId={runId}
-          test={test}
-        />
+      {isExpanded && streamModel !== undefined && (
+        <TestDetailBody isPage={isPage} streamModel={streamModel} test={test} />
       )}
     </div>
   );
@@ -169,11 +160,18 @@ export const ProtocolSection = ({
   const selectedTest =
     selection === undefined ? findInitialOpenTest(tests, run.protocolDepth) : selection;
 
+  const isPage = size === "page";
+  const resolveStreams = useRunTestStreams({
+    contestRef,
+    isPage,
+    protocolDepth: run.protocolDepth,
+    runId: run.id,
+  });
+
   if (shouldHideProtocol(run, tests.length)) {
     return null;
   }
 
-  const isPage = size === "page";
   const hasAnyExpandable = tests.some((test) => canExpandTest(test, run.protocolDepth));
   const cols = gridColsClass(isPage, hasAnyExpandable);
   const headingClass = isPage
@@ -199,7 +197,6 @@ export const ProtocolSection = ({
           return (
             <ProtocolRow
               cols={cols}
-              contestRef={contestRef}
               hasAnyExpandable={hasAnyExpandable}
               isExpandable={isExpandable}
               isExpanded={isExpanded}
@@ -209,8 +206,7 @@ export const ProtocolSection = ({
               onToggle={() => {
                 setSelection(isExpanded ? null : test.number);
               }}
-              protocolDepth={run.protocolDepth}
-              runId={run.id}
+              {...(isExpanded && { streamModel: resolveStreams(test) })}
               test={test}
             />
           );
