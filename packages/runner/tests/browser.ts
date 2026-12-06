@@ -10,6 +10,7 @@ import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
 import { brokenAssets } from "./support/assets.ts";
 import { checkCompilerOptions } from "./support/compiler-options.ts";
+import { checkNativeLimits, checkStackLimits } from "./support/native-limits.ts";
 import { checkOutputLimits } from "./support/output-limits.ts";
 
 const directory = path.join(import.meta.dirname, "../../../.cache/runner-browser");
@@ -125,28 +126,6 @@ async function checkLegacyCpp(): Promise<void> {
   });
   assert.equal(exceptions.kind, "compileError");
   assert.match(exceptions.compilerLog, /exceptions disabled/u);
-}
-async function checkNative(): Promise<void> {
-  const tests = [{ id: "case", input: "", expected: "" }];
-  const limits = { timeMs: 250, memoryBytes: 8 * 1024 * 1024 };
-  const check = async (source: string, verdict: string) => {
-    const [out] = executed(await run({ family: "c", source, tests, limits }));
-    assert.equal(out?.verdict, verdict, JSON.stringify(out).slice(0, 200));
-    return out;
-  };
-  await check("int main(){for(;;){}}", "TL");
-  await check(
-    "#ifndef __OPTIMIZE__\n#error Missing optimization\n#endif\nint main(){return 0;}",
-    "OK",
-  );
-  await check(
-    "#include <stdlib.h>\nint main(){void *volatile block;do{block=malloc(65536);}while(block); }",
-    "ML",
-  );
-  await check("int main(){return 3;}", "RT");
-  await check("static volatile char data[9000000];int main(){return data[0];}", "ML");
-  const output = await check('#include <stdio.h>\nint main(){for(;;)puts("123456789");}', "RT");
-  assert.equal(output.stdout.length, 65_536);
 }
 async function cancellation(): Promise<void> {
   for (const stage of ["compile", "test"]) {
@@ -282,7 +261,8 @@ try {
   await pythonLimits();
   await checkLegacyCpp();
   await checkCompilerOptions(run);
-  await checkNative();
+  await checkNativeLimits(run);
+  await checkStackLimits(run);
   for (const family of ["c", "cpp", "python"] as const) {
     await checkOutputLimits(run, family);
   }

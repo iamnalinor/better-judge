@@ -3,6 +3,7 @@ import clang from "browsercc/dist/clang.js";
 import lld from "browsercc/dist/lld.js";
 
 import { type Assets, type Command, MAX_OUTPUT, type Reply } from "../protocol.ts";
+import { type LinearMemory, linearMemory } from "./linear-memory.ts";
 
 const LIB = "/lib/wasm32-wasi";
 const RESOURCE = "/lib/clang/20";
@@ -78,8 +79,7 @@ function clangArgs(job: Compilation): string[] {
     OBJECT,
   ];
 }
-function linkerArgs(job: Compilation): string[] {
-  const maximum = Math.floor(Math.min(job.memoryBytes, 2 ** 32) / 65_536) * 65_536;
+function linkerArgs(job: Compilation, memory: LinearMemory): string[] {
   return [
     "-m",
     "wasm32",
@@ -88,9 +88,9 @@ function linkerArgs(job: Compilation): string[] {
     OBJECT,
     "memory.o",
     ...allocators.map((name) => `--wrap=${name}`),
-    `--max-memory=${String(maximum)}`,
+    `--max-memory=${String(memory.maximum)}`,
     "-z",
-    "stack-size=65536",
+    `stack-size=${String(memory.stackBytes)}`,
     ...(job.family === "cpp" ? ["-lc++", "-lc++abi"] : []),
     "-lc",
     ...(job.linkMath === true ? ["-lm"] : []),
@@ -112,10 +112,11 @@ export async function compileNative(job: Compilation, tools: NativeTools): Promi
   const linker = await prepare(lld, tools, { name: "lld", log: record });
   linker.FS.writeFile(OBJECT, compiler.FS.readFile(OBJECT));
   linker.FS.writeFile("memory.o", new Uint8Array(tools.monitor));
-  if (job.memoryBytes < 65_536) {
+  const memory = linearMemory(job.memoryBytes);
+  if (memory.maximum === 0) {
     return { kind: "oversized" };
   }
-  if (linker.callMain(linkerArgs(job)) !== 0) {
+  if (linker.callMain(linkerArgs(job, memory)) !== 0) {
     return log.includes("maximum memory too small") ? { kind: "oversized" } : { kind: "ce", log };
   }
   return { kind: "compiled", program: new Uint8Array(linker.FS.readFile("main.wasm")).buffer };
