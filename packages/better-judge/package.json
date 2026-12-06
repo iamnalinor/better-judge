@@ -49,10 +49,6 @@
       "types": "./dist/ui/react-router.d.ts",
       "default": "./dist/ui/react-router.js"
     },
-    "./ui/monaco-preload": {
-      "types": "./dist/ui/monaco-preload.d.ts",
-      "default": "./dist/ui/monaco-preload.js"
-    },
     "./ui/source.css": "./dist/ui/source.css"
   },
   "dependencies": {

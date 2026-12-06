@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -82,5 +83,11 @@ if (import.meta.main) {
   if (version === undefined || extra.length > 0) {
     throw new Error("Usage: bun run version <exact-semver>");
   }
-  syncWorkspaceVersions(fileURLToPath(new URL("..", import.meta.url)), version);
+  const cwd = fileURLToPath(new URL("..", import.meta.url));
+  syncWorkspaceVersions(cwd, version);
+  // Bun's frozen install can accept stale versions in workspace records.
+  execFileSync(process.execPath, ["install", "--lockfile-only", "--ignore-scripts"], {
+    cwd,
+    stdio: "inherit",
+  });
 }

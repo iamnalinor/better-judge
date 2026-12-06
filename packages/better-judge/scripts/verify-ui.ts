@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { chromium, type Page } from "playwright";
+import { preview } from "vite";
+
+/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- Braces in this fixture are literal JSX. */
+const client = `import { Button, Tex, VerdictChip, type RouterAdapter } from "@iamnalinor/better-judge/ui";
+import { createContestRoutes, reactRouterAdapter, type CreateContestRoutesOptions } from "@iamnalinor/better-judge/ui/react-router";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { createRoot } from "react-dom/client";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+
+const client = new QueryClient();
+const adapter: RouterAdapter = reactRouterAdapter("/judge/");
+const Link = adapter.Link;
+
+function Layout() {
+  const { pathname } = adapter.useLocation();
+  const activeClient = useQueryClient();
+  if (activeClient !== client || adapter.basePath !== "/judge") {
+    throw new Error("The host contexts were not shared.");
+  }
+  return <section>
+    <Button variant="primary">Run</Button>
+    <VerdictChip tone="OK">OK</VerdictChip>
+    <Tex>{"$$x^2$$"}</Tex>
+    <Link to="/judge/login">Login</Link>
+    <output>{pathname}</output>
+    <Outlet />
+  </section>;
+}
+
+const options: CreateContestRoutesOptions = { basePath: "/judge/", layout: Layout };
+const router = createMemoryRouter(createContestRoutes(options), { initialEntries: ["/judge"] });
+const root = document.querySelector("#root");
+if (!root) throw new Error("Missing root");
+createRoot(root).render(
+  <QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>,
+);
+`;
+/* eslint-enable unicorn/no-incorrect-template-string-interpolation -- End of the literal JSX fixture. */
+
+const css = `@import "tailwindcss" source(none);
+@import "@iamnalinor/better-judge/ui/source.css";
+
+/* Measure resting styles without sampling the pointer's transition. */
+button {
+  transition: none !important;
+}
+
+:root {
+  --ink: #123456;
+  --paper: #fff;
+  --ex: #147d52;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+}
+
+@theme {
+  --text-subhead: 15px;
+  --radius-md: 8px;
+}
+`;
+
+const fixtures = {
+  "app.css": css,
+  "index.html": `<!doctype html><meta charset="utf-8"><title>Installed Better Judge</title>
+<link rel="stylesheet" href="/app.css"><div id="root"></div>
+<script type="module" src="/client.tsx"></script>
+`,
+  "client.tsx": client,
+  "vite.config.mjs": `import tailwindcss from "@tailwindcss/vite";
+export default { plugins: [tailwindcss()] };
+`,
+};
+
+const typecheck = (cwd: string): void => {
+  execFileSync(
+    process.execPath,
+    [
+      "node_modules/typescript/bin/tsc",
+      "--noEmit",
+      "--strict",
+      "--target",
+      "ESNext",
+      "--module",
+      "ESNext",
+      "--moduleResolution",
+      "Bundler",
+      "--jsx",
+      "react-jsx",
+      "client.tsx",
+    ],
+    { cwd, stdio: "inherit" },
+  );
+};
+
+const assertComputedStyles = async (page: Page): Promise<void> => {
+  const button = await page.getByRole("button", { name: "Run" }).evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      display: style.display,
+      height: style.height,
+      minHitHeight: getComputedStyle(element, "::after").minHeight,
+      radius: style.borderRadius,
+      size: style.fontSize,
+    };
+  });
+  assert.deepEqual(button, {
+    background: "rgb(18, 52, 86)",
+    display: "inline-flex",
+    height: "40px",
+    minHitHeight: "44px",
+    radius: "8px",
+    size: "15px",
+  });
+  const chip = await page.locator(".bj-vchip").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, display: style.display, height: style.height };
+  });
+  assert.deepEqual(chip, {
+    background: "rgb(20, 125, 82)",
+    display: "inline-flex",
+    height: "24px",
+  });
+  const math = await page.locator(".math-display .katex-display").evaluate(async (element) => {
+    await document.fonts.ready;
+    return {
+      fontLoaded: [...document.fonts].some(
+        (font) => font.family === "KaTeX_Main" && font.status === "loaded",
+      ),
+      margin: getComputedStyle(element).margin,
+    };
+  });
+  assert.deepEqual(math, { fontLoaded: true, margin: "0px" });
+};
+
+const verifyBrowser = async (url: string): Promise<void> => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => {
+      errors.push(error.message);
+    });
+    page.on("response", (response) => {
+      if (!response.ok()) {
+        errors.push(`${response.status()} ${response.url()}`);
+      }
+    });
+    await page.goto(url);
+    await page.getByText("Контесты", { exact: true }).waitFor();
+    await page.mouse.move(1000, 600);
+    await assertComputedStyles(page);
+    await page.getByRole("link", { name: "Login" }).click();
+    await page.getByText("Вход в Better Judge", { exact: true }).waitFor();
+    assert.equal(await page.locator("output").textContent(), "/judge/login");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+};
+
+export const verifyUi = async (cwd: string): Promise<void> => {
+  for (const [file, contents] of Object.entries(fixtures)) {
+    writeFileSync(path.join(cwd, file), contents);
+  }
+  typecheck(cwd);
+  execFileSync(
+    process.execPath,
+    ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"],
+    {
+      cwd,
+      stdio: "inherit",
+    },
+  );
+  const server = await preview({
+    configFile: false,
+    logLevel: "error",
+    preview: { host: "127.0.0.1", port: 0 },
+    root: cwd,
+  });
+  try {
+    const url = server.resolvedUrls?.local[0];
+    assert.ok(typeof url === "string" && url.length > 0);
+    await verifyBrowser(url);
+    console.log(
+      "Chromium verified the installed button, verdict chip, KaTeX fonts and lazy routes.",
+    );
+  } finally {
+    await server.close();
+  }
+};

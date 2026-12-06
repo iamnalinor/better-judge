@@ -34,6 +34,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+      - name: Check that the lockfile matches the workspace manifests
+        run: |
+          bun install --lockfile-only --ignore-scripts
+          git diff --exit-code -- bun.lock
       - run: bun install --frozen-lockfile
       - name: Check release tag
         id: release
@@ -55,6 +59,7 @@ jobs:
       - run: bun run lint
       - run: bun run test
       - run: bun run build
+      - run: bunx --no-install playwright install --with-deps chromium
       - run: bun run verify-pack "$RUNNER_TEMP/better-judge.tgz"
       - name: Publish to GitHub Packages
         if: github.event_name == 'push' || !inputs.dry_run

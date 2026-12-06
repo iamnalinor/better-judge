@@ -1,14 +1,13 @@
 # Releasing Better Judge
 
-Use Node.js 24 and the repository's Bun version for release checks. `bun run verify-pack` packs the artifact and checks the installed package in Node.js.
+Use Node.js 24 and the repository's Bun version for release checks. `bun run verify-pack` installs the same tarball in a contract-only Node.js project and a TypeScript Vite/Tailwind project with Chromium. Install the browser with `bunx playwright install chromium` first.
 
 ## Prepare and publish
 
-1. From the repository root, set the version and refresh the lockfile. Use `0.1.0-alpha.N` with the next alpha number, or an exact stable version such as `0.1.0`.
+1. From the repository root, set the version. The version command also refreshes `bun.lock`. Use `0.1.0-alpha.N` with the next alpha number, or an exact stable version such as `0.1.0`.
 
    ```sh
    bun run version 0.1.0-alpha.1
-   bun install --lockfile-only --ignore-scripts
    bun run build
    bun run verify-pack
    ```
@@ -37,21 +36,20 @@ Map the package scope to GitHub Packages in the host's `.npmrc`. Provide `NODE_A
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-Install an exact release such as `bun add --exact @iamnalinor/better-judge@0.1.0-alpha.1`.
+Install a published version with `bun add --exact "@iamnalinor/better-judge@$BETTER_JUDGE_VERSION"`, where `BETTER_JUDGE_VERSION` is the version available in GitHub Packages.
 
 ## Develop against a local checkout
 
-Run `bun run build` at the Better Judge root. Then run `bun link` from `packages/better-judge` and run `bun link @iamnalinor/better-judge` in the host. Rebuild Better Judge after edits. To remove the link, run `bun unlink @iamnalinor/better-judge` in the host and reinstall the pinned version.
+From the Better Judge root, build and verify an archive.
 
-With Bun, another option is a local `overrides` entry in the host's root manifest. Point it to the built workspace and run `bun install`. Keep the override and its lockfile changes local.
-
-```json
-{
-  "overrides": {
-    "@iamnalinor/better-judge": "file:../better-judge/packages/better-judge"
-  }
-}
+```sh
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run build
+bun run verify-pack /tmp/better-judge.tgz
 ```
+
+In a disposable host checkout, run `bun add --exact /tmp/better-judge.tgz` or `npm install /tmp/better-judge.tgz`. Use the same imports as for a release. To refresh after rebuilding the archive, remove the local package with `bun remove @iamnalinor/better-judge` or `npm uninstall @iamnalinor/better-judge`, then install the archive again. The local manifest and lockfile changes belong in that checkout.
 
 ## Roll back a broken release
 
@@ -59,9 +57,8 @@ Pin the last working exact version in affected hosts, regenerate their lockfiles
 
 ## Add a UI entry point or runner command
 
-When an entry point lands, emit its JavaScript and declarations into the owning workspace's `dist/`, and copy any CSS, WASM and worker assets used by it into that same output. Then:
+When an entry point lands, emit its JavaScript and declarations into the owning workspace's `dist/`. For a browser entry, include the CSS, WASM and worker assets it uses. Map each public subpath in the umbrella manifest, declare the external runtime dependencies and exercise the new entry in the installed consumer checks. Keep React, React DOM, TanStack Query and React Router as optional peers.
 
-1. Map `./ui/react-router` and `./ui/monaco-preload` to their corresponding JavaScript and declaration files under `./dist/ui/`. Keep the router import in its own entry point so hosts only need the optional router peer when using it.
-2. Map `./ui/source.css` to the emitted CSS under `./dist/ui/` and retain CSS side-effect metadata. Consumers can then import it as `@iamnalinor/better-judge/ui/source.css`.
-3. If the runner gains a CLI, add its command name to the umbrella manifest's `bin` and point it at its emitted script under `dist/runner/`. Give the script the appropriate shebang and verify the command after installing the tarball.
-4. Declare exact versions for new external runtime dependencies in the umbrella manifest. Keep React, React DOM, TanStack Query and React Router as peers. Add an installed-package check for each entry point. For browser-only exports, exercise the CSS, WASM and worker loading paths in a clean host build.
+If the runner gains a CLI, declare the command in `bin`, give its emitted script a shebang and run the installed command in the tarball check.
+
+Before the first alpha, expose `./ui/monaco-preload` once the [real editor loader](https://github.com/iamnalinor/better-judge/pull/11) lands. Extend the installed browser check to call that entry and confirm it requests the editor chunk.

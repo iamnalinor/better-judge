@@ -33,6 +33,10 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Check that the lockfile matches the workspace manifests
+        run: |
+          bun install --lockfile-only --ignore-scripts
+          git diff --exit-code -- bun.lock
       - run: bun install --frozen-lockfile
       - if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -42,3 +46,5 @@ jobs:
       - run: bun run lint
       - run: bun run test
       - run: bun run build
+      - run: bunx --no-install playwright install --with-deps chromium
+      - run: bun run verify-pack

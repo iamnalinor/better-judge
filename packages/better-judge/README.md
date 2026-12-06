@@ -22,7 +22,22 @@ For TypeScript UI hosts, install the React declarations as development dependenc
 npm install --save-dev '@types/react@19' '@types/react-dom@19'
 ```
 
-React Router is optional. The UI can use the host's router through its `RouterAdapter`.
+Import the stylesheet in your host's Tailwind CSS v4 entry. It scans the installed UI and includes the KaTeX stylesheet.
+
+```css
+@import "tailwindcss";
+@import "@iamnalinor/better-judge/ui/source.css";
+```
+
+Define the host's semantic colors, text sizes and radii. Use the [example theme](https://github.com/iamnalinor/better-judge/blob/main/packages/ui/src/tokens.example.css) as a template. Its relative source import points at the workspace, so use the package import above in an installed host.
+
+To use `reactRouterAdapter` or `createContestRoutes` from `@iamnalinor/better-judge/ui/react-router`, install the optional peer explicitly.
+
+```sh
+npm install 'react-router@^8.5.1'
+```
+
+Hosts that use their own router can implement `RouterAdapter` with the core UI dependencies.
 
 See the repository's [release guide](https://github.com/iamnalinor/better-judge/blob/main/docs/releasing.md) for registry setup and local development.
 
