@@ -4,10 +4,10 @@
   "workspaces": {
     ".": {
       "entry": ["*.config.ts"],
-      "project": ["*.{ts,mjs}"]
+      "project": ["*.{ts,mjs,css}"]
     },
     "packages/*": {
-      "project": ["src/**/*.{ts,tsx}"]
+      "project": ["src/**/*.{ts,tsx,css}"]
     },
     "apps/*": {},
     "e2e": {}

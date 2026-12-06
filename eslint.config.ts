@@ -351,6 +351,8 @@ export default defineConfig([
       "unicorn/no-await-expression-member": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
       "sonarjs/no-nested-functions": "off",
+      // Shared test tooling (e.g. vitest) lives in the workspace root devDependencies.
+      "import-x/no-extraneous-dependencies": ["error", { packageDir: [import.meta.dirname] }],
     },
   },
   {

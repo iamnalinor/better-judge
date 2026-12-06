@@ -2,7 +2,7 @@
 Architecture as code. `bun run lint:arch` fails when a dependency crosses a package boundary.
 
   contract        <- provider-ejudge, provider-mock, transport-*, adapters, auth, runner, ui
-  ui              !-> provider-*, transport-*, adapters, runner (only contract types)
+  ui              !-> auth, provider-*, transport-*, adapters, runner (only contract types)
   runner          !-> auth, provider-*, transport-*, ui
   provider-ejudge !-> react, ui, auth
   apps/*          -> compose everything; packages must not import apps or e2e
@@ -25,11 +25,11 @@ const config = {
     {
       name: "ui-must-not-import-providers",
       comment:
-        "ui must stay provider-agnostic and depend only on contract (no providers, transports, adapters, or runner).",
+        "ui must stay provider-agnostic and depend only on contract (no auth, providers, transports, adapters, or runner).",
       severity: "error",
-      from: { path: "^packages/ui/", pathNot: "[.](?:test|spec)[.]tsx?$" },
+      from: { path: "^packages/ui/" },
       to: {
-        path: "(?:^packages/|(?:^|/)@better-judge/)(?:provider-[^/]+|transport-[^/]+|adapters|runner)(?:/|$)",
+        path: "(?:^packages/|(?:^|/)@better-judge/)(?:auth|provider-[^/]+|transport-[^/]+|adapters|runner)(?:/|$)",
       },
     },
     {

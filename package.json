@@ -12,7 +12,7 @@
     "check": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip && bun run lint:dup && bun run lint:arch && bun run test",
     "lint:format": "biome format .",
     "lint:eslint": "eslint . --max-warnings 0 --cache --cache-location .cache/eslint/",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tsconfig.json && tsc -p packages/contract/tsconfig.json && tsc -p packages/provider-ejudge/tsconfig.json && tsc -p packages/provider-mock/tsconfig.json && tsc -p packages/auth/tsconfig.json && tsc -p packages/transport-ext/tsconfig.json && tsc -p packages/adapters/tsconfig.json && tsc -p packages/runner/tsconfig.json && tsc -p packages/ui/tsconfig.json",
     "lint:knip": "knip --no-progress",
     "lint:dup": "jscpd",
     "lint:arch": "depcruise packages apps e2e --config .dependency-cruiser.mjs",
