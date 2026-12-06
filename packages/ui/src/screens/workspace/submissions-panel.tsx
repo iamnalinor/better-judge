@@ -13,6 +13,7 @@ import { Empty } from "../../kit/feedback/empty.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { Kbd } from "../../kit/primitives/kbd.tsx";
 import { formatFullDate, formatShortDate } from "../parts/format.ts";
+import { useRunArrowShortcuts } from "../parts/run-arrow-shortcuts.ts";
 import { verdictDetailText, verdictTooltip } from "../parts/verdict-format.ts";
 import { EmbeddedRunDetail } from "./embedded-run-detail.tsx";
 
@@ -168,6 +169,21 @@ export const SubmissionsPanel = ({
 }: SubmissionsPanelProps): JSX.Element => {
   const ordered = runs.toSorted((a, b) => b.submittedAt - a.submittedAt);
   const { newerRun, olderRun, openSummary } = findPanelNeighbours(ordered, openRunId);
+
+  // The footer advertises these keys; they follow the same older/newer order as the full run page.
+  useRunArrowShortcuts({
+    isActive: openRunId !== null,
+    ...(olderRun !== undefined && {
+      onPrev: () => {
+        onSelectRun(olderRun.id);
+      },
+    }),
+    ...(newerRun !== undefined && {
+      onNext: () => {
+        onSelectRun(newerRun.id);
+      },
+    }),
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

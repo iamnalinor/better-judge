@@ -16,6 +16,7 @@ import { ChevronLeft } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { PageQueryError } from "../parts/page-query-error.tsx";
+import { useRunArrowShortcuts } from "../parts/run-arrow-shortcuts.ts";
 import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
 import { RunCode } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
@@ -24,7 +25,7 @@ import { RunVerdict } from "../parts/run-detail/run-verdict.tsx";
 import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
-import { findAdjacentRuns, RunNavigationFooter, useRunArrowShortcuts } from "./run-navigation.tsx";
+import { findAdjacentRuns, RunNavigationFooter } from "./run-navigation.tsx";
 
 export type RunDetailViewProps = {
   readonly contestId?: string;

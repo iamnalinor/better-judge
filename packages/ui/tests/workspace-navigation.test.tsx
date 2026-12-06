@@ -1,0 +1,173 @@
+import type { JSX } from "react";
+
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  type ContestSession,
+  type ProblemDetails,
+  problemId,
+  type RunDetails,
+  runId,
+  type RunSummary,
+} from "@better-judge/contract";
+import { ContestAppProvider, createContestApp, Modal } from "@better-judge/ui";
+import { reactRouterAdapter } from "@better-judge/ui/react-router";
+import { ProblemWorkspace } from "@better-judge/ui/screens";
+
+import { useRunArrowShortcuts } from "../src/screens/parts/run-arrow-shortcuts.ts";
+import {
+  createMockProvider,
+  createMockSession,
+  TEST_CONTEST_REF,
+  TEST_INSTANCE,
+} from "./support/mock-provider.ts";
+
+const adapter = reactRouterAdapter("/ejudge");
+
+const LocationLine = (): JSX.Element => {
+  const location = adapter.useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+};
+
+const problem: ProblemDetails = {
+  id: problemId("1"),
+  shortName: "A",
+  title: "A+B",
+  viewable: true,
+  submittable: true,
+  limits: {},
+  languages: [],
+};
+
+const submission = (id: string): RunSummary => ({
+  id: runId(id),
+  problemId: problem.id,
+  submittedAt: Number(id) * 1000,
+  verdict: { kind: "OK" },
+});
+
+const contestWithThreeSubmissions = async (): Promise<ContestSession> => {
+  const base = createMockSession();
+  const baseStatus = await base.status();
+  const runs = ["1", "2", "3"].map((id) => submission(id));
+  return {
+    ...base,
+    problem: () => Promise.resolve(problem),
+    runs: vi.fn<ContestSession["runs"]>(() => Promise.resolve(runs)),
+    run: vi.fn<ContestSession["run"]>((id) =>
+      Promise.resolve<RunDetails>({ ...submission(id), protocolDepth: "verdict" }),
+    ),
+    status: () =>
+      Promise.resolve({
+        ...baseStatus,
+        problems: [
+          { id: problem.id, shortName: "A", title: "A+B", viewable: true, submittable: true },
+        ],
+      }),
+  };
+};
+
+const mountWorkspace = async (entry: string) => {
+  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+  app.setSession(await contestWithThreeSubmissions());
+  const view = render(
+    <ContestAppProvider app={app} router={adapter}>
+      <MemoryRouter initialEntries={[entry]}>
+        <LocationLine />
+        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
+      </MemoryRouter>
+    </ContestAppProvider>,
+  );
+  return { ...view, app };
+};
+
+const showsPage = (page: string): void => {
+  expect(screen.getByTestId("location")).toHaveTextContent(page);
+};
+
+const openRunHref = (): null | string =>
+  screen.getByRole("link", { name: "Страница посылки" }).getAttribute("href");
+
+type ShortcutProbeProps = {
+  readonly onNext: () => void;
+  readonly onPrev: () => void;
+};
+
+const ShortcutProbe = ({ onNext, onPrev }: ShortcutProbeProps): JSX.Element => {
+  useRunArrowShortcuts({ isActive: true, onNext, onPrev });
+  return (
+    <Modal onClose={vi.fn()} open size="sm" title="Настройки компилятора">
+      <button type="button">Внутри диалога</button>
+    </Modal>
+  );
+};
+
+describe("submission navigation in the workspace", () => {
+  it("moves between submissions with the arrow keys the footer shows", async () => {
+    const user = userEvent.setup();
+    const { app } = await mountWorkspace("/ejudge/2401/1?tab=runs&run=2");
+
+    expect(await screen.findByRole("link", { name: "Страница посылки" })).toHaveAttribute(
+      "href",
+      "/ejudge/2401/runs/2",
+    );
+    const previous = screen.getByRole("button", { name: /←\s*Предыдущая/u });
+    const next = screen.getByRole("button", { name: /Следующая\s*→/u });
+    expect(previous).toBeEnabled();
+    expect(next).toBeEnabled();
+
+    await user.keyboard("{ArrowRight}");
+    expect(openRunHref()).toBe("/ejudge/2401/runs/3");
+    showsPage("/ejudge/2401/1?tab=runs&run=3");
+
+    // The newest submission has no next one: the key does nothing instead of wrapping around.
+    expect(screen.getByRole("button", { name: /Следующая\s*→/u })).toBeDisabled();
+    await user.keyboard("{ArrowRight}");
+    showsPage("/ejudge/2401/1?tab=runs&run=3");
+
+    await user.keyboard("{ArrowLeft}");
+    showsPage("/ejudge/2401/1?tab=runs&run=2");
+    await user.keyboard("{ArrowLeft}");
+    showsPage("/ejudge/2401/1?tab=runs&run=1");
+    expect(openRunHref()).toBe("/ejudge/2401/runs/1");
+
+    expect(screen.getByRole("button", { name: /←\s*Предыдущая/u })).toBeDisabled();
+    await user.keyboard("{ArrowLeft}");
+    showsPage("/ejudge/2401/1?tab=runs&run=1");
+    app.dispose();
+  });
+
+  it("leaves the arrows to the editor and to the submissions list", async () => {
+    const user = userEvent.setup();
+    const { app } = await mountWorkspace("/ejudge/2401/1?tab=runs&run=1");
+
+    const editor = await screen.findByRole("textbox", { name: "Редактор кода" });
+    await user.click(editor);
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+    showsPage("/ejudge/2401/1?tab=runs&run=1");
+
+    // Back on the list there is no open submission to move from.
+    await user.click(screen.getByRole("button", { name: "Посылки" }));
+    showsPage("/ejudge/2401/1?tab=runs");
+    expect(screen.getAllByRole("button", { name: /^[123]OK/u })).toHaveLength(3);
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+    showsPage("/ejudge/2401/1?tab=runs");
+    app.dispose();
+  });
+
+  it("lets an open dialog keep the arrow keys", async () => {
+    const user = userEvent.setup();
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    render(<ShortcutProbe onNext={onNext} onPrev={onPrev} />);
+
+    await user.click(screen.getByRole("button", { name: "Внутри диалога" }));
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+
+    expect(onNext).not.toHaveBeenCalled();
+    expect(onPrev).not.toHaveBeenCalled();
+  });
+});
