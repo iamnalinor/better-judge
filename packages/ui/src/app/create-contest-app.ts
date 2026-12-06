@@ -146,7 +146,9 @@ export const createContestApp = (config: ContestAppConfig): ContestApp => {
   });
   const reauth = createReauthCoordinator({
     provider: config.provider,
+    logger,
     ...(config.onSessionExpired !== undefined && { onSessionExpired: config.onSessionExpired }),
+    ...(config.credentials !== undefined && { credentials: config.credentials }),
   });
   const toasts = createToastStore();
   const logoutDeps = {

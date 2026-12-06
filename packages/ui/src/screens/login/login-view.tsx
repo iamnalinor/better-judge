@@ -12,12 +12,12 @@ import {
 
 import type { ContestRef, Credentials } from "@better-judge/contract";
 
-import type { ContestApp } from "../../app/create-contest-app.ts";
 import {
   useContestApp,
   useContestMutation,
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
+import { persistCredentials } from "../../app/persist-credentials.ts";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { projectErrorForLog } from "../../app/safe-error.ts";
 import { contestHref } from "../../router/paths.ts";
@@ -84,24 +84,6 @@ const validateLoginInputs = (
   return login.length === 0 || password.length === 0 ? "Введи логин и пароль" : null;
 };
 
-/** Offers the typed password to the password manager; a refusal never affects the signed-in state. */
-const persistCredentials = async (
-  app: ContestApp,
-  input: { readonly ref: ContestRef; readonly login: string; readonly password: string },
-): Promise<void> => {
-  if (app.credentials === undefined) {
-    return;
-  }
-  try {
-    await app.credentials.store({ login: input.login, password: input.password });
-  } catch (error) {
-    app.logger.warn("Credential store failed", {
-      contestId: input.ref.contestId,
-      error: projectErrorForLog(error),
-    });
-  }
-};
-
 const useLoginAction = (nextTarget: null | string, onSuccess?: (contestId: string) => void) => {
   // Credentials never become mutation variables: the mutation cache keeps those after unmounting.
   const credentialsRef = useRef<Credentials | null>(null);
@@ -116,7 +98,13 @@ const useLoginAction = (nextTarget: null | string, onSuccess?: (contestId: strin
         throw new Error("Login credentials were not provided");
       }
       const user = await app.login(ref, credentials);
-      void persistCredentials(app, { ref, login: user.login, password: credentials.password });
+      void persistCredentials({
+        credentials: app.credentials,
+        logger: app.logger,
+        login: user.login,
+        password: credentials.password,
+        ref,
+      });
       return ref;
     },
     onSuccess: async (ref) => {

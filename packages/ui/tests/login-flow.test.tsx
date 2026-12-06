@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type ContestProvider,
   type ContestSession,
+  type CredentialStore,
+  type Logger,
   problemId,
   providerError,
 } from "@better-judge/contract";
@@ -15,6 +17,7 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { LoginView } from "@better-judge/ui/screens";
 
+import { createMockCredentialStore, createMockLogger } from "./support/mock-credentials.ts";
 import {
   createMockProvider,
   createMockSession,
@@ -29,8 +32,13 @@ const LocationLine = (): JSX.Element => {
   return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 };
 
-const mountLogin = (provider: ContestProvider, entry: string) => {
-  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+type MountOptions = {
+  readonly credentials?: CredentialStore;
+  readonly logger?: Logger;
+};
+
+const mountLogin = (provider: ContestProvider, entry: string, options: MountOptions = {}) => {
+  const app = createContestApp({ provider, instance: TEST_INSTANCE, ...options });
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={[entry]}>
@@ -177,6 +185,77 @@ describe("login screen", () => {
 
     unmount();
     expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("offers the typed password to the password manager after a successful sign-in", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    // The judge confirms the canonical login, which differs in case from what was typed.
+    const login = vi.fn<ContestProvider["login"]>((ref) =>
+      Promise.resolve({ ...createMockSession(), ref }),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      credentials,
+    });
+
+    await user.type(screen.getByLabelText("Логин"), "Student1");
+    await user.type(passwordInput(), "s3cret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    await waitFor(() => {
+      expect(credentials.store).toHaveBeenCalledExactlyOnceWith({
+        login: "student1",
+        password: "s3cret",
+      });
+    });
+    expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
+    expect(credentials.get).not.toHaveBeenCalled();
+    expect(credentials.preventSilentAccess).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
+  it("does not offer the password after a refused sign-in", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    const login = vi.fn<ContestProvider["login"]>(() =>
+      Promise.reject(providerError({ kind: "invalidCredentials", retryable: false }, null)),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      credentials,
+    });
+
+    await user.type(screen.getByLabelText("Логин"), "student1");
+    await user.type(passwordInput(), "s3cret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    expect(await screen.findByText("Не удалось войти")).toBeVisible();
+    expect(credentials.store).not.toHaveBeenCalled();
+    expect(app.getSessionUser(TEST_CONTEST_REF)).toBeUndefined();
+    expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("stays signed in and logs the refusal without the password when the password manager refuses", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    credentials.store.mockRejectedValue(new Error("manager refused s3cret"));
+    const logger = createMockLogger();
+    const { app } = mountLogin(createMockProvider(), "/ejudge/login?contestId=2401", {
+      credentials,
+      logger,
+    });
+
+    await user.type(screen.getByLabelText("Логин"), "student1");
+    await user.type(passwordInput(), "s3cret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge\/2401\//u);
+    });
+    expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
+    expect(logger.text()).toContain("Credential store failed");
+    expect(logger.text()).not.toContain("s3cret");
     app.dispose();
   });
 });

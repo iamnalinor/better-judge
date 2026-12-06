@@ -3,7 +3,9 @@ import {
   type ContestRef,
   type ContestSession,
   type Credentials,
+  type CredentialStore,
   isProviderError,
+  type Logger,
   type ProviderError,
 } from "@better-judge/contract";
 
@@ -25,6 +27,9 @@ export type {
 export type ReauthCoordinatorOptions = {
   readonly provider: ContestProvider;
   readonly onSessionExpired?: OnSessionExpired;
+  /** The host's password manager; a password typed into the dialog is offered to it once the judge accepted it. */
+  readonly credentials?: CredentialStore;
+  readonly logger?: Logger;
 };
 
 export type ReauthCoordinator = {
@@ -215,7 +220,7 @@ const withModalFallback = (modal: ModalChannel, silent: OnSessionExpired): OnSes
 
 export const createReauthCoordinator = (options: ReauthCoordinatorOptions): ReauthCoordinator => {
   const flights = new Map<string, FlightEntry>();
-  const modal = createModalChannel(options.provider);
+  const modal = createModalChannel(options.provider, options);
   const handler =
     options.onSessionExpired === undefined
       ? modal.open

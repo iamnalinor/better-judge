@@ -3,12 +3,16 @@ import {
   type ContestRef,
   type ContestSession,
   type Credentials,
+  type CredentialStore,
   isProviderError,
+  type Logger,
+  noopLogger,
   type ProviderError,
   type UserIdentity,
 } from "@better-judge/contract";
 
 import { createListenerHub } from "./listeners.ts";
+import { persistCredentials } from "./persist-credentials.ts";
 import { projectProviderError, type SafeProviderError } from "./safe-error.ts";
 
 export type SessionExpiredContext = {
@@ -113,8 +117,56 @@ const handleLoginFailure = (
   store.rejectPending(error instanceof Error ? error : attempt.pending.error);
 };
 
-export const createModalChannel = (provider: ContestProvider): ModalChannel => {
+type SubmitDeps = {
+  /** The host's password manager, when the host has one. */
+  readonly credentials: CredentialStore | undefined;
+  readonly logger: Logger;
+  readonly provider: ContestProvider;
+  readonly store: ModalStore;
+};
+
+export type ModalChannelOptions = {
+  /** The host's password manager; a password typed into the dialog is offered to it once the judge accepted it. */
+  readonly credentials?: CredentialStore;
+  readonly logger?: Logger;
+};
+
+/** Signs the user in by hand. The typed password is offered to the password manager only after the judge accepted it. */
+const createSubmit =
+  ({ credentials: passwordManager, logger, provider, store }: SubmitDeps) =>
+  async (credentials: Credentials): Promise<void> => {
+    const active = store.getPending();
+    const current = store.getPrompt();
+    if (active === null || current === null || current.busy) {
+      return;
+    }
+    store.setPrompt({ ...current, busy: true });
+    try {
+      const session = await provider.login(active.ref, credentials, active.signal);
+      if (store.getPending() !== active) {
+        return;
+      }
+      store.setPending(null);
+      store.setPrompt(null);
+      active.resolve(session);
+      await persistCredentials({
+        credentials: passwordManager,
+        logger,
+        login: session.user.login,
+        password: credentials.password,
+        ref: active.ref,
+      });
+    } catch (error) {
+      handleLoginFailure(store, { pending: active, prompt: current }, error);
+    }
+  };
+
+export const createModalChannel = (
+  provider: ContestProvider,
+  options: ModalChannelOptions = {},
+): ModalChannel => {
   const store = createModalStore();
+  const logger = options.logger ?? noopLogger;
   let nextPromptId = 0;
 
   const open: OnSessionExpired = async (context, signal) =>
@@ -154,31 +206,16 @@ export const createModalChannel = (provider: ContestProvider): ModalChannel => {
       });
     });
 
-  const submit = async (credentials: Credentials): Promise<void> => {
-    const active = store.getPending();
-    const current = store.getPrompt();
-    if (active === null || current === null || current.busy) {
-      return;
-    }
-    store.setPrompt({ ...current, busy: true });
-    try {
-      const session = await provider.login(active.ref, credentials, active.signal);
-      if (store.getPending() !== active) {
-        return;
-      }
-      store.setPending(null);
-      store.setPrompt(null);
-      active.resolve(session);
-    } catch (error) {
-      handleLoginFailure(store, { pending: active, prompt: current }, error);
-    }
-  };
-
   return {
     getPrompt: store.getPrompt,
     subscribe: store.subscribe,
     open,
-    submit,
+    submit: createSubmit({
+      credentials: options.credentials,
+      logger,
+      provider,
+      store,
+    }),
     cancel: () => {
       cancelActivePending(store);
     },
