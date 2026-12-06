@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<problem id="D" package="better-judge" type="standard">
+  <statement>
+    <title>Statement formats</title>
+    <description>
+      <p>The diagram shows an arrow carrying an integer from input to output without changing it.</p>
+      <p><img src="${getfile}=diagram.png" alt="Integer passed from input to output" /></p>
+    </description>
+    <input_format><p>One integer between −1000 and 1000.</p></input_format>
+    <output_format><p>Print that same integer.</p></output_format>
+  </statement>
+</problem>

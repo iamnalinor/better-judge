@@ -48,3 +48,110 @@ jobs:
       - run: bun run build
       - run: bunx --no-install playwright install --with-deps chromium
       - run: bun run verify-pack
+
+  ejudge-e2e:
+    name: ejudge-e2e (${{ matrix.EJUDGE_TAG }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        EJUDGE_TAG: [v3.10.3, v3.14.0]
+    env:
+      EJUDGE_TAG: ${{ matrix.EJUDGE_TAG }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Check whether Docker inputs changed
+        id: docker-inputs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null &&
+            git diff --quiet "$BASE_SHA" HEAD -- docker/; then
+            git_tree=$(git rev-parse "${BASE_SHA}:docker")
+            echo "tree=$git_tree" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve the stand image
+        id: image
+        env:
+          DOCKER_TREE: ${{ steps.docker-inputs.outputs.tree }}
+          OWNER: ${{ github.repository_owner }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ghcr_pull_token=$GHCR_TOKEN
+          unset GHCR_TOKEN
+          version=${EJUDGE_TAG#v}
+          image="better-judge-ejudge:$version"
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "target=ejudge-${version//./-}" >> "$GITHUB_OUTPUT"
+          if [[ -z "$DOCKER_TREE" ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          published="ghcr.io/${OWNER,,}/better-judge-ejudge:$version-docker-$DOCKER_TREE"
+          config=$(mktemp -d "$RUNNER_TEMP/ejudge-docker.XXXXXX")
+          trap 'rm -rf -- "$config"' EXIT
+          # Select a step-local auth store without automatic discovery of a host credential helper.
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$config/config.json"
+          pull_log="$config/pull.log"
+          pull_image() {
+            if docker --config "$config" pull "$published" > "$pull_log" 2>&1; then
+              docker tag "$published" "$image"
+            else
+              return 1
+            fi
+          }
+          if pull_image; then
+            exit 0
+          fi
+          if grep -qiE 'denied|unauthorized' "$pull_log" && [[ -n "$ghcr_pull_token" ]]; then
+            if printf '%s\n' "$ghcr_pull_token" | docker --config "$config" login ghcr.io --username "$GHCR_USER" --password-stdin >/dev/null; then
+              unset ghcr_pull_token
+              if pull_image; then
+                exit 0
+              fi
+            fi
+          fi
+          unset ghcr_pull_token
+          if grep -qiE 'manifest unknown|name unknown|not found|denied|unauthorized' "$pull_log"; then
+            echo "Published image unavailable. Building locally."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cat "$pull_log" >&2
+          exit 1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        if: steps.image.outputs.build == 'true'
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
+        if: steps.image.outputs.build == 'true'
+        with:
+          source: ./docker
+          files: compose.yml
+          targets: ${{ steps.image.outputs.target }}
+          load: true
+          set: |
+            *.args.JOBS=3
+            *.cache-from=type=gha,scope=ejudge-${{ matrix.EJUDGE_TAG }}
+            *.cache-to=type=gha,mode=max,scope=ejudge-${{ matrix.EJUDGE_TAG }}
+
+      - name: Test the stand
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          bash e2e/ejudge/run-stand.sh "$IMAGE"
+          EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"
