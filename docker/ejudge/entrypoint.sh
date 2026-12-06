@@ -10,12 +10,14 @@ readonly SOCKETS=/var/lib/ejudge/sockets
 # ejudge-control start returns once the daemons have daemonized, not when they accept connections.
 readonly SOCKETS_TIMEOUT=30
 readonly HTTP_TIMEOUT=60
-# Leave room for both shutdown steps within the container's 30-second stop timeout.
-readonly NGINX_STOP_TIMEOUT=10
+# Leave room for all shutdown steps within the container's 30-second stop timeout.
+readonly NGINX_STOP_TIMEOUT=8
 readonly EJUDGE_STOP_TIMEOUT=15
+readonly DATABASE_STOP_TIMEOUT=3
 
 nginx_pid=
 fcgi_pid=
+database_pid=
 
 log() {
   printf '[entrypoint] %s\n' "$*" >&2
@@ -68,6 +70,15 @@ stop() {
       exit_status=$stop_status
     fi
   fi
+  if [[ -n "${database_pid}" ]]; then
+    kill -TERM "${database_pid}" 2>/dev/null || true
+    if timeout "${DATABASE_STOP_TIMEOUT}" tail --pid="${database_pid}" -f /dev/null -s 0.1; then
+      wait "${database_pid}" || true
+    else
+      log "WARNING: MariaDB did not stop within ${DATABASE_STOP_TIMEOUT}s; sending SIGKILL"
+      kill -KILL "${database_pid}" 2>/dev/null || true
+    fi
+  fi
   exit "${exit_status}"
 }
 
@@ -76,6 +87,13 @@ if [[ ! -f /home/judges/data/ejudge.xml ]]; then
   exit 1
 fi
 
+case "${EJ_CONTEST_SELECT-no}" in
+  yes|no) contest_select="${EJ_CONTEST_SELECT-no}" ;;
+  *) log "ERROR: EJ_CONTEST_SELECT must be yes or no"; exit 1 ;;
+esac
+sed -i -E 's/(enable_contest_select=")(yes|no)"/\1'"${contest_select}"'"/' \
+  /home/judges/data/ejudge.xml
+
 # A failed startup or an early TERM must also stop the daemons that already started.
 trap 'stop "$?"' EXIT
 trap 'exit 0' TERM INT
@@ -83,6 +101,10 @@ trap 'exit 0' TERM INT
 # A killed container can leave a stale FastCGI socket on its writable layer.
 install -d -m 0750 -o www-data -g www-data /run/ejudge-web
 rm -f /run/ejudge-web/fcgiwrap.sock /run/nginx.pid
+
+ejudge-seed-db &
+database_pid=$!
+wait_for "${SOCKETS_TIMEOUT}" "the custom-run database" mariadb-admin --socket=/run/bj-seed-db/mysql.sock ping
 
 "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge start
 wait_for "${SOCKETS_TIMEOUT}" "eJudge sockets" sockets_ready
@@ -102,6 +124,10 @@ log "ready: eJudge serves on port 80"
 
 # eJudge daemonizes, so also check the required processes in /proc.
 while kill -0 "${nginx_pid}" 2>/dev/null; do
+  if ! kill -0 "${database_pid}" 2>/dev/null; then
+    log "ERROR: the custom-run database exited"
+    exit 1
+  fi
   for pid in "${fcgi_pid}" "${access_pid}" "${error_pid}"; do
     if ! kill -0 "${pid}" 2>/dev/null; then
       log "ERROR: fcgiwrap or a web log filter exited"

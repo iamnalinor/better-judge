@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<problem id="A" package="better-judge" type="standard">
+  <statement>
+    <title>A+B</title>
+    <description><p>Read two integers and print their sum.</p></description>
+    <input_format><p>Two space-separated integers between −10⁹ and 10⁹.</p></input_format>
+    <output_format><p>One integer, the sum.</p></output_format>
+  </statement>
+  <examples>
+    <example>
+      <input>2 3</input>
+      <output>5</output>
+    </example>
+    <example>
+      <input>-5 2</input>
+      <output>-3</output>
+    </example>
+    <example>
+      <input>0 0</input>
+      <output>0</output>
+    </example>
+  </examples>
+</problem>
