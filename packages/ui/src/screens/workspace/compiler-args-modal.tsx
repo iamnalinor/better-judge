@@ -1,4 +1,4 @@
-import { type JSX, type SyntheticEvent, useEffect, useState } from "react";
+import { type JSX, type SyntheticEvent, useEffect, useRef, useState } from "react";
 
 import type { Language, LanguageId } from "@better-judge/contract";
 
@@ -27,21 +27,40 @@ type PublishedFetchState =
 
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
 
+type PublishedRecord = {
+  readonly langId: LanguageId | undefined;
+  readonly loader: PublishedLangLoader | undefined;
+  readonly state: PublishedFetchState;
+};
+
+type PublishedLoaderKey = {
+  readonly langId: LanguageId;
+  readonly loader: PublishedLangLoader;
+};
+
+const IDLE_PUBLISHED_RECORD: PublishedRecord = {
+  langId: undefined,
+  loader: undefined,
+  state: { kind: "idle" },
+};
+
+const isSameLoaderKey = (left: null | PublishedLoaderKey, right: PublishedLoaderKey): boolean =>
+  left !== null && left.langId === right.langId && left.loader === right.loader;
+
 const useLazyLangPublishedOptions = (
   langId: LanguageId | undefined,
   loadPublished?: PublishedLangLoader,
 ): PublishedFetchState => {
-  const [record, setRecord] = useState<{
-    readonly langId: LanguageId | undefined;
-    readonly loader: PublishedLangLoader | undefined;
-    readonly state: PublishedFetchState;
-  }>({ langId: undefined, loader: undefined, state: { kind: "idle" } });
-
-  const currentState: PublishedFetchState =
-    record.langId === langId && record.loader === loadPublished ? record.state : { kind: "idle" };
+  const [record, setRecord] = useState<PublishedRecord>(IDLE_PUBLISHED_RECORD);
+  // Options already loaded for this loader are reused when the dialog reopens for the same language.
+  const loadedRef = useRef<null | PublishedLoaderKey>(null);
 
   useEffect(() => {
-    if (langId === undefined || loadPublished === undefined || currentState.kind !== "idle") {
+    if (langId === undefined || loadPublished === undefined) {
+      return;
+    }
+    const loaderKey = { langId, loader: loadPublished };
+    if (isSameLoaderKey(loadedRef.current, loaderKey)) {
       return;
     }
     const controller = new AbortController();
@@ -54,6 +73,7 @@ const useLazyLangPublishedOptions = (
       try {
         const text = await loadPublished(langId, controller.signal);
         if (!isSignalAborted(controller.signal)) {
+          loadedRef.current = loaderKey;
           setRecord({ langId, loader: loadPublished, state: { kind: "loaded", text } });
         }
       } catch (error) {
@@ -67,10 +87,14 @@ const useLazyLangPublishedOptions = (
       }
     };
     void run();
+    // The cleanup must depend on the loader only: a state update of this request must not abort it.
     return () => {
       controller.abort();
     };
-  }, [currentState.kind, langId, loadPublished]);
+  }, [langId, loadPublished]);
+
+  const currentState: PublishedFetchState =
+    record.langId === langId && record.loader === loadPublished ? record.state : { kind: "idle" };
 
   return loadPublished === undefined ? { kind: "loaded", text: undefined } : currentState;
 };
@@ -100,6 +124,8 @@ const resolveFieldValues = (manualOverride: null | string, publishedState: Publi
   return {
     defaultValue,
     initialValue: manualOverride ?? defaultValue,
+    // Saving an untouched field would silently store an override that hides the published options.
+    isDefaultUnavailable: manualOverride === null && publishedState.kind === "error",
     isLoadingDefault,
   };
 };
@@ -124,7 +150,7 @@ const CompilerArgsModalBody = ({
 }): JSX.Element => {
   const [draft, setDraft] = useState<null | string>(null);
   const manualOverride = config.getOverride(language.id);
-  const { defaultValue, initialValue, isLoadingDefault } = resolveFieldValues(
+  const { defaultValue, initialValue, isDefaultUnavailable, isLoadingDefault } = resolveFieldValues(
     manualOverride,
     publishedState,
   );
@@ -171,7 +197,7 @@ const CompilerArgsModalBody = ({
       </div>
       <Button
         className="w-full"
-        disabled={isLoadingDefault && draft === null}
+        disabled={(isLoadingDefault || isDefaultUnavailable) && draft === null}
         size="md"
         type="submit"
         variant="primary"

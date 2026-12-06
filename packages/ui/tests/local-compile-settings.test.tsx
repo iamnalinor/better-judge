@@ -7,6 +7,7 @@ import {
   type Language,
   languageId,
   problemId,
+  providerError,
   type RunJob,
   type Runner,
   type RunReport,
@@ -72,15 +73,19 @@ const mountWorkspace = (options?: {
     readonly languageId: ReturnType<typeof languageId>;
     readonly text: string;
   }[];
+  readonly loadPublished?: NonNullable<ContestSession["compilerOptions"]>["load"];
   readonly runner?: Runner;
 }) => {
   const { runner, run } =
     options?.runner === undefined
       ? createTestRunner()
       : { runner: options.runner, run: vi.fn<Runner["run"]>() };
-  const loadPublished = vi
-    .fn<NonNullable<ContestSession["compilerOptions"]>["load"]>()
-    .mockResolvedValue(options?.published ?? [{ languageId: HSE_C.id, text: HSE_PUBLISHED }]);
+  const loadPublished =
+    options?.loadPublished === undefined
+      ? vi
+          .fn<NonNullable<ContestSession["compilerOptions"]>["load"]>()
+          .mockResolvedValue(options?.published ?? [{ languageId: HSE_C.id, text: HSE_PUBLISHED }])
+      : vi.fn(options.loadPublished);
 
   const app = createContestApp({
     provider: createMockProvider(),
@@ -250,6 +255,59 @@ describe("local compilation settings and reload persistence", () => {
 
     const dialog = await openCompilerModal(user);
     expect(within(dialog).getByRole("textbox", { name: "Аргументы компилятора" })).toHaveValue("");
+    dispose();
+  });
+
+  it("loads published options from a loader that answers after a delay and reuses them on reopen", async () => {
+    const user = userEvent.setup();
+    const signalAbortedOnAnswer: boolean[] = [];
+    const { dispose, loadPublished } = mountWorkspace({
+      loadPublished: async (signal) => {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 25);
+        });
+        signalAbortedOnAnswer.push(signal?.aborted ?? false);
+        return [{ languageId: HSE_C.id, text: HSE_PUBLISHED }];
+      },
+    });
+
+    const dialog = await openCompilerModal(user);
+    const input = within(dialog).getByRole("textbox", { name: "Аргументы компилятора" });
+    await waitFor(() => {
+      expect(input).toHaveValue(HSE_PUBLISHED);
+    });
+    expect(within(dialog).getByRole("button", { name: "Сохранить" })).toBeEnabled();
+    expect(signalAbortedOnAnswer).toEqual([false]);
+    expect(loadPublished).toHaveBeenCalledTimes(1);
+
+    await user.click(within(dialog).getByRole("button", { name: "Закрыть" }));
+    const reopened = await openCompilerModal(user);
+    expect(within(reopened).getByRole("textbox", { name: "Аргументы компилятора" })).toHaveValue(
+      HSE_PUBLISHED,
+    );
+    expect(loadPublished).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it("does not save an untouched field as an override when published options fail to load", async () => {
+    const user = userEvent.setup();
+    const storageKey = buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id);
+    const { dispose } = mountWorkspace({
+      loadPublished: () =>
+        Promise.reject(providerError({ kind: "offline", retryable: true }, null)),
+    });
+
+    const dialog = await openCompilerModal(user);
+    expect(await within(dialog).findByText("Нет связи с сервером: offline")).toBeVisible();
+    const save = within(dialog).getByRole("button", { name: "Сохранить" });
+    const input = within(dialog).getByRole("textbox", { name: "Аргументы компилятора" });
+    expect(save).toBeDisabled();
+
+    // A deliberate edit is still a valid override.
+    await user.type(input, "-O2");
+    expect(save).toBeEnabled();
+    await user.click(save);
+    expect(localStorage.getItem(storageKey)).toBe("-O2");
     dispose();
   });
 });
