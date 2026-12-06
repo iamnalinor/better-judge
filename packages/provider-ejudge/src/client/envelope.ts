@@ -75,13 +75,27 @@ function rejectUnmapped(error: z.infer<typeof failure>, requiresJudgeRejection: 
   throw providerError({ kind: "protocol", retryable: false }, "judge rejected request", detail);
 }
 
+function assertJudgeRejection(error: z.infer<typeof failure>, expectedNum?: number): void {
+  const hasPair =
+    error.num !== undefined && error.symbol !== undefined && /^ERR_[A-Z0-9_]+$/u.test(error.symbol);
+  if (!hasPair || (expectedNum !== undefined && expectedNum !== error.num)) {
+    throw malformed();
+  }
+}
+
 function reject(value: unknown, action: string, requiresJudgeRejection = false): never {
   const error = decode(failure, value);
+  if (requiresJudgeRejection) {
+    assertJudgeRejection(error);
+  }
   const row = reasons.find(([num, symbol]) =>
     error.symbol === undefined ? num === error.num : symbol === error.symbol,
   );
   if (row === undefined) {
     rejectUnmapped(error, requiresJudgeRejection);
+  }
+  if (requiresJudgeRejection) {
+    assertJudgeRejection(error, row[0]);
   }
   const isDeniedLogin = action === "login-json" && row[1] === "ERR_PERMISSION_DENIED";
   throw providerError(
@@ -170,6 +184,9 @@ export function unwrap(text: string, action: string, requiresJudgeRejection = fa
     throw malformed();
   }
   if (!parsed.ok) {
+    if (requiresJudgeRejection && parsed.server_time === undefined) {
+      throw malformed();
+    }
     reject(parsed.error, action, requiresJudgeRejection);
   }
   return { result: parsed.result, action: parsed.action, server_time: parsed.server_time };

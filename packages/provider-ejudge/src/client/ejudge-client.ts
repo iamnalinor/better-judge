@@ -91,7 +91,7 @@ function jsonReply(text: string, status: number, action: string): Reply {
     }
     checkStatus(status, text);
   }
-  const reply = unwrap(text, action, isAmbiguous);
+  const reply = unwrap(text, action, isSubmission(action));
   // A validated eJudge receipt or rejection settles the submission even if a gateway rewrote its status.
   if (!isAmbiguous) {
     checkStatus(status);

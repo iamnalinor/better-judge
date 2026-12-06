@@ -314,7 +314,7 @@ describe("submission transport", () => {
     },
   );
   it.each(
-    [408, 500, 502, 504].flatMap((status) => [
+    [200, 408, 500, 502, 503, 504].flatMap((status) => [
       { status, action: "submit-run" },
       { status, action: "submit-run-input" },
     ]),
@@ -331,7 +331,14 @@ describe("submission transport", () => {
       '{"ok":false,"error":{"symbol":"BAD_GATEWAY"}}',
       '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":502}}',
       '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":60}}',
+      '{"ok":false,"error":{"symbol":"ERR_UPSTREAM_TIMEOUT"}}',
+      '{"ok":false,"error":{"num":60}}',
       '{"ok":false,"error":{"num":502}}',
+      '{"ok":false,"error":{"num":503}}',
+      '{"ok":false,"error":{"symbol":"ERR_INV_PROB_ID","num":60}}',
+      '{"ok":false,"server_time":1700000000,"error":{"symbol":"ERR_INV_PROB_ID"}}',
+      '{"ok":false,"server_time":1700000000,"error":{"num":60}}',
+      '{"ok":false,"server_time":1700000000,"error":{"symbol":"ERR_INV_PROB_ID","num":503}}',
       '{"ok":true,"result":{}}',
       '{"ok":false,"error":{}}',
     ]) {
@@ -343,13 +350,21 @@ describe("submission transport", () => {
       });
       expect(send).toHaveBeenCalledTimes(1);
     }
-    for (const error of [{ symbol: "ERR_INV_PROB_ID" }, { num: 60 }]) {
-      send.mockResolvedValueOnce(Response.json({ ok: false, action, error }, { status }));
-      await expect(submit()).rejects.toMatchObject({
-        kind: "notFound",
-        userMessage: "Неверный идентификатор задачи",
-      });
-    }
+    send.mockResolvedValueOnce(
+      Response.json(
+        {
+          ok: false,
+          action,
+          server_time: 1_700_000_000,
+          error: { num: 60, symbol: "ERR_INV_PROB_ID" },
+        },
+        { status },
+      ),
+    );
+    await expect(submit()).rejects.toMatchObject({
+      kind: "notFound",
+      userMessage: "Неверный идентификатор задачи",
+    });
     const result = isCustomRun ? { submit_id: 5 } : { run_id: 5 };
     send.mockResolvedValueOnce(Response.json({ ok: true, action, result }, { status }));
     await expect(submit()).resolves.toEqual(isCustomRun ? "5" : { runId: "5" });
