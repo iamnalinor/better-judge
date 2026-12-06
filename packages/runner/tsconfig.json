@@ -3,9 +3,13 @@
   "compilerOptions": {
     "noEmit": true,
     "isolatedDeclarations": false,
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"],
+    "paths": {
+      "@better-judge/runner": ["./src/index.ts"]
+    }
   },
-  "include": ["src", "tests"],
+  "include": ["src", "tests", "bin"],
   "references": [
     {
       "path": "../contract/tsconfig.build.json"

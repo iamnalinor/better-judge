@@ -1,0 +1,65 @@
+import { z } from "zod";
+
+export const MAX_OUTPUT: number = 64 * 1024;
+export const MAX_ASSET: number = 25 * 1024 * 1024;
+const bytes = z.instanceof(ArrayBuffer);
+const bundle = z.record(z.string(), bytes);
+export const manifest: z.ZodType<Record<string, string[]>> = z.record(
+  z.string().regex(/^[\w.+-]+$/u),
+  z.array(z.string().regex(/^[\w.+-]+$/u)).nonempty(),
+);
+export const boot: z.ZodType<{ script: ArrayBuffer }> = z.object({ script: bytes });
+const program = bytes;
+const flags = z.array(z.string());
+export const command: z.ZodType<Command> = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("load"), assets: bundle, memoryBytes: z.number().int().positive() }),
+  z.object({
+    kind: z.literal("compile"),
+    source: z.string(),
+    family: z.enum(["c", "cpp", "python"]),
+    flags,
+    memoryBytes: z.number().int().positive(),
+  }),
+  z.object({ kind: z.literal("test"), input: z.string(), program }),
+]);
+export const reply: z.ZodType<Reply> = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("ready") }),
+  z.object({ kind: z.literal("oversized") }),
+  z.object({ kind: z.literal("compiled"), program }),
+  z.object({ kind: z.literal("ce"), log: z.string().max(MAX_OUTPUT) }),
+  z.object({
+    kind: z.literal("result"),
+    stdout: z.string().max(MAX_OUTPUT),
+    stderr: z.string().max(MAX_OUTPUT),
+    status: z.enum(["ok", "RT", "ML", "output"]),
+    timeMs: z.number().nonnegative(),
+  }),
+  z.object({ kind: z.literal("error"), message: z.string().max(512) }),
+]);
+export type Assets = Record<string, ArrayBuffer>;
+export type Program = ArrayBuffer;
+export type Command =
+  | {
+      kind: "compile";
+      source: string;
+      family: "c" | "cpp" | "python";
+      flags: string[];
+      memoryBytes: number;
+    }
+  | { kind: "load"; assets: Assets; memoryBytes: number }
+  | { kind: "test"; input: string; program: Program };
+export type Execution = {
+  kind: "result";
+  stdout: string;
+  stderr: string;
+  status: "ML" | "ok" | "output" | "RT";
+  timeMs: number;
+};
+export type Reply =
+  | Execution
+  | { kind: "ce"; log: string }
+  | { kind: "compiled"; program: Program }
+  | { kind: "error"; message: string }
+  | { kind: "oversized" }
+  | { kind: "ready" };
+export const assetGroup = (family: string): string => (family === "python" ? "python" : "native");
