@@ -17,7 +17,7 @@ services:
     mem_limit: 1g
     memswap_limit: 1g
     cpus: 2
-    # Allow 10 s for Apache and up to 17 s for ejudge-control before Docker kills PID 1.
+    # Allow 10 s for nginx and up to 17 s for ejudge-control before Docker kills PID 1.
     stop_grace_period: 30s
     healthcheck: &ejudge-healthcheck
       test: ["CMD", "ejudge-healthcheck"]
