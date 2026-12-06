@@ -35,6 +35,22 @@ const assertArchiveLayout = (tarball: string): void => {
   console.log(files.join("\n"));
 };
 
+const assertNoUiPeers = (cwd: string): void => {
+  const uiPeers = Object.keys(manifest.peerDependenciesMeta);
+  const modules = globSync("**/package.json", { cwd: path.join(cwd, "node_modules") });
+  for (const name of uiPeers) {
+    const manifestPath = `${name}/package.json`;
+    if (
+      modules.some(
+        (file) => file === manifestPath || file.endsWith(`/node_modules/${manifestPath}`),
+      )
+    ) {
+      throw new Error(`The contract consumer unexpectedly installed ${name}.`);
+    }
+  }
+  console.log("The contract consumer installed no UI peers.");
+};
+
 const verifyConsumer = (cwd: string, tarball: string): void => {
   writeFileSync(
     path.join(cwd, "package.json"),
@@ -53,6 +69,7 @@ const verifyConsumer = (cwd: string, tarball: string): void => {
     ],
     { cwd, stdio: "inherit" },
   );
+  assertNoUiPeers(cwd);
   const installed = path.join(cwd, "node_modules", manifest.name);
   for (const file of [
     "package.json",
@@ -105,6 +122,4 @@ const verifyPack = (output?: string): void => {
   }
 };
 
-if (import.meta.main) {
-  verifyPack(process.argv[2]);
-}
+verifyPack(process.argv[2]);

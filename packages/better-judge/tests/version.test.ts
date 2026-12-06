@@ -71,3 +71,21 @@ test("synchronizes the published package and active internal workspaces", () => 
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+test("rejects an unmatched workspace pattern before changing any versions", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "better-judge-version-"));
+  const publishedPath = "packages/better-judge/package.json";
+  const original = JSON.stringify({ version: "0.0.0" });
+
+  try {
+    writeFixture(root, "package.json", JSON.stringify({ workspaces: ["packages/*", "missing/*"] }));
+    writeFixture(root, publishedPath, original);
+
+    expect(() => {
+      syncWorkspaceVersions(root, "1.2.3");
+    }).toThrow("No workspace manifests matched missing/*/package.json");
+    expect(readFixture(root, publishedPath)).toBe(original);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});

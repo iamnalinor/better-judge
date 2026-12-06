@@ -56,10 +56,17 @@ const workspacePatterns = (root: string): string[] => {
 
 export const syncWorkspaceVersions = (root: string, version: string): void => {
   validateVersion(version);
-  const paths = globSync(workspacePatterns(root), { cwd: root }).filter(
-    (file) => file !== path.join("packages", "provider-mock", "package.json"),
+  const paths = new Set(
+    workspacePatterns(root).flatMap((pattern) => {
+      const matches = globSync(pattern, { cwd: root });
+      if (matches.length === 0) {
+        throw new Error(`No workspace manifests matched ${pattern}.`);
+      }
+      return matches;
+    }),
   );
-  const manifests = paths.map((relativePath) => {
+  paths.delete(path.join("packages", "provider-mock", "package.json"));
+  const manifests = [...paths].map((relativePath) => {
     const file = path.join(root, relativePath);
     return { file, manifest: readManifest(file) };
   });

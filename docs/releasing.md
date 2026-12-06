@@ -1,5 +1,7 @@
 # Releasing Better Judge
 
+Use Node.js 24 and the repository's Bun version for release checks. `bun run verify-pack` packs the artifact and checks the installed package in Node.js.
+
 ## Prepare and publish
 
 1. From the repository root, set the version and refresh the lockfile. Use `0.1.0-alpha.N` with the next alpha number, or an exact stable version such as `0.1.0`.
