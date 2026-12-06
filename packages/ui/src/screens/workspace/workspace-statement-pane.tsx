@@ -1,0 +1,213 @@
+import { type JSX, useId } from "react";
+
+import type {
+  ContestRef,
+  ContestStatus,
+  DeadlineNote,
+  Language,
+  ProblemDetails,
+  ProblemSummary,
+  RunId,
+  RunSummary,
+  Statement,
+} from "@better-judge/contract";
+
+import type { AttachmentLoader } from "./statement/statement-attachments.ts";
+
+import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
+import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
+import { Button } from "../../kit/primitives/button.tsx";
+import { Tabs } from "../../kit/primitives/tabs.tsx";
+import { describeUiError } from "../parts/error-view.ts";
+import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
+import { DeadlineStrip } from "./deadline-helpers.tsx";
+import { StatementBody } from "./statement/statement-body.tsx";
+import { SubmissionsPanel } from "./submissions-panel.tsx";
+
+const PHASE_LABELS: Readonly<Record<NonNullable<ContestStatus["phase"]>, string>> = {
+  notStarted: "Контест не начался",
+  running: "Идёт",
+  frozen: "Таблица заморожена",
+  finished: "Контест завершён",
+};
+
+export type WorkspaceStatementPaneProps = {
+  readonly contestRef: ContestRef;
+  readonly problemSummary?: ProblemSummary;
+  readonly problemDetails?: ProblemDetails;
+  readonly statement?: Statement;
+  readonly isStatementPending: boolean;
+  readonly statementError: unknown;
+  readonly onRetryStatement: () => void;
+  readonly loadAttachment: AttachmentLoader;
+  readonly phase?: ContestStatus["phase"];
+  readonly hasDeadlines: boolean;
+  readonly deadlineNotes: readonly DeadlineNote[];
+  readonly adjustedNow: number;
+  readonly leftTab: "desc" | "subs";
+  readonly onChangeLeftTab: (tab: "desc" | "subs") => void;
+  readonly problemRuns: readonly RunSummary[];
+  readonly openRunId: null | RunId;
+  readonly onSelectRun: (id: null | RunId) => void;
+  readonly languages: readonly Language[];
+  readonly editorCode: string;
+  readonly width?: number;
+};
+
+const ProblemMetaRow = ({
+  phase,
+  problemDetails,
+}: {
+  readonly phase?: ContestStatus["phase"];
+  readonly problemDetails?: ProblemDetails;
+}): JSX.Element => {
+  const phaseText = phase === undefined ? "неизвестно" : PHASE_LABELS[phase];
+  const timeMs = problemDetails?.limits.timeMs;
+  const memoryBytes = problemDetails?.limits.memoryBytes;
+  return (
+    <div className="-mt-1 flex flex-wrap gap-x-5 gap-y-1 text-footnote text-muted">
+      {timeMs !== undefined && (
+        <span>
+          Время <span className="text-ink">{formatTimeMs(timeMs)}</span>
+        </span>
+      )}
+      {memoryBytes !== undefined && (
+        <span>
+          Память <span className="text-ink">{formatMemoryBytes(memoryBytes)}</span>
+        </span>
+      )}
+      <span>
+        Статус <span className="text-ink">{phaseText}</span>
+      </span>
+    </div>
+  );
+};
+
+const StatementDescriptionTab = ({
+  adjustedNow,
+  deadlineNotes,
+  hasDeadlines,
+  isStatementPending,
+  loadAttachment,
+  onRetryStatement,
+  phase,
+  problemDetails,
+  problemSummary,
+  statement,
+  statementError,
+}: Pick<
+  WorkspaceStatementPaneProps,
+  | "adjustedNow"
+  | "deadlineNotes"
+  | "hasDeadlines"
+  | "isStatementPending"
+  | "loadAttachment"
+  | "onRetryStatement"
+  | "phase"
+  | "problemDetails"
+  | "problemSummary"
+  | "statement"
+  | "statementError"
+>): JSX.Element => {
+  if (isStatementPending) {
+    return <StatementSkeleton />;
+  }
+  if (statementError !== null && statementError !== undefined) {
+    const copy = describeUiError(statementError);
+    return (
+      <div className="p-4">
+        <ErrorPanel
+          actions={
+            <Button onClick={onRetryStatement} size="sm" variant="primary">
+              Повторить
+            </Button>
+          }
+          description={copy.description}
+          summary={copy.summary}
+          title={copy.title}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto p-5">
+      {problemSummary !== undefined && (
+        <h1 className="m-0 text-title3 font-semibold text-ink">
+          {problemSummary.shortName}
+          {problemSummary.title !== undefined && `. ${nonBreakingHyphen(problemSummary.title)}`}
+        </h1>
+      )}
+      <ProblemMetaRow
+        {...(phase !== undefined && { phase })}
+        {...(problemDetails !== undefined && { problemDetails })}
+      />
+      {hasDeadlines && problemSummary !== undefined && (
+        <DeadlineStrip notes={deadlineNotes} nowMs={adjustedNow} problemId={problemSummary.id} />
+      )}
+      {statement !== undefined && (
+        <StatementBody
+          fallbackSamples={problemDetails?.samples ?? []}
+          loadAttachment={loadAttachment}
+          statement={statement}
+        />
+      )}
+    </div>
+  );
+};
+
+export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.Element => {
+  const leftTabsId = useId();
+
+  return (
+    <article
+      className="flex min-h-0 flex-none flex-col overflow-hidden rounded-lg border border-rule bg-card"
+      style={props.width === undefined ? undefined : { width: props.width }}
+    >
+      <Tabs
+        idPrefix={leftTabsId}
+        onChange={props.onChangeLeftTab}
+        tabs={[
+          { id: "desc", label: "Описание" },
+          {
+            id: "subs",
+            label: (
+              <>
+                Посылки{" "}
+                <span className="ml-1 font-normal text-faint">
+                  {props.problemRuns.length > 0 ? props.problemRuns.length : ""}
+                </span>
+              </>
+            ),
+          },
+        ]}
+        value={props.leftTab}
+      />
+      {props.leftTab === "desc" ? (
+        <StatementDescriptionTab
+          adjustedNow={props.adjustedNow}
+          deadlineNotes={props.deadlineNotes}
+          hasDeadlines={props.hasDeadlines}
+          isStatementPending={props.isStatementPending}
+          loadAttachment={props.loadAttachment}
+          onRetryStatement={props.onRetryStatement}
+          statementError={props.statementError}
+          {...(props.phase !== undefined && { phase: props.phase })}
+          {...(props.problemDetails !== undefined && { problemDetails: props.problemDetails })}
+          {...(props.problemSummary !== undefined && { problemSummary: props.problemSummary })}
+          {...(props.statement !== undefined && { statement: props.statement })}
+        />
+      ) : (
+        <SubmissionsPanel
+          contestRef={props.contestRef}
+          editorCode={props.editorCode}
+          languages={props.languages}
+          onSelectRun={props.onSelectRun}
+          openRunId={props.openRunId}
+          runs={props.problemRuns}
+          {...(props.problemSummary !== undefined && { problem: props.problemSummary })}
+        />
+      )}
+    </article>
+  );
+};

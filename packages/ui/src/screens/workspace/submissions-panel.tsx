@@ -1,0 +1,200 @@
+import type { JSX } from "react";
+
+import type {
+  ContestRef,
+  Language,
+  ProblemSummary,
+  RunId,
+  RunSummary,
+} from "@better-judge/contract";
+
+import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../kit/display/verdict.tsx";
+import { Empty } from "../../kit/feedback/empty.tsx";
+import { Spinner } from "../../kit/primitives/icons.tsx";
+import { Kbd } from "../../kit/primitives/kbd.tsx";
+import { formatFullDate, formatShortDate } from "../parts/format.ts";
+import { verdictDetailText, verdictTooltip } from "../parts/verdict-format.ts";
+import { EmbeddedRunDetail } from "./embedded-run-detail.tsx";
+
+export type SubmissionsPanelProps = {
+  readonly contestRef: ContestRef;
+  readonly problem?: ProblemSummary;
+  readonly languages: readonly Language[];
+  readonly runs: readonly RunSummary[];
+  readonly openRunId: null | RunId;
+  readonly onSelectRun: (id: null | RunId) => void;
+  readonly editorCode: string;
+};
+
+const RunRowButton = ({
+  onSelect,
+  run,
+}: {
+  readonly run: RunSummary;
+  readonly onSelect: (id: RunId) => void;
+}): JSX.Element => {
+  const isTransitional = isTransitionalVerdict(run.verdict);
+  const meta = verdictInfo(run.verdict);
+  const detail = verdictDetailText(run);
+
+  return (
+    <button
+      className="bj-hov bj-press grid w-full grid-cols-[56px_1fr_auto] gap-2 border-0 border-b border-rule bg-card px-5 py-3 text-left text-subhead"
+      onClick={() => {
+        onSelect(run.id);
+      }}
+      type="button"
+    >
+      <span className="truncate font-semibold text-muted">{run.id}</span>
+      {isTransitional ? (
+        <span className="flex items-center gap-2 text-muted">
+          <Spinner size={13} />
+          <span>{meta.ru}</span>
+        </span>
+      ) : (
+        <span className="truncate" title={verdictTooltip(run)}>
+          <VerdictText variant="plain" verdict={run.verdict}>
+            {meta.en}
+          </VerdictText>
+          {detail !== null && <span className="text-ink"> · {detail}</span>}
+        </span>
+      )}
+      <span className="text-right text-muted" title={formatFullDate(run.submittedAt)}>
+        {formatShortDate(run.submittedAt)}
+      </span>
+    </button>
+  );
+};
+
+const SubmissionsList = ({
+  onSelectRun,
+  ordered,
+}: {
+  readonly ordered: readonly RunSummary[];
+  readonly onSelectRun: (id: RunId) => void;
+}): JSX.Element => {
+  if (ordered.length === 0) {
+    return <Empty compact title="Посылок пока нет" />;
+  }
+  return (
+    <>
+      <div className="grid grid-cols-[56px_1fr_auto] gap-2 border-b border-rule2 px-5 py-2.5 text-footnote font-semibold text-muted">
+        <span>№</span>
+        <span>Вердикт</span>
+        <span className="text-right">Отправлена</span>
+      </div>
+      {ordered.map((run) => (
+        <RunRowButton key={run.id} onSelect={onSelectRun} run={run} />
+      ))}
+    </>
+  );
+};
+
+const SubmissionsFooter = ({
+  newerRun,
+  olderRun,
+  onSelectRun,
+}: {
+  readonly olderRun?: RunSummary;
+  readonly newerRun?: RunSummary;
+  readonly onSelectRun: (id: RunId) => void;
+}): JSX.Element => (
+  <div className="flex min-h-9 flex-none items-center justify-center gap-x-5 border-t border-rule px-5 py-1.5 text-caption text-faint">
+    <button
+      className="bj-hov bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
+      disabled={olderRun === undefined}
+      onClick={() => {
+        if (olderRun !== undefined) {
+          onSelectRun(olderRun.id);
+        }
+      }}
+      title={olderRun === undefined ? "Предыдущей посылки нет" : `Посылка ${olderRun.id}`}
+      type="button"
+    >
+      <Kbd keys={["←"]} />
+      <span>Предыдущая</span>
+    </button>
+    <button
+      className="bj-hov bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
+      disabled={newerRun === undefined}
+      onClick={() => {
+        if (newerRun !== undefined) {
+          onSelectRun(newerRun.id);
+        }
+      }}
+      title={newerRun === undefined ? "Следующей посылки нет" : `Посылка ${newerRun.id}`}
+      type="button"
+    >
+      <span>Следующая</span>
+      <Kbd keys={["→"]} />
+    </button>
+  </div>
+);
+
+const findPanelNeighbours = (
+  ordered: readonly RunSummary[],
+  openRunId: null | RunId,
+): {
+  readonly openSummary?: RunSummary;
+  readonly newerRun?: RunSummary;
+  readonly olderRun?: RunSummary;
+} => {
+  if (openRunId === null) {
+    return {};
+  }
+  const idx = ordered.findIndex((item) => item.id === openRunId);
+  if (idx === -1) {
+    return {};
+  }
+  const openSummary = ordered[idx];
+  const newerRun = ordered[idx - 1];
+  const olderRun = ordered[idx + 1];
+  return {
+    ...(openSummary !== undefined && { openSummary }),
+    ...(newerRun !== undefined && { newerRun }),
+    ...(olderRun !== undefined && { olderRun }),
+  };
+};
+
+/** Problem-scoped submissions list and inline run detail panel inside ProblemWorkspace. */
+export const SubmissionsPanel = ({
+  contestRef,
+  editorCode,
+  languages,
+  onSelectRun,
+  openRunId,
+  problem,
+  runs,
+}: SubmissionsPanelProps): JSX.Element => {
+  const ordered = runs.toSorted((a, b) => b.submittedAt - a.submittedAt);
+  const { newerRun, olderRun, openSummary } = findPanelNeighbours(ordered, openRunId);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-auto">
+        {openRunId === null ? (
+          <SubmissionsList onSelectRun={onSelectRun} ordered={ordered} />
+        ) : (
+          <EmbeddedRunDetail
+            contestRef={contestRef}
+            editorCode={editorCode}
+            languages={languages}
+            onBack={() => {
+              onSelectRun(null);
+            }}
+            runId={openRunId}
+            {...(openSummary !== undefined && { initialSummary: openSummary })}
+            {...(problem !== undefined && { problem })}
+          />
+        )}
+      </div>
+      {openRunId !== null && (
+        <SubmissionsFooter
+          onSelectRun={onSelectRun}
+          {...(newerRun !== undefined && { newerRun })}
+          {...(olderRun !== undefined && { olderRun })}
+        />
+      )}
+    </div>
+  );
+};

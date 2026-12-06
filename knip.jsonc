@@ -10,7 +10,7 @@
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "packages/ui": {
-      "entry": ["src/index.ts", "src/react-router.ts", "src/monaco-preload.ts"],
+      "entry": ["src/index.ts", "src/react-router.ts", "src/monaco-preload.ts", "src/screens.ts"],
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "apps/*": {},

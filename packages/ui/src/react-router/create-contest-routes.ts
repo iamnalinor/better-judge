@@ -12,38 +12,38 @@ export type CreateContestRoutesOptions = {
 type LazyScreenResult = { readonly Component: ComponentType };
 
 const loadContests = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.ContestsScreenStub };
+  const mod = await import("../screens/contests/contests-view.tsx");
+  return { Component: mod.ContestsView };
 };
 
 const loadLogin = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.LoginScreenStub };
+  const mod = await import("../screens/login/login-view.tsx");
+  return { Component: mod.LoginView };
 };
 
 const loadProblem = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.ProblemScreenStub };
+  const mod = await import("../screens/workspace/problem-workspace.tsx");
+  return { Component: mod.ProblemWorkspace };
 };
 
 const loadRuns = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.RunsScreenStub };
+  const mod = await import("../screens/runs/runs-view.tsx");
+  return { Component: mod.RunsView };
 };
 
 const loadRunDetail = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.RunDetailScreenStub };
+  const mod = await import("../screens/run-detail/run-detail-view.tsx");
+  return { Component: mod.RunDetailView };
 };
 
 const loadStandings = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.StandingsScreenStub };
+  const mod = await import("../screens/standings/standings-view.tsx");
+  return { Component: mod.StandingsView };
 };
 
 const loadNotFound = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.NotFoundScreenStub };
+  const mod = await import("../screens/not-found/not-found-view.tsx");
+  return { Component: mod.NotFoundView };
 };
 
 /**

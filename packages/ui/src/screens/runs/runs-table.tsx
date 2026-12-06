@@ -1,0 +1,181 @@
+import type { JSX } from "react";
+
+import type { ProblemSummary, RunSummary } from "@better-judge/contract";
+
+import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../kit/display/verdict.tsx";
+import { ChevronLeft, ChevronRight, Spinner } from "../../kit/primitives/icons.tsx";
+import { contestHref } from "../../router/paths.ts";
+import {
+  formatFullDate,
+  formatMemoryBytes,
+  formatShortDate,
+  formatTimeMs,
+} from "../parts/format.ts";
+import { verdictDetailText, verdictShortLabel, verdictTooltip } from "../parts/verdict-format.ts";
+
+export const RUNS_PER_PAGE = 20;
+export const RUN_TABLE_COLS =
+  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[64px_176px_minmax(0,1fr)_248px_80px_88px]";
+
+const isPageVisible = (index: number, pageCount: number, current: number): boolean =>
+  pageCount <= 7 ||
+  index === 0 ||
+  index === pageCount - 1 ||
+  Math.abs(index - current) <= 1 ||
+  (current < 3 && index < 4) ||
+  (current > pageCount - 4 && index > pageCount - 5);
+
+const buildPagination = (pageCount: number, current: number): readonly ("gap" | number)[] => {
+  const pages: ("gap" | number)[] = [];
+  for (let i = 0; i < pageCount; i += 1) {
+    if (isPageVisible(i, pageCount, current)) {
+      pages.push(i);
+    } else if (pages.at(-1) !== "gap") {
+      pages.push("gap");
+    }
+  }
+  return pages;
+};
+
+const formatProblemLabel = (problem: ProblemSummary | undefined, fallbackId: string): string => {
+  if (problem === undefined) {
+    return fallbackId;
+  }
+  return problem.title === undefined ? problem.shortName : `${problem.shortName}. ${problem.title}`;
+};
+
+export const RunRow = ({
+  contestId,
+  problem,
+  run,
+}: {
+  readonly contestId: string;
+  readonly run: RunSummary;
+  readonly problem?: ProblemSummary;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  const isTransitional = isTransitionalVerdict(run.verdict);
+  const meta = verdictInfo(run.verdict);
+  const detail = verdictDetailText(run);
+  const problemText = formatProblemLabel(problem, run.problemId);
+
+  return (
+    <Link
+      className={`bj-hov ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body`}
+      to={contestHref.run(router.basePath, contestId, run.id)}
+    >
+      <span className="row-span-2 self-start truncate px-1 text-muted md:row-span-1 md:self-center md:px-3 md:py-3.5">
+        {run.id}
+      </span>
+      <span
+        className="col-start-2 row-start-2 px-1 text-footnote whitespace-nowrap text-muted md:col-start-2 md:row-start-1 md:px-3 md:py-3.5 md:text-body"
+        title={formatFullDate(run.submittedAt)}
+      >
+        {formatShortDate(run.submittedAt)}
+      </span>
+      <span
+        className="col-start-2 row-start-1 min-w-0 truncate px-1 text-ink md:col-start-3 md:px-3 md:py-3.5"
+        title={problem?.title ?? problemText}
+      >
+        {problemText}
+      </span>
+      <span className="col-start-3 row-span-2 row-start-1 flex items-center justify-end px-1 md:col-start-4 md:row-span-1 md:justify-start md:px-3">
+        {isTransitional ? (
+          <span className="flex items-center gap-2 text-subhead text-muted">
+            <Spinner size={13} />
+            <span>{meta.ru}</span>
+          </span>
+        ) : (
+          <span className="text-subhead whitespace-pre" title={verdictTooltip(run)}>
+            <span className="hidden md:inline">
+              <VerdictText variant="plain" verdict={run.verdict}>
+                {meta.en}
+              </VerdictText>
+              {detail !== null && <span className="text-ink"> · {detail}</span>}
+            </span>
+            <span className="md:hidden">
+              <VerdictText variant="plain" verdict={run.verdict}>
+                {verdictShortLabel(run)}
+              </VerdictText>
+            </span>
+          </span>
+        )}
+      </span>
+      <span className="hidden px-3 py-3.5 text-right whitespace-nowrap text-muted tabular-nums md:block">
+        {formatTimeMs(run.timeMs)}
+      </span>
+      <span className="hidden px-3 py-3.5 text-right whitespace-nowrap text-muted tabular-nums md:block">
+        {formatMemoryBytes(run.memoryBytes)}
+      </span>
+    </Link>
+  );
+};
+
+export const PaginationBar = ({
+  onSelectPage,
+  page,
+  pageCount,
+  total,
+}: {
+  readonly page: number;
+  readonly pageCount: number;
+  readonly total: number;
+  readonly onSelectPage: (nextPage: number) => void;
+}): JSX.Element => {
+  const pages = buildPagination(pageCount, page);
+  return (
+    <nav aria-label="Страницы" className="mt-5 flex items-center gap-1">
+      <button
+        aria-label="Предыдущая страница"
+        className="bj-hov bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted disabled:opacity-35"
+        disabled={page === 0}
+        onClick={() => {
+          onSelectPage(page - 1);
+        }}
+        type="button"
+      >
+        <ChevronLeft />
+      </button>
+      {pages.map((entry, idx) =>
+        entry === "gap" ? (
+          <span
+            aria-hidden="true"
+            className="min-w-7 text-center text-faint"
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- pagination ellipsis slot
+            key={`gap-${idx}`}
+          >
+            …
+          </span>
+        ) : (
+          <button
+            aria-current={entry === page ? "page" : undefined}
+            className={`bj-press h-10 min-w-10 rounded-md border-0 px-1.5 text-subhead ${entry === page ? "bg-wash font-semibold text-ink" : "bj-hov bg-transparent text-muted"}`}
+            key={entry}
+            onClick={() => {
+              onSelectPage(entry);
+            }}
+            type="button"
+          >
+            {entry + 1}
+          </button>
+        ),
+      )}
+      <button
+        aria-label="Следующая страница"
+        className="bj-hov bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted disabled:opacity-35"
+        disabled={page >= pageCount - 1}
+        onClick={() => {
+          onSelectPage(page + 1);
+        }}
+        type="button"
+      >
+        <ChevronRight />
+      </button>
+      <span className="ml-3 hidden text-footnote whitespace-nowrap text-muted sm:inline">
+        {page * RUNS_PER_PAGE + 1}–{Math.min(total, (page + 1) * RUNS_PER_PAGE)} из {total}
+      </span>
+    </nav>
+  );
+};

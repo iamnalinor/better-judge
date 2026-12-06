@@ -1,0 +1,111 @@
+import type { JSX } from "react";
+
+import { isProviderError } from "@better-judge/contract";
+
+import { Button } from "../../kit/primitives/button.tsx";
+import { Check, Spinner, Upload } from "../../kit/primitives/icons.tsx";
+import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
+import { describeUiError } from "../parts/error-view.ts";
+
+export type SubmitNoticeProps = {
+  readonly error: unknown;
+  readonly onCheckRuns: () => void;
+  readonly onDismiss: () => void;
+};
+
+/** Displays submit errors, with a dedicated no-retry recovery banner for submitOutcomeUnknown. */
+export const SubmitErrorBanner = ({
+  error,
+  onCheckRuns,
+  onDismiss,
+}: SubmitNoticeProps): JSX.Element | null => {
+  if (error === null || error === undefined) {
+    return null;
+  }
+  const copy = describeUiError(error);
+  const isOutcomeUnknown = isProviderError(error) && error.kind === "submitOutcomeUnknown";
+
+  return (
+    <div
+      className={`flex flex-col gap-2 border-b border-rule px-4 py-3 text-footnote ${isOutcomeUnknown ? "bg-warn-bg text-ink" : "bg-bad-bg text-ink"}`}
+      role="alert"
+    >
+      <div className="flex flex-col gap-0.5">
+        <span className="font-semibold text-ink">{copy.title}</span>
+        <span className="text-muted">{copy.description}</span>
+        <code className="mt-1 font-mono text-caption text-muted">{copy.summary}</code>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {isOutcomeUnknown && (
+          <Button onClick={onCheckRuns} size="sm" variant="primary">
+            Проверить посылки
+          </Button>
+        )}
+        <Button onClick={onDismiss} size="sm" variant="ghost">
+          Скрыть
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+export type SubmitButtonGroupProps = {
+  readonly submittable: boolean;
+  readonly sending: boolean;
+  readonly justSent: boolean;
+  readonly canSubmit: boolean;
+  readonly blockingNotice: null | string;
+  readonly onSubmit: () => void;
+};
+
+const SubmitGlyph = ({
+  isJustSent,
+  isSending,
+}: {
+  readonly isSending: boolean;
+  readonly isJustSent: boolean;
+}): JSX.Element => {
+  if (isSending) {
+    return <Spinner size={14} />;
+  }
+  return isJustSent ? <Check size={14} /> : <Upload size={14} />;
+};
+
+const submitButtonText = (isSending: boolean, isJustSent: boolean): string => {
+  if (isSending) {
+    return "Отправляем";
+  }
+  return isJustSent ? "Отправлено" : "Отправить";
+};
+
+/** Submit action whose disabled state follows `ProblemDetails.submittable`, annotated with blocking DeadlineNote when present. */
+export const SubmitButtonGroup = ({
+  blockingNotice,
+  canSubmit,
+  justSent,
+  onSubmit,
+  sending,
+  submittable,
+}: SubmitButtonGroupProps): JSX.Element => {
+  const hasBlockingBanner = !submittable && blockingNotice !== null;
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {hasBlockingBanner && (
+        <span className="text-caption text-muted" role="status">
+          {blockingNotice}
+        </span>
+      )}
+      <button
+        className={`bj-press hit-44 relative flex h-8 items-center gap-1.5 rounded-md border-0 px-3 text-footnote font-semibold whitespace-nowrap ${canSubmit || justSent ? "bj-prim bg-ink text-paper" : "bg-wash text-muted"}`}
+        disabled={!canSubmit}
+        onClick={onSubmit}
+        title={hasBlockingBanner ? blockingNotice : keysText(SHORTCUTS.submit)}
+        type="button"
+      >
+        <SubmitGlyph isJustSent={justSent} isSending={sending} />
+        {submitButtonText(sending, justSent)}
+      </button>
+    </div>
+  );
+};
