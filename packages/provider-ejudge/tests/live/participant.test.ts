@@ -3,6 +3,7 @@ import { env } from "node:process";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  capabilitiesOf,
   type ContestSession,
   isProviderError,
   languageId,
@@ -230,6 +231,7 @@ for (const { version, base } of targets) {
         throw new Error("Missing compiler options feature");
       }
       try {
+        expect(capabilitiesOf(session).compilerOptions).toBe(true);
         expect(await feature.load()).toEqual(
           expect.arrayContaining([
             { languageId: languageId(gcc.id), text: "-Wall -O2 -lm" },

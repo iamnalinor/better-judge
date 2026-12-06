@@ -60,41 +60,46 @@ describe("participant replies", () => {
     );
     expect(() => unwrap("<h1>Maintenance</h1>", "list-runs-json")).toThrow("protocol");
   });
-  it("recognizes the participant password change form during session initialization", async () => {
-    const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const form =
-      '<form><input type="password" name="oldpasswd"><input type="password" name="newpasswd1"><input type="password" name="newpasswd2"></form>';
-    const send = vi
-      .fn<Transport["send"]>()
-      .mockResolvedValueOnce(
-        Response.json({
-          ok: true,
-          result: {
-            SID: "aaaaaaaaaaaaaaaa",
-            EJSID: "bbbbbbbbbbbbbbbb",
-            user_id: 1,
-            user_login: "user",
-            contest_id: 1,
-          },
-        }),
-      )
-      .mockResolvedValueOnce(response(form, "text/html"))
-      .mockResolvedValueOnce(Response.json({ ok: true }));
-    const provider = createEjudgeProvider({ transport: { kind: "fetch", send }, logger });
-    await expect(provider.login(ref, { login: "user", password: "fixture" })).rejects.toMatchObject(
-      {
+  it.each([200, 403, 503])(
+    "recognizes the participant password change form on HTTP %i",
+    async (status) => {
+      const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const form =
+        '<form><input type="password" name="oldpasswd"><input type="password" name="newpasswd1"><input type="password" name="newpasswd2"></form>';
+      const send = vi
+        .fn<Transport["send"]>()
+        .mockResolvedValueOnce(
+          Response.json({
+            ok: true,
+            result: {
+              SID: "aaaaaaaaaaaaaaaa",
+              EJSID: "bbbbbbbbbbbbbbbb",
+              user_id: 1,
+              user_login: "user",
+              contest_id: 1,
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(form, { status, headers: { "content-type": "text/html" } }),
+        )
+        .mockResolvedValueOnce(Response.json({ ok: true }));
+      const provider = createEjudgeProvider({ transport: { kind: "fetch", send }, logger });
+      await expect(
+        provider.login(ref, { login: "user", password: "fixture" }),
+      ).rejects.toMatchObject({
         kind: "forbidden",
         retryable: false,
         userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
-      },
-    );
-    expect(logger.debug).not.toHaveBeenCalled();
-    expect(
-      send.mock.calls.map(
-        ([request]) => request.body instanceof URLSearchParams && request.body.get("action"),
-      ),
-    ).toEqual(["login-json", "contest-status-json", "logout"]);
-  });
+      });
+      expect(logger.debug).not.toHaveBeenCalled();
+      expect(
+        send.mock.calls.map(
+          ([request]) => request.body instanceof URLSearchParams && request.body.get("action"),
+        ),
+      ).toEqual(["login-json", "contest-status-json", "logout"]);
+    },
+  );
 
   it("rejects uppercase tokens before opening the participant session", async () => {
     const send = vi.fn<Transport["send"]>().mockResolvedValueOnce(
@@ -308,46 +313,47 @@ describe("submission transport", () => {
       ).toEqual(["1", "2"]);
     },
   );
-  it.each([408, 500, 502, 504])(
-    "keeps explicit eJudge outcomes on HTTP %i and never repeats an ambiguous submit",
-    async (status) => {
-      const send = vi.fn<Transport["send"]>();
-      const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
-      for (const [action, submit, receipt] of [
-        ["submit-run", async () => await submissions(api).submit(input), { run_id: 5 }],
-        [
-          "submit-run-input",
-          async () => await customRun(api).submit({ ...input, stdin: "" }),
-          { submit_id: 5 },
-        ],
-      ] as const) {
-        for (const body of [
-          "Gateway timeout",
-          "{}",
-          '{"ok":false,"error":{"symbol":"BAD_GATEWAY"}}',
-          '{"ok":false,"error":{}}',
-        ]) {
-          send.mockResolvedValueOnce(new Response(body, { status }));
-          await expect(submit()).rejects.toMatchObject({
-            kind: "submitOutcomeUnknown",
-            retryable: false,
-          });
-        }
-        send.mockResolvedValueOnce(
-          Response.json({ ok: false, action, error: { symbol: "ERR_INV_PROB_ID" } }, { status }),
-        );
-        await expect(submit()).rejects.toMatchObject({
-          kind: "notFound",
-          userMessage: "Неверный идентификатор задачи",
-        });
-        send.mockResolvedValueOnce(
-          Response.json({ ok: true, action, result: receipt }, { status }),
-        );
-        await expect(submit()).resolves.toEqual(action === "submit-run" ? { runId: "5" } : "5");
-      }
-      expect(send).toHaveBeenCalledTimes(12);
-    },
-  );
+  it.each(
+    [408, 500, 502, 504].flatMap((status) => [
+      { status, action: "submit-run" },
+      { status, action: "submit-run-input" },
+    ]),
+  )("preserves confirmed outcomes of $action on HTTP $status", async ({ status, action }) => {
+    const send = vi.fn<Transport["send"]>();
+    const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+    const isCustomRun = action === "submit-run-input";
+    const submit = isCustomRun
+      ? async () => await customRun(api).submit({ ...input, stdin: "" })
+      : async () => await submissions(api).submit(input);
+    for (const body of [
+      "Gateway timeout",
+      "{}",
+      '{"ok":false,"error":{"symbol":"BAD_GATEWAY"}}',
+      '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":502}}',
+      '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":60}}',
+      '{"ok":false,"error":{"num":502}}',
+      '{"ok":true,"result":{}}',
+      '{"ok":false,"error":{}}',
+    ]) {
+      send.mockClear();
+      send.mockResolvedValueOnce(new Response(body, { status }));
+      await expect(submit()).rejects.toMatchObject({
+        kind: "submitOutcomeUnknown",
+        retryable: false,
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+    for (const error of [{ symbol: "ERR_INV_PROB_ID" }, { num: 60 }]) {
+      send.mockResolvedValueOnce(Response.json({ ok: false, action, error }, { status }));
+      await expect(submit()).rejects.toMatchObject({
+        kind: "notFound",
+        userMessage: "Неверный идентификатор задачи",
+      });
+    }
+    const result = isCustomRun ? { submit_id: 5 } : { run_id: 5 };
+    send.mockResolvedValueOnce(Response.json({ ok: true, action, result }, { status }));
+    await expect(submit()).resolves.toEqual(isCustomRun ? "5" : { runId: "5" });
+  });
 
   it("never resends a custom run after an interrupted response", async () => {
     const send = vi.fn<Transport["send"]>().mockRejectedValue(new TypeError("disconnected"));

@@ -8,7 +8,7 @@ import {
 
 import type { Observe } from "../profile/instance-profile.ts";
 
-import { type Reply, unwrap } from "./envelope.ts";
+import { checkPasswordChangePage, type Reply, unwrap } from "./envelope.ts";
 import { execute, isSubmission, transportOperation } from "./retry-policy.ts";
 import { entryUrl, mediaType } from "./validation.ts";
 
@@ -62,9 +62,12 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
   };
 }
 
-export function checkStatus(status: number): void {
+export function checkStatus(status: number, body?: string): void {
   if (status >= 200 && status < 300) {
     return;
+  }
+  if (body !== undefined) {
+    checkPasswordChangePage(body);
   }
   const kinds: Readonly<Partial<Record<number, "forbidden" | "notFound" | "rateLimited">>> = {
     429: "rateLimited",
@@ -79,15 +82,16 @@ function jsonReply(text: string, status: number, action: string): Reply {
   const isAmbiguous = isSubmission(action) && (status === 408 || (status >= 500 && status < 600));
   if (!text.trimStart().startsWith("{")) {
     if (isAmbiguous) {
+      checkPasswordChangePage(text);
       throw providerError(
         { kind: "submitOutcomeUnknown", retryable: false },
         "missing submission receipt",
         { httpStatus: status },
       );
     }
-    checkStatus(status);
+    checkStatus(status, text);
   }
-  const reply = unwrap(text, action);
+  const reply = unwrap(text, action, isAmbiguous);
   // A validated eJudge receipt or rejection settles the submission even if a gateway rewrote its status.
   if (!isAmbiguous) {
     checkStatus(status);

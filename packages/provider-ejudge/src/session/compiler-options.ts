@@ -42,7 +42,7 @@ export function compilerOptions(
           if (body.trimStart().startsWith("{")) {
             unwrap(body, action);
           }
-          checkStatus(response.status);
+          checkStatus(response.status, body);
           checkLoginPage(body);
           const { SID, EJSID } = credentials();
           return parseCompilerOptions(body.replaceAll(SID, "").replaceAll(EJSID, ""), languages());

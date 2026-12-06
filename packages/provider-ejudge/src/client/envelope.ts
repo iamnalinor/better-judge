@@ -62,18 +62,26 @@ const reasons: readonly (readonly [
   [158, "ERR_INV_SUBMIT_ID", "notFound", "Неверный идентификатор отправки"],
 ];
 const failure = z.object({ symbol: z.string().optional(), num: z.int().optional() }).loose();
-function reject(value: unknown, action: string): never {
-  const error = decode(failure, value);
-  if (error.num === undefined && !/^ERR_[A-Z0-9_]+$/u.test(error.symbol ?? "")) {
+function rejectUnmapped(error: z.infer<typeof failure>, requiresJudgeRejection: boolean): never {
+  // During an ambiguous submission, an unmapped number could be a gateway's error code.
+  if (
+    (requiresJudgeRejection || error.num === undefined) &&
+    !/^ERR_[A-Z0-9_]+$/u.test(error.symbol ?? "")
+  ) {
     throw malformed();
   }
+  // A server-controlled symbol can contain request data. Only publish known symbols or a numeric code.
+  const detail = error.num === undefined ? undefined : { reason: String(error.num) };
+  throw providerError({ kind: "protocol", retryable: false }, "judge rejected request", detail);
+}
+
+function reject(value: unknown, action: string, requiresJudgeRejection = false): never {
+  const error = decode(failure, value);
   const row = reasons.find(([num, symbol]) =>
     error.symbol === undefined ? num === error.num : symbol === error.symbol,
   );
   if (row === undefined) {
-    // A server-controlled symbol can contain request data. Only publish known symbols or a numeric code.
-    const detail = error.num === undefined ? undefined : { reason: String(error.num) };
-    throw providerError({ kind: "protocol", retryable: false }, "judge rejected request", detail);
+    rejectUnmapped(error, requiresJudgeRejection);
   }
   const isDeniedLogin = action === "login-json" && row[1] === "ERR_PERMISSION_DENIED";
   throw providerError(
@@ -108,20 +116,23 @@ function hasPasswordChangeForm(text: string): boolean {
   );
 }
 
-export function checkLoginPage(text: string): void {
-  if (LEGACY_INVALID_SESSION.test(text)) {
-    throw providerError({ kind: "sessionExpired", retryable: false }, "invalid session");
-  }
-  if (!/<input\s[^>]*?\btype\s*=\s*["']?password\b/iu.test(text) || !/<form\b/iu.test(text)) {
-    return;
-  }
-  if (text.includes("newpasswd1") && hasPasswordChangeForm(text)) {
+export function checkPasswordChangePage(text: string): void {
+  if (text.includes("newpasswd1") && /<form\b/iu.test(text) && hasPasswordChangeForm(text)) {
     throw providerError({ kind: "forbidden", retryable: false }, "password change required", {
       reason: "PASSWORD_CHANGE_REQUIRED",
       userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
     });
   }
-  throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
+}
+
+export function checkLoginPage(text: string): void {
+  if (LEGACY_INVALID_SESSION.test(text)) {
+    throw providerError({ kind: "sessionExpired", retryable: false }, "invalid session");
+  }
+  checkPasswordChangePage(text);
+  if (/<input\s[^>]*?\btype\s*=\s*["']?password\b/iu.test(text) && /<form\b/iu.test(text)) {
+    throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
+  }
 }
 
 /** Recognizes a CGI error envelope without claiming ordinary JSON file contents. */
@@ -143,7 +154,7 @@ export function checkJsonError(text: string, action: string): void {
   }
 }
 
-export function unwrap(text: string, action: string): Reply {
+export function unwrap(text: string, action: string, requiresJudgeRejection = false): Reply {
   if (text.trimStart().startsWith("<")) {
     checkLoginPage(text);
     throw malformed();
@@ -159,7 +170,7 @@ export function unwrap(text: string, action: string): Reply {
     throw malformed();
   }
   if (!parsed.ok) {
-    reject(parsed.error, action);
+    reject(parsed.error, action, requiresJudgeRejection);
   }
   return { result: parsed.result, action: parsed.action, server_time: parsed.server_time };
 }

@@ -29,11 +29,11 @@ const payloads = {
   "contest-status-json": status,
 };
 
-async function fixture(page: string) {
+async function fixture(page: string, pageStatus = 200) {
   const send = vi.fn<Transport["send"]>();
   send.mockResolvedValueOnce(Response.json({ ok: true, result: payloads["login-json"] }));
   send.mockResolvedValueOnce(Response.json({ ok: true, result: payloads["contest-status-json"] }));
-  send.mockResolvedValueOnce(new Response(page));
+  send.mockResolvedValueOnce(new Response(page, { status: pageStatus }));
   const transport: Transport = { kind: "fetch", send };
   const session = await createEjudgeProvider({ transport }).login(ref, {
     login: "student",
@@ -74,6 +74,32 @@ describe("published participant compiler options", () => {
   it("returns no rows on an info page without the compiler table", async () => {
     const { feature } = await fixture("<main><table><tr><td>gcc</td></tr></table></main>");
     await expect(feature.load()).resolves.toEqual([]);
+  });
+
+  it.each([403, 503])("explains mandatory password changes on HTTP %i", async (status) => {
+    const { feature } = await fixture(
+      `<form method="post">
+        <input name="oldpasswd" type="password">
+        <input name="newpasswd1" type="password">
+        <input name="newpasswd2" type="password">
+      </form>`,
+      status,
+    );
+    await expect(feature.load()).rejects.toMatchObject({
+      kind: "forbidden",
+      userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
+    });
+  });
+
+  it.each([
+    [403, "forbidden"],
+    [503, "protocol"],
+  ])("keeps the HTTP %i error for an unrelated page with a form", async (status, kind) => {
+    const { feature } = await fixture(
+      '<form><input type="password" name="password"></form>',
+      status,
+    );
+    await expect(feature.load()).rejects.toThrow(`${kind} (HTTP ${status})`);
   });
 
   it.each([
