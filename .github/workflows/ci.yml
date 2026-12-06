@@ -42,3 +42,88 @@ jobs:
       - run: bun run lint
       - run: bun run test
       - run: bun run build
+
+  ejudge-e2e:
+    name: ejudge-e2e (${{ matrix.EJUDGE_TAG }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        EJUDGE_TAG: [v3.10.3, v3.14.0]
+    env:
+      EJUDGE_TAG: ${{ matrix.EJUDGE_TAG }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Check whether Docker inputs changed
+        id: docker-inputs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null ||
+            ! git diff --quiet "$BASE_SHA" HEAD -- docker/; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: steps.docker-inputs.outputs.changed != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve the stand image
+        id: image
+        env:
+          DOCKER_CHANGED: ${{ steps.docker-inputs.outputs.changed }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          version=${EJUDGE_TAG#v}
+          image="better-judge-ejudge:$version"
+          published="ghcr.io/${OWNER,,}/$image"
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "target=ejudge-${version//./-}" >> "$GITHUB_OUTPUT"
+          if [[ "$DOCKER_CHANGED" == true ]]; then
+            echo "Building the eJudge image from the checked-out Docker inputs"
+          elif docker pull "$published" > "$RUNNER_TEMP/ejudge-pull.log" 2>&1; then
+            docker tag "$published" "$image"
+            exit 0
+          elif rg -qi 'manifest unknown|name unknown|not found|denied|unauthorized' "$RUNNER_TEMP/ejudge-pull.log"; then
+            echo "Published eJudge image unavailable to this workflow. Building locally."
+            cat "$RUNNER_TEMP/ejudge-pull.log"
+          else
+            cat "$RUNNER_TEMP/ejudge-pull.log" >&2
+            exit 1
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        if: steps.image.outputs.build == 'true'
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
+        if: steps.image.outputs.build == 'true'
+        with:
+          source: ./docker
+          files: compose.yml
+          targets: ${{ steps.image.outputs.target }}
+          load: true
+          set: |
+            *.args.JOBS=3
+            *.cache-from=type=gha,scope=ejudge-${{ matrix.EJUDGE_TAG }}
+            *.cache-to=type=gha,mode=max,scope=ejudge-${{ matrix.EJUDGE_TAG }}
+
+      - name: Test the stand
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          bash e2e/ejudge/run-stand.sh "$IMAGE"
+          EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"

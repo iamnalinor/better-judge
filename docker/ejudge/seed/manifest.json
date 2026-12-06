@@ -1,0 +1,202 @@
+{
+  "contests": [
+    {
+      "id": "1",
+      "name": "BJ Full",
+      "scoreSystem": "kirov",
+      "started": true,
+      "users": ["bj-alice", "bj-bob", "bj-carol"],
+      "problems": [
+        {
+          "id": "1",
+          "shortName": "A",
+          "name": "A+B",
+          "languages": ["2", "3", "23"],
+          "limits": {
+            "timeMs": 1000,
+            "memoryBytes": 67108864
+          },
+          "testCount": 5,
+          "exampleCount": 3
+        },
+        {
+          "id": "2",
+          "shortName": "B",
+          "name": "Sum of sequence",
+          "languages": ["2", "3", "23"],
+          "limits": {
+            "timeMs": 1000,
+            "memoryBytes": 67108864
+          },
+          "testCount": 3
+        },
+        {
+          "id": "3",
+          "shortName": "C",
+          "name": "Slow",
+          "languages": ["2", "3", "23"],
+          "limits": {
+            "timeMs": 1000,
+            "memoryBytes": 67108864
+          },
+          "testCount": 3
+        },
+        {
+          "id": "4",
+          "shortName": "D",
+          "name": "Statement formats",
+          "languages": ["2", "3", "23"],
+          "limits": {
+            "timeMs": 1000,
+            "memoryBytes": 67108864
+          },
+          "testCount": 2,
+          "attachment": {
+            "name": "diagram.png",
+            "contentType": "image/png"
+          }
+        }
+      ],
+      "expected": {
+        "v3.10.3": {
+          "standings": true,
+          "customRun": true,
+          "clars": true,
+          "deadlines": false,
+          "protocolDepth": "testData",
+          "markdown": false
+        },
+        "v3.14.0": {
+          "standings": true,
+          "customRun": true,
+          "clars": true,
+          "deadlines": true,
+          "protocolDepth": "testData",
+          "markdown": true
+        }
+      }
+    },
+    {
+      "id": "2",
+      "name": "BJ Minimal",
+      "scoreSystem": "acm",
+      "started": true,
+      "users": ["bj-alice", "bj-bob"],
+      "problems": [
+        {
+          "id": "1",
+          "shortName": "A",
+          "name": "A+B",
+          "languages": ["2", "3", "23"],
+          "limits": {
+            "timeMs": 1000,
+            "memoryBytes": 67108864
+          },
+          "testCount": 5,
+          "exampleCount": 3
+        }
+      ],
+      "expected": {
+        "v3.10.3": {
+          "standings": false,
+          "customRun": false,
+          "clars": false,
+          "deadlines": false,
+          "protocolDepth": "verdict",
+          "markdown": false
+        },
+        "v3.14.0": {
+          "standings": false,
+          "customRun": false,
+          "clars": false,
+          "deadlines": false,
+          "protocolDepth": "verdict",
+          "markdown": false
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "BJ Closed",
+      "scoreSystem": "acm",
+      "started": false,
+      "users": ["bj-observer"],
+      "problems": [
+        {
+          "id": "1",
+          "shortName": "A",
+          "name": "A+B",
+          "languages": ["2", "3", "23"],
+          "limits": {
+            "timeMs": 1000,
+            "memoryBytes": 67108864
+          },
+          "testCount": 5,
+          "exampleCount": 3
+        }
+      ],
+      "expected": {
+        "v3.10.3": {
+          "standings": false,
+          "customRun": false,
+          "clars": false,
+          "deadlines": false,
+          "protocolDepth": "verdict",
+          "markdown": false
+        },
+        "v3.14.0": {
+          "standings": false,
+          "customRun": false,
+          "clars": false,
+          "deadlines": false,
+          "protocolDepth": "verdict",
+          "markdown": false
+        }
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "2",
+      "login": "bj-alice",
+      "password": "test-only-alice",
+      "testOnly": true,
+      "contests": ["1", "2"]
+    },
+    {
+      "id": "3",
+      "login": "bj-bob",
+      "password": "test-only-bob",
+      "testOnly": true,
+      "contests": ["1", "2"]
+    },
+    {
+      "id": "4",
+      "login": "bj-carol",
+      "password": "test-only-carol",
+      "testOnly": true,
+      "contests": ["1"]
+    },
+    {
+      "id": "5",
+      "login": "bj-observer",
+      "password": "test-only-observer",
+      "testOnly": true,
+      "contests": ["3"]
+    }
+  ],
+  "languages": [
+    {
+      "id": "2",
+      "shortName": "gcc"
+    },
+    {
+      "id": "3",
+      "shortName": "g++"
+    },
+    {
+      "id": "23",
+      "shortName": "python3"
+    }
+  ]
+}

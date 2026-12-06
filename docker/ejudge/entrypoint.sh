@@ -15,6 +15,7 @@ readonly APACHE_STOP_TIMEOUT=10
 readonly EJUDGE_STOP_TIMEOUT=15
 
 apache_pid=
+database_pid=
 
 log() {
   printf '[entrypoint] %s\n' "$*" >&2
@@ -59,6 +60,10 @@ stop() {
   else
     log "WARNING: ejudge-control stop failed or timed out"
   fi
+  if [[ -n "${database_pid}" ]]; then
+    kill -TERM "${database_pid}" 2>/dev/null || true
+    wait "${database_pid}" || true
+  fi
 }
 
 if [[ ! -f /home/judges/data/ejudge.xml ]]; then
@@ -66,6 +71,13 @@ if [[ ! -f /home/judges/data/ejudge.xml ]]; then
   log "empty volume over /home/judges or /var/lib/ejudge removes it."
   exit 1
 fi
+
+case "${EJ_CONTEST_SELECT-no}" in
+  yes|no) contest_select="${EJ_CONTEST_SELECT-no}" ;;
+  *) log "ERROR: EJ_CONTEST_SELECT must be yes or no"; exit 1 ;;
+esac
+sed -i -E 's/(enable_contest_select=")(yes|no)"/\1'"${contest_select}"'"/' \
+  /home/judges/data/ejudge.xml
 
 # A failed startup or an early TERM must also stop the daemons that already started.
 trap stop EXIT
@@ -77,6 +89,10 @@ trap 'exit 0' TERM INT
 rm -rf /var/run/apache2
 install -d -m 0755 /var/run/apache2
 install -d -m 0755 -o www-data -g www-data /var/run/apache2/socks /var/lock/apache2
+
+ejudge-seed-db &
+database_pid=$!
+wait_for "${SOCKETS_TIMEOUT}" "the custom-run database" mariadb-admin --socket=/run/bj-seed-db/mysql.sock ping
 
 "${EJUDGE_BIN}/ejudge-control" -u ejudge -g ejudge start
 wait_for "${SOCKETS_TIMEOUT}" "eJudge sockets" sockets_ready
@@ -91,8 +107,8 @@ log "ready: eJudge serves on port 80"
 
 # eJudge daemonizes, so Bash can wait on Apache but cannot wait directly on the workers.
 while kill -0 "${apache_pid}" 2>/dev/null; do
-  if ! ejudge-healthcheck --daemons-only; then
-    log "ERROR: a required eJudge daemon exited"
+  if ! kill -0 "${database_pid}" 2>/dev/null || ! ejudge-healthcheck --daemons-only; then
+    log "ERROR: a required eJudge daemon or the custom-run database exited"
     exit 1
   fi
   sleep 1

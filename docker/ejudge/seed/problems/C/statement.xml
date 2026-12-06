@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<problem id="C" package="better-judge" type="standard">
+  <statement>
+    <title>Slow</title>
+    <description><p>Given n, compute the sum of integers from 1 to n. Look for a constant-time formula.</p></description>
+    <input_format><p>One integer n (1 ≤ n ≤ 10⁹).</p></input_format>
+    <output_format><p>Print the sum as a single integer.</p></output_format>
+  </statement>
+</problem>

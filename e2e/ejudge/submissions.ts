@@ -1,0 +1,147 @@
+import { expect, test } from "bun:test";
+import { z } from "zod";
+
+import { errorSymbol, login, request, result, type Session, submission } from "./protocol";
+import { alice, type Capabilities, type Contest, type Problem, python } from "./stand-manifest";
+
+const RunId = z.object({ run_id: z.number().int().nonnegative() });
+const TestReport = z.object({ num: z.number(), status: z.number() });
+const RunReport = z.object({
+  run: z.object({ status: z.number(), is_report_enabled: z.boolean().optional() }),
+  testing_report: z.object({ tests: z.array(TestReport) }).optional(),
+});
+const CustomRunId = z.object({ submit_id: z.number().positive() });
+const CustomRunResult = z.object({ status: z.number(), output: z.string().optional() });
+const OK = 0;
+const TIME_LIMIT = 3;
+const POLL_TIMEOUT = 45_000;
+const SUM = "print(sum(map(int, input().split())))\n";
+
+async function poll<T>(read: () => Promise<T>, isComplete: (reply: T) => boolean): Promise<T> {
+  const deadline = Date.now() + 30_000;
+  do {
+    const reply = await read();
+    if (isComplete(reply)) {
+      return reply;
+    }
+    await Bun.sleep(200);
+  } while (Date.now() < deadline);
+  throw new Error("eJudge did not finish testing within 30 seconds");
+}
+
+// eJudge's transient run statuses occupy the 95–99 range.
+function isFinished(status: number): boolean {
+  return status < 95 || status > 99;
+}
+
+async function judge(session: Session, params: FormData) {
+  const { run_id: runId } = await result(await request("submit-run", { params, session }), RunId);
+  const report = await poll(
+    async () => {
+      const response = await request("run-status-json", {
+        params: { run_id: String(runId) },
+        session,
+      });
+      return await result(response, RunReport);
+    },
+    ({ run }) => isFinished(run.status),
+  );
+  return { runId, report };
+}
+
+function testSumSubmissions(contest: Contest, sum: Problem, expected: Capabilities) {
+  test(
+    "a correct submission gets OK with the configured report depth",
+    async () => {
+      const session = await login(contest, alice);
+      const { runId, report } = await judge(session, submission(sum.id, python.id, SUM));
+      expect(report.run.status).toBe(OK);
+      const hasTestData = expected.protocolDepth === "testData";
+      expect(report.run.is_report_enabled ?? false).toBe(hasTestData);
+      expect(report.testing_report?.tests.length ?? 0).toBe(hasTestData ? sum.testCount : 0);
+      const testInput = await request("run-test-json", {
+        params: { run_id: String(runId), num: "1", index: "0" },
+        session,
+      });
+      if (hasTestData) {
+        expect(testInput.headers.get("content-type")).toContain("application/octet-stream");
+        expect((await testInput.text()).trim().split(/\s+/)).toHaveLength(2);
+      } else {
+        expect(await errorSymbol(testInput)).toBe("ERR_PERMISSION_DENIED");
+      }
+    },
+    POLL_TIMEOUT,
+  );
+
+  test(
+    "custom stdin runs follow the contest capability",
+    async () => {
+      const session = await login(contest, alice);
+      const body = submission(sum.id, python.id, SUM);
+      body.set("file_input", new File(["17 25\n"], "input.txt", { type: "text/plain" }));
+      const reply = await request("submit-run-input", { params: body, session });
+      if (expected.customRun) {
+        const { submit_id: submitId } = await result(reply, CustomRunId);
+        const output = await poll(
+          async () => {
+            const response = await request("get-submit", {
+              params: { submit_id: String(submitId) },
+              session,
+            });
+            return await result(response, CustomRunResult);
+          },
+          ({ status }) => isFinished(status),
+        );
+        expect(output.status).toBe(OK);
+        expect(output.output?.trim()).toBe("42");
+      } else {
+        expect(await errorSymbol(reply)).toBe("ERR_INV_PROB_ID");
+      }
+    },
+    POLL_TIMEOUT,
+  );
+}
+
+function testOtherSubmissions(contest: Contest) {
+  const sequence = contest.problems.find((problem) => problem.shortName === "B");
+  if (sequence !== undefined) {
+    test(
+      "the sequence checker accepts integers separated by different whitespace",
+      async () => {
+        const session = await login(contest, alice);
+        const source =
+          "from itertools import accumulate\ninput()\nprint(*accumulate(map(int, input().split())), sep='\\n')\n";
+        const { report } = await judge(session, submission(sequence.id, python.id, source));
+        expect(report.run.status).toBe(OK);
+      },
+      POLL_TIMEOUT,
+    );
+  }
+
+  const slow = contest.problems.find((problem) => problem.shortName === "C");
+  if (slow !== undefined) {
+    test(
+      "problem C accepts a constant-time solution and stops a CPU-bound one",
+      async () => {
+        const session = await login(contest, alice);
+        const fast = submission(slow.id, python.id, "n = int(input())\nprint(n * (n + 1) // 2)\n");
+        expect((await judge(session, fast)).report.run.status).toBe(OK);
+        const busy = submission(slow.id, python.id, "while True:\n    pass\n");
+        const { report } = await judge(session, busy);
+        // Kirov aggregates failed tests into Partial, while each test records TL.
+        const tests = report.testing_report?.tests;
+        expect(tests).toHaveLength(slow.testCount);
+        expect(tests?.every((entry) => entry.status === TIME_LIMIT)).toBe(true);
+      },
+      POLL_TIMEOUT,
+    );
+  }
+}
+
+export function testSubmissions(contest: Contest, expected: Capabilities) {
+  const sum = contest.problems.find((problem) => problem.shortName === "A");
+  if (sum !== undefined) {
+    testSumSubmissions(contest, sum, expected);
+  }
+  testOtherSubmissions(contest);
+}

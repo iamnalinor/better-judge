@@ -66,10 +66,7 @@ RUN ./configure \
         --enable-contests-status-dir
 
 # Why: plugins/telegram/Makefile.in builds the plugin as soon as a mongo client library is detected, although
-# its main.make hard-codes a MySQL client and curl as well. Detecting a MySQL client is not an option: compiled
-# with it, ejudge-setup switches batch mode to MySQL databases with no way to turn that off
-# (initialize_mysql_vars in bin/ejudge-setup.c), which is why upstream's compose file runs MariaDB. The stand
-# has no Telegram notifications, so the plugin becomes upstream's own empty target.
+# its main.make hard-codes a MySQL client and curl as well. The stand does not use Telegram notifications.
 RUN cp plugins/telegram/empty.make plugins/telegram/Makefile
 
 # Why three invocations: `all` lists prereq_all, local_all and subdirs_all as independent prerequisites,
@@ -84,6 +81,15 @@ RUN make RELEASE=1 prereq_all \
 # make install never installs the sandbox helpers; ejudge-suid-setup copies them from the build tree and is
 # the only step that gives them their setuid mode.
 RUN /opt/ejudge/bin/ejudge-suid-setup
+
+# The XML userlist needs batch setup built without MySQL detection. Compile only the optional
+# plugins that eJudge requires for custom stdin after the core is installed.
+FROM build AS custom-run-plugins
+RUN apt-install libmariadb-dev
+RUN for plugin in common storage submit; do \
+      make -C "plugins/${plugin}-mysql" RELEASE=1 \
+        MYSQL_INCL_OPT="$(mariadb_config --cflags)" MYSQL_LIBS="$(mariadb_config --libs)" install || exit; \
+    done
 
 # -----------------------------------------------------------------------------------------------
 FROM base AS runtime
@@ -125,7 +131,6 @@ RUN cd /opt/ejudge/libexec/ejudge/bin && /opt/ejudge/bin/ejudge-suid-setup
 # ejudge-setup enables every language whose `*-version` probe finds a tool on PATH (reconfigure_all_languages
 # in lib/lang_config_vis.c), so perl or bash would become contest languages of this image. The probes are
 # copied from this template directory: keeping only the wanted templates is how the languages are chosen.
-# TODO: remove together with the upstream sample contest once the real seed is baked into the image.
 RUN <<'SH'
 set -eu
 cd /opt/ejudge/libexec/ejudge/lang/in
@@ -139,8 +144,7 @@ SH
 # Non-interactive installation: `ejudge-setup -b` skips its ncurses UI and `-B` makes the generated script run
 # without the "are you sure" prompt. The tool switches to the ejudge user, so it writes its script into that
 # user's home directory; the script itself insists on root.
-# TODO: the contest installed here is the upstream sample; remove this step once the real seed is baked into
-# the image.
+# The seed keeps the configured compiler sections and replaces the generated sample contest.
 RUN cd /home/ejudge \
  && /opt/ejudge/bin/ejudge-setup -u ejudge -g ejudge -b -B \
  && sh /home/ejudge/ejudge-install.sh
@@ -148,39 +152,6 @@ RUN cd /home/ejudge \
 # Checks and fix-ups on the fresh installation.
 RUN <<'SH'
 set -eu
-serve_cfg=/home/judges/000001/conf/serve.cfg
-
-# A probe answers "no" silently when a tool it needs is missing from the image, so the result is verified.
-actual=" $(awk '/^\[language\]/{in_language=1; next} /^\[/{in_language=0} in_language && /^short_name = /{sub(/^short_name = "/, ""); sub(/"$/, ""); print}' "${serve_cfg}" | sort | tr '\n' ' ')"
-expected=" $(printf '%s\n' ${EJ_LANGUAGES} | sort | tr '\n' ' ')"
-if [ "${actual}" != "${expected}" ]; then
-  echo "serve.cfg lists languages:${actual}, expected:${expected}" >&2
-  exit 1
-fi
-
-# TODO: the three edits below make the upstream sample contest usable until the real seed is baked into the
-# image.
-# The sample contest lasts 5 hours (`contest_time = 300` minutes, generate_serve_cfg in bin/ejudge-setup.c).
-# Removing the line would not help: eJudge then falls back to its default of 5 hours (lib/prepare.c), so the
-# directive is set to 0, which means no end.
-sed -i 's/^contest_time = 300$/contest_time = 0/' "${serve_cfg}"
-grep -qx 'contest_time = 0' "${serve_cfg}"
-# The sandbox of a stock kernel is the setuid helper ej-suid-exec: solutions and checkers run as the ejexec
-# user. It is switched on per problem or language with `enable_suid_run`, which only applies while `secure_run`
-# is off (lib/serve_2.c). ejudge-setup emits `secure_run` and `detect_violations` instead, but just for a patched
-# kernel or libcap (CONF_HAS_SECURE_EXEC, configure.ac): with them a stock kernel fails every check
-# (`run: task_EnableSecureExec() failed`, lib/run_common.c). Both sample problems inherit the abstract one.
-sed -i '/^short_name = Generic$/,/^abstract$/ { /^abstract$/a\
-enable_suid_run
-}' "${serve_cfg}"
-[ "$(grep -c -x enable_suid_run "${serve_cfg}")" -eq 1 ]
-
-# eJudge starts a contest by itself only when its description carries a scheduled time in the past
-# ("it's time to start!" in lib/new_server_html.c); otherwise an administrator has to start it by hand.
-sed -i 's|^  <root_dir>|  <sched_time>2000-01-01 00:00:00</sched_time>\n  <root_dir>|' \
-  /home/judges/data/contests/000001.xml
-grep -q '^  <sched_time>2000-01-01 00:00:00</sched_time>$' /home/judges/data/contests/000001.xml
-
 # ejudge-setup writes the machine's host name into ejudge.xml (server_name, server_main_url, register_*),
 # and the compile server's spool directory is named after the host as well (os_NodeName() in
 # bin/ej-compile-control.c). Neither name from the build means anything in the running container.
@@ -194,6 +165,15 @@ chmod 775 /home/ej-compile-spool
 install -d -m 0755 -o ejudge -g ejudge /home/ej-run-spool
 install -m 660 -o ejudge -g ejcompile /dev/null /home/judges/var/ej-compile.log
 SH
+
+# Both upstream releases require the MySQL storage and submit plugins for custom stdin.
+COPY --from=custom-run-plugins /opt/ejudge/libexec/ejudge/plugins/*_mysql.so /opt/ejudge/libexec/ejudge/plugins/
+RUN apt-install mariadb-server
+COPY --chmod=755 seed/custom-run-db.sh /usr/local/sbin/ejudge-seed-db
+RUN --mount=type=bind,source=seed,target=/seed \
+    python3 /seed/install.py "${EJUDGE_TAG}" \
+ && /seed/install-custom-run-db.sh \
+ && chown -R ejudge:ejudge /home/judges/00000[123] /home/judges/data
 
 # Debian's CGI alias would collide with eJudge's, and its catch-all access log records query strings.
 # The threaded mpm_event requires cgid.
