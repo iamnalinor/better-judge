@@ -14,7 +14,9 @@ docker compose -f docker/compose.yml ps
 
 A plain `docker build docker/ejudge` builds 3.10.3, the same pinned default used by the first Compose service. For 3.14.0, pass the matching `EJUDGE_TAG` and `EJUDGE_SHA` build args from [compose.yml](../compose.yml). It resolves the upstream tag, checks its commit, and checks out the pinned SHA. The image records the SHA in its OCI revision label. Both stages use the same Debian Trixie Slim digest and signed Debian archive snapshot (`20261123T000000Z`). The pin fixes the build inputs. Upstream's reported compile timestamp still reflects the build time.
 
-The healthcheck verifies that the required eJudge daemons are alive and calls the public contest-info endpoint through Apache, CGI and eJudge. Contest 1 is part of the E2E fixture. A missing contest therefore marks this stand unhealthy even if its HTTP server is running. End-to-end tests exercise compilation and execution by submitting solutions.
+The healthcheck verifies the required eJudge daemons and Apache log filters, then requests the public registration page through Apache, CGI and eJudge. Its contest selection page loads even when the catalog is empty.
+
+To check the installed sample contest separately, request its public information.
 
 ```sh
 curl -fsSi "http://127.0.0.1:8080/cgi-bin/new-client?action=contest-info-json&json=1&contest_id=1"
