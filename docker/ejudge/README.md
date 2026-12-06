@@ -14,6 +14,8 @@ docker compose -f docker/compose.yml ps
 
 Each service in [compose.yml](../compose.yml) supplies its upstream tag and commit SHA. A direct `docker build` requires both `--build-arg EJUDGE_TAG=…` and `--build-arg EJUDGE_SHA=…`. The build verifies that the tag resolves to the supplied commit before compiling eJudge. The image records the SHA in its OCI revision label. Both stages use the same Debian Trixie Slim digest and signed Debian archive snapshot (`20261123T000000Z`). The pin fixes the build inputs. Upstream's reported compile timestamp still reflects the build time.
 
+Rebuilds request the dated snapshot above and apt still verifies Debian's archive signatures. The snapshot is fetched over HTTP with apt's metadata expiry check disabled, so apt can accept an older, correctly signed set of metadata.
+
 The healthcheck verifies the required processes, then requests the public registration page through nginx, fcgiwrap and eJudge. Its contest selection page loads even when the catalog is empty.
 
 To check the installed sample contest separately, request its public information.
