@@ -14,6 +14,7 @@ import {
 const instance = { origin: "https://example.test", entryPath: "/judge" };
 const other = { ...instance, entryPath: "/archive" };
 const ref = { instance, contestId: "practice" };
+const credentials = { login: "ada", password: "example" };
 const user = { id: "ada", login: "ada", displayName: "Ada" };
 const session: ContestSession = Object.freeze({
   ref,
@@ -85,6 +86,38 @@ const adapter: SiteAdapter = {
 };
 
 describe("withAdapters", () => {
+  it("checks all matchers before opening a session", async () => {
+    const error = new Error("matcher failed");
+    const login = vi.fn(base.login);
+    const provider = withAdapters({ ...base, login }, [
+      adapter,
+      {
+        ...adapter,
+        matches: () => {
+          throw error;
+        },
+      },
+    ]);
+    await expect(provider.login(ref, credentials)).rejects.toBe(error);
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it("logs out once and preserves the decoration error even when logout rejects", async () => {
+    const error = new Error("decoration failed");
+    const logout = vi.fn<ContestSession["logout"]>().mockRejectedValue(new Error("logout failed"));
+    const login = vi.fn<ContestProvider["login"]>().mockResolvedValue({ ...session, logout });
+    const provider = withAdapters({ ...base, login }, [
+      {
+        ...adapter,
+        decorate: () => {
+          throw error;
+        },
+      },
+    ]);
+    await expect(provider.login(ref, credentials)).rejects.toBe(error);
+    expect(logout).toHaveBeenCalledExactlyOnceWith();
+  });
+
   it("selects the first matching catalog before login and preserves other instances", async () => {
     const catalog = { load: vi.fn() };
     const createCatalog = vi.fn<(context: CatalogContext) => ContestCatalogFeature>(() => catalog);
@@ -124,7 +157,6 @@ describe("withAdapters", () => {
       { ...adapter, decorate: next },
     ]);
     const signal = new AbortController().signal;
-    const credentials = { login: "ada", password: "example" };
     const decorated = await provider.login(ref, credentials, signal);
     expect(base.login).toHaveBeenCalledWith(ref, credentials, signal);
     expect(next).toHaveBeenCalledExactlyOnceWith(

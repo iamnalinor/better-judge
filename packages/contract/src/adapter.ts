@@ -4,6 +4,9 @@ import type { InstanceRef } from "./refs.ts";
 import type { ContestCatalogFeature, ContestSession } from "./session.ts";
 import type { Transport } from "./transport.ts";
 
+/** Adapters share an anonymous transport so their requests carry no provider session credentials. */
+export type AdaptableProvider = ContestProvider & { readonly transport: Transport };
+
 export type CatalogContext = { readonly transport: Transport; readonly instance: InstanceRef };
 export type AdapterContext = CatalogContext & { readonly user: UserIdentity };
 
@@ -16,7 +19,7 @@ export type SiteAdapter = {
 
 /** The first matching catalog wins. Session decorators compose from left to right. */
 export const withAdapters = (
-  provider: ContestProvider & { readonly transport: Transport },
+  provider: AdaptableProvider,
   adapters: readonly SiteAdapter[],
 ): ContestProvider => ({
   kind: provider.kind,
@@ -33,13 +36,16 @@ export const withAdapters = (
     },
   }),
   login: async (ref, credentials, signal) => {
+    const matching = adapters.filter((adapter) => adapter.matches(ref.instance));
     const session = await provider.login(ref, credentials, signal);
-    const context = { transport: provider.transport, instance: ref.instance, user: session.user };
-    return (
-      adapters
-        .filter((item) => item.matches(ref.instance))
-        // eslint-disable-next-line unicorn/no-array-reduce -- Each immutable decorator consumes the session returned by its predecessor.
-        .reduce((current, adapter) => adapter.decorate(current, context), session)
-    );
+    try {
+      const context = { transport: provider.transport, instance: ref.instance, user: session.user };
+      // eslint-disable-next-line unicorn/no-array-reduce -- Each immutable decorator consumes the session returned by its predecessor.
+      return matching.reduce((current, adapter) => adapter.decorate(current, context), session);
+    } catch (error) {
+      await Promise.allSettled([session.logout()]);
+      // eslint-disable-next-line functional/no-throw-statements -- Callers need the original decoration failure after cleanup.
+      throw error;
+    }
   },
 });
