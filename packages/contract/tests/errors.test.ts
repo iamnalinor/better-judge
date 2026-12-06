@@ -39,3 +39,24 @@ it("requires a known kind, a cause and consistent retry semantics", () => {
   expect(isProviderError(unknown)).toBe(false);
   expect(isProviderError(null)).toBe(false);
 });
+
+it("accepts a known reason and errors without a reason", () => {
+  const withReason = providerError({ kind: "forbidden", retryable: false }, null, {
+    reason: "ERR_PERMISSION_DENIED",
+    userReason: "accessDenied",
+  });
+  const withoutReason = providerError({ kind: "notFound", retryable: false }, null);
+  expect(isProviderError(withReason)).toBe(true);
+  expect(withReason.reason).toBe("accessDenied");
+  expect(isProviderError(withoutReason)).toBe(true);
+});
+
+it.each(["customReason", 42, null, { code: "accessDenied" }])(
+  "rejects a reason outside the contract: %j",
+  (reason) => {
+    const error = Object.assign(providerError({ kind: "forbidden", retryable: false }, null), {
+      reason,
+    });
+    expect(isProviderError(error)).toBe(false);
+  },
+);

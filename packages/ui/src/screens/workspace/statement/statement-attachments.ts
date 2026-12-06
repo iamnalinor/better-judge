@@ -149,7 +149,7 @@ Rewrites relative `get-file` images and links inside a sanitized HTML container 
 Returns a cleanup function that aborts in-flight loads and revokes all created object URLs.
 */
 export const bindHtmlContainerAttachments = (
-  container: HTMLElement,
+  container: ParentNode,
   loadAttachment: AttachmentLoader | undefined,
 ): (() => void) => {
   if (loadAttachment === undefined) {

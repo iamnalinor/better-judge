@@ -1,10 +1,10 @@
 import { type JSX, type ReactNode, useCallback } from "react";
 
-import type { ContestRef, ProblemId, RunId } from "@better-judge/contract";
+import type { ContestRef, LanguageId, ProblemId, RunId } from "@better-judge/contract";
 
 import type { WorkspaceTabState } from "./workspace-route.ts";
 
-import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
 import { formatBlockingDeadlineNotice } from "./deadline-helpers.tsx";
 import { useSubmitAction, type WorkspaceModel } from "./use-workspace-state.ts";
 import {
@@ -82,11 +82,36 @@ const editorCard = ({
   );
 };
 
+function usePublishedCompilerOptions(
+  contestRef: ContestRef,
+  languageId: LanguageId | undefined,
+): WorkspaceLocalRunSlotProps["loadPublishedCompilerOptions"] {
+  const app = useContestApp();
+  const hasPublishedOptions = useSession(contestRef)?.compilerOptions !== undefined;
+  const load = useCallback(
+    async (signal: AbortSignal) =>
+      await app.runWithSession(
+        contestRef,
+        async (session, active) => {
+          const options = await session.compilerOptions?.load(active);
+          return options?.find((option) => option.languageId === languageId)?.text;
+        },
+        { retryOnSessionExpired: true, signal },
+      ),
+    [app, contestRef, languageId],
+  );
+  return hasPublishedOptions && languageId !== undefined ? load : undefined;
+}
+
 export const useWorkspaceEditorColumn = (
   props: WorkspaceEditorColumnProps,
 ): { readonly editorCard: ReactNode; readonly bottomCard: ReactNode } => {
   const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
   const { activeProblemId, draft, problemQuery, selectedLanguage, statementQuery, user } = model;
+  const loadPublishedCompilerOptions = usePublishedCompilerOptions(
+    contestRef,
+    model.selectedLangId,
+  );
   const submit = useSubmitAction({
     contestRef,
     onSubmitted: onAfterSubmit,
@@ -103,6 +128,8 @@ export const useWorkspaceEditorColumn = (
         renderLocalRun={renderLocalRun}
         slotProps={{
           code: draft.code,
+          contestRef,
+          loadPublishedCompilerOptions,
           samples: statementQuery.data?.samples ?? problemQuery.data?.samples ?? [],
           limits: problemQuery.data?.limits ?? {},
           problemId: activeProblemId,

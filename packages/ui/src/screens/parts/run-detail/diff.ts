@@ -91,17 +91,64 @@ const traceLcsOps = (
   ];
 };
 
+const canDiffExactly = (oldLines: readonly string[], newLines: readonly string[]): boolean =>
+  (oldLines.length + 1) * (newLines.length + 1) <= MAX_LCS_CELLS;
+
+const sameLine = (line: string, oldNo: number, newNo: number): DiffOp => ({
+  kind: "same",
+  line,
+  oldNo,
+  newNo,
+});
+
+const diffLargeInputs = (
+  oldLines: readonly string[],
+  newLines: readonly string[],
+): readonly DiffOp[] => {
+  const prefix: DiffOp[] = [];
+  const sharedLength = Math.min(oldLines.length, newLines.length);
+  for (let i = 0; i < sharedLength && oldLines[i] === newLines[i]; i += 1) {
+    prefix.push(sameLine(oldLines[i] ?? "", i + 1, i + 1));
+  }
+
+  const suffix: DiffOp[] = [];
+  let oldEnd = oldLines.length;
+  let newEnd = newLines.length;
+  while (
+    Math.min(oldEnd, newEnd) > prefix.length &&
+    oldLines[oldEnd - 1] === newLines[newEnd - 1]
+  ) {
+    suffix.push(sameLine(oldLines[oldEnd - 1] ?? "", oldEnd, newEnd));
+    oldEnd -= 1;
+    newEnd -= 1;
+  }
+
+  const oldMiddle = oldLines.slice(prefix.length, oldEnd);
+  const newMiddle = newLines.slice(prefix.length, newEnd);
+  const middle = canDiffExactly(oldMiddle, newMiddle)
+    ? traceLcsOps(oldMiddle, newMiddle, buildLcsTable(oldMiddle, newMiddle))
+    : buildFallbackDiff(oldMiddle, newMiddle);
+  return [
+    ...prefix,
+    ...middle.map(({ oldNo, newNo, ...op }) => ({
+      ...op,
+      ...(oldNo !== undefined && { oldNo: prefix.length + oldNo }),
+      ...(newNo !== undefined && { newNo: prefix.length + newNo }),
+    })),
+    ...suffix.toReversed(),
+  ];
+};
+
 /** Computes a line-level diff between two source strings. */
 export const diffLines = (prev: string, cur: string): readonly DiffOp[] => {
   const oldLines = prev.split("\n");
   const newLines = cur.split("\n");
-  return oldLines.length * newLines.length > MAX_LCS_CELLS
-    ? buildFallbackDiff(oldLines, newLines)
-    : traceLcsOps(oldLines, newLines, buildLcsTable(oldLines, newLines));
+  return canDiffExactly(oldLines, newLines)
+    ? traceLcsOps(oldLines, newLines, buildLcsTable(oldLines, newLines))
+    : diffLargeInputs(oldLines, newLines);
 };
 
-export const diffStat = (prev: string, cur: string): DiffStats => {
-  const ops = diffLines(prev, cur);
+export const diffStat = (ops: readonly DiffOp[]): DiffStats => {
   let add = 0;
   let del = 0;
   for (const op of ops) {

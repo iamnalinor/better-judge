@@ -90,6 +90,7 @@ const renderList = (
   const items = token.items.map((item, idx) => (
     // eslint-disable-next-line @eslint-react/no-array-index-key -- immutable AST list items
     <li className="leading-[1.6]" key={`${key}-li-${idx}`}>
+      {item.task && <input checked={item.checked ?? false} disabled type="checkbox" />}
       {item.tokens.map((child, ci) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- immutable AST item tokens
         <Fragment key={`${key}-li-${idx}-${ci}`}>
@@ -99,7 +100,12 @@ const renderList = (
     </li>
   ));
   return token.ordered ? (
-    <ol className="m-0 list-decimal space-y-1 pl-5">{items}</ol>
+    <ol
+      className="m-0 list-decimal space-y-1 pl-5"
+      start={token.start === "" ? undefined : token.start}
+    >
+      {items}
+    </ol>
   ) : (
     <ul className="m-0 list-disc space-y-1 pl-5">{items}</ul>
   );

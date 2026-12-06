@@ -129,7 +129,7 @@ const handleMathCopy = (event: ClipboardEvent): void => {
 
 const copyRegistry = { count: 0 };
 
-const useLatexCopyHandler = (): void => {
+export const useLatexCopyHandler = (): void => {
   useEffect(() => {
     if (typeof document === "undefined") {
       return;

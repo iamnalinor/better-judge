@@ -10,7 +10,6 @@ import type {
 } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
-import { isTransitionalVerdict } from "../../kit/display/verdict.tsx";
 import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { RunPanelSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
@@ -43,8 +42,7 @@ const EmbeddedRunContent = ({
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  const shouldShowCode =
-    activeRun.source !== undefined && !isTransitionalVerdict(activeRun.verdict);
+  const shouldShowCode = activeRun.source !== undefined;
 
   return (
     <div className="bj-fade-in flex flex-col gap-5 px-5 pt-3 pb-5">

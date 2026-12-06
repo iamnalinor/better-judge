@@ -4,21 +4,23 @@ import type { RunDetails } from "@better-judge/contract";
 
 import type { RunCodeHandle } from "./run-code.tsx";
 
-const FILE_LINE_RE = /[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):(\d+)|line (\d+)/i;
-const TOKEN_RE = /[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):(\d+)|\berror:|\bwarning:/gi;
+const FILE_LINE_RE = /(?:[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):|\bline )(\d+)/iu;
+const TOKEN_RE =
+  /(?:[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):|\bline )(\d+)|\berror:|\bwarning:/giu;
+const ERROR_DIAGNOSTIC_RE = /:\s{0,20}(?:fatal )?error:/iu;
 
-/** Extracts the first 1-based line number from a compiler log (e.g. `solution.c:8:` or `line 8`). */
+const lineNumber = (raw: string | undefined): null | number => {
+  const num = raw === undefined ? 0 : Number(raw);
+  return Number.isSafeInteger(num) && num > 0 ? num : null;
+};
+
+/** Selects the first compiler error location, falling back to the first traceback or diagnostic. */
 export const firstErrorLine = (log: string | undefined): null | number => {
-  if (log === undefined || log.length === 0) {
-    return null;
-  }
-  const match = FILE_LINE_RE.exec(log);
-  const raw = match?.[1] ?? match?.[2];
-  if (raw === undefined) {
-    return null;
-  }
-  const num = Number(raw);
-  return Number.isFinite(num) && num > 0 ? num : null;
+  const lines = log?.split("\n") ?? [];
+  const firstError = lines.find(
+    (line) => ERROR_DIAGNOSTIC_RE.test(line) && FILE_LINE_RE.test(line),
+  );
+  return lineNumber(FILE_LINE_RE.exec(firstError ?? log ?? "")?.[1]);
 };
 
 type TokenRenderInput = {
@@ -74,7 +76,7 @@ const renderLogLine = (
       parts.push(line.slice(cursor, idx));
     }
     const token = match[0];
-    const lineNo = match[1] === undefined ? null : Number(match[1]);
+    const lineNo = lineNumber(match[1]);
     parts.push(
       renderToken({
         token,

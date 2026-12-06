@@ -95,12 +95,13 @@ const renderLinkToken = (
   if (!isSafeExternalHref(token.href)) {
     return <Fragment>{children}</Fragment>;
   }
+  const shouldOpenNewTab = /^(?:https?:|mailto:)/iu.test(token.href.trim());
   return (
     <a
       className="font-semibold text-def underline decoration-def/50 underline-offset-2 hover:decoration-def"
       href={token.href}
-      rel="noopener noreferrer"
-      target="_blank"
+      rel={shouldOpenNewTab ? "noopener noreferrer" : undefined}
+      target={shouldOpenNewTab ? "_blank" : undefined}
       title={token.title ?? undefined}
     >
       {children}

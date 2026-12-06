@@ -1,8 +1,9 @@
 import { renderToString } from "katex";
-import { type JSX, useEffect, useLayoutEffect, useRef } from "react";
+import { type JSX, useLayoutEffect, useRef } from "react";
 
 import type { SampleTest, SanitizedHtml, Statement } from "@better-judge/contract";
 
+import { useLatexCopyHandler } from "../../../kit/display/tex.tsx";
 import { CopyIcon } from "../../parts/copy-icon.tsx";
 import { MarkdownStatementBody } from "./markdown-view.tsx";
 import { type AttachmentLoader, bindHtmlContainerAttachments } from "./statement-attachments.ts";
@@ -77,23 +78,23 @@ export const HtmlStatementView = ({
   loadAttachment,
 }: HtmlStatementViewProps): JSX.Element => {
   const containerRef = useRef<HTMLDivElement>(null);
+  useLatexCopyHandler();
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (container === null) {
       return;
     }
-    container.innerHTML = html;
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment);
+    container.replaceChildren(template.content);
     renderMathInHtmlContainer(container);
-    return bindHtmlContainerAttachments(container, loadAttachment);
-  }, [html, loadAttachment]);
-
-  useEffect(() => {
-    const container = containerRef.current;
     return () => {
-      container?.replaceChildren();
+      cleanup();
+      container.replaceChildren();
     };
-  }, []);
+  }, [html, loadAttachment]);
 
   return (
     <div

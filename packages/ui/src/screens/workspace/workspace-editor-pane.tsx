@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import type {
+  ContestRef,
   Language,
   LanguageId,
   ProblemId,
@@ -32,6 +33,10 @@ export type WorkspaceEditorSlotProps = {
 
 export type WorkspaceLocalRunSlotProps = {
   readonly code: string;
+  readonly contestRef?: ContestRef;
+  readonly loadPublishedCompilerOptions?:
+    | ((signal: AbortSignal) => Promise<string | undefined>)
+    | undefined;
   readonly language?: Language | undefined;
   readonly samples: readonly SampleTest[];
   readonly limits: ResourceLimits;

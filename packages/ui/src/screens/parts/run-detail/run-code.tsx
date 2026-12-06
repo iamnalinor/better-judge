@@ -99,15 +99,12 @@ const CodeBody = ({
 };
 
 const DiffBody = ({
-  cur,
   fontClass,
-  prev,
+  ops,
 }: {
-  readonly prev: string;
-  readonly cur: string;
+  readonly ops: readonly DiffOp[];
   readonly fontClass: string;
 }): JSX.Element => {
-  const ops = useMemo(() => diffLines(prev, cur), [prev, cur]);
   return (
     <div className={`font-mono ${fontClass}`}>
       {ops.map((op, idx) => {
@@ -159,7 +156,7 @@ const DiffToggle = ({
     />
     <span
       aria-hidden="true"
-      className={`flex size-4 flex-none items-center justify-center rounded-sm border ${isShowingDiff ? "border-ink bg-ink text-paper" : "border-rule2 bg-card text-transparent"}`}
+      className={`flex size-4 flex-none items-center justify-center rounded-sm border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-def ${isShowingDiff ? "border-ink bg-ink text-paper" : "border-rule2 bg-card text-transparent"}`}
     >
       <Check size={11} />
     </span>
@@ -237,10 +234,11 @@ export const RunCode = ({
   const isPage = size === "page";
   const { curCode, hasDiff, prevCode } = resolveDiffPair(code, against);
   const isShowingDiff = isDiffEnabled && hasDiff;
-  const stats = useMemo(
-    () => (hasDiff ? diffStat(prevCode, curCode) : null),
+  const ops = useMemo(
+    () => (hasDiff ? diffLines(prevCode, curCode) : []),
     [curCode, hasDiff, prevCode],
   );
+  const stats = hasDiff ? diffStat(ops) : null;
   const fontClass = isPage ? "text-[14px] leading-[22px]" : "text-caption leading-[19px]";
 
   useImperativeHandle(
@@ -286,7 +284,7 @@ export const RunCode = ({
       >
         <div className="w-max min-w-full">
           {isShowingDiff ? (
-            <DiffBody cur={curCode} fontClass={fontClass} prev={prevCode} />
+            <DiffBody fontClass={fontClass} ops={ops} />
           ) : (
             <CodeBody
               code={code}
