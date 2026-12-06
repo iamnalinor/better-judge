@@ -214,6 +214,24 @@ for (const { version, base } of targets) {
         await future.logout();
       }
     }, 60_000);
+    it("reads the participant info compiler table through the normal session", async () => {
+      const session = await provider.login(ref, alice);
+      const feature = session.compilerOptions;
+      if (feature === undefined) {
+        throw new Error("Missing compiler options feature");
+      }
+      try {
+        expect(await feature.load()).toEqual(
+          expect.arrayContaining([
+            { languageId: languageId(gcc.id), text: "-Wall -O2 -lm" },
+            { languageId: language, text: "" },
+          ]),
+        );
+      } finally {
+        await session.logout();
+      }
+      await expect(feature.load()).rejects.toMatchObject({ kind: "sessionExpired" });
+    }, 30_000);
     it("clears local credentials when the logout acknowledgement is lost", async () => {
       const http = transport();
       const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };

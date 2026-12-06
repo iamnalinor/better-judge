@@ -84,8 +84,13 @@ export type Reply = {
   readonly action?: string | undefined;
   readonly server_time?: number | undefined;
 };
+const LEGACY_INVALID_SESSION = /<title>[^<]*Error: Invalid session\s*<\/title>/iu;
+
 export function checkLoginPage(text: string): void {
-  if (/<input\s[^>]*?\btype\s*=\s*["']?password\b/iu.test(text) && /<form\b/iu.test(text)) {
+  if (
+    LEGACY_INVALID_SESSION.test(text) ||
+    (/<input\s[^>]*?\btype\s*=\s*["']?password\b/iu.test(text) && /<form\b/iu.test(text))
+  ) {
     throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
   }
 }

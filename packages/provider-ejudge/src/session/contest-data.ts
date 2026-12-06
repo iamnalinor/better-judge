@@ -1,4 +1,10 @@
-import type { ContestRef, ContestSession, DeadlineNote, ProblemId } from "@better-judge/contract";
+import type {
+  ContestRef,
+  ContestSession,
+  DeadlineNote,
+  Language,
+  ProblemId,
+} from "@better-judge/contract";
 
 import type { Observe } from "../profile/instance-profile.ts";
 
@@ -12,14 +18,23 @@ import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
 type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly deadlines: ContestSession["deadlines"];
   readonly hasCustomRun: boolean;
+  readonly languages: () => readonly Language[];
 };
 export async function contestData(
   api: Client,
   context: { ref: ContestRef; observe: Observe },
   signal?: AbortSignal,
 ): Promise<Data> {
-  const status: ContestSession["status"] = async (s) =>
-    await api.json({ action: "contest-status-json" }, (r) => decodeContest(context.ref, r), s);
+  let lastLanguages: readonly Language[] = [];
+  const status: ContestSession["status"] = async (s) => {
+    const value = await api.json(
+      { action: "contest-status-json" },
+      (r) => decodeContest(context.ref, r),
+      s,
+    );
+    lastLanguages = value.languages;
+    return value;
+  };
   const contest = await status(signal);
   const languages = contest.languages.map((l) => l.id);
   const notes = new Map<ProblemId, DeadlineNote[]>();
@@ -56,6 +71,7 @@ export async function contestData(
       return [...notes.values()].some((n) => n.length > 0) ? { load } : undefined;
     },
     hasCustomRun,
+    languages: () => lastLanguages,
   };
 }
 async function hasCustomRunForm(

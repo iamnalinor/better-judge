@@ -16,6 +16,7 @@ import { decodeRun } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
 import { inlineEvidence, type Observe } from "../profile/instance-profile.ts";
 import { decodeStatement } from "../statement/statement.ts";
+import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
 import { customRun, submissions } from "./submissions.ts";
@@ -120,6 +121,7 @@ export async function openSession(
       logout,
       user: ctx.user,
       status: data.status,
+      compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
 
       ...(data.hasCustomRun && { customRun: customRun(api) }),

@@ -1,17 +1,12 @@
-import { type ContestSession, type HttpResponse, providerError } from "@better-judge/contract";
+import type { ContestSession, HttpResponse } from "@better-judge/contract";
 
 import { checkStatus, type Client } from "../client/ejudge-client.ts";
 import { checkJsonError, checkLoginPage, unwrap } from "../client/envelope.ts";
 import { malformed, numericId } from "../client/validation.ts";
 
 const indices = { input: 0, output: 1, answer: 2, stderr: 3, checker: 4, args: 6 };
-const LEGACY_INVALID_SESSION = /<title>[^<]*Error: Invalid session\s*<\/title>/iu;
-
 function checkLegacyPage(text: string): never {
   checkLoginPage(text);
-  if (LEGACY_INVALID_SESSION.test(text)) {
-    throw providerError({ kind: "sessionExpired", retryable: false }, "invalid legacy session");
-  }
   throw malformed();
 }
 
