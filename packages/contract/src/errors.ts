@@ -13,6 +13,46 @@ const ERROR_KINDS = [
 
 export type ProviderErrorKind = (typeof ERROR_KINDS)[number];
 
+/** Optional, provider-independent explanation for presenting a more precise error. */
+export type ProviderErrorReason =
+  | "accessDenied"
+  | "accountServiceUnavailable"
+  | "contestFinished"
+  | "contestNotStarted"
+  | "contestUnavailable"
+  | "databaseFailure"
+  | "disqualified"
+  | "duplicateSubmission"
+  | "invalidContestId"
+  | "invalidLanguageId"
+  | "invalidLogin"
+  | "invalidParameter"
+  | "invalidProblemId"
+  | "invalidRunId"
+  | "invalidSession"
+  | "invalidSubmissionId"
+  | "languageDisabled"
+  | "languageDisabledForProblem"
+  | "languageUnavailable"
+  | "participantsSuspended"
+  | "pluginUnavailable"
+  | "problemDeadlinePassed"
+  | "problemUnavailable"
+  | "rateExceeded"
+  | "registrationIncomplete"
+  | "reportMissing"
+  | "reportUnavailable"
+  | "reportViewingDisabled"
+  | "serviceUnavailable"
+  | "sourceMissing"
+  | "sourceUnavailable"
+  | "sourceViewingDisabled"
+  | "submissionQuotaExceeded"
+  | "testMissing"
+  | "testUnavailable"
+  | "tooManyAttempts"
+  | "unknownLogin";
+
 type Failure =
   | { readonly kind: "submitOutcomeUnknown"; readonly retryable: false }
   | {
@@ -22,6 +62,7 @@ type Failure =
 
 /** Only the message is displayable. The underlying cause stays available for local diagnostics. */
 export type ProviderError = Error & {
+  readonly reason?: ProviderErrorReason;
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
 };
@@ -29,7 +70,7 @@ export type ProviderError = Error & {
 /** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
 type FailureDetail =
   | { readonly httpStatus: number }
-  | { readonly reason: string }
+  | { readonly reason: string; readonly userReason?: ProviderErrorReason }
   | { readonly timeoutMs: number };
 
 const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string => {
@@ -50,7 +91,11 @@ export const providerError = (
   cause: unknown,
   detail?: FailureDetail,
 ): ProviderError =>
-  Object.assign(new Error(failureMessage(kind, detail), { cause }), { kind, retryable });
+  Object.assign(new Error(failureMessage(kind, detail), { cause }), {
+    kind,
+    retryable,
+    ...(detail && "userReason" in detail && { reason: detail.userReason }),
+  });
 
 const isErrorKind = (value: unknown): value is ProviderErrorKind =>
   ERROR_KINDS.some((kind) => kind === value);
