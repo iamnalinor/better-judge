@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "../../.cache/tsc/adapters.tsbuildinfo",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../contract/tsconfig.build.json"
+    }
+  ]
+}

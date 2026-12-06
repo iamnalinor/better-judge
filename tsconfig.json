@@ -1,0 +1,41 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "isolatedDeclarations": false,
+    "allowJs": true,
+    "checkJs": true,
+    "types": ["node"],
+    "paths": {
+      "@better-judge/*": ["./packages/*/src/index.ts"]
+    },
+    "tsBuildInfoFile": ".cache/tsc/tools.tsbuildinfo"
+  },
+  "include": ["*.config.ts", "eslint-plugins.d.ts", ".dependency-cruiser.mjs"],
+  "references": [
+    {
+      "path": "./packages/contract/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/provider-ejudge/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/provider-mock/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/auth/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/transport-ext/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/adapters/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/runner/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/ui/tsconfig.build.json"
+    }
+  ]
+}

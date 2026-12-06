@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "isolatedDeclarations": false,
+    "rewriteRelativeImportExtensions": true,
+    "paths": {
+      "@better-judge/contract": ["./src/index.ts"]
+    }
+  },
+  "include": ["src", "tests"]
+}
