@@ -23,7 +23,7 @@ import { SubmitButtonGroup, SubmitErrorBanner } from "./submit-section.tsx";
 export type WorkspaceEditorSlotProps = {
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly language?: Language;
+  readonly language?: Language | undefined;
   readonly draftKey: string;
   readonly readOnly?: boolean;
   readonly embedded?: boolean;
@@ -32,7 +32,7 @@ export type WorkspaceEditorSlotProps = {
 
 export type WorkspaceLocalRunSlotProps = {
   readonly code: string;
-  readonly language?: Language;
+  readonly language?: Language | undefined;
   readonly samples: readonly SampleTest[];
   readonly limits: ResourceLimits;
   readonly problemId: ProblemId;
@@ -182,7 +182,7 @@ const EditorFileUpload = ({
 
 export type WorkspaceEditorCardProps = {
   readonly languages: readonly Language[];
-  readonly selectedLangId?: LanguageId;
+  readonly selectedLangId?: LanguageId | undefined;
   readonly onSelectLang: (id: LanguageId) => void;
   readonly code: string;
   readonly onCodeChange: (value: string) => void;
@@ -197,7 +197,7 @@ export type WorkspaceEditorCardProps = {
   readonly onCheckRuns: () => void;
   readonly onDismissSubmitError: () => void;
   readonly embedded?: boolean;
-  readonly renderEditor?: (props: WorkspaceEditorSlotProps) => ReactNode;
+  readonly renderEditor?: ((props: WorkspaceEditorSlotProps) => ReactNode) | undefined;
 };
 
 /** Code editor panel with language selector, file upload, submit controls, and pluggable editor slot. */
@@ -270,7 +270,7 @@ export const WorkspaceEditorCard = ({
 
 export type WorkspaceBottomCardProps = {
   readonly slotProps: WorkspaceLocalRunSlotProps;
-  readonly renderLocalRun?: (props: WorkspaceLocalRunSlotProps) => ReactNode;
+  readonly renderLocalRun?: ((props: WorkspaceLocalRunSlotProps) => ReactNode) | undefined;
 };
 
 export const WorkspaceBottomCard = ({

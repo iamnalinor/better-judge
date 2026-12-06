@@ -33,7 +33,7 @@ export const WorkspaceSidebar = ({
       {isOpen && <span className="pl-2 text-footnote font-semibold text-muted">Задачи</span>}
       <button
         aria-label={isOpen ? "Свернуть список задач" : "Развернуть список задач"}
-        className="not-disabled:hover:bg-wash bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted"
+        className="bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
         onClick={onToggleOpen}
         type="button"
       >

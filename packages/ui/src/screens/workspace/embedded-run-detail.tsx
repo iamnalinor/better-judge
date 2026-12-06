@@ -1,4 +1,4 @@
-import { type JSX, type RefObject, useLayoutEffect, useRef } from "react";
+import type { JSX, RefObject } from "react";
 
 import type {
   ContestRef,
@@ -17,7 +17,7 @@ import { Button } from "../../kit/primitives/button.tsx";
 import { ChevronLeft, External } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { describeUiError } from "../parts/error-view.ts";
-import { firstErrorLine } from "../parts/run-detail/compiler-log.tsx";
+import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
 import { RunCode, type RunCodeHandle } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
 import { RunFacts } from "../parts/run-detail/run-facts.tsx";
@@ -50,7 +50,7 @@ const EmbeddedRunContent = ({
     <div className="bj-fade-in flex flex-col gap-5 px-5 pt-3 pb-5">
       <div className="-ml-2 flex items-center gap-1 text-footnote">
         <button
-          className="not-disabled:hover:bg-wash bj-press flex h-8 items-center gap-1 rounded-md border-0 bg-transparent px-2 text-muted"
+          className="bj-press flex h-8 items-center gap-1 rounded-md border-0 bg-transparent px-2 text-muted not-disabled:hover:bg-wash"
           onClick={onBack}
           type="button"
         >
@@ -63,7 +63,7 @@ const EmbeddedRunContent = ({
         <span className="px-1.5 font-semibold text-ink">{activeRun.id}</span>
         <span className="flex-1" />
         <Link
-          className="bj-quiet flex h-8 items-center gap-1.5 text-muted"
+          className="flex h-8 items-center gap-1.5 text-muted not-disabled:hover:text-ink"
           title="Открыть страницу посылки"
           to={contestHref.run(router.basePath, contestRef.contestId, activeRun.id)}
         >
@@ -119,21 +119,13 @@ export const EmbeddedRunDetail = ({
   problem,
   runId,
 }: EmbeddedRunDetailProps): JSX.Element => {
-  const runCodeRef = useRef<null | RunCodeHandle>(null);
   const runQuery = useRunQuery(contestRef, runId, {
     ...(initialSummary !== undefined && { initialVerdict: initialSummary.verdict }),
     poll: true,
   });
 
   const run = runQuery.data;
-  useLayoutEffect(() => {
-    const line = run?.verdict.kind === "CE" ? firstErrorLine(run.compilerLog) : null;
-    if (line === null) {
-      runCodeRef.current?.clear();
-    } else {
-      runCodeRef.current?.highlight(line);
-    }
-  }, [run?.compilerLog, run?.id, run?.verdict.kind]);
+  const runCodeRef = useHighlightedRunCode(run);
 
   if (runQuery.isPending) {
     return <RunPanelSkeleton />;

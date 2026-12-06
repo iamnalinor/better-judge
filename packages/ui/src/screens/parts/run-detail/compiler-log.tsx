@@ -1,4 +1,8 @@
-import { Fragment, type JSX, type ReactNode } from "react";
+import { Fragment, type JSX, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+
+import type { RunDetails } from "@better-judge/contract";
+
+import type { RunCodeHandle } from "./run-code.tsx";
 
 const FILE_LINE_RE = /[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):(\d+)|line (\d+)/i;
 const TOKEN_RE = /[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):(\d+)|\berror:|\bwarning:/gi;
@@ -112,4 +116,19 @@ export const CompilerLog = ({ isPage, log, onJumpLine }: CompilerLogProps): JSX.
       ))}
     </pre>
   );
+};
+
+export const useHighlightedRunCode = (
+  run: RunDetails | undefined,
+): RefObject<null | RunCodeHandle> => {
+  const runCodeRef = useRef<RunCodeHandle>(null);
+  useLayoutEffect(() => {
+    const line = run?.verdict.kind === "CE" ? firstErrorLine(run.compilerLog) : null;
+    if (line === null) {
+      runCodeRef.current?.clear();
+    } else {
+      runCodeRef.current?.highlight(line);
+    }
+  }, [run?.compilerLog, run?.id, run?.verdict.kind]);
+  return runCodeRef;
 };

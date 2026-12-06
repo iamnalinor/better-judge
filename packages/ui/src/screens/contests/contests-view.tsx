@@ -3,16 +3,14 @@ import { type JSX, useEffect } from "react";
 
 import type { ContestSummary } from "@better-judge/contract";
 
-import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
-import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
-import { Button } from "../../kit/primitives/button.tsx";
 import { contestHref } from "../../router/paths.ts";
-import { describeUiError } from "../parts/error-view.ts";
 import { formatShortDate, formatTimeLeft } from "../parts/format.ts";
+import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useNow } from "../parts/use-now.ts";
 import { ManualContestEntry } from "./manual-contest-entry.tsx";
@@ -20,10 +18,6 @@ import { ManualContestEntry } from "./manual-contest-entry.tsx";
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
 };
-
-type CatalogResult =
-  | { readonly available: false }
-  | { readonly available: true; readonly contests: readonly ContestSummary[] };
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
 const ROW_COLS = "grid grid-cols-[56px_minmax(0,1fr)_auto] md:grid-cols-[72px_minmax(0,1fr)_180px]";
@@ -50,10 +44,9 @@ const ContestRow = ({
   readonly isClosed: boolean;
   readonly now: number;
 }): JSX.Element => {
-  const app = useContestApp();
   const router = useRouterAdapter();
   const Link = router.Link;
-  const hasSession = app.getSession(contest.ref) !== undefined;
+  const hasSession = useSession(contest.ref) !== undefined;
   const loginHref = buildQueryHref(
     contestHref.login(router.basePath),
     new URLSearchParams({ contestId: contest.ref.contestId }),
@@ -62,7 +55,7 @@ const ContestRow = ({
 
   return (
     <div
-      className={`not-disabled:hover:bg-wash relative ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
+      className={`relative not-disabled:hover:bg-wash ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
     >
       <span className="px-3 font-semibold text-muted tabular-nums">{contest.ref.contestId}</span>
       <Link
@@ -128,6 +121,9 @@ const ContestsSections = ({
 };
 
 const useCatalogQuery = () => {
+  type CatalogResult =
+    | { readonly available: false }
+    | { readonly available: true; readonly contests: readonly ContestSummary[] };
   const app = useContestApp();
   const hasCatalogFn = app.provider.catalog !== undefined;
   return useQuery<CatalogResult>({
@@ -150,30 +146,35 @@ const useCatalogRedirect = (isCatalogUnavailable: boolean, knownContestId?: stri
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
 
+  const targetRef = { instance: app.instance, contestId: knownContestId ?? "" };
+  const hasSession = useSession(targetRef) !== undefined;
+
   useEffect(() => {
     if (!isCatalogUnavailable || knownContestId === undefined) {
       return;
     }
-    const targetRef = { instance: app.instance, contestId: knownContestId };
-    const target =
-      app.getSession(targetRef) === undefined
-        ? buildQueryHref(
-            contestHref.login(router.basePath),
-            new URLSearchParams({ contestId: knownContestId }),
-          )
-        : contestHref.runs(router.basePath, knownContestId);
+    const target = hasSession
+      ? contestHref.runs(router.basePath, knownContestId)
+      : buildQueryHref(
+          contestHref.login(router.basePath),
+          new URLSearchParams({ contestId: knownContestId }),
+        );
     void navigate(target, { replace: true });
-  }, [app, isCatalogUnavailable, knownContestId, navigate, router.basePath]);
+  }, [hasSession, isCatalogUnavailable, knownContestId, navigate, router.basePath]);
 };
 
-/** Contest catalog screen; redirects to login when catalog is unavailable and contestId is known, or prompts for manual input. */
-export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
+const useCatalogScreen = (defaultContestId?: string) => {
   const app = useContestApp();
   const router = useRouterAdapter();
   const location = router.useLocation();
 
-  const knownContestId =
-    defaultContestId ?? readSearchParams(location.search).get("contestId") ?? app.defaultContestId;
+  const knownContestId = [
+    defaultContestId,
+    readSearchParams(location.search).get("contestId"),
+    app.defaultContestId,
+  ]
+    .map((value) => value?.trim())
+    .find((value) => value !== undefined && value.length > 0);
   const catalogQuery = useCatalogQuery();
   const isCatalogUnavailable =
     app.provider.catalog === undefined ||
@@ -182,6 +183,13 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
   const now = useNow(contests.length > 0, 1000);
 
   useCatalogRedirect(isCatalogUnavailable, knownContestId);
+  return { catalogQuery, contests, isCatalogUnavailable, knownContestId, now };
+};
+
+/** Contest catalog screen with a login or manual entry fallback. */
+export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
+  const { catalogQuery, contests, isCatalogUnavailable, knownContestId, now } =
+    useCatalogScreen(defaultContestId);
   useEffect(() => {
     document.title = "Контесты · Better Judge";
   }, []);
@@ -193,25 +201,13 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
     return <ContestsSkeleton />;
   }
   if (catalogQuery.isError) {
-    const copy = describeUiError(catalogQuery.error);
     return (
-      <main className={`${LAYOUT_PAGE} pt-8 pb-24`}>
-        <ErrorPanel
-          actions={
-            <Button
-              onClick={() => {
-                void catalogQuery.refetch();
-              }}
-              variant="primary"
-            >
-              Повторить
-            </Button>
-          }
-          description={copy.description}
-          summary={copy.summary}
-          title={copy.title}
-        />
-      </main>
+      <PageQueryError
+        error={catalogQuery.error}
+        onRetry={() => {
+          void catalogQuery.refetch();
+        }}
+      />
     );
   }
 

@@ -2,23 +2,17 @@ import { type JSX, useEffect } from "react";
 
 import type { ContestRef, ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
-import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
-import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { RunsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
-import { Button } from "../../kit/primitives/button.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
-import { describeUiError } from "../parts/error-view.ts";
-import { buildQueryHref, parseContestRoute, readSearchParams } from "../parts/route-params.ts";
+import { PageQueryError } from "../parts/page-query-error.tsx";
+import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useHasSession } from "../parts/session-guard.tsx";
-import {
-  useContestRef,
-  useContestStatusQuery,
-  useRunQuery,
-  useRunsQuery,
-} from "../parts/session-queries.ts";
+import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
+import { useContestRoute } from "../parts/use-contest-route.ts";
 import { isPollableVerdict } from "../parts/verdict-format.ts";
 import { PaginationBar, RUN_TABLE_COLS, RunRow, RUNS_PER_PAGE } from "./runs-table.tsx";
 
@@ -63,7 +57,7 @@ const RunsContent = ({
     const emptyAction =
       firstProblem === undefined ? undefined : (
         <Link
-          className="bj-prim bj-press inline-flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper"
+          className="bj-press inline-flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
           to={contestHref.problem(router.basePath, contestId, firstProblem.id)}
         >
           К задачам
@@ -142,25 +136,13 @@ const RunsScreenBody = ({
     return <RunsSkeleton />;
   }
   if (runsQuery.isError) {
-    const copy = describeUiError(runsQuery.error);
     return (
-      <main className={`${LAYOUT_PAGE} pt-8 pb-24`}>
-        <ErrorPanel
-          actions={
-            <Button
-              onClick={() => {
-                void runsQuery.refetch();
-              }}
-              variant="primary"
-            >
-              Повторить
-            </Button>
-          }
-          description={copy.description}
-          summary={copy.summary}
-          title={copy.title}
-        />
-      </main>
+      <PageQueryError
+        error={runsQuery.error}
+        onRetry={() => {
+          void runsQuery.refetch();
+        }}
+      />
     );
   }
 
@@ -186,13 +168,7 @@ const RunsScreenBody = ({
 
 /** Contest submissions list with time/memory columns, pagination, and single active-run polling. */
 export const RunsView = ({ contestId: contestIdProp }: RunsViewProps): JSX.Element | null => {
-  const app = useContestApp();
-  const router = useRouterAdapter();
-  const contestId =
-    contestIdProp ??
-    parseContestRoute(router.useLocation().pathname, router.basePath).contestId ??
-    app.defaultContestId;
-  const contestRef = useContestRef(contestId);
+  const { contestId, contestRef } = useContestRoute(contestIdProp);
   const hasSession = useHasSession(contestRef);
 
   useEffect(() => {

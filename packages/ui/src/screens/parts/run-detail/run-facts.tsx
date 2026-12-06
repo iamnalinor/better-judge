@@ -6,7 +6,13 @@ import { useRouterAdapter } from "../../../app/contest-app-provider.tsx";
 import { isTransitionalVerdict } from "../../../kit/display/verdict.tsx";
 import { External } from "../../../kit/primitives/icons.tsx";
 import { contestHref } from "../../../router/paths.ts";
-import { formatFullDate, formatMemoryBytes, formatShortDate, formatTimeMs } from "../format.ts";
+import {
+  formatFullDate,
+  formatMemoryBytes,
+  formatProblemLabel,
+  formatShortDate,
+  formatTimeMs,
+} from "../format.ts";
 
 export type RunFactsProps = {
   readonly contestId: string;
@@ -28,13 +34,6 @@ const Fact = ({
     <dd className="m-0 truncate text-subhead text-ink">{children}</dd>
   </div>
 );
-
-const formatProblemText = (problem: ProblemSummary | undefined, fallbackId: string): string => {
-  if (problem === undefined) {
-    return fallbackId;
-  }
-  return problem.title === undefined ? problem.shortName : `${problem.shortName}. ${problem.title}`;
-};
 
 const formatRunTime = (run: RunSummary): null | string => {
   if (run.timeMs === undefined) {
@@ -78,7 +77,7 @@ export const RunFacts = ({
 }: RunFactsProps): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  const problemLabel = formatProblemText(problem, run.problemId);
+  const problemLabel = formatProblemLabel(problem, run.problemId);
   const listClass =
     size === "page"
       ? "m-0 flex flex-wrap gap-x-10 gap-y-4 border-t border-rule pt-4"
@@ -89,7 +88,7 @@ export const RunFacts = ({
       {size === "page" && (
         <Fact label="Задача">
           <Link
-            className="bj-quiet flex min-w-0 items-center gap-1.5"
+            className="flex min-w-0 items-center gap-1.5 not-disabled:hover:text-ink"
             title={problem?.title ?? problemLabel}
             to={contestHref.problem(router.basePath, contestId, run.problemId)}
           >

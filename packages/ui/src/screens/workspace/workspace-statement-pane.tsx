@@ -33,9 +33,9 @@ const PHASE_LABELS: Readonly<Record<NonNullable<ContestStatus["phase"]>, string>
 
 export type WorkspaceStatementPaneProps = {
   readonly contestRef: ContestRef;
-  readonly problemSummary?: ProblemSummary;
-  readonly problemDetails?: ProblemDetails;
-  readonly statement?: Statement;
+  readonly problemSummary?: ProblemSummary | undefined;
+  readonly problemDetails?: ProblemDetails | undefined;
+  readonly statement?: Statement | undefined;
   readonly isStatementPending: boolean;
   readonly statementError: unknown;
   readonly onRetryStatement: () => void;
@@ -51,7 +51,7 @@ export type WorkspaceStatementPaneProps = {
   readonly onSelectRun: (id: null | RunId) => void;
   readonly languages: readonly Language[];
   readonly editorCode: string;
-  readonly width?: number;
+  readonly width?: number | undefined;
 };
 
 const ProblemMetaRow = ({
@@ -59,7 +59,7 @@ const ProblemMetaRow = ({
   problemDetails,
 }: {
   readonly phase?: ContestStatus["phase"];
-  readonly problemDetails?: ProblemDetails;
+  readonly problemDetails?: ProblemDetails | undefined;
 }): JSX.Element => {
   const phaseText = phase === undefined ? "неизвестно" : PHASE_LABELS[phase];
   const timeMs = problemDetails?.limits.timeMs;
@@ -80,6 +80,48 @@ const ProblemMetaRow = ({
         Статус <span className="text-ink">{phaseText}</span>
       </span>
     </div>
+  );
+};
+
+const StatementError = ({
+  error,
+  onRetry,
+}: {
+  readonly error: unknown;
+  readonly onRetry: () => void;
+}): JSX.Element => {
+  const copy = describeUiError(error);
+  return (
+    <div className="p-4">
+      <ErrorPanel
+        actions={
+          <Button onClick={onRetry} size="sm" variant="primary">
+            Повторить
+          </Button>
+        }
+        description={copy.description}
+        summary={copy.summary}
+        title={copy.title}
+      />
+    </div>
+  );
+};
+
+const ProblemHeading = ({
+  summary,
+}: {
+  readonly summary: ProblemSummary | undefined;
+}): JSX.Element | null => {
+  if (summary === undefined) {
+    return null;
+  }
+  return (
+    <h1 className="m-0 text-title3 font-semibold text-ink">
+      {summary.shortName}
+      {summary.title !== undefined &&
+        summary.title.length > 0 &&
+        `. ${nonBreakingHyphen(summary.title)}`}
+    </h1>
   );
 };
 
@@ -113,35 +155,13 @@ const StatementDescriptionTab = ({
     return <StatementSkeleton />;
   }
   if (statementError !== null && statementError !== undefined) {
-    const copy = describeUiError(statementError);
-    return (
-      <div className="p-4">
-        <ErrorPanel
-          actions={
-            <Button onClick={onRetryStatement} size="sm" variant="primary">
-              Повторить
-            </Button>
-          }
-          description={copy.description}
-          summary={copy.summary}
-          title={copy.title}
-        />
-      </div>
-    );
+    return <StatementError error={statementError} onRetry={onRetryStatement} />;
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto p-5">
-      {problemSummary !== undefined && (
-        <h1 className="m-0 text-title3 font-semibold text-ink">
-          {problemSummary.shortName}
-          {problemSummary.title !== undefined && `. ${nonBreakingHyphen(problemSummary.title)}`}
-        </h1>
-      )}
-      <ProblemMetaRow
-        {...(phase !== undefined && { phase })}
-        {...(problemDetails !== undefined && { problemDetails })}
-      />
+      <ProblemHeading summary={problemSummary} />
+      <ProblemMetaRow phase={phase} problemDetails={problemDetails} />
       {hasDeadlines && problemSummary !== undefined && (
         <DeadlineStrip notes={deadlineNotes} nowMs={adjustedNow} problemId={problemSummary.id} />
       )}

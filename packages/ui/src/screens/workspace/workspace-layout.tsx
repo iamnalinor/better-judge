@@ -61,6 +61,55 @@ const BoundSplitter = ({
   );
 };
 
+const ResizableSidebar = ({
+  activeProblemId,
+  isListOpen,
+  latestByProblem,
+  onChange,
+  onCommit,
+  onPickProblem,
+  onReset,
+  onToggle,
+  problems,
+  width,
+}: Pick<
+  WorkspaceDesktopLayoutProps,
+  "activeProblemId" | "latestByProblem" | "onPickProblem" | "problems"
+> & {
+  readonly isListOpen: boolean;
+  readonly onChange: (value: number) => void;
+  readonly onCommit: () => void;
+  readonly onReset: () => void;
+  readonly onToggle: () => void;
+  readonly width: number;
+}): JSX.Element => (
+  <>
+    <WorkspaceSidebar
+      isOpen={isListOpen}
+      latestByProblem={latestByProblem}
+      onPick={onPickProblem}
+      onToggleOpen={onToggle}
+      problems={problems}
+      width={width}
+      {...(activeProblemId !== undefined && { activeProblemId })}
+    />
+    {isListOpen ? (
+      <BoundSplitter
+        ariaLabel="Изменить ширину списка задач"
+        max={480}
+        min={220}
+        onChange={onChange}
+        onCommit={onCommit}
+        onReset={onReset}
+        orientation="vertical"
+        value={width}
+      />
+    ) : (
+      <div className="w-2 flex-none" />
+    )}
+  </>
+);
+
 export const WorkspaceDesktopLayout = ({
   activeProblemId,
   bottomCard,
@@ -79,37 +128,26 @@ export const WorkspaceDesktopLayout = ({
 
   return (
     <main className="flex min-h-[calc(100dvh-64px)] flex-1 overflow-hidden bg-ground p-2">
-      <WorkspaceSidebar
-        isOpen={isListOpen}
+      <ResizableSidebar
+        isListOpen={isListOpen}
         latestByProblem={latestByProblem}
-        onPick={onPickProblem}
-        onToggleOpen={() => {
+        onChange={(listW) => {
+          setSplit((prev) => ({ ...prev, listW }));
+        }}
+        onCommit={() => {
+          saveSplitSizes(split);
+        }}
+        onPickProblem={onPickProblem}
+        onReset={() => {
+          commit({ ...split, listW: DEFAULT_SPLIT.listW });
+        }}
+        onToggle={() => {
           setIsListOpen((prev) => !prev);
         }}
         problems={problems}
         width={split.listW}
         {...(activeProblemId !== undefined && { activeProblemId })}
       />
-      {isListOpen ? (
-        <BoundSplitter
-          ariaLabel="Изменить ширину списка задач"
-          max={480}
-          min={220}
-          onChange={(listW) => {
-            setSplit((prev) => ({ ...prev, listW }));
-          }}
-          onCommit={() => {
-            saveSplitSizes(split);
-          }}
-          onReset={() => {
-            commit({ ...split, listW: DEFAULT_SPLIT.listW });
-          }}
-          orientation="vertical"
-          value={split.listW}
-        />
-      ) : (
-        <div className="w-2 flex-none" />
-      )}
       {renderStatement(split.stmtW)}
       <BoundSplitter
         ariaLabel="Изменить ширину условия"

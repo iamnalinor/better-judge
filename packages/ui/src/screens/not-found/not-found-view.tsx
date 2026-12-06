@@ -26,7 +26,7 @@ export const NotFoundView = ({
     <NotFound
       action={
         <Link
-          className="bj-prim bj-press inline-flex h-10 items-center justify-center rounded-md bg-ink px-4 text-subhead font-semibold text-paper"
+          className="bj-press inline-flex h-10 items-center justify-center rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
           to={target}
         >
           {actionLabel}

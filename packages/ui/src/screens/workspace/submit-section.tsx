@@ -97,7 +97,7 @@ export const SubmitButtonGroup = ({
         </span>
       )}
       <button
-        className={`bj-press hit-44 relative flex h-8 items-center gap-1.5 rounded-md border-0 px-3 text-footnote font-semibold whitespace-nowrap ${canSubmit || justSent ? "bj-prim bg-ink text-paper" : "bg-wash text-muted"}`}
+        className={`bj-press hit-44 relative flex h-8 items-center gap-1.5 rounded-md border-0 px-3 text-footnote font-semibold whitespace-nowrap ${canSubmit || justSent ? "bg-ink text-paper not-disabled:hover:bg-ink-hover" : "bg-wash text-muted"}`}
         disabled={!canSubmit}
         onClick={onSubmit}
         title={hasBlockingBanner ? blockingNotice : keysText(SHORTCUTS.submit)}

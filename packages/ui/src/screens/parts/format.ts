@@ -1,3 +1,5 @@
+import type { ProblemSummary } from "@better-judge/contract";
+
 const MONTHS_SHORT = [
   "янв",
   "фев",
@@ -47,12 +49,6 @@ export const plural = (count: number, forms: readonly [string, string, string]):
 export const formatShortDate = (ms: number): string => {
   const date = new Date(ms);
   const month = MONTHS_SHORT[date.getMonth()] ?? "";
-  return `${date.getDate()} ${month}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-};
-
-export const formatDayMonthTime = (ms: number): string => {
-  const date = new Date(ms);
-  const month = MONTHS_FULL[date.getMonth()] ?? "";
   return `${date.getDate()} ${month}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 };
 
@@ -129,3 +125,13 @@ export const formatMemoryBytes = (bytes: number | undefined): string => {
 
 /** Keeps a hyphenated word on a single line. */
 export const nonBreakingHyphen = (text: string): string => text.replaceAll("-", "-\u{2060}");
+
+export const formatProblemLabel = (
+  problem: ProblemSummary | undefined,
+  fallbackId: string,
+): string => {
+  if (problem === undefined) {
+    return fallbackId;
+  }
+  return problem.title === undefined ? problem.shortName : `${problem.shortName}. ${problem.title}`;
+};

@@ -55,7 +55,7 @@ export const ProblemRow = ({
   return (
     <button
       aria-current={isCurrent ? "true" : undefined}
-      className={`not-disabled:hover:bg-wash bj-press flex w-full items-center gap-3 border-0 border-b border-rule pr-4 pl-5 text-left text-subhead ${isCurrent ? "bg-wash" : "bg-transparent"} ${dense ? "min-h-12" : "min-h-14"}`}
+      className={`bj-press flex w-full items-center gap-3 border-0 border-b border-rule pr-4 pl-5 text-left text-subhead not-disabled:hover:bg-wash ${isCurrent ? "bg-wash" : "bg-transparent"} ${dense ? "min-h-12" : "min-h-14"}`}
       onClick={() => {
         onPick(problem.id);
       }}
@@ -127,7 +127,7 @@ export const RailItem = ({
     <button
       aria-current={isCurrent ? "true" : undefined}
       aria-label={`${problem.shortName}. ${titleText}: ${railStateText(latestRun)}`}
-      className={`bj-press flex flex-none items-center justify-center border-0 ${horizontal ? "size-11 rounded-md" : "h-12 w-full border-b border-rule"} ${isCurrent ? "bg-wash" : "not-disabled:hover:bg-wash bg-transparent"}`}
+      className={`bj-press flex flex-none items-center justify-center border-0 ${horizontal ? "size-11 rounded-md" : "h-12 w-full border-b border-rule"} ${isCurrent ? "bg-wash" : "bg-transparent not-disabled:hover:bg-wash"}`}
       onClick={() => {
         onPick(problem.id);
       }}

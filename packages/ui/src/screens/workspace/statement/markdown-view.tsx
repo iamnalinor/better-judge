@@ -168,14 +168,11 @@ const renderBlockToken = (
   loadAttachment: AttachmentLoader | undefined,
   key: string,
 ): JSX.Element | null => {
-  if (token.type === "space") {
-    return null;
-  }
-  return (
-    renderSimpleBlock(token, loadAttachment, key) ??
-    renderContainerBlock(token, loadAttachment, key) ??
-    renderInlineToken(token, loadAttachment, key)
-  );
+  return token.type === "space"
+    ? null
+    : (renderSimpleBlock(token, loadAttachment, key) ??
+        renderContainerBlock(token, loadAttachment, key) ??
+        renderInlineToken(token, loadAttachment, key));
 };
 
 /** Renders Markdown statements to React elements with raw HTML completely disabled and KaTeX enabled. */

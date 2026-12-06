@@ -1,0 +1,173 @@
+import { type JSX, type ReactNode, useCallback } from "react";
+
+import type { ContestRef, ProblemId, RunId } from "@better-judge/contract";
+
+import type { WorkspaceTabState } from "./workspace-route.ts";
+
+import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { formatBlockingDeadlineNotice } from "./deadline-helpers.tsx";
+import { useSubmitAction, type WorkspaceModel } from "./use-workspace-state.ts";
+import {
+  WorkspaceBottomCard,
+  WorkspaceEditorCard,
+  type WorkspaceEditorSlotProps,
+  type WorkspaceLocalRunSlotProps,
+} from "./workspace-editor-pane.tsx";
+import { WorkspaceStatementPane } from "./workspace-statement-pane.tsx";
+
+type WorkspaceEditorColumnProps = {
+  readonly contestRef: ContestRef;
+  readonly isWide: boolean;
+  readonly model: WorkspaceModel;
+  readonly onAfterSubmit: (runId: RunId) => void;
+  readonly onCheckRuns: () => void;
+  readonly renderEditor: ((props: WorkspaceEditorSlotProps) => ReactNode) | undefined;
+  readonly renderLocalRun: ((props: WorkspaceLocalRunSlotProps) => ReactNode) | undefined;
+};
+
+const editorCard = ({
+  activeProblemId,
+  isWide,
+  model,
+  onCheckRuns,
+  renderEditor,
+  submit,
+}: Pick<WorkspaceEditorColumnProps, "isWide" | "model" | "onCheckRuns" | "renderEditor"> & {
+  readonly activeProblemId: ProblemId;
+  readonly submit: ReturnType<typeof useSubmitAction>;
+}): JSX.Element => {
+  const { adjustedNow, availableLanguages, draft, draftKey, hasDeadlines, selectedLangId } = model;
+  const { isJustSent, mutation } = submit;
+  const isSubmittable = model.problemQuery.data?.submittable ?? false;
+  const blockingNotice = hasDeadlines
+    ? formatBlockingDeadlineNotice(model.deadlinesQuery.data ?? [], activeProblemId, adjustedNow)
+    : null;
+  const canSubmit =
+    selectedLangId !== undefined &&
+    isSubmittable &&
+    draft.code.trim().length > 0 &&
+    !mutation.isPending;
+
+  return (
+    <WorkspaceEditorCard
+      blockingNotice={blockingNotice}
+      canSubmit={canSubmit}
+      code={draft.code}
+      draftKey={draftKey}
+      embedded={!isWide}
+      justSent={isJustSent}
+      languages={availableLanguages}
+      onCheckRuns={() => {
+        mutation.reset();
+        onCheckRuns();
+      }}
+      onCodeChange={model.setCode}
+      onDismissSubmitError={mutation.reset}
+      onSelectLang={model.setLanguageId}
+      onSubmit={() => {
+        if (canSubmit) {
+          mutation.mutate({
+            problemId: activeProblemId,
+            languageId: selectedLangId,
+            source: draft.code,
+          });
+        }
+      }}
+      renderEditor={renderEditor}
+      selectedLangId={selectedLangId}
+      sending={mutation.isPending}
+      submitError={mutation.isError ? mutation.error : null}
+      submittable={isSubmittable}
+    />
+  );
+};
+
+export const useWorkspaceEditorColumn = (
+  props: WorkspaceEditorColumnProps,
+): { readonly editorCard: ReactNode; readonly bottomCard: ReactNode } => {
+  const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
+  const { activeProblemId, draft, problemQuery, selectedLanguage, statementQuery, user } = model;
+  const submit = useSubmitAction({
+    contestRef,
+    onSubmitted: onAfterSubmit,
+    ...(activeProblemId !== undefined && { activeProblemId }),
+    ...(user !== undefined && { userId: user.id }),
+  });
+  if (activeProblemId === undefined) {
+    return { editorCard: null, bottomCard: null };
+  }
+  return {
+    editorCard: editorCard({ ...props, activeProblemId, submit }),
+    bottomCard: (
+      <WorkspaceBottomCard
+        renderLocalRun={renderLocalRun}
+        slotProps={{
+          code: draft.code,
+          samples: statementQuery.data?.samples ?? problemQuery.data?.samples ?? [],
+          limits: problemQuery.data?.limits ?? {},
+          problemId: activeProblemId,
+          language: selectedLanguage,
+        }}
+      />
+    ),
+  };
+};
+
+export const WorkspaceStatement = ({
+  contestRef,
+  model,
+  tabs,
+  width,
+}: {
+  readonly contestRef: ContestRef;
+  readonly model: WorkspaceModel;
+  readonly tabs: WorkspaceTabState;
+  readonly width?: number;
+}): JSX.Element => {
+  const app = useContestApp();
+  const { activeProblemId, statusQuery } = model;
+  const loadAttachment = useCallback(
+    async (file: string, signal?: AbortSignal): Promise<Blob> => {
+      if (activeProblemId === undefined) {
+        throw new Error("Cannot load attachment without an active problem");
+      }
+      return await app.runWithSession(
+        contestRef,
+        async (active, sig) => await active.attachment(activeProblemId, file, sig),
+        { retryOnSessionExpired: true, ...(signal !== undefined && { signal }) },
+      );
+    },
+    [activeProblemId, app, contestRef],
+  );
+
+  return (
+    <WorkspaceStatementPane
+      adjustedNow={model.adjustedNow}
+      contestRef={contestRef}
+      deadlineNotes={model.hasDeadlines ? (model.deadlinesQuery.data ?? []) : []}
+      editorCode={model.draft.code}
+      hasDeadlines={model.hasDeadlines}
+      isStatementPending={model.statementQuery.isPending || model.problemQuery.isPending}
+      languages={statusQuery.data?.languages ?? []}
+      leftTab={tabs.leftTab}
+      loadAttachment={loadAttachment}
+      onChangeLeftTab={(tab) => {
+        tabs.updateTabUrl(tab, null, true);
+      }}
+      onRetryStatement={() => {
+        void model.statementQuery.refetch();
+      }}
+      onSelectRun={(id) => {
+        tabs.updateTabUrl("subs", id);
+      }}
+      openRunId={tabs.openRunId}
+      phase={statusQuery.data?.phase}
+      problemDetails={model.problemQuery.data}
+      problemRuns={model.problemRunsQuery.data ?? []}
+      problemSummary={model.activeProblemSummary}
+      statement={model.statementQuery.data}
+      statementError={model.statementQuery.isError ? model.statementQuery.error : null}
+      width={width}
+    />
+  );
+};

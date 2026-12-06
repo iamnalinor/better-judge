@@ -13,9 +13,8 @@ const canExpandTest = (
   protocolDepth: RunDetails["protocolDepth"],
   hasRunTestLoader: boolean,
 ): boolean =>
-  test.comment !== undefined && test.comment.length > 0
-    ? true
-    : protocolDepth === "testData" && (test.data !== undefined || hasRunTestLoader);
+  (test.comment !== undefined && test.comment.length > 0) ||
+  (protocolDepth === "testData" && (test.data !== undefined || hasRunTestLoader));
 
 const gridColsClass = (isPage: boolean, hasAnyExpandable: boolean): string => {
   if (isPage) {
@@ -117,7 +116,7 @@ const ProtocolRow = ({
       {isExpandable ? (
         <button
           aria-expanded={isExpanded}
-          className={`not-disabled:hover:bg-wash grid w-full ${cols} items-center gap-2 border-0 bg-transparent text-left ${padClass}`}
+          className={`grid w-full not-disabled:hover:bg-wash ${cols} items-center gap-2 border-0 bg-transparent text-left ${padClass}`}
           onClick={onToggle}
           type="button"
         >

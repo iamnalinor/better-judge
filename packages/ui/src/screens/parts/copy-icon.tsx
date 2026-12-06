@@ -84,7 +84,7 @@ export const CopyIcon = ({
     <span className="relative flex">
       <button
         aria-label={label}
-        className={`not-disabled:hover:bg-wash bj-press hit-44 relative flex items-center justify-center rounded-md border-0 bg-transparent text-muted ${compact ? "size-6" : "size-8"}`}
+        className={`bj-press hit-44 relative flex items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash ${compact ? "size-6" : "size-8"}`}
         onClick={() => {
           void handleCopy();
         }}
@@ -96,6 +96,7 @@ export const CopyIcon = ({
       {errorText !== null && (
         <span
           className="bj-pop pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-[200px] rounded-md border border-rule bg-card px-2 py-1 text-caption text-bad shadow-lg"
+          data-open=""
           role="status"
         >
           {errorText}

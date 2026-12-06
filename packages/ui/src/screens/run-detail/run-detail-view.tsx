@@ -1,148 +1,34 @@
-import { type JSX, useEffect, useLayoutEffect, useRef } from "react";
+import { type JSX, useEffect } from "react";
 
 import {
   runId as brandRunId,
   type ContestRef,
   isProviderError,
+  type RunDetails,
   type RunId,
-  type RunSummary,
 } from "@better-judge/contract";
 
-import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { verdictInfo } from "../../kit/display/verdict.tsx";
-import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { RunPageSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
-import { Button } from "../../kit/primitives/button.tsx";
 import { ChevronLeft } from "../../kit/primitives/icons.tsx";
-import { Kbd } from "../../kit/primitives/kbd.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
-import { describeUiError } from "../parts/error-view.ts";
-import { parseContestRoute } from "../parts/route-params.ts";
-import { firstErrorLine } from "../parts/run-detail/compiler-log.tsx";
-import { RunCode, type RunCodeHandle } from "../parts/run-detail/run-code.tsx";
+import { PageQueryError } from "../parts/page-query-error.tsx";
+import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
+import { RunCode } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
 import { RunFacts } from "../parts/run-detail/run-facts.tsx";
 import { RunVerdict } from "../parts/run-detail/run-verdict.tsx";
 import { useHasSession } from "../parts/session-guard.tsx";
-import {
-  useContestRef,
-  useContestStatusQuery,
-  useRunQuery,
-  useRunsQuery,
-} from "../parts/session-queries.ts";
+import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
+import { useContestRoute } from "../parts/use-contest-route.ts";
+import { findAdjacentRuns, RunNavigationFooter, useRunArrowShortcuts } from "./run-navigation.tsx";
 
 export type RunDetailViewProps = {
   readonly contestId?: string;
   readonly runId?: string;
-};
-
-const isEditableTarget = (target: EventTarget | null): boolean => {
-  if (target instanceof Element && target.closest("[data-run-scroll]") !== null) {
-    return true;
-  }
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return (
-    target.isContentEditable ||
-    target.tagName === "INPUT" ||
-    target.tagName === "TEXTAREA" ||
-    target.tagName === "SELECT"
-  );
-};
-
-const useRunArrowShortcuts = (options: {
-  readonly isActive: boolean;
-  readonly onPrev?: () => void;
-  readonly onNext?: () => void;
-}): void => {
-  const { isActive, onNext, onPrev } = options;
-  useEffect(() => {
-    if (!isActive) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-        return;
-      }
-      if (
-        (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
-        isEditableTarget(event.target)
-      ) {
-        return;
-      }
-      const action = event.key === "ArrowLeft" ? onPrev : onNext;
-      if (action === undefined) {
-        return;
-      }
-      event.preventDefault();
-      action();
-    };
-    globalThis.addEventListener("keydown", handleKeyDown);
-    return () => {
-      globalThis.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isActive, onNext, onPrev]);
-};
-
-const RunNavigationFooter = ({
-  nextRun,
-  onNavigate,
-  prevRun,
-}: {
-  readonly prevRun?: RunSummary;
-  readonly nextRun?: RunSummary;
-  readonly onNavigate: (id: RunId) => void;
-}): JSX.Element => (
-  <div className="mt-8 flex items-center justify-center gap-x-6 border-t border-rule pt-4 text-caption text-faint">
-    <button
-      className="not-disabled:hover:bg-wash bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-1 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
-      disabled={prevRun === undefined}
-      onClick={() => {
-        if (prevRun !== undefined) {
-          onNavigate(prevRun.id);
-        }
-      }}
-      title={prevRun === undefined ? "Предыдущей посылки нет" : `Посылка ${prevRun.id}`}
-      type="button"
-    >
-      <Kbd keys={["←"]} />
-      <span>Предыдущая</span>
-    </button>
-    <button
-      className="not-disabled:hover:bg-wash bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-1 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
-      disabled={nextRun === undefined}
-      onClick={() => {
-        if (nextRun !== undefined) {
-          onNavigate(nextRun.id);
-        }
-      }}
-      title={nextRun === undefined ? "Следующей посылки нет" : `Посылка ${nextRun.id}`}
-      type="button"
-    >
-      <span>Следующая</span>
-      <Kbd keys={["→"]} />
-    </button>
-  </div>
-);
-
-const findAdjacentRuns = (
-  runs: readonly RunSummary[],
-  currentId: RunId,
-): { readonly prevRun?: RunSummary; readonly nextRun?: RunSummary } => {
-  const ordered = runs.toSorted((a, b) => a.submittedAt - b.submittedAt);
-  const idx = ordered.findIndex((item) => item.id === currentId);
-  if (idx === -1) {
-    return {};
-  }
-  const prevRun = ordered[idx - 1];
-  const nextRun = ordered[idx + 1];
-  return {
-    ...(prevRun !== undefined && { prevRun }),
-    ...(nextRun !== undefined && { nextRun }),
-  };
 };
 
 const RunErrorState = ({
@@ -168,95 +54,43 @@ const RunErrorState = ({
       />
     );
   }
-  const copy = describeUiError(error);
-  return (
-    <main className={`${LAYOUT_PAGE} pt-8 pb-24`}>
-      <ErrorPanel
-        actions={
-          <Button onClick={onRetry} variant="primary">
-            Повторить
-          </Button>
-        }
-        description={copy.description}
-        summary={copy.summary}
-        title={copy.title}
-      />
-    </main>
-  );
+  return <PageQueryError error={error} onRetry={onRetry} />;
 };
 
-const RunDetailBody = ({
-  brandedRunId,
+const useRunDocument = (run: RunDetails | undefined) => {
+  const runCodeRef = useHighlightedRunCode(run);
+  useEffect(() => {
+    document.title =
+      run === undefined ? "Посылка · Better Judge" : `Посылка ${run.id} · Better Judge`;
+  }, [run]);
+
+  return runCodeRef;
+};
+
+const RunDetailContent = ({
   contestId,
   contestRef,
+  neighbours,
+  onNavigate,
+  run,
+  runCodeRef,
+  status,
 }: {
   readonly contestId: string;
   readonly contestRef: ContestRef;
-  readonly brandedRunId: RunId;
+  readonly neighbours: {
+    readonly nextRun: ReturnType<typeof findAdjacentRuns>["nextRun"];
+    readonly prevRun: ReturnType<typeof findAdjacentRuns>["prevRun"];
+  };
+  readonly onNavigate: (id: RunId) => void;
+  readonly run: RunDetails;
+  readonly runCodeRef: ReturnType<typeof useRunDocument>;
+  readonly status: ReturnType<typeof useContestStatusQuery>["data"];
 }): JSX.Element => {
   const router = useRouterAdapter();
-  const navigate = router.useNavigate();
   const Link = router.Link;
-  const runCodeRef = useRef<RunCodeHandle>(null);
-
-  const statusQuery = useContestStatusQuery(contestRef);
-  const runsQuery = useRunsQuery(contestRef);
-  const runQuery = useRunQuery(contestRef, brandedRunId, { poll: true });
-  const { nextRun, prevRun } = findAdjacentRuns(runsQuery.data ?? [], brandedRunId);
-  const activeRun = runQuery.data;
-
-  useEffect(() => {
-    document.title =
-      activeRun === undefined ? "Посылка · Better Judge" : `Посылка ${activeRun.id} · Better Judge`;
-  }, [activeRun]);
-
-  useLayoutEffect(() => {
-    const line = activeRun?.verdict.kind === "CE" ? firstErrorLine(activeRun.compilerLog) : null;
-    if (line === null) {
-      runCodeRef.current?.clear();
-    } else {
-      runCodeRef.current?.highlight(line);
-    }
-  }, [activeRun?.compilerLog, activeRun?.id, activeRun?.verdict.kind]);
-
-  const goToRun = (targetId: RunId): void => {
-    void navigate(contestHref.run(router.basePath, contestId, targetId));
-  };
-
-  useRunArrowShortcuts({
-    isActive: activeRun !== undefined,
-    ...(prevRun !== undefined && {
-      onPrev: () => {
-        goToRun(prevRun.id);
-      },
-    }),
-    ...(nextRun !== undefined && {
-      onNext: () => {
-        goToRun(nextRun.id);
-      },
-    }),
-  });
-
-  if (runQuery.isPending) {
-    return <RunPageSkeleton />;
-  }
-  if (runQuery.isError) {
-    return (
-      <RunErrorState
-        basePath={router.basePath}
-        contestId={contestId}
-        error={runQuery.error}
-        onRetry={() => {
-          void runQuery.refetch();
-        }}
-        rawRunId={brandedRunId}
-      />
-    );
-  }
-
-  const run = runQuery.data;
-  const problem = statusQuery.data?.problems.find((item) => item.id === run.problemId);
-  const language = statusQuery.data?.languages.find((item) => item.id === run.languageId);
+  const problem = status?.problems.find((item) => item.id === run.problemId);
+  const language = status?.languages.find((item) => item.id === run.languageId);
 
   return (
     <main className={`${LAYOUT_PAGE} pt-4 pb-24 sm:pt-8`}>
@@ -265,7 +99,7 @@ const RunDetailBody = ({
         className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
       >
         <Link
-          className="bj-quiet flex items-center gap-1"
+          className="flex items-center gap-1 not-disabled:hover:text-ink"
           to={contestHref.runs(router.basePath, contestId)}
         >
           <ChevronLeft size={14} />
@@ -303,12 +137,78 @@ const RunDetailBody = ({
         </div>
       )}
       <RunNavigationFooter
-        onNavigate={goToRun}
-        {...(nextRun !== undefined && { nextRun })}
-        {...(prevRun !== undefined && { prevRun })}
+        onNavigate={onNavigate}
+        {...(neighbours.nextRun !== undefined && { nextRun: neighbours.nextRun })}
+        {...(neighbours.prevRun !== undefined && { prevRun: neighbours.prevRun })}
       />
       <p className="sr-only">{verdictInfo(run.verdict).ru}</p>
     </main>
+  );
+};
+
+const RunDetailBody = ({
+  brandedRunId,
+  contestId,
+  contestRef,
+}: {
+  readonly contestId: string;
+  readonly contestRef: ContestRef;
+  readonly brandedRunId: RunId;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const navigate = router.useNavigate();
+  const statusQuery = useContestStatusQuery(contestRef);
+  const runsQuery = useRunsQuery(contestRef);
+  const runQuery = useRunQuery(contestRef, brandedRunId, { poll: true });
+  const { nextRun, prevRun } = findAdjacentRuns(runsQuery.data ?? [], brandedRunId);
+  const activeRun = runQuery.data;
+  const runCodeRef = useRunDocument(activeRun);
+
+  const goToRun = (targetId: RunId): void => {
+    void navigate(contestHref.run(router.basePath, contestId, targetId));
+  };
+
+  useRunArrowShortcuts({
+    isActive: activeRun !== undefined,
+    ...(prevRun !== undefined && {
+      onPrev: () => {
+        goToRun(prevRun.id);
+      },
+    }),
+    ...(nextRun !== undefined && {
+      onNext: () => {
+        goToRun(nextRun.id);
+      },
+    }),
+  });
+
+  if (runQuery.isPending) {
+    return <RunPageSkeleton />;
+  }
+  if (runQuery.isError) {
+    return (
+      <RunErrorState
+        basePath={router.basePath}
+        contestId={contestId}
+        error={runQuery.error}
+        onRetry={() => {
+          void runQuery.refetch();
+        }}
+        rawRunId={brandedRunId}
+      />
+    );
+  }
+
+  return (
+    <RunDetailContent
+      contestId={contestId}
+      contestRef={contestRef}
+      neighbours={{ nextRun, prevRun }}
+      onNavigate={goToRun}
+      run={runQuery.data}
+      runCodeRef={runCodeRef}
+      status={statusQuery.data}
+    />
   );
 };
 
@@ -317,12 +217,8 @@ export const RunDetailView = ({
   contestId: contestIdProp,
   runId: runIdProp,
 }: RunDetailViewProps): JSX.Element | null => {
-  const app = useContestApp();
-  const router = useRouterAdapter();
-  const parsedRoute = parseContestRoute(router.useLocation().pathname, router.basePath);
-  const contestId = contestIdProp ?? parsedRoute.contestId ?? app.defaultContestId;
+  const { parsedRoute, contestId, contestRef } = useContestRoute(contestIdProp);
   const rawRunId = runIdProp ?? parsedRoute.runId;
-  const contestRef = useContestRef(contestId);
   const hasSession = useHasSession(contestRef);
 
   if (contestId === undefined || contestRef === undefined || rawRunId === undefined) {

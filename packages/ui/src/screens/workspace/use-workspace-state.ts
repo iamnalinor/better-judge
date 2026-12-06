@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   problemId as brandProblemId,
-  runId as brandRunId,
   type ContestRef,
   type ContestStatus,
   type DeadlineNote,
@@ -23,12 +22,10 @@ import {
 import {
   useContestApp,
   useContestMutation,
-  useRouterAdapter,
   useSession,
   useSessionUser,
 } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
-import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
@@ -51,15 +48,9 @@ export type SubmitVariables = {
   readonly source: string;
 };
 
-export type WorkspaceTabState = {
-  readonly leftTab: "desc" | "subs";
-  readonly openRunId: null | RunId;
-  readonly updateTabUrl: (tab: "desc" | "subs", run: null | RunId, shouldReplace?: boolean) => void;
-};
-
 export type WorkspaceModel = {
-  readonly activeProblemId?: ProblemId;
-  readonly activeProblemSummary?: ProblemSummary;
+  readonly activeProblemId: ProblemId | undefined;
+  readonly activeProblemSummary: ProblemSummary | undefined;
   readonly adjustedNow: number;
   readonly allRunsQuery: UseQueryResult<readonly RunSummary[]>;
   readonly availableLanguages: readonly Language[];
@@ -70,13 +61,13 @@ export type WorkspaceModel = {
   readonly problemQuery: UseQueryResult<ProblemDetails>;
   readonly problemRunsQuery: UseQueryResult<readonly RunSummary[]>;
   readonly problems: readonly ProblemSummary[];
-  readonly selectedLangId?: LanguageId;
-  readonly selectedLanguage?: Language;
+  readonly selectedLangId: LanguageId | undefined;
+  readonly selectedLanguage: Language | undefined;
   readonly setCode: (code: string) => void;
   readonly setLanguageId: (id: LanguageId) => void;
   readonly statementQuery: UseQueryResult<Statement>;
   readonly statusQuery: UseQueryResult<ContestStatus>;
-  readonly user?: UserIdentity;
+  readonly user: undefined | UserIdentity;
 };
 
 export const latestRunByProblem = (
@@ -220,28 +211,69 @@ export const useSubmitAction = (options: {
   return { isJustSent, mutation };
 };
 
-export const useWorkspaceTabState = (): WorkspaceTabState => {
-  const router = useRouterAdapter();
-  const navigate = router.useNavigate();
-  const location = router.useLocation();
-  const searchParams = readSearchParams(location.search);
-  const leftTab: "desc" | "subs" = searchParams.get("tab") === "runs" ? "subs" : "desc";
-  const openRunParam = searchParams.get("run");
-  const openRunId: null | RunId =
-    openRunParam !== null && openRunParam.length > 0 ? brandRunId(openRunParam) : null;
+const useWorkspaceLanguages = (
+  languages: readonly Language[] | undefined,
+  allowed: readonly LanguageId[] | undefined,
+  draftLanguage: LanguageId | undefined,
+) => {
+  const availableLanguages = useMemo(
+    () => filterAllowedLanguages(languages ?? [], allowed ?? []),
+    [allowed, languages],
+  );
+  const selectedLangId =
+    draftLanguage !== undefined && availableLanguages.some((item) => item.id === draftLanguage)
+      ? draftLanguage
+      : availableLanguages[0]?.id;
+  const selectedLanguage = availableLanguages.find((item) => item.id === selectedLangId);
 
-  const updateTabUrl = (tab: "desc" | "subs", run: null | RunId, shouldReplace = false): void => {
-    const nextParams = new URLSearchParams();
-    if (tab === "subs") {
-      nextParams.set("tab", "runs");
-    }
-    if (run !== null) {
-      nextParams.set("run", run);
-    }
-    void navigate(buildQueryHref(location.pathname, nextParams), { replace: shouldReplace });
+  return { availableLanguages, selectedLangId, selectedLanguage };
+};
+
+const useProblemWorkspaceData = ({
+  contestRef,
+  rawProblemId,
+  status,
+  userId,
+}: {
+  readonly contestRef: ContestRef;
+  readonly rawProblemId: string | undefined;
+  readonly status: ContestStatus | undefined;
+  readonly userId: string | undefined;
+}) => {
+  const problems = status?.problems ?? [];
+  const activeProblemSummary =
+    rawProblemId === undefined
+      ? problems[0]
+      : problems.find((item) => item.id === brandProblemId(rawProblemId));
+  const activeProblemId = activeProblemSummary?.id;
+
+  const problemQuery = useProblemQuery(contestRef, activeProblemId);
+  const statementQuery = useStatementQuery(contestRef, activeProblemId);
+
+  const draftKey =
+    activeProblemId === undefined || userId === undefined
+      ? ""
+      : buildDraftKey(contestRef, activeProblemId, userId);
+  const { draft, setCode, setLanguageId } = useProblemDraft(draftKey);
+
+  const languages = useWorkspaceLanguages(
+    status?.languages,
+    problemQuery.data?.languages,
+    draft.languageId,
+  );
+
+  return {
+    activeProblemId,
+    activeProblemSummary,
+    ...languages,
+    draft,
+    draftKey,
+    problemQuery,
+    problems,
+    setCode,
+    setLanguageId,
+    statementQuery,
   };
-
-  return { leftTab, openRunId, updateTabUrl };
 };
 
 export const useWorkspaceModel = (
@@ -254,34 +286,13 @@ export const useWorkspaceModel = (
   const allRunsQuery = useRunsQuery(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
 
-  const problems = statusQuery.data?.problems ?? [];
-  const activeProblemSummary =
-    rawProblemId === undefined
-      ? problems[0]
-      : problems.find((item) => item.id === brandProblemId(rawProblemId));
-  const activeProblemId = activeProblemSummary?.id;
-
-  const problemQuery = useProblemQuery(contestRef, activeProblemId);
-  const statementQuery = useStatementQuery(contestRef, activeProblemId);
-  const problemRunsQuery = useRunsQuery(contestRef, activeProblemId);
-
-  const draftKey =
-    activeProblemId === undefined || user === undefined
-      ? ""
-      : buildDraftKey(contestRef, activeProblemId, user.id);
-  const { draft, setCode, setLanguageId } = useProblemDraft(draftKey);
-
-  const availableLanguages = useMemo(
-    () =>
-      filterAllowedLanguages(statusQuery.data?.languages ?? [], problemQuery.data?.languages ?? []),
-    [problemQuery.data?.languages, statusQuery.data?.languages],
-  );
-  const selectedLangId =
-    draft.languageId !== undefined &&
-    availableLanguages.some((item) => item.id === draft.languageId)
-      ? draft.languageId
-      : availableLanguages[0]?.id;
-  const selectedLanguage = availableLanguages.find((item) => item.id === selectedLangId);
+  const problem = useProblemWorkspaceData({
+    contestRef,
+    rawProblemId,
+    status: statusQuery.data,
+    userId: user?.id,
+  });
+  const problemRunsQuery = useRunsQuery(contestRef, problem.activeProblemId);
 
   const hasDeadlines = session?.deadlines !== undefined;
   const now = useNow(hasDeadlines, 60_000);
@@ -289,24 +300,13 @@ export const useWorkspaceModel = (
     statusQuery.data?.clockOffsetMs === undefined ? now : now + statusQuery.data.clockOffsetMs;
 
   return {
-    ...(activeProblemId !== undefined && { activeProblemId }),
-    ...(activeProblemSummary !== undefined && { activeProblemSummary }),
+    ...problem,
     adjustedNow,
     allRunsQuery,
-    availableLanguages,
     deadlinesQuery,
-    draft,
-    draftKey,
     hasDeadlines,
-    problemQuery,
     problemRunsQuery,
-    problems,
-    ...(selectedLangId !== undefined && { selectedLangId }),
-    ...(selectedLanguage !== undefined && { selectedLanguage }),
-    setCode,
-    setLanguageId,
-    statementQuery,
     statusQuery,
-    ...(user !== undefined && { user }),
+    user,
   };
 };

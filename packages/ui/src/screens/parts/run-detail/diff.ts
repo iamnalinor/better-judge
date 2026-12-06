@@ -38,9 +38,15 @@ const buildLcsTable = (oldLines: readonly string[], newLines: readonly string[])
 };
 
 const stepTrace = (
-  oldLines: readonly string[],
-  newLines: readonly string[],
-  table: Int32Array,
+  {
+    oldLines,
+    newLines,
+    table,
+  }: {
+    readonly oldLines: readonly string[];
+    readonly newLines: readonly string[];
+    readonly table: Int32Array;
+  },
   pos: { readonly i: number; readonly j: number },
 ): { readonly op: DiffOp; readonly i: number; readonly j: number } => {
   const width = newLines.length + 1;
@@ -69,7 +75,7 @@ const traceLcsOps = (
   let i = 0;
   let j = 0;
   while (i < oldLines.length && j < newLines.length) {
-    const next = stepTrace(oldLines, newLines, table, { i, j });
+    const next = stepTrace({ oldLines, newLines, table }, { i, j });
     ops.push(next.op);
     i = next.i;
     j = next.j;

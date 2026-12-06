@@ -39,7 +39,7 @@ const RunRowButton = ({
 
   return (
     <button
-      className="not-disabled:hover:bg-wash bj-press grid w-full grid-cols-[56px_1fr_auto] gap-2 border-0 border-b border-rule bg-card px-5 py-3 text-left text-subhead"
+      className="bj-press grid w-full grid-cols-[56px_1fr_auto] gap-2 border-0 border-b border-rule bg-card px-5 py-3 text-left text-subhead not-disabled:hover:bg-wash"
       onClick={() => {
         onSelect(run.id);
       }}
@@ -101,7 +101,7 @@ const SubmissionsFooter = ({
 }): JSX.Element => (
   <div className="flex min-h-9 flex-none items-center justify-center gap-x-5 border-t border-rule px-5 py-1.5 text-caption text-faint">
     <button
-      className="not-disabled:hover:bg-wash bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
+      className="bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint not-disabled:hover:bg-wash enabled:hover:text-ink disabled:opacity-35"
       disabled={olderRun === undefined}
       onClick={() => {
         if (olderRun !== undefined) {
@@ -115,7 +115,7 @@ const SubmissionsFooter = ({
       <span>Предыдущая</span>
     </button>
     <button
-      className="not-disabled:hover:bg-wash bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint enabled:hover:text-ink disabled:opacity-35"
+      className="bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint not-disabled:hover:bg-wash enabled:hover:text-ink disabled:opacity-35"
       disabled={newerRun === undefined}
       onClick={() => {
         if (newerRun !== undefined) {

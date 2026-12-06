@@ -4,16 +4,14 @@ import type { ContestRef, ProblemId, Standings } from "@better-judge/contract";
 
 import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
-import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { StandingsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
-import { Button } from "../../kit/primitives/button.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
-import { describeUiError } from "../parts/error-view.ts";
-import { parseContestRoute } from "../parts/route-params.ts";
+import { PageQueryError } from "../parts/page-query-error.tsx";
 import { useHasSession } from "../parts/session-guard.tsx";
-import { useContestRef, useStandingsQuery, useVariantQuery } from "../parts/session-queries.ts";
+import { useStandingsQuery, useVariantQuery } from "../parts/session-queries.ts";
+import { useContestRoute } from "../parts/use-contest-route.ts";
 import { StandingsHeader, StandingsRowView } from "./standings-row.tsx";
 
 export type StandingsViewProps = {
@@ -74,25 +72,13 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
     return <StandingsSkeleton />;
   }
   if (standingsQuery.isError) {
-    const copy = describeUiError(standingsQuery.error);
     return (
-      <main className={`${LAYOUT_PAGE} pt-8 pb-24`}>
-        <ErrorPanel
-          actions={
-            <Button
-              onClick={() => {
-                void standingsQuery.refetch();
-              }}
-              variant="primary"
-            >
-              Повторить
-            </Button>
-          }
-          description={copy.description}
-          summary={copy.summary}
-          title={copy.title}
-        />
-      </main>
+      <PageQueryError
+        error={standingsQuery.error}
+        onRetry={() => {
+          void standingsQuery.refetch();
+        }}
+      />
     );
   }
 
@@ -121,13 +107,9 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
 export const StandingsView = ({
   contestId: contestIdProp,
 }: StandingsViewProps): JSX.Element | null => {
-  const app = useContestApp();
   const router = useRouterAdapter();
-  const contestId =
-    contestIdProp ??
-    parseContestRoute(router.useLocation().pathname, router.basePath).contestId ??
-    app.defaultContestId;
-  const contestRef = useContestRef(contestId);
+  const app = useContestApp();
+  const { contestId, contestRef } = useContestRoute(contestIdProp);
   const hasSession = useHasSession(contestRef);
   const safeRef = contestRef ?? { instance: app.instance, contestId: "" };
   const hasStandingsFeature = useSession(safeRef)?.standings !== undefined;
