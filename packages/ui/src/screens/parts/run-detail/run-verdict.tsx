@@ -16,18 +16,20 @@ export type RunVerdictProps = {
   readonly size: "page" | "panel";
 };
 
-const OkBadge = (): JSX.Element => (
-  <span className="flex size-6 flex-none items-center justify-center rounded-full bg-ok text-paper">
+const OkBadge = ({ isPage }: { readonly isPage: boolean }): JSX.Element => (
+  <span
+    className={`flex flex-none items-center justify-center rounded-full bg-ok text-paper ${isPage ? "size-8" : "size-6"}`}
+  >
     <svg
       aria-hidden="true"
       fill="none"
-      height={14}
+      height={isPage ? 18 : 14}
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
       strokeWidth="3"
       viewBox="0 0 24 24"
-      width={14}
+      width={isPage ? 18 : 14}
     >
       <path d="M5 12.5l4.5 4.5L19 7.5" />
     </svg>
@@ -101,7 +103,7 @@ export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
   return (
     <span aria-live="polite" className="block">
       <span className="bj-fade-in flex items-center gap-2.5">
-        {run.verdict.kind === "OK" && !isPage && <OkBadge />}
+        {run.verdict.kind === "OK" && <OkBadge isPage={isPage} />}
         <span className={textClass} title={verdictTooltip(run)}>
           <VerdictText variant="head" verdict={run.verdict}>
             {meta.en}
