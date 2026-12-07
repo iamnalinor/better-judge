@@ -75,7 +75,7 @@ export const WorkspaceSidebar = ({
   return (
     <aside
       aria-label="Задачи"
-      className="relative flex-none overflow-hidden rounded-lg border border-rule bg-card"
+      className="list-pane relative flex min-h-0 flex-none flex-col overflow-hidden rounded-lg border border-rule bg-card"
       data-bj-problem-list="pane"
       data-open={isOpen}
       data-resizing={isResizing ? "true" : undefined}
@@ -83,7 +83,7 @@ export const WorkspaceSidebar = ({
     >
       <div
         aria-hidden={!isOpen}
-        className="absolute inset-y-0 left-0 flex flex-col"
+        className="list-full absolute inset-y-0 left-0 flex flex-col"
         data-bj-problem-list="full"
         inert={!isOpen}
         style={{ width: width - 2 }}
@@ -98,7 +98,7 @@ export const WorkspaceSidebar = ({
       </div>
       <div
         aria-hidden={isOpen}
-        className="absolute inset-y-0 left-0 flex w-[54px] flex-col"
+        className="list-rail absolute inset-y-0 left-0 flex w-[54px] flex-col"
         data-bj-problem-list="rail"
         inert={isOpen}
       >
@@ -122,7 +122,7 @@ const SidebarToggle = ({
 }): JSX.Element => (
   <button
     aria-label={isOpen ? "Свернуть список задач" : "Развернуть список задач"}
-    className="bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
+    className="hov bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
     onClick={onToggle}
     type="button"
   >

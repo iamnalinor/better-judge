@@ -13,7 +13,8 @@ import {
   createDefaultQueryClient,
 } from "@better-judge/ui";
 
-import { createMockAppShell } from "./app-shell.tsx";
+import { AppShellError, createMockAppShell } from "./app-shell.tsx";
+import { browserCredentials } from "./browser-credentials.ts";
 import { createDevAdapters } from "./dev-adapter.ts";
 import { createDevCaptcha, DevCaptchaDialog } from "./dev-captcha.tsx";
 import { createDevRunner } from "./dev-runner.ts";
@@ -22,7 +23,6 @@ import { createFaultTransport } from "./fault-transport.ts";
 import { createFetchTransport } from "./fetch-transport.ts";
 import { createMockRoutes, mockRouterAdapter } from "./mock-routes.tsx";
 import { createSavedSessions } from "./saved-sessions.ts";
-import { installClassicScrollbarFade } from "./scrollbar-fade.ts";
 
 const contestInstance = {
   origin: globalThis.location.origin,
@@ -43,6 +43,7 @@ const baseApp = createContestApp({
   provider,
   instance: contestInstance,
   runner: devRunner,
+  credentials: browserCredentials,
   queryClient,
 });
 const app = {
@@ -52,7 +53,9 @@ const app = {
     if (!offline && authFault === "captcha" && !(await captcha.check(signal))) {
       throw new DOMException("Login cancelled", "AbortError");
     }
-    return await baseApp.login(ref, credentials, signal);
+    const user = await baseApp.login(ref, credentials, signal);
+    void browserCredentials.store(credentials, signal);
+    return user;
   },
   logout: async (...[ref, signal]: Parameters<typeof baseApp.logout>) => {
     savedSessions.clear(ref);
@@ -64,11 +67,12 @@ const app = {
   },
 };
 
-const router = createBrowserRouter(createMockRoutes(createMockAppShell(tweaksStore)));
+const router = createBrowserRouter(
+  createMockRoutes(createMockAppShell(tweaksStore), AppShellError),
+);
 
 const MockAppRoot = () => {
   const tweaks = useSyncExternalStore(tweaksStore.subscribe, tweaksStore.getSnapshot);
-  useEffect(installClassicScrollbarFade, []);
   useEffect(() => {
     let locationKey = router.state.location.key;
     return router.subscribe(({ location }) => {

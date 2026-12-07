@@ -47,9 +47,10 @@ const useDockLift = (): number => {
 
 const isPanelInitiallyOpen = (): boolean => {
   try {
-    return localStorage.getItem(PANEL_KEY) === "1";
+    const value = localStorage.getItem(PANEL_KEY);
+    return value === null ? matchMedia("(min-width: 768px)").matches : value === "1";
   } catch {
-    return false;
+    return true;
   }
 };
 
@@ -181,7 +182,7 @@ export const DevPanel = ({ store }: { readonly store: DevTweaksStore }) => {
     <div style={{ ["--bj-dock-lift" as string]: `${dockLift}px` }}>
       <button
         aria-expanded={open}
-        className={`bj-press fixed bottom-[max(1rem,var(--bj-dock-lift,0px))] left-4 z-40 flex h-10 items-center gap-2 rounded-lg border px-3 text-footnote font-semibold shadow-[0_2px_8px_rgb(0_0_0/0.06)] hover:opacity-90 ${open ? "border-ink bg-ink text-paper" : "border-rule bg-card text-muted"}`}
+        className={`hov press fixed bottom-[max(1rem,var(--bj-dock-lift,0px))] left-4 z-40 flex h-10 items-center gap-2 rounded-lg border px-3 text-footnote font-semibold shadow-[0_2px_8px_rgb(0_0_0/0.06)] hover:opacity-90 ${open ? "border-ink bg-ink text-paper" : "border-rule bg-card text-muted"}`}
         onClick={() => {
           toggle(!open);
         }}
@@ -194,7 +195,7 @@ export const DevPanel = ({ store }: { readonly store: DevTweaksStore }) => {
       {open && (
         <aside
           aria-label="Твики прототипа"
-          className={`bj-fade-in fixed z-40 flex max-h-[calc(100dvh-140px)] w-[min(300px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border border-rule bg-card text-ink shadow-[0_12px_32px_rgb(0_0_0/0.14)] ${pos === null ? "bottom-[max(4rem,calc(var(--bj-dock-lift,0px)+3rem))] left-4" : ""}`}
+          className={`pop fixed z-40 flex max-h-[calc(100dvh-140px)] w-[min(300px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border border-rule bg-card text-ink shadow-[0_12px_32px_rgb(0_0_0/0.14)] ${pos === null ? "bottom-[max(4rem,calc(var(--bj-dock-lift,0px)+3rem))] left-4" : ""}`}
           ref={panelRef}
           style={
             pos === null
@@ -219,7 +220,7 @@ export const DevPanel = ({ store }: { readonly store: DevTweaksStore }) => {
             </span>
             <button
               aria-label="Закрыть твики"
-              className="bj-press -mr-1.5 flex size-6 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:text-ink"
+              className="hov press -mr-1.5 flex size-6 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:text-ink"
               onClick={() => {
                 toggle(false);
               }}

@@ -16,7 +16,7 @@ import {
   mountMonacoInstance,
   type TextareaHandoff,
 } from "./monaco-instance.ts";
-import { loadMonaco, resolveMonacoLanguage } from "./monaco-loader.ts";
+import { loadMonaco } from "./monaco-loader.ts";
 
 export type CodeEditorProps = {
   readonly value: string;
@@ -26,6 +26,8 @@ export type CodeEditorProps = {
   readonly readOnly?: boolean;
   readonly ariaLabel: string;
   readonly className?: string;
+  readonly draftKey?: string | undefined;
+  readonly embedded?: boolean;
 };
 
 const formatLoadError = (error: unknown): string =>
@@ -38,19 +40,6 @@ const useSyncEditorOptions = (
   const { isReady, props } = params;
 
   useEffect(() => {
-    const mounted = mountedRef.current;
-    if (mounted === null) {
-      return;
-    }
-    const languageId = resolveMonacoLanguage(props.language);
-    if (mounted.model.getLanguageId() === languageId) {
-      return;
-    }
-    mounted.monaco.editor.setModelLanguage(mounted.model, languageId);
-    mounted.model.updateOptions({ insertSpaces: languageId === "python" });
-  }, [isReady, mountedRef, props.language]);
-
-  useEffect(() => {
     mountedRef.current?.editor.updateOptions({
       readOnly: props.readOnly,
       ariaLabel: props.ariaLabel,
@@ -58,7 +47,46 @@ const useSyncEditorOptions = (
   }, [isReady, mountedRef, props.ariaLabel, props.readOnly]);
 };
 
-const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: LatestEditorProps) => {
+const useEmbeddedTouchScroll = (
+  hostRef: RefObject<HTMLDivElement | null>,
+  embedded: boolean | undefined,
+): void => {
+  useEffect(() => {
+    const host = hostRef.current;
+    if (embedded !== true || host === null) {
+      return;
+    }
+    // Monaco's document listener prevents touchstart by default, which traps native page scroll.
+    const stop = (event: TouchEvent): void => {
+      event.stopPropagation();
+    };
+    host.addEventListener("touchstart", stop, { passive: true });
+    host.addEventListener("touchmove", stop, { passive: true });
+    return () => {
+      host.removeEventListener("touchstart", stop);
+      host.removeEventListener("touchmove", stop);
+    };
+  }, [embedded, hostRef]);
+};
+
+const observeContentHeight = (
+  { editor }: MountedMonaco,
+  setHeight: (height: number) => void,
+): (() => void) => {
+  const syncHeight = (): void => {
+    const contentHeight = Math.ceil(editor.getContentHeight());
+    setHeight(Math.max(260, contentHeight + 4));
+  };
+  syncHeight();
+  const onSize = editor.onDidContentSizeChange(syncHeight);
+  const onModel = editor.onDidChangeModel(syncHeight);
+  return () => {
+    onSize.dispose();
+    onModel.dispose();
+  };
+};
+
+const useTextareaHandoff = (mountedRef: RefObject<MountedMonaco | null>, isReady: boolean) => {
   const pendingHandoffRef = useRef<null | TextareaHandoff>(null);
   // React runs the ref cleanup just before removing the fallback from the DOM.
   const textareaRef = useCallback(
@@ -68,11 +96,29 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
     [],
   );
 
+  useLayoutEffect(() => {
+    if (!isReady) {
+      return;
+    }
+    const mounted = mountedRef.current;
+    const handoff = pendingHandoffRef.current;
+    if (mounted === null || handoff === null) {
+      return;
+    }
+    pendingHandoffRef.current = null;
+    applyEditorHandoff(mounted, handoff);
+  }, [isReady, mountedRef]);
+  return textareaRef;
+};
+
+const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: LatestEditorProps) => {
   const mountedRef = useRef<MountedMonaco | null>(null);
   const syncingRef = useRef(false);
   const latestRef = useRef(props);
   const [isReady, setIsReady] = useState(false);
   const [loadError, setLoadError] = useState<null | string>(null);
+  const [height, setHeight] = useState(260);
+  const { draftKey, embedded, language, value } = props;
 
   useEffect(() => {
     latestRef.current = props;
@@ -80,6 +126,7 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
 
   useEffect(() => {
     let isAlive = true;
+    let stopHeightSync: (() => void) | undefined;
 
     const init = async (): Promise<void> => {
       try {
@@ -93,6 +140,9 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
           latestRef,
           syncingRef,
         });
+        if (latestRef.current.embedded === true) {
+          stopHeightSync = observeContentHeight(mountedRef.current, setHeight);
+        }
         setLoadError(null);
         setIsReady(true);
       } catch (error) {
@@ -106,40 +156,37 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
 
     return () => {
       isAlive = false;
+      stopHeightSync?.();
       mountedRef.current?.dispose();
       mountedRef.current = null;
     };
   }, [hostRef]);
 
   useLayoutEffect(() => {
-    const model = mountedRef.current?.model;
-    if (model === undefined || model.getValue() === props.value) {
+    const mounted = mountedRef.current;
+    if (mounted === null) {
       return;
     }
     syncingRef.current = true;
     try {
-      model.setValue(props.value);
+      mounted.selectDraft({
+        ...latestRef.current,
+        value,
+        language,
+        draftKey,
+      });
     } finally {
       syncingRef.current = false;
     }
-  }, [isReady, props.value]);
+  }, [draftKey, isReady, language, value]);
 
   useSyncEditorOptions(mountedRef, { isReady, props });
 
-  useLayoutEffect(() => {
-    if (!isReady) {
-      return;
-    }
-    const mounted = mountedRef.current;
-    const handoff = pendingHandoffRef.current;
-    if (mounted === null || handoff === null) {
-      return;
-    }
-    pendingHandoffRef.current = null;
-    applyEditorHandoff(mounted, handoff);
-  }, [isReady]);
+  const textareaRef = useTextareaHandoff(mountedRef, isReady);
 
-  return { isReady, loadError, textareaRef };
+  useEmbeddedTouchScroll(hostRef, embedded);
+
+  return { height, isReady, loadError, textareaRef };
 };
 
 /**
@@ -149,23 +196,30 @@ Text typed before Monaco finishes loading and cursor selection transfer cleanly 
 export const CodeEditor = ({
   ariaLabel,
   className = "min-h-60",
+  draftKey,
+  embedded = false,
   language,
   onChange,
   readOnly = false,
   value,
 }: CodeEditorProps): JSX.Element => {
   const hostRef = useRef<HTMLDivElement>(null);
-  const { isReady, loadError, textareaRef } = useMonacoEditor(hostRef, {
+  const { height, isReady, loadError, textareaRef } = useMonacoEditor(hostRef, {
     value,
     onChange,
     language,
     readOnly,
     ariaLabel,
+    embedded,
+    draftKey,
   });
 
   return (
-    <div className={`relative flex min-w-0 flex-1 flex-col bg-card ${className}`.trim()}>
-      <div className={isReady ? "min-h-0 flex-1" : "hidden"} ref={hostRef} />
+    <div
+      className={`relative flex min-w-0 flex-1 flex-col bg-card ${embedded ? "touch-pan-y" : ""} ${className}`.trim()}
+      style={embedded && isReady ? { height } : undefined}
+    >
+      <div className={isReady ? "absolute inset-0" : "hidden"} ref={hostRef} />
       {!isReady && (
         <textarea
           aria-label={ariaLabel}

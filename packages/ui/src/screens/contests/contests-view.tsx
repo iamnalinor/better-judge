@@ -75,7 +75,9 @@ const ContestProgress = ({
   const { latest, solved } = summarizeProgress(runs ?? []);
   return (
     <>
-      <span className="px-3 text-right whitespace-nowrap text-muted md:col-start-4 md:row-start-1">
+      <span
+        className={`px-3 text-right whitespace-nowrap md:col-start-4 md:row-start-1 ${solved.size === 0 ? "text-faint" : "text-muted"}`}
+      >
         {problems === undefined || runs === undefined ? "—" : `${solved.size} / ${problems.length}`}
       </span>
       <span className="relative z-1 col-span-2 col-start-2 row-start-2 mt-2 flex flex-wrap gap-x-0.5 gap-y-[3px] justify-self-start px-3 sm:gap-x-[3px] md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
@@ -112,6 +114,9 @@ const ContestRow = ({
   const status = useContestStatusQuery(contest.ref).data;
   const runs = useRunsQuery(contest.ref).data;
   const href = session === undefined ? loginHref : sessionHref;
+  const entry = status?.problems[0];
+  const hasCountdown =
+    group === "open" && contest.endsAt !== undefined && contest.endsAt - now < ONE_DAY_MS;
 
   return (
     <div
@@ -124,13 +129,16 @@ const ContestRow = ({
         className={`min-w-0 px-3 after:absolute after:inset-0 ${group === "closed" ? "text-muted" : "text-ink"}`}
         onFocus={preloadMonaco}
         onMouseEnter={preloadMonaco}
+        {...(entry !== undefined && { title: `Открыть задачу ${entry.shortName}` })}
         to={href}
       >
         {contest.title}
       </Link>
       <ContestProgress contestRef={contest.ref} problems={status?.problems} runs={runs} />
       <span className="col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap">
-        {contestRowTime(contest, group, now)}
+        <span className={hasCountdown ? "font-semibold text-ink" : ""}>
+          {contestRowTime(contest, group, now)}
+        </span>
       </span>
     </div>
   );
@@ -142,8 +150,8 @@ const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element =
   >
     <span className="px-3 py-2.5">№</span>
     <span className="px-3 py-2.5">Контест</span>
-    <span className="px-3 py-2.5">Задачи</span>
-    <span className="px-3 py-2.5 text-right">Результат</span>
+    <span className="px-3 py-2.5 md:col-start-3">Задачи</span>
+    <span className="px-3 py-2.5 text-right md:col-start-4 md:row-start-1">Результат</span>
     <span className="px-3 py-2.5 text-right">{group === "upcoming" ? "Начало" : "Дедлайн"}</span>
   </div>
 );

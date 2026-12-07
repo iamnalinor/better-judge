@@ -424,18 +424,21 @@ export default defineConfig([
     rules: {
       ...betterTailwind.configs["recommended-error"].rules,
       "better-tailwindcss/enforce-consistent-line-wrapping": "off",
-      // Hand-written component classes in packages/ui/src/source.css are detected automatically;
-      // only inline KaTeX marker classes without CSS rules are allowlisted.
+      // The port retains the prototype's unlayered CSS. This rule discovers classes in
+      // @layer components only, so list the unlayered selectors used in JSX.
       "better-tailwindcss/no-unknown-classes": [
         "error",
         {
           detectComponentClasses: true,
-          ignore: ["^math-inline$"],
+          ignore: [
+            "^math-inline$",
+            "^(arrive|captcha-card|captcha-title|captcha-x|check-draw|ej-autofill-input|fade-in|flash|hov|list-full|list-pane|list-rail|modal-backdrop|modal-dialog|modal-slot|moon|nav-pill|note|ok-ring|pno|pop|press|prim|quiet|row|spin|splitter|splitter-dots|splitter-line|splitter-pill|sun|theme-icon|tind|toast|ts|ts-box|ts-foot|verdict-detail)$",
+          ],
         },
       ],
     },
     settings: {
-      "better-tailwindcss": { entryPoint: "packages/ui/src/tokens.example.css" },
+      "better-tailwindcss": { entryPoint: "apps/mock/src/styles.css" },
     },
   },
 

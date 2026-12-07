@@ -139,6 +139,7 @@ export type LoginFormState = {
   readonly setHasPassword: (hasValue: boolean) => void;
   readonly setLogin: (value: string) => void;
   readonly syncFields: () => void;
+  readonly savedLogin: null | string;
 };
 
 /** Lifecycle of the sign-in form: field presence, password manager fills, validation and submit. */
@@ -160,6 +161,41 @@ export const useLoginForm = (
   );
   const syncFields = useAutofillSync(fields);
   const submit = useLoginSubmit({ action, fields, contestId });
+  const app = useContestApp();
+  const submitCredentials = action.submit;
+  const [savedLogin, setSavedLogin] = useState<null | string>(null);
+
+  useEffect(() => {
+    const credentials = app.credentials;
+    if (credentials === undefined || initialLogin.length > 0) {
+      return;
+    }
+    const controller = new AbortController();
+    const trySaved = async (): Promise<void> => {
+      const saved = await credentials.get(controller.signal);
+      const login = loginRef.current;
+      const password = passwordRef.current;
+      if (
+        saved === null ||
+        login === null ||
+        password === null ||
+        controller.signal.aborted ||
+        login.value !== "" ||
+        password.value !== ""
+      ) {
+        return;
+      }
+      login.value = saved.login;
+      password.value = saved.password;
+      syncFields();
+      setSavedLogin(saved.login);
+      submitCredentials({ instance: app.instance, contestId }, saved);
+    };
+    void trySaved();
+    return () => {
+      controller.abort();
+    };
+  }, [app.credentials, app.instance, contestId, initialLogin, submitCredentials, syncFields]);
 
   const isBusy = action.mutation.isPending;
 
@@ -181,6 +217,7 @@ export const useLoginForm = (
       setHasLogin(value.trim().length > 0);
     },
     syncFields,
+    savedLogin,
     ...submit,
   };
 };

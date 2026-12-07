@@ -137,7 +137,7 @@ const RunDetailContent = ({
         className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
       >
         <Link
-          className="flex items-center gap-1 not-disabled:hover:text-ink"
+          className="quiet flex items-center gap-1 not-disabled:hover:text-ink"
           to={contestHref.runs(router.basePath, contestId)}
         >
           <ChevronLeft size={14} />

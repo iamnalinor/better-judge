@@ -116,7 +116,7 @@ const ProblemHeading = ({
     return null;
   }
   return (
-    <h1 className="m-0 text-title3 font-semibold text-ink">
+    <h1 className="m-0 text-title3 font-semibold text-ink" style={{ textWrap: "pretty" }}>
       {summary.shortName}
       {summary.title !== undefined &&
         summary.title.length > 0 &&

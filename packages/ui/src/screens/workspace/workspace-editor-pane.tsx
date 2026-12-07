@@ -45,6 +45,7 @@ const resolveEditorLanguage = (language: Language | undefined): string =>
 
 const DefaultWorkspaceEditor = ({
   code,
+  draftKey,
   embedded,
   language,
   onCodeChange,
@@ -53,6 +54,7 @@ const DefaultWorkspaceEditor = ({
   onAddTest,
 }: {
   readonly code: string;
+  readonly draftKey: string;
   readonly embedded: boolean;
   readonly language?: Language | undefined;
   readonly onCodeChange: (value: string) => void;
@@ -82,6 +84,8 @@ const DefaultWorkspaceEditor = ({
     <CodeEditor
       ariaLabel="Редактор кода"
       className={embedded ? "min-h-[260px]" : "min-h-0"}
+      draftKey={draftKey}
+      embedded={embedded}
       language={resolveEditorLanguage(language)}
       onChange={onCodeChange}
       value={code}
@@ -92,7 +96,7 @@ const DefaultWorkspaceEditor = ({
 export type WorkspaceEditorCardProps = {
   readonly languages: readonly Language[];
   readonly selectedLangId?: LanguageId | undefined;
-  readonly onSelectLang: (id: LanguageId) => void;
+  readonly onSelectLang: (id: LanguageId, code?: string) => void;
   readonly code: string;
   readonly onCodeChange: (value: string) => void;
   readonly draftKey: string;
@@ -220,6 +224,7 @@ export const WorkspaceEditorCard = ({
       {renderEditor === undefined ? (
         <DefaultWorkspaceEditor
           code={code}
+          draftKey={draftKey}
           embedded={embedded}
           language={activeLanguage}
           onAddTest={onAddTest}

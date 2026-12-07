@@ -7,10 +7,10 @@ const read = (): Theme => (document.documentElement.dataset["theme"] === "dark" 
 const listeners = new Set<() => void>();
 const apply = (t: Theme) => {
   const root = document.documentElement;
-  root.dataset["themeSwitching"] = "true";
+  root.dataset["themeSwitching"] = "";
   root.dataset["theme"] = t;
   try {
-    localStorage.setItem("bj-theme", t);
+    localStorage.setItem("bej-theme", t);
   } catch {
     /* ignore */
   }
@@ -19,7 +19,7 @@ const apply = (t: Theme) => {
   }
   requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset["themeSwitching"]));
 };
-const useTheme = () =>
+export const useTheme = () =>
   useSyncExternalStore((l) => {
     listeners.add(l);
     return () => listeners.delete(l);
@@ -28,11 +28,15 @@ const useTheme = () =>
 /** As on the site (web/src/shared/layout/theme-toggle.tsx): to dark the new theme grows from the button, to light the old one shrinks into it. */
 const SOFT_EDGE = 0.4;
 const REVEAL_MS = 450;
-const transitionState = { isActive: false };
+const transition = { active: false };
 
-type Point = { readonly x: number; readonly y: number };
-const reveal = async (tr: ViewTransition, { x, y }: Point, isToDark: boolean) => {
+const reveal = async (
+  tr: ViewTransition,
+  at: { readonly x: number; readonly y: number },
+  isToDark: boolean,
+) => {
   await tr.ready;
+  const { x, y } = at;
   const far = Math.max(
     Math.hypot(x, y),
     Math.hypot(innerWidth - x, y),
@@ -52,9 +56,9 @@ const reveal = async (tr: ViewTransition, { x, y }: Point, isToDark: boolean) =>
   });
 };
 
-const switchTheme = async (theme: Theme, point: Point) => {
+const switchTheme = async (theme: Theme, x: number, y: number) => {
   if (
-    transitionState.isActive ||
+    transition.active ||
     typeof document.startViewTransition !== "function" ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
@@ -62,14 +66,14 @@ const switchTheme = async (theme: Theme, point: Point) => {
     return;
   }
   const root = document.documentElement;
-  transitionState.isActive = true;
+  transition.active = true;
   root.dataset["themeReveal"] = theme;
   try {
     const tr = document.startViewTransition(() => {
       apply(theme);
     });
     await Promise.allSettled([
-      reveal(tr, point, theme === "dark"),
+      reveal(tr, { x, y }, theme === "dark"),
       tr.updateCallbackDone,
       tr.finished,
     ]);
@@ -77,7 +81,7 @@ const switchTheme = async (theme: Theme, point: Point) => {
     apply(theme);
   } finally {
     delete root.dataset["themeReveal"];
-    transitionState.isActive = false;
+    transition.active = false;
   }
 };
 
@@ -89,34 +93,29 @@ export const ThemeToggle = () => {
   return (
     <button
       aria-label={isDark ? "Светлая тема" : "Тёмная тема"}
-      className="bj-press relative flex size-10 flex-none items-center justify-center rounded-lg border border-rule bg-card text-ink hover:bg-wash"
+      className="hov press relative flex size-10 flex-none items-center justify-center rounded-lg border border-rule bg-card text-ink"
       data-dark={String(isDark)}
       disabled={busy}
-      onClick={(event) => {
-        if (transitionState.isActive || switchingRef.current) {
+      onClick={async (e) => {
+        // Synchronous ref guard: prevents rapid clicks from stacking overlapping startViewTransition calls.
+        if (transition.active || switchingRef.current) {
           return;
         }
         switchingRef.current = true;
         setBusy(true);
-        const box = event.currentTarget.getBoundingClientRect();
-        const applySelection = async (): Promise<void> => {
-          try {
-            await switchTheme(isDark ? "light" : "dark", {
-              x: box.left + box.width / 2,
-              y: box.top + box.height / 2,
-            });
-          } finally {
-            switchingRef.current = false;
-            setBusy(false);
-          }
-        };
-        void applySelection();
+        const b = e.currentTarget.getBoundingClientRect();
+        try {
+          await switchTheme(isDark ? "light" : "dark", b.left + b.width / 2, b.top + b.height / 2);
+        } finally {
+          switchingRef.current = false;
+          setBusy(false);
+        }
       }}
       title={isDark ? "Светлая тема" : "Тёмная тема"}
       type="button"
     >
-      <Sun data-theme-icon="sun" size={17} />
-      <Moon data-theme-icon="moon" size={17} />
+      <Sun className="theme-icon sun" size={17} />
+      <Moon className="theme-icon moon" size={17} />
     </button>
   );
 };

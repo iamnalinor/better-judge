@@ -92,7 +92,7 @@ const RunsContent = ({
         <span className="px-3 py-2.5 text-right">Время</span>
         <span className="px-3 py-2.5 text-right">Память</span>
       </div>
-      <div className="bj-fade-in" key={currentPage}>
+      <div className="fade-in bj-fade-in" key={currentPage}>
         {visibleRuns.map((run) => {
           const problem = problemMap.get(run.problemId);
           return (

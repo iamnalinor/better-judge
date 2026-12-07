@@ -128,5 +128,10 @@ const mapRoutes = (routes: readonly RouteObject[]): RouteObject[] => {
   return mapped;
 };
 
-export const createMockRoutes = (layout: ComponentType): RouteObject[] =>
-  mapRoutes(createContestRoutes({ layout }));
+export const createMockRoutes = (
+  layout: ComponentType,
+  ErrorBoundary?: ComponentType,
+): RouteObject[] =>
+  mapRoutes(createContestRoutes({ layout })).map((route) =>
+    ErrorBoundary === undefined ? route : { ...route, ErrorBoundary },
+  );

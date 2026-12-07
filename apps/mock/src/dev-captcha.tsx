@@ -49,13 +49,13 @@ export const DevCaptchaDialog = ({
   const isOpen = useSyncExternalStore(captcha.subscribe, captcha.getSnapshot);
   return (
     <CaptchaModal
-      isOpen={isOpen}
       onClose={() => {
         captcha.complete(false);
       }}
       onPass={() => {
         captcha.complete(true);
       }}
+      open={isOpen}
     />
   );
 };

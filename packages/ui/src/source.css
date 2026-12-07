@@ -37,9 +37,9 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --v-warn-bg: color-mix(in oklch, var(--org) 22%, var(--paper));
   --v-empty: color-mix(in oklch, var(--rule) 80%, var(--wash));
 
-  --modal-backdrop: color-mix(in oklch, oklch(0% 0 0) 36%, transparent);
-  --modal-shadow-sm: color-mix(in oklch, oklch(0% 0 0) 8%, transparent);
-  --modal-shadow-lg: color-mix(in oklch, oklch(0% 0 0) 18%, transparent);
+  --modal-backdrop: rgb(0 0 0 / 0.32);
+  --modal-shadow-sm: rgb(0 0 0 / 0.06);
+  --modal-shadow-lg: rgb(0 0 0 / 0.16);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -471,6 +471,7 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 
   /* Modal dialog. */
   .bj-modal-dialog {
+    --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: fixed;
     inset: 0;
     z-index: 80;
@@ -495,11 +496,47 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     inset: 0;
     background: var(--modal-backdrop);
     backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    opacity: 0;
+    will-change: opacity;
+    transition: opacity 150ms var(--modal-ease);
+  }
+  .bj-modal-dialog[data-state="open"] .bj-modal-backdrop {
+    opacity: 1;
   }
   .bj-modal-slot {
     position: relative;
     z-index: 1;
     width: min(420px, 100%);
+    transform-origin: top center;
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(4px);
+    will-change: opacity, transform, filter;
+    transition:
+      opacity 150ms var(--modal-ease),
+      transform 150ms var(--modal-ease),
+      filter 150ms var(--modal-ease);
+  }
+  .bj-modal-dialog[data-state="open"] .bj-modal-slot {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  .bj-modal-dialog[data-state="closing"] .bj-modal-slot {
+    opacity: 0;
+    transform: scale(1);
+    filter: blur(2px);
+    transition:
+      opacity 150ms var(--modal-ease),
+      filter 150ms var(--modal-ease);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bj-modal-slot,
+    .bj-modal-dialog[data-state="closing"] .bj-modal-slot {
+      transform: none !important;
+      filter: none !important;
+    }
   }
   .bj-modal-slot[data-size="sm"] {
     width: min(372px, 100%);

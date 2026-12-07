@@ -16,12 +16,15 @@ export type LatestEditorProps = {
   readonly language: string;
   readonly readOnly: boolean;
   readonly ariaLabel: string;
+  readonly draftKey?: string | undefined;
+  readonly embedded?: boolean;
 };
 
 export type MountedMonaco = {
   readonly monaco: MonacoApi;
   readonly editor: MonacoEditorInstance;
   readonly model: MonacoTextModel;
+  readonly selectDraft: (props: LatestEditorProps) => void;
   readonly dispose: () => void;
 };
 
@@ -103,6 +106,7 @@ const createEditorInstance = (params: {
   readonly languageId: MonacoLanguageId;
   readonly readOnly: boolean;
   readonly ariaLabel: string;
+  readonly embedded?: boolean;
 }): MonacoEditorInstance => {
   const fontFamily = readMonoFont();
   return params.monaco.editor.create(params.host, {
@@ -131,9 +135,14 @@ const createEditorInstance = (params: {
     suggestOnTriggerCharacters: true,
     wordBasedSuggestions: "currentDocument",
     snippetSuggestions: "top",
+    suggest: { showWords: true, preview: true },
+    tabCompletion: "on",
+    acceptSuggestionOnEnter: "smart",
+    wordWrap: params.embedded === true ? "on" : "off",
     bracketPairColorization: { enabled: false },
     guides: { indentation: true, bracketPairs: false },
     scrollbar: {
+      vertical: params.embedded === true ? "hidden" : "auto",
       verticalScrollbarSize: 10,
       horizontalScrollbarSize: 10,
       useShadows: false,
@@ -149,7 +158,7 @@ const createEditorInstance = (params: {
 
 type MountResources = {
   stopTheme?: () => void;
-  model?: MonacoTextModel;
+  models: Map<string | undefined, MonacoTextModel>;
   editor?: MonacoEditorInstance;
   contentSub?: { readonly dispose: () => void };
 };
@@ -158,7 +167,42 @@ const disposeMountResources = (resources: MountResources): void => {
   resources.contentSub?.dispose();
   resources.stopTheme?.();
   resources.editor?.dispose();
-  resources.model?.dispose();
+  for (const model of resources.models.values()) {
+    model.dispose();
+  }
+};
+
+/** Replaces source text as an undoable edit for a workspace draft. */
+const replaceDraftText = (
+  editor: MonacoEditorInstance,
+  model: MonacoTextModel,
+  text: string,
+): void => {
+  editor.pushUndoStop();
+  editor.executeEdits("external-draft", [
+    { range: model.getFullModelRange(), text, forceMoveMarkers: true },
+  ]);
+  editor.pushUndoStop();
+};
+
+const draftModel = (
+  monaco: MonacoApi,
+  models: MountResources["models"],
+  props: LatestEditorProps,
+): MonacoTextModel => {
+  const language = resolveMonacoLanguage(props.language);
+  const existing = models.get(props.draftKey);
+  if (existing !== undefined) {
+    if (existing.getLanguageId() !== language) {
+      monaco.editor.setModelLanguage(existing, language);
+      existing.updateOptions({ insertSpaces: language === "python" });
+    }
+    return existing;
+  }
+  const model = monaco.editor.createModel(props.value, language);
+  models.set(props.draftKey, model);
+  model.updateOptions({ tabSize: 4, indentSize: 4, insertSpaces: language === "python" });
+  return model;
 };
 
 /** Mounts Monaco into host and returns a single dispose handle; cleans up partial resources on error. */
@@ -169,34 +213,49 @@ export const mountMonacoInstance = (params: {
   readonly syncingRef: RefObject<boolean>;
 }): MountedMonaco => {
   registerEditorCompletions(params.monaco);
-  const resources: MountResources = {};
+  const resources: MountResources = { models: new Map() };
   try {
     resources.stopTheme = subscribeMonacoTheme(params.monaco);
     const latest = params.latestRef.current;
     const languageId = resolveMonacoLanguage(latest.language);
-    const model = params.monaco.editor.createModel(latest.value, languageId);
-    resources.model = model;
-    model.updateOptions({ tabSize: 4, indentSize: 4, insertSpaces: languageId === "python" });
+    let activeModel = draftModel(params.monaco, resources.models, latest);
 
     const editor = createEditorInstance({
       monaco: params.monaco,
       host: params.host,
-      model,
+      model: activeModel,
       languageId,
       readOnly: latest.readOnly,
       ariaLabel: latest.ariaLabel,
+      ...(latest.embedded !== undefined && { embedded: latest.embedded }),
     });
     resources.editor = editor;
     resources.contentSub = editor.onDidChangeModelContent(() => {
       if (!params.syncingRef.current) {
-        params.latestRef.current.onChange(model.getValue());
+        params.latestRef.current.onChange(activeModel.getValue());
       }
     });
 
     return {
       monaco: params.monaco,
       editor,
-      model,
+      get model() {
+        return activeModel;
+      },
+      selectDraft: (props) => {
+        const nextModel = draftModel(params.monaco, resources.models, props);
+        if (nextModel !== activeModel) {
+          activeModel = nextModel;
+          editor.setModel(activeModel);
+        }
+        if (activeModel.getValue() !== props.value) {
+          if (props.draftKey === undefined) {
+            activeModel.setValue(props.value);
+          } else {
+            replaceDraftText(editor, activeModel, props.value);
+          }
+        }
+      },
       dispose: () => {
         disposeMountResources(resources);
       },

@@ -1,14 +1,11 @@
 import { type JSX, type ReactNode, type SVGProps, useId } from "react";
 
-export type IconProps = SVGProps<SVGSVGElement> & {
-  readonly size?: number;
-};
-
+export type IconProps = SVGProps<SVGSVGElement> & { readonly size?: number };
 type IconComponent = (props: IconProps) => JSX.Element;
 
-const makeIcon =
-  (body: ReactNode, strokeWidth = 2): IconComponent =>
-  ({ size = 16, ...rest }: IconProps): JSX.Element => (
+const make =
+  (body: ReactNode, sw = 2): IconComponent =>
+  ({ size = 16, ...rest }: IconProps) => (
     <svg
       aria-hidden="true"
       fill="none"
@@ -16,7 +13,7 @@ const makeIcon =
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
-      strokeWidth={strokeWidth}
+      strokeWidth={sw}
       viewBox="0 0 24 24"
       width={size}
       {...rest}
@@ -25,66 +22,72 @@ const makeIcon =
     </svg>
   );
 
-export const Clock: IconComponent = makeIcon(
+export const Sun: IconComponent = make(
+  <>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </>,
+  1.8,
+);
+export const Moon: IconComponent = make(
+  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />,
+  1.8,
+);
+/** Submit: an arrow up out of a tray (sending a file to the judge). */
+export const Clock: IconComponent = make(
   <>
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7v5l3 2" />
   </>,
 );
-
-export const Upload: IconComponent = makeIcon(
+export const Upload: IconComponent = make(
   <path d="M12 15V4m-5 5 5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" />,
 );
-
-export const ChevronDown: IconComponent = makeIcon(<path d="m6 9 6 6 6-6" />);
-export const ChevronLeft: IconComponent = makeIcon(<path d="M15 5l-7 7 7 7" />);
-export const ChevronRight: IconComponent = makeIcon(<path d="M9 5l7 7-7 7" />);
-export const ArrowLeft: IconComponent = makeIcon(<path d="m12 19-7-7 7-7M19 12H5" />, 2.1);
-export const ArrowRight: IconComponent = makeIcon(<path d="M5 12h14m-7-7 7 7-7 7" />, 2.1);
-export const Check: IconComponent = makeIcon(<path d="M20 6.5 9 17.5l-5-5" />, 2.2);
-
-export const Play: IconComponent = makeIcon(
+export const ChevronDown: IconComponent = make(<path d="m6 9 6 6 6-6" />);
+export const ChevronLeft: IconComponent = make(<path d="M15 5l-7 7 7 7" />);
+export const ChevronRight: IconComponent = make(<path d="M9 5l7 7-7 7" />);
+export const ArrowLeft: IconComponent = make(<path d="m12 19-7-7 7-7M19 12H5" />, 2.1);
+export const ArrowRight: IconComponent = make(<path d="M5 12h14m-7-7 7 7-7 7" />, 2.1);
+export const Check: IconComponent = make(<path d="M20 6 9 17l-5-5" />, 2.2);
+export const Play: IconComponent = make(
   <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />,
 );
-
-export const Clip: IconComponent = makeIcon(
+export const Clip: IconComponent = make(
   <path d="M21 12.5 12.6 21a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.6 8" />,
 );
-
-export const Plus: IconComponent = makeIcon(<path d="M12 5v14M5 12h14" />);
-export const X: IconComponent = makeIcon(<path d="M6 6l12 12M18 6 6 18" />, 2.5);
-
-export const Copy: IconComponent = makeIcon(
+export const Plus: IconComponent = make(<path d="M12 5v14M5 12h14" />);
+export const X: IconComponent = make(<path d="M6 6l12 12M18 6 6 18" />, 2.5);
+export const Copy: IconComponent = make(
   <>
     <rect height="14" rx="2" width="14" x="8" y="8" />
     <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
   </>,
 );
-
-export const External: IconComponent = makeIcon(
+export const External: IconComponent = make(
   <>
     <path d="M15 3h6v6M10 14 21 3" />
     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
   </>,
 );
-
-export const PanelClose: IconComponent = makeIcon(
+export const PanelClose: IconComponent = make(
   <>
     <rect height="18" rx="2" width="18" x="3" y="3" />
     <path d="M9 3v18m7-6-3-3 3-3" />
   </>,
   1.8,
 );
-
-export const PanelOpen: IconComponent = makeIcon(
+export const PanelOpen: IconComponent = make(
   <>
     <rect height="18" rx="2" width="18" x="3" y="3" />
     <path d="M9 3v18m5-12 3 3-3 3" />
   </>,
   1.8,
 );
-
-export const LogOut: IconComponent = makeIcon(
+export const Sliders: IconComponent = make(
+  <path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6" />,
+  1.8,
+);
+export const LogOut: IconComponent = make(
   <>
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
     <path d="m16 17 5-5-5-5" />
@@ -92,11 +95,7 @@ export const LogOut: IconComponent = makeIcon(
   </>,
   2.2,
 );
-
-export type EyeProps = {
-  readonly size?: number;
-  readonly slashed?: boolean;
-};
+export type EyeProps = { readonly size?: number; readonly slashed?: boolean };
 
 export const Eye = ({ size = 16, slashed = false }: EyeProps): JSX.Element => {
   const maskId = useId();
@@ -127,15 +126,12 @@ export const Eye = ({ size = 16, slashed = false }: EyeProps): JSX.Element => {
     </svg>
   );
 };
-
-export type SpinnerProps = {
-  readonly size?: number;
-};
+export type SpinnerProps = { readonly size?: number };
 
 export const Spinner = ({ size = 16 }: SpinnerProps): JSX.Element => (
   <svg
     aria-hidden="true"
-    className="bj-spin"
+    className="spin bj-spin"
     fill="none"
     height={size}
     stroke="currentColor"
@@ -145,20 +141,4 @@ export const Spinner = ({ size = 16 }: SpinnerProps): JSX.Element => (
   >
     <path d="M12 3a9 9 0 1 0 9 9" strokeLinecap="round" />
   </svg>
-);
-
-export const Sun: IconComponent = makeIcon(
-  <>
-    <circle cx="12" cy="12" r="4" />
-    <path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-  </>,
-  1.8,
-);
-export const Moon: IconComponent = makeIcon(
-  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />,
-  1.8,
-);
-export const Sliders: IconComponent = makeIcon(
-  <path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6" />,
-  1.8,
 );

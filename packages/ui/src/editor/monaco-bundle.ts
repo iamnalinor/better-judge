@@ -20,6 +20,7 @@ const importEditorFeatures = async (): Promise<void> => {
     import("monaco-editor/features/codeEditor/register.js"),
     import("monaco-editor/features/codicon/register.js"),
     import("monaco-editor/features/bracketMatching/register.js"),
+    import("monaco-editor/features/caretOperations/register.js"),
     import("monaco-editor/features/clipboard/register.js"),
     import("monaco-editor/features/comment/register.js"),
     import("monaco-editor/features/cursorUndo/register.js"),

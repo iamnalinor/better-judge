@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 
+export type SplitterStyle = "dots" | "line" | "pill";
+
 type SplitterRange = {
   readonly value: number;
   readonly min: number;
@@ -21,6 +23,7 @@ type NoSplitterRange = {
 
 export type SplitterProps = {
   readonly orientation: "horizontal" | "vertical";
+  readonly styleVariant?: SplitterStyle;
   readonly onDragStart?: () => void;
   /** Total pointer offset in pixels from pointerdown so clamping never desyncs cursor and divider. */
   readonly onDrag: (totalDelta: number) => void;
@@ -163,6 +166,7 @@ export const Splitter = ({
   onReset,
   onStep,
   orientation,
+  styleVariant = "dots",
   value,
 }: SplitterProps): JSX.Element => {
   const isVertical = orientation === "vertical";
@@ -180,9 +184,10 @@ export const Splitter = ({
       aria-valuemax={max}
       aria-valuemin={min}
       aria-valuenow={value}
-      className="bj-splitter"
+      className="bj-splitter splitter"
       data-dragging={dragging ? "true" : undefined}
       data-orientation={orientation}
+      data-variant={styleVariant}
       onDoubleClick={onReset}
       onKeyDown={
         onStep === undefined
@@ -203,11 +208,15 @@ export const Splitter = ({
       tabIndex={onStep === undefined ? undefined : 0}
       title="Потяни, чтобы изменить размер (двойной клик — сбросить)"
     >
-      <span aria-hidden="true" className="bj-splitter-dots">
-        <i />
-        <i />
-        <i />
-      </span>
+      {styleVariant === "dots" && (
+        <span aria-hidden="true" className="splitter-dots bj-splitter-dots">
+          <i />
+          <i />
+          <i />
+        </span>
+      )}
+      {styleVariant === "pill" && <span aria-hidden="true" className="splitter-pill" />}
+      {styleVariant === "line" && <span aria-hidden="true" className="splitter-line" />}
     </div>
   );
 };

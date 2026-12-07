@@ -67,7 +67,7 @@ export type WorkspaceModel = {
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
   readonly setCode: (code: string) => void;
-  readonly setLanguageId: (id: LanguageId) => void;
+  readonly setLanguageId: (id: LanguageId, code?: string) => void;
   readonly statementQuery: UseQueryResult<Statement>;
   readonly statusQuery: UseQueryResult<ContestStatus>;
   readonly user: undefined | UserIdentity;
@@ -234,11 +234,12 @@ const useProblemWorkspaceData = ({
     problemQuery,
     problems,
     setCode,
-    setLanguageId: (id: LanguageId) => {
+    setLanguageId: (id: LanguageId, uploadedSource?: string) => {
       const language = languages.availableLanguages.find((item) => item.id === id);
       setLanguageId(
         id,
-        isStarterTemplate(code) || draft.code === undefined ? starterTemplate(language) : code,
+        uploadedSource ??
+          (isStarterTemplate(code) || draft.code === undefined ? starterTemplate(language) : code),
       );
     },
     statementQuery,

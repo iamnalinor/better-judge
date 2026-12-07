@@ -116,9 +116,7 @@ const SampleBox = ({
       <span className="text-caption text-faint">{label}</span>
       <CopyIcon compact text={value} title={`Скопировать ${label.toLowerCase()}`} />
     </div>
-    <code className="block overflow-x-auto font-mono text-footnote whitespace-pre text-ink">
-      {value}
-    </code>
+    <code className="block overflow-x-auto font-mono text-footnote whitespace-pre">{value}</code>
   </div>
 );
 
@@ -131,12 +129,12 @@ const SamplesList = ({
     return null;
   }
   return (
-    <div className="mt-2 flex flex-col gap-3.5">
+    <div className="flex flex-col gap-3.5">
       {samples.map((sample, idx) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- positional problem samples
         <div className="flex flex-col gap-2" key={idx}>
-          <h2 className="m-0 text-subhead font-semibold text-ink">{`Пример ${idx + 1}`}</h2>
-          <div className="grid gap-2">
+          <h2 className="m-0 mt-1 text-subhead font-semibold">{`Пример ${idx + 1}`}</h2>
+          <div className="grid grid-cols-1 gap-2">
             <SampleBox label="Ввод" value={sample.input} />
             {sample.expected !== undefined && <SampleBox label="Вывод" value={sample.expected} />}
           </div>

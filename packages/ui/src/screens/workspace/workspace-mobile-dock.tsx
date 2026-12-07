@@ -1,8 +1,10 @@
 import type { JSX, ReactNode } from "react";
 
+import type { RunSummary, Verdict } from "@better-judge/contract";
+
 import type { WorkspaceModel } from "./use-workspace-state.ts";
 
-import { VerdictChip } from "../../kit/display/verdict.tsx";
+import { isTransitionalVerdict, VerdictChip, verdictInfo } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { isWaitingVerdict, verdictShortLabel, verdictTooltip } from "../parts/verdict-format.ts";
 
@@ -22,6 +24,59 @@ export const MobileEditorDock = ({
   </div>
 );
 
+const DOCK_STAGE: Partial<Record<Verdict["kind"], string>> = {
+  Q: "В очереди",
+  COMPILING: "Компиляция",
+  COMPILED: "Компиляция",
+  RUN: "Тестирование",
+};
+
+const formatDockProgress = ({ verdict, passedTests }: RunSummary): string => {
+  const stage = DOCK_STAGE[verdict.kind] ?? verdictInfo(verdict).ru;
+  return passedTests !== undefined && verdict.kind === "RUN"
+    ? `${stage} · тест ${passedTests + 1}`
+    : stage;
+};
+
+const DockVerdict = ({
+  run,
+  sending,
+}: {
+  readonly run: RunSummary | undefined;
+  readonly sending: boolean;
+}): JSX.Element => {
+  if (sending || run === undefined) {
+    return (
+      <>
+        <Spinner size={14} />
+        <span className="truncate">Отправляем</span>
+      </>
+    );
+  }
+  const { verdict } = run;
+  if (isTransitionalVerdict(verdict) || isWaitingVerdict(verdict)) {
+    return (
+      <>
+        <Spinner size={14} />
+        <span className="truncate">{formatDockProgress(run)}</span>
+      </>
+    );
+  }
+  const label =
+    verdict.kind === "PT" && run.score !== undefined ? `${run.score}/100` : verdictShortLabel(run);
+  return (
+    <VerdictChip
+      className="arrive"
+      key={run.id}
+      title={verdictTooltip(run)}
+      tone={verdict.kind === "PT" ? "partial" : verdict.kind}
+      verdict={verdict}
+    >
+      {label}
+    </VerdictChip>
+  );
+};
+
 export const WorkspaceDockStatus = ({
   model,
   onClick,
@@ -32,25 +87,16 @@ export const WorkspaceDockStatus = ({
   readonly sending: boolean;
 }): JSX.Element | null => {
   const latest = model.problemRunsQuery.data?.toSorted((a, b) => b.submittedAt - a.submittedAt)[0];
-  const isPending = sending || (latest !== undefined && isWaitingVerdict(latest.verdict));
-  if (!isPending && latest === undefined) {
+  if (!sending && latest === undefined) {
     return null;
   }
   return (
     <button
-      className="flex min-h-11 min-w-11 items-center gap-2 text-left text-footnote text-muted"
+      className="flex min-h-11 min-w-11 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-footnote text-muted"
       onClick={onClick}
       type="button"
     >
-      {isPending || latest === undefined ? (
-        <>
-          <Spinner size={14} /> <span className="truncate">Тестируется</span>
-        </>
-      ) : (
-        <VerdictChip title={verdictTooltip(latest)} verdict={latest.verdict}>
-          {verdictShortLabel(latest)}
-        </VerdictChip>
-      )}
+      <DockVerdict run={latest} sending={sending} />
     </button>
   );
 };

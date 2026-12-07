@@ -13,6 +13,13 @@ const resolveCopyError = (error: unknown): string =>
     ? "Доступ к буферу запрещён"
     : "Не удалось скопировать";
 
+const copyGlyphKey = (state: "copied" | null | { readonly error: string }): string => {
+  if (state === null) {
+    return "idle";
+  }
+  return state === "copied" ? "copied" : "failed";
+};
+
 const CopyGlyph = ({
   errorText,
   iconSize,
@@ -91,7 +98,9 @@ export const CopyIcon = ({
         title={label}
         type="button"
       >
-        <CopyGlyph errorText={errorText} iconSize={iconSize} isCopied={status === "copied"} />
+        <span className="flex" key={copyGlyphKey(status)}>
+          <CopyGlyph errorText={errorText} iconSize={iconSize} isCopied={status === "copied"} />
+        </span>
       </button>
       {errorText !== null && (
         <span

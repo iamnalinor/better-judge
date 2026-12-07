@@ -74,7 +74,7 @@ export const AccountMenu = ({
   return (
     <button
       aria-label={`Выйти (${label})`}
-      className={`bj-press hit-44 relative flex h-10 min-w-10 flex-none items-center justify-center gap-2 rounded-lg border border-rule bg-card px-2.5 text-footnote font-semibold whitespace-nowrap text-ink hover:bg-wash disabled:opacity-50 ${contestIdProp === undefined ? "md:px-3" : "xl:px-3"} ${className}`.trim()}
+      className={`hov bj-press hit-44 relative flex h-10 flex-none items-center justify-center gap-2 rounded-lg border border-rule bg-card text-footnote font-semibold text-ink hover:bg-wash disabled:opacity-50 ${contestIdProp === undefined ? "w-10 md:w-auto md:px-3" : "w-10 xl:w-auto xl:px-3"} ${className}`.trim()}
       disabled={isBusy}
       onClick={() => {
         void handleLogout();

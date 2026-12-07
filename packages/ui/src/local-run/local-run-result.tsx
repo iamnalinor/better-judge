@@ -143,7 +143,7 @@ const ExecutedBody = ({
 export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps): JSX.Element => {
   const summary = summarizeLocalRun(report);
   return (
-    <div aria-live="polite" className="bj-fade-in flex flex-col gap-3">
+    <div aria-live="polite" className="arrive bj-fade-in flex flex-col gap-3">
       {summary.kind === "CE" ? (
         <>
           <VerdictText className="text-body" variant="head" verdict={{ kind: "CE" }}>

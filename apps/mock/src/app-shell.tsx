@@ -24,6 +24,7 @@ import type { DevTweaksStore } from "./dev-tweaks.ts";
 
 import { DEFAULT_DEV_CONTEST_ID } from "./dev-adapter.ts";
 import { DevPanel } from "./dev-panel.tsx";
+import { RouteError } from "./route-error.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 
 const isTextEntryElement = (el: Element | null): boolean =>
@@ -115,7 +116,7 @@ const BrandLink = ({ compact }: { readonly compact: boolean }) => {
   const Link = router.Link;
   return (
     <Link
-      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink"
+      className="quiet hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink"
       title="Все контесты"
       to={contestHref.list(router.basePath)}
     >
@@ -162,7 +163,7 @@ const HeaderBar = ({ contestId }: HeaderBarProps) => {
               </span>
               <span className="flex min-w-0 items-baseline gap-2 text-subhead">
                 <Link
-                  className="flex min-w-0 items-baseline gap-2 rounded-md text-subhead transition-opacity hover:opacity-75"
+                  className="flex min-w-0 items-baseline gap-2 rounded-md transition-opacity hover:opacity-75"
                   onFocus={preloadMonaco}
                   onMouseEnter={preloadMonaco}
                   title={
@@ -205,6 +206,8 @@ const HeaderBar = ({ contestId }: HeaderBarProps) => {
     </header>
   );
 };
+
+export const AppShellError = () => <RouteError header={<HeaderBar contestId={undefined} />} />;
 
 type AppShellViewProps = {
   readonly store: DevTweaksStore;

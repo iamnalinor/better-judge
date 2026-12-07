@@ -7,13 +7,14 @@ import {
   useRef,
 } from "react";
 
-import { Button } from "../../kit/primitives/button.tsx";
 import { Field, PasswordInput, TextInput } from "../../kit/primitives/field.tsx";
+import { Spinner } from "../../kit/primitives/icons.tsx";
 
 type LoginFormBodyProps = {
   readonly canSubmit: boolean;
   readonly errorText?: string;
   readonly isBusy: boolean;
+  readonly savedLogin: null | string;
   readonly nudgeKey?: number;
   /** Initial value only: the field stays uncontrolled so a browser autofill is never overwritten by a render. */
   readonly login: string;
@@ -44,7 +45,7 @@ const LoginCredentials = ({
       <TextInput
         autoCapitalize="off"
         autoComplete="username"
-        className="bj-autofill-input"
+        className="ej-autofill-input bj-autofill-input"
         defaultValue={login}
         disabled={isBusy}
         id={`${formId}-login`}
@@ -59,7 +60,7 @@ const LoginCredentials = ({
     <Field id={`${formId}-password`} label="Пароль">
       <PasswordInput
         autoComplete="current-password"
-        className="bj-autofill-input"
+        className="ej-autofill-input bj-autofill-input"
         disabled={isBusy}
         id={`${formId}-password`}
         name="password"
@@ -86,6 +87,32 @@ const useNudge = (nudgeKey: number): RefObject<HTMLFormElement | null> => {
   return formRef;
 };
 
+const AUTOFILL_ANIMATIONS = new Set([
+  "bj-autofill-start",
+  "bj-autofill-end",
+  "ej-autofill-start",
+  "ej-autofill-cancel",
+]);
+
+const LoginButton = ({
+  canSubmit,
+  isBusy,
+  savedLogin,
+}: Pick<LoginFormBodyProps, "canSubmit" | "isBusy" | "savedLogin">): JSX.Element => {
+  const active = canSubmit ? "prim bg-ink text-paper" : "bg-wash text-muted";
+  const busyLabel = savedLogin === null ? "Входим" : `Входим как ${savedLogin}`;
+  return (
+    <button
+      className={`press bj-press mt-1 flex h-[46px] items-center justify-center gap-2.5 rounded-md border-0 font-semibold ${isBusy ? "cursor-progress bg-wash text-muted" : active}`}
+      disabled={!canSubmit}
+      type="submit"
+    >
+      {isBusy && <Spinner />}
+      {isBusy ? busyLabel : "Войти"}
+    </button>
+  );
+};
+
 export const LoginFormBody = ({
   canSubmit,
   errorText,
@@ -98,6 +125,7 @@ export const LoginFormBody = ({
   onSyncFields,
   onSubmit,
   passwordRef,
+  savedLogin,
 }: LoginFormBodyProps): JSX.Element => {
   const formId = useId();
   const formRef = useNudge(nudgeKey);
@@ -107,10 +135,7 @@ export const LoginFormBody = ({
       autoComplete="on"
       className="mx-auto flex w-full max-w-[380px] flex-col gap-5"
       onAnimationStart={(event) => {
-        if (
-          event.animationName === "bj-autofill-start" ||
-          event.animationName === "bj-autofill-end"
-        ) {
+        if (AUTOFILL_ANIMATIONS.has(event.animationName)) {
           onSyncFields();
         }
       }}
@@ -138,20 +163,15 @@ export const LoginFormBody = ({
         passwordRef={passwordRef}
       />
       {errorText !== undefined && errorText.length > 0 && (
-        <div className="bj-fade-in text-footnote text-bad" role="alert">
+        <div
+          className="fade-in bj-fade-in text-footnote text-bad"
+          id={`${formId}-error`}
+          role="alert"
+        >
           {errorText}
         </div>
       )}
-      <Button
-        className="mt-1 w-full"
-        disabled={!canSubmit}
-        loading={isBusy}
-        size="lg"
-        type="submit"
-        variant="primary"
-      >
-        {isBusy ? "Входим" : "Войти"}
-      </Button>
+      <LoginButton canSubmit={canSubmit} isBusy={isBusy} savedLogin={savedLogin} />
       <p className="m-0 mt-1 text-subhead text-muted">
         Мы не храним, не собираем и не имеем доступа к твоим данным, в том числе паролям и решениям.{" "}
         <a

@@ -7,6 +7,7 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -96,6 +97,51 @@ const useModalLifecycle = (
   }, [cardRef, isOpen]);
 };
 
+const EXIT_MS = 150;
+
+type MotionState = "closing" | "entering" | "open";
+
+/** Keeps the dialog mounted through its 150 ms exit; entering promotes to "open" two frames after mount so the transition never skips. */
+const useModalMotion = (
+  isOpen: boolean,
+): { readonly isRendered: boolean; readonly state: MotionState } => {
+  const [isLeaving, setIsLeaving] = useState(false);
+  const [isSettled, setIsSettled] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setIsLeaving(!isOpen);
+  }
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      const timer = globalThis.setTimeout(() => {
+        setIsLeaving(false);
+      }, EXIT_MS);
+      return () => {
+        clearTimeout(timer);
+      };
+    }
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        setIsSettled(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+      setIsSettled(false);
+    };
+  }, [isOpen]);
+  let state: MotionState = "entering";
+  if (!isOpen) {
+    state = "closing";
+  } else if (isSettled) {
+    state = "open";
+  }
+  return { isRendered: isOpen || isLeaving, state };
+};
+
 /** Accessible modal dialog with Escape dismissal, backdrop click, focus trap, and focus restoration. */
 export const Modal = ({
   children,
@@ -109,9 +155,10 @@ export const Modal = ({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  useModalLifecycle(open, dialogRef, cardRef);
+  const { isRendered, state } = useModalMotion(open);
+  useModalLifecycle(isRendered, dialogRef, cardRef);
 
-  if (!open || typeof document === "undefined") {
+  if (!isRendered || typeof document === "undefined") {
     return null;
   }
 
@@ -137,6 +184,7 @@ export const Modal = ({
       aria-labelledby={titleId}
       aria-modal="true"
       className="bj-modal-dialog"
+      data-state={state}
       onCancel={(event) => {
         event.preventDefault();
         requestClose();

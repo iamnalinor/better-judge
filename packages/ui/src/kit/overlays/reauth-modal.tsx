@@ -136,6 +136,12 @@ export const ReauthModal = ({
     });
   }, [initialLogin]);
 
+  useLayoutEffect(() => {
+    if (!open && passwordRef.current !== null) {
+      passwordRef.current.value = "";
+    }
+  }, [open]);
+
   if (syncedInitial !== initialLogin) {
     setSyncedInitial(initialLogin);
     setLogin(initialLogin);

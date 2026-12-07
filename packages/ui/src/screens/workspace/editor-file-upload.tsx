@@ -16,21 +16,21 @@ export const useLoadedFile = ({
   readonly activeLanguage: Language | undefined;
   readonly languages: readonly Language[];
   readonly onCodeChange: (value: string) => void;
-  readonly onSelectLang: (id: LanguageId) => void;
+  readonly onSelectLang: (id: LanguageId, code?: string) => void;
 }): ((content: string, fileName: string) => void) => {
   const app = useContestApp();
   return (content, fileName) => {
-    onCodeChange(content);
     const next = languageForFile(
       languages,
       activeLanguage,
       detectLanguageFamily(fileName, content),
     );
     if (next === undefined) {
+      onCodeChange(content);
       return;
     }
 
-    onSelectLang(next.id);
+    onSelectLang(next.id, content);
     app.toasts.push({ title: `Язык переключён на ${next.name}`, detail: `По файлу ${fileName}` });
   };
 };
@@ -78,12 +78,13 @@ export const EditorFileUpload = ({
   return (
     <div className="flex flex-none items-center gap-2">
       <label
-        className={`relative flex flex-none cursor-pointer items-center gap-1.5 rounded-md not-disabled:hover:bg-wash ${tall ? "h-11 min-w-11 justify-center border border-rule bg-card px-2.5 text-subhead text-ink sm:px-3.5" : "h-8 px-2 text-footnote text-muted @min-[440px]:px-2.5"}`}
+        className={`hov relative flex flex-none cursor-pointer items-center gap-1.5 rounded-md not-disabled:hover:bg-wash ${tall ? "h-11 min-w-11 justify-center border border-rule bg-card px-2.5 text-subhead text-ink sm:px-3.5" : "h-8 px-2 text-footnote text-muted @min-[440px]:px-2.5"}`}
         title="Загрузить файл"
       >
         <Clip size={tall ? 16 : 15} />
         <span className={tall ? "hidden sm:inline" : "hidden @min-[440px]:inline"}>Загрузить</span>
         <input
+          accept=".c,.cpp,.cc,.cxx,.h,.hpp,.py,.txt"
           aria-label="Загрузить файл"
           className="absolute size-px opacity-0"
           onChange={handleFileChange}

@@ -39,6 +39,22 @@ const buildPagination = (pageCount: number, current: number): readonly ("gap" | 
   return pages;
 };
 
+const JudgingRun = ({
+  run,
+  label,
+}: {
+  readonly run: RunSummary;
+  readonly label: string;
+}): JSX.Element => (
+  <span className="flex items-center gap-2 text-subhead text-muted">
+    <Spinner size={13} />
+    <span>{label}</span>
+    {run.verdict.kind === "RUN" && run.passedTests !== undefined && (
+      <span className="tabular-nums">· {run.passedTests + 1}</span>
+    )}
+  </span>
+);
+
 export const RunRow = ({
   contestId,
   isNew = false,
@@ -60,7 +76,7 @@ export const RunRow = ({
 
   return (
     <Link
-      className={`bj-row ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body ${isFlashing ? "bj-flash" : ""}`}
+      className={`row bj-row ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body ${isFlashing ? "bj-flash" : ""}`}
       to={contestHref.run(router.basePath, contestId, run.id)}
     >
       <span className="row-span-2 self-start truncate px-1 text-muted md:row-span-1 md:self-center md:px-3 md:py-3.5">
@@ -80,17 +96,14 @@ export const RunRow = ({
       </span>
       <span className="col-start-3 row-span-2 row-start-1 flex items-center justify-end px-1 md:col-start-4 md:row-span-1 md:justify-start md:px-3">
         {isTransitional ? (
-          <span className="flex items-center gap-2 text-subhead text-muted">
-            <Spinner size={13} />
-            <span>{meta.ru}</span>
-          </span>
+          <JudgingRun label={meta.ru} run={run} />
         ) : (
           <span className="text-subhead whitespace-pre" title={verdictTooltip(run)}>
             <span className="hidden md:inline">
               <VerdictText variant="plain" verdict={run.verdict}>
                 {meta.en}
               </VerdictText>
-              {detail !== null && <span className="text-ink"> · {detail}</span>}
+              {detail !== null && <span className="verdict-detail text-ink"> · {detail}</span>}
             </span>
             <span className="md:hidden">
               <VerdictText variant="plain" verdict={run.verdict}>

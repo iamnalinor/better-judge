@@ -40,7 +40,9 @@ const RowVerdictBadge = ({
       tone={latestRun.verdict.kind === "PT" ? "partial" : latestRun.verdict.kind}
       verdict={latestRun.verdict}
     >
-      {verdictShortLabel(latestRun)}
+      {latestRun.verdict.kind === "PT" && latestRun.score !== undefined
+        ? `${latestRun.score}/100`
+        : verdictShortLabel(latestRun)}
     </VerdictChip>
   );
 };
@@ -56,13 +58,14 @@ export const ProblemRow = ({
   return (
     <button
       aria-current={isCurrent ? "true" : undefined}
-      className={`bj-press flex w-full items-center gap-3 border-0 border-b border-rule pr-4 pl-5 text-left text-subhead not-disabled:hover:bg-wash ${isCurrent ? "bg-wash" : "bg-transparent"} ${dense ? "min-h-12" : "min-h-14"}`}
+      className="hov bj-press flex w-full items-center gap-3 border-0 border-b border-rule pr-4 pl-5 text-left text-subhead not-disabled:hover:bg-wash"
       onClick={() => {
         onPick(problem.id);
       }}
+      style={{ minHeight: dense ? 48 : 56, background: isCurrent ? "var(--wash)" : "transparent" }}
       type="button"
     >
-      <span className="inline-flex h-6 min-w-[26px] flex-none items-center justify-center rounded-[5px] border border-rule2 px-1.5 text-caption font-semibold text-ink">
+      <span className="pno inline-flex h-6 min-w-[26px] flex-none items-center justify-center rounded-[5px] border border-rule2 px-1.5 text-caption font-semibold text-ink">
         {problem.shortName}
       </span>
       <span className="line-clamp-2 min-w-0 flex-1 text-ink" title={titleText}>
@@ -82,7 +85,7 @@ const RailGlyph = ({
 }): JSX.Element => {
   if (latestRun === undefined) {
     return (
-      <span className="inline-flex size-7 flex-none items-center justify-center rounded-[5px] border border-rule2 text-caption font-semibold text-ink">
+      <span className="pno inline-flex size-7 flex-none items-center justify-center rounded-[5px] border border-rule2 text-caption font-semibold text-ink">
         {shortName}
       </span>
     );

@@ -87,6 +87,7 @@ const ContestLogin = ({
         onSubmit={form.handleSubmit}
         onSyncFields={form.syncFields}
         passwordRef={form.passwordRef}
+        savedLogin={form.savedLogin}
         {...(form.errorText !== undefined && { errorText: form.errorText })}
       />
     </main>
