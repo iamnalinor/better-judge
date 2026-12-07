@@ -90,7 +90,7 @@ const ContestProgress = ({
           return (
             <Link
               aria-label={title}
-              className="rounded-sm"
+              className="bj-press flex rounded-[5px] hover:opacity-80"
               key={problem.id}
               onFocus={preloadMonaco}
               onMouseEnter={preloadMonaco}
@@ -98,6 +98,7 @@ const ContestProgress = ({
               to={contestHref.problem(router.basePath, contestRef.contestId, problem.id)}
             >
               <VerdictChip
+                className="min-w-7! px-0! lg:min-w-8!"
                 {...(run === undefined ? { tone: "empty" as const } : { verdict: run.verdict })}
               />
             </Link>

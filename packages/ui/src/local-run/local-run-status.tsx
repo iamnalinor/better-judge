@@ -9,9 +9,11 @@ import { LocalRunResult } from "./local-run-result.tsx";
 export const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => (
   <>
     {state.running && (
-      <div className="flex items-center gap-2 text-footnote text-muted" role="status">
-        <Spinner size={15} />
-        <span>Выполняется локальный запуск…</span>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1" role="status">
+        <span className="text-muted">
+          <Spinner />
+        </span>
+        <span className="text-body font-semibold">Запуск</span>
       </div>
     )}
     {state.cancelled && !state.running && state.error === null && state.report === null && (
