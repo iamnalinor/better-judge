@@ -88,12 +88,9 @@ const LangOptionRow = ({
 }): JSX.Element => {
   const display = formatLangDisplay(item);
   const canConfigure = compileOptions !== undefined && hasLocalCompileFlags(item);
-  const isModified = canConfigure && compileOptions.getOverride(item.id) !== null;
 
   return (
-    <div
-      className={`hov flex items-center gap-0.5 rounded-md ${isSelected ? "bg-wash" : "bg-transparent"}`}
-    >
+    <div className="bj-lang-option flex items-center gap-0.5 rounded-md">
       <button
         aria-selected={isSelected}
         className="bj-press grid h-9 min-w-0 flex-1 grid-cols-[16px_auto_1fr] items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-footnote"
@@ -119,12 +116,6 @@ const LangOptionRow = ({
           type="button"
         >
           <GearIcon size={13} />
-          {isModified && (
-            <span
-              aria-hidden="true"
-              className="absolute top-1 right-1 size-1.5 rounded-full bg-brand-mark"
-            />
-          )}
         </button>
       )}
     </div>

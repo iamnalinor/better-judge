@@ -9,7 +9,6 @@ import {
 } from "@better-judge/contract";
 
 import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx";
-import { OkBadge } from "../kit/display/ok-badge.tsx";
 import { VerdictText } from "../kit/display/verdict.tsx";
 import { plural } from "../screens/parts/format.ts";
 import { withoutFinalNewline } from "./diff.ts";
@@ -62,7 +61,6 @@ const SummaryLine = ({ summary }: { readonly summary: LocalRunSummary }): JSX.El
     case "ok": {
       return (
         <span className="flex items-center gap-2.5">
-          <OkBadge />
           <VerdictText
             className="text-title3 font-semibold tracking-[-0.01em]"
             variant="head"

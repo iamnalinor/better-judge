@@ -4,7 +4,12 @@ import type { DeadlineNote, ProblemId } from "@better-judge/contract";
 
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Clock } from "../../kit/primitives/icons.tsx";
-import { formatElapsedAgo, formatShortDate, formatTimeLeft } from "../parts/format.ts";
+import {
+  formatDayMonthTime,
+  formatElapsedAgo,
+  formatShortDate,
+  formatTimeLeft,
+} from "../parts/format.ts";
 
 /** Filters contest-wide and problem-specific notes and sorts chronologically by timestamp. */
 export const sortDeadlinesForProblem = (
@@ -32,8 +37,9 @@ export const formatBlockingDeadlineNotice = (
     return null;
   }
   const elapsed = formatElapsedAgo(latest.at, nowMs);
+  const moment = nowMs - latest.at < 86_400_000 ? elapsed : formatDayMonthTime(latest.at);
   return latest.title === "Дедлайн"
-    ? `Дедлайн был ${elapsed}`
+    ? `Дедлайн был ${moment}`
     : `${latest.title} · ${formatShortDate(latest.at)} (${elapsed})`;
 };
 

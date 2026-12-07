@@ -54,7 +54,6 @@ const buildRunTests = (params: {
   readonly effectiveMode: RunMode;
   readonly samples: readonly SampleTest[];
   readonly customInput: string;
-  readonly checkExpected: boolean;
   readonly customExpected: string;
 }): readonly LocalTest[] =>
   params.effectiveMode === "samples"
@@ -62,7 +61,7 @@ const buildRunTests = (params: {
     : [
         buildCustomTest(
           params.customInput,
-          params.checkExpected ? params.customExpected : undefined,
+          params.customExpected.trim().length === 0 ? undefined : params.customExpected,
         ),
       ];
 
@@ -93,13 +92,11 @@ const LocalRunFooterNote = ({
 
 const LocalRunBody = ({
   canRun,
-  checkExpected,
   customExpected,
   customInput,
   effectiveMode,
   embedded,
   hasRunner,
-  onCheckExpectedChange,
   onCustomExpectedChange,
   onCustomInputChange,
   onSelectIndex,
@@ -108,13 +105,11 @@ const LocalRunBody = ({
   state,
 }: {
   readonly canRun: boolean;
-  readonly checkExpected: boolean;
   readonly customExpected: string;
   readonly customInput: string;
   readonly effectiveMode: RunMode;
   readonly embedded: boolean;
   readonly hasRunner: boolean;
-  readonly onCheckExpectedChange: (isChecked: boolean) => void;
   readonly onCustomExpectedChange: (value: string) => void;
   readonly onCustomInputChange: (value: string) => void;
   readonly onSelectIndex: (index: number) => void;
@@ -129,11 +124,9 @@ const LocalRunBody = ({
       <SamplePreview onSelectIndex={onSelectIndex} samples={samples} selectedIndex={sampleIndex} />
     ) : (
       <CustomInputForm
-        checkExpected={checkExpected}
         disabled={state.running}
         expected={customExpected}
         input={customInput}
-        onCheckExpectedChange={onCheckExpectedChange}
         onExpectedChange={onCustomExpectedChange}
         onInputChange={onCustomInputChange}
       />
@@ -166,14 +159,11 @@ const StandaloneLocalRun = ({
   const [mode, setMode] = useState<RunMode>();
   const [sampleIndex, setSampleIndex] = useState(0);
   const [customInput, setCustomInput] = useState("");
-  const [checkExpected, setCheckExpected] = useState(false);
   const [customExpected, setCustomExpected] = useState("");
   const effectiveMode: RunMode = hasSamples && mode !== "custom" ? "samples" : "custom";
 
   const handleRun = (): void => {
-    startTests(
-      buildRunTests({ effectiveMode, samples, customInput, checkExpected, customExpected }),
-    );
+    startTests(buildRunTests({ effectiveMode, samples, customInput, customExpected }));
   };
 
   return (
@@ -189,13 +179,11 @@ const StandaloneLocalRun = ({
       />
       <LocalRunBody
         canRun={canRun}
-        checkExpected={checkExpected}
         customExpected={customExpected}
         customInput={customInput}
         effectiveMode={effectiveMode}
         embedded={embedded}
         hasRunner={hasRunner}
-        onCheckExpectedChange={setCheckExpected}
         onCustomExpectedChange={setCustomExpected}
         onCustomInputChange={setCustomInput}
         onSelectIndex={setSampleIndex}

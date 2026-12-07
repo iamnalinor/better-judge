@@ -221,7 +221,6 @@ describe("LocalRunPanel", () => {
 
       await user.click(screen.getByRole("button", { name: "Свой ввод" }));
       await user.type(screen.getByRole("textbox", { name: "Свой ввод" }), "previous input");
-      await user.click(screen.getByRole("checkbox"));
       await user.type(screen.getByRole("textbox", { name: "Ожидаемый вывод" }), "previous output");
 
       rerenderPanel({
@@ -239,9 +238,7 @@ describe("LocalRunPanel", () => {
       );
       await user.click(screen.getByRole("button", { name: "Свой ввод" }));
       expect(screen.getByRole("textbox", { name: "Свой ввод" })).toHaveValue("");
-      const checkExpected = screen.getByRole("checkbox");
-      expect(checkExpected).not.toBeChecked();
-      await user.click(checkExpected);
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
       expect(screen.getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveValue("");
       app.dispose();
     },
@@ -406,14 +403,14 @@ describe("LocalRunPanel", () => {
     });
     expect(seenJobs[0]?.tests[0]?.expected).toBeUndefined();
 
-    // Now opt in to checking expected output, leaving it empty ("") -> valid empty expected!
-    await user.click(screen.getByRole("checkbox", { name: "Проверять ожидаемый вывод" }));
+    // A filled field opts in to checking the expected output.
+    await user.type(screen.getByPlaceholderText("Можно не заполнять"), "different output");
     await user.click(screen.getByRole("button", { name: "Запустить" }));
 
     await waitFor(() => {
       expect(screen.getByText("Пройдено 0 из 1 теста")).toBeInTheDocument();
     });
-    expect(seenJobs[1]?.tests[0]?.expected).toBe("");
+    expect(seenJobs[1]?.tests[0]?.expected).toBe("different output");
     app.dispose();
   });
 
@@ -708,7 +705,7 @@ describe("LocalRunPanel", () => {
     app.dispose();
   });
 
-  it("gives the expected-output flag a real 44px touch target that covers no other control", async () => {
+  it("shows the optional expected output field without a checkbox", async () => {
     const user = userEvent.setup();
     const runner: Runner = {
       families: ["cpp"],
@@ -724,13 +721,11 @@ describe("LocalRunPanel", () => {
     const { app } = renderPanel({ runner });
 
     await user.click(screen.getByRole("button", { name: "Свой ввод" }));
-    const flag = screen
-      .getByRole("checkbox", { name: "Проверять ожидаемый вывод" })
-      .closest("label");
-    expect(flag).not.toBeNull();
-    // A min-height row instead of the pseudo-element expansion, so the target cannot overlap
-    // the input area above or the expected-output field below.
-    expect(flag).toHaveClass("hit-44", "relative", "min-h-11");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveAttribute(
+      "placeholder",
+      "Можно не заполнять",
+    );
     app.dispose();
   });
 });

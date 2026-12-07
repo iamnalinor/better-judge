@@ -138,19 +138,15 @@ export const SamplePreview = ({
 export type CustomInputFormProps = {
   readonly input: string;
   readonly onInputChange: (value: string) => void;
-  readonly checkExpected: boolean;
-  readonly onCheckExpectedChange: (isChecked: boolean) => void;
   readonly expected: string;
   readonly onExpectedChange: (value: string) => void;
   readonly disabled: boolean;
 };
 
 export const CustomInputForm = ({
-  checkExpected,
   disabled,
   expected,
   input,
-  onCheckExpectedChange,
   onExpectedChange,
   onInputChange,
 }: CustomInputFormProps): JSX.Element => (
@@ -169,34 +165,20 @@ export const CustomInputForm = ({
         value={input}
       />
     </label>
-    <label className="hit-44 relative inline-flex min-h-11 items-center gap-2 text-footnote text-ink select-none">
-      <input
-        checked={checkExpected}
-        className="size-4 accent-ink"
+    <label className="flex flex-col gap-1 text-caption text-faint">
+      <span>Ожидаемый вывод</span>
+      <textarea
+        aria-label="Ожидаемый вывод"
+        className="min-h-20 resize-y rounded-md border border-rule bg-card px-2.5 py-2 font-mono text-footnote/5 text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-def"
         disabled={disabled}
         onChange={(event) => {
-          onCheckExpectedChange(event.target.checked);
+          onExpectedChange(event.target.value);
         }}
-        type="checkbox"
+        placeholder="Можно не заполнять"
+        rows={3}
+        spellCheck={false}
+        value={expected}
       />
-      <span>Проверять ожидаемый вывод</span>
     </label>
-    {checkExpected && (
-      <label className="flex flex-col gap-1 text-caption text-faint">
-        <span>Ожидаемый вывод</span>
-        <textarea
-          aria-label="Ожидаемый вывод"
-          className="min-h-20 resize-y rounded-md border border-rule bg-card px-2.5 py-2 font-mono text-footnote/5 text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-def"
-          disabled={disabled}
-          onChange={(event) => {
-            onExpectedChange(event.target.value);
-          }}
-          placeholder="Оставьте пустым, если ожидается пустой вывод"
-          rows={3}
-          spellCheck={false}
-          value={expected}
-        />
-      </label>
-    )}
   </div>
 );

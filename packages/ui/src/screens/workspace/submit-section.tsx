@@ -95,7 +95,7 @@ export const SubmitButtonGroup = ({
   const closedTip = submittable ? null : blockingNotice;
 
   return (
-    <Tip className="inline-flex flex-none" label={closedTip}>
+    <Tip className="inline-flex flex-none" inDock={tall} label={closedTip}>
       <button
         className={`bj-press hit-44 relative flex items-center gap-1.5 rounded-md border-0 px-3 ${tall ? "min-h-11 text-subhead" : "h-8 text-footnote"} font-semibold whitespace-nowrap ${canSubmit || justSent ? "bg-ink text-paper not-disabled:hover:bg-ink-hover" : "bg-wash text-muted"}`}
         disabled={!canSubmit}

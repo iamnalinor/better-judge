@@ -95,7 +95,7 @@ export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
   return (
     <span aria-live="polite" className="block">
       <span className="arrive bj-fade-in flex items-center gap-2.5" key={run.verdict.kind}>
-        {run.verdict.kind === "OK" && !isPage && <OkBadge isFresh={isFresh} />}
+        {run.verdict.kind === "OK" && <OkBadge isFresh={isFresh} isPage={isPage} />}
         <span className={textClass} title={verdictTooltip(run)}>
           <VerdictText variant="head" verdict={run.verdict}>
             {meta.en}
