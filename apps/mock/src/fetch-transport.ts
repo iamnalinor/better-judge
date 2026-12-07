@@ -2,10 +2,6 @@ import { type HttpRequest, providerError, type Transport } from "@better-judge/c
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-const isAbortError = (error: unknown): boolean =>
-  (error instanceof DOMException && error.name === "AbortError") ||
-  (error instanceof Error && error.name === "AbortError");
-
 const buildSafeUrl = (rawUrl: string): string => {
   const parsed = new URL(rawUrl, "http://127.0.0.1");
   return `${parsed.origin}${parsed.pathname}`;
@@ -59,55 +55,14 @@ const combineSignal = (
   };
 };
 
-type TimeoutContext = {
-  readonly signal: AbortSignal | undefined;
-  readonly isTimedOut: boolean;
-  readonly timeoutMs: number;
-};
-
-const toTransportError = (error: unknown, ctx: TimeoutContext): never => {
-  if (ctx.signal?.aborted === true) {
-    throw error instanceof Error ? error : new DOMException("Aborted", "AbortError");
-  }
-  if (ctx.isTimedOut) {
-    throw providerError({ kind: "timeout", retryable: true }, error, {
-      timeoutMs: ctx.timeoutMs,
-    });
-  }
-  if (isAbortError(error)) {
-    throw error;
-  }
-  throw providerError({ kind: "offline", retryable: true }, error);
-};
-
-const readWithTimeout = async <T>(
-  reader: () => Promise<T>,
-  ctx: {
-    readonly signal: AbortSignal | undefined;
-    readonly didTimeout: () => boolean;
-    readonly timeoutMs: number;
-  },
-): Promise<T> => {
-  try {
-    return await reader();
-  } catch (error) {
-    return toTransportError(error, {
-      signal: ctx.signal,
-      isTimedOut: ctx.didTimeout(),
-      timeoutMs: ctx.timeoutMs,
-    });
-  }
-};
-
 /** Browser fetch Transport talking to the same-origin Vite proxy `/ejudge`. */
 export const createFetchTransport = (): Transport => ({
   kind: "fetch",
   send: async (req: HttpRequest, signal?: AbortSignal) => {
     const timeoutMs = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const combined = combineSignal(signal, timeoutMs);
-    const headers = forwardRequestHeaders(req.headers);
-
     try {
+      const headers = forwardRequestHeaders(req.headers);
       const response = await fetch(req.url, {
         method: req.method,
         ...(req.body !== undefined && { body: req.body }),
@@ -117,24 +72,22 @@ export const createFetchTransport = (): Transport => ({
         credentials: "omit",
       });
 
-      const timeoutCtx = { signal, didTimeout: combined.didTimeout, timeoutMs };
+      const body = new Uint8Array(await response.arrayBuffer());
       return {
         status: response.status,
         url: buildSafeUrl(response.url.length > 0 ? response.url : req.url),
         headers: response.headers,
-        text: async () => await readWithTimeout(async () => await response.text(), timeoutCtx),
-        bytes: async () =>
-          await readWithTimeout(
-            async () => new Uint8Array(await response.arrayBuffer()),
-            timeoutCtx,
-          ),
+        text: () => Promise.resolve(new TextDecoder().decode(body)),
+        bytes: () => Promise.resolve(Uint8Array.from(body)),
       };
     } catch (error) {
-      return toTransportError(error, {
-        signal,
-        isTimedOut: combined.didTimeout(),
-        timeoutMs,
-      });
+      if (signal?.aborted === true) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      if (combined.didTimeout()) {
+        throw providerError({ kind: "timeout", retryable: true }, error, { timeoutMs });
+      }
+      throw providerError({ kind: "offline", retryable: true }, error);
     } finally {
       combined.cleanup();
     }
