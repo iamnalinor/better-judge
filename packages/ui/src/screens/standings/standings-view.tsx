@@ -7,7 +7,6 @@ import { Empty } from "../../kit/feedback/empty.tsx";
 import { StandingsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
-import { plural } from "../parts/format.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { useHasSession } from "../parts/session-guard.tsx";
 import { useStandingsQuery, useVariantQuery } from "../parts/session-queries.ts";
@@ -188,7 +187,6 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
 
   const standings = standingsQuery.data;
   const layout = standingsLayout(standings);
-  const assignedCount = variantSet.size;
   return (
     <main
       className="mx-auto w-full px-4 pt-10 pb-24 sm:px-6 sm:pt-14"
@@ -196,17 +194,6 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
     >
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink">Результаты</h1>
-        {assignedCount > 0 && assignedCount < standings.problems.length && (
-          <span className="text-footnote text-muted">
-            {plural(assignedCount, ["Выделена", "Выделены", "Выделены"])} {assignedCount}{" "}
-            {plural(assignedCount, [
-              "назначенная задача",
-              "назначенные задачи",
-              "назначенных задач",
-            ])}{" "}
-            из {standings.problems.length}
-          </span>
-        )}
         {(standings.frozen || standings.virtual) && (
           <div className="flex flex-wrap gap-2 text-caption text-muted">
             {standings.frozen && (

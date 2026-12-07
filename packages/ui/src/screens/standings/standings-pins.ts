@@ -158,6 +158,9 @@ export const useStandingsPins = (minWidth: number): StandingsPins => {
       top: position - globalThis.innerHeight / 2 + row.offsetHeight / 2,
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
+    row.classList.remove("bj-flash");
+    row.getBoundingClientRect();
+    row.classList.add("bj-flash");
   };
 
   return {

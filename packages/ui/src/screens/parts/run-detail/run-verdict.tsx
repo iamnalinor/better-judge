@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, useState } from "react";
 
 import type { RunSummary } from "@better-judge/contract";
 
@@ -16,9 +16,15 @@ export type RunVerdictProps = {
   readonly size: "page" | "panel";
 };
 
-const OkBadge = ({ isPage }: { readonly isPage: boolean }): JSX.Element => (
+const OkBadge = ({
+  isFresh,
+  isPage,
+}: {
+  readonly isPage: boolean;
+  readonly isFresh: boolean;
+}): JSX.Element => (
   <span
-    className={`flex flex-none items-center justify-center rounded-full bg-ok text-paper ${isPage ? "size-8" : "size-6"}`}
+    className={`flex flex-none items-center justify-center rounded-full bg-(--v-ok-bg) text-(--v-ok-fg) ${isPage ? "size-8" : "size-6"} ${isFresh ? "bj-ok-ring bj-check-draw" : ""}`}
   >
     <svg
       aria-hidden="true"
@@ -68,12 +74,23 @@ const TransitionalVerdict = ({
   );
 };
 
+/** A verdict that arrives while the run is on screen draws its check once; an old OK stays still. */
+const useIsFreshOk = (isTransitional: boolean, isOk: boolean): boolean => {
+  const [wasTransitional, setWasTransitional] = useState(isTransitional);
+  if (isTransitional && !wasTransitional) {
+    setWasTransitional(true);
+  }
+  return wasTransitional && isOk;
+};
+
 /** Verdict headline for a submission; transitional verdicts show a spinner and elapsed timer. */
 export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
   const isPage = size === "page";
   const isTransitional = isTransitionalVerdict(run.verdict);
   const isWaiting = isWaitingVerdict(run.verdict);
   const now = useNow(isTransitional, 1000);
+  // A verdict that arrives while the run is on screen draws its check once; an old OK stays still.
+  const isFresh = useIsFreshOk(isTransitional, run.verdict.kind === "OK");
 
   if (isTransitional) {
     return <TransitionalVerdict isPage={isPage} now={now} run={run} />;
@@ -103,7 +120,7 @@ export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
   return (
     <span aria-live="polite" className="block">
       <span className="bj-fade-in flex items-center gap-2.5">
-        {run.verdict.kind === "OK" && <OkBadge isPage={isPage} />}
+        {run.verdict.kind === "OK" && <OkBadge isFresh={isFresh} isPage={isPage} />}
         <span className={textClass} title={verdictTooltip(run)}>
           <VerdictText variant="head" verdict={run.verdict}>
             {meta.en}

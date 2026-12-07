@@ -1,4 +1,11 @@
-import { type JSX, type RefObject, type SyntheticEvent, useId } from "react";
+import {
+  type JSX,
+  type RefObject,
+  type SyntheticEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 import { Button } from "../../kit/primitives/button.tsx";
 import { Field, PasswordInput, TextInput } from "../../kit/primitives/field.tsx";
@@ -7,6 +14,7 @@ type LoginFormBodyProps = {
   readonly canSubmit: boolean;
   readonly errorText?: string;
   readonly isBusy: boolean;
+  readonly nudgeKey?: number;
   /** Initial value only: the field stays uncontrolled so a browser autofill is never overwritten by a render. */
   readonly login: string;
   readonly loginRef: RefObject<HTMLInputElement | null>;
@@ -64,12 +72,27 @@ const LoginCredentials = ({
   </>
 );
 
+const useNudge = (nudgeKey: number): RefObject<HTMLFormElement | null> => {
+  const formRef = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (nudgeKey === 0 || form === null) {
+      return;
+    }
+    form.classList.remove("bj-nudge");
+    form.getBoundingClientRect();
+    form.classList.add("bj-nudge");
+  }, [nudgeKey]);
+  return formRef;
+};
+
 export const LoginFormBody = ({
   canSubmit,
   errorText,
   isBusy,
   login,
   loginRef,
+  nudgeKey = 0,
   onLoginChange,
   onPasswordPresenceChange,
   onSyncFields,
@@ -77,6 +100,7 @@ export const LoginFormBody = ({
   passwordRef,
 }: LoginFormBodyProps): JSX.Element => {
   const formId = useId();
+  const formRef = useNudge(nudgeKey);
 
   return (
     <form
@@ -99,6 +123,7 @@ export const LoginFormBody = ({
         }
       }}
       onSubmit={onSubmit}
+      ref={formRef}
     >
       <h1 className="m-0 mb-3 text-headline font-bold tracking-[-0.01em] text-ink">
         Вход в <span className="text-thm">ejudge</span>

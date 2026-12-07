@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import type { CSSProperties, JSX } from "react";
 
 import type { ProblemId, ProblemSummary, StandingCell, StandingRow } from "@better-judge/contract";
 
@@ -31,7 +31,7 @@ export const StandingsHeader = ({
   problems,
   variantSet,
 }: StandingsHeaderProps): JSX.Element => (
-  <div className="flex items-stretch border-b border-rule2 bg-paper text-footnote font-semibold text-muted">
+  <div className="flex items-stretch border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] bg-paper text-footnote font-semibold text-muted">
     <span className="flex flex-none items-center px-3 py-2.5" style={{ width: placeWidth }}>
       №
     </span>
@@ -163,7 +163,10 @@ export const StandingsRowView = ({
 
   return (
     <div
-      className={`flex items-stretch border-b border-rule text-subhead not-disabled:hover:bg-wash sm:text-body ${row.isCurrentUser ? "bg-wash font-semibold" : "bg-paper"}`}
+      className={`flex items-stretch border-b border-rule text-subhead sm:text-body ${row.isCurrentUser ? "bg-wash font-semibold" : "bg-paper"}`}
+      style={
+        { "--flash-base": row.isCurrentUser ? "var(--wash)" : "var(--paper)" } as CSSProperties
+      }
     >
       <span
         className="flex flex-none items-center px-3 py-3.5 font-semibold whitespace-nowrap text-muted tabular-nums"

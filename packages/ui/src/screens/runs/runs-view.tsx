@@ -15,6 +15,7 @@ import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { PaginationBar, RUN_TABLE_COLS, RunRow, RUNS_PER_PAGE } from "./runs-table.tsx";
+import { useSeenThrough } from "./use-seen-through.ts";
 
 export type RunsViewProps = {
   readonly contestId?: string;
@@ -37,12 +38,14 @@ const indexProblems = (
 };
 
 const RunsContent = ({
+  contestRef,
   contestId,
   onSelectPage,
   orderedRuns,
   problems,
   requestedPage,
 }: {
+  readonly contestRef: ContestRef;
   readonly contestId: string;
   readonly orderedRuns: readonly RunSummary[];
   readonly problems: readonly ProblemSummary[];
@@ -51,6 +54,7 @@ const RunsContent = ({
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
+  const seen = useSeenThrough(contestRef, orderedRuns, requestedPage);
 
   if (orderedRuns.length === 0) {
     const emptyAction = (
@@ -79,7 +83,7 @@ const RunsContent = ({
   return (
     <>
       <div
-        className={`${RUN_TABLE_COLS} hidden border-b border-rule2 text-footnote font-semibold text-muted md:grid`}
+        className={`${RUN_TABLE_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
       >
         <span className="px-3 py-2.5">№</span>
         <span className="px-3 py-2.5">Отправлена</span>
@@ -94,6 +98,7 @@ const RunsContent = ({
           return (
             <RunRow
               contestId={contestId}
+              isNew={run.submittedAt > seen}
               key={run.id}
               run={run}
               {...(problem !== undefined && { problem })}
@@ -153,6 +158,7 @@ const RunsScreenBody = ({
       <h1 className="m-0 mb-6 text-headline font-bold tracking-[-0.01em] text-ink">Мои посылки</h1>
       <RunsContent
         contestId={contestId}
+        contestRef={contestRef}
         onSelectPage={(nextPage) => {
           const params =
             nextPage > 0

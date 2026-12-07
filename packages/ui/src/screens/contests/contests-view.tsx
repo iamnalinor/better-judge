@@ -115,7 +115,7 @@ const ContestRow = ({
 
   return (
     <div
-      className={`relative not-disabled:hover:bg-wash ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
+      className={`bj-row relative ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
     >
       <span className="row-span-3 self-start px-3 pt-px font-semibold text-muted md:row-span-1 md:self-center md:pt-0">
         {contest.ref.contestId}
@@ -138,7 +138,7 @@ const ContestRow = ({
 
 const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element => (
   <div
-    className={`${ROW_COLS} hidden border-b border-rule2 text-footnote font-semibold text-muted md:grid`}
+    className={`${ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
   >
     <span className="px-3 py-2.5">№</span>
     <span className="px-3 py-2.5">Контест</span>

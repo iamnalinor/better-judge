@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 
-import type { Credentials } from "@better-judge/contract";
+import { type Credentials, isProviderError } from "@better-judge/contract";
 
 import type { LoginAction } from "./use-login-action.ts";
 
@@ -69,6 +69,11 @@ const useAutofillSync = (fields: LoginFields): (() => void) => {
   return syncFields;
 };
 
+const describeSubmitError = (error: unknown): string =>
+  isProviderError(error) && error.kind === "invalidCredentials"
+    ? "Неверный логин или пароль"
+    : formatInlineError(error);
+
 type LoginSubmitInput = {
   readonly action: LoginAction;
   readonly fields: LoginFields;
@@ -82,6 +87,8 @@ const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
   const [validationError, setValidationError] = useState<null | string>(null);
   const wasCancelled =
     mutation.error instanceof DOMException && mutation.error.name === "AbortError";
+
+  const submitError = !wasCancelled && mutation.isError ? mutation.error : undefined;
 
   const resetErrors = (): void => {
     setValidationError(null);
@@ -113,14 +120,15 @@ const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
 
   return {
     errorText:
-      validationError ??
-      (!wasCancelled && mutation.isError ? formatInlineError(mutation.error) : undefined),
+      validationError ?? (submitError === undefined ? undefined : describeSubmitError(submitError)),
     handleSubmit,
     resetErrors,
   };
 };
 
 export type LoginFormState = {
+  /** Changes on every refused sign-in so the form can nudge again. */
+  readonly nudgeKey: number;
   readonly canSubmit: boolean;
   readonly errorText: string | undefined;
   readonly handleSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
@@ -155,7 +163,15 @@ export const useLoginForm = (
 
   const isBusy = action.mutation.isPending;
 
+  const refusedAt =
+    action.mutation.isError &&
+    isProviderError(action.mutation.error) &&
+    action.mutation.error.kind === "invalidCredentials"
+      ? action.mutation.submittedAt
+      : 0;
+
   return {
+    nudgeKey: refusedAt,
     canSubmit: !isBusy && hasLogin && hasPassword,
     isBusy,
     loginRef,

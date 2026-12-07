@@ -31,7 +31,7 @@ describe("screen errors", () => {
     await user.type(screen.getByLabelText("Пароль", { selector: "input" }), "example");
     await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    expect(await screen.findByText("Не удалось войти (ERR_PERMISSION_DENIED)")).toBeVisible();
+    expect(await screen.findByText("Неверный логин или пароль")).toBeVisible();
     expect(screen.queryByText(/sensitive server reply/u)).toBeNull();
     const password = screen.getByLabelText("Пароль", { selector: "input" });
     expect(password).toHaveValue("example");

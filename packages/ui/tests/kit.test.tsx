@@ -238,7 +238,7 @@ describe("ContestAppProvider and hooks", () => {
 
     await user.type(screen.getByLabelText("Пароль"), "bad");
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    const message = "Не удалось войти. Проверьте логин и пароль.";
+    const message = "Неверный логин или пароль";
     expect(screen.getByRole("alert")).toHaveTextContent(message);
     expect(screen.getByLabelText("Логин")).toHaveAccessibleDescription(message);
     const password = screen.getByLabelText("Пароль");

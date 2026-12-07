@@ -296,6 +296,113 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     }
   }
 
+  /* Shake the login form on a refused password: a nudge, not a wobble. */
+  .bj-nudge {
+    animation: bj-nudge 320ms var(--ease-out, ease-out);
+  }
+  @keyframes bj-nudge {
+    20% {
+      transform: translateX(-6px);
+    }
+    45% {
+      transform: translateX(5px);
+    }
+    70% {
+      transform: translateX(-2px);
+    }
+  }
+
+  .tok-kw,
+  .tok-pp {
+    color: var(--thm);
+  }
+  .tok-ty {
+    color: var(--def);
+  }
+  .tok-str {
+    color: var(--ex);
+  }
+  .tok-num {
+    color: var(--prob);
+  }
+  .tok-com {
+    color: var(--faint);
+  }
+
+  /* A line of a diff: the changed side is tinted, the characters that changed are tinted harder. */
+  .bj-diff-add {
+    background: var(--ok-bg);
+    --diff-hl: color-mix(in srgb, var(--ex) 26%, transparent);
+  }
+  .bj-diff-del {
+    background: var(--bad-bg);
+    --diff-hl: color-mix(in srgb, var(--red) 26%, transparent);
+  }
+  .bj-diff-hl {
+    background: var(--diff-hl);
+  }
+
+  /* Compiler error line highlight in submitted code. */
+  .bj-ce-error-line {
+    background: color-mix(in srgb, var(--flash) 24%, transparent);
+  }
+  :root[data-theme="dark"] .bj-ce-error-line {
+    background: color-mix(in srgb, var(--flash) 18%, transparent);
+  }
+
+  .bj-row:hover {
+    background: color-mix(in srgb, var(--wash) 65%, transparent);
+  }
+
+  /* A row that changed: a new submission at the top of the list, the own row in the standings. */
+  .bj-flash {
+    animation: bj-flash 1.4s ease-out;
+  }
+  @keyframes bj-flash {
+    0%,
+    60% {
+      background-color: color-mix(in srgb, var(--flash) 18%, var(--flash-base, var(--paper)));
+    }
+    100% {
+      background-color: var(--flash-base, var(--paper));
+    }
+  }
+
+  /* First OK on a problem: one soft ring, once. */
+  .bj-ok-ring {
+    animation: bj-ok-ring 700ms var(--ease-out) 1;
+  }
+  @keyframes bj-ok-ring {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--v-ok-bg) 45%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 10px color-mix(in srgb, var(--v-ok-bg) 0%, transparent);
+    }
+  }
+  .bj-check-draw path {
+    stroke-dasharray: 22;
+    stroke-dashoffset: 22;
+    animation: bj-check-draw 360ms var(--ease-out) 120ms forwards;
+  }
+  @keyframes bj-check-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* Icon swap (copy → copied): short blur cross-fade. */
+  .bj-icon-swap {
+    animation: bj-icon-swap 180ms var(--ease-out) both;
+  }
+  @keyframes bj-icon-swap {
+    from {
+      opacity: 0;
+      filter: blur(2px);
+      transform: scale(0.8);
+    }
+  }
+
   .bj-spin {
     animation: bj-spin 0.7s linear infinite;
   }
@@ -533,6 +640,10 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   .bj-note,
   .bj-pop,
   .bj-toast,
+  .bj-nudge,
+  .bj-flash,
+  .bj-ok-ring,
+  .bj-icon-swap,
   .bj-fade-in {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;

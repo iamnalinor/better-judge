@@ -75,6 +75,7 @@ const ContestLogin = ({
         isBusy={form.isBusy}
         login={initialLogin}
         loginRef={form.loginRef}
+        nudgeKey={form.nudgeKey}
         onLoginChange={(value) => {
           form.setLogin(value);
           form.resetErrors();

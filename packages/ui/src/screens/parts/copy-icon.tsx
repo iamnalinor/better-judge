@@ -23,12 +23,12 @@ const CopyGlyph = ({
   readonly iconSize: number;
 }): JSX.Element => {
   if (isCopied) {
-    return <Check className="text-ok" size={iconSize} />;
+    return <Check className="bj-icon-swap text-ok" size={iconSize} />;
   }
   if (errorText !== null) {
-    return <X className="text-bad" size={iconSize} />;
+    return <X className="bj-icon-swap text-bad" size={iconSize} />;
   }
-  return <Copy size={iconSize} />;
+  return <Copy className="bj-icon-swap" size={iconSize} />;
 };
 
 /** Icon-only copy button with temporary visual feedback. */

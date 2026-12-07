@@ -215,7 +215,7 @@ describe("login screen", () => {
     await user.type(passwordInput(), "s3cret");
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
-    expect(await screen.findByText("Не удалось войти")).toBeVisible();
+    expect(await screen.findByText("Неверный логин или пароль")).toBeVisible();
     expect(screen.getByLabelText("Логин")).toHaveValue("hse26111");
     const password = passwordInput();
     expect(password).toHaveValue("s3cret");
@@ -299,7 +299,7 @@ describe("login screen", () => {
     const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401");
     await enterCredentials(user, "first");
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    expect(await screen.findByText("Не удалось войти")).toBeVisible();
+    expect(await screen.findByText("Неверный логин или пароль")).toBeVisible();
 
     // Replacing a refused password prepares a separate sign-in attempt.
     fireEvent.input(passwordInput(), { target: { value: "second" } });

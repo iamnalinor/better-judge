@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, useState } from "react";
 
 import type { ProblemSummary, RunSummary } from "@better-judge/contract";
 
@@ -41,14 +41,17 @@ const buildPagination = (pageCount: number, current: number): readonly ("gap" | 
 
 export const RunRow = ({
   contestId,
+  isNew = false,
   problem,
   run,
 }: {
   readonly contestId: string;
+  readonly isNew?: boolean;
   readonly run: RunSummary;
   readonly problem?: ProblemSummary;
 }): JSX.Element => {
   const router = useRouterAdapter();
+  const [isFlashing] = useState(isNew);
   const Link = router.Link;
   const isTransitional = isTransitionalVerdict(run.verdict);
   const meta = verdictInfo(run.verdict);
@@ -57,7 +60,7 @@ export const RunRow = ({
 
   return (
     <Link
-      className={`not-disabled:hover:bg-wash ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body`}
+      className={`bj-row ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body ${isFlashing ? "bj-flash" : ""}`}
       to={contestHref.run(router.basePath, contestId, run.id)}
     >
       <span className="row-span-2 self-start truncate px-1 text-muted md:row-span-1 md:self-center md:px-3 md:py-3.5">
