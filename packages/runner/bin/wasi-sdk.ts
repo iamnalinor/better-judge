@@ -118,17 +118,16 @@ export async function cachedArchive(
 
 // Members keep their relative path; the C++ part moves to where the runner's compiler looks.
 function relocate(member: string, data: Uint8Array): TarEntry | undefined {
-  const copy = new Uint8Array(data);
   if (member.startsWith(HEADERS)) {
     return {
       name: `include/c++/v1/${member.slice(HEADERS.length)}`,
       isDirectory: false,
-      data: copy,
+      data: new Uint8Array(data),
     };
   }
   const library = member.slice(LIBRARIES.length);
   return member.startsWith(LIBRARIES) && LIBRARY_FILES.includes(library)
-    ? { name: `lib/wasm32-wasi/${library}`, isDirectory: false, data: copy }
+    ? { name: `lib/wasm32-wasi/${library}`, isDirectory: false, data: new Uint8Array(data) }
     : undefined;
 }
 
