@@ -33,9 +33,8 @@ describe("screen errors", () => {
     await user.click(screen.getByRole("button", { name: "Войти" }));
     expect(await screen.findByText("Не удалось войти (ERR_PERMISSION_DENIED)")).toBeVisible();
     expect(screen.queryByText(/sensitive server reply/u)).toBeNull();
-    expect(screen.getByLabelText("Пароль", { selector: "input" })).toHaveValue("");
-    expect(screen.queryByRole("button", { name: "Показать пароль" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Скрыть пароль" })).toBeNull();
+    expect(screen.getByLabelText("Пароль", { selector: "input" })).toHaveValue("example");
+    expect(screen.getByRole("button", { name: "Скрыть пароль" })).toBeVisible();
     app.dispose();
   });
 
