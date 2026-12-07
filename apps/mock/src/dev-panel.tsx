@@ -47,11 +47,9 @@ const useDockLift = (): number => {
 
 const isPanelInitiallyOpen = (): boolean => {
   try {
-    const v = localStorage.getItem(PANEL_KEY);
-    // Open by default, except on phones where it would cover the page.
-    return v === null ? matchMedia("(min-width: 768px)").matches : v === "1";
+    return localStorage.getItem(PANEL_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 };
 

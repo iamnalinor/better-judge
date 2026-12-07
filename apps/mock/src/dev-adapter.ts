@@ -9,15 +9,14 @@ import type {
   RunDetails,
   RunSummary,
   SiteAdapter,
-  StandingCell,
-  StandingRow,
   Standings,
   Verdict,
 } from "@better-judge/contract";
 
 import type { DevDeadlineMode, DevTweaks, DevTweaksStore } from "./dev-tweaks.ts";
 
-const SEEDED_CONTEST_IDS = ["1", "2", "3"] as const;
+export const DEFAULT_DEV_CONTEST_ID = "1";
+const SEEDED_CONTEST_IDS = [DEFAULT_DEV_CONTEST_ID, "2", "3"] as const;
 const ONE_HOUR_MS = 3_600_000;
 const ONE_DAY_MS = 24 * ONE_HOUR_MS;
 
@@ -89,45 +88,28 @@ const shapeRunDetails = (details: RunDetails, tweaks: DevTweaks): RunDetails => 
   };
 };
 
-const buildLiveStandings = async (
+const buildDemoStandings = async (
   session: ContestSession,
   signal?: AbortSignal,
 ): Promise<Standings> => {
-  const [status, runs] = await Promise.all([session.status(signal), session.runs({}, signal)]);
-  const cells = new Map<ProblemId, { solved: boolean; attempts: number }>();
-  for (const run of runs) {
-    const prev = cells.get(run.problemId) ?? { solved: false, attempts: 0 };
-    const isOk = run.verdict.kind === "OK";
-    cells.set(run.problemId, {
-      solved: prev.solved || isOk,
-      attempts: prev.attempts + (isOk || prev.solved ? 0 : 1),
-    });
-  }
-  const solvedCount = [...cells.values()].filter((c) => c.solved).length;
-  const row: StandingRow = {
-    place: "1",
-    displayName:
-      session.user.displayName.length > 0 ? session.user.displayName : session.user.login,
-    solved: solvedCount,
-    penalty: runs.length * 20,
-    isCurrentUser: true,
-    cells: status.problems.map((problem): StandingCell => {
-      const state = cells.get(problem.id);
-      if (state === undefined) {
-        return { problemId: problem.id };
-      }
-      if (state.solved) {
-        return { problemId: problem.id, verdict: { kind: "OK" } };
-      }
-      return state.attempts > 0
-        ? { problemId: problem.id, verdict: { kind: "WA" } }
-        : { problemId: problem.id };
-    }),
-  };
+  const { problems } = await session.status(signal);
   return {
-    problems: status.problems,
-    rows: [row],
-    frozen: status.phase === "frozen",
+    problems,
+    rows: [1, 2].map((place) => {
+      const solved = Math.min(problems.length, 3 - place);
+      return {
+        place: String(place),
+        displayName: `Участник ${place}`,
+        solved,
+        penalty: place * 30,
+        isCurrentUser: false,
+        cells: problems.slice(0, solved).map((problem) => ({
+          problemId: problem.id,
+          verdict: { kind: "OK" },
+        })),
+      };
+    }),
+    frozen: false,
     virtual: false,
   };
 };
@@ -146,17 +128,6 @@ const decorateProblem = async (
 export type DecoratedSessionRegistry = {
   readonly decorate: (raw: ContestSession) => ContestSession;
   readonly activeRawSessions: () => readonly ContestSession[];
-};
-
-const buildStandingsOption = (raw: ContestSession, isEnabled: boolean): Partial<ContestSession> => {
-  if (!isEnabled) {
-    return {};
-  }
-  return {
-    standings: raw.standings ?? {
-      load: async (signal) => await buildLiveStandings(raw, signal),
-    },
-  };
 };
 
 const buildVariantOption = (raw: ContestSession, isEnabled: boolean): Partial<ContestSession> => {
@@ -184,11 +155,16 @@ const buildOptionalSessionFields = (
     ...(raw.customRun !== undefined && { customRun: raw.customRun }),
     ...(raw.clars !== undefined && { clars: raw.clars }),
     ...(raw.compilerOptions !== undefined && { compilerOptions: raw.compilerOptions }),
-    ...buildStandingsOption(raw, tweaks.features.standings),
+    ...(tweaks.features.demoStandings
+      ? { standings: { load: (signal) => buildDemoStandings(raw, signal) } }
+      : raw.standings !== undefined && { standings: raw.standings }),
     ...(tweaks.features.deadlines !== "off" && {
       deadlines: {
-        load: () =>
-          Promise.resolve(buildDeadlines(store.getSnapshot().features.deadlines, Date.now())),
+        load: async (signal) => {
+          const status = await raw.status(signal);
+          const nowMs = Date.now() + (status.clockOffsetMs ?? 0);
+          return buildDeadlines(store.getSnapshot().features.deadlines, nowMs);
+        },
       },
     }),
     ...buildVariantOption(raw, tweaks.features.variant),
@@ -214,9 +190,7 @@ const decorateSessionFields = (raw: ContestSession, store: DevTweaksStore): Cont
       return items.map((run) => shapeRunSummary(run, store.getSnapshot()));
     },
     run: async (id, signal) => shapeRunDetails(await raw.run(id, signal), store.getSnapshot()),
-    logout: async (signal) => {
-      await raw.logout(signal);
-    },
+    logout: raw.logout,
     ...buildOptionalSessionFields(raw, store, depth),
   };
 };
@@ -248,9 +222,22 @@ export const createDevAdapters = (
   readonly registry: DecoratedSessionRegistry;
 } => {
   const rawSessions = new Map<string, ContestSession>();
+  const sessionKey = ({ ref }: ContestSession): string =>
+    JSON.stringify([ref.instance.origin, ref.instance.entryPath, ref.contestId]);
+
+  const decorate = (raw: ContestSession): ContestSession => ({
+    ...decorateSessionFields(raw, store),
+    logout: async (signal) => {
+      const key = sessionKey(raw);
+      if (rawSessions.get(key) === raw) {
+        rawSessions.delete(key);
+      }
+      await raw.logout(signal);
+    },
+  });
 
   const registry: DecoratedSessionRegistry = {
-    decorate: (raw) => decorateSessionFields(raw, store),
+    decorate,
     activeRawSessions: () => [...rawSessions.values()],
   };
 
@@ -267,9 +254,8 @@ export const createDevAdapters = (
     id: "dev-session",
     matches: () => true,
     decorate: (session) => {
-      const key = `${session.ref.instance.origin}:${session.ref.contestId}`;
-      rawSessions.set(key, session);
-      return decorateSessionFields(session, store);
+      rawSessions.set(sessionKey(session), session);
+      return decorate(session);
     },
   };
 

@@ -1,5 +1,5 @@
-import { type ComponentType, type RefObject, useEffect, useRef } from "react";
-import { Outlet, useLocation, useParams } from "react-router";
+import { type ComponentType, type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
+import { Navigate, Outlet, useLocation, useMatch, useParams } from "react-router";
 
 import {
   AccountMenu,
@@ -11,8 +11,10 @@ import {
   ContestProgressBadge,
   DeadlineBadge,
   LAYOUT_EDGE,
+  LAYOUT_PAGE,
   preloadMonaco,
   Toaster,
+  useActiveUser,
   useContestApp,
   useContestStatusQuery,
   useRouterAdapter,
@@ -20,6 +22,7 @@ import {
 
 import type { DevTweaksStore } from "./dev-tweaks.ts";
 
+import { DEFAULT_DEV_CONTEST_ID } from "./dev-adapter.ts";
 import { DevPanel } from "./dev-panel.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 
@@ -197,6 +200,12 @@ const AppShellView = ({ store }: AppShellViewProps) => {
   const params = useParams<{ contestId?: string }>();
   const mainRef = useRef<HTMLDivElement | null>(null);
   const contestId = params.contestId;
+  const activeUser = useActiveUser();
+  const shouldRedirectToLogin =
+    location.pathname === contestHref.list() && activeUser === undefined;
+  const loginNext = new URLSearchParams({ contestId: DEFAULT_DEV_CONTEST_ID, next: "/" });
+  const isStandingsPage = useMatch("/contests/:contestId/standings") !== null;
+  const { features } = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   useRouteScrollAndFocus(location.pathname, mainRef);
 
@@ -215,7 +224,16 @@ const AppShellView = ({ store }: AppShellViewProps) => {
         ref={mainRef}
         tabIndex={-1}
       >
-        <Outlet />
+        {isStandingsPage && features.demoStandings && (
+          <p className={`${LAYOUT_PAGE} pt-4 text-subhead text-muted`}>
+            Демонстрационные результаты · вымышленные участники и места
+          </p>
+        )}
+        {shouldRedirectToLogin ? (
+          <Navigate replace to={`${contestHref.login()}?${loginNext}`} />
+        ) : (
+          <Outlet />
+        )}
       </div>
       <Toaster />
       <DevPanel store={store} />

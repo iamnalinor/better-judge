@@ -12,7 +12,6 @@ import {
   createContestApp,
   createDefaultQueryClient,
 } from "@better-judge/ui";
-import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import { createMockAppShell } from "./app-shell.tsx";
 import { createDevAdapters } from "./dev-adapter.ts";
@@ -20,6 +19,8 @@ import { createDevRunner } from "./dev-runner.ts";
 import { createDevTweaksStore } from "./dev-tweaks.ts";
 import { createFaultTransport } from "./fault-transport.ts";
 import { createFetchTransport } from "./fetch-transport.ts";
+import { createMockRoutes, mockRouterAdapter } from "./mock-routes.tsx";
+import { installClassicScrollbarFade } from "./scrollbar-fade.ts";
 
 const tweaksStore = createDevTweaksStore();
 const baseTransport = createFetchTransport();
@@ -42,26 +43,24 @@ const baseApp = createContestApp({
   queryClient,
 });
 
-const router = createBrowserRouter(
-  createContestRoutes({
-    layout: createMockAppShell(tweaksStore),
-  }),
-);
-const routerAdapter = reactRouterAdapter();
+const router = createBrowserRouter(createMockRoutes(createMockAppShell(tweaksStore)));
 
 const MockAppRoot = () => {
   const tweaks = useSyncExternalStore(tweaksStore.subscribe, tweaksStore.getSnapshot);
+  useEffect(installClassicScrollbarFade, []);
 
   useEffect(() => {
     for (const rawSession of registry.activeRawSessions()) {
-      baseApp.setSession(registry.decorate(rawSession));
+      if (baseApp.getSession(rawSession.ref)?.user.id === rawSession.user.id) {
+        baseApp.setSession(registry.decorate(rawSession));
+      }
     }
     baseApp.connection.checkNow();
     void queryClient.invalidateQueries({ queryKey: contestQueryKeys.all });
   }, [
     tweaks.offline,
     tweaks.features.catalog,
-    tweaks.features.standings,
+    tweaks.features.demoStandings,
     tweaks.features.deadlines,
     tweaks.features.variant,
     tweaks.protocolDepthOverride,
@@ -74,7 +73,7 @@ const MockAppRoot = () => {
   }, [tweaks.localRunMode]);
 
   return (
-    <ContestAppProvider app={reactiveApp} router={routerAdapter}>
+    <ContestAppProvider app={reactiveApp} router={mockRouterAdapter}>
       <RouterProvider router={router} />
     </ContestAppProvider>
   );

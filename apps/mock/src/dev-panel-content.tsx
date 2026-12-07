@@ -183,10 +183,10 @@ const FeaturesSection = ({
       }}
     />
     <ToggleRow
-      isChecked={tweaks.features.standings}
-      label="Таблица результатов"
+      isChecked={tweaks.features.demoStandings}
+      label="Демонстрационная таблица результатов"
       onToggle={() => {
-        store.setFeatures({ standings: !tweaks.features.standings });
+        store.setFeatures({ demoStandings: !tweaks.features.demoStandings });
       }}
     />
     <ToggleRow

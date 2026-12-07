@@ -70,34 +70,21 @@
   }
 }
 
-/* Classic scrollbars on Linux/Windows without touching macOS overlay bars. */
-:root {
-  --scroll-thumb: oklch(0.708 0 0 / 0.5);
-  --scroll-thumb-hover: oklch(0.708 0 0 / 0.7);
-}
-:root[data-theme="dark"] {
-  --scroll-thumb: oklch(0.556 0 0 / 0.5);
-  --scroll-thumb-hover: oklch(0.556 0 0 / 0.7);
-}
-:root[data-scrollbars="classic"]::-webkit-scrollbar,
-:root[data-scrollbars="classic"] ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-:root[data-scrollbars="classic"]::-webkit-scrollbar-track,
-:root[data-scrollbars="classic"] ::-webkit-scrollbar-track,
-:root[data-scrollbars="classic"]::-webkit-scrollbar-corner,
-:root[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
-  background: transparent;
-}
-:root[data-scrollbars="classic"]::-webkit-scrollbar-thumb,
-:root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
-  border-radius: 4px;
-}
-:root[data-scrollbars="classic"]::-webkit-scrollbar-thumb:hover,
-:root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
-  background: var(--scroll-thumb-hover);
+/* Keep classic scrollbar dimensions fixed while changing only the thumb color. */
+@layer base {
+  :root[data-scrollbars="classic"],
+  :root[data-scrollbars="classic"] * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  :root {
+    --scroll-thumb: oklch(0.708 0 0 / 0.65);
+  }
+
+  :root[data-theme="dark"] {
+    --scroll-thumb: oklch(0.556 0 0 / 0.65);
+  }
 }
 
 /* Smooth circular ViewTransition theme reveal matching prototype and HSE. */

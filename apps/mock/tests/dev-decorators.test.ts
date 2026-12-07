@@ -8,6 +8,7 @@ import {
   problemId,
   runId,
   type Transport,
+  withAdapters,
 } from "@better-judge/contract";
 
 import { createDevAdapters } from "../src/dev-adapter.ts";
@@ -133,20 +134,46 @@ describe("createFaultTransport", () => {
 });
 
 describe("createDevAdapters", () => {
+  it("forgets a logged-out session even when server logout fails", async () => {
+    const raw = { ...createStubSession(), logout: () => Promise.reject(new Error("offline")) };
+    const provider = {
+      ...createStubProvider(),
+      transport: okTransport(),
+      login: () => Promise.resolve(raw),
+    };
+    const { adapters, registry } = createDevAdapters(provider, createDevTweaksStore());
+    const session = await withAdapters(provider, adapters).login(TEST_REF, {
+      login: "alice",
+      password: "pass",
+    });
+
+    expect(registry.activeRawSessions()).toEqual([raw]);
+    await expect(registry.decorate(raw).logout()).rejects.toThrow("offline");
+    expect(registry.activeRawSessions()).toEqual([]);
+    await expect(session.logout()).rejects.toThrow("offline");
+  });
+
   it("toggles standings, deadlines, variant, protocol depth, and rare verdicts", async () => {
     const store = createDevTweaksStore();
     const { registry } = createDevAdapters(createStubProvider(), store);
     const raw = createStubSession();
 
+    expect(registry.decorate(raw).standings).toBeUndefined();
+    store.setFeatures({ demoStandings: true });
     const fullSession = registry.decorate(raw);
-    expect(fullSession.standings).toBeDefined();
+    expect(await fullSession.standings?.load()).toMatchObject({
+      rows: [
+        { place: "1", isCurrentUser: false },
+        { place: "2", isCurrentUser: false },
+      ],
+    });
     expect(fullSession.deadlines).toBeDefined();
     expect(fullSession.variant).toBeUndefined();
     const fullRun = await fullSession.run(runId("1"));
     expect(fullRun.protocolDepth).toBe("testData");
     expect(fullRun.verdict.kind).toBe("OK");
 
-    store.setFeatures({ standings: false, deadlines: "off", variant: true });
+    store.setFeatures({ demoStandings: false, deadlines: "off", variant: true });
     store.set({ protocolDepthOverride: "verdict", verdictOverride: "PR" });
 
     const strippedSession = registry.decorate(raw);

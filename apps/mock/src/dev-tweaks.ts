@@ -8,7 +8,7 @@ export type DevDepthOverride = "server" | ProtocolDepth;
 
 export type DevFeatures = {
   readonly catalog: boolean;
-  readonly standings: boolean;
+  readonly demoStandings: boolean;
   readonly deadlines: DevDeadlineMode;
   readonly variant: boolean;
 };
@@ -41,7 +41,7 @@ export const DEFAULT_DEV_TWEAKS: DevTweaks = {
   expireSession: false,
   features: {
     catalog: true,
-    standings: true,
+    demoStandings: false,
     deadlines: "open",
     variant: false,
   },
