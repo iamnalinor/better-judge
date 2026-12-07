@@ -78,11 +78,6 @@ const ProblemMetaRow = ({
           Память <span className="text-ink">{formatMemoryBytes(memoryBytes)}</span>
         </span>
       )}
-      {problemDetails?.attempts !== undefined && (
-        <span>
-          Попыток <span className="text-ink">{problemDetails.attempts}</span>
-        </span>
-      )}
       {phaseText !== undefined && <span className="text-ink">{phaseText}</span>}
     </div>
   );
