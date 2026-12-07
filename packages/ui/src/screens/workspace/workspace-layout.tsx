@@ -31,6 +31,7 @@ const BoundSplitter = ({
   pane,
   onChange,
   onCommit,
+  onDragState,
   onReset,
   orientation,
   value,
@@ -43,6 +44,7 @@ const BoundSplitter = ({
   readonly maxSize?: number;
   readonly onChange: (next: number) => void;
   readonly onCommit: (next: number) => void;
+  readonly onDragState?: (isDragging: boolean) => void;
   readonly onReset: () => void;
 }): JSX.Element => {
   const dragRef = useRef({ start: value, latest: value });
@@ -62,9 +64,11 @@ const BoundSplitter = ({
         onChange(dragRef.current.latest);
       }}
       onDragEnd={() => {
+        onDragState?.(false);
         onCommit(dragRef.current.latest);
       }}
       onDragStart={() => {
+        onDragState?.(true);
         dragRef.current = { start: value, latest: value };
       }}
       onReset={onReset}
@@ -98,32 +102,37 @@ const ResizableSidebar = ({
   readonly onReset: () => void;
   readonly onToggle: () => void;
   readonly width: number;
-}): JSX.Element => (
-  <>
-    <WorkspaceSidebar
-      isOpen={isListOpen}
-      latestByProblem={latestByProblem}
-      onPick={onPickProblem}
-      onToggleOpen={onToggle}
-      problems={problems}
-      width={width}
-      {...(activeProblemId !== undefined && { activeProblemId })}
-    />
-    {isListOpen ? (
-      <BoundSplitter
-        ariaLabel="Изменить ширину списка задач"
-        onChange={onChange}
-        onCommit={onCommit}
-        onReset={onReset}
-        orientation="vertical"
-        pane="listW"
-        value={width}
+}): JSX.Element => {
+  const [isResizing, setIsResizing] = useState(false);
+  return (
+    <>
+      <WorkspaceSidebar
+        isOpen={isListOpen}
+        isResizing={isResizing}
+        latestByProblem={latestByProblem}
+        onPick={onPickProblem}
+        onToggleOpen={onToggle}
+        problems={problems}
+        width={width}
+        {...(activeProblemId !== undefined && { activeProblemId })}
       />
-    ) : (
-      <div className="w-2 flex-none" />
-    )}
-  </>
-);
+      {isListOpen ? (
+        <BoundSplitter
+          ariaLabel="Изменить ширину списка задач"
+          onChange={onChange}
+          onCommit={onCommit}
+          onDragState={setIsResizing}
+          onReset={onReset}
+          orientation="vertical"
+          pane="listW"
+          value={width}
+        />
+      ) : (
+        <div className="w-2 flex-none" />
+      )}
+    </>
+  );
+};
 
 const ResizableEditor = ({
   bottomCard,

@@ -335,6 +335,25 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     }
   }
 
+  [data-bj-problem-list="pane"] {
+    transition: width 280ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+  [data-bj-problem-list="pane"][data-resizing="true"] {
+    transition: none;
+  }
+  [data-bj-problem-list="full"],
+  [data-bj-problem-list="rail"] {
+    transition: opacity 120ms ease-out;
+  }
+  [data-bj-problem-list="pane"][data-open="true"] [data-bj-problem-list="rail"],
+  [data-bj-problem-list="pane"][data-open="false"] [data-bj-problem-list="full"] {
+    opacity: 0;
+  }
+  [data-bj-problem-list="pane"][data-open="true"] [data-bj-problem-list="full"],
+  [data-bj-problem-list="pane"][data-open="false"] [data-bj-problem-list="rail"] {
+    transition: opacity 160ms ease-out 140ms;
+  }
+
   /* Modal dialog. */
   .bj-modal-dialog {
     position: fixed;
@@ -505,6 +524,9 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-bj-problem-list] {
+    transition: none !important;
+  }
   .bj-press,
   .bj-nav-pill,
   .bj-tind,

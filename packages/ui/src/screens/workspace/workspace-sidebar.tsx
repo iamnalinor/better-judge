@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, useLayoutEffect, useRef } from "react";
 
 import type { ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
@@ -10,59 +10,155 @@ export type WorkspaceSidebarProps = {
   readonly activeProblemId?: ProblemId;
   readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
   readonly isOpen: boolean;
+  readonly isResizing: boolean;
   readonly width: number;
   readonly onToggleOpen: () => void;
   readonly onPick: (id: ProblemId) => void;
 };
 
+const scrollVertical = (list: HTMLElement, item: DOMRect, bounds: DOMRect): void => {
+  const top = bounds.top + list.clientTop;
+  const bottom = top + list.clientHeight;
+  if (item.top < top) {
+    list.scrollBy({ top: item.top - top });
+  } else if (item.bottom > bottom) {
+    list.scrollBy({ top: item.bottom - bottom });
+  }
+};
+
+const scrollHorizontal = (list: HTMLElement, item: DOMRect, bounds: DOMRect): void => {
+  const { paddingLeft, paddingRight } = getComputedStyle(list);
+  const viewportLeft = bounds.left + list.clientLeft;
+  const left = viewportLeft + Number(paddingLeft.replace(/px$/u, ""));
+  const right = viewportLeft + list.clientWidth - Number(paddingRight.replace(/px$/u, ""));
+  if (item.left < left) {
+    list.scrollBy({ left: item.left - left });
+  } else if (item.right > right) {
+    list.scrollBy({ left: item.right - right });
+  }
+};
+
+const useKeepProblemVisible = (
+  activeProblemId: ProblemId | undefined,
+  isHorizontal: boolean,
+  isListOpen = true,
+) => {
+  const listRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list === null) {
+      return;
+    }
+    const active = list.querySelector('[aria-current="true"]');
+    if (active === null) {
+      return;
+    }
+    const bounds = list.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    const scroll = isHorizontal ? scrollHorizontal : scrollVertical;
+    scroll(list, item, bounds);
+  }, [activeProblemId, isHorizontal, isListOpen]);
+  return listRef;
+};
+
 export const WorkspaceSidebar = ({
   activeProblemId,
   isOpen,
+  isResizing,
   latestByProblem,
   onPick,
   onToggleOpen,
   problems,
   width,
-}: WorkspaceSidebarProps): JSX.Element => (
-  <aside
-    aria-label="Задачи"
-    className="flex flex-none flex-col overflow-hidden rounded-lg border border-rule bg-card"
-    style={{ width: isOpen ? width : 56 }}
-  >
-    <div className="flex h-11 flex-none items-center justify-between border-b border-rule px-3">
-      {isOpen && <span className="pl-2 text-footnote font-semibold text-muted">Задачи</span>}
-      <button
-        aria-label={isOpen ? "Свернуть список задач" : "Развернуть список задач"}
-        className="bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
-        onClick={onToggleOpen}
-        type="button"
+}: WorkspaceSidebarProps): JSX.Element => {
+  const listRef = useKeepProblemVisible(activeProblemId, false, isOpen);
+  return (
+    <aside
+      aria-label="Задачи"
+      className="relative flex-none overflow-hidden rounded-lg border border-rule bg-card"
+      data-bj-problem-list="pane"
+      data-open={isOpen}
+      data-resizing={isResizing ? "true" : undefined}
+      style={{ width: isOpen ? width : 56 }}
+    >
+      <div
+        aria-hidden={!isOpen}
+        className="absolute inset-y-0 left-0 flex flex-col"
+        data-bj-problem-list="full"
+        inert={!isOpen}
+        style={{ width: width - 2 }}
       >
-        {isOpen ? <PanelClose size={18} /> : <PanelOpen size={18} />}
-      </button>
-    </div>
-    <div className="min-h-0 flex-1 overflow-auto">
-      {problems.map((item) => {
-        const latest = latestByProblem.get(item.id);
-        return isOpen ? (
-          <ProblemRow
-            isCurrent={item.id === activeProblemId}
-            key={item.id}
-            onPick={onPick}
-            problem={item}
-            {...(latest !== undefined && { latestRun: latest })}
-          />
-        ) : (
-          <RailItem
-            isCurrent={item.id === activeProblemId}
-            key={item.id}
-            onPick={onPick}
-            problem={item}
-            {...(latest !== undefined && { latestRun: latest })}
-          />
-        );
-      })}
-    </div>
-  </aside>
+        <div className="flex h-11 flex-none items-center border-b border-rule pr-2 pl-5">
+          <span className="flex-1 text-footnote font-semibold text-muted">Задачи</span>
+          <SidebarToggle isOpen onToggle={onToggleOpen} />
+        </div>
+        <section className="min-h-0 flex-1 overflow-auto" ref={isOpen ? listRef : undefined}>
+          <ProblemEntries {...{ activeProblemId, latestByProblem, onPick, problems }} />
+        </section>
+      </div>
+      <div
+        aria-hidden={isOpen}
+        className="absolute inset-y-0 left-0 flex w-[54px] flex-col"
+        data-bj-problem-list="rail"
+        inert={isOpen}
+      >
+        <div className="flex h-11 flex-none items-center justify-center border-b border-rule">
+          <SidebarToggle isOpen={false} onToggle={onToggleOpen} />
+        </div>
+        <section className="min-h-0 flex-1 overflow-auto" ref={isOpen ? undefined : listRef}>
+          <ProblemEntries {...{ activeProblemId, latestByProblem, onPick, problems }} rail />
+        </section>
+      </div>
+    </aside>
+  );
+};
+
+const SidebarToggle = ({
+  isOpen,
+  onToggle,
+}: {
+  readonly isOpen: boolean;
+  readonly onToggle: () => void;
+}): JSX.Element => (
+  <button
+    aria-label={isOpen ? "Свернуть список задач" : "Развернуть список задач"}
+    className="bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
+    onClick={onToggle}
+    type="button"
+  >
+    {isOpen ? <PanelClose size={18} /> : <PanelOpen size={18} />}
+  </button>
+);
+
+const ProblemEntries = ({
+  activeProblemId,
+  latestByProblem,
+  onPick,
+  problems,
+  rail = false,
+}: {
+  readonly activeProblemId: ProblemId | undefined;
+  readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
+  readonly onPick: (id: ProblemId) => void;
+  readonly problems: readonly ProblemSummary[];
+  readonly rail?: boolean;
+}): JSX.Element => (
+  <>
+    {problems.map((problem) => {
+      const latestRun = latestByProblem.get(problem.id);
+      const props = {
+        problem,
+        isCurrent: problem.id === activeProblemId,
+        onPick,
+        ...(latestRun !== undefined && { latestRun }),
+      };
+      return rail ? (
+        <RailItem key={problem.id} {...props} />
+      ) : (
+        <ProblemRow key={problem.id} {...props} />
+      );
+    })}
+  </>
 );
 
 export const MobileProblemStrip = ({
@@ -75,23 +171,27 @@ export const MobileProblemStrip = ({
   readonly activeProblemId?: ProblemId;
   readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
   readonly onPick: (id: ProblemId) => void;
-}): JSX.Element => (
-  <nav
-    aria-label="Задачи"
-    className="flex items-center gap-1 overflow-x-auto rounded-lg border border-rule bg-card px-3 py-1.5"
-  >
-    {problems.map((item) => {
-      const latest = latestByProblem.get(item.id);
-      return (
-        <RailItem
-          horizontal
-          isCurrent={item.id === activeProblemId}
-          key={item.id}
-          onPick={onPick}
-          problem={item}
-          {...(latest !== undefined && { latestRun: latest })}
-        />
-      );
-    })}
-  </nav>
-);
+}): JSX.Element => {
+  const listRef = useKeepProblemVisible(activeProblemId, true);
+  return (
+    <nav
+      aria-label="Задачи"
+      className="flex items-center gap-1 overflow-x-auto rounded-lg border border-rule bg-card px-3 py-1.5"
+      ref={listRef}
+    >
+      {problems.map((item) => {
+        const latest = latestByProblem.get(item.id);
+        return (
+          <RailItem
+            horizontal
+            isCurrent={item.id === activeProblemId}
+            key={item.id}
+            onPick={onPick}
+            problem={item}
+            {...(latest !== undefined && { latestRun: latest })}
+          />
+        );
+      })}
+    </nav>
+  );
+};

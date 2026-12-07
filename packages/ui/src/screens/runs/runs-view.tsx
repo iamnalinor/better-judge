@@ -62,7 +62,7 @@ const RunsContent = ({
       </Link>
     );
     return (
-      <div className="flex min-h-[calc(100dvh-var(--top-bar)-260px)] items-center justify-center">
+      <div className="flex min-h-[calc(100dvh-var(--top-bar,61px)-260px)] items-center justify-center">
         <Empty action={emptyAction} title="Посылок пока нет" />
       </div>
     );
