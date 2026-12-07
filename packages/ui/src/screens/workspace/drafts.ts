@@ -52,7 +52,7 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
     }
     const rawLang = parsed["languageId"];
     return {
-      code: parsed["code"],
+      code: parsed["code"] === LEGACY_PYTHON_STARTER ? STARTER_TEMPLATES.python : parsed["code"],
       ...(typeof rawLang === "string" && rawLang.length > 0 && { languageId: languageId(rawLang) }),
     };
   } catch {
@@ -98,10 +98,12 @@ export const saveSplitSizes = (sizes: SplitSizes): void => {
   }
 };
 
+const LEGACY_PYTHON_STARTER = "def main():\n    \n\n\nmain()\n";
+
 const STARTER_TEMPLATES: Readonly<Record<LanguageFamily, string>> = {
   c: "#include <stdio.h>\n\nint main(void)\n{\n    \n    return 0;\n}\n",
   cpp: "#include <iostream>\n\nint main()\n{\n    \n    return 0;\n}\n",
-  python: "def main():\n    \n\n\nmain()\n",
+  python: "def main():\n    pass\n\n\nmain()\n",
 };
 
 export const starterTemplate = (language: Language | undefined): string => {

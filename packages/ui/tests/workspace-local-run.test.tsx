@@ -17,7 +17,7 @@ import {
 
 const adapter = reactRouterAdapter("/ejudge");
 
-const mountWorkspace = async (runner?: Runner) => {
+const mountWorkspace = async (runner?: Runner, hasSamples = true) => {
   const app = createContestApp({
     provider: createMockProvider(),
     instance: TEST_INSTANCE,
@@ -33,7 +33,7 @@ const mountWorkspace = async (runner?: Runner) => {
     submittable: true,
     limits: { timeMs: 1000, memoryBytes: 64 * 1024 * 1024 },
     languages: [languageId("1")],
-    samples: [{ input: "2 3\n", expected: "5\n" }],
+    samples: hasSamples ? [{ input: "2 3\n", expected: "5\n" }] : [],
   };
   app.setSession({
     ...base,
@@ -78,7 +78,8 @@ describe("workspace shared LocalRunPanel integration", () => {
     const user = userEvent.setup();
     const { app } = await mountWorkspace();
 
-    expect(await screen.findByRole("tab", { name: "Тесты 1" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Вывод запуска", selected: true })).toBeVisible();
+    await user.click(await screen.findByRole("tab", { name: "Тесты 1" }));
     const localRunRegion = screen.getByRole("region", { name: "Локальный запуск" });
     expect(within(localRunRegion).getByRole("textbox", { name: "Ввод" })).toHaveValue("2 3\n");
     expect(within(localRunRegion).getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveValue(
@@ -93,6 +94,27 @@ describe("workspace shared LocalRunPanel integration", () => {
     const customInput = screen.getByRole("textbox", { name: "Ввод" });
     await user.type(customInput, "10 20");
     expect(customInput).toHaveValue("10 20");
+    app.dispose();
+  });
+
+  it("opens a new test before running and can check for empty output", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn<Runner["run"]>(() =>
+      Promise.resolve({ kind: "executed", approximate: false, tests: [] }),
+    );
+    const { app } = await mountWorkspace({ families: ["c"], run }, false);
+
+    const runButton = await screen.findByRole("button", { name: "Запустить" });
+    await user.click(runButton);
+    expect(run).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Тест 1" })).toBeVisible();
+
+    await user.click(screen.getByRole("checkbox", { name: "Проверять вывод" }));
+    await user.click(runButton);
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({ tests: [{ id: "custom-1", input: "", expected: "" }] }),
+      expect.any(AbortSignal),
+    );
     app.dispose();
   });
 

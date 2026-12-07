@@ -171,7 +171,7 @@ export const WorkspaceDesktopLayout = ({
   renderStatement,
 }: WorkspaceDesktopLayoutProps): JSX.Element => {
   const { dimensions, mainRef } = useWorkspaceHeight();
-  const [isListOpen, setIsListOpen] = useState(true);
+  const [isListOpen, setIsListOpen] = useState(() => matchMedia("(min-width: 1280px)").matches);
   const [split, setSplit] = useState<SplitSizes>(loadSplitSizes);
   const { maxStatement, maxBottom } = workspaceBounds(dimensions, isListOpen ? split.listW : 56);
   const statementWidth = Math.min(split.stmtW, maxStatement);

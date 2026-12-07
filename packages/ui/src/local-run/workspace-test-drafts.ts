@@ -19,7 +19,17 @@ const readTests = (key: string | undefined): readonly LocalTest[] => {
   try {
     const raw = key === undefined ? null : localStorage.getItem(key);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isStoredTest) : [];
+    // Older drafts stored a bare array where an empty expected value meant no check.
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter(isStoredTest)
+        .map(({ expected, ...test }) =>
+          expected === "" || expected === undefined ? test : { ...test, expected },
+        );
+    }
+    const tests =
+      typeof parsed === "object" && parsed !== null && "tests" in parsed ? parsed.tests : undefined;
+    return Array.isArray(tests) ? tests.filter(isStoredTest) : [];
   } catch {
     return [];
   }
@@ -41,7 +51,7 @@ export const useWorkspaceTestDrafts = (
       return;
     }
     try {
-      localStorage.setItem(key, JSON.stringify(customTests));
+      localStorage.setItem(key, JSON.stringify({ tests: customTests }));
     } catch {
       // Keep tests editable when storage is disabled.
     }

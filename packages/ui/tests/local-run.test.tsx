@@ -113,7 +113,7 @@ const renderPanel = (options: PanelRenderOptions) => {
 };
 
 describe("LocalRunPanel", () => {
-  it("loads published options on demand, applies them and shows the original text", async () => {
+  it("loads and applies published options on demand without repeating them in the output", async () => {
     const user = userEvent.setup();
     const text = "-std=gnu++17 -Wno-logical-op";
     const load = vi.fn().mockResolvedValue(text);
@@ -129,8 +129,8 @@ describe("LocalRunPanel", () => {
     });
     expect(load).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Запустить" }));
-    expect(await screen.findByText(text)).toBeVisible();
-    expect(screen.getByText(/Локальный компилятор не применил/u)).toBeVisible();
+    expect(await screen.findByText("Ошибка компиляции")).toBeVisible();
+    expect(screen.queryByText(text)).toBeNull();
     expect(run.mock.lastCall?.[0].compileOptions).toEqual({ published: text });
     expect(load.mock.lastCall?.[0]).toBe(run.mock.lastCall?.[1]);
     app.dispose();

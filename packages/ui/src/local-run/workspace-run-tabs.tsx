@@ -16,6 +16,7 @@ import { Tabs } from "../kit/primitives/tabs.tsx";
 import { buildSampleTests } from "./local-run-model.ts";
 import { RunShortcuts } from "./run-shortcuts.tsx";
 import { useWorkspaceTestDrafts } from "./workspace-test-drafts.ts";
+import { WorkspaceTestFields } from "./workspace-test-fields.tsx";
 
 export type WorkspaceRunControls = {
   readonly run: () => void;
@@ -85,36 +86,6 @@ const TestPicker = ({
   </div>
 );
 
-const TestFields = ({
-  test,
-  isSample,
-  onEdit,
-}: {
-  readonly test: LocalTest;
-  readonly isSample: boolean;
-  readonly onEdit: (field: "expected" | "input", value: string) => void;
-}): JSX.Element => (
-  <div className="grid gap-2.5">
-    {(["input", "expected"] as const).map((field) => (
-      <label className="flex flex-col gap-1.5 text-caption text-faint" key={field}>
-        {field === "input" ? "Ввод" : "Ожидаемый вывод"}
-        <textarea
-          className={`field-sizing-content max-h-80 min-h-24 resize-none overflow-auto rounded-md border border-rule px-2.5 py-2 font-mono text-footnote/5 text-ink outline-offset-0 ${isSample ? "bg-wash2" : "bg-card"}`}
-          data-test-input={field === "input" ? "" : undefined}
-          onChange={(event) => {
-            onEdit(field, event.target.value);
-          }}
-          placeholder={field === "expected" && !isSample ? "Можно не заполнять" : undefined}
-          readOnly={isSample}
-          rows={4}
-          spellCheck={false}
-          value={test[field] ?? ""}
-        />
-      </label>
-    ))}
-  </div>
-);
-
 const useWorkspaceTests = (samples: readonly SampleTest[], draftKey: string | undefined) => {
   const [selectedId, setSelectedId] = useState<string>();
   const { addEmptyTest, customTests, setCustomTests } = useWorkspaceTestDrafts(draftKey);
@@ -136,17 +107,22 @@ const useWorkspaceTests = (samples: readonly SampleTest[], draftKey: string | un
         previous.map((test) => (test.id === selected?.id ? { ...test, [field]: value } : test)),
       );
     },
+    toggleExpected: (isChecked: boolean) => {
+      setCustomTests((previous) =>
+        previous.map(({ expected, ...test }) => {
+          if (test.id === selected?.id) {
+            return isChecked ? { ...test, expected: expected ?? "" } : test;
+          }
+          return expected === undefined ? test : { ...test, expected };
+        }),
+      );
+    },
     isSample: sampleTests.some((test) => test.id === selected?.id),
     selected,
     setSelectedId,
     tests,
   };
 };
-
-const prepareTest = ({ expected, ...test }: LocalTest): LocalTest =>
-  expected === "" && test.id.startsWith("custom-")
-    ? test
-    : { ...test, ...(expected !== undefined && { expected }) };
 
 type WorkspaceRunTabsProps = {
   readonly canRun: boolean;
@@ -189,7 +165,10 @@ const useWorkspaceRunControls = ({
       resultRef.current?.scrollIntoView !== undefined
     ) {
       requestAnimationFrame(() => {
-        resultRef.current?.scrollIntoView({ block: "nearest" });
+        resultRef.current?.scrollIntoView({
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          block: "start",
+        });
       });
     }
   };
@@ -200,8 +179,12 @@ const useWorkspaceRunControls = ({
       if (!canRun || running) {
         return;
       }
-      showResult();
-      onRun(tests.map((test) => prepareTest(test)));
+      if (tests.length === 0) {
+        handleAddTest();
+        return;
+      }
+      setTab("result");
+      onRun(tests);
     },
   }));
   return handleAddTest;
@@ -250,23 +233,22 @@ export const WorkspaceRunTabs = ({
   const id = useId();
   const testsRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<RunTab>("tests");
-  const { addTest, deleteTest, editTest, isSample, selected, setSelectedId, tests } =
-    useWorkspaceTests(samples, draftKey);
+  const [tab, setTab] = useState<RunTab>("result");
+  const testState = useWorkspaceTests(samples, draftKey);
   const handleAddTest = useWorkspaceRunControls({
     canRun,
     controls,
     onRun,
     running,
     setTab,
-    tests,
+    tests: testState.tests,
     testsRef,
     resultRef,
-    addTest,
+    addTest: testState.addTest,
   });
   return (
     <>
-      <RunTabs count={tests.length} id={id} setTab={setTab} tab={tab} />
+      <RunTabs count={testState.tests.length} id={id} setTab={setTab} tab={tab} />
       <div
         aria-labelledby={`${id}-tab-tests`}
         className={
@@ -279,14 +261,19 @@ export const WorkspaceRunTabs = ({
       >
         <TestPicker
           onAdd={handleAddTest}
-          onDelete={deleteTest}
-          onPick={setSelectedId}
+          onDelete={testState.deleteTest}
+          onPick={testState.setSelectedId}
           sampleCount={samples.length}
-          selectedId={selected?.id}
-          tests={tests}
+          selectedId={testState.selected?.id}
+          tests={testState.tests}
         />
-        {selected !== undefined && (
-          <TestFields isSample={isSample} onEdit={editTest} test={selected} />
+        {testState.selected !== undefined && (
+          <WorkspaceTestFields
+            isSample={testState.isSample}
+            onEdit={testState.editTest}
+            onToggleExpected={testState.toggleExpected}
+            test={testState.selected}
+          />
         )}
       </div>
       <div
@@ -301,6 +288,7 @@ export const WorkspaceRunTabs = ({
         id={`${id}-panel-result`}
         ref={resultRef}
         role="tabpanel"
+        style={{ contain: "paint" }}
       >
         {result}
       </div>

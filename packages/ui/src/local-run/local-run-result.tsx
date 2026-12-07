@@ -10,6 +10,7 @@ import {
 
 import { VerdictChip, VerdictText } from "../kit/display/verdict.tsx";
 import { DiffView } from "./diff-view.tsx";
+import { withoutFinalNewline } from "./diff.ts";
 import { formatTestLabel, LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE } from "./local-run-model.ts";
 
 export type LocalRunResultProps = {
@@ -31,12 +32,9 @@ const SummaryHeadline = ({ summary }: { readonly summary: LocalRunSummary }): JS
     }
     case "ok": {
       return (
-        <div className="flex items-center gap-2">
-          <VerdictChip verdict={{ kind: "OK" }} />
-          <VerdictText variant="head" verdict={{ kind: "OK" }}>
-            OK
-          </VerdictText>
-        </div>
+        <VerdictText variant="head" verdict={{ kind: "OK" }}>
+          OK
+        </VerdictText>
       );
     }
     case "executed": {
@@ -82,7 +80,9 @@ const TestDetailBox = ({
   readonly input: string | undefined;
 }): JSX.Element => {
   const metrics = formatMetrics(test);
-  const shouldShowDiff = test.expected !== undefined && test.stdout !== test.expected;
+  const shouldShowDiff =
+    test.expected !== undefined &&
+    withoutFinalNewline(test.stdout) !== withoutFinalNewline(test.expected);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -224,21 +224,6 @@ export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps):
         <p className="m-0 rounded-md border border-rule bg-warn-bg px-3 py-1.5 text-caption text-warn">
           {LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE}
         </p>
-      )}
-      {report.compileOptions !== undefined && (
-        <div className="text-caption text-muted">
-          <p>
-            {report.compileOptions.source === "published"
-              ? "Опции компилятора из контеста"
-              : "Свои опции компилятора"}
-          </p>
-          <pre className="whitespace-pre-wrap">
-            {report.compileOptions.text === "" ? "Нет опций" : report.compileOptions.text}
-          </pre>
-          {report.compileOptions.unsupported.length > 0 && (
-            <p>Локальный компилятор не применил: {report.compileOptions.unsupported.join(" ")}</p>
-          )}
-        </div>
       )}
       <ReportDetailSection report={report} submittedTests={submittedTests} summary={summary} />
     </div>

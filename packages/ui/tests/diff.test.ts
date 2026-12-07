@@ -176,6 +176,11 @@ describe("diffLines, diffText, and diffStat", () => {
     expect(diffStat(rows)).toEqual({ added: 2, removed: 1 });
   });
 
+  it("ignores a final line terminator but preserves a genuinely added blank line", () => {
+    expect(diffStat(diffText("5", "5\n"))).toEqual({ added: 0, removed: 0 });
+    expect(diffStat(diffText("5\r\n", "5\n\n"))).toEqual({ added: 1, removed: 0 });
+  });
+
   it("handles empty strings cleanly", () => {
     const rows = diffText("", "hello");
     expect(diffStat(rows)).toEqual({ added: 1, removed: 1 });

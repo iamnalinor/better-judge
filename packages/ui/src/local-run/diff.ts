@@ -177,9 +177,13 @@ export const diffLines = (prev: readonly string[], cur: readonly string[]): read
   return [...prefixRows, ...middleRows, ...suffixRows];
 };
 
+/** A final newline terminates the current line without adding another line to the output. */
+export const withoutFinalNewline = (text: string): string =>
+  text.replaceAll("\r\n", "\n").replace(/\n$/u, "");
+
 /** Computes a line diff between two multi-line strings. */
 export const diffText = (prev: string, cur: string): readonly DiffRow[] =>
-  diffLines(prev.split("\n"), cur.split("\n"));
+  diffLines(withoutFinalNewline(prev).split("\n"), withoutFinalNewline(cur).split("\n"));
 
 /** Counts added and removed lines in a computed diff. */
 export const diffStat = (rows: readonly DiffRow[]): DiffStat => {
