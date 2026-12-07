@@ -25,6 +25,7 @@ import {
   resolveLimits,
 } from "./local-run-model.ts";
 import { LocalRunStatus, WorkspaceRunResult } from "./local-run-status.tsx";
+import { testTones } from "./local-run-tones.ts";
 import { type LocalRunState, useLocalRunExecution } from "./use-local-run.ts";
 import { type WorkspaceRunControls, WorkspaceRunTabs } from "./workspace-run-tabs.tsx";
 
@@ -267,6 +268,7 @@ const ActiveLocalRunPanel = ({
         result={<WorkspaceRunResult canRun={canRun} execution={execution} />}
         running={execution.state.running}
         samples={samples}
+        tones={testTones(execution.state)}
       />
     </section>
   );

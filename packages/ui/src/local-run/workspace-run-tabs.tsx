@@ -10,6 +10,8 @@ import {
 
 import type { LocalTest, SampleTest } from "@better-judge/contract";
 
+import type { TestTone } from "./local-run-tones.ts";
+
 import { Plus, X } from "../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../kit/primitives/kbd.tsx";
 import { Tabs } from "../kit/primitives/tabs.tsx";
@@ -23,6 +25,12 @@ export type WorkspaceRunControls = {
   readonly addTest: () => void;
 };
 
+const TONE_CLASS: Readonly<Record<TestTone, string>> = {
+  ok: "bj-tone-ok",
+  bad: "bj-tone-bad",
+  none: "bg-wash text-ink",
+};
+
 const TestPicker = ({
   tests,
   sampleCount,
@@ -30,7 +38,9 @@ const TestPicker = ({
   onPick,
   onAdd,
   onDelete,
+  tones,
 }: {
+  readonly tones: ReadonlyMap<string, TestTone>;
   readonly tests: readonly LocalTest[];
   readonly sampleCount: number;
   readonly selectedId: string | undefined;
@@ -45,12 +55,16 @@ const TestPicker = ({
       const isSelected = selectedId === test.id;
       return (
         <div
-          className={`bj-press flex h-8 items-center rounded-md border bg-wash px-2 text-footnote text-ink ${isSelected ? "border-current" : "border-transparent"}`}
+          className={[
+            "bj-press flex h-8 items-center rounded-md border px-2 text-footnote",
+            TONE_CLASS[tones.get(test.id) ?? "none"],
+            isSelected ? "border-current" : "border-transparent",
+          ].join(" ")}
           key={test.id}
         >
           <button
             aria-pressed={isSelected}
-            className="h-8 px-0.5"
+            className="h-8 border-0 bg-transparent px-0.5 text-inherit"
             onClick={() => {
               onPick(test.id);
             }}
@@ -61,7 +75,7 @@ const TestPicker = ({
           {!isSample && (
             <button
               aria-label={`Удалить ${label}`}
-              className="flex h-8 items-center pl-1 opacity-70"
+              className="flex h-8 items-center border-0 bg-transparent pr-0.5 pl-1 text-inherit opacity-70"
               onClick={() => {
                 onDelete(test.id);
               }}
@@ -93,6 +107,7 @@ type WorkspaceRunTabsProps = {
   readonly result: ReactNode;
   readonly running: boolean;
   readonly samples: readonly SampleTest[];
+  readonly tones: ReadonlyMap<string, TestTone>;
 };
 
 const useWorkspaceRunControls = ({
@@ -190,6 +205,7 @@ export const WorkspaceRunTabs = ({
   result,
   running,
   samples,
+  tones,
 }: WorkspaceRunTabsProps): JSX.Element => {
   const id = useId();
   const testsRef = useRef<HTMLDivElement>(null);
@@ -229,6 +245,7 @@ export const WorkspaceRunTabs = ({
           sampleCount={samples.length}
           selectedId={testState.selected?.id}
           tests={testState.tests}
+          tones={tones}
         />
         {testState.selected !== undefined && (
           <WorkspaceTestFields

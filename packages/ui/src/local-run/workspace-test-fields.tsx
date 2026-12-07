@@ -11,7 +11,7 @@ export const WorkspaceTestFields = ({
   readonly isSample: boolean;
   readonly onEdit: (field: "expected" | "input", value: string) => void;
 }): JSX.Element => (
-  <div className="grid gap-2.5">
+  <div className="grid grid-cols-1 gap-2.5">
     {(["input", "expected"] as const).map((field) => (
       <label className="flex flex-col gap-1.5 text-caption text-faint" key={field}>
         {field === "input" ? "Ввод" : "Ожидаемый вывод"}
@@ -21,7 +21,7 @@ export const WorkspaceTestFields = ({
           onChange={(event) => {
             onEdit(field, event.target.value);
           }}
-          placeholder={field === "expected" && !isSample ? "Можно не заполнять" : undefined}
+          placeholder={field === "expected" ? "Можно не заполнять" : undefined}
           readOnly={isSample}
           rows={4}
           spellCheck={false}
