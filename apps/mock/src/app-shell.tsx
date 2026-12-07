@@ -45,17 +45,17 @@ const didFocusPageHeading = (mainEl: HTMLElement): boolean => {
 };
 
 const useRouteScrollAndFocus = (pathname: string, mainRef: RefObject<HTMLElement | null>): void => {
-  const isFirstMountRef = useRef(true);
+  const previousPathRef = useRef(pathname);
 
   useEffect(() => {
-    if (isFirstMountRef.current) {
-      isFirstMountRef.current = false;
+    if (previousPathRef.current === pathname) {
       return;
     }
+    previousPathRef.current = pathname;
 
     globalThis.scrollTo(0, 0);
     const mainEl = mainRef.current;
-    if (mainEl === null) {
+    if (mainEl === null || pathname === contestHref.login()) {
       return;
     }
 
