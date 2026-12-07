@@ -3,7 +3,14 @@ import type { Language, LanguageFamily } from "@better-judge/contract";
 const CPP_HINT =
   /#include\s*<(?:iostream|vector|algorithm|string|bits\/stdc\+\+\.h)>|\busing\s+namespace\s+std\b|\bstd::/u;
 const C_HINT = /#include\s*<stdio\.h>|\bprintf\s*\(|\bscanf\s*\(/u;
-const PY_HINTS = [/^\s*def\s+\w+\s*\(/mu, /^\s*import\s+\w+/mu, /^\s*from\s+\w+\s+import\b/mu];
+const isPythonLine = (line: string): boolean => {
+  const text = line.trimStart();
+  return (
+    text.startsWith("def ") ||
+    text.startsWith("import ") ||
+    (text.startsWith("from ") && text.includes(" import "))
+  );
+};
 
 const FAMILY_BY_EXTENSION: Readonly<Record<string, LanguageFamily>> = {
   c: "c",
@@ -23,7 +30,7 @@ const sniffFamily = (content: string): LanguageFamily | null => {
   if (C_HINT.test(content)) {
     return "c";
   }
-  return PY_HINTS.some((hint) => hint.test(content)) ? "python" : null;
+  return content.split("\n").some((line) => isPythonLine(line)) ? "python" : null;
 };
 
 /** The language family of an uploaded file: by extension, or by its content for .h and .txt. */
