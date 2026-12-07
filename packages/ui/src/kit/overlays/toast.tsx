@@ -98,7 +98,7 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
 
   return (
     <div
-      className="bj-toast pointer-events-auto flex w-full items-center gap-3 rounded-xl border border-rule bg-card py-2.5 pr-2 pl-3.5 text-ink shadow-lg sm:w-[360px]"
+      className="bj-toast pointer-events-auto flex w-full items-center gap-3 rounded-xl border border-rule bg-card py-2.5 pr-2 pl-3.5 text-ink shadow-[0_8px_28px_rgb(0_0_0/0.12)] sm:w-[360px]"
       data-leaving={leaving ? "" : undefined}
       role="status"
     >

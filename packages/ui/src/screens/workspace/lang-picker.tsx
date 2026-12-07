@@ -160,7 +160,7 @@ const LangOptionsMenu = ({
   return (
     <div
       aria-label="Языки программирования"
-      className="bj-lang-menu absolute top-[38px] -left-2 z-20 w-[268px] max-w-[calc(100vw-2rem)] rounded-[10px] border border-rule bg-card p-1 shadow-lg"
+      className="bj-lang-menu absolute top-[38px] -left-2 z-20 w-[268px] max-w-[calc(100vw-2rem)] rounded-[10px] border border-rule bg-card p-1 shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
       id={id}
       onKeyDown={moveOptionFocus}
       ref={menuRef}

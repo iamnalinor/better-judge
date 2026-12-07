@@ -95,7 +95,7 @@ export const CopyIcon = ({
       </button>
       {errorText !== null && (
         <span
-          className="bj-pop pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-[200px] rounded-md border border-rule bg-card px-2 py-1 text-caption text-bad shadow-lg"
+          className="bj-pop pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-[200px] rounded-md border border-rule bg-card px-2 py-1 text-caption text-bad shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
           data-open=""
           role="status"
         >
