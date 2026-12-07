@@ -53,17 +53,19 @@ const RunsContent = ({
   const Link = router.Link;
 
   if (orderedRuns.length === 0) {
-    const firstProblem = problems[0];
-    const emptyAction =
-      firstProblem === undefined ? undefined : (
-        <Link
-          className="bj-press inline-flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
-          to={contestHref.problem(router.basePath, contestId, firstProblem.id)}
-        >
-          К задачам
-        </Link>
-      );
-    return <Empty action={emptyAction} title="Посылок пока нет" />;
+    const emptyAction = (
+      <Link
+        className="bj-press flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
+        to={contestHref.problem(router.basePath, contestId)}
+      >
+        К задачам
+      </Link>
+    );
+    return (
+      <div className="flex min-h-[calc(100dvh-var(--top-bar)-260px)] items-center justify-center">
+        <Empty action={emptyAction} title="Посылок пока нет" />
+      </div>
+    );
   }
 
   const pageCount = Math.max(1, Math.ceil(orderedRuns.length / RUNS_PER_PAGE));

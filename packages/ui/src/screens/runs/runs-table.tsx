@@ -17,7 +17,7 @@ import { verdictDetailText, verdictShortLabel, verdictTooltip } from "../parts/v
 
 export const RUNS_PER_PAGE = 20;
 export const RUN_TABLE_COLS =
-  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[64px_176px_minmax(0,1fr)_248px_80px_88px]";
+  "grid grid-cols-[44px_minmax(0,1fr)_auto] md:grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px]";
 
 const isPageVisible = (index: number, pageCount: number, current: number): boolean =>
   pageCount <= 7 ||
