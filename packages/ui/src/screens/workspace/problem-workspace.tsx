@@ -111,8 +111,8 @@ const WorkspaceContent = ({
 }): JSX.Element => {
   const app = useContestApp();
   const router = useRouterAdapter();
-  const model = useWorkspaceModel(contestRef, rawProblemId);
   const tabs = useWorkspaceTabState();
+  const model = useWorkspaceModel(contestRef, rawProblemId, tabs.openRunId);
   const isWide = useIsWideViewport();
 
   const isNotFound =

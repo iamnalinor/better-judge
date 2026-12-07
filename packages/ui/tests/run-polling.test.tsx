@@ -252,15 +252,46 @@ const judgingContest = () => {
 
 const adapter = reactRouterAdapter("/ejudge");
 
-const mountScreen = (session: ContestSession, screenElement: JSX.Element) => {
+const mountScreen = (
+  session: ContestSession,
+  screenElement: JSX.Element,
+  entry = "/ejudge/2401/1?tab=runs",
+) => {
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
   app.setSession(session);
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
-      <MemoryRouter initialEntries={["/ejudge/2401/1?tab=runs"]}>{screenElement}</MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>{screenElement}</MemoryRouter>
     </ContestAppProvider>,
   );
   return { ...view, app };
+};
+
+/** A contest where the opened submission and a newer one are both still being judged. */
+const twoJudgingRuns = () => {
+  const answers = new Map<string, number>();
+  const verdictOf = (id: string): Verdict =>
+    (answers.get(id) ?? 0) >= 2 ? { kind: "OK" } : { kind: "RUN" };
+  const run = vi.fn<ContestSession["run"]>((id) => {
+    answers.set(id, (answers.get(id) ?? 0) + 1);
+    return Promise.resolve({
+      ...details(verdictOf(id)),
+      id,
+      submittedAt: Number(id) * 1000,
+    });
+  });
+  const runs = vi.fn<ContestSession["runs"]>(() =>
+    Promise.resolve(
+      ["1", "2"].map((id) => ({
+        ...summary(verdictOf(id)),
+        id: runId(id),
+        submittedAt: Number(id) * 1000,
+      })),
+    ),
+  );
+  const askedFor = (id: string): number =>
+    run.mock.calls.filter(([requested]) => requested === id).length;
+  return { askedFor, run, session: contestSession({ runs, run }) };
 };
 
 describe("run polling on screens", () => {
@@ -329,6 +360,73 @@ describe("run polling on screens", () => {
     await clock.settle();
     expect(screen.queryByText("Тестируется")).toBeNull();
     expect(screen.getByRole("button", { name: /OK/u })).toBeVisible();
+    app.dispose();
+  });
+
+  it("polls the opened submission alone while it is judged, then the newer one", async () => {
+    const clock = createClock();
+    const { askedFor, run, session } = twoJudgingRuns();
+    const { app } = mountScreen(
+      session,
+      <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
+      "/ejudge/2401/1?tab=runs&run=1",
+    );
+
+    await clock.settle();
+    expect(screen.getByRole("link", { name: "Страница посылки" })).toHaveAttribute(
+      "href",
+      "/ejudge/2401/runs/1",
+    );
+    // The newer run being judged is not polled behind the opened one.
+    expect(askedFor("1")).toBe(1);
+    expect(askedFor("2")).toBe(0);
+
+    await clock.advanceTo(1490);
+    expect(run).toHaveBeenCalledTimes(1);
+    await clock.advanceTo(1515);
+    // The opened run got its final verdict, and only then the newer one takes over.
+    expect(askedFor("1")).toBe(2);
+    expect(askedFor("2")).toBe(1);
+    expect(screen.queryByText("Тестируется")).toBeNull();
+
+    await clock.advanceTo(3025);
+    expect(askedFor("2")).toBe(2);
+    // The problem badge follows the last verdict without the user leaving the opened run.
+    expect(screen.getByRole("button", { name: /Полное решение/u })).toBeVisible();
+
+    // Both verdicts are final: nothing is asked again.
+    await clock.advance(60_000);
+    expect(askedFor("1")).toBe(2);
+    expect(askedFor("2")).toBe(2);
+    app.dispose();
+  });
+
+  it("asks for an opened run with a final verdict once while the newer one keeps being polled", async () => {
+    const clock = createClock();
+    const newerId = runId("2");
+    const run = vi.fn<ContestSession["run"]>((id) =>
+      Promise.resolve(
+        id === rid
+          ? details({ kind: "WA" })
+          : { ...details({ kind: "RUN" }), id: newerId, submittedAt: 2000 },
+      ),
+    );
+    const runs = vi.fn<ContestSession["runs"]>(() =>
+      Promise.resolve([
+        { ...summary({ kind: "RUN" }), id: newerId, submittedAt: 2000 },
+        summary({ kind: "WA" }),
+      ]),
+    );
+    const { app } = mountScreen(
+      contestSession({ runs, run }),
+      <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
+      "/ejudge/2401/1?tab=runs&run=1",
+    );
+
+    await clock.settle();
+    await clock.advance(8000);
+    expect(run.mock.calls.filter(([id]) => id === rid)).toHaveLength(1);
+    expect(run.mock.calls.filter(([id]) => id === newerId).length).toBeGreaterThanOrEqual(3);
     app.dispose();
   });
 });

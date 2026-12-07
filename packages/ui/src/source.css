@@ -427,6 +427,16 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     color: var(--red);
   }
 
+  /* A statement attachment that failed to load: the reason is written out next to it. */
+  .bj-attachment-failed {
+    color: var(--red);
+    font-size: var(--text-caption, 12px);
+    line-height: var(--text-caption--line-height, 16px);
+  }
+  img + .bj-attachment-failed {
+    display: block;
+  }
+
   /* KaTeX math blocks. */
   .math-display {
     display: block;

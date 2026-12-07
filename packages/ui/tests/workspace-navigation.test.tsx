@@ -170,4 +170,47 @@ describe("submission navigation in the workspace", () => {
     expect(onNext).not.toHaveBeenCalled();
     expect(onPrev).not.toHaveBeenCalled();
   });
+
+  it("leaves the arrow keys to a control that handles them itself", async () => {
+    const user = userEvent.setup();
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    const handled: string[] = [];
+    const HandledProbe = (): JSX.Element => {
+      useRunArrowShortcuts({ isActive: true, onNext, onPrev });
+      return (
+        <button
+          onKeyDown={(event) => {
+            event.preventDefault();
+            handled.push(event.key);
+          }}
+          type="button"
+        >
+          Свой обработчик стрелок
+        </button>
+      );
+    };
+    render(<HandledProbe />);
+
+    await user.click(screen.getByRole("button", { name: "Свой обработчик стрелок" }));
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+
+    expect(handled).toEqual(["ArrowRight", "ArrowLeft"]);
+    expect(onNext).not.toHaveBeenCalled();
+    expect(onPrev).not.toHaveBeenCalled();
+  });
+
+  it("moves between the statement tabs rather than submissions when a tab has focus", async () => {
+    const user = userEvent.setup();
+    const { app } = await mountWorkspace("/ejudge/2401/1?tab=runs&run=2");
+    await screen.findByRole("link", { name: "Страница посылки" });
+
+    screen.getByRole("tab", { name: /^Посылки/u }).focus();
+    await user.keyboard("{ArrowLeft}");
+
+    // The tab switched to the statement; the open submission did not change.
+    showsPage("/ejudge/2401/1");
+    expect(screen.queryByRole("link", { name: "Страница посылки" })).toBeNull();
+    app.dispose();
+  });
 });

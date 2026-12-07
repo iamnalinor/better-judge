@@ -66,14 +66,24 @@ export type AttachmentUrlState = {
   readonly failed: boolean;
 };
 
-/** Resolves one statement attachment into an object URL and revokes it on change or unmount. */
+const NOTHING_LOADED: AttachmentUrlState = { url: null, failed: false };
+
+/**
+Resolves one statement attachment into an object URL and revokes it on change or unmount.
+The answer belongs to the file and the loader that produced it: another loader for the same
+file starts from nothing instead of showing the URL that was just revoked.
+*/
 export const useAttachmentBlobUrl = (
   file: null | string,
   loadAttachment: AttachmentLoader | undefined,
 ): AttachmentUrlState => {
-  type LoadedRecord = AttachmentUrlState & { readonly forFile: null | string };
+  type LoadedRecord = AttachmentUrlState & {
+    readonly forFile: null | string;
+    readonly loader: AttachmentLoader | undefined;
+  };
   const [record, setRecord] = useState<LoadedRecord>({
     forFile: null,
+    loader: undefined,
     url: null,
     failed: false,
   });
@@ -92,10 +102,10 @@ export const useAttachmentBlobUrl = (
           return;
         }
         createdUrl = URL.createObjectURL(blob);
-        setRecord({ forFile: file, url: createdUrl, failed: false });
+        setRecord({ forFile: file, loader: loadAttachment, url: createdUrl, failed: false });
       } catch {
         if (!controller.signal.aborted) {
-          setRecord({ forFile: file, url: null, failed: true });
+          setRecord({ forFile: file, loader: loadAttachment, url: null, failed: true });
         }
       }
     };
@@ -109,9 +119,12 @@ export const useAttachmentBlobUrl = (
     };
   }, [file, loadAttachment]);
 
-  return file === null || loadAttachment === undefined || record.forFile !== file
-    ? { url: null, failed: false }
-    : { url: record.url, failed: record.failed };
+  const isCurrent =
+    file !== null &&
+    loadAttachment !== undefined &&
+    record.forFile === file &&
+    record.loader === loadAttachment;
+  return isCurrent ? { url: record.url, failed: record.failed } : NOTHING_LOADED;
 };
 
 type AttachmentTarget = {
@@ -147,15 +160,14 @@ const applyResolvedUrl = (target: AttachmentTarget, objectUrl: string): void => 
   target.element.setAttribute("rel", "noopener noreferrer");
 };
 
-/** Keeps the failed element inert and states the reason next to it instead of silently dropping it. */
-const describeFailedAttachment = (target: AttachmentTarget, reason: string): void => {
-  const message = `Не удалось загрузить ${target.file}: ${reason}`;
+/** States the reason as visible text right after the element; its alt and title stay as written. */
+const noteFailedAttachment = (target: AttachmentTarget, reason: string): void => {
   const element: HTMLElement = target.element;
+  const note = document.createElement("span");
+  note.className = "bj-attachment-failed";
+  note.textContent = `Не удалось загрузить ${target.file}: ${reason}`;
   element.dataset["bjAttachmentState"] = "failed";
-  element.setAttribute("title", message);
-  if (element instanceof HTMLImageElement && element.alt.length === 0) {
-    element.alt = message;
-  }
+  element.after(note);
 };
 
 /**
@@ -192,7 +204,7 @@ export const bindHtmlContainerAttachments = (
       } catch (error) {
         // The attribute stays absent, so the browser never requests the raw get-file URL.
         if (!controller.signal.aborted) {
-          describeFailedAttachment(target, formatInlineError(error));
+          noteFailedAttachment(target, formatInlineError(error));
         }
       }
     };

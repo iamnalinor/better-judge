@@ -278,6 +278,7 @@ const useProblemWorkspaceData = ({
 export const useWorkspaceModel = (
   contestRef: ContestRef,
   rawProblemId?: string,
+  openRunId: null | RunId = null,
 ): WorkspaceModel => {
   const session = useSession(contestRef);
   const user = useSessionUser(contestRef);
@@ -285,8 +286,13 @@ export const useWorkspaceModel = (
   const allRunsQuery = useRunsQuery(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
 
-  // A run being judged keeps updating while the statement tab is open or another run is selected.
-  const activeRun = useMemo(() => findActiveRun(allRunsQuery.data), [allRunsQuery.data]);
+  // One run is polled at a time: the submission opened in the panel while it is being judged,
+  // otherwise the newest one that is. The detail panel observes the same run, so the statement tab
+  // and the problem badges keep updating without a second request.
+  const activeRun = useMemo(
+    () => findActiveRun(allRunsQuery.data, openRunId),
+    [allRunsQuery.data, openRunId],
+  );
   useRunQuery(contestRef, activeRun?.id, {
     ...(activeRun !== undefined && { initialVerdict: activeRun.verdict }),
     poll: true,

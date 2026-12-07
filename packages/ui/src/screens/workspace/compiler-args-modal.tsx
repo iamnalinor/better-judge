@@ -1,4 +1,4 @@
-import { type JSX, type SyntheticEvent, useEffect, useRef, useState } from "react";
+import { type JSX, type SyntheticEvent, useEffect, useState } from "react";
 
 import type { Language, LanguageId } from "@better-judge/contract";
 
@@ -27,74 +27,83 @@ type PublishedFetchState =
 
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
 
+/** Options and their loading state for one (language, loader) pair: the pair is never ready without its data. */
 type PublishedRecord = {
-  readonly langId: LanguageId | undefined;
-  readonly loader: PublishedLangLoader | undefined;
+  readonly langId: LanguageId;
+  readonly loader: PublishedLangLoader;
   readonly state: PublishedFetchState;
 };
 
-type PublishedLoaderKey = {
-  readonly langId: LanguageId;
-  readonly loader: PublishedLangLoader;
-};
+const IDLE_PUBLISHED: PublishedFetchState = { kind: "idle" };
 
-const IDLE_PUBLISHED_RECORD: PublishedRecord = {
-  langId: undefined,
-  loader: undefined,
-  state: { kind: "idle" },
-};
+const isSameKey = (
+  record: PublishedRecord,
+  langId: LanguageId,
+  loader: PublishedLangLoader,
+): boolean => record.langId === langId && record.loader === loader;
 
-const isSameLoaderKey = (left: null | PublishedLoaderKey, right: PublishedLoaderKey): boolean =>
-  left !== null && left.langId === right.langId && left.loader === right.loader;
+const findRecord = (
+  records: readonly PublishedRecord[],
+  langId: LanguageId,
+  loader: PublishedLangLoader,
+): PublishedRecord | undefined => records.find((record) => isSameKey(record, langId, loader));
+
+const upsertRecord = (
+  records: readonly PublishedRecord[],
+  next: PublishedRecord,
+): readonly PublishedRecord[] => {
+  const index = records.findIndex((record) => isSameKey(record, next.langId, next.loader));
+  return index === -1
+    ? [...records, next]
+    : records.map((record, position) => (position === index ? next : record));
+};
 
 const useLazyLangPublishedOptions = (
   langId: LanguageId | undefined,
   loadPublished?: PublishedLangLoader,
 ): PublishedFetchState => {
-  const [record, setRecord] = useState<PublishedRecord>(IDLE_PUBLISHED_RECORD);
-  // Options already loaded for this loader are reused when the dialog reopens for the same language.
-  const loadedRef = useRef<null | PublishedLoaderKey>(null);
+  const [records, setRecords] = useState<readonly PublishedRecord[]>([]);
+  const current =
+    langId === undefined || loadPublished === undefined
+      ? undefined
+      : findRecord(records, langId, loadPublished);
+  const currentState = current?.state ?? IDLE_PUBLISHED;
+  const isLoaded = currentState.kind === "loaded";
 
   useEffect(() => {
-    if (langId === undefined || loadPublished === undefined) {
-      return;
-    }
-    const loaderKey = { langId, loader: loadPublished };
-    if (isSameLoaderKey(loadedRef.current, loaderKey)) {
+    // Options already loaded for this language and loader are reused when the dialog reopens for
+    // them, whatever language was opened in between.
+    if (langId === undefined || loadPublished === undefined || isLoaded) {
       return;
     }
     const controller = new AbortController();
+    const publish = (state: PublishedFetchState): void => {
+      setRecords((latest) => upsertRecord(latest, { langId, loader: loadPublished, state }));
+    };
     const run = async (): Promise<void> => {
       await Promise.resolve();
       if (isSignalAborted(controller.signal)) {
         return;
       }
-      setRecord({ langId, loader: loadPublished, state: { kind: "loading" } });
+      publish({ kind: "loading" });
       try {
         const text = await loadPublished(langId, controller.signal);
         if (!isSignalAborted(controller.signal)) {
-          loadedRef.current = loaderKey;
-          setRecord({ langId, loader: loadPublished, state: { kind: "loaded", text } });
+          publish({ kind: "loaded", text });
         }
       } catch (error) {
         if (!isSignalAborted(controller.signal)) {
-          setRecord({
-            langId,
-            loader: loadPublished,
-            state: { kind: "error", message: formatInlineError(error) },
-          });
+          publish({ kind: "error", message: formatInlineError(error) });
         }
       }
     };
     void run();
-    // The cleanup must depend on the loader only: a state update of this request must not abort it.
+    // Loading and failing do not change the dependencies, so the request's own updates never
+    // abort it; closing the dialog or switching the language does.
     return () => {
       controller.abort();
     };
-  }, [langId, loadPublished]);
-
-  const currentState: PublishedFetchState =
-    record.langId === langId && record.loader === loadPublished ? record.state : { kind: "idle" };
+  }, [isLoaded, langId, loadPublished]);
 
   return loadPublished === undefined ? { kind: "loaded", text: undefined } : currentState;
 };
