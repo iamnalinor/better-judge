@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
 import { type JSX, useEffect } from "react";
 
-import type { ContestSummary } from "@better-judge/contract";
+import type { ContestStatus, ContestSummary } from "@better-judge/contract";
 
 import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { useCatalogQuery } from "../../app/use-catalog-query.ts";
+import { preloadMonaco } from "../../editor/monaco-loader.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -64,14 +65,25 @@ const ContestRow = ({
   readonly group: ContestGroup;
   readonly now: number;
 }): JSX.Element => {
+  const app = useContestApp();
   const router = useRouterAdapter();
   const Link = router.Link;
-  const hasSession = useSession(contest.ref) !== undefined;
+  const session = useSession(contest.ref);
   const loginHref = buildQueryHref(
     contestHref.login(router.basePath),
     new URLSearchParams({ contestId: contest.ref.contestId }),
   );
-  const href = hasSession ? contestHref.runs(router.basePath, contest.ref.contestId) : loginHref;
+  const cachedProblemId =
+    session === undefined
+      ? undefined
+      : app.queryClient.getQueryData<ContestStatus>(
+          contestQueryKeys.status(contest.ref, session.user.id),
+        )?.problems[0]?.id;
+  const sessionHref =
+    cachedProblemId === undefined
+      ? contestHref.runs(router.basePath, contest.ref.contestId)
+      : contestHref.problem(router.basePath, contest.ref.contestId, cachedProblemId);
+  const href = session === undefined ? loginHref : sessionHref;
 
   return (
     <div
@@ -80,6 +92,8 @@ const ContestRow = ({
       <span className="px-3 font-semibold text-muted tabular-nums">{contest.ref.contestId}</span>
       <Link
         className={`min-w-0 truncate px-3 after:absolute after:inset-0 ${group === "closed" ? "text-muted" : "text-ink"}`}
+        onFocus={preloadMonaco}
+        onMouseEnter={preloadMonaco}
         to={href}
       >
         {contest.title}
@@ -143,27 +157,6 @@ const ContestsSections = ({
         ))}
     </div>
   );
-};
-
-const useCatalogQuery = () => {
-  type CatalogResult =
-    | { readonly available: false }
-    | { readonly available: true; readonly contests: readonly ContestSummary[] };
-  const app = useContestApp();
-  const hasCatalogFn = app.provider.catalog !== undefined;
-  return useQuery<CatalogResult>({
-    queryKey: contestQueryKeys.catalog(app.instance),
-    enabled: hasCatalogFn,
-    queryFn: async ({ signal }) => {
-      if (app.provider.catalog === undefined) {
-        return { available: false };
-      }
-      const feature = await app.provider.catalog(app.instance, signal);
-      return feature === undefined
-        ? { available: false }
-        : { available: true, contests: await feature.load(signal) };
-    },
-  });
 };
 
 const useCatalogRedirect = (isCatalogUnavailable: boolean, knownContestId?: string): void => {

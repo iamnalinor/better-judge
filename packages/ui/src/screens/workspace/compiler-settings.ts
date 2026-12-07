@@ -1,4 +1,4 @@
-import type { ContestRef, Language, LanguageId, LocalCompileOptions } from "@better-judge/contract";
+import type { ContestRef, Language, LanguageId } from "@better-judge/contract";
 
 const C_STANDARDS = new Set([
   "c89",
@@ -139,14 +139,4 @@ export const findUnsupportedLocalFlags = (text: string, language: Language): rea
     return tokens.filter((token) => !isSupportedNativeFlag(token, family));
   }
   return family === "python" ? tokens : [];
-};
-
-export const buildRunnerCompileOptions = (
-  manualOverride: null | string,
-  publishedOptions: string | undefined,
-): LocalCompileOptions | undefined => {
-  if (manualOverride !== null) {
-    return { manual: manualOverride };
-  }
-  return publishedOptions === undefined ? undefined : { published: publishedOptions };
 };

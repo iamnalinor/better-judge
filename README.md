@@ -7,7 +7,6 @@ better-judge/
 ├── packages/
 │   ├── contract/         # доменный контракт провайдера, capabilities и модели
 │   ├── provider-ejudge/  # провайдер eJudge (JSON + legacy HTML)
-│   ├── provider-mock/    # офлайн-провайдер для разработки UI и стенда
 │   ├── auth/             # сессии и учётные данные
 │   ├── transport-ext/    # транспорт браузерного расширения MV3
 │   ├── adapters/         # детектор и адаптеры сайтов
@@ -15,7 +14,7 @@ better-judge/
 │   └── ui/               # встраиваемые экраны, виджеты хедера и редактор
 ├── apps/
 │   ├── extension/        # браузерное расширение (Chrome + Firefox MV3)
-│   └── mock/             # стенд с мок-провайдером
+│   └── mock/             # локальный dev-стенд поверх живого Docker eJudge
 ├── e2e/                  # сквозные тесты
 └── .github/workflows/    # CI
 ```

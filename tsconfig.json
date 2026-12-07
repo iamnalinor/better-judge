@@ -21,9 +21,6 @@
       "path": "./packages/provider-ejudge/tsconfig.build.json"
     },
     {
-      "path": "./packages/provider-mock/tsconfig.build.json"
-    },
-    {
       "path": "./packages/auth/tsconfig.build.json"
     },
     {

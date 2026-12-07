@@ -12,9 +12,13 @@ import type {
 
 import { useContestApp } from "../app/contest-app-provider.tsx";
 import { ErrorPanel } from "../kit/feedback/error-panel.tsx";
-import { Button } from "../kit/primitives/button.tsx";
-import { Play, Spinner } from "../kit/primitives/icons.tsx";
-import { CustomInputForm, SamplePreview } from "./local-run-inputs.tsx";
+import { Spinner } from "../kit/primitives/icons.tsx";
+import {
+  CustomInputForm,
+  type LocalRunMode,
+  LocalRunToolbar,
+  SamplePreview,
+} from "./local-run-inputs.tsx";
 import {
   buildCustomTest,
   buildSampleTests,
@@ -36,74 +40,13 @@ export type LocalRunPanelProps = {
   readonly limits?: ResourceLimits;
   readonly defaultLimits?: ResourceLimits;
   readonly className?: string;
+  readonly embedded?: boolean;
+  readonly showWithoutRunner?: boolean;
 };
 
-type RunMode = "custom" | "samples";
+type RunMode = LocalRunMode;
 
 const EMPTY_SAMPLES: readonly SampleTest[] = [];
-
-type ToolbarProps = {
-  readonly hasSamples: boolean;
-  readonly effectiveMode: RunMode;
-  readonly running: boolean;
-  readonly onModeChange: (mode: RunMode) => void;
-  readonly onRun: () => void;
-  readonly onStop: () => void;
-};
-
-const LocalRunToolbar = ({
-  effectiveMode,
-  hasSamples,
-  onModeChange,
-  onRun,
-  onStop,
-  running,
-}: ToolbarProps): JSX.Element => (
-  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
-    <div className="flex items-center gap-1.5">
-      {hasSamples && (
-        <button
-          aria-pressed={effectiveMode === "samples"}
-          className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${
-            effectiveMode === "samples"
-              ? "border-ink bg-wash font-semibold text-ink"
-              : "border-rule bg-card text-muted not-disabled:hover:bg-wash"
-          }`}
-          onClick={() => {
-            onModeChange("samples");
-          }}
-          type="button"
-        >
-          На примерах
-        </button>
-      )}
-      <button
-        aria-pressed={effectiveMode === "custom"}
-        className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${
-          effectiveMode === "custom"
-            ? "border-ink bg-wash font-semibold text-ink"
-            : "border-rule bg-card text-muted not-disabled:hover:bg-wash"
-        }`}
-        onClick={() => {
-          onModeChange("custom");
-        }}
-        type="button"
-      >
-        Свой ввод
-      </button>
-    </div>
-    {running ? (
-      <Button onClick={onStop} size="sm" variant="danger">
-        Остановить
-      </Button>
-    ) : (
-      <Button onClick={onRun} size="sm" variant="primary">
-        <Play size={14} />
-        Запустить
-      </Button>
-    )}
-  </div>
-);
 
 const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => (
   <>
@@ -150,17 +93,90 @@ const resolvePanelLimits = (
     ...(defaultLimits !== undefined && { defaultLimits }),
   });
 
+const LocalRunFooterNote = ({
+  canRun,
+  hasRunner,
+}: {
+  readonly canRun: boolean;
+  readonly hasRunner: boolean;
+}): JSX.Element => {
+  let text = LOCAL_RUN_APPROXIMATION_NOTE;
+  if (!canRun) {
+    text = hasRunner
+      ? "Локальный запуск недоступен для выбранного языка."
+      : "Локальный раннер недоступен.";
+  }
+  return <p className="m-0 border-t border-rule pt-3 text-caption text-faint">{text}</p>;
+};
+
+const LocalRunBody = ({
+  canRun,
+  checkExpected,
+  customExpected,
+  customInput,
+  effectiveMode,
+  embedded,
+  hasRunner,
+  onCheckExpectedChange,
+  onCustomExpectedChange,
+  onCustomInputChange,
+  onSelectIndex,
+  sampleIndex,
+  samples,
+  state,
+}: {
+  readonly canRun: boolean;
+  readonly checkExpected: boolean;
+  readonly customExpected: string;
+  readonly customInput: string;
+  readonly effectiveMode: RunMode;
+  readonly embedded: boolean;
+  readonly hasRunner: boolean;
+  readonly onCheckExpectedChange: (isChecked: boolean) => void;
+  readonly onCustomExpectedChange: (value: string) => void;
+  readonly onCustomInputChange: (value: string) => void;
+  readonly onSelectIndex: (index: number) => void;
+  readonly sampleIndex: number;
+  readonly samples: readonly SampleTest[];
+  readonly state: LocalRunState;
+}): JSX.Element => (
+  <div
+    className={`flex flex-col gap-4 p-4 ${embedded ? "min-h-0 flex-1 overflow-auto" : ""}`.trim()}
+  >
+    {effectiveMode === "samples" ? (
+      <SamplePreview onSelectIndex={onSelectIndex} samples={samples} selectedIndex={sampleIndex} />
+    ) : (
+      <CustomInputForm
+        checkExpected={checkExpected}
+        disabled={state.running}
+        expected={customExpected}
+        input={customInput}
+        onCheckExpectedChange={onCheckExpectedChange}
+        onExpectedChange={onCustomExpectedChange}
+        onInputChange={onCustomInputChange}
+      />
+    )}
+    <LocalRunStatus state={state} />
+    <LocalRunFooterNote canRun={canRun} hasRunner={hasRunner} />
+  </div>
+);
+
 const ActiveLocalRunPanel = ({
+  canRun,
   className = "",
   defaultLimits,
+  embedded = false,
   language,
   limits,
   loadPublishedCompilerOptions,
   manualCompilerOptions,
+  runner,
   samples = EMPTY_SAMPLES,
   source,
-  runner,
-}: LocalRunPanelProps & { readonly runner: Runner; readonly language: Language }): JSX.Element => {
+}: LocalRunPanelProps & {
+  readonly canRun: boolean;
+  readonly runner: Runner | undefined;
+}): JSX.Element => {
   const hasSamples = samples.length > 0;
   const [mode, setMode] = useState<RunMode>();
   const [sampleIndex, setSampleIndex] = useState(0);
@@ -169,12 +185,14 @@ const ActiveLocalRunPanel = ({
   const [customExpected, setCustomExpected] = useState("");
   const execution = useLocalRunExecution(
     runner,
-    JSON.stringify([language.id, manualCompilerOptions]),
+    JSON.stringify([language?.id ?? "", manualCompilerOptions ?? null]),
   );
-
   const effectiveMode: RunMode = hasSamples && mode !== "custom" ? "samples" : "custom";
 
   const handleRun = (): void => {
+    if (language === undefined || runner === undefined) {
+      return;
+    }
     const tests = buildRunTests({
       effectiveMode,
       samples,
@@ -191,12 +209,14 @@ const ActiveLocalRunPanel = ({
     );
   };
 
+  const containerClass = embedded
+    ? `flex min-h-0 flex-1 flex-col ${className}`.trim()
+    : `flex flex-col rounded-lg border border-rule bg-card ${className}`.trim();
+
   return (
-    <section
-      aria-label="Локальный запуск"
-      className={`flex flex-col rounded-lg border border-rule bg-card ${className}`.trim()}
-    >
+    <section aria-label="Локальный запуск" className={containerClass}>
       <LocalRunToolbar
+        canRun={canRun}
         effectiveMode={effectiveMode}
         hasSamples={hasSamples}
         onModeChange={setMode}
@@ -204,29 +224,22 @@ const ActiveLocalRunPanel = ({
         onStop={execution.stop}
         running={execution.state.running}
       />
-      <div className="flex flex-col gap-4 p-4">
-        {effectiveMode === "samples" ? (
-          <SamplePreview
-            onSelectIndex={setSampleIndex}
-            samples={samples}
-            selectedIndex={sampleIndex}
-          />
-        ) : (
-          <CustomInputForm
-            checkExpected={checkExpected}
-            disabled={execution.state.running}
-            expected={customExpected}
-            input={customInput}
-            onCheckExpectedChange={setCheckExpected}
-            onExpectedChange={setCustomExpected}
-            onInputChange={setCustomInput}
-          />
-        )}
-        <LocalRunStatus state={execution.state} />
-        <p className="m-0 border-t border-rule pt-3 text-caption text-faint">
-          {LOCAL_RUN_APPROXIMATION_NOTE}
-        </p>
-      </div>
+      <LocalRunBody
+        canRun={canRun}
+        checkExpected={checkExpected}
+        customExpected={customExpected}
+        customInput={customInput}
+        effectiveMode={effectiveMode}
+        embedded={embedded}
+        hasRunner={runner !== undefined}
+        onCheckExpectedChange={setCheckExpected}
+        onCustomExpectedChange={setCustomExpected}
+        onCustomInputChange={setCustomInput}
+        onSelectIndex={setSampleIndex}
+        sampleIndex={sampleIndex}
+        samples={samples}
+        state={execution.state}
+      />
     </section>
   );
 };
@@ -234,19 +247,22 @@ const ActiveLocalRunPanel = ({
 /** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
 export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => {
   const { runner } = useContestApp();
-  const { className = "", contestRef, language, problemId } = props;
-  if (runner === undefined) {
-    return null;
-  }
-  if (language === undefined || !isLanguageLocallyRunnable(runner, language)) {
-    return (
-      <section
-        aria-label="Локальный запуск"
-        className={`rounded-lg border border-rule bg-card px-4 py-3 text-footnote text-muted ${className}`.trim()}
-      >
-        Локальный запуск недоступен для выбранного языка.
-      </section>
-    );
+  const { className = "", contestRef, language, problemId, showWithoutRunner = false } = props;
+  const canRun = isLanguageLocallyRunnable(runner, language);
+  if (!showWithoutRunner) {
+    if (runner === undefined) {
+      return null;
+    }
+    if (!canRun) {
+      return (
+        <section
+          aria-label="Локальный запуск"
+          className={`rounded-lg border border-rule bg-card px-4 py-3 text-footnote text-muted ${className}`.trim()}
+        >
+          Локальный запуск недоступен для выбранного языка.
+        </section>
+      );
+    }
   }
   const problemScope = JSON.stringify([
     contestRef?.instance.origin,
@@ -254,5 +270,5 @@ export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => 
     contestRef?.contestId,
     problemId,
   ]);
-  return <ActiveLocalRunPanel key={problemScope} {...props} language={language} runner={runner} />;
+  return <ActiveLocalRunPanel canRun={canRun} key={problemScope} {...props} runner={runner} />;
 };

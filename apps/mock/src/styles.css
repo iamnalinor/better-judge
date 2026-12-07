@@ -1,0 +1,114 @@
+@import "@better-judge/ui/tokens.example.css";
+
+@font-face {
+  font-family: "HSE Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/hse-sans-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HSE Sans";
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/hse-sans-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HSE Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/hse-sans-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-latin-400.woff2") format("woff2");
+}
+
+@layer base {
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-size: 15px;
+    line-height: 21px;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-variant-ligatures: none;
+    font-feature-settings:
+      "calt" 0,
+      "liga" 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--def);
+    outline-offset: 2px;
+  }
+}
+
+/* Classic scrollbars on Linux/Windows without touching macOS overlay bars. */
+:root {
+  --scroll-thumb: oklch(0.708 0 0 / 0.5);
+  --scroll-thumb-hover: oklch(0.708 0 0 / 0.7);
+}
+:root[data-theme="dark"] {
+  --scroll-thumb: oklch(0.556 0 0 / 0.5);
+  --scroll-thumb-hover: oklch(0.556 0 0 / 0.7);
+}
+:root[data-scrollbars="classic"]::-webkit-scrollbar,
+:root[data-scrollbars="classic"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+:root[data-scrollbars="classic"]::-webkit-scrollbar-track,
+:root[data-scrollbars="classic"] ::-webkit-scrollbar-track,
+:root[data-scrollbars="classic"]::-webkit-scrollbar-corner,
+:root[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:root[data-scrollbars="classic"]::-webkit-scrollbar-thumb,
+:root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 4px;
+}
+:root[data-scrollbars="classic"]::-webkit-scrollbar-thumb:hover,
+:root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+/* Smooth circular ViewTransition theme reveal matching prototype and HSE. */
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-theme-reveal="dark"]::view-transition-new(root),
+:root[data-theme-reveal="light"]::view-transition-old(root) {
+  z-index: 1;
+  mask-image: radial-gradient(closest-side, #000 60%, transparent);
+  mask-repeat: no-repeat;
+}
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

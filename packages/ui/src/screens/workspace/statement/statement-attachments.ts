@@ -24,7 +24,9 @@ const extractQueryAttachment = (trimmed: string, pathOnly: string): null | strin
   const query =
     queryEnd === -1 ? trimmed.slice(queryStart + 1) : trimmed.slice(queryStart + 1, queryEnd);
   const params = new URLSearchParams(query);
-  const isGetFile = params.get("action") === "get-file" || /(?:^|\/)get-file$/i.test(pathOnly);
+  const action = params.get("action");
+  const isGetFile =
+    action === "get-file" || action === "194" || /(?:^|\/)get-file$/i.test(pathOnly);
   if (!isGetFile) {
     return null;
   }

@@ -16,9 +16,10 @@ import type {
   SampleTest,
 } from "@better-judge/contract";
 
+import { CodeEditor } from "../../editor/code-editor.tsx";
 import { Clip } from "../../kit/primitives/icons.tsx";
+import { LocalRunPanel } from "../../local-run/local-run-panel.tsx";
 import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
-import { WorkspaceLocalRunPanel } from "./local-run-panel.tsx";
 import { SubmitButtonGroup, SubmitErrorBanner } from "./submit-section.tsx";
 
 export type WorkspaceEditorSlotProps = {
@@ -44,39 +45,40 @@ export type WorkspaceLocalRunSlotProps = {
   readonly problemId: ProblemId;
 };
 
-type FallbackEditorProps = {
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-  readonly readOnly?: boolean;
-  readonly embedded?: boolean;
-  readonly onSubmit?: () => void;
-};
+const resolveEditorLanguage = (language: Language | undefined): string =>
+  language?.toolchain?.family ?? language?.shortName ?? "plaintext";
 
-const FallbackTextareaEditor = ({
-  embedded = false,
-  onChange,
+const DefaultWorkspaceEditor = ({
+  code,
+  embedded,
+  language,
+  onCodeChange,
   onSubmit,
-  readOnly = false,
-  value,
-}: FallbackEditorProps): JSX.Element => (
-  <textarea
-    aria-label="Редактор кода"
-    className={`w-full flex-1 resize-none border-0 bg-card p-4 font-mono text-footnote leading-[22px] text-ink outline-none ${embedded ? "min-h-[260px]" : "min-h-0"}`}
-    onChange={(event) => {
-      onChange(event.target.value);
-    }}
-    onKeyDown={(event) => {
+}: {
+  readonly code: string;
+  readonly embedded: boolean;
+  readonly language?: Language | undefined;
+  readonly onCodeChange: (value: string) => void;
+  readonly onSubmit: () => void;
+}): JSX.Element => (
+  <div
+    className="flex min-h-0 flex-1 flex-col"
+    onKeyDownCapture={(event) => {
       if (event.key !== "Enter" || !event.shiftKey || (!event.ctrlKey && !event.metaKey)) {
         return;
       }
       event.preventDefault();
-      onSubmit?.();
+      onSubmit();
     }}
-    placeholder="Введи решение…"
-    readOnly={readOnly}
-    spellCheck={false}
-    value={value}
-  />
+  >
+    <CodeEditor
+      ariaLabel="Редактор кода"
+      className={embedded ? "min-h-[260px]" : "min-h-0"}
+      language={resolveEditorLanguage(language)}
+      onChange={onCodeChange}
+      value={code}
+    />
+  </div>
 );
 
 const EditorFileUpload = ({
@@ -219,11 +221,12 @@ export const WorkspaceEditorCard = ({
         onDismiss={onDismissSubmitError}
       />
       {renderEditor === undefined ? (
-        <FallbackTextareaEditor
+        <DefaultWorkspaceEditor
+          code={code}
           embedded={embedded}
-          onChange={onCodeChange}
+          language={activeLanguage}
+          onCodeChange={onCodeChange}
           onSubmit={onSubmit}
-          value={code}
         />
       ) : (
         renderEditor(editorProps)
@@ -249,15 +252,19 @@ export const WorkspaceBottomCard = ({
 }: WorkspaceBottomCardProps): JSX.Element => (
   <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-rule bg-card">
     {renderLocalRun === undefined ? (
-      <WorkspaceLocalRunPanel
-        code={slotProps.code}
-        contestRef={slotProps.contestRef}
+      <LocalRunPanel
+        embedded
         language={slotProps.language}
         limits={slotProps.limits}
-        loadPublishedCompilerOptions={rawLoadPublishedCompilerOptions}
-        manualOverride={manualOverride}
         problemId={slotProps.problemId}
         samples={slotProps.samples}
+        showWithoutRunner
+        source={slotProps.code}
+        {...(slotProps.contestRef !== undefined && { contestRef: slotProps.contestRef })}
+        {...(rawLoadPublishedCompilerOptions !== undefined && {
+          loadPublishedCompilerOptions: rawLoadPublishedCompilerOptions,
+        })}
+        {...(manualOverride !== null && { manualCompilerOptions: manualOverride })}
       />
     ) : (
       renderLocalRun(slotProps)

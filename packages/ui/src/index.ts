@@ -9,6 +9,7 @@ export {
 export {
   ContestAppProvider,
   type ContestAppProviderProps,
+  useActiveUser,
   useCapabilities,
   useConnection,
   useContestApp,
@@ -49,6 +50,8 @@ export {
   type ToastStore,
   type ToastTone,
 } from "./app/toast-store.ts";
+export { CodeEditor, type CodeEditorProps } from "./editor/code-editor.tsx";
+export { preloadMonaco } from "./editor/monaco-loader.ts";
 export {
   DataCells,
   type DataCellsProps,
@@ -134,6 +137,27 @@ export {
 } from "./kit/primitives/kbd.tsx";
 export { type TabOption, Tabs, type TabsProps } from "./kit/primitives/tabs.tsx";
 export {
+  buildCustomTest,
+  buildSampleTests,
+  DEFAULT_LOCAL_LIMITS,
+  diffLines,
+  type DiffRow,
+  type DiffRowKind,
+  type DiffSegment,
+  diffStat,
+  type DiffStat,
+  diffText,
+  DiffView,
+  type DiffViewProps,
+  isLanguageLocallyRunnable,
+  LOCAL_RUN_APPROXIMATION_NOTE,
+  LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE,
+  LocalRunPanel,
+  type LocalRunPanelProps,
+  LocalRunResult,
+  type LocalRunResultProps,
+} from "./local-run.ts";
+export {
   CONTEST_ROUTE_PATTERNS,
   contestHref,
   joinContestPath,
@@ -146,3 +170,41 @@ export {
   type RouterLinkProps,
   type RouterLocation,
 } from "./router/router-adapter.ts";
+export {
+  type AttachmentLoader,
+  ContestsView,
+  type ContestsViewProps,
+  extractAttachmentFile,
+  HtmlStatementView,
+  type HtmlStatementViewProps,
+  LoginView,
+  type LoginViewProps,
+  ManualContestEntry,
+  type ManualContestEntryProps,
+  NotFoundView,
+  type NotFoundViewProps,
+  ProblemWorkspace,
+  type ProblemWorkspaceProps,
+  RunDetailView,
+  type RunDetailViewProps,
+  RunsView,
+  type RunsViewProps,
+  StandingsView,
+  type StandingsViewProps,
+  StatementBody,
+  type StatementBodyProps,
+  type WorkspaceEditorSlotProps,
+  type WorkspaceLocalRunSlotProps,
+} from "./screens.ts";
+export {
+  AccountMenu,
+  type AccountMenuProps,
+  BackToContestsLink,
+  type BackToContestsLinkProps,
+  ConnectionBanner,
+  type ConnectionBannerProps,
+  ContestNavTabs,
+  type ContestNavTabsProps,
+  DeadlineBadge,
+  type DeadlineBadgeProps,
+} from "./widgets.ts";

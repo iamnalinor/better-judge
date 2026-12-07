@@ -1,7 +1,7 @@
 /**
 Architecture as code. `bun run lint:arch` fails when a dependency crosses a package boundary.
 
-  contract        <- provider-ejudge, provider-mock, transport-*, adapters, auth, runner, ui
+  contract        <- provider-ejudge, transport-*, adapters, auth, runner, ui
   ui              !-> auth, provider-*, transport-*, adapters, runner (only contract types)
   runner          !-> auth, provider-*, transport-*, ui
   provider-ejudge !-> react, ui, auth
@@ -115,6 +115,8 @@ const config = {
           "[.]d[.]ts$",
           "[.]config[.](ts|js)$",
           "^scripts/",
+          "^apps/[^/]+/scripts/",
+          "^apps/[^/]+/src/main[.]tsx$",
           "^packages/[^/]+/src/index[.]ts$", // library package public entry point
           "^packages/ui/src/(?:react-router|monaco-preload)[.]ts$", // library package subpath entry points
           "^packages/[^/]+/dist/", // compiled output, not authored source

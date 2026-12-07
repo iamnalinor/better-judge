@@ -6,6 +6,7 @@ import { providerError } from "@better-judge/contract";
 import { MarkdownStatementBody } from "../src/screens/workspace/statement/markdown-view.tsx";
 import {
   bindHtmlContainerAttachments,
+  extractAttachmentFile,
   isSafeExternalHref,
 } from "../src/screens/workspace/statement/statement-attachments.ts";
 
@@ -136,5 +137,16 @@ describe("statement attachments", () => {
     expect(picture?.getAttribute("title")).toBeNull();
     expect(picture?.getAttribute("src")).toBeNull();
     expect(picture?.nextElementSibling).toBeNull();
+  });
+
+  it("extracts attachment filenames from numeric eJudge get-file action URLs", () => {
+    expect(
+      extractAttachmentFile(
+        "http://127.0.0.1:4173/cgi-bin/new-client?prob_id=4&action=194&file=diagram.png",
+      ),
+    ).toBe("diagram.png");
+    expect(extractAttachmentFile("/cgi-bin/new-client?action=get-file&filename=graph.svg")).toBe(
+      "graph.svg",
+    );
   });
 });

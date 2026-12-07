@@ -217,6 +217,20 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     color: var(--ink);
   }
 
+  /* Sliding header section pill. */
+  .bj-nav-pill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: var(--radius-md);
+    background: var(--wash);
+    opacity: 0;
+    transition:
+      translate 260ms var(--ease-out),
+      width 260ms var(--ease-out);
+  }
+
   /* Sliding tab indicator. */
   .bj-tind {
     position: absolute;
@@ -457,6 +471,7 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 
 @media (prefers-reduced-motion: reduce) {
   .bj-press,
+  .bj-nav-pill,
   .bj-tind,
   .bj-note,
   .bj-pop,

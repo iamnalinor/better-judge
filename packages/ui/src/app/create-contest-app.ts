@@ -65,6 +65,7 @@ export type ContestApp = {
   readonly logoutAll: (signal?: AbortSignal) => Promise<void>;
   readonly getSession: (ref: ContestRef, userId?: string) => ContestSession | undefined;
   readonly getSessionUser: (ref: ContestRef) => undefined | UserIdentity;
+  readonly getActiveUser: () => undefined | UserIdentity;
   readonly getCapabilities: (ref: ContestRef) => Capabilities | undefined;
   readonly getSessionVersion: (ref: ContestRef) => number;
   readonly subscribeSessions: (listener: () => void) => () => void;
@@ -190,6 +191,7 @@ export const createContestApp = (config: ContestAppConfig): ContestApp => {
     },
     getSession: registry.get,
     getSessionUser: (ref) => registry.get(ref)?.user,
+    getActiveUser: () => registry.first()?.user,
     getCapabilities: registry.capabilities,
     getSessionVersion: registry.version,
     subscribeSessions: registry.subscribe,

@@ -2,6 +2,77 @@ import type { JSX } from "react";
 
 import type { SampleTest } from "@better-judge/contract";
 
+import { Button } from "../kit/primitives/button.tsx";
+import { Play } from "../kit/primitives/icons.tsx";
+
+export type LocalRunMode = "custom" | "samples";
+
+export type LocalRunToolbarProps = {
+  readonly canRun: boolean;
+  readonly hasSamples: boolean;
+  readonly effectiveMode: LocalRunMode;
+  readonly running: boolean;
+  readonly onModeChange: (mode: LocalRunMode) => void;
+  readonly onRun: () => void;
+  readonly onStop: () => void;
+};
+
+export const LocalRunToolbar = ({
+  canRun,
+  effectiveMode,
+  hasSamples,
+  onModeChange,
+  onRun,
+  onStop,
+  running,
+}: LocalRunToolbarProps): JSX.Element => (
+  <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
+    <div className="flex items-center gap-1.5">
+      {hasSamples && (
+        <button
+          aria-pressed={effectiveMode === "samples"}
+          className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${
+            effectiveMode === "samples"
+              ? "border-ink bg-wash font-semibold text-ink"
+              : "border-rule bg-card text-muted not-disabled:hover:bg-wash"
+          }`}
+          onClick={() => {
+            onModeChange("samples");
+          }}
+          type="button"
+        >
+          На примерах
+        </button>
+      )}
+      <button
+        aria-pressed={effectiveMode === "custom"}
+        className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${
+          effectiveMode === "custom"
+            ? "border-ink bg-wash font-semibold text-ink"
+            : "border-rule bg-card text-muted not-disabled:hover:bg-wash"
+        }`}
+        onClick={() => {
+          onModeChange("custom");
+        }}
+        type="button"
+      >
+        Свой ввод
+      </button>
+    </div>
+    {canRun &&
+      (running ? (
+        <Button onClick={onStop} size="sm" variant="danger">
+          Остановить
+        </Button>
+      ) : (
+        <Button onClick={onRun} size="sm" variant="primary">
+          <Play size={14} />
+          Запустить
+        </Button>
+      ))}
+  </div>
+);
+
 export type SamplePreviewProps = {
   readonly samples: readonly SampleTest[];
   readonly selectedIndex: number;

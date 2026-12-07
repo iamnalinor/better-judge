@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "isolatedDeclarations": false,
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@better-judge/ui/*": ["../../packages/ui/src/*.ts"],
+      "@better-judge/*": ["../../packages/*/src/index.ts"]
+    }
+  },
+  "include": ["src", "scripts", "tests", "vite.config.ts"],
+  "references": [
+    {
+      "path": "../../packages/contract/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/provider-ejudge/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/ui/tsconfig.build.json"
+    }
+  ]
+}

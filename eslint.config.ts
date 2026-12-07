@@ -87,7 +87,6 @@ const MONACO_DYNAMIC_IMPORT_RULES = [
 const HTML_BRANDING_ALLOWED = [
   "packages/contract/src/index.ts",
   "packages/provider-*/src/sanitize/sanitize-html.ts",
-  "packages/provider-mock/**",
 ];
 
 export default defineConfig([
@@ -387,7 +386,7 @@ export default defineConfig([
 
   // ── Dev scripts own stdout/stderr and the exit code ──────────────────────────
   {
-    files: ["scripts/**"],
+    files: ["scripts/**", "apps/*/scripts/**"],
     rules: {
       "no-console": "off",
       "unicorn/no-process-exit": "off",

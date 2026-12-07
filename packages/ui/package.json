@@ -31,6 +31,10 @@
       "types": "./dist/screens.d.ts",
       "default": "./dist/screens.js"
     },
+    "./widgets": {
+      "types": "./dist/widgets.d.ts",
+      "default": "./dist/widgets.js"
+    },
     "./source.css": "./src/source.css",
     "./tokens.example.css": "./src/tokens.example.css"
   },
