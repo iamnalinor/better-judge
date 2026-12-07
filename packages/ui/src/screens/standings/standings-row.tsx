@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX } from "react";
+import type { CSSProperties, JSX, Ref } from "react";
 
 import type { ProblemId, ProblemSummary, StandingCell, StandingRow } from "@better-judge/contract";
 
@@ -11,7 +11,7 @@ export type StandingsHeaderProps = {
   readonly isByPoints: boolean;
   readonly hasPenalty: boolean;
   readonly cellWidth: number;
-  readonly placeWidth: number;
+  readonly isScrollX: boolean;
 };
 
 const problemHeaderTitle = (shortName: string, hasVariant: boolean, isMine: boolean): string => {
@@ -21,21 +21,26 @@ const problemHeaderTitle = (shortName: string, hasVariant: boolean, isMine: bool
   return isMine ? `Задача ${shortName} · твой вариант` : `Задача ${shortName} · другой вариант`;
 };
 
+export const nameColumnClass = (isScrollX: boolean): string =>
+  isScrollX
+    ? "sm:sticky left-[var(--place-w)] z-[1] flex w-[132px] flex-none items-center bg-inherit px-3 sm:shadow-[1px_0_0_var(--rule)] sm:w-[176px]"
+    : "sm:sticky left-[var(--place-w)] z-[1] flex w-[132px] flex-none items-center bg-inherit px-3 sm:w-auto sm:min-w-[164px] sm:flex-1";
+
 /** Standings header: marks own-variant problems with a chip and tooltip in the header only. */
 export const StandingsHeader = ({
   cellWidth,
   hasPenalty,
   hasVariant,
   isByPoints,
-  placeWidth,
+  isScrollX,
   problems,
   variantSet,
 }: StandingsHeaderProps): JSX.Element => (
-  <div className="flex items-stretch border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] bg-paper text-footnote font-semibold text-muted">
-    <span className="flex flex-none items-center px-3 py-2.5" style={{ width: placeWidth }}>
+  <>
+    <span className="left-0 z-1 flex w-(--place-w) flex-none items-center bg-inherit px-3 py-2.5 sm:sticky">
       №
     </span>
-    <span className="flex min-w-44 flex-1 items-center px-3 py-2.5">Участник</span>
+    <span className={`${nameColumnClass(isScrollX)} py-2.5`}>Участник</span>
     <div className="flex flex-none items-stretch px-3">
       {problems.map((problem) => {
         const isMine = variantSet.has(problem.id);
@@ -63,8 +68,10 @@ export const StandingsHeader = ({
         );
       })}
     </div>
-    <div className="flex flex-none items-stretch">
-      <span className="flex w-17 flex-none items-center justify-end px-3 py-2.5 text-right">
+    <div
+      className={`right-0 z-1 flex flex-none items-stretch bg-inherit sm:sticky ${isScrollX ? "sm:shadow-[-1px_0_0_var(--rule)]" : ""}`}
+    >
+      <span className="flex w-[68px] flex-none items-center justify-end px-3 py-2.5 text-right">
         {isByPoints ? "Баллы" : "Решено"}
       </span>
       {hasPenalty && (
@@ -76,7 +83,7 @@ export const StandingsHeader = ({
         </span>
       )}
     </div>
-  </div>
+  </>
 );
 
 const resolvePointsTone = (
@@ -137,13 +144,40 @@ const renderStandingCell = (
   );
 };
 
+const rowStyle = (isCurrentUser: boolean, isStuck: boolean): CSSProperties => {
+  const base = isCurrentUser ? "var(--wash)" : "var(--paper)";
+  return {
+    backgroundColor: base,
+    ["--flash-base" as string]: base,
+    ...(isStuck && { top: "calc(var(--header-h, 61px) + var(--thead-h, 39px))", bottom: 0 }),
+  };
+};
+
+const rowClass = (opts: {
+  readonly isCurrentUser: boolean;
+  readonly isClickable: boolean;
+  readonly isStuck: boolean;
+}): string =>
+  [
+    "bj-row flex items-stretch border-b border-rule text-subhead sm:text-body",
+    opts.isCurrentUser && "font-semibold",
+    opts.isClickable && "cursor-pointer",
+    opts.isStuck && "sticky z-10",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
 export type StandingsRowViewProps = {
   readonly row: StandingRow;
   readonly problems: readonly ProblemSummary[];
   readonly isByPoints: boolean;
   readonly hasPenalty: boolean;
   readonly cellWidth: number;
-  readonly placeWidth: number;
+  readonly isScrollX: boolean;
+  readonly onClick?: (() => void) | undefined;
+  readonly title?: string | undefined;
+  readonly isStuck?: boolean;
+  readonly ref?: Ref<HTMLDivElement>;
 };
 
 /** Standings row without variant cell dimming (prototype default behaviour). */
@@ -151,9 +185,13 @@ export const StandingsRowView = ({
   cellWidth,
   hasPenalty,
   isByPoints,
-  placeWidth,
+  isScrollX,
+  isStuck = false,
+  onClick,
   problems,
+  ref,
   row,
+  title,
 }: StandingsRowViewProps): JSX.Element => {
   const cellMap = new Map<ProblemId, StandingCell>();
   for (const cell of row.cells) {
@@ -162,22 +200,22 @@ export const StandingsRowView = ({
   const totalValue = isByPoints ? (row.score ?? 0) : (row.solved ?? 0);
 
   return (
+    // The element sticks to both edges: the browser pins it under the header or at the bottom while it is out of view.
     <div
-      className={`flex items-stretch border-b border-rule text-subhead sm:text-body ${row.isCurrentUser ? "bg-wash font-semibold" : "bg-paper"}`}
-      style={
-        { "--flash-base": row.isCurrentUser ? "var(--wash)" : "var(--paper)" } as CSSProperties
-      }
+      className={rowClass({
+        isClickable: onClick !== undefined,
+        isCurrentUser: row.isCurrentUser,
+        isStuck,
+      })}
+      onClick={onClick}
+      ref={ref}
+      style={rowStyle(row.isCurrentUser, isStuck)}
+      title={title}
     >
-      <span
-        className="flex flex-none items-center px-3 py-3.5 font-semibold whitespace-nowrap text-muted tabular-nums"
-        style={{ width: placeWidth }}
-      >
+      <span className="left-0 z-1 flex w-(--place-w) flex-none items-center bg-inherit px-3 py-3.5 font-semibold whitespace-nowrap text-muted sm:sticky">
         {row.place ?? ""}
       </span>
-      <span
-        className="flex min-w-44 flex-1 items-center px-3 py-3.5 text-ink"
-        title={row.displayName}
-      >
+      <span className={`${nameColumnClass(isScrollX)} py-3.5`} title={row.displayName}>
         <span className="min-w-0 truncate">{row.displayName}</span>
       </span>
       <div className="flex flex-none items-stretch px-3">
@@ -191,12 +229,14 @@ export const StandingsRowView = ({
           </div>
         ))}
       </div>
-      <div className="flex flex-none items-stretch">
-        <span className="flex w-17 flex-none items-center justify-end px-3 py-3.5 text-right font-semibold text-ink tabular-nums">
+      <div
+        className={`right-0 z-1 flex flex-none items-stretch bg-inherit sm:sticky ${isScrollX ? "sm:shadow-[-1px_0_0_var(--rule)]" : ""}`}
+      >
+        <span className="flex w-[68px] flex-none items-center justify-end px-3 py-3.5 text-right font-semibold">
           {totalValue}
         </span>
         {hasPenalty && (
-          <span className="flex w-[72px] flex-none items-center justify-end px-3 py-3.5 text-right font-normal text-muted tabular-nums">
+          <span className="flex w-[72px] flex-none items-center justify-end px-3 py-3.5 text-right font-normal text-muted">
             {row.penalty ?? ""}
           </span>
         )}

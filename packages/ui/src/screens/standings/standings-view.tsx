@@ -1,6 +1,6 @@
-import { type JSX, type ReactNode, type Ref, useEffect, useMemo } from "react";
+import { type CSSProperties, type JSX, type ReactNode, type Ref, useEffect, useMemo } from "react";
 
-import type { ContestRef, ProblemId, Standings } from "@better-judge/contract";
+import type { ContestRef, ProblemId, StandingRow, Standings } from "@better-judge/contract";
 
 import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
@@ -12,7 +12,7 @@ import { useHasSession } from "../parts/session-guard.tsx";
 import { useStandingsQuery, useVariantQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { useStandingsPins } from "./standings-pins.ts";
-import { StandingsHeader, StandingsRowView } from "./standings-row.tsx";
+import { StandingsHeader, StandingsRowView, type StandingsRowViewProps } from "./standings-row.tsx";
 
 export type StandingsViewProps = {
   readonly contestId?: string;
@@ -34,59 +34,74 @@ const standingsLayout = ({ problems, rows }: Standings) => {
   return { cellWidth, hasPenalty, isByPoints, maxWidth, minWidth, placeWidth };
 };
 
-const RevealRowButton = ({ onClick }: { readonly onClick: () => void }): JSX.Element => (
-  <button
-    aria-label="Показать в таблице"
-    className="absolute inset-0 w-full"
-    onClick={onClick}
-    title="Показать в таблице"
-    type="button"
-  />
-);
-
 type StandingsPinState = ReturnType<typeof useStandingsPins>;
 
-const PinnedHeader = ({
-  children,
-  pin,
-  ref,
-}: {
-  readonly children: ReactNode;
-  readonly pin: NonNullable<StandingsPinState["headPin"]>;
-  readonly ref: Ref<HTMLDivElement>;
-}): JSX.Element => (
-  <div aria-hidden="true" className="fixed z-20 overflow-hidden bg-paper" ref={ref} style={pin}>
-    <div className="w-max min-w-full">{children}</div>
-  </div>
-);
+const HEAD_BORDER = "border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)]";
 
-const PinnedRow = ({
-  children,
-  pin,
-  ref,
-  reveal,
-}: {
-  readonly children: ReactNode;
-  readonly pin: NonNullable<StandingsPinState["pin"]>;
-  readonly ref: Ref<HTMLDivElement>;
+type PinnedCopiesProps = Pick<StandingsPinState, "headPin" | "pin"> & {
+  readonly headCells: ReactNode;
+  readonly headPinRef: Ref<HTMLDivElement>;
+  readonly pinRef: Ref<HTMLDivElement>;
+  readonly ownRow: StandingRow | undefined;
   readonly reveal: () => void;
-}): JSX.Element => (
-  <div
-    className={`fixed z-20 overflow-hidden border-rule ${pin.side === "top" ? "border-b" : "border-t"}`}
-    ref={ref}
-    style={{
-      left: pin.left,
-      width: pin.width,
-      ...(pin.side === "top"
-        ? { top: pin.top }
-        : { bottom: 0, paddingBottom: "env(safe-area-inset-bottom)", background: "var(--paper)" }),
-    }}
-  >
-    <div className="relative w-max min-w-full [&>div]:border-b-0">
-      <div aria-hidden="true">{children}</div>
-      <RevealRowButton onClick={reveal} />
-    </div>
-  </div>
+  readonly rowColumns: Omit<StandingsRowViewProps, "row">;
+};
+
+/** Narrow screens fall back to fixed copies of the header and of the own row. */
+const PinnedCopies = ({
+  headCells,
+  headPin,
+  headPinRef,
+  ownRow,
+  pin,
+  pinRef,
+  reveal,
+  rowColumns,
+}: PinnedCopiesProps): JSX.Element => (
+  <>
+    {headPin !== null && (
+      <div
+        aria-hidden="true"
+        className="fixed z-20 overflow-hidden bg-paper"
+        ref={headPinRef}
+        style={headPin}
+      >
+        <div className="w-max min-w-full">
+          <div
+            className={`flex items-stretch ${HEAD_BORDER} bg-paper text-footnote font-semibold text-muted`}
+          >
+            {headCells}
+          </div>
+        </div>
+      </div>
+    )}
+    {pin !== null && ownRow !== undefined && (
+      <div
+        className={`fixed z-20 overflow-hidden border-rule ${pin.side === "top" ? "border-b" : "border-t"}`}
+        ref={pinRef}
+        style={{
+          left: pin.left,
+          width: pin.width,
+          ...(pin.side === "top"
+            ? { top: pin.top }
+            : {
+                bottom: 0,
+                paddingBottom: "env(safe-area-inset-bottom)",
+                background: "var(--paper)",
+              }),
+        }}
+      >
+        <div className="w-max min-w-full [&>div]:border-b-0">
+          <StandingsRowView
+            {...rowColumns}
+            onClick={reveal}
+            row={ownRow}
+            title="Показать в таблице"
+          />
+        </div>
+      </div>
+    )}
+  </>
 );
 
 const StandingsTable = ({
@@ -102,7 +117,7 @@ const StandingsTable = ({
     headPin,
     headPinRef,
     headRef,
-    isHorizontal,
+    isHorizontal: isScrollX,
     meRef,
     pin,
     pinRef,
@@ -111,54 +126,60 @@ const StandingsTable = ({
     tableRef,
   } = useStandingsPins(layout.minWidth);
   const hasVariant = variantSet.size > 0 && variantSet.size < standings.problems.length;
-  const { cellWidth, hasPenalty, isByPoints, placeWidth } = layout;
-  const columns = { cellWidth, hasPenalty, isByPoints, placeWidth, problems: standings.problems };
+  const { cellWidth, hasPenalty, isByPoints } = layout;
+  const columns = {
+    cellWidth,
+    hasPenalty,
+    isByPoints,
+    isScrollX,
+    problems: standings.problems,
+  };
   const currentUser = standings.rows.find((row) => row.isCurrentUser);
-  const header = <StandingsHeader {...columns} hasVariant={hasVariant} variantSet={variantSet} />;
-  const ownRow =
-    currentUser === undefined ? null : <StandingsRowView {...columns} row={currentUser} />;
+  const headerCells = (
+    <StandingsHeader {...columns} hasVariant={hasVariant} variantSet={variantSet} />
+  );
 
   return (
     <>
       <div
-        className={isHorizontal ? "overflow-x-auto" : "overflow-x-visible"}
+        className={isScrollX ? "overflow-x-auto" : "overflow-x-visible"}
         onScroll={syncX}
         ref={tableRef}
       >
         <div className="w-max min-w-full">
           <div
-            className={isHorizontal ? undefined : "sticky top-(--header-h,61px) z-20"}
+            className={`flex items-stretch ${HEAD_BORDER} bg-paper text-footnote font-semibold text-muted ${isScrollX ? "" : "sticky z-20"}`}
             ref={headRef}
+            style={isScrollX ? undefined : { top: "var(--header-h, 61px)" }}
           >
-            {header}
+            {headerCells}
           </div>
-          {standings.rows.map((row, idx) => (
-            <div
-              className={
-                row === currentUser && !isHorizontal
-                  ? "sticky top-[calc(var(--header-h,61px)+var(--thead-h,38px))] bottom-0 z-10"
-                  : undefined
-              }
-              // eslint-disable-next-line @eslint-react/no-array-index-key -- standings rows may share display names
-              key={`${row.displayName}-${idx}`}
-              ref={row === currentUser ? meRef : undefined}
-            >
-              <StandingsRowView {...columns} row={row} />
-              {row === currentUser && !isHorizontal && <RevealRowButton onClick={reveal} />}
-            </div>
-          ))}
+          {standings.rows.map((row, idx) => {
+            const isOwn = row === currentUser;
+            return (
+              <StandingsRowView
+                // eslint-disable-next-line @eslint-react/no-array-index-key -- standings rows may share display names
+                key={`${row.displayName}-${idx}`}
+                {...columns}
+                isStuck={isOwn && !isScrollX}
+                row={row}
+                {...(isOwn && !isScrollX && { onClick: reveal, title: "Показать в таблице" })}
+                {...(isOwn && { ref: meRef })}
+              />
+            );
+          })}
         </div>
       </div>
-      {headPin !== null && (
-        <PinnedHeader pin={headPin} ref={headPinRef}>
-          {header}
-        </PinnedHeader>
-      )}
-      {pin !== null && ownRow !== null && (
-        <PinnedRow pin={pin} ref={pinRef} reveal={reveal}>
-          {ownRow}
-        </PinnedRow>
-      )}
+      <PinnedCopies
+        headCells={headerCells}
+        headPin={headPin}
+        headPinRef={headPinRef}
+        ownRow={currentUser}
+        pin={pin}
+        pinRef={pinRef}
+        reveal={reveal}
+        rowColumns={columns}
+      />
     </>
   );
 };
@@ -190,7 +211,7 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
   return (
     <main
       className="mx-auto w-full px-4 pt-10 pb-24 sm:px-6 sm:pt-14"
-      style={{ maxWidth: layout.maxWidth }}
+      style={{ "--place-w": `${layout.placeWidth}px`, maxWidth: layout.maxWidth } as CSSProperties}
     >
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink">Результаты</h1>
