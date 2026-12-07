@@ -148,7 +148,7 @@ Text typed before Monaco finishes loading and cursor selection transfer cleanly 
 */
 export const CodeEditor = ({
   ariaLabel,
-  className = "",
+  className = "min-h-60",
   language,
   onChange,
   readOnly = false,
@@ -164,7 +164,7 @@ export const CodeEditor = ({
   });
 
   return (
-    <div className={`relative flex min-h-60 min-w-0 flex-1 flex-col bg-card ${className}`.trim()}>
+    <div className={`relative flex min-w-0 flex-1 flex-col bg-card ${className}`.trim()}>
       <div className={isReady ? "min-h-0 flex-1" : "hidden"} ref={hostRef} />
       {!isReady && (
         <textarea

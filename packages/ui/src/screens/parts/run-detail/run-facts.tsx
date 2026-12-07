@@ -7,6 +7,7 @@ import { isTransitionalVerdict } from "../../../kit/display/verdict.tsx";
 import { External } from "../../../kit/primitives/icons.tsx";
 import { contestHref } from "../../../router/paths.ts";
 import {
+  displayLanguageName,
   formatFullDate,
   formatProblemLabel,
   formatRunMemory,
@@ -86,7 +87,7 @@ export const RunFacts = ({
           {size === "page" ? formatFullDate(run.submittedAt) : formatShortDate(run.submittedAt)}
         </span>
       </Fact>
-      {language !== undefined && <Fact label="Язык">{language.name}</Fact>}
+      {language !== undefined && <Fact label="Язык">{displayLanguageName(language)}</Fact>}
       <DoneMetrics run={run} />
     </dl>
   );

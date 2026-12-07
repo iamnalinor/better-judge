@@ -1,5 +1,9 @@
+import { useState } from "react";
+
 import {
   type ContestRef,
+  type Language,
+  type LanguageFamily,
   languageId,
   type LanguageId,
   type ProblemId,
@@ -16,11 +20,11 @@ export type SplitSizes = {
   readonly bottomH: number;
 };
 
-export const DEFAULT_SPLIT: SplitSizes = { listW: 340, stmtW: 420, bottomH: 300 };
+export const DEFAULT_SPLIT: SplitSizes = { listW: 340, stmtW: 420, bottomH: 330 };
 export const SPLIT_LIMITS = {
   listW: { min: 220, max: 480 },
-  stmtW: { min: 280, max: 960 },
-  bottomH: { min: 200, max: 560 },
+  stmtW: { min: 280, max: 1800 },
+  bottomH: { min: 140, max: 580 },
 };
 const SPLIT_STORAGE_KEY = "bj:workspace-split";
 
@@ -92,4 +96,66 @@ export const saveSplitSizes = (sizes: SplitSizes): void => {
   } catch {
     // Ignore storage quota errors.
   }
+};
+
+const STARTER_TEMPLATES: Readonly<Record<LanguageFamily, string>> = {
+  c: "#include <stdio.h>\n\nint main(void)\n{\n    \n    return 0;\n}\n",
+  cpp: "#include <iostream>\n\nint main()\n{\n    \n    return 0;\n}\n",
+  python: "def main():\n    \n\n\nmain()\n",
+};
+
+export const starterTemplate = (language: Language | undefined): string => {
+  const family = language?.toolchain?.family;
+  return family === undefined ? "" : STARTER_TEMPLATES[family];
+};
+
+export const isStarterTemplate = (code: string): boolean =>
+  Object.values(STARTER_TEMPLATES).includes(code);
+
+export type WorkspaceDraftState = {
+  readonly key: string;
+  readonly code: string;
+  readonly languageId?: LanguageId;
+};
+
+export const useProblemDraft = (
+  draftKey: string,
+): {
+  readonly draft: Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined };
+  readonly setCode: (code: string) => void;
+  readonly setLanguageId: (id: LanguageId, code: string) => void;
+} => {
+  const [draft, setDraft] = useState<
+    Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined }
+  >({ key: "", code: undefined });
+  if (draftKey.length > 0 && draft.key !== draftKey) {
+    const restored = loadProblemDraft(draftKey);
+    setDraft({
+      key: draftKey,
+      code: restored?.code,
+      ...(restored?.languageId !== undefined && { languageId: restored.languageId }),
+    });
+  }
+  return {
+    draft,
+    setCode: (nextCode) => {
+      setDraft((prev) => {
+        if (draftKey.length > 0) {
+          saveProblemDraft(draftKey, {
+            code: nextCode,
+            ...(prev.languageId !== undefined && { languageId: prev.languageId }),
+          });
+        }
+        return { ...prev, code: nextCode };
+      });
+    },
+    setLanguageId: (nextLangId, code) => {
+      setDraft((prev) => {
+        if (draftKey.length > 0) {
+          saveProblemDraft(draftKey, { code, languageId: nextLangId });
+        }
+        return { ...prev, code, languageId: nextLangId };
+      });
+    },
+  };
 };

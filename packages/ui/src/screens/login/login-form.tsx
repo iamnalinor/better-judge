@@ -6,46 +6,16 @@ import { Field, PasswordInput, TextInput } from "../../kit/primitives/field.tsx"
 type LoginFormBodyProps = {
   readonly canSubmit: boolean;
   readonly errorText?: string;
-  readonly fixedContestId?: string;
   readonly isBusy: boolean;
   /** Initial value only: the field stays uncontrolled so a browser autofill is never overwritten by a render. */
   readonly login: string;
   readonly loginRef: RefObject<HTMLInputElement | null>;
-  readonly manualContest: string;
   readonly onLoginChange: (value: string) => void;
-  readonly onManualContestChange: (value: string) => void;
   readonly onPasswordPresenceChange: (hasValue: boolean) => void;
   readonly onSyncFields: () => void;
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
 };
-
-const ContestIdField = ({
-  id,
-  isBusy,
-  onChange,
-  value,
-}: {
-  readonly id: string;
-  readonly isBusy: boolean;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}): JSX.Element => (
-  <Field hint="Например, 2401 или ссылка с параметром contest_id" id={id} label="Контест">
-    <TextInput
-      autoCapitalize="off"
-      disabled={isBusy}
-      id={id}
-      name="contestId"
-      onChange={(event) => {
-        onChange(event.target.value);
-      }}
-      placeholder="Номер контеста или ссылка"
-      spellCheck={false}
-      value={value}
-    />
-  </Field>
-);
 
 const LoginCredentials = ({
   errorId,
@@ -114,13 +84,10 @@ const LoginCredentials = ({
 export const LoginFormBody = ({
   canSubmit,
   errorText,
-  fixedContestId,
   isBusy,
   login,
   loginRef,
-  manualContest,
   onLoginChange,
-  onManualContestChange,
   onPasswordPresenceChange,
   onSyncFields,
   onSubmit,
@@ -145,16 +112,8 @@ export const LoginFormBody = ({
       onSubmit={onSubmit}
     >
       <h1 className="m-0 mb-2 text-headline font-bold tracking-[-0.01em] text-ink">
-        Вход в <span className="text-thm">Better Judge</span>
+        Вход в <span className="text-thm">ejudge</span>
       </h1>
-      {fixedContestId === undefined && (
-        <ContestIdField
-          id={`${formId}-contest`}
-          isBusy={isBusy}
-          onChange={onManualContestChange}
-          value={manualContest}
-        />
-      )}
       <LoginCredentials
         errorId={errorId}
         formId={formId}
@@ -178,7 +137,15 @@ export const LoginFormBody = ({
         {isBusy ? "Входим" : "Войти"}
       </Button>
       <p className="m-0 mt-1 text-subhead text-muted">
-        Мы не храним, не собираем и не имеем доступа к твоим данным, в том числе паролям и решениям.
+        Мы не храним, не собираем и не имеем доступа к твоим данным, в том числе паролям и решениям.{" "}
+        <a
+          className="font-semibold whitespace-nowrap text-ink underline decoration-rule2 underline-offset-[3px] hover:opacity-75"
+          href="https://github.com/iamnalinor/better-judge"
+          rel="noreferrer"
+          target="_blank"
+        >
+          Подробнее
+        </a>
       </p>
     </form>
   );

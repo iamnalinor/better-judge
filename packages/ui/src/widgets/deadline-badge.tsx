@@ -1,10 +1,15 @@
-import { type JSX, useState } from "react";
+import type { JSX } from "react";
 
 import type { DeadlineNote } from "@better-judge/contract";
 
 import { useSession } from "../app/contest-app-provider.tsx";
 import { Clock } from "../kit/primitives/icons.tsx";
-import { formatFullDate, formatHms, formatShortDate } from "../screens/parts/format.ts";
+import {
+  formatDayMonthTime,
+  formatFullDate,
+  formatHms,
+  formatShortDate,
+} from "../screens/parts/format.ts";
 import { useDeadlinesQuery } from "../screens/parts/session-queries.ts";
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 import { useNow } from "../screens/parts/use-now.ts";
@@ -44,6 +49,27 @@ const buildTooltip = (note: DeadlineNote): string => {
     : `${note.title} (${full})`;
 };
 
+const formatContestDeadline = ({
+  at,
+  isUpcoming,
+  isCompact,
+  remainingMs,
+}: {
+  readonly at: number;
+  readonly isUpcoming: boolean;
+  readonly isCompact: boolean;
+  readonly remainingMs: number;
+}): string => {
+  if (!isUpcoming) {
+    return isCompact ? "Дедлайн прошёл" : `Дедлайн был ${formatDayMonthTime(at)}`;
+  }
+  if (remainingMs < ONE_DAY_MS) {
+    const time = formatHms(Math.ceil(remainingMs / 1000));
+    return isCompact ? time : `Осталось ${time}`;
+  }
+  return isCompact ? `до ${formatShortDate(at)}` : `До ${formatDayMonthTime(at)}`;
+};
+
 const formatDeadlineDisplay = (
   notes: readonly DeadlineNote[],
   nowMs: number,
@@ -56,6 +82,14 @@ const formatDeadlineDisplay = (
   const { isUpcoming, note } = picked;
   const remainingMs = note.at - nowMs;
   const tooltip = buildTooltip(note);
+
+  if (note.title === "Дедлайн" && note.problemId === undefined) {
+    return {
+      isUrgent: isUpcoming && remainingMs < ONE_DAY_MS,
+      label: formatContestDeadline({ at: note.at, isUpcoming, isCompact, remainingMs }),
+      tooltip,
+    };
+  }
 
   if (isUpcoming && remainingMs < ONE_DAY_MS) {
     const timeText = formatHms(Math.ceil(remainingMs / 1000));
@@ -81,10 +115,8 @@ const useDeadlineBadgeDisplay = (
   const session = useSession(contestRef ?? EMPTY_REF);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
   const notes = deadlinesQuery.data ?? [];
-  const [mountNow] = useState(() => Date.now());
-  const hasSoon = notes.some((item) => item.at > mountNow && item.at - mountNow < ONE_DAY_MS);
   const isActive = contestRef !== undefined && session?.deadlines !== undefined && notes.length > 0;
-  const nowMs = useNow(isActive, hasSoon ? 1000 : 60_000);
+  const nowMs = useNow(isActive, 1000);
 
   return isActive ? formatDeadlineDisplay(notes, nowMs, isCompact) : undefined;
 };
@@ -102,13 +134,13 @@ export const DeadlineBadge = ({
 
   return (
     <span
-      className={`inline-flex min-h-10 flex-none items-center gap-1.5 text-footnote font-normal whitespace-nowrap ${
+      className={`${className === "" ? "inline-flex" : ""} flex-none items-center gap-1.5 text-footnote font-normal whitespace-nowrap ${
         display.isUrgent ? "text-ink" : "text-muted"
       } ${className}`.trim()}
       title={display.tooltip}
     >
       <Clock size={14} />
-      <span>{display.label}</span>
+      {display.label}
     </span>
   );
 };

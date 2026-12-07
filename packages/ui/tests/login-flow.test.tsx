@@ -101,6 +101,16 @@ describe("login screen", () => {
     onlineManager.setOnline(true);
   });
 
+  it("opens the contest catalog if sign-in was opened without a contest link", async () => {
+    const { app } = mountLogin(createMockProvider(), "/ejudge/login");
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge$/u);
+    });
+    expect(screen.queryByRole("button", { name: "Войти" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Контест")).not.toBeInTheDocument();
+    app.dispose();
+  });
+
   it("signs in with the entered credentials and opens the first problem", async () => {
     const user = userEvent.setup();
     const session = await sessionWithFirstProblem();
@@ -114,6 +124,7 @@ describe("login screen", () => {
     await user.type(passwordInput(), "s3cret");
     expect(submit).toBeEnabled();
 
+    const password = passwordInput();
     await user.click(submit);
 
     await waitFor(() => {
@@ -122,17 +133,14 @@ describe("login screen", () => {
     expect(login).toHaveBeenCalledTimes(1);
     expect(login.mock.calls[0]?.[0]).toEqual(TEST_CONTEST_REF);
     expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
-    expect(passwordInput()).toHaveValue("");
+    expect(password).toHaveValue("");
     expect(hasPasswordInMutationCache(app)).toBe(false);
     app.dispose();
   });
 
   it("returns to the page named in `next` after signing in", async () => {
     const user = userEvent.setup();
-    const { app } = mountLogin(
-      createMockProvider(),
-      "/ejudge/login?contestId=2401&next=%2Fejudge%2F2401%2Fruns",
-    );
+    const { app } = mountLogin(createMockProvider(), "/ejudge/login?next=%2Fejudge%2F2401%2Fruns");
 
     await user.type(screen.getByLabelText("Логин"), "hse26111");
     await user.type(passwordInput(), "s3cret");

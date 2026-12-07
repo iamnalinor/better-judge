@@ -146,3 +146,19 @@ export const Spinner = ({ size = 16 }: SpinnerProps): JSX.Element => (
     <path d="M12 3a9 9 0 1 0 9 9" strokeLinecap="round" />
   </svg>
 );
+
+export const Sun: IconComponent = makeIcon(
+  <>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </>,
+  1.8,
+);
+export const Moon: IconComponent = makeIcon(
+  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />,
+  1.8,
+);
+export const Sliders: IconComponent = makeIcon(
+  <path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6" />,
+  1.8,
+);

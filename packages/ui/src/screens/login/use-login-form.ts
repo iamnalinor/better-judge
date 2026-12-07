@@ -15,7 +15,6 @@ import type { LoginAction } from "./use-login-action.ts";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { formatInlineError } from "../parts/error-view.ts";
-import { parseManualContestInput } from "../parts/route-params.ts";
 
 type LoginFields = {
   readonly loginRef: RefObject<HTMLInputElement | null>;
@@ -75,24 +74,13 @@ const useAutofillSync = (fields: LoginFields, isFilled: boolean): (() => void) =
   return syncFields;
 };
 
-const validateLoginInputs = (
-  contestId: string | undefined,
-  login: string,
-  password: string,
-): null | string => {
-  if (contestId === undefined) {
-    return "Укажи номер контеста или ссылку на него";
-  }
-  return login.length === 0 || password.length === 0 ? "Введи логин и пароль" : null;
-};
-
 type LoginSubmitInput = {
   readonly action: LoginAction;
   readonly fields: LoginFields;
-  readonly resolvedContestId: string | undefined;
+  readonly contestId: string;
 };
 
-const useLoginSubmit = ({ action, fields, resolvedContestId }: LoginSubmitInput) => {
+const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
   const app = useContestApp();
   const { mutation, submit } = action;
   const { loginRef, passwordRef, setHasPassword, setLogin } = fields;
@@ -115,9 +103,8 @@ const useLoginSubmit = ({ action, fields, resolvedContestId }: LoginSubmitInput)
       login: (loginRef.current?.value ?? "").trim(),
       password: passwordRef.current?.value ?? "",
     };
-    const problem = validateLoginInputs(resolvedContestId, credentials.login, credentials.password);
-    setValidationError(problem);
-    if (problem !== null || resolvedContestId === undefined) {
+    if (credentials.login.length === 0 || credentials.password.length === 0) {
+      setValidationError("Введи логин и пароль");
       return;
     }
     event.currentTarget.reset();
@@ -127,7 +114,7 @@ const useLoginSubmit = ({ action, fields, resolvedContestId }: LoginSubmitInput)
     }
     setHasPassword(false);
     setLogin(credentials.login);
-    submit({ instance: app.instance, contestId: resolvedContestId }, credentials);
+    submit({ instance: app.instance, contestId }, credentials);
   };
 
   return {
@@ -145,22 +132,19 @@ export type LoginFormState = {
   readonly isBusy: boolean;
   readonly login: string;
   readonly loginRef: RefObject<HTMLInputElement | null>;
-  readonly manualContest: string;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
   readonly resetErrors: () => void;
   readonly setHasPassword: (hasValue: boolean) => void;
   readonly setLogin: (value: string) => void;
-  readonly setManualContest: (value: string) => void;
   readonly syncFields: () => void;
 };
 
 /** Lifecycle of the sign-in form: field presence, password manager fills, validation and submit. */
 export const useLoginForm = (
   initialLogin: string,
-  fixedContestId: string | undefined,
+  contestId: string,
   action: LoginAction,
 ): LoginFormState => {
-  const [manualContest, setManualContest] = useState("");
   const [login, setLogin] = useState(initialLogin);
   const [hasPassword, setHasPassword] = useState(false);
   const loginRef = useRef<HTMLInputElement>(null);
@@ -173,21 +157,18 @@ export const useLoginForm = (
     [loginRef, passwordRef, setHasPassword, setLogin],
   );
   const syncFields = useAutofillSync(fields, login.trim().length > 0 && hasPassword);
-  const resolvedContestId = fixedContestId ?? parseManualContestInput(manualContest) ?? undefined;
-  const submit = useLoginSubmit({ action, fields, resolvedContestId });
+  const submit = useLoginSubmit({ action, fields, contestId });
 
   const isBusy = action.mutation.isPending;
 
   return {
-    canSubmit: !isBusy && resolvedContestId !== undefined && login.trim().length > 0 && hasPassword,
+    canSubmit: !isBusy && login.trim().length > 0 && hasPassword,
     isBusy,
     login,
     loginRef,
-    manualContest,
     passwordRef,
     setHasPassword,
     setLogin,
-    setManualContest,
     syncFields,
     ...submit,
   };

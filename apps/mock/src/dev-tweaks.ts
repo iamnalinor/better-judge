@@ -50,25 +50,6 @@ export const DEFAULT_DEV_TWEAKS: DevTweaks = {
   localRunMode: "auto",
 };
 
-/** Counts active non-default dev-workbench overrides for the floating button badge. */
-export const countActiveTweaks = (t: DevTweaks): number => {
-  const checks = [
-    t.offline,
-    t.latencyMs !== 0,
-    t.submitOutcomeUnknown,
-    t.authFault !== "none",
-    t.expireSession,
-    !t.features.catalog,
-    !t.features.standings,
-    t.features.deadlines !== DEFAULT_DEV_TWEAKS.features.deadlines,
-    t.features.variant,
-    t.protocolDepthOverride !== "server",
-    t.verdictOverride !== "server",
-    t.localRunMode !== "auto",
-  ];
-  return checks.filter(Boolean).length;
-};
-
 /** Abortable delay helper shared by fault injection and local runner simulation. */
 export const sleepAbortable = async (ms: number, signal?: AbortSignal): Promise<void> => {
   if (ms <= 0) {

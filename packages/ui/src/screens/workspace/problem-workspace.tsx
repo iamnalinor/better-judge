@@ -17,9 +17,10 @@ import { buildQueryHref } from "../parts/route-params.ts";
 import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { latestRunByProblem, useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
-import { useWorkspaceEditorColumn, WorkspaceStatement } from "./workspace-columns.tsx";
+import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
 import { WorkspaceDesktopLayout, WorkspaceMobileLayout } from "./workspace-layout.tsx";
 import { useWorkspaceTabState } from "./workspace-route.ts";
+import { WorkspaceStatement } from "./workspace-statement.tsx";
 
 export type {
   WorkspaceEditorSlotProps,

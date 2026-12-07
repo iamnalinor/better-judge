@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { languageId, problemId, type Runner, type RunReport } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
@@ -71,19 +71,26 @@ const mountWorkspace = async (runner?: Runner) => {
 };
 
 describe("workspace shared LocalRunPanel integration", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
   it("keeps sample preview and custom input available when no runner is provided", async () => {
     const user = userEvent.setup();
     const { app } = await mountWorkspace();
 
-    expect(await screen.findByRole("button", { name: "На примерах" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Тесты 1" })).toBeVisible();
     const localRunRegion = screen.getByRole("region", { name: "Локальный запуск" });
-    expect(within(localRunRegion).getByText("2 3")).toBeVisible();
-    expect(within(localRunRegion).getByText("5")).toBeVisible();
+    expect(within(localRunRegion).getByRole("textbox", { name: "Ввод" })).toHaveValue("2 3\n");
+    expect(within(localRunRegion).getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveValue(
+      "5\n",
+    );
     expect(screen.queryByRole("button", { name: "Запустить" })).toBeNull();
-    expect(screen.getByText("Локальный раннер недоступен.")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Свой ввод" }));
-    const customInput = screen.getByRole("textbox", { name: "Свой ввод" });
+    await user.click(screen.getByRole("tab", { name: "Вывод запуска" }));
+    expect(screen.getByText("Локальный запуск недоступен.")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Тесты 1" }));
+    await user.click(screen.getByRole("button", { name: "Добавить тест" }));
+    const customInput = screen.getByRole("textbox", { name: "Ввод" });
     await user.type(customInput, "10 20");
     expect(customInput).toHaveValue("10 20");
     app.dispose();

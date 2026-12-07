@@ -1,149 +1,122 @@
-import { useEffect, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 
-import { Tip } from "@better-judge/ui";
+import { Moon, Sun } from "@better-judge/ui";
 
 type Theme = "dark" | "light";
-
-const STORAGE_KEY = "bj-theme";
-
-const readInitialTheme = (): Theme => {
-  if (typeof document === "undefined") {
-    return "light";
-  }
-  const attr = document.documentElement.dataset["theme"];
-  if (attr === "dark" || attr === "light") {
-    return attr;
-  }
-  try {
-    const saved = globalThis.localStorage.getItem(STORAGE_KEY);
-    if (saved === "dark" || saved === "light") {
-      return saved;
-    }
-  } catch {
-    // Storage access can fail in restricted browser contexts.
-  }
-  return globalThis.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-};
-
-const applyThemeDom = (theme: Theme): void => {
+const read = (): Theme => (document.documentElement.dataset["theme"] === "dark" ? "dark" : "light");
+const listeners = new Set<() => void>();
+const apply = (t: Theme) => {
   const root = document.documentElement;
-  root.dataset["theme"] = theme;
+  root.dataset["themeSwitching"] = "true";
+  root.dataset["theme"] = t;
   try {
-    globalThis.localStorage.setItem(STORAGE_KEY, theme);
+    localStorage.setItem("bj-theme", t);
   } catch {
-    // Ignore storage errors in private mode.
+    /* ignore */
   }
+  for (const l of listeners) {
+    l();
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset["themeSwitching"]));
+};
+const useTheme = () =>
+  useSyncExternalStore((l) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, read);
+
+/** As on the site (web/src/shared/layout/theme-toggle.tsx): to dark the new theme grows from the button, to light the old one shrinks into it. */
+const SOFT_EDGE = 0.4;
+const REVEAL_MS = 450;
+const transitionState = { isActive: false };
+
+type Point = { readonly x: number; readonly y: number };
+const reveal = async (tr: ViewTransition, { x, y }: Point, isToDark: boolean) => {
+  await tr.ready;
+  const far = Math.max(
+    Math.hypot(x, y),
+    Math.hypot(innerWidth - x, y),
+    Math.hypot(x, innerHeight - y),
+    Math.hypot(innerWidth - x, innerHeight - y),
+  );
+  const circle = (r: number): Keyframe => ({
+    maskPosition: `${x - r}px ${y - r}px`,
+    maskSize: `${2 * r}px ${2 * r}px`,
+  });
+  const frames = [circle(0), circle(far / (1 - SOFT_EDGE))];
+  document.documentElement.animate(isToDark ? frames : frames.toReversed(), {
+    duration: REVEAL_MS,
+    easing: "cubic-bezier(0.455, 0.03, 0.515, 0.955)",
+    fill: "both",
+    pseudoElement: isToDark ? "::view-transition-new(root)" : "::view-transition-old(root)",
+  });
 };
 
-const animateCircleClip = (button: HTMLButtonElement, next: Theme): void => {
-  const rect = button.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const maxRadius = Math.hypot(
-    Math.max(cx, globalThis.innerWidth - cx),
-    Math.max(cy, globalThis.innerHeight - cy),
-  );
-  const startRadius = next === "dark" ? 0 : maxRadius;
-  const endRadius = next === "dark" ? maxRadius : 0;
-  const pseudoElement =
-    next === "dark" ? "::view-transition-new(root)" : "::view-transition-old(root)";
-  document.documentElement.animate(
-    {
-      clipPath: [
-        `circle(${startRadius}px at ${cx}px ${cy}px)`,
-        `circle(${endRadius}px at ${cx}px ${cy}px)`,
-      ],
-    },
-    { duration: 420, easing: "cubic-bezier(0.23, 1, 0.32, 1)", pseudoElement },
-  );
-};
-
-const runCircularTransition = async (button: HTMLButtonElement, next: Theme): Promise<void> => {
-  const root = document.documentElement;
-  const isReducedMotion = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const hasViewTransition = "startViewTransition" in document && !isReducedMotion;
-
-  if (!hasViewTransition) {
-    root.dataset["themeSwitching"] = "true";
-    applyThemeDom(next);
-    globalThis.requestAnimationFrame(() => {
-      delete root.dataset["themeSwitching"];
-    });
+const switchTheme = async (theme: Theme, point: Point) => {
+  if (
+    transitionState.isActive ||
+    typeof document.startViewTransition !== "function" ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    apply(theme);
     return;
   }
-
-  root.dataset["themeReveal"] = next;
-  const transition = document.startViewTransition(() => {
-    applyThemeDom(next);
-  });
+  const root = document.documentElement;
+  transitionState.isActive = true;
+  root.dataset["themeReveal"] = theme;
   try {
-    await transition.ready;
-    animateCircleClip(button, next);
-    await transition.finished;
+    const tr = document.startViewTransition(() => {
+      apply(theme);
+    });
+    await Promise.allSettled([
+      reveal(tr, point, theme === "dark"),
+      tr.updateCallbackDone,
+      tr.finished,
+    ]);
+  } catch {
+    apply(theme);
   } finally {
     delete root.dataset["themeReveal"];
+    transitionState.isActive = false;
   }
 };
 
-const SunIcon = () => (
-  <svg
-    aria-hidden="true"
-    fill="none"
-    height={16}
-    stroke="currentColor"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    strokeWidth={1.65}
-    viewBox="0 0 24 24"
-    width={16}
-  >
-    <circle cx={12} cy={12} r={4} />
-    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-  </svg>
-);
-
-const MoonIcon = () => (
-  <svg
-    aria-hidden="true"
-    fill="none"
-    height={16}
-    stroke="currentColor"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    strokeWidth={1.65}
-    viewBox="0 0 24 24"
-    width={16}
-  >
-    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-  </svg>
-);
-
-/** Header theme toggle with circular ViewTransition reveal matching the prototype. */
 export const ThemeToggle = () => {
-  const [theme, setTheme] = useState<Theme>(readInitialTheme);
-
-  useEffect(() => {
-    applyThemeDom(theme);
-  }, [theme]);
-
+  const theme = useTheme();
+  const [busy, setBusy] = useState(false);
+  const switchingRef = useRef(false);
   const isDark = theme === "dark";
-  const nextTheme: Theme = isDark ? "light" : "dark";
-  const label = isDark ? "Светлая тема" : "Тёмная тема";
-
   return (
-    <Tip label={label}>
-      <button
-        aria-label={label}
-        aria-pressed={isDark}
-        className="bj-press hit-44 relative flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink"
-        onClick={(event) => {
-          setTheme(nextTheme);
-          void runCircularTransition(event.currentTarget, nextTheme);
-        }}
-        type="button"
-      >
-        {isDark ? <SunIcon /> : <MoonIcon />}
-      </button>
-    </Tip>
+    <button
+      aria-label={isDark ? "Светлая тема" : "Тёмная тема"}
+      className="bj-press relative flex size-10 flex-none items-center justify-center rounded-lg border border-rule bg-card text-ink hover:bg-wash"
+      data-dark={String(isDark)}
+      disabled={busy}
+      onClick={(event) => {
+        if (transitionState.isActive || switchingRef.current) {
+          return;
+        }
+        switchingRef.current = true;
+        setBusy(true);
+        const box = event.currentTarget.getBoundingClientRect();
+        const applySelection = async (): Promise<void> => {
+          try {
+            await switchTheme(isDark ? "light" : "dark", {
+              x: box.left + box.width / 2,
+              y: box.top + box.height / 2,
+            });
+          } finally {
+            switchingRef.current = false;
+            setBusy(false);
+          }
+        };
+        void applySelection();
+      }}
+      title={isDark ? "Светлая тема" : "Тёмная тема"}
+      type="button"
+    >
+      <Sun data-theme-icon="sun" size={17} />
+      <Moon data-theme-icon="moon" size={17} />
+    </button>
   );
 };

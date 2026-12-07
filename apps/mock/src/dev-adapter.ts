@@ -21,58 +21,24 @@ const SEEDED_CONTEST_IDS = ["1", "2", "3"] as const;
 const ONE_HOUR_MS = 3_600_000;
 const ONE_DAY_MS = 24 * ONE_HOUR_MS;
 
-const buildDeadlines = (mode: DevDeadlineMode, nowMs: number): readonly DeadlineNote[] => {
-  switch (mode) {
-    case "off": {
-      return [];
-    }
-    case "open": {
-      return [
-        {
-          at: nowMs + 5 * ONE_DAY_MS,
-          title: "Дедлайн",
-          note: "после — посылки не принимаются",
-          blocksSubmission: true,
-        },
-      ];
-    }
-    case "day": {
-      return [
-        {
-          at: nowMs + 14 * ONE_HOUR_MS,
-          title: "Мягкий дедлайн",
-          note: "−20% за сутки",
-        },
-        {
-          at: nowMs + 3 * ONE_DAY_MS,
-          title: "Жёсткий дедлайн",
-          note: "после — посылки не принимаются",
-          blocksSubmission: true,
-        },
-      ];
-    }
-    case "hour": {
-      return [
-        {
-          at: nowMs + 35 * 60_000,
-          title: "Дедлайн",
-          note: "после — посылки не принимаются",
-          blocksSubmission: true,
-        },
-      ];
-    }
-    case "closed": {
-      return [
-        {
-          at: nowMs - 2 * ONE_HOUR_MS,
-          title: "Дедлайн",
-          note: "после — посылки не принимаются",
-          blocksSubmission: true,
-        },
-      ];
-    }
-  }
+const DEADLINE_OFFSET: Record<Exclude<DevDeadlineMode, "off">, number> = {
+  open: 5 * ONE_DAY_MS,
+  day: 9 * ONE_HOUR_MS + (41 * 60 + 27) * 1000,
+  hour: (47 * 60 + 12) * 1000,
+  closed: -2 * ONE_HOUR_MS,
 };
+
+const buildDeadlines = (mode: DevDeadlineMode, nowMs: number): readonly DeadlineNote[] =>
+  mode === "off"
+    ? []
+    : [
+        {
+          at: nowMs + DEADLINE_OFFSET[mode],
+          title: "Дедлайн",
+          note: "после — посылки не принимаются",
+          blocksSubmission: true,
+        },
+      ];
 
 const overrideVerdict = (verdict: Verdict, tweaks: DevTweaks): Verdict =>
   tweaks.verdictOverride === "server" ? verdict : { kind: tweaks.verdictOverride };

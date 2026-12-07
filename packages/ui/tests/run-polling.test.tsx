@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from "react";
 
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -359,7 +359,8 @@ describe("run polling on screens", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Посылки/u }));
     await clock.settle();
     expect(screen.queryByText("Тестируется")).toBeNull();
-    expect(screen.getByRole("button", { name: /OK/u })).toBeVisible();
+    const submissions = screen.getByRole("tabpanel", { name: /^Посылки/u });
+    expect(within(submissions).getByRole("button", { name: /OK/u })).toBeVisible();
     app.dispose();
   });
 

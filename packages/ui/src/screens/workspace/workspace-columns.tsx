@@ -1,11 +1,12 @@
-import { type JSX, type ReactNode, useCallback, useState } from "react";
+import { type JSX, type ReactNode, useCallback, useRef, useState } from "react";
 
 import type { ContestRef, LanguageId, ProblemId, RunId } from "@better-judge/contract";
 
+import type { WorkspaceRunControls } from "../../local-run/workspace-run-tabs.tsx";
 import type { LangCompileOptionsConfig } from "./lang-picker.tsx";
-import type { WorkspaceTabState } from "./workspace-route.ts";
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
+import { isLanguageLocallyRunnable } from "../../local-run/local-run-model.ts";
 import {
   buildCompileSettingsKey,
   loadCompileOverride,
@@ -13,13 +14,13 @@ import {
 } from "./compiler-settings.ts";
 import { formatBlockingDeadlineNotice } from "./deadline-helpers.tsx";
 import { useSubmitAction, type WorkspaceModel } from "./use-workspace-state.ts";
+import { WorkspaceBottomCard } from "./workspace-bottom-card.tsx";
 import {
-  WorkspaceBottomCard,
   WorkspaceEditorCard,
   type WorkspaceEditorSlotProps,
   type WorkspaceLocalRunSlotProps,
 } from "./workspace-editor-pane.tsx";
-import { WorkspaceStatementPane } from "./workspace-statement-pane.tsx";
+import { WorkspaceDockStatus } from "./workspace-mobile-dock.tsx";
 
 type WorkspaceEditorColumnProps = {
   readonly contestRef: ContestRef;
@@ -31,11 +32,14 @@ type WorkspaceEditorColumnProps = {
   readonly renderLocalRun: ((props: WorkspaceLocalRunSlotProps) => ReactNode) | undefined;
 };
 
-const editorCard = ({
+const EditorCard = ({
   activeProblemId,
   compileOptions,
   isWide,
   model,
+  onAddTest,
+  onRun,
+  onShowLocalOutput,
   onCheckRuns,
   renderEditor,
   submit,
@@ -43,6 +47,9 @@ const editorCard = ({
   readonly activeProblemId: ProblemId;
   readonly compileOptions: LangCompileOptionsConfig;
   readonly submit: ReturnType<typeof useSubmitAction>;
+  readonly onRun: (() => void) | undefined;
+  readonly onShowLocalOutput: () => void;
+  readonly onAddTest: (() => void) | undefined;
 }): JSX.Element => {
   const { adjustedNow, availableLanguages, draft, draftKey, hasDeadlines, selectedLangId } = model;
   const { isJustSent, mutation } = submit;
@@ -66,12 +73,21 @@ const editorCard = ({
       embedded={!isWide}
       justSent={isJustSent}
       languages={availableLanguages}
+      mobileStatus={
+        <WorkspaceDockStatus
+          model={model}
+          onClick={onShowLocalOutput}
+          sending={mutation.isPending}
+        />
+      }
+      onAddTest={onAddTest}
       onCheckRuns={() => {
         mutation.reset();
         onCheckRuns();
       }}
       onCodeChange={model.setCode}
       onDismissSubmitError={mutation.reset}
+      onRun={onRun}
       onSelectLang={model.setLanguageId}
       onSubmit={() => {
         if (canSubmit) {
@@ -178,6 +194,9 @@ export const useWorkspaceEditorColumn = (
 ): { readonly editorCard: ReactNode; readonly bottomCard: ReactNode } => {
   const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
   const { activeProblemId, selectedLangId, user } = model;
+  const { runner } = useContestApp();
+  const controlsRef = useRef<WorkspaceRunControls>(null);
+  const canRun = isLanguageLocallyRunnable(runner, model.selectedLanguage);
   const loadPublishedByLang = useContestPublishedOptionsLoader(contestRef);
   const rawLoadPublishedCompilerOptions = usePublishedCompilerOptions(contestRef, selectedLangId);
   const { getOverride, setOverride } = useContestCompileOverrides(contestRef);
@@ -204,9 +223,35 @@ export const useWorkspaceEditorColumn = (
     loadPublished: loadPublishedByLang,
   };
   return {
-    editorCard: editorCard({ ...props, activeProblemId, compileOptions, submit }),
+    editorCard: (
+      <EditorCard
+        {...props}
+        activeProblemId={activeProblemId}
+        compileOptions={compileOptions}
+        onAddTest={
+          renderLocalRun === undefined
+            ? () => {
+                controlsRef.current?.addTest();
+              }
+            : undefined
+        }
+        onRun={
+          canRun && renderLocalRun === undefined
+            ? () => {
+                controlsRef.current?.run();
+              }
+            : undefined
+        }
+        onShowLocalOutput={() => {
+          controlsRef.current?.showResult();
+        }}
+        submit={submit}
+      />
+    ),
     bottomCard: (
       <WorkspaceBottomCard
+        controls={controlsRef}
+        draftKey={model.draftKey}
         manualOverride={manualOverride}
         rawLoadPublishedCompilerOptions={rawLoadPublishedCompilerOptions}
         renderLocalRun={renderLocalRun}
@@ -214,74 +259,4 @@ export const useWorkspaceEditorColumn = (
       />
     ),
   };
-};
-
-export const WorkspaceStatement = ({
-  contestRef,
-  model,
-  tabs,
-  width,
-}: {
-  readonly contestRef: ContestRef;
-  readonly model: WorkspaceModel;
-  readonly tabs: WorkspaceTabState;
-  readonly width?: number;
-}): JSX.Element => {
-  const app = useContestApp();
-  const { activeProblemId, problemRunsQuery, statusQuery } = model;
-  const loadAttachment = useCallback(
-    async (file: string, signal?: AbortSignal): Promise<Blob> => {
-      if (activeProblemId === undefined) {
-        throw new Error("Cannot load attachment without an active problem");
-      }
-      return await app.runWithSession(
-        contestRef,
-        async (active, sig) => await active.attachment(activeProblemId, file, sig),
-        { retryOnSessionExpired: true, ...(signal !== undefined && { signal }) },
-      );
-    },
-    [activeProblemId, app, contestRef],
-  );
-
-  return (
-    <WorkspaceStatementPane
-      adjustedNow={model.adjustedNow}
-      areRunsPending={problemRunsQuery.isPending}
-      contestRef={contestRef}
-      deadlineNotes={model.hasDeadlines ? (model.deadlinesQuery.data ?? []) : []}
-      editorCode={model.draft.code}
-      hasDeadlines={model.hasDeadlines}
-      isStatementPending={model.statementQuery.isPending || model.problemQuery.isPending}
-      languages={statusQuery.data?.languages ?? []}
-      leftTab={tabs.leftTab}
-      loadAttachment={loadAttachment}
-      onChangeLeftTab={(tab) => {
-        tabs.updateTabUrl(tab, null, true);
-      }}
-      onRetryStatement={() => {
-        void model.statementQuery.refetch();
-      }}
-      onSelectRun={(id) => {
-        tabs.updateTabUrl("subs", id);
-      }}
-      openRunId={tabs.openRunId}
-      phase={statusQuery.data?.phase}
-      problemDetails={model.problemQuery.data}
-      problemRuns={problemRunsQuery.data ?? []}
-      problemSummary={model.activeProblemSummary}
-      runsError={
-        problemRunsQuery.isError
-          ? {
-              error: problemRunsQuery.error,
-              retry: () => {
-                void problemRunsQuery.refetch();
-              },
-            }
-          : undefined
-      }
-      statement={model.statementQuery.data}
-      statementError={model.statementQuery.isError ? model.statementQuery.error : null}
-      width={width}
-    />
-  );
 };

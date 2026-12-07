@@ -1,0 +1,64 @@
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
+
+import type { LocalTest } from "@better-judge/contract";
+
+const isStoredTest = (value: unknown): value is LocalTest => {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    /^custom-\d+$/u.test(value.id) &&
+    "input" in value &&
+    typeof value.input === "string" &&
+    (!("expected" in value) || typeof value.expected === "string")
+  );
+};
+
+const readTests = (key: string | undefined): readonly LocalTest[] => {
+  try {
+    const raw = key === undefined ? null : localStorage.getItem(key);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isStoredTest) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const useWorkspaceTestDrafts = (
+  draftKey: string | undefined,
+): {
+  readonly addEmptyTest: () => string;
+  readonly customTests: readonly LocalTest[];
+  readonly setCustomTests: Dispatch<SetStateAction<readonly LocalTest[]>>;
+} => {
+  const key = draftKey === undefined || draftKey === "" ? undefined : `${draftKey}:tests`;
+  const [customTests, setCustomTests] = useState(() => readTests(key));
+  const nextIdRef = useRef(0);
+
+  useEffect(() => {
+    if (key === undefined) {
+      return;
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(customTests));
+    } catch {
+      // Keep tests editable when storage is disabled.
+    }
+  }, [customTests, key]);
+
+  return {
+    addEmptyTest: (): string => {
+      const highest = Math.max(
+        nextIdRef.current,
+        ...customTests.map((test) => Number(test.id.slice(7))),
+      );
+      nextIdRef.current = highest + 1;
+      const id = `custom-${nextIdRef.current}`;
+      setCustomTests((previous) => [...previous, { id, input: "" }]);
+      return id;
+    },
+    customTests,
+    setCustomTests,
+  };
+};

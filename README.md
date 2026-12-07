@@ -24,3 +24,16 @@ better-judge/
 - `bun run test` — тесты Vitest. Тесты пакета живут в `packages/<пакет>/tests/`, исходники — в `src/`.
 - `bun run build` — сборка всех библиотек через TypeScript project references.
 - `bun run clean` — очистка всех `dist/` и `.cache/tsc`. Перед полной пересборкой удаляйте их вместе: сохранённый `tsBuildInfoFile` может пометить проект актуальным даже после удаления `dist/`.
+
+## Локальный стенд
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+docker compose -f docker/compose.yml up -d ejudge-3-14-0
+bun run --cwd apps/mock dev
+```
+
+Откройте адрес Vite, выберите **BJ Full** и войдите под тестовым аккаунтом
+`bj-alice` с паролем `test-only-alice`. Контест также можно открыть по прямой ссылке
+на задачу. «Твики» переключают состояние связи, возможности контеста и сценарии
+локального запуска. Посылки и таблица результатов работают через Docker eJudge.

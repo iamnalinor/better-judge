@@ -1,5 +1,7 @@
 import type { ContestRef, Language, LanguageId } from "@better-judge/contract";
 
+import { displayLanguageName } from "../parts/format.ts";
+
 const C_STANDARDS = new Set([
   "c89",
   "c90",
@@ -105,7 +107,7 @@ export const formatLangDisplay = (
   language: Pick<Language, "name" | "shortName">,
 ): { readonly label: string; readonly detail?: string } => {
   const short = language.shortName.trim();
-  const full = language.name.trim();
+  const full = displayLanguageName(language).trim();
   if (full === short || full.length === 0) {
     return { label: short };
   }

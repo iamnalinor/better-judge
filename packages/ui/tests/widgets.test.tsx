@@ -276,6 +276,31 @@ describe("header widgets", () => {
     app.dispose();
   });
 
+  it("uses the prototype label and full month for an upcoming contest deadline", async () => {
+    const at = new Date(2026, 11, 12, 10).getTime();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 7, 10).getTime());
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    app.setSession({
+      ...createMockSession(),
+      deadlines: { load: () => Promise.resolve([{ at, title: "Дедлайн" }]) },
+    });
+    render(
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={["/ejudge/2401/1"]}>
+          <DeadlineBadge />
+          <DeadlineBadge compact />
+        </MemoryRouter>
+      </ContestAppProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText("До 12 декабря, 10:00")).toBeVisible();
+    expect(screen.getByText("до 12 дек, 10:00")).toBeVisible();
+    app.dispose();
+  });
+
   it("shows the latest past DeadlineNote muted when no upcoming notes remain", async () => {
     const now = Date.now();
     const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });

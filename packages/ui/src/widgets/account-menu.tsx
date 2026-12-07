@@ -6,7 +6,6 @@ import {
   useRouterAdapter,
   useSessionUser,
 } from "../app/contest-app-provider.tsx";
-import { useCatalogQuery } from "../app/use-catalog-query.ts";
 import { LogOut } from "../kit/primitives/icons.tsx";
 import { contestHref } from "../router/paths.ts";
 import { buildQueryHref } from "../screens/parts/route-params.ts";
@@ -20,15 +19,10 @@ export type AccountMenuProps = {
 
 const EMPTY_INSTANCE = { origin: "", entryPath: "" } as const;
 
-const resolveLogoutTarget = (
-  basePath: string,
-  hasCatalog: boolean,
-  contestId: string | undefined,
-): string => {
-  const loginBase = contestHref.login(basePath);
-  return hasCatalog || contestId === undefined
-    ? loginBase
-    : buildQueryHref(loginBase, new URLSearchParams({ contestId }));
+const resolveLogoutTarget = (basePath: string, contestId: string | undefined): string => {
+  return contestId === undefined
+    ? contestHref.list(basePath)
+    : buildQueryHref(contestHref.login(basePath), new URLSearchParams({ contestId }));
 };
 
 const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () => void) => {
@@ -39,11 +33,9 @@ const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () =>
   const contestUser = useSessionUser(contestRef ?? { instance: EMPTY_INSTANCE, contestId: "" });
   const fallbackUser = useActiveUser();
   const user = contestRef === undefined ? fallbackUser : contestUser;
-  const catalogQuery = useCatalogQuery();
   const [isBusy, setIsBusy] = useState(false);
 
-  const hasCatalog = app.provider.catalog !== undefined && catalogQuery.data?.available === true;
-  const targetHref = resolveLogoutTarget(router.basePath, hasCatalog, contestId);
+  const targetHref = resolveLogoutTarget(router.basePath, contestId);
 
   const handleLogout = async (): Promise<void> => {
     if (isBusy) {
@@ -82,7 +74,7 @@ export const AccountMenu = ({
   return (
     <button
       aria-label={`Выйти (${label})`}
-      className={`bj-press hit-44 relative flex h-10 min-w-10 flex-none items-center justify-center gap-2 rounded-lg border border-rule bg-card px-2.5 text-footnote font-semibold whitespace-nowrap text-ink hover:bg-wash disabled:opacity-50 xl:px-3 ${className}`.trim()}
+      className={`bj-press hit-44 relative flex h-10 min-w-10 flex-none items-center justify-center gap-2 rounded-lg border border-rule bg-card px-2.5 text-footnote font-semibold whitespace-nowrap text-ink hover:bg-wash disabled:opacity-50 ${contestIdProp === undefined ? "md:px-3" : "xl:px-3"} ${className}`.trim()}
       disabled={isBusy}
       onClick={() => {
         void handleLogout();
@@ -90,7 +82,11 @@ export const AccountMenu = ({
       title="Выйти"
       type="button"
     >
-      <span className="hidden whitespace-nowrap xl:inline">{label}</span>
+      <span
+        className={`hidden whitespace-nowrap ${contestIdProp === undefined ? "md:inline" : "xl:inline"}`}
+      >
+        {label}
+      </span>
       <LogOut className="flex-none" size={16} />
     </button>
   );

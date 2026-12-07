@@ -1,4 +1,4 @@
-import { type JSX, useState } from "react";
+import { type JSX, type Ref, useState } from "react";
 
 import type {
   ContestRef,
@@ -11,8 +11,6 @@ import type {
 } from "@better-judge/contract";
 
 import { useContestApp } from "../app/contest-app-provider.tsx";
-import { ErrorPanel } from "../kit/feedback/error-panel.tsx";
-import { Spinner } from "../kit/primitives/icons.tsx";
 import {
   CustomInputForm,
   type LocalRunMode,
@@ -26,8 +24,9 @@ import {
   LOCAL_RUN_APPROXIMATION_NOTE,
   resolveLimits,
 } from "./local-run-model.ts";
-import { LocalRunResult } from "./local-run-result.tsx";
+import { LocalRunStatus, WorkspaceRunResult } from "./local-run-status.tsx";
 import { type LocalRunState, useLocalRunExecution } from "./use-local-run.ts";
+import { type WorkspaceRunControls, WorkspaceRunTabs } from "./workspace-run-tabs.tsx";
 
 export type LocalRunPanelProps = {
   readonly problemId: ProblemId;
@@ -42,31 +41,13 @@ export type LocalRunPanelProps = {
   readonly className?: string;
   readonly embedded?: boolean;
   readonly showWithoutRunner?: boolean;
+  readonly workspaceControls?: Ref<WorkspaceRunControls>;
+  readonly workspaceDraftKey?: string;
 };
 
 type RunMode = LocalRunMode;
 
 const EMPTY_SAMPLES: readonly SampleTest[] = [];
-
-const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => (
-  <>
-    {state.running && (
-      <div className="flex items-center gap-2 text-footnote text-muted" role="status">
-        <Spinner size={15} />
-        <span>Выполняется локальный запуск…</span>
-      </div>
-    )}
-    {state.cancelled && !state.running && state.error === null && state.report === null && (
-      <div className="text-footnote text-muted" role="status">
-        Локальный запуск отменён.
-      </div>
-    )}
-    {state.error !== null && <ErrorPanel summary={state.error} title="Ошибка локального запуска" />}
-    {state.report !== null && (
-      <LocalRunResult report={state.report} submittedTests={state.submittedTests} />
-    )}
-  </>
-);
 
 const buildRunTests = (params: {
   readonly effectiveMode: RunMode;
@@ -161,21 +142,24 @@ const LocalRunBody = ({
   </div>
 );
 
-const ActiveLocalRunPanel = ({
+type Execution = ReturnType<typeof useLocalRunExecution>;
+
+const StandaloneLocalRun = ({
   canRun,
-  className = "",
-  defaultLimits,
-  embedded = false,
-  language,
-  limits,
-  loadPublishedCompilerOptions,
-  manualCompilerOptions,
-  runner,
-  samples = EMPTY_SAMPLES,
-  source,
-}: LocalRunPanelProps & {
+  containerClass,
+  embedded,
+  execution,
+  hasRunner,
+  samples,
+  startTests,
+}: {
   readonly canRun: boolean;
-  readonly runner: Runner | undefined;
+  readonly containerClass: string;
+  readonly embedded: boolean;
+  readonly execution: Execution;
+  readonly hasRunner: boolean;
+  readonly samples: readonly SampleTest[];
+  readonly startTests: (tests: readonly LocalTest[]) => void;
 }): JSX.Element => {
   const hasSamples = samples.length > 0;
   const [mode, setMode] = useState<RunMode>();
@@ -183,35 +167,13 @@ const ActiveLocalRunPanel = ({
   const [customInput, setCustomInput] = useState("");
   const [checkExpected, setCheckExpected] = useState(false);
   const [customExpected, setCustomExpected] = useState("");
-  const execution = useLocalRunExecution(
-    runner,
-    JSON.stringify([language?.id ?? "", manualCompilerOptions ?? null]),
-  );
   const effectiveMode: RunMode = hasSamples && mode !== "custom" ? "samples" : "custom";
 
   const handleRun = (): void => {
-    if (language === undefined || runner === undefined) {
-      return;
-    }
-    const tests = buildRunTests({
-      effectiveMode,
-      samples,
-      customInput,
-      checkExpected,
-      customExpected,
-    });
-    const job = { language, source, tests, limits: resolvePanelLimits(limits, defaultLimits) };
-    execution.start(
-      manualCompilerOptions === undefined
-        ? job
-        : { ...job, compileOptions: { manual: manualCompilerOptions } },
-      loadPublishedCompilerOptions,
+    startTests(
+      buildRunTests({ effectiveMode, samples, customInput, checkExpected, customExpected }),
     );
   };
-
-  const containerClass = embedded
-    ? `flex min-h-0 flex-1 flex-col ${className}`.trim()
-    : `flex flex-col rounded-lg border border-rule bg-card ${className}`.trim();
 
   return (
     <section aria-label="Локальный запуск" className={containerClass}>
@@ -231,7 +193,7 @@ const ActiveLocalRunPanel = ({
         customInput={customInput}
         effectiveMode={effectiveMode}
         embedded={embedded}
-        hasRunner={runner !== undefined}
+        hasRunner={hasRunner}
         onCheckExpectedChange={setCheckExpected}
         onCustomExpectedChange={setCustomExpected}
         onCustomInputChange={setCustomInput}
@@ -239,6 +201,72 @@ const ActiveLocalRunPanel = ({
         sampleIndex={sampleIndex}
         samples={samples}
         state={execution.state}
+      />
+    </section>
+  );
+};
+
+const ActiveLocalRunPanel = ({
+  canRun,
+  className = "",
+  defaultLimits,
+  embedded = false,
+  language,
+  limits,
+  loadPublishedCompilerOptions,
+  manualCompilerOptions,
+  runner,
+  samples = EMPTY_SAMPLES,
+  source,
+  workspaceControls,
+  workspaceDraftKey,
+}: LocalRunPanelProps & {
+  readonly canRun: boolean;
+  readonly runner: Runner | undefined;
+}): JSX.Element => {
+  const execution = useLocalRunExecution(
+    runner,
+    JSON.stringify([language?.id ?? "", manualCompilerOptions ?? null]),
+  );
+
+  const startTests = (tests: readonly LocalTest[]): void => {
+    if (language === undefined || runner === undefined) {
+      return;
+    }
+    const job = { language, source, tests, limits: resolvePanelLimits(limits, defaultLimits) };
+    execution.start(
+      manualCompilerOptions === undefined
+        ? job
+        : { ...job, compileOptions: { manual: manualCompilerOptions } },
+      loadPublishedCompilerOptions,
+    );
+  };
+
+  const containerClass = embedded
+    ? `flex min-h-0 flex-1 flex-col ${className}`.trim()
+    : `flex flex-col rounded-lg border border-rule bg-card ${className}`.trim();
+
+  return workspaceControls === undefined ? (
+    <StandaloneLocalRun
+      canRun={canRun}
+      containerClass={containerClass}
+      embedded={embedded}
+      execution={execution}
+      hasRunner={runner !== undefined}
+      samples={samples}
+      startTests={startTests}
+    />
+  ) : (
+    <section aria-label="Локальный запуск" className={containerClass}>
+      <WorkspaceRunTabs
+        canRun={canRun}
+        controls={workspaceControls}
+        draftKey={workspaceDraftKey}
+        key={workspaceDraftKey}
+        onRun={startTests}
+        result={<WorkspaceRunResult canRun={canRun} execution={execution} />}
+        running={execution.state.running}
+        samples={samples}
       />
     </section>
   );

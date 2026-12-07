@@ -11,6 +11,7 @@ import {
   SPLIT_LIMITS,
   type SplitSizes,
 } from "./drafts.ts";
+import { useWorkspaceHeight, workspaceBounds } from "./workspace-bounds.ts";
 import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
 
 export type WorkspaceDesktopLayoutProps = {
@@ -26,6 +27,7 @@ export type WorkspaceDesktopLayoutProps = {
 const BoundSplitter = ({
   ariaLabel,
   invert = false,
+  maxSize,
   pane,
   onChange,
   onCommit,
@@ -38,20 +40,25 @@ const BoundSplitter = ({
   readonly pane: keyof SplitSizes;
   readonly value: number;
   readonly invert?: boolean;
+  readonly maxSize?: number;
   readonly onChange: (next: number) => void;
   readonly onCommit: (next: number) => void;
   readonly onReset: () => void;
 }): JSX.Element => {
   const dragRef = useRef({ start: value, latest: value });
   const { max, min } = SPLIT_LIMITS[pane];
+  const maxBound = maxSize ?? max;
   return (
     <Splitter
       ariaLabel={ariaLabel}
-      max={max}
+      max={maxBound}
       min={min}
       onDrag={(delta) => {
         const signed = invert ? -delta : delta;
-        dragRef.current.latest = clampSplitSize(pane, dragRef.current.start + signed);
+        dragRef.current.latest = Math.min(
+          maxBound,
+          clampSplitSize(pane, dragRef.current.start + signed),
+        );
         onChange(dragRef.current.latest);
       }}
       onDragEnd={() => {
@@ -62,7 +69,7 @@ const BoundSplitter = ({
       }}
       onReset={onReset}
       onStep={(delta) => {
-        onCommit(clampSplitSize(pane, value + (invert ? -delta : delta)));
+        onCommit(Math.min(maxBound, clampSplitSize(pane, value + (invert ? -delta : delta))));
       }}
       orientation={orientation}
       value={value}
@@ -118,16 +125,40 @@ const ResizableSidebar = ({
   </>
 );
 
-const BottomPanel = ({
-  children,
+const ResizableEditor = ({
+  bottomCard,
+  editorCard,
   height,
+  maxHeight,
+  onChange,
+  onCommit,
+  onReset,
 }: {
-  readonly children: ReactNode;
+  readonly bottomCard: ReactNode;
+  readonly editorCard: ReactNode;
   readonly height: number;
+  readonly maxHeight: number;
+  readonly onChange: (height: number) => void;
+  readonly onCommit: (height: number) => void;
+  readonly onReset: () => void;
 }): JSX.Element => (
-  <div className="flex flex-none flex-col" style={{ height, minHeight: SPLIT_LIMITS.bottomH.min }}>
-    {children}
-  </div>
+  <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+    {editorCard}
+    <BoundSplitter
+      ariaLabel="Изменить высоту нижней панели"
+      invert
+      maxSize={maxHeight}
+      onChange={onChange}
+      onCommit={onCommit}
+      onReset={onReset}
+      orientation="horizontal"
+      pane="bottomH"
+      value={height}
+    />
+    <div className="flex flex-none flex-col" style={{ height }}>
+      {bottomCard}
+    </div>
+  </section>
 );
 
 export const WorkspaceDesktopLayout = ({
@@ -139,15 +170,22 @@ export const WorkspaceDesktopLayout = ({
   problems,
   renderStatement,
 }: WorkspaceDesktopLayoutProps): JSX.Element => {
+  const { dimensions, mainRef } = useWorkspaceHeight();
   const [isListOpen, setIsListOpen] = useState(true);
   const [split, setSplit] = useState<SplitSizes>(loadSplitSizes);
+  const { maxStatement, maxBottom } = workspaceBounds(dimensions, isListOpen ? split.listW : 56);
+  const statementWidth = Math.min(split.stmtW, maxStatement);
+  const bottomHeight = Math.min(split.bottomH, maxBottom);
   const commit = (next: SplitSizes): void => {
     setSplit(next);
     saveSplitSizes(next);
   };
 
   return (
-    <main className="flex min-h-[calc(100dvh-64px)] flex-1 overflow-hidden bg-ground p-2">
+    <main
+      className="flex h-[calc(100dvh-var(--bj-workspace-top,61px))] min-h-0 flex-none overflow-hidden bg-ground p-2"
+      ref={mainRef}
+    >
       <ResizableSidebar
         isListOpen={isListOpen}
         latestByProblem={latestByProblem}
@@ -168,9 +206,10 @@ export const WorkspaceDesktopLayout = ({
         width={split.listW}
         {...(activeProblemId !== undefined && { activeProblemId })}
       />
-      {renderStatement(split.stmtW)}
+      {renderStatement(statementWidth)}
       <BoundSplitter
         ariaLabel="Изменить ширину условия"
+        maxSize={maxStatement}
         onChange={(stmtW) => {
           setSplit((prev) => ({ ...prev, stmtW }));
         }}
@@ -182,28 +221,23 @@ export const WorkspaceDesktopLayout = ({
         }}
         orientation="vertical"
         pane="stmtW"
-        value={split.stmtW}
+        value={statementWidth}
       />
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {editorCard}
-        <BoundSplitter
-          ariaLabel="Изменить высоту нижней панели"
-          invert
-          onChange={(bottomH) => {
-            setSplit((prev) => ({ ...prev, bottomH }));
-          }}
-          onCommit={(bottomH) => {
-            commit({ ...split, bottomH });
-          }}
-          onReset={() => {
-            commit({ ...split, bottomH: DEFAULT_SPLIT.bottomH });
-          }}
-          orientation="horizontal"
-          pane="bottomH"
-          value={split.bottomH}
-        />
-        <BottomPanel height={split.bottomH}>{bottomCard}</BottomPanel>
-      </section>
+      <ResizableEditor
+        bottomCard={bottomCard}
+        editorCard={editorCard}
+        height={bottomHeight}
+        maxHeight={maxBottom}
+        onChange={(bottomH) => {
+          setSplit((prev) => ({ ...prev, bottomH }));
+        }}
+        onCommit={(bottomH) => {
+          commit({ ...split, bottomH });
+        }}
+        onReset={() => {
+          commit({ ...split, bottomH: DEFAULT_SPLIT.bottomH });
+        }}
+      />
     </main>
   );
 };
@@ -225,7 +259,7 @@ export const WorkspaceMobileLayout = ({
   readonly editorCard: ReactNode;
   readonly bottomCard: ReactNode;
 }): JSX.Element => (
-  <main className="flex flex-col gap-2 bg-ground p-2 pb-16">
+  <main className="flex flex-col gap-2 bg-ground p-2 pb-24">
     <MobileProblemStrip
       latestByProblem={latestByProblem}
       onPick={onPickProblem}
@@ -234,6 +268,6 @@ export const WorkspaceMobileLayout = ({
     />
     {statementPane}
     {editorCard}
-    <div className="flex min-h-[200px] flex-col">{bottomCard}</div>
+    <div className="flex min-h-[300px] scroll-mb-24 flex-col">{bottomCard}</div>
   </main>
 );

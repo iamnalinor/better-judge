@@ -17,10 +17,11 @@ import type {
 } from "@better-judge/contract";
 
 import { CodeEditor } from "../../editor/code-editor.tsx";
-import { Clip } from "../../kit/primitives/icons.tsx";
-import { LocalRunPanel } from "../../local-run/local-run-panel.tsx";
+import { Clip, Play } from "../../kit/primitives/icons.tsx";
+import { IS_MAC, keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
 import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
 import { SubmitButtonGroup, SubmitErrorBanner } from "./submit-section.tsx";
+import { MobileEditorDock } from "./workspace-mobile-dock.tsx";
 
 export type WorkspaceEditorSlotProps = {
   readonly value: string;
@@ -54,21 +55,34 @@ const DefaultWorkspaceEditor = ({
   language,
   onCodeChange,
   onSubmit,
+  onRun,
+  onAddTest,
 }: {
   readonly code: string;
   readonly embedded: boolean;
   readonly language?: Language | undefined;
   readonly onCodeChange: (value: string) => void;
   readonly onSubmit: () => void;
+  readonly onRun?: (() => void) | undefined;
+  readonly onAddTest?: (() => void) | undefined;
 }): JSX.Element => (
   <div
     className="flex min-h-0 flex-1 flex-col"
     onKeyDownCapture={(event) => {
-      if (event.key !== "Enter" || !event.shiftKey || (!event.ctrlKey && !event.metaKey)) {
+      const isMod = IS_MAC ? event.metaKey : event.ctrlKey;
+      const isAddTest =
+        event.key.toLowerCase() === "n" && event.ctrlKey && (IS_MAC || event.altKey);
+      let action: (() => void) | undefined;
+      if (isAddTest) {
+        action = onAddTest;
+      } else if (isMod && event.key === "Enter") {
+        action = event.shiftKey ? onSubmit : onRun;
+      }
+      if (action === undefined) {
         return;
       }
       event.preventDefault();
-      onSubmit();
+      action();
     }}
   >
     <CodeEditor
@@ -83,8 +97,10 @@ const DefaultWorkspaceEditor = ({
 
 const EditorFileUpload = ({
   onLoaded,
+  tall = false,
 }: {
   readonly onLoaded: (content: string) => void;
+  readonly tall?: boolean;
 }): JSX.Element => {
   const generationRef = useRef(0);
   const [hasReadError, setHasReadError] = useState(false);
@@ -122,10 +138,10 @@ const EditorFileUpload = ({
   return (
     <div className="flex flex-none items-center gap-2">
       <label
-        className="relative flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-footnote text-muted not-disabled:hover:bg-wash"
+        className={`relative flex flex-none cursor-pointer items-center gap-1.5 rounded-md px-2.5 not-disabled:hover:bg-wash ${tall ? "h-11 min-w-11 justify-center border border-rule bg-card text-subhead text-ink sm:px-3.5" : "h-8 text-footnote text-muted"}`}
         title="Загрузить файл"
       >
-        <Clip size={15} />
+        <Clip size={tall ? 16 : 15} />
         <span className="hidden sm:inline">Загрузить</span>
         <input
           aria-label="Загрузить файл"
@@ -158,10 +174,60 @@ export type WorkspaceEditorCardProps = {
   readonly submitError: unknown;
   readonly onSubmit: () => void;
   readonly onCheckRuns: () => void;
+  readonly mobileStatus?: ReactNode;
   readonly onDismissSubmitError: () => void;
+  readonly onRun?: (() => void) | undefined;
+  readonly onAddTest?: (() => void) | undefined;
   readonly embedded?: boolean;
   readonly renderEditor?: ((props: WorkspaceEditorSlotProps) => ReactNode) | undefined;
   readonly compileOptions?: LangCompileOptionsConfig;
+};
+
+const EditorActions = ({
+  blockingNotice,
+  canSubmit,
+  embedded = false,
+  justSent,
+  onRun,
+  onSubmit,
+  sending,
+  submittable,
+}: Pick<
+  WorkspaceEditorCardProps,
+  | "blockingNotice"
+  | "canSubmit"
+  | "embedded"
+  | "justSent"
+  | "onRun"
+  | "onSubmit"
+  | "sending"
+  | "submittable"
+>): JSX.Element => {
+  return (
+    <>
+      {onRun !== undefined && (
+        <button
+          aria-label="Запустить"
+          className={`bj-press flex flex-none items-center gap-1.5 rounded-md border border-rule bg-card px-2.5 whitespace-nowrap hover:bg-wash ${embedded ? "h-11 min-w-11 justify-center text-subhead sm:px-3.5" : "h-8 text-footnote @min-[440px]:px-3"}`}
+          onClick={onRun}
+          title={keysText(SHORTCUTS.run)}
+          type="button"
+        >
+          <Play size={14} />
+          <span className={embedded ? "hidden sm:inline" : undefined}>Запустить</span>
+        </button>
+      )}
+      <SubmitButtonGroup
+        blockingNotice={blockingNotice}
+        canSubmit={canSubmit}
+        justSent={justSent}
+        onSubmit={onSubmit}
+        sending={sending}
+        submittable={submittable}
+        tall={embedded}
+      />
+    </>
+  );
 };
 
 /** Code editor panel with language selector, file upload, submit controls, and pluggable editor slot. */
@@ -174,11 +240,14 @@ export const WorkspaceEditorCard = ({
   embedded = false,
   justSent,
   languages,
+  mobileStatus,
+  onAddTest,
   onCheckRuns,
   onCodeChange,
   onDismissSubmitError,
   onSelectLang,
   onSubmit,
+  onRun,
   renderEditor,
   selectedLangId,
   sending,
@@ -195,9 +264,15 @@ export const WorkspaceEditorCard = ({
     ...(activeLanguage !== undefined && { language: activeLanguage }),
   };
 
+  const actions = (
+    <EditorActions
+      {...{ blockingNotice, canSubmit, embedded, justSent, onRun, onSubmit, sending, submittable }}
+    />
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-rule bg-card">
-      <div className="flex min-h-11 flex-none flex-wrap items-center gap-2 border-b border-rule px-4 py-1.5">
+      <div className="@container flex h-11 flex-none items-center gap-1.5 border-b border-rule pr-2 pl-4 @min-[440px]:gap-2 @min-[440px]:pl-5">
         <LangPicker
           languages={languages}
           onChange={onSelectLang}
@@ -205,16 +280,15 @@ export const WorkspaceEditorCard = ({
           {...(selectedLangId !== undefined && { value: selectedLangId })}
         />
         <div className="flex-1" />
-        <EditorFileUpload key={draftKey} onLoaded={onCodeChange} />
-        <SubmitButtonGroup
-          blockingNotice={blockingNotice}
-          canSubmit={canSubmit}
-          justSent={justSent}
-          onSubmit={onSubmit}
-          sending={sending}
-          submittable={submittable}
-        />
+        {!embedded && <EditorFileUpload key={draftKey} onLoaded={onCodeChange} />}
+        {!embedded && actions}
       </div>
+      {embedded && (
+        <MobileEditorDock status={mobileStatus}>
+          <EditorFileUpload key={draftKey} onLoaded={onCodeChange} tall />
+          {actions}
+        </MobileEditorDock>
+      )}
       <SubmitErrorBanner
         error={submitError}
         onCheckRuns={onCheckRuns}
@@ -225,7 +299,9 @@ export const WorkspaceEditorCard = ({
           code={code}
           embedded={embedded}
           language={activeLanguage}
+          onAddTest={onAddTest}
           onCodeChange={onCodeChange}
+          onRun={onRun}
           onSubmit={onSubmit}
         />
       ) : (
@@ -234,40 +310,3 @@ export const WorkspaceEditorCard = ({
     </div>
   );
 };
-
-export type WorkspaceBottomCardProps = {
-  readonly slotProps: WorkspaceLocalRunSlotProps;
-  readonly manualOverride: null | string;
-  readonly rawLoadPublishedCompilerOptions?:
-    | ((signal: AbortSignal) => Promise<string | undefined>)
-    | undefined;
-  readonly renderLocalRun?: ((props: WorkspaceLocalRunSlotProps) => ReactNode) | undefined;
-};
-
-export const WorkspaceBottomCard = ({
-  manualOverride,
-  rawLoadPublishedCompilerOptions,
-  renderLocalRun,
-  slotProps,
-}: WorkspaceBottomCardProps): JSX.Element => (
-  <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-rule bg-card">
-    {renderLocalRun === undefined ? (
-      <LocalRunPanel
-        embedded
-        language={slotProps.language}
-        limits={slotProps.limits}
-        problemId={slotProps.problemId}
-        samples={slotProps.samples}
-        showWithoutRunner
-        source={slotProps.code}
-        {...(slotProps.contestRef !== undefined && { contestRef: slotProps.contestRef })}
-        {...(rawLoadPublishedCompilerOptions !== undefined && {
-          loadPublishedCompilerOptions: rawLoadPublishedCompilerOptions,
-        })}
-        {...(manualOverride !== null && { manualCompilerOptions: manualOverride })}
-      />
-    ) : (
-      renderLocalRun(slotProps)
-    )}
-  </div>
-);

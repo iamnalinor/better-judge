@@ -36,13 +36,13 @@ import {
   useStatementQuery,
 } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
-import { buildDraftKey, loadProblemDraft, saveProblemDraft } from "./drafts.ts";
-
-export type WorkspaceDraftState = {
-  readonly key: string;
-  readonly code: string;
-  readonly languageId?: LanguageId;
-};
+import {
+  buildDraftKey,
+  isStarterTemplate,
+  starterTemplate,
+  useProblemDraft,
+  type WorkspaceDraftState,
+} from "./drafts.ts";
 
 export type SubmitVariables = {
   readonly problemId: ProblemId;
@@ -104,46 +104,6 @@ export const useIsWideViewport = (): boolean => {
     };
   }, []);
   return isMatches;
-};
-
-export const useProblemDraft = (
-  draftKey: string,
-): {
-  readonly draft: WorkspaceDraftState;
-  readonly setCode: (code: string) => void;
-  readonly setLanguageId: (id: LanguageId) => void;
-} => {
-  const [draft, setDraft] = useState<WorkspaceDraftState>({ key: "", code: "" });
-  if (draftKey.length > 0 && draft.key !== draftKey) {
-    const restored = loadProblemDraft(draftKey);
-    setDraft({
-      key: draftKey,
-      code: restored?.code ?? "",
-      ...(restored?.languageId !== undefined && { languageId: restored.languageId }),
-    });
-  }
-  return {
-    draft,
-    setCode: (nextCode) => {
-      setDraft((prev) => {
-        if (draftKey.length > 0) {
-          saveProblemDraft(draftKey, {
-            code: nextCode,
-            ...(prev.languageId !== undefined && { languageId: prev.languageId }),
-          });
-        }
-        return { ...prev, code: nextCode };
-      });
-    },
-    setLanguageId: (nextLangId) => {
-      setDraft((prev) => {
-        if (draftKey.length > 0) {
-          saveProblemDraft(draftKey, { code: prev.code, languageId: nextLangId });
-        }
-        return { ...prev, languageId: nextLangId };
-      });
-    },
-  };
 };
 
 const filterAllowedLanguages = (
@@ -261,16 +221,23 @@ const useProblemWorkspaceData = ({
     draft.languageId,
   );
 
+  const code = draft.code ?? starterTemplate(languages.selectedLanguage);
   return {
     activeProblemId,
     activeProblemSummary,
     ...languages,
-    draft,
+    draft: { ...draft, code },
     draftKey,
     problemQuery,
     problems,
     setCode,
-    setLanguageId,
+    setLanguageId: (id: LanguageId) => {
+      const language = languages.availableLanguages.find((item) => item.id === id);
+      setLanguageId(
+        id,
+        isStarterTemplate(code) || draft.code === undefined ? starterTemplate(language) : code,
+      );
+    },
     statementQuery,
   };
 };

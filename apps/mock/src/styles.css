@@ -41,6 +41,19 @@
     line-height: 21px;
   }
 
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   code,
   pre,
   kbd,
@@ -111,4 +124,16 @@
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+[data-theme-icon] {
+  position: absolute;
+  transition:
+    transform 400ms var(--ease-out),
+    opacity 200ms ease-out;
+}
+[data-dark="false"] [data-theme-icon="moon"],
+[data-dark="true"] [data-theme-icon="sun"] {
+  opacity: 0;
+  transform: rotate(-60deg) scale(0.6);
 }

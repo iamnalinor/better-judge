@@ -1,27 +1,34 @@
 import { type JSX, useEffect } from "react";
 
-import type { ContestStatus, ContestSummary } from "@better-judge/contract";
+import type {
+  ContestRef,
+  ContestSummary,
+  ProblemSummary,
+  RunSummary,
+} from "@better-judge/contract";
 
 import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
-import { contestQueryKeys } from "../../app/query-keys.ts";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
+import { VerdictChip } from "../../kit/display/verdict.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
+import { summarizeProgress } from "../parts/contest-progress.ts";
 import { formatShortDate, formatTimeLeft } from "../parts/format.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
+import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
-import { ManualContestEntry } from "./manual-contest-entry.tsx";
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
 };
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
-const ROW_COLS = "grid grid-cols-[56px_minmax(0,1fr)_auto] md:grid-cols-[72px_minmax(0,1fr)_180px]";
+const ROW_COLS =
+  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
 
 const formatContestEndLabel = (
   endsAt: number | undefined,
@@ -56,6 +63,51 @@ const contestRowTime = (contest: ContestSummary, group: ContestGroup, now: numbe
     ? formatShortDate(contest.startsAt)
     : formatContestEndLabel(contest.endsAt, group === "closed", now);
 
+const ContestProgress = ({
+  contestRef,
+  problems,
+  runs,
+}: {
+  readonly contestRef: ContestRef;
+  readonly problems: readonly ProblemSummary[] | undefined;
+  readonly runs: readonly RunSummary[] | undefined;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  const { latest, solved } = summarizeProgress(runs ?? []);
+  return (
+    <>
+      <span className="px-3 text-right whitespace-nowrap text-muted md:col-start-4 md:row-start-1">
+        {problems === undefined || runs === undefined ? "—" : `${solved.size} / ${problems.length}`}
+      </span>
+      <span className="relative z-1 col-span-2 col-start-2 row-start-2 mt-2 flex flex-wrap gap-x-0.5 gap-y-[3px] justify-self-start px-3 sm:gap-x-[3px] md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
+        {problems?.map((problem) => {
+          const run = latest.get(problem.id);
+          const title =
+            problem.title === undefined
+              ? problem.shortName
+              : `${problem.shortName}. ${problem.title}`;
+          return (
+            <Link
+              aria-label={title}
+              className="rounded-sm"
+              key={problem.id}
+              onFocus={preloadMonaco}
+              onMouseEnter={preloadMonaco}
+              title={title}
+              to={contestHref.problem(router.basePath, contestRef.contestId, problem.id)}
+            >
+              <VerdictChip
+                {...(run === undefined ? { tone: "empty" as const } : { verdict: run.verdict })}
+              />
+            </Link>
+          );
+        })}
+      </span>
+    </>
+  );
+};
+
 const ContestRow = ({
   contest,
   group,
@@ -65,7 +117,6 @@ const ContestRow = ({
   readonly group: ContestGroup;
   readonly now: number;
 }): JSX.Element => {
-  const app = useContestApp();
   const router = useRouterAdapter();
   const Link = router.Link;
   const session = useSession(contest.ref);
@@ -73,12 +124,9 @@ const ContestRow = ({
     contestHref.login(router.basePath),
     new URLSearchParams({ contestId: contest.ref.contestId }),
   );
-  const cachedProblemId =
-    session === undefined
-      ? undefined
-      : app.queryClient.getQueryData<ContestStatus>(
-          contestQueryKeys.status(contest.ref, session.user.id),
-        )?.problems[0]?.id;
+  const status = useContestStatusQuery(contest.ref).data;
+  const runs = useRunsQuery(contest.ref).data;
+  const cachedProblemId = status?.problems[0]?.id;
   const sessionHref =
     cachedProblemId === undefined
       ? contestHref.runs(router.basePath, contest.ref.contestId)
@@ -89,16 +137,19 @@ const ContestRow = ({
     <div
       className={`relative not-disabled:hover:bg-wash ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
     >
-      <span className="px-3 font-semibold text-muted tabular-nums">{contest.ref.contestId}</span>
+      <span className="row-span-3 self-start px-3 pt-px font-semibold text-muted md:row-span-1 md:self-center md:pt-0">
+        {contest.ref.contestId}
+      </span>
       <Link
-        className={`min-w-0 truncate px-3 after:absolute after:inset-0 ${group === "closed" ? "text-muted" : "text-ink"}`}
+        className={`min-w-0 px-3 after:absolute after:inset-0 ${group === "closed" ? "text-muted" : "text-ink"}`}
         onFocus={preloadMonaco}
         onMouseEnter={preloadMonaco}
         to={href}
       >
         {contest.title}
       </Link>
-      <span className="px-3 text-right text-footnote whitespace-nowrap text-muted md:text-body">
+      <ContestProgress contestRef={contest.ref} problems={status?.problems} runs={runs} />
+      <span className="col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap">
         {contestRowTime(contest, group, now)}
       </span>
     </div>
@@ -111,7 +162,9 @@ const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element =
   >
     <span className="px-3 py-2.5">№</span>
     <span className="px-3 py-2.5">Контест</span>
-    <span className="px-3 py-2.5 text-right">{group === "upcoming" ? "Начало" : "Окончание"}</span>
+    <span className="px-3 py-2.5">Задачи</span>
+    <span className="px-3 py-2.5 text-right">Результат</span>
+    <span className="px-3 py-2.5 text-right">{group === "upcoming" ? "Начало" : "Дедлайн"}</span>
   </div>
 );
 
@@ -159,7 +212,7 @@ const ContestsSections = ({
   );
 };
 
-const useCatalogRedirect = (isCatalogUnavailable: boolean, knownContestId?: string): void => {
+const useCatalogRedirect = (shouldOpenContest: boolean, knownContestId?: string): void => {
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
@@ -168,7 +221,7 @@ const useCatalogRedirect = (isCatalogUnavailable: boolean, knownContestId?: stri
   const hasSession = useSession(targetRef) !== undefined;
 
   useEffect(() => {
-    if (!isCatalogUnavailable || knownContestId === undefined) {
+    if (!shouldOpenContest || knownContestId === undefined) {
       return;
     }
     const target = hasSession
@@ -178,7 +231,7 @@ const useCatalogRedirect = (isCatalogUnavailable: boolean, knownContestId?: stri
           new URLSearchParams({ contestId: knownContestId }),
         );
     void navigate(target, { replace: true });
-  }, [hasSession, isCatalogUnavailable, knownContestId, navigate, router.basePath]);
+  }, [hasSession, shouldOpenContest, knownContestId, navigate, router.basePath]);
 };
 
 const useCatalogScreen = (defaultContestId?: string) => {
@@ -186,11 +239,9 @@ const useCatalogScreen = (defaultContestId?: string) => {
   const router = useRouterAdapter();
   const location = router.useLocation();
 
-  const knownContestId = [
-    defaultContestId,
-    readSearchParams(location.search).get("contestId"),
-    app.defaultContestId,
-  ]
+  const search = readSearchParams(location.search);
+  const linkedContestId = search.get("contestId") ?? search.get("contest_id");
+  const knownContestId = [defaultContestId, linkedContestId, app.defaultContestId]
     .map((value) => value?.trim())
     .find((value) => value !== undefined && value.length > 0);
   const catalogQuery = useCatalogQuery();
@@ -200,21 +251,28 @@ const useCatalogScreen = (defaultContestId?: string) => {
   const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
   const now = useNow(contests.length > 0, 1000);
 
-  useCatalogRedirect(isCatalogUnavailable, knownContestId);
+  useCatalogRedirect(isCatalogUnavailable || linkedContestId !== null, knownContestId);
   return { catalogQuery, contests, isCatalogUnavailable, knownContestId, now };
 };
 
-/** Contest catalog screen with a login or manual entry fallback. */
+/** Contest catalog screen with contextual entry when the provider has no catalog. */
 export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
   const { catalogQuery, contests, isCatalogUnavailable, knownContestId, now } =
     useCatalogScreen(defaultContestId);
-  const isManualEntry = isCatalogUnavailable && knownContestId === undefined;
+  const isNeedsContestLink = isCatalogUnavailable && knownContestId === undefined;
   useEffect(() => {
-    document.title = isManualEntry ? "Открыть контест · Better Judge" : "Контесты · Better Judge";
-  }, [isManualEntry]);
+    document.title = isNeedsContestLink
+      ? "Каталог недоступен · Better Judge"
+      : "Контесты · Better Judge";
+  }, [isNeedsContestLink]);
 
   if (isCatalogUnavailable) {
-    return knownContestId === undefined ? <ManualContestEntry /> : null;
+    return isNeedsContestLink ? (
+      <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
+        <h1 className="m-0 mb-2 text-headline font-bold">Каталог недоступен</h1>
+        <p className="text-muted">Открой контест по ссылке.</p>
+      </main>
+    ) : null;
   }
   if (catalogQuery.isPending) {
     return <ContestsSkeleton />;

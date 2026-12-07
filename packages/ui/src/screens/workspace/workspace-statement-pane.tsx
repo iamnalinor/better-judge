@@ -63,11 +63,11 @@ const ProblemMetaRow = ({
   readonly phase?: ContestStatus["phase"];
   readonly problemDetails?: ProblemDetails | undefined;
 }): JSX.Element => {
-  const phaseText = phase === undefined ? "неизвестно" : PHASE_LABELS[phase];
+  const phaseText = phase === undefined || phase === "running" ? undefined : PHASE_LABELS[phase];
   const timeMs = problemDetails?.limits.timeMs;
   const memoryBytes = problemDetails?.limits.memoryBytes;
   return (
-    <div className="-mt-1 flex flex-wrap gap-x-5 gap-y-1 text-footnote text-muted">
+    <div className="-mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-footnote text-muted">
       {timeMs !== undefined && (
         <span>
           Время <span className="text-ink">{formatTimeMs(timeMs)}</span>
@@ -78,9 +78,12 @@ const ProblemMetaRow = ({
           Память <span className="text-ink">{formatMemoryBytes(memoryBytes)}</span>
         </span>
       )}
-      <span>
-        Статус <span className="text-ink">{phaseText}</span>
-      </span>
+      {problemDetails?.attempts !== undefined && (
+        <span>
+          Попыток <span className="text-ink">{problemDetails.attempts}</span>
+        </span>
+      )}
+      {phaseText !== undefined && <span className="text-ink">{phaseText}</span>}
     </div>
   );
 };

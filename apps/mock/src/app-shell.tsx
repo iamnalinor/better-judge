@@ -3,15 +3,18 @@ import { Outlet, useLocation, useParams } from "react-router";
 
 import {
   AccountMenu,
-  BackToContestsLink,
   BrandMark,
   BrandWordmark,
   ConnectionBanner,
   contestHref,
   ContestNavTabs,
+  ContestProgressBadge,
   DeadlineBadge,
   LAYOUT_EDGE,
+  preloadMonaco,
   Toaster,
+  useContestApp,
+  useContestStatusQuery,
   useRouterAdapter,
 } from "@better-judge/ui";
 
@@ -89,39 +92,98 @@ type HeaderBarProps = {
   readonly contestId: string | undefined;
 };
 
+const BrandLink = ({ compact }: { readonly compact: boolean }) => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  return (
+    <Link
+      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink hover:opacity-75"
+      title="Все контесты"
+      to={contestHref.list(router.basePath)}
+    >
+      <BrandMark />
+      <span
+        className={
+          compact
+            ? "sr-only @7xl:not-sr-only @7xl:whitespace-nowrap"
+            : "sr-only @min-[22rem]:not-sr-only @min-[22rem]:whitespace-nowrap"
+        }
+      >
+        <BrandWordmark />
+      </span>
+    </Link>
+  );
+};
+
 const HeaderBar = ({ contestId }: HeaderBarProps) => {
   const router = useRouterAdapter();
   const Link = router.Link;
   const contestProps = contestId === undefined ? {} : { contestId };
 
+  const app = useContestApp();
+  const status = useContestStatusQuery(
+    contestId === undefined ? undefined : { instance: app.instance, contestId },
+  ).data;
+  const first = status?.problems[0];
+
   return (
-    <header className="sticky top-0 z-30 border-b border-rule bg-paper/92 backdrop-blur-md">
+    <header
+      className="@container sticky top-0 z-30 border-b border-rule bg-paper"
+      data-site-header=""
+    >
+      <ConnectionBanner />
       <div
-        className={`${LAYOUT_EDGE} flex min-h-13 items-center justify-between gap-3 sm:min-h-15`}
+        className={`${LAYOUT_EDGE} grid min-h-15 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:gap-x-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-6`}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-          <Link
-            className="bj-press hit-44 relative flex min-h-10 shrink-0 items-center gap-2.5 rounded-md px-1 text-subhead font-semibold tracking-tight text-ink no-underline"
-            to={contestHref.list(router.basePath)}
-          >
-            <BrandMark />
-            <span className="whitespace-nowrap">
-              <BrandWordmark />
-            </span>
-          </Link>
-          <BackToContestsLink />
-          <div className="min-w-0 overflow-x-auto">
-            <ContestNavTabs {...contestProps} />
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BrandLink compact={contestId !== undefined} />
+          {status !== undefined && contestId !== undefined && (
+            <>
+              <span aria-hidden="true" className="hidden text-faint lg:inline">
+                /
+              </span>
+              <span className="flex min-w-0 items-baseline gap-2 text-subhead">
+                <Link
+                  className="flex min-w-0 items-baseline gap-2 rounded-md text-subhead hover:opacity-75"
+                  onFocus={preloadMonaco}
+                  onMouseEnter={preloadMonaco}
+                  title={
+                    first === undefined
+                      ? status.title
+                      : `К задаче ${first.shortName}. ${first.title}`
+                  }
+                  to={
+                    first === undefined
+                      ? contestHref.runs(router.basePath, contestId)
+                      : contestHref.problem(router.basePath, contestId, first.id)
+                  }
+                >
+                  <span className="hidden font-semibold text-muted lg:inline">{contestId}</span>
+                  <span className="truncate text-ink">{status.title}</span>
+                </Link>
+                <ContestProgressBadge contestId={contestId} />
+              </span>
+            </>
+          )}
+        </div>
+        {status !== undefined && (
+          <div className="col-span-2 row-start-2 flex min-w-0 items-center justify-between gap-2 md:contents">
+            <ContestNavTabs
+              className="-ml-2 scrollbar-none overflow-x-auto overflow-y-hidden sm:-ml-3 md:col-start-2 md:row-start-1 md:ml-0 md:overflow-visible"
+              {...contestProps}
+            />
+            <DeadlineBadge className="flex md:hidden" compact {...contestProps} />
+          </div>
+        )}
+        <div className="flex items-center gap-x-3 justify-self-end md:col-start-3 md:row-start-1 lg:gap-x-5">
+          <DeadlineBadge className="hidden md:flex xl:hidden" compact {...contestProps} />
+          <DeadlineBadge className="hidden xl:flex" {...contestProps} />
+          <div className="flex items-center gap-2">
+            <AccountMenu {...contestProps} />
+            <ThemeToggle />
           </div>
         </div>
-
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <DeadlineBadge {...contestProps} />
-          <ThemeToggle />
-          <AccountMenu {...contestProps} />
-        </div>
       </div>
-      <ConnectionBanner />
     </header>
   );
 };
@@ -133,7 +195,7 @@ type AppShellViewProps = {
 const AppShellView = ({ store }: AppShellViewProps) => {
   const location = useLocation();
   const params = useParams<{ contestId?: string }>();
-  const mainRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLDivElement | null>(null);
   const contestId = params.contestId;
 
   useRouteScrollAndFocus(location.pathname, mainRef);
@@ -147,9 +209,14 @@ const AppShellView = ({ store }: AppShellViewProps) => {
         Перейти к содержимому
       </a>
       <HeaderBar contestId={contestId} />
-      <main className="min-w-0 flex-1 outline-none" id="main-content" ref={mainRef} tabIndex={-1}>
+      <div
+        className="flex min-w-0 flex-1 flex-col outline-none"
+        id="main-content"
+        ref={mainRef}
+        tabIndex={-1}
+      >
         <Outlet />
-      </main>
+      </div>
       <Toaster />
       <DevPanel store={store} />
     </div>

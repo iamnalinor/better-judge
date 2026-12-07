@@ -98,7 +98,7 @@ export const HtmlStatementView = ({
 
   return (
     <div
-      className="flex flex-col gap-3 leading-[1.6] text-ink [&_code]:rounded-sm [&_code]:bg-wash [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.86em] [&_img]:my-2 [&_img]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-wash2 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-footnote"
+      className="flex flex-col gap-3 leading-[1.6] text-ink [&_code]:rounded-sm [&_code]:bg-wash [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.86em] [&_h2]:text-subhead [&_h2]:font-bold [&_h3]:text-subhead [&_h3]:font-bold [&_h4]:text-footnote [&_h4]:font-semibold [&_img]:my-2 [&_img]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-wash2 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-footnote"
       ref={containerRef}
     />
   );
@@ -136,13 +136,7 @@ const SamplesList = ({
         // eslint-disable-next-line @eslint-react/no-array-index-key -- positional problem samples
         <div className="flex flex-col gap-2" key={idx}>
           <h2 className="m-0 text-subhead font-semibold text-ink">{`Пример ${idx + 1}`}</h2>
-          <div
-            className={
-              sample.expected === undefined
-                ? "grid grid-cols-1 gap-2"
-                : "grid grid-cols-1 gap-2 sm:grid-cols-2"
-            }
-          >
+          <div className="grid gap-2">
             <SampleBox label="Ввод" value={sample.input} />
             {sample.expected !== undefined && <SampleBox label="Вывод" value={sample.expected} />}
           </div>
@@ -202,7 +196,9 @@ export const StatementBody = ({
         statement={statement}
         {...(loadAttachment !== undefined && { loadAttachment })}
       />
-      <SamplesList samples={samples} />
+      <SamplesList
+        samples={statement.format === "html" && statement.samples !== undefined ? [] : samples}
+      />
     </div>
   );
 };

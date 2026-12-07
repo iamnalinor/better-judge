@@ -46,6 +46,9 @@ export const DeadlineStrip = ({
   problemId,
 }: DeadlineStripProps): JSX.Element | null => {
   const sorted = sortDeadlinesForProblem(notes, problemId);
+  if (sorted.length === 1 && sorted[0]?.title === "Дедлайн" && sorted[0].problemId === undefined) {
+    return null;
+  }
   if (sorted.length === 0) {
     return null;
   }

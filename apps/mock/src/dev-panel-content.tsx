@@ -1,5 +1,3 @@
-import { X } from "@better-judge/ui";
-
 import type {
   DevAuthFault,
   DevDeadlineMode,
@@ -23,8 +21,8 @@ type PillGroupProps<T extends string> = {
 };
 
 const PillGroup = <T extends string>({ label, onChange, options, value }: PillGroupProps<T>) => (
-  <div className="space-y-1.5">
-    <div className="text-caption font-semibold text-muted">{label}</div>
+  <div className="flex flex-col gap-1">
+    <div className="text-caption text-muted">{label}</div>
     <div className="flex flex-wrap gap-1">
       {options.map((opt) => {
         const isActive = opt.value === value;
@@ -33,8 +31,8 @@ const PillGroup = <T extends string>({ label, onChange, options, value }: PillGr
             aria-pressed={isActive}
             className={
               isActive
-                ? "bj-press cursor-pointer rounded-md border border-def bg-def px-2 py-1 text-caption font-semibold text-paper"
-                : "bj-press cursor-pointer rounded-md border border-rule bg-paper px-2 py-1 text-caption text-ink hover:bg-wash"
+                ? "bj-press h-7 rounded-md border border-ink bg-ink px-2 text-caption font-semibold text-paper"
+                : "bj-press h-7 rounded-md border border-rule bg-card px-2 text-caption text-ink hover:bg-wash"
             }
             key={opt.value}
             onClick={() => {
@@ -57,23 +55,15 @@ type ToggleRowProps = {
 };
 
 const ToggleRow = ({ isChecked, label, onToggle }: ToggleRowProps) => (
-  <button
-    aria-pressed={isChecked}
-    className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-left text-footnote text-ink transition-colors hover:bg-wash"
-    onClick={onToggle}
-    type="button"
-  >
-    <span>{label}</span>
-    <span
-      className={
-        isChecked
-          ? "rounded-full bg-def px-2 py-0.5 text-caption font-semibold text-paper"
-          : "rounded-full bg-wash px-2 py-0.5 text-caption text-muted"
-      }
-    >
-      {isChecked ? "вкл" : "выкл"}
-    </span>
-  </button>
+  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-rule bg-card px-2.5 py-2 text-caption text-ink select-none hover:bg-wash">
+    <input
+      checked={isChecked}
+      className="size-3.5 shrink-0 cursor-pointer accent-ink"
+      onChange={onToggle}
+      type="checkbox"
+    />
+    <span className="leading-snug">{label}</span>
+  </label>
 );
 
 const LATENCY_OPTIONS: readonly PillOption<`${DevTweaks["latencyMs"]}`>[] = [
@@ -89,18 +79,18 @@ const AUTH_FAULT_OPTIONS: readonly PillOption<DevAuthFault>[] = [
 ];
 
 const DEADLINE_OPTIONS: readonly PillOption<DevDeadlineMode>[] = [
-  { value: "open", label: "5д" },
-  { value: "day", label: "14ч" },
-  { value: "hour", label: "35м" },
-  { value: "closed", label: "Прошёл" },
+  { value: "open", label: "Идёт" },
+  { value: "day", label: "< суток" },
+  { value: "hour", label: "< часа" },
+  { value: "closed", label: "Истёк" },
   { value: "off", label: "Выкл" },
 ];
 
 const DEPTH_OPTIONS: readonly PillOption<DevDepthOverride>[] = [
   { value: "server", label: "Сервер" },
-  { value: "testData", label: "Тесты" },
-  { value: "tests", label: "Без данных" },
-  { value: "verdict", label: "Вердикт" },
+  { value: "testData", label: "Полный" },
+  { value: "tests", label: "Сокращённый" },
+  { value: "verdict", label: "Закрытый" },
 ];
 
 const VERDICT_OPTIONS: readonly PillOption<DevVerdictOverride>[] = [
@@ -112,7 +102,7 @@ const VERDICT_OPTIONS: readonly PillOption<DevVerdictOverride>[] = [
 ];
 
 const LOCAL_RUN_OPTIONS: readonly PillOption<DevLocalRunMode>[] = [
-  { value: "auto", label: "Авто" },
+  { value: "auto", label: "По коду" },
   { value: "ce", label: "CE" },
   { value: "tl", label: "TL" },
   { value: "rt", label: "RT" },
@@ -133,13 +123,10 @@ const NetworkSection = ({
   readonly store: DevTweaksStore;
   readonly tweaks: DevTweaks;
 }) => (
-  <section className="space-y-2 border-b border-rule pb-3">
-    <div className="text-caption font-semibold tracking-wide text-faint uppercase">
-      Сеть и сессия
-    </div>
+  <section className="flex flex-col gap-3">
     <ToggleRow
       isChecked={tweaks.offline}
-      label="Нет связи (offline)"
+      label="Нет сети"
       onToggle={() => {
         store.set({ offline: !tweaks.offline });
       }}
@@ -153,7 +140,7 @@ const NetworkSection = ({
     />
     <ToggleRow
       isChecked={tweaks.expireSession}
-      label="Истечь сессию на следующем запросе"
+      label="Сессия истекла (войти при следующей отправке)"
       onToggle={() => {
         store.set({ expireSession: !tweaks.expireSession });
       }}
@@ -187,10 +174,7 @@ const FeaturesSection = ({
   readonly store: DevTweaksStore;
   readonly tweaks: DevTweaks;
 }) => (
-  <section className="space-y-2 border-b border-rule pb-3">
-    <div className="text-caption font-semibold tracking-wide text-faint uppercase">
-      Функции контеста
-    </div>
+  <section className="flex flex-col gap-3">
     <ToggleRow
       isChecked={tweaks.features.catalog}
       label="Каталог контестов"
@@ -213,7 +197,7 @@ const FeaturesSection = ({
       }}
     />
     <PillGroup
-      label="Дедлайны"
+      label="Дедлайн контеста"
       onChange={(deadlines) => {
         store.setFeatures({ deadlines });
       }}
@@ -230,12 +214,9 @@ const RunnerSection = ({
   readonly store: DevTweaksStore;
   readonly tweaks: DevTweaks;
 }) => (
-  <section className="space-y-2">
-    <div className="text-caption font-semibold tracking-wide text-faint uppercase">
-      Протокол и раннер
-    </div>
+  <section className="flex flex-col gap-3">
     <PillGroup
-      label="Глубина протокола"
+      label="Протокол тестирования"
       onChange={(protocolDepthOverride) => {
         store.set({ protocolDepthOverride });
       }}
@@ -261,46 +242,24 @@ const RunnerSection = ({
   </section>
 );
 
-type DevPanelContentProps = {
-  readonly tweaks: DevTweaks;
+/** Controls for the states supported by the live eJudge decorators. */
+export const DevPanelContent = ({
+  store,
+  tweaks,
+}: {
   readonly store: DevTweaksStore;
-  readonly onClose: () => void;
-};
-
-/** Popover contents with grouped fault-injection, feature-toggle, and runner switches. */
-export const DevPanelContent = ({ onClose, store, tweaks }: DevPanelContentProps) => (
-  <div
-    aria-label="Твики разработки"
-    className="bj-fade-in mb-2 max-h-[75dvh] w-[min(360px,calc(100vw-24px))] overflow-y-auto rounded-xl border border-rule bg-card p-3.5 shadow-lg"
-    role="dialog"
-  >
-    <div className="mb-3 flex items-center justify-between gap-2 border-b border-rule pb-2">
-      <div className="text-subhead font-semibold text-ink">Твики стенда</div>
-      <div className="flex items-center gap-1.5">
-        <button
-          className="cursor-pointer rounded-md px-2 py-1 text-caption text-muted hover:bg-wash hover:text-ink"
-          onClick={() => {
-            store.reset();
-          }}
-          type="button"
-        >
-          Сбросить
-        </button>
-        <button
-          aria-label="Закрыть твики"
-          className="hit-44 flex size-7 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-wash hover:text-ink"
-          onClick={onClose}
-          type="button"
-        >
-          <X size={14} />
-        </button>
-      </div>
-    </div>
-
-    <div className="space-y-3.5">
-      <NetworkSection store={store} tweaks={tweaks} />
-      <FeaturesSection store={store} tweaks={tweaks} />
-      <RunnerSection store={store} tweaks={tweaks} />
-    </div>
+  readonly tweaks: DevTweaks;
+}) => (
+  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3.5">
+    <RunnerSection store={store} tweaks={tweaks} />
+    <FeaturesSection store={store} tweaks={tweaks} />
+    <NetworkSection store={store} tweaks={tweaks} />
+    <button
+      className="bj-press h-7 self-start rounded-md border border-rule px-2 text-caption hover:bg-wash"
+      onClick={store.reset}
+      type="button"
+    >
+      Сбросить
+    </button>
   </div>
 );

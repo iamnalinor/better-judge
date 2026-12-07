@@ -117,12 +117,15 @@ export {
   type EyeProps,
   type IconProps,
   LogOut,
+  Moon,
   PanelClose,
   PanelOpen,
   Play,
   Plus,
+  Sliders,
   Spinner,
   type SpinnerProps,
+  Sun,
   Upload,
   X,
 } from "./kit/primitives/icons.tsx";
@@ -196,6 +199,8 @@ export {
   type WorkspaceEditorSlotProps,
   type WorkspaceLocalRunSlotProps,
 } from "./screens.ts";
+export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
+
 export {
   AccountMenu,
   type AccountMenuProps,
@@ -205,6 +210,7 @@ export {
   type ConnectionBannerProps,
   ContestNavTabs,
   type ContestNavTabsProps,
+  ContestProgressBadge,
   DeadlineBadge,
   type DeadlineBadgeProps,
 } from "./widgets.ts";
