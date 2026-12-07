@@ -1,6 +1,9 @@
-import type { ContestRef, CredentialStore, Logger } from "@better-judge/contract";
-
-import { projectErrorForLog } from "./safe-error.ts";
+import {
+  type ContestRef,
+  type CredentialStore,
+  isProviderError,
+  type Logger,
+} from "@better-judge/contract";
 
 /**
 Offers a password the user typed by hand to the password manager, under the login the judge
@@ -22,7 +25,7 @@ export const persistCredentials = async (options: {
   } catch (error) {
     options.logger.warn("Credential store failed", {
       contestId: options.ref.contestId,
-      error: projectErrorForLog(error),
+      error: isProviderError(error) ? error.kind : "CredentialStoreError",
     });
   }
 };

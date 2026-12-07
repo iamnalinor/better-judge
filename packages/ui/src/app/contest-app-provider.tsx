@@ -50,9 +50,19 @@ export type ContestAppProviderProps = {
   readonly children: ReactNode;
 };
 
+const reauthErrorMessage = (prompt: null | ReauthPromptState): string | undefined => {
+  if (prompt?.sessionMismatch === true) {
+    return "Судья вернул сессию другого аккаунта или соревнования. Войдите в исходный аккаунт.";
+  }
+  return prompt?.error.kind === "invalidCredentials"
+    ? "Не удалось войти. Проверьте логин и пароль."
+    : undefined;
+};
+
 const DefaultReauthModal = (): JSX.Element => {
   const app = useContestApp();
   const prompt = useReauthPrompt();
+  const error = reauthErrorMessage(prompt);
   return (
     <ReauthModal
       busy={prompt?.busy ?? false}
@@ -63,9 +73,7 @@ const DefaultReauthModal = (): JSX.Element => {
       }}
       open={prompt !== null}
       {...(prompt?.user !== undefined && { initialLogin: prompt.user.login })}
-      {...(prompt?.error.kind === "invalidCredentials" && {
-        error: "Не удалось войти. Проверьте логин и пароль.",
-      })}
+      {...(error !== undefined && { error })}
     />
   );
 };

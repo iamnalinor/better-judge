@@ -3,9 +3,7 @@ import {
   type ContestRef,
   type ContestSession,
   type Credentials,
-  type CredentialStore,
   isProviderError,
-  type Logger,
   type ProviderError,
 } from "@better-judge/contract";
 
@@ -13,10 +11,12 @@ import {
   createAbortError,
   createModalChannel,
   type ModalChannel,
+  type ModalChannelOptions,
   type OnSessionExpired,
   type ReauthPromptState,
   type SessionExpiredContext,
 } from "./reauth-modal-channel.ts";
+import { isSameContestRef } from "./session-registry.ts";
 
 export type {
   OnSessionExpired,
@@ -24,12 +24,9 @@ export type {
   SessionExpiredContext,
 } from "./reauth-modal-channel.ts";
 
-export type ReauthCoordinatorOptions = {
+export type ReauthCoordinatorOptions = ModalChannelOptions & {
   readonly provider: ContestProvider;
   readonly onSessionExpired?: OnSessionExpired;
-  /** The host's password manager; a password typed into the dialog is offered to it once the judge accepted it. */
-  readonly credentials?: CredentialStore;
-  readonly logger?: Logger;
 };
 
 export type ReauthCoordinator = {
@@ -61,12 +58,6 @@ const contestFlightKey = (context: SessionExpiredContext): string =>
     context.user?.id ?? "",
     context.sessionVersion ?? "",
   ].join("\0");
-
-const isMatchingContestRef = (left: ContestRef, right?: ContestRef): boolean =>
-  right === undefined ||
-  (left.instance.origin === right.instance.origin &&
-    left.instance.entryPath === right.instance.entryPath &&
-    left.contestId === right.contestId);
 
 const awaitAbort = (
   signal: AbortSignal,
@@ -229,7 +220,7 @@ export const createReauthCoordinator = (options: ReauthCoordinatorOptions): Reau
 
   const invalidate = (ref?: ContestRef): void => {
     for (const entry of flights.values()) {
-      if (isMatchingContestRef(entry.ref, ref)) {
+      if (ref === undefined || isSameContestRef(entry.ref, ref)) {
         entry.invalidate();
       }
     }

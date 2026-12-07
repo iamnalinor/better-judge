@@ -14,6 +14,7 @@ import {
 import { createListenerHub } from "./listeners.ts";
 import { persistCredentials } from "./persist-credentials.ts";
 import { projectProviderError, type SafeProviderError } from "./safe-error.ts";
+import { isSameContestRef } from "./session-registry.ts";
 
 export type SessionExpiredContext = {
   readonly ref: ContestRef;
@@ -33,6 +34,7 @@ export type ReauthPromptState = {
   readonly user?: UserIdentity;
   readonly error: SafeProviderError;
   readonly busy: boolean;
+  readonly sessionMismatch?: boolean;
 };
 
 export type ModalChannel = {
@@ -44,9 +46,7 @@ export type ModalChannel = {
   readonly dispose: () => void;
 };
 
-type PendingModal = {
-  readonly ref: ContestRef;
-  readonly error: ProviderError;
+type PendingModal = SessionExpiredContext & {
   readonly signal?: AbortSignal;
   readonly resolve: (session: ContestSession) => void;
   readonly reject: (reason: Error) => void;
@@ -111,53 +111,117 @@ const handleLoginFailure = (
     return;
   }
   if (isProviderError(error) && error.kind === "invalidCredentials") {
-    store.setPrompt({ ...attempt.prompt, busy: false, error: projectProviderError(error) });
+    store.setPrompt({
+      ...attempt.prompt,
+      busy: false,
+      error: projectProviderError(error),
+      sessionMismatch: false,
+    });
     return;
   }
   store.rejectPending(error instanceof Error ? error : attempt.pending.error);
 };
 
-type SubmitDeps = {
-  /** The host's password manager, when the host has one. */
-  readonly credentials: CredentialStore | undefined;
+type SubmitDeps = ModalChannelOptions & {
   readonly logger: Logger;
   readonly provider: ContestProvider;
   readonly store: ModalStore;
 };
 
 export type ModalChannelOptions = {
-  /** The host's password manager; a password typed into the dialog is offered to it once the judge accepted it. */
+  /** The host's password manager; an accepted session may offer its typed password. */
   readonly credentials?: CredentialStore;
   readonly logger?: Logger;
+  /** Commits a matching session to the app while its original request is still current. */
+  readonly acceptModalSession?: (
+    context: SessionExpiredContext,
+    session: ContestSession,
+  ) => boolean;
 };
 
-/** Signs the user in by hand. The typed password is offered to the password manager only after the judge accepted it. */
+const discardSession = async (session: ContestSession, logger: Logger): Promise<void> => {
+  try {
+    await session.logout();
+  } catch {
+    logger.warn("Discarding an unused re-authentication session failed", {
+      contestId: session.ref.contestId,
+    });
+  }
+};
+
+type ModalAttempt = {
+  readonly pending: PendingModal;
+  readonly prompt: ReauthPromptState;
+};
+
+const isMatchingSession = (active: PendingModal, session: ContestSession): boolean =>
+  isSameContestRef(active.ref, session.ref) &&
+  (active.user === undefined || active.user.id === session.user.id);
+
+const finishLogin = async (
+  { credentials, logger, store }: SubmitDeps,
+  pending: PendingModal,
+  login: { readonly session: ContestSession; readonly password: string },
+): Promise<void> => {
+  store.setPending(null);
+  pending.resolve(login.session);
+  store.setPrompt(null);
+  if (pending.signal?.aborted !== true) {
+    await persistCredentials({
+      credentials,
+      logger,
+      login: login.session.user.login,
+      password: login.password,
+      ref: pending.ref,
+    });
+  }
+};
+
+const completeLogin = async (
+  deps: SubmitDeps,
+  { pending, prompt }: ModalAttempt,
+  login: { readonly session: ContestSession; readonly password: string },
+): Promise<void> => {
+  const { acceptModalSession, logger, store } = deps;
+  const { session } = login;
+  const isMatching = store.getPending() === pending && isMatchingSession(pending, session);
+  if (isMatching && acceptModalSession?.(pending, session) !== false) {
+    if (store.getPending() === pending) {
+      await finishLogin(deps, pending, login);
+    }
+    return;
+  }
+  await discardSession(session, logger);
+  if (store.getPending() !== pending) {
+    return;
+  }
+  if (isMatching) {
+    store.rejectPending(pending.error);
+  } else {
+    store.setPrompt({ ...prompt, busy: false, sessionMismatch: true });
+  }
+};
+
+/** Signs in by hand and offers the typed password after the app accepts the session. */
 const createSubmit =
-  ({ credentials: passwordManager, logger, provider, store }: SubmitDeps) =>
+  (deps: SubmitDeps) =>
   async (credentials: Credentials): Promise<void> => {
-    const active = store.getPending();
-    const current = store.getPrompt();
-    if (active === null || current === null || current.busy) {
+    const { provider, store } = deps;
+    const pending = store.getPending();
+    const prompt = store.getPrompt();
+    if (pending === null || prompt === null || prompt.busy) {
       return;
     }
-    store.setPrompt({ ...current, busy: true });
+    store.setPrompt({ ...prompt, busy: true, sessionMismatch: false });
+    if (store.getPending() !== pending) {
+      return;
+    }
+    const attempt = { pending, prompt };
     try {
-      const session = await provider.login(active.ref, credentials, active.signal);
-      if (store.getPending() !== active) {
-        return;
-      }
-      store.setPending(null);
-      store.setPrompt(null);
-      active.resolve(session);
-      await persistCredentials({
-        credentials: passwordManager,
-        logger,
-        login: session.user.login,
-        password: credentials.password,
-        ref: active.ref,
-      });
+      const session = await provider.login(pending.ref, credentials, pending.signal);
+      await completeLogin(deps, attempt, { session, password: credentials.password });
     } catch (error) {
-      handleLoginFailure(store, { pending: active, prompt: current }, error);
+      handleLoginFailure(store, attempt, error);
     }
   };
 
@@ -182,8 +246,7 @@ export const createModalChannel = (
         }
       };
       const entry: PendingModal = {
-        ref: context.ref,
-        error: context.error,
+        ...context,
         ...(signal !== undefined && { signal }),
         resolve: (session) => {
           signal?.removeEventListener("abort", onAbort);
@@ -211,7 +274,7 @@ export const createModalChannel = (
     subscribe: store.subscribe,
     open,
     submit: createSubmit({
-      credentials: options.credentials,
+      ...options,
       logger,
       provider,
       store,

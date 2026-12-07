@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { type ContestProvider, type ContestSession, isProviderError } from "@better-judge/contract";
+import {
+  type ContestProvider,
+  type ContestSession,
+  isProviderError,
+  providerError,
+} from "@better-judge/contract";
 import {
   contestQueryKeys,
   createContestApp,
@@ -53,7 +58,9 @@ describe("createReauthCoordinator with a password manager", () => {
 
   it("keeps the signed-in state and logs the refusal without the password when the password manager refuses", async () => {
     const credentials = createMockCredentialStore();
-    credentials.store.mockRejectedValue(new Error(`manager refused ${PASSWORD}`));
+    credentials.store.mockRejectedValue(
+      providerError({ kind: "protocol", retryable: false }, PASSWORD, { reason: PASSWORD }),
+    );
     const logger = createMockLogger();
     const coordinator = createReauthCoordinator({
       provider: createMockProvider(),
@@ -117,8 +124,11 @@ describe("createReauthCoordinator with a password manager", () => {
     const submitting = coordinator.submit({ login: TEST_USER.login, password: PASSWORD });
     coordinator.cancel();
     await expect(pending).rejects.toBe(error);
-    answering.resolve(createMockSession());
+    const logout = vi.fn(() => Promise.resolve());
+    answering.resolve(createMockSession({ logout }));
     await submitting;
+
+    expect(logout).toHaveBeenCalledExactlyOnceWith();
 
     expect(credentials.store).not.toHaveBeenCalled();
     expect(coordinator.getPrompt()).toBeNull();
@@ -231,6 +241,62 @@ describe("createContestApp with a password manager", () => {
     expect(credentials.preventSilentAccess).not.toHaveBeenCalled();
     app.dispose();
   });
+
+  it.each([
+    { user: { ...TEST_USER, id: "another-user", login: "another-login" } },
+    { ref: { ...TEST_CONTEST_REF, contestId: "another-contest" } },
+  ])(
+    "closes a rejected session, keeps the prompt open and saves only after adoption",
+    async (overrides) => {
+      const credentials = createMockCredentialStore();
+      const logout = vi.fn(() => Promise.resolve());
+      const rejected = createMockSession({ ...overrides, logout });
+      const accepted = createMockSession();
+      const login = vi
+        .fn<ContestProvider["login"]>()
+        .mockResolvedValueOnce(rejected)
+        .mockResolvedValueOnce(accepted);
+      const app = createContestApp({
+        provider: createMockProvider({ login }),
+        instance: TEST_INSTANCE,
+        credentials,
+      });
+      const initial = createMockSession();
+      app.setSession(initial);
+      const prompts = trackPrompts(app.reauth);
+      const read = (session: ContestSession) =>
+        session === initial ? Promise.reject(expired()) : Promise.resolve("ok");
+      const run = app.runWithSession(TEST_CONTEST_REF, read, { retryOnSessionExpired: true });
+      await prompts.opened;
+      const promptId = app.reauth.getPrompt()?.id;
+
+      await app.reauth.submit({ login: rejected.user.login, password: PASSWORD });
+
+      expect(logout).toHaveBeenCalledExactlyOnceWith();
+      expect(credentials.store).not.toHaveBeenCalled();
+      expect(app.getSession(TEST_CONTEST_REF)).toBe(initial);
+      expect(app.reauth.getPrompt()).toMatchObject({
+        id: promptId,
+        busy: false,
+        sessionMismatch: true,
+      });
+
+      const sessionsAtStore: (ContestSession | undefined)[] = [];
+      credentials.store.mockImplementation(() => {
+        sessionsAtStore.push(app.getSession(TEST_CONTEST_REF));
+        return Promise.resolve();
+      });
+      await app.reauth.submit({ login: TEST_USER.login, password: PASSWORD });
+      await expect(run).resolves.toBe("ok");
+      expect(sessionsAtStore).toEqual([accepted]);
+      expect(credentials.store).toHaveBeenCalledExactlyOnceWith({
+        login: TEST_USER.login,
+        password: PASSWORD,
+      });
+      expect(app.reauth.getPrompt()).toBeNull();
+      app.dispose();
+    },
+  );
 
   it("does not stop silent sign-in when the session was restored in the dialog", async () => {
     const credentials = createMockCredentialStore();
