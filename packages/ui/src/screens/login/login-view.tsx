@@ -13,7 +13,7 @@ export type LoginViewProps = {
   readonly onSuccess?: (contestId: string) => void;
 };
 
-/** Provider-agnostic login screen; keeps password uncontrolled in DOM and clears it on submit/unmount. */
+/** Provider-agnostic login screen; keeps password uncontrolled in DOM and clears it on unmount. */
 export const LoginView = ({
   contestId: contestIdProp,
   initialLogin = "",

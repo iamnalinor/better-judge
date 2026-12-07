@@ -91,9 +91,7 @@ const LangOptionRow = ({
   const isModified = canConfigure && compileOptions.getOverride(item.id) !== null;
 
   return (
-    <div
-      className={`flex items-center gap-0.5 rounded-md ${isSelected ? "bg-wash" : "hover:bg-wash"}`}
-    >
+    <div className="flex items-center gap-0.5 rounded-md hover:bg-wash has-focus-visible:bg-wash">
       <button
         aria-selected={isSelected}
         className="bj-press grid h-9 min-w-0 flex-1 grid-cols-[16px_auto_1fr] items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-footnote"
@@ -162,8 +160,7 @@ const LangOptionsMenu = ({
   return (
     <div
       aria-label="Языки программирования"
-      className="bj-pop absolute top-[38px] -left-2 z-20 w-[268px] max-w-[calc(100vw-2rem)] rounded-[10px] border border-rule bg-card p-1 shadow-lg"
-      data-open=""
+      className="bj-lang-menu absolute top-[38px] -left-2 z-20 w-[268px] max-w-[calc(100vw-2rem)] rounded-[10px] border border-rule bg-card p-1 shadow-lg"
       id={id}
       onKeyDown={moveOptionFocus}
       ref={menuRef}

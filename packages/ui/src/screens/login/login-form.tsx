@@ -47,6 +47,7 @@ const LoginCredentials = ({
       <TextInput
         autoCapitalize="off"
         autoComplete="username"
+        className="bj-autofill-input"
         defaultValue={login}
         disabled={isBusy}
         id={`${formId}-login`}
@@ -68,6 +69,7 @@ const LoginCredentials = ({
       <PasswordInput
         aria-describedby={hasError ? errorId : undefined}
         autoComplete="current-password"
+        className="bj-autofill-input"
         disabled={isBusy}
         id={`${formId}-password`}
         invalid={hasError}
@@ -101,6 +103,14 @@ export const LoginFormBody = ({
     <form
       autoComplete="on"
       className="mx-auto flex w-full max-w-[380px] flex-col gap-5"
+      onAnimationStart={(event) => {
+        if (
+          event.animationName === "bj-autofill-start" ||
+          event.animationName === "bj-autofill-end"
+        ) {
+          onSyncFields();
+        }
+      }}
       onFocus={onSyncFields}
       onInput={onSyncFields}
       onKeyDown={(event) => {
@@ -111,7 +121,7 @@ export const LoginFormBody = ({
       }}
       onSubmit={onSubmit}
     >
-      <h1 className="m-0 mb-2 text-headline font-bold tracking-[-0.01em] text-ink">
+      <h1 className="m-0 mb-3 text-headline font-bold tracking-[-0.01em] text-ink">
         Вход в <span className="text-thm">ejudge</span>
       </h1>
       <LoginCredentials

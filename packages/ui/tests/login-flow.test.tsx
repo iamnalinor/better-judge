@@ -60,6 +60,7 @@ const mountLogin = (
         {options?.canLeave === true ? <LoginHost /> : <LoginView />}
       </MemoryRouter>
     </ContestAppProvider>,
+    { reactStrictMode: true },
   );
   return { ...view, app };
 };
@@ -165,9 +166,12 @@ describe("login screen", () => {
     autofill(screen.getByLabelText<HTMLInputElement>("Логин"), "hse26111");
     autofill(passwordInput(), "s3cret");
 
-    await waitFor(() => {
-      expect(submit).toBeEnabled();
-    });
+    for (const type of ["animationstart", "webkitAnimationStart"]) {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperty(event, "animationName", { value: "bj-autofill-start" });
+      fireEvent(passwordInput(), event);
+    }
+    expect(submit).toBeEnabled();
     await user.click(submit);
 
     await waitFor(() => {
@@ -197,7 +201,7 @@ describe("login screen", () => {
     app.dispose();
   });
 
-  it("keeps the login after a refused sign-in, clears the password, and retains no password", async () => {
+  it("keeps a refused password in the field until leaving without retaining it in the mutation cache", async () => {
     const user = userEvent.setup();
     const login = vi.fn<ContestProvider["login"]>(() =>
       Promise.reject(providerError({ kind: "invalidCredentials", retryable: false }, null)),
@@ -213,12 +217,14 @@ describe("login screen", () => {
 
     expect(await screen.findByText("Не удалось войти")).toBeVisible();
     expect(screen.getByLabelText("Логин")).toHaveValue("hse26111");
-    expect(passwordInput()).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Войти" })).toBeDisabled();
+    const password = passwordInput();
+    expect(password).toHaveValue("s3cret");
+    expect(screen.getByRole("button", { name: "Войти" })).toBeEnabled();
     expect(login).toHaveBeenCalledTimes(1);
+    expect(hasPasswordInMutationCache(app)).toBe(false);
 
     unmount();
-    expect(hasPasswordInMutationCache(app)).toBe(false);
+    expect(password).toHaveValue("");
     app.dispose();
   });
 
@@ -234,13 +240,14 @@ describe("login screen", () => {
     await enterCredentials(user);
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
-    // Offline: the sign-in waits for the connection, and the password field is already empty.
+    const password = passwordInput();
     expect(login).not.toHaveBeenCalled();
-    expect(passwordInput()).toHaveValue("");
+    expect(password).toHaveValue("s3cret");
 
     // The user leaves the form; the connection returns afterwards.
     await user.click(screen.getByRole("button", { name: "Покинуть вход" }));
     expect(screen.queryByLabelText("Логин")).toBeNull();
+    expect(password).toHaveValue("");
     await act(async () => {
       onlineManager.setOnline(true);
       await app.queryClient.resumePausedMutations();
@@ -294,7 +301,7 @@ describe("login screen", () => {
     await user.click(screen.getByRole("button", { name: "Войти" }));
     expect(await screen.findByText("Не удалось войти")).toBeVisible();
 
-    // The field was cleared by the failed attempt; the next password is entered afresh.
+    // Replacing a refused password prepares a separate sign-in attempt.
     fireEvent.input(passwordInput(), { target: { value: "second" } });
     await user.click(screen.getByRole("button", { name: "Войти" }));
     await waitFor(() => {

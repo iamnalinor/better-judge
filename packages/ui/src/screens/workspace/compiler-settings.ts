@@ -13,14 +13,17 @@ const C_STANDARDS = new Set([
   "gnu99",
   "gnu11",
   "gnu17",
+  "iso9899:1990",
 ]);
 
 const CPP_STANDARDS = new Set([
   "c++98",
+  "c++03",
   "c++11",
   "c++14",
   "c++17",
   "gnu++98",
+  "gnu++03",
   "gnu++11",
   "gnu++14",
   "gnu++17",
@@ -80,36 +83,39 @@ const isSupportedNativeFlag = (token: string, family: "c" | "cpp"): boolean => {
   );
 };
 
-const TECHNICAL_SHORT_NAMES = new Set([
-  "c",
-  "clang",
-  "clang++",
-  "cpp",
-  "fpc",
-  "g++",
-  "gcc",
-  "go",
-  "java",
-  "javac",
-  "mcs",
-  "pas",
-  "py",
-  "py3",
-  "pypy",
-  "pypy3",
-  "python",
-  "python3",
-  "rustc",
+const LANGUAGE_LABELS = new Map([
+  ["c", "C"],
+  ["clang", "C"],
+  ["gcc", "C"],
+  ["c++", "C++"],
+  ["clang++", "C++"],
+  ["cpp", "C++"],
+  ["g++", "C++"],
+  ["fpc", "Pascal"],
+  ["pas", "Pascal"],
+  ["go", "Go"],
+  ["java", "Java"],
+  ["javac", "Java"],
+  ["mcs", "C#"],
+  ["py", "Python"],
+  ["py3", "Python 3"],
+  ["pypy", "PyPy"],
+  ["pypy3", "PyPy 3"],
+  ["python", "Python"],
+  ["python3", "Python 3"],
+  ["rustc", "Rust"],
 ]);
 
 /** Splits a compiler language into a clean primary label and optional compiler version detail. */
 export const formatLangDisplay = (
-  language: Pick<Language, "name" | "shortName">,
+  language: Pick<Language, "name" | "shortName" | "toolchain">,
 ): { readonly label: string; readonly detail?: string } => {
   const short = language.shortName.trim();
   const full = displayLanguageName(language).trim();
-  if (full === short || full.length === 0) {
-    return { label: short };
+  if (full.length === 0 || full.toLowerCase() === short.toLowerCase()) {
+    const label = LANGUAGE_LABELS.get(short.toLowerCase()) ?? short;
+    const version = language.toolchain?.version;
+    return version === undefined ? { label } : { label, detail: version };
   }
   const openIdx = full.indexOf("(");
   if (openIdx > 0 && full.endsWith(")")) {
@@ -119,9 +125,7 @@ export const formatLangDisplay = (
       return { label, detail };
     }
   }
-  return TECHNICAL_SHORT_NAMES.has(short.toLowerCase())
-    ? { label: full }
-    : { label: short, detail: full };
+  return { label: full };
 };
 
 /** Returns true when the local runner accepts compiler flags for this language. */
