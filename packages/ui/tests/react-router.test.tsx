@@ -23,7 +23,7 @@ const TestLayout = (): JSX.Element => <div data-testid="layout" />;
 const ROUTE_SCREENS = [
   ["<index>", ContestsView],
   ["login", LoginView],
-  [":contestId/:problemId", ProblemWorkspace],
+  [":contestId/:problemId?", ProblemWorkspace],
   [":contestId/runs", RunsView],
   [":contestId/runs/:runId", RunDetailView],
   [":contestId/standings", StandingsView],

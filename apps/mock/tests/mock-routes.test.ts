@@ -5,7 +5,7 @@ import { createMockRoutes, toMockHref } from "../src/mock-routes.tsx";
 
 describe("mock host routes", () => {
   it.each([
-    ["/1", "/contests/1"],
+    ["/1", "/contests/1/problem"],
     ["/1/4?tab=runs&run=42#statement", "/contests/1/problem/4?tab=runs&run=42#statement"],
     ["/1/runs", "/contests/1/runs"],
     ["/1/runs/42", "/contests/1/runs/42"],

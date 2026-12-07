@@ -43,6 +43,7 @@ import {
   useProblemDraft,
   type WorkspaceDraftState,
 } from "./drafts.ts";
+import { entryProblem } from "./workspace-entry.ts";
 
 export type SubmitVariables = {
   readonly problemId: ProblemId;
@@ -191,18 +192,20 @@ const useWorkspaceLanguages = (
 const useProblemWorkspaceData = ({
   contestRef,
   rawProblemId,
+  runs,
   status,
   userId,
 }: {
   readonly contestRef: ContestRef;
   readonly rawProblemId: string | undefined;
+  readonly runs: readonly RunSummary[] | undefined;
   readonly status: ContestStatus | undefined;
   readonly userId: string | undefined;
 }) => {
   const problems = status?.problems ?? [];
   const activeProblemSummary =
     rawProblemId === undefined
-      ? problems[0]
+      ? entryProblem({ ref: contestRef, userId, problems, runs })
       : problems.find((item) => item.id === brandProblemId(rawProblemId));
   const activeProblemId = activeProblemSummary?.id;
 
@@ -268,6 +271,7 @@ export const useWorkspaceModel = (
   const problem = useProblemWorkspaceData({
     contestRef,
     rawProblemId,
+    runs: allRunsQuery.isPending ? undefined : (allRunsQuery.data ?? []),
     status: statusQuery.data,
     userId: user?.id,
   });

@@ -91,6 +91,21 @@ const useRouteScrollAndFocus = (pathname: string, mainRef: RefObject<HTMLElement
   }, [mainRef, pathname]);
 };
 
+const LoginHeader = () => (
+  <header className="@container border-b border-rule" data-site-header="">
+    <div className={`${LAYOUT_EDGE} flex min-h-15 items-center py-2`}>
+      <span className="flex min-h-11 items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em]">
+        <BrandMark />
+        <span className="sr-only @min-[22rem]:not-sr-only @min-[22rem]:whitespace-nowrap">
+          <BrandWordmark />
+        </span>
+      </span>
+      <div className="flex-1" />
+      <ThemeToggle />
+    </div>
+  </header>
+);
+
 type HeaderBarProps = {
   readonly contestId: string | undefined;
 };
@@ -217,7 +232,11 @@ const AppShellView = ({ store }: AppShellViewProps) => {
       >
         Перейти к содержимому
       </a>
-      <HeaderBar contestId={contestId} />
+      {location.pathname === contestHref.login() ? (
+        <LoginHeader />
+      ) : (
+        <HeaderBar contestId={contestId} />
+      )}
       <div
         className="flex min-w-0 flex-1 flex-col outline-none"
         id="main-content"

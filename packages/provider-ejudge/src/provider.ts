@@ -5,14 +5,21 @@ import type {
   InstanceRef,
   Logger,
   Transport,
+  UserIdentity,
 } from "@better-judge/contract";
 
-import { client } from "./client/ejudge-client.ts";
+import { client, type SessionPair } from "./client/ejudge-client.ts";
 import { entryUrl, numericId } from "./client/validation.ts";
 import { decodeLogin } from "./decode/login.ts";
 import { initialProfile, type InstanceProfile, type Observe } from "./profile/instance-profile.ts";
 import { contestInfo, probe } from "./profile/probe.ts";
 import { type EjudgeSession, openSession } from "./session/ejudge-session.ts";
+
+export type EjudgeSessionSnapshot = {
+  readonly ref: ContestRef;
+  readonly user: UserIdentity;
+  readonly pair: SessionPair;
+};
 
 type EjudgeProvider = Omit<AdaptableProvider, "login" | "probe"> & {
   readonly login: (
@@ -22,13 +29,20 @@ type EjudgeProvider = Omit<AdaptableProvider, "login" | "probe"> & {
   ) => Promise<EjudgeSession>;
   readonly probe: (instance: InstanceRef, signal?: AbortSignal) => Promise<InstanceProfile>;
   readonly profile: (instance: InstanceRef) => InstanceProfile;
+  readonly restoreSession: (
+    snapshot: EjudgeSessionSnapshot,
+    signal?: AbortSignal,
+  ) => Promise<EjudgeSession>;
 };
 export function createEjudgeProvider({
   transport,
   logger,
+  rememberSession,
 }: {
   readonly transport: Transport;
   readonly logger?: Logger;
+  /** Called after a successful login. The host owns storage of the session pair. */
+  readonly rememberSession?: (snapshot: EjudgeSessionSnapshot) => void;
 }): EjudgeProvider {
   const profiles = new Map<string, InstanceProfile>();
   const profile = (instance: InstanceRef) =>
@@ -50,6 +64,8 @@ export function createEjudgeProvider({
     },
     contestInfo: async (ref, signal) =>
       await contestInfo(client(connection(ref.instance)), ref, signal),
+    restoreSession: async ({ ref, user, pair }, signal) =>
+      await openSession({ ...connection(ref.instance), ref, user, restoring: true }, pair, signal),
     login: async (ref: ContestRef, credentials: Credentials, signal) => {
       const ctx = connection(ref.instance);
       const { user, pair } = await client(ctx).json(
@@ -65,6 +81,7 @@ export function createEjudgeProvider({
         signal,
       );
       const session = await openSession({ ...ctx, ref, user }, pair, signal);
+      rememberSession?.({ ref, user, pair });
       logger?.debug("eJudge participant session opened");
       return session;
     },

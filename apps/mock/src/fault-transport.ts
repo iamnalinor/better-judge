@@ -26,13 +26,6 @@ const throwInjectedFault = (action: string, store: DevTweaksStore): void => {
       httpStatus: 429,
     });
   }
-  if (action === "login-json" && tweaks.authFault === "captcha") {
-    throw providerError(
-      { kind: "forbidden", retryable: false },
-      new Error("Dev captcha challenge"),
-      { reason: "CAPTCHA_REQUIRED", userMessage: "Требуется проверка браузера" },
-    );
-  }
   if (action === "submit-run" && tweaks.submitOutcomeUnknown) {
     throw providerError(
       { kind: "submitOutcomeUnknown", retryable: false },

@@ -6,6 +6,7 @@ import {
   isProviderError,
   type RunDetails,
   type RunId,
+  type RunSummary,
 } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
@@ -68,12 +69,47 @@ const useRunDocument = (run: RunDetails | undefined) => {
   return runCodeRef;
 };
 
+const RunSourceBlock = ({
+  contestRef,
+  run,
+  runs,
+  runCodeRef,
+}: {
+  readonly contestRef: ContestRef;
+  readonly run: RunDetails;
+  readonly runs: readonly RunSummary[];
+  readonly runCodeRef: ReturnType<typeof useRunDocument>;
+}): JSX.Element | null => {
+  const previous =
+    run.source === undefined
+      ? undefined
+      : findAdjacentRuns(
+          runs.filter((item) => item.problemId === run.problemId),
+          run.id,
+        ).prevRun;
+  const previousSource = useRunQuery(contestRef, previous?.id, { poll: false }).data?.source;
+  return run.source === undefined ? null : (
+    <div className="mt-10">
+      <RunCode
+        code={run.source}
+        key={run.id}
+        ref={runCodeRef}
+        size="page"
+        {...(previousSource !== undefined && {
+          against: { code: previousSource, label: "предыдущей посылкой", older: true },
+        })}
+      />
+    </div>
+  );
+};
+
 const RunDetailContent = ({
   contestId,
   contestRef,
   neighbours,
   onNavigate,
   run,
+  runs,
   runCodeRef,
   status,
 }: {
@@ -85,6 +121,7 @@ const RunDetailContent = ({
   };
   readonly onNavigate: (id: RunId) => void;
   readonly run: RunDetails;
+  readonly runs: readonly RunSummary[];
   readonly runCodeRef: ReturnType<typeof useRunDocument>;
   readonly status: ReturnType<typeof useContestStatusQuery>["data"];
 }): JSX.Element => {
@@ -132,11 +169,7 @@ const RunDetailContent = ({
           size="page"
         />
       </div>
-      {run.source !== undefined && (
-        <div className="mt-10">
-          <RunCode code={run.source} key={run.id} ref={runCodeRef} size="page" />
-        </div>
-      )}
+      <RunSourceBlock contestRef={contestRef} run={run} runCodeRef={runCodeRef} runs={runs} />
       <RunNavigationFooter
         onNavigate={onNavigate}
         {...(neighbours.nextRun !== undefined && { nextRun: neighbours.nextRun })}
@@ -159,9 +192,9 @@ const RunDetailBody = ({
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
   const statusQuery = useContestStatusQuery(contestRef);
-  const runsQuery = useRunsQuery(contestRef);
+  const runs = useRunsQuery(contestRef).data ?? [];
   const runQuery = useRunQuery(contestRef, brandedRunId, { poll: true });
-  const { nextRun, prevRun } = findAdjacentRuns(runsQuery.data ?? [], brandedRunId);
+  const { nextRun, prevRun } = findAdjacentRuns(runs, brandedRunId);
   const activeRun = runQuery.data;
   const runCodeRef = useRunDocument(activeRun);
 
@@ -208,6 +241,7 @@ const RunDetailBody = ({
       onNavigate={goToRun}
       run={runQuery.data}
       runCodeRef={runCodeRef}
+      runs={runs}
       status={statusQuery.data}
     />
   );

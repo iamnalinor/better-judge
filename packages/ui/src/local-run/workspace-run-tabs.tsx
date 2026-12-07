@@ -13,10 +13,9 @@ import type { LocalTest, SampleTest } from "@better-judge/contract";
 import { Plus, X } from "../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../kit/primitives/kbd.tsx";
 import { Tabs } from "../kit/primitives/tabs.tsx";
-import { buildSampleTests } from "./local-run-model.ts";
 import { RunShortcuts } from "./run-shortcuts.tsx";
-import { useWorkspaceTestDrafts } from "./workspace-test-drafts.ts";
 import { WorkspaceTestFields } from "./workspace-test-fields.tsx";
+import { useWorkspaceTests } from "./workspace-tests.ts";
 
 export type WorkspaceRunControls = {
   readonly run: () => void;
@@ -85,44 +84,6 @@ const TestPicker = ({
     </button>
   </div>
 );
-
-const useWorkspaceTests = (samples: readonly SampleTest[], draftKey: string | undefined) => {
-  const [selectedId, setSelectedId] = useState<string>();
-  const { addEmptyTest, customTests, setCustomTests } = useWorkspaceTestDrafts(draftKey);
-  const sampleTests = buildSampleTests(samples);
-  const tests = [...sampleTests, ...customTests];
-  const selected = tests.find((test) => test.id === selectedId) ?? tests[0];
-  return {
-    addTest: () => {
-      setSelectedId(addEmptyTest());
-    },
-    deleteTest: (id: string) => {
-      setCustomTests((previous) => previous.filter((item) => item.id !== id));
-      if (selected?.id === id) {
-        setSelectedId(tests[tests.findIndex((test) => test.id === id) - 1]?.id);
-      }
-    },
-    editTest: (field: "expected" | "input", value: string) => {
-      setCustomTests((previous) =>
-        previous.map((test) => (test.id === selected?.id ? { ...test, [field]: value } : test)),
-      );
-    },
-    toggleExpected: (isChecked: boolean) => {
-      setCustomTests((previous) =>
-        previous.map(({ expected, ...test }) => {
-          if (test.id === selected?.id) {
-            return isChecked ? { ...test, expected: expected ?? "" } : test;
-          }
-          return expected === undefined ? test : { ...test, expected };
-        }),
-      );
-    },
-    isSample: sampleTests.some((test) => test.id === selected?.id),
-    selected,
-    setSelectedId,
-    tests,
-  };
-};
 
 type WorkspaceRunTabsProps = {
   readonly canRun: boolean;
@@ -234,7 +195,9 @@ export const WorkspaceRunTabs = ({
   const testsRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<RunTab>("result");
-  const testState = useWorkspaceTests(samples, draftKey);
+  const testState = useWorkspaceTests(samples, draftKey, () => {
+    setTab("tests");
+  });
   const handleAddTest = useWorkspaceRunControls({
     canRun,
     controls,

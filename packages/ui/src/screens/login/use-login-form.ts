@@ -80,6 +80,8 @@ const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
   const { mutation, submit } = action;
   const { loginRef, passwordRef, setHasLogin } = fields;
   const [validationError, setValidationError] = useState<null | string>(null);
+  const wasCancelled =
+    mutation.error instanceof DOMException && mutation.error.name === "AbortError";
 
   const resetErrors = (): void => {
     setValidationError(null);
@@ -111,7 +113,8 @@ const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
 
   return {
     errorText:
-      validationError ?? (mutation.isError ? formatInlineError(mutation.error) : undefined),
+      validationError ??
+      (!wasCancelled && mutation.isError ? formatInlineError(mutation.error) : undefined),
     handleSubmit,
     resetErrors,
   };

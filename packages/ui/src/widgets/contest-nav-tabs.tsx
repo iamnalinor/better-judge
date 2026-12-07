@@ -2,8 +2,7 @@ import { type JSX, type RefObject, useLayoutEffect, useRef, useState } from "rea
 
 import { useCapabilities, useRouterAdapter, useSession } from "../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../editor/monaco-loader.ts";
-import { contestHref, normalizeBasePath } from "../router/paths.ts";
-import { useContestStatusQuery } from "../screens/parts/session-queries.ts";
+import { contestHref } from "../router/paths.ts";
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 
 export type ContestNavTabsProps = {
@@ -27,12 +26,8 @@ const resolveActiveSection = (
   if (pathname === contestHref.standings(basePath, contestId)) {
     return "standings";
   }
-  const normalizedBase = normalizeBasePath(basePath);
-  const contestPrefix =
-    normalizedBase.length === 0
-      ? `/${encodeURIComponent(contestId)}/`
-      : `${normalizedBase}/${encodeURIComponent(contestId)}/`;
-  return pathname.startsWith(contestPrefix) ? "problems" : null;
+  const problemsHref = contestHref.problem(basePath, contestId);
+  return pathname === problemsHref || pathname.startsWith(`${problemsHref}/`) ? "problems" : null;
 };
 
 const useTabPillPosition = (
@@ -103,36 +98,25 @@ const ContestNavList = ({
   basePath,
   contestId,
   hasStandings,
-  problemsHref,
 }: {
   readonly activeSection: ActiveSection;
   readonly basePath: string;
   readonly contestId: string;
   readonly hasStandings: boolean;
-  readonly problemsHref: string | undefined;
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
   return (
     <>
-      {problemsHref === undefined ? (
-        <span
-          {...(activeSection === "problems" && { "aria-current": "page" as const })}
-          className={tabClassName(activeSection === "problems")}
-        >
-          Задачи
-        </span>
-      ) : (
-        <Link
-          {...(activeSection === "problems" && { "aria-current": "page" as const })}
-          className={tabClassName(activeSection === "problems")}
-          onFocus={preloadMonaco}
-          onMouseEnter={preloadMonaco}
-          to={problemsHref}
-        >
-          Задачи
-        </Link>
-      )}
+      <Link
+        {...(activeSection === "problems" && { "aria-current": "page" as const })}
+        className={tabClassName(activeSection === "problems")}
+        onFocus={preloadMonaco}
+        onMouseEnter={preloadMonaco}
+        to={contestHref.problem(basePath, contestId)}
+      >
+        Задачи
+      </Link>
       <Link
         {...(activeSection === "runs" && { "aria-current": "page" as const })}
         className={tabClassName(activeSection === "runs")}
@@ -155,11 +139,10 @@ const ContestNavList = ({
 
 const useContestNavState = (contestIdProp: string | undefined) => {
   const router = useRouterAdapter();
-  const { contestId, contestRef, parsedRoute } = useContestRoute(contestIdProp);
+  const { contestId, contestRef } = useContestRoute(contestIdProp);
   const safeRef = contestRef ?? EMPTY_REF;
   const session = useSession(safeRef);
   const capabilities = useCapabilities(safeRef);
-  const statusQuery = useContestStatusQuery(session === undefined ? undefined : contestRef);
   const { pathname } = router.useLocation();
 
   if (contestId === undefined || session === undefined) {
@@ -168,17 +151,12 @@ const useContestNavState = (contestIdProp: string | undefined) => {
 
   const hasStandings = capabilities?.standings === true;
 
-  const targetProblemId = parsedRoute.problemId ?? statusQuery.data?.problems[0]?.id;
   return {
     activeSection: resolveActiveSection(pathname, router.basePath, contestId),
     basePath: router.basePath,
     contestId,
     hasStandings,
     pathname,
-    problemsHref:
-      targetProblemId === undefined
-        ? undefined
-        : contestHref.problem(router.basePath, contestId, targetProblemId),
   };
 };
 
@@ -217,7 +195,6 @@ export const ContestNavTabs = ({
         basePath={state.basePath}
         contestId={state.contestId}
         hasStandings={state.hasStandings}
-        problemsHref={state.problemsHref}
       />
     </nav>
   );

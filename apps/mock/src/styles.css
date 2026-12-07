@@ -124,3 +124,162 @@
   opacity: 0;
   transform: rotate(-60deg) scale(0.6);
 }
+
+/* The Cloudflare widget as it renders in that dialog: one box, one checkbox. A stand-in, the check itself is local. */
+[data-bj-dev-captcha="widget"] {
+  --ts-bg: #fafafa;
+  --ts-line: #e0e0e0;
+  --ts-ink: #232323;
+  --ts-mute: #707070;
+  --ts-box: #cfcfcf;
+  --ts-ok: #038127;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 65px;
+  padding: 0 14px;
+  border: 1px solid var(--ts-line);
+  border-radius: 4px;
+  background: var(--ts-bg);
+  color: var(--ts-ink);
+  /* The real widget is an iframe with a system font of its own. */
+  font:
+    400 14px / 20px system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  text-align: left;
+  user-select: none;
+}
+:root[data-theme="dark"] [data-bj-dev-captcha="widget"] {
+  --ts-bg: #232323;
+  --ts-line: #4d4d4d;
+  --ts-ink: #fafafa;
+  --ts-mute: #a3a3a3;
+  --ts-box: #7a7a7a;
+  --ts-ok: #32b14f;
+}
+[data-bj-dev-captcha="box"] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ts-box);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ts-ok);
+  transition: border-color 150ms ease-out;
+}
+:root[data-theme="dark"] [data-bj-dev-captcha="box"] {
+  background: #1b1b1b;
+}
+[data-bj-dev-captcha="widget"]:not([aria-disabled="true"]):hover [data-bj-dev-captcha="box"] {
+  border-color: var(--ts-ink);
+}
+[data-bj-dev-captcha="widget"][data-st="checking"] [data-bj-dev-captcha="box"] {
+  border-color: transparent;
+  color: var(--ts-mute);
+}
+[data-bj-dev-captcha="widget"][data-st="done"] [data-bj-dev-captcha="box"] {
+  border-color: var(--ts-ok);
+}
+[data-bj-dev-captcha="foot"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--ts-mute);
+}
+
+[data-bj-prototype-dialog="modal-dialog"] {
+  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+[data-bj-prototype-dialog="modal-dialog"][data-state="open"] {
+  pointer-events: auto;
+}
+[data-bj-prototype-dialog="modal-backdrop"] {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.32);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 150ms var(--modal-ease);
+}
+[data-bj-prototype-dialog="modal-dialog"][data-state="open"]
+  [data-bj-prototype-dialog="modal-backdrop"] {
+  opacity: 1;
+}
+[data-bj-prototype-dialog="modal-slot"] {
+  position: relative;
+  z-index: 1;
+  width: min(372px, 100%);
+  transform-origin: top center;
+  opacity: 0;
+  transform: scale(0.96);
+  filter: blur(4px);
+  will-change: opacity, transform, filter;
+  transition:
+    opacity 150ms var(--modal-ease),
+    transform 150ms var(--modal-ease),
+    filter 150ms var(--modal-ease);
+}
+[data-bj-prototype-dialog="modal-dialog"][data-state="open"]
+  [data-bj-prototype-dialog="modal-slot"] {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+}
+[data-bj-prototype-dialog="modal-dialog"][data-state="closing"]
+  [data-bj-prototype-dialog="modal-slot"] {
+  opacity: 0;
+  transform: scale(1);
+  filter: blur(2px);
+  transition:
+    opacity 150ms var(--modal-ease),
+    filter 150ms var(--modal-ease);
+}
+
+[data-bj-prototype-dialog="captcha-card"] {
+  position: relative;
+  width: 100%;
+  padding: 22px 24px 24px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.06),
+    0 16px 48px rgb(0 0 0 / 0.16);
+}
+:root[data-theme="dark"] [data-bj-prototype-dialog="captcha-card"] {
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.4),
+    0 16px 48px rgb(0 0 0 / 0.5);
+}
+[data-bj-prototype-dialog="captcha-title"] {
+  margin: 0 32px 16px 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+[data-bj-prototype-dialog="captcha-x"] {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-bj-prototype-dialog="modal-slot"],
+  [data-bj-prototype-dialog="modal-backdrop"] {
+    transition: none;
+  }
+}

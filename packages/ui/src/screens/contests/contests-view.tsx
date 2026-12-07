@@ -10,7 +10,6 @@ import type {
 import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
-import { VerdictChip } from "../../kit/display/verdict.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -21,6 +20,7 @@ import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
+import { ProblemChip } from "./contest-problem-chip.tsx";
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
@@ -72,8 +72,6 @@ const ContestProgress = ({
   readonly problems: readonly ProblemSummary[] | undefined;
   readonly runs: readonly RunSummary[] | undefined;
 }): JSX.Element => {
-  const router = useRouterAdapter();
-  const Link = router.Link;
   const { latest, solved } = summarizeProgress(runs ?? []);
   return (
     <>
@@ -81,29 +79,14 @@ const ContestProgress = ({
         {problems === undefined || runs === undefined ? "—" : `${solved.size} / ${problems.length}`}
       </span>
       <span className="relative z-1 col-span-2 col-start-2 row-start-2 mt-2 flex flex-wrap gap-x-0.5 gap-y-[3px] justify-self-start px-3 sm:gap-x-[3px] md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
-        {problems?.map((problem) => {
-          const run = latest.get(problem.id);
-          const title =
-            problem.title === undefined
-              ? problem.shortName
-              : `${problem.shortName}. ${problem.title}`;
-          return (
-            <Link
-              aria-label={title}
-              className="bj-press flex rounded-[5px] hover:opacity-80"
-              key={problem.id}
-              onFocus={preloadMonaco}
-              onMouseEnter={preloadMonaco}
-              title={title}
-              to={contestHref.problem(router.basePath, contestRef.contestId, problem.id)}
-            >
-              <VerdictChip
-                className="min-w-7! px-0! lg:min-w-8!"
-                {...(run === undefined ? { tone: "empty" as const } : { verdict: run.verdict })}
-              />
-            </Link>
-          );
-        })}
+        {problems?.map((problem) => (
+          <ProblemChip
+            contestRef={contestRef}
+            key={problem.id}
+            problem={problem}
+            run={latest.get(problem.id)}
+          />
+        ))}
       </span>
     </>
   );
@@ -121,17 +104,13 @@ const ContestRow = ({
   const router = useRouterAdapter();
   const Link = router.Link;
   const session = useSession(contest.ref);
+  const sessionHref = contestHref.problem(router.basePath, contest.ref.contestId);
   const loginHref = buildQueryHref(
     contestHref.login(router.basePath),
-    new URLSearchParams({ contestId: contest.ref.contestId }),
+    new URLSearchParams({ contestId: contest.ref.contestId, next: sessionHref }),
   );
   const status = useContestStatusQuery(contest.ref).data;
   const runs = useRunsQuery(contest.ref).data;
-  const cachedProblemId = status?.problems[0]?.id;
-  const sessionHref =
-    cachedProblemId === undefined
-      ? contestHref.runs(router.basePath, contest.ref.contestId)
-      : contestHref.problem(router.basePath, contest.ref.contestId, cachedProblemId);
   const href = session === undefined ? loginHref : sessionHref;
 
   return (

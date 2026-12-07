@@ -121,6 +121,24 @@ describe("participant replies", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("reopens a saved participant session without sending another login", async () => {
+    const saved = {
+      ref,
+      user: { id: "1", login: "user", displayName: "User" },
+      pair: { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" },
+    };
+    const send = vi
+      .fn<Transport["send"]>()
+      .mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }));
+    const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
+
+    await expect(provider.restoreSession(saved)).resolves.toMatchObject({ ref, user: saved.user });
+    expect(send.mock.calls[0]?.[0].body).toEqual(
+      new URLSearchParams({ action: "contest-status-json", json: "1", ...saved.pair }),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts a legacy numeric rejection", () => {
     expect(() => unwrap('{"ok":false,"error":{"num":148}}', "contest-status-json")).toThrow(
       "sessionExpired (ERR_INV_SESSION)",

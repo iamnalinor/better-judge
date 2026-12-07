@@ -5,6 +5,7 @@ import { problemId, runId } from "@better-judge/contract";
 import type { Client } from "../src/client/ejudge-client.ts";
 
 import { files } from "../src/session/files.ts";
+import { runSource } from "../src/session/run-source.ts";
 
 function fileResponse(payload: string, init: ResponseInit = {}) {
   const response = new Response(payload, init);
@@ -23,13 +24,27 @@ function fileResponse(payload: string, init: ResponseInit = {}) {
       throw new Error("Expected file request");
     },
   };
-  return { api: files(api), bytes, text };
+  return { api: files(api), bytes, text, source: runSource(api) };
 }
 
 const get = async (fixture: ReturnType<typeof fileResponse>) =>
   await fixture.api.attachment(problemId("1"), "file");
 
 describe("binary CGI responses", () => {
+  it("reuses source for the same submission and respects a judge refusal", async () => {
+    const id = runId("15");
+    const source = fileResponse("#error intentional\n", {
+      headers: { "content-type": "text/plain" },
+    });
+    await expect(source.source(id)).resolves.toBe("#error intentional\n");
+    await expect(source.source(id)).resolves.toBe("#error intentional\n");
+    expect(source.text).toHaveBeenCalledTimes(1);
+    const refused = fileResponse('{"ok":false,"error":{"symbol":"ERR_SOURCE_VIEW_DISABLED"}}', {
+      headers: { "content-type": "text/json" },
+    });
+    await expect(refused.source(id)).resolves.toBeUndefined();
+  });
+
   it.each([
     {
       mime: "text/html",

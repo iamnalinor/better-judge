@@ -20,7 +20,7 @@ const toHostPath = (path: string): string => {
   }
   switch (segments.length) {
     case 1: {
-      return /^\d+$/u.test(contestId) ? `/contests/${contestId}` : path;
+      return /^\d+$/u.test(contestId) ? `/contests/${contestId}/problem` : path;
     }
     case 2: {
       return section === "runs" || section === "standings"
@@ -112,7 +112,7 @@ const mapRoutes = (routes: readonly RouteObject[]): RouteObject[] => {
       continue;
     }
     const { children, path } = route;
-    if (path === ":contestId/:problemId") {
+    if (path === ":contestId/:problemId?") {
       mapped.push(
         { ...route, path: "contests/:contestId/problem/:problemId?" },
         { ...route, path: "contests/:contestId" },

@@ -127,6 +127,7 @@ const decorateProblem = async (
 
 export type DecoratedSessionRegistry = {
   readonly decorate: (raw: ContestSession) => ContestSession;
+  readonly register: (raw: ContestSession) => ContestSession;
   readonly activeRawSessions: () => readonly ContestSession[];
 };
 
@@ -238,6 +239,10 @@ export const createDevAdapters = (
 
   const registry: DecoratedSessionRegistry = {
     decorate,
+    register: (raw) => {
+      rawSessions.set(sessionKey(raw), raw);
+      return decorate(raw);
+    },
     activeRawSessions: () => [...rawSessions.values()],
   };
 
@@ -253,10 +258,7 @@ export const createDevAdapters = (
   const sessionAdapter: SiteAdapter = {
     id: "dev-session",
     matches: () => true,
-    decorate: (session) => {
-      rawSessions.set(sessionKey(session), session);
-      return decorate(session);
-    },
+    decorate: registry.register,
   };
 
   return { adapters: [catalogAdapter, sessionAdapter], registry };

@@ -19,6 +19,7 @@ import { decodeStatement } from "../statement/statement.ts";
 import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
+import { runSource } from "./run-source.ts";
 import { customRun, submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
@@ -27,7 +28,13 @@ export type EjudgeSession = ContestSession & {
     signal?: AbortSignal,
   ) => Promise<readonly ClarificationSummary[]>;
 };
-type Context = { ref: ContestRef; user: UserIdentity; transport: Transport; observe: Observe };
+type Context = {
+  ref: ContestRef;
+  user: UserIdentity;
+  transport: Transport;
+  observe: Observe;
+  restoring?: boolean;
+};
 function credentials(initial: SessionPair) {
   let pair: SessionPair | undefined = initial;
   return {
@@ -49,6 +56,7 @@ function sessionReads(
   auth: ReturnType<typeof credentials>,
 ) {
   let depth: ProtocolDepth = "verdict";
+  const readSource = runSource(api);
   const run: ContestSession["run"] = async (id, signal) => {
     const result = await api.json(
       {
@@ -68,7 +76,8 @@ function sessionReads(
     if (inline !== "unknown") {
       context.observe("inlineTests", inline);
     }
-    return result;
+    const source = await readSource(id, signal);
+    return source === undefined ? result : { ...result, source };
   };
   const statement: ContestSession["statement"] = async (id, signal) =>
     await api.read(
@@ -144,7 +153,11 @@ export async function openSession(
     });
     return session;
   } catch (error) {
-    await Promise.allSettled([logout()]);
+    if (ctx.restoring === true) {
+      auth.clear();
+    } else {
+      await Promise.allSettled([logout()]);
+    }
     throw error;
   }
 }

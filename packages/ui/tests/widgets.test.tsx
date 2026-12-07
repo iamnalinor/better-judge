@@ -72,7 +72,7 @@ describe("header widgets", () => {
 
     expect(await screen.findByRole("link", { name: "Задачи" })).toHaveAttribute(
       "href",
-      "/ejudge/2401/1",
+      "/ejudge/2401",
     );
     expect(screen.getByRole("link", { name: "Посылки" })).toHaveAttribute(
       "href",

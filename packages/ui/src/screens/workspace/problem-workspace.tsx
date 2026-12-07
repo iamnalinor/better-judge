@@ -18,6 +18,7 @@ import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { latestRunByProblem, useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
 import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
+import { useWorkspaceEntry } from "./workspace-entry.ts";
 import { WorkspaceDesktopLayout, WorkspaceMobileLayout } from "./workspace-layout.tsx";
 import { useWorkspaceTabState } from "./workspace-route.ts";
 import { WorkspaceStatement } from "./workspace-statement.tsx";
@@ -97,24 +98,30 @@ const WorkspaceLayout = ({
   );
 };
 
+type WorkspaceContentProps = Pick<ProblemWorkspaceProps, "renderEditor" | "renderLocalRun"> & {
+  readonly contestId: string;
+  readonly contestRef: ContestRef;
+  readonly rawProblemId: string | undefined;
+};
+
 const WorkspaceContent = ({
   contestId,
   contestRef,
   rawProblemId,
   renderEditor,
   renderLocalRun,
-}: {
-  readonly contestId: string;
-  readonly contestRef: ContestRef;
-  readonly rawProblemId: string | undefined;
-  readonly renderEditor?: (props: WorkspaceEditorSlotProps) => ReactNode;
-  readonly renderLocalRun?: (props: WorkspaceLocalRunSlotProps) => ReactNode;
-}): JSX.Element => {
+}: WorkspaceContentProps): JSX.Element => {
   const app = useContestApp();
   const router = useRouterAdapter();
   const tabs = useWorkspaceTabState();
   const model = useWorkspaceModel(contestRef, rawProblemId, tabs.openRunId);
   const isWide = useIsWideViewport();
+  useWorkspaceEntry({
+    ref: contestRef,
+    userId: model.user?.id,
+    activeProblemId: model.activeProblemId,
+    rawProblemId,
+  });
 
   const isNotFound =
     rawProblemId !== undefined &&

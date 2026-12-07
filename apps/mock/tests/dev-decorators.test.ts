@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   type ContestProvider,
   type ContestSession,
-  isProviderError,
   languageId,
   problemId,
   runId,
@@ -12,6 +11,7 @@ import {
 } from "@better-judge/contract";
 
 import { createDevAdapters } from "../src/dev-adapter.ts";
+import { createDevCaptcha } from "../src/dev-captcha.tsx";
 import { createDevRunner } from "../src/dev-runner.ts";
 import { createDevTweaksStore } from "../src/dev-tweaks.ts";
 import { createFaultTransport } from "../src/fault-transport.ts";
@@ -117,19 +117,28 @@ describe("createFaultTransport", () => {
     ).rejects.toMatchObject({ kind: "sessionExpired" });
     expect(store.getSnapshot().expireSession).toBe(false);
 
-    store.set({ authFault: "captcha" });
+    store.set({ authFault: "rateLimited" });
     await expect(
       transport.send({
         method: "POST",
         url: "http://127.0.0.1/ejudge",
         body: new URLSearchParams({ action: "login-json" }),
       }),
-    ).rejects.toSatisfy(
-      (err: unknown) =>
-        isProviderError(err) &&
-        err.kind === "forbidden" &&
-        err.message.includes("CAPTCHA_REQUIRED"),
-    );
+    ).rejects.toMatchObject({ kind: "rateLimited" });
+  });
+});
+
+describe("createDevCaptcha", () => {
+  it("waits for confirmation and resolves a dismissed check separately", async () => {
+    const captcha = createDevCaptcha();
+    const first = captcha.check();
+    expect(captcha.getSnapshot()).toBe(true);
+    captcha.complete(false);
+    await expect(first).resolves.toBe(false);
+    const second = captcha.check();
+    captcha.complete(true);
+    await expect(second).resolves.toBe(true);
+    expect(captcha.getSnapshot()).toBe(false);
   });
 });
 

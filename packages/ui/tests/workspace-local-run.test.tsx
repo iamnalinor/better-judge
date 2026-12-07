@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -94,6 +94,11 @@ describe("workspace shared LocalRunPanel integration", () => {
     const customInput = screen.getByRole("textbox", { name: "Ввод" });
     await user.type(customInput, "10 20");
     expect(customInput).toHaveValue("10 20");
+    await user.click(screen.getByRole("button", { name: "Удалить Тест 1" }));
+    expect(screen.queryByRole("button", { name: "Тест 1" })).toBeNull();
+    fireEvent.keyDown(document.body, { code: "KeyZ", key: "z", ctrlKey: true });
+    expect(screen.getByRole("button", { name: "Тест 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("textbox", { name: "Ввод" })).toHaveValue("10 20");
     app.dispose();
   });
 
