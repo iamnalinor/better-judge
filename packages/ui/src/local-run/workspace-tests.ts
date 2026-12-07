@@ -9,7 +9,6 @@ type WorkspaceTests = {
   readonly addTest: () => void;
   readonly deleteTest: (id: string) => void;
   readonly editTest: (field: "expected" | "input", value: string) => void;
-  readonly toggleExpected: (isChecked: boolean) => void;
   readonly isSample: boolean;
   readonly selected: LocalTest | undefined;
   readonly setSelectedId: (id: string) => void;
@@ -84,16 +83,14 @@ export const useWorkspaceTests = (
     },
     editTest: (field: "expected" | "input", value: string) => {
       setCustomTests((previous) =>
-        previous.map((test) => (test.id === selected?.id ? { ...test, [field]: value } : test)),
-      );
-    },
-    toggleExpected: (isChecked: boolean) => {
-      setCustomTests((previous) =>
-        previous.map(({ expected, ...test }) => {
-          if (test.id === selected?.id) {
-            return isChecked ? { ...test, expected: expected ?? "" } : test;
+        previous.map((test) => {
+          if (test.id !== selected?.id) {
+            return test;
           }
-          return expected === undefined ? test : { ...test, expected };
+          if (field === "input") {
+            return { ...test, input: value };
+          }
+          return value === "" ? { id: test.id, input: test.input } : { ...test, expected: value };
         }),
       );
     },

@@ -107,6 +107,30 @@ describe("submission with an unknown outcome", () => {
     localStorage.clear();
   });
 
+  it("explains a passed deadline in the disabled submit action's tooltip", async () => {
+    const submit = vi.fn<ContestSession["submit"]>();
+    const base = await contestWithDraft(submit, () => Promise.resolve([]));
+    const { app } = mountWorkspace({
+      ...base,
+      deadlines: {
+        load: () =>
+          Promise.resolve([{ at: Date.now() - 60_000, title: "Дедлайн", blocksSubmission: true }]),
+      },
+      problem: () => Promise.resolve({ ...problem, submittable: false }),
+    });
+    await settle();
+
+    const send = screen.getByRole("button", { name: "Отправить" });
+    expect(send).toBeDisabled();
+    const tooltip = screen.getByText(/^Дедлайн был /u);
+    expect(tooltip).toHaveAttribute("role", "tooltip");
+    expect(tooltip).toHaveAttribute("aria-hidden", "true");
+    expect(send.parentElement).toHaveAttribute("aria-describedby", tooltip.id);
+    fireEvent.click(send);
+    expect(submit).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
   it("sends the submission once, offers to check the runs, and resends only on an explicit click", async () => {
     const submit = vi.fn<ContestSession["submit"]>(() =>
       Promise.reject(

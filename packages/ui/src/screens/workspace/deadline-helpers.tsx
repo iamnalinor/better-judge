@@ -16,8 +16,8 @@ export const sortDeadlinesForProblem = (
     .toSorted((a, b) => a.at - b.at);
 
 /**
-Finds the latest passed note with `blocksSubmission` for this problem or contest
-and formats `{title} · {date} ({elapsed})` without inflecting `title`.
+Finds the latest passed note with `blocksSubmission` for this problem or contest.
+The standard deadline uses the prototype tooltip. Custom titles keep provider wording.
 */
 export const formatBlockingDeadlineNotice = (
   notes: readonly DeadlineNote[],
@@ -28,9 +28,13 @@ export const formatBlockingDeadlineNotice = (
     (note) => note.blocksSubmission === true && note.at <= nowMs,
   );
   const latest = passedBlocking.at(-1);
-  return latest === undefined
-    ? null
-    : `${latest.title} · ${formatShortDate(latest.at)} (${formatElapsedAgo(latest.at, nowMs)})`;
+  if (latest === undefined) {
+    return null;
+  }
+  const elapsed = formatElapsedAgo(latest.at, nowMs);
+  return latest.title === "Дедлайн"
+    ? `Дедлайн был ${elapsed}`
+    : `${latest.title} · ${formatShortDate(latest.at)} (${elapsed})`;
 };
 
 export type DeadlineStripProps = {

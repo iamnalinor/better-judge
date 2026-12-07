@@ -102,7 +102,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
-  it("opens a new test before running and can check for empty output", async () => {
+  it("opens a new test before running and only checks a non-empty expected field", async () => {
     const user = userEvent.setup();
     const run = vi.fn<Runner["run"]>(() =>
       Promise.resolve({ kind: "executed", approximate: false, tests: [] }),
@@ -114,10 +114,21 @@ describe("workspace shared LocalRunPanel integration", () => {
     expect(run).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Тест 1" })).toBeVisible();
 
-    await user.click(screen.getByRole("checkbox", { name: "Проверять вывод" }));
+    expect(screen.queryByRole("checkbox", { name: "Проверять вывод" })).toBeNull();
+    const expected = screen.getByRole("textbox", { name: "Ожидаемый вывод" });
+    expect(expected).toHaveAttribute("placeholder", "Можно не заполнять");
+    await user.type(expected, "5");
     await user.click(runButton);
     expect(run).toHaveBeenCalledWith(
-      expect.objectContaining({ tests: [{ id: "custom-1", input: "", expected: "" }] }),
+      expect.objectContaining({ tests: [{ id: "custom-1", input: "", expected: "5" }] }),
+      expect.any(AbortSignal),
+    );
+
+    await user.click(screen.getByRole("tab", { name: "Тесты 1" }));
+    await user.clear(expected);
+    await user.click(runButton);
+    expect(run).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tests: [{ id: "custom-1", input: "" }] }),
       expect.any(AbortSignal),
     );
     app.dispose();

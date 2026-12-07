@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import { isProviderError } from "@better-judge/contract";
 
+import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Check, Spinner, Upload } from "../../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
@@ -91,25 +92,20 @@ export const SubmitButtonGroup = ({
   submittable,
   tall = false,
 }: SubmitButtonGroupProps): JSX.Element => {
-  const hasBlockingBanner = !submittable && blockingNotice !== null;
+  const closedTip = submittable ? null : blockingNotice;
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      {hasBlockingBanner && (
-        <span className="text-caption text-muted" role="status">
-          {blockingNotice}
-        </span>
-      )}
+    <Tip className="inline-flex flex-none" label={closedTip}>
       <button
         className={`bj-press hit-44 relative flex items-center gap-1.5 rounded-md border-0 px-3 ${tall ? "min-h-11 text-subhead" : "h-8 text-footnote"} font-semibold whitespace-nowrap ${canSubmit || justSent ? "bg-ink text-paper not-disabled:hover:bg-ink-hover" : "bg-wash text-muted"}`}
         disabled={!canSubmit}
         onClick={onSubmit}
-        title={hasBlockingBanner ? blockingNotice : keysText(SHORTCUTS.submit)}
+        title={closedTip === null ? keysText(SHORTCUTS.submit) : undefined}
         type="button"
       >
         <SubmitGlyph isJustSent={justSent} isSending={sending} />
         {submitButtonText(sending, justSent)}
       </button>
-    </div>
+    </Tip>
   );
 };

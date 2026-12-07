@@ -234,7 +234,6 @@ export const WorkspaceRunTabs = ({
           <WorkspaceTestFields
             isSample={testState.isSample}
             onEdit={testState.editTest}
-            onToggleExpected={testState.toggleExpected}
             test={testState.selected}
           />
         )}

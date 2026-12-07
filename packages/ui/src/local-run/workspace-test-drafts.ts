@@ -19,17 +19,16 @@ const readTests = (key: string | undefined): readonly LocalTest[] => {
   try {
     const raw = key === undefined ? null : localStorage.getItem(key);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-    // Older drafts stored a bare array where an empty expected value meant no check.
-    if (Array.isArray(parsed)) {
-      return parsed
-        .filter(isStoredTest)
-        .map(({ expected, ...test }) =>
-          expected === "" || expected === undefined ? test : { ...test, expected },
-        );
-    }
+    // Both historical draft formats are accepted. An empty field skips comparison.
     const tests =
-      typeof parsed === "object" && parsed !== null && "tests" in parsed ? parsed.tests : undefined;
-    return Array.isArray(tests) ? tests.filter(isStoredTest) : [];
+      typeof parsed === "object" && parsed !== null && "tests" in parsed ? parsed.tests : parsed;
+    return Array.isArray(tests)
+      ? tests
+          .filter(isStoredTest)
+          .map(({ expected, ...test }) =>
+            expected === "" || expected === undefined ? test : { ...test, expected },
+          )
+      : [];
   } catch {
     return [];
   }
