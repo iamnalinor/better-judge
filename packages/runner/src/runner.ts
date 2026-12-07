@@ -23,12 +23,21 @@ export type LocalRunner = Runner & {
 type Options = { assetsBaseUrl: string | URL; logger?: Logger };
 type Context = { logger: Logger | undefined; slot: FamilySlot; signal: AbortSignal; job: RunJob };
 const DEFAULT_MEMORY = 64 * 1024 * 1024;
-function formatOutputOverflow(
-  overflow: NonNullable<Execution["overflow"]>,
-  stderr: string,
-): string {
+function formatOutputOverflow(overflow: NonNullable<Execution["overflow"]>): string {
   const stream = overflow === "both" ? "stdout и stderr" : overflow;
-  const note = `Превышен лимит вывода локального запуска.\n${MAX_OUTPUT / 1024} КиБ на поток · ${stream}.\n\n`;
+  return `Превышен лимит вывода локального запуска.\n${MAX_OUTPUT / 1024} КиБ на поток · ${stream}.`;
+}
+
+const customFailure = {
+  RT: "Ошибка выполнения (RT).",
+  ML: "Превышен лимит памяти (ML).",
+};
+
+function prependDiagnostic(stderr: string, diagnostic: string | undefined): string {
+  if (diagnostic === undefined) {
+    return stderr;
+  }
+  const note = `${diagnostic}\n\n`;
   const encoder = new TextEncoder();
   const buffer = new Uint8Array(MAX_OUTPUT - encoder.encode(note).length);
   const { written } = encoder.encodeInto(stderr, buffer);
@@ -40,13 +49,17 @@ function result(
   execution: Omit<Execution, "status"> & { status: "TL" | Execution["status"] },
 ): LocalTestResult {
   const { overflow, stdout, stderr, timeMs, status } = execution;
+  const isUngraded = test.expected === undefined;
+  const failure =
+    isUngraded && (status === "RT" || status === "ML") ? customFailure[status] : undefined;
+  const diagnostic = overflow === undefined ? failure : formatOutputOverflow(overflow);
   const detail = {
     id: test.id,
     stdout,
-    stderr: overflow === undefined ? stderr : formatOutputOverflow(overflow, stderr),
+    stderr: prependDiagnostic(stderr, diagnostic),
     timeMs,
   };
-  if (test.expected === undefined) {
+  if (isUngraded) {
     return { ...detail, verdict: "unchecked" };
   }
   if (status === "ok") {

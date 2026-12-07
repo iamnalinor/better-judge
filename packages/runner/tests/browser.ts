@@ -8,11 +8,12 @@ import { chromium, type Page } from "playwright";
 
 import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
-import { brokenAssets } from "./support/assets.ts";
+import { brokenAssets, manifestRecovery } from "./support/assets.ts";
 import { checkCompilerOptions } from "./support/compiler-options.ts";
 import { checkCppExceptions } from "./support/cpp-exceptions.ts";
 import { checkNativeLimits, checkStackLimits } from "./support/native-limits.ts";
 import { checkOutputLimits } from "./support/output-limits.ts";
+import { checkCustomFailures, checkPythonShutdown } from "./support/script-exit.ts";
 
 const directory = path.join(import.meta.dirname, "../../../.cache/runner-browser");
 const assets = path.join(directory, "assets");
@@ -252,6 +253,8 @@ try {
     assert.ok(ce.compilerLog.length > 0);
     assert.ok(ce.approximate);
   }
+  await checkPythonShutdown(run);
+  await checkCustomFailures(run);
   await pythonLimits();
   await checkLegacyCpp();
   await checkCppExceptions(run);
@@ -272,6 +275,7 @@ try {
     executed(await run({ family: "c", source: sum.c, tests: sample }))[0]?.verdict,
     "OK",
   );
+  await manifestRecovery(page);
   process.stdout.write("Browser runner checks passed\n");
 } finally {
   await browser.close();

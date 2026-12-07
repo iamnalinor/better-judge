@@ -1,6 +1,6 @@
 import type { AppliedCompileOptions, LocalCompileOptions, Toolchain } from "@better-judge/contract";
 
-import { compileProfile } from "./profile.ts";
+import { compileProfile, legacyStandardFlags } from "./profile.ts";
 
 const LEGACY_STANDARDS = {
   c: new Set(["c89", "gnu89", "c90", "gnu90", "iso9899:1990"]),
@@ -60,7 +60,7 @@ function flagsForStandard(
     return profile.flags;
   }
   return LEGACY_STANDARDS[profile.family].has(standard.slice(5))
-    ? profile.flags.map((flag) => (flag.startsWith("-std=") ? standard : flag))
+    ? legacyStandardFlags(profile.family, standard)
     : [standard];
 }
 

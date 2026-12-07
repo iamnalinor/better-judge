@@ -41,7 +41,8 @@ async function initialize(assets: Assets, limit: number): Promise<PyodideInterfa
 }
 const EXECUTE = `
 def __bj_run():
-    import sys, traceback, marshal, types
+    import atexit, sys, traceback, marshal, types
+    run_exitfuncs = atexit._run_exitfuncs
     original_main = sys.modules["__main__"]
     script = types.ModuleType("__main__")
     script.__file__ = "main.py"
@@ -53,17 +54,28 @@ def __bj_run():
     except MemoryError:
         return "ML"
     except SystemExit as exc:
-        if exc.code is None or exc.code == 0:
+        code = exc.code
+        if code is None:
             return "ok"
-        print(exc.code, file=sys.stderr)
+        if issubclass(type(code), int):
+            code = int.__index__(code)
+            # Match the Linux judge: CPython converts to long, and POSIX keeps the low byte.
+            if not -(1 << 63) <= code < (1 << 63):
+                print("OverflowError: Python int too large to convert to C long", file=sys.stderr)
+                return "RT"
+            return "RT" if code & 255 else "ok"
+        print(code, file=sys.stderr)
         return "RT"
     except BaseException as exc:
         traceback.print_exception(type(exc), exc, exc.__traceback__.tb_next)
         return "RT"
     finally:
-        sys.modules["__main__"] = original_main
-        sys.stdout.flush()
-        sys.stderr.flush()
+        try:
+            run_exitfuncs()
+        finally:
+            sys.modules["__main__"] = original_main
+            sys.stdout.flush()
+            sys.stderr.flush()
     return "ok"
 __bj_run()
 `;

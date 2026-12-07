@@ -75,9 +75,35 @@ async function checkOverrides(run: Run): Promise<void> {
   assert.equal(override.compileOptions.text, manual);
 }
 
+async function checkModernDowngrades(run: Run): Promise<void> {
+  const cases = [
+    {
+      family: "c",
+      kind: "gcc",
+      source: LOOP,
+      compileOptions: { published: "-std=gnu89" },
+      diagnostic: /C99|gcc-compat/u,
+    },
+    {
+      family: "cpp",
+      kind: "g++",
+      source: "int main() { auto value = 0; return value; }",
+      compileOptions: { published: "-std=gnu++17", manual: "-std=gnu++98" },
+      diagnostic: /c\+\+11-extensions/u,
+    },
+  ] as const;
+  for (const { diagnostic, ...job } of cases) {
+    const report = await run({ ...job, version: "12.2.0", tests: expected });
+    assert.equal(report.kind, "compileError");
+    assert.match(report.compilerLog, diagnostic);
+    assert.deepEqual(report.compileOptions?.unsupported, []);
+  }
+}
+
 export async function checkCompilerOptions(run: Run): Promise<void> {
   await checkStandards(run);
   await checkOverrides(run);
+  await checkModernDowngrades(run);
   const math = await run({
     ...LEGACY_C,
     source:

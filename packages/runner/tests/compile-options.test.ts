@@ -62,6 +62,26 @@ describe("resolveCompileOptions", () => {
   );
 
   it.each([
+    [legacyC, "-std=gnu89", ["-std=gnu89", "-Werror=gcc-compat"]],
+    [
+      legacyCpp,
+      "-std=gnu++98",
+      ["-std=gnu++98", "-Werror=c++11-extensions", "-Wno-c++11-long-long"],
+    ],
+  ] as const)(
+    "applies legacy guards to an explicit standard on GCC 12",
+    (toolchain, standard, flags) => {
+      const plan = resolveCompileOptions(
+        { ...toolchain, version: "12.2.0" },
+        { published: standard },
+      );
+
+      expect(plan.flags).toEqual(flags);
+      expect(plan.options?.unsupported).toEqual([]);
+    },
+  );
+
+  it.each([
     ["-std=gnu99", legacyC],
     ["-std=gnu++11", legacyCpp],
   ] as const)("drops the legacy guards for %s", (standard, toolchain) => {

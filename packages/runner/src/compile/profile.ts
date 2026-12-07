@@ -2,6 +2,12 @@ import type { LanguageFamily, Toolchain } from "@better-judge/contract";
 
 type CompileProfile = { family: LanguageFamily; flags: string[]; approximate: boolean };
 
+export function legacyStandardFlags(family: "c" | "cpp", standard: string): string[] {
+  return family === "cpp"
+    ? [standard, "-Werror=c++11-extensions", "-Wno-c++11-long-long"]
+    : [standard, "-Werror=gcc-compat"];
+}
+
 export function compileProfile(toolchain: Toolchain): CompileProfile {
   const { family, kind, version } = toolchain;
   const compiler = kind.toLowerCase();
@@ -17,10 +23,7 @@ export function compileProfile(toolchain: Toolchain): CompileProfile {
   if (version === "4.4.3" && ["gcc", "g++"].includes(compiler)) {
     return {
       family,
-      flags:
-        family === "cpp"
-          ? ["-std=gnu++98", "-Werror=c++11-extensions", "-Wno-c++11-long-long"]
-          : ["-std=gnu89", "-Werror=gcc-compat"],
+      flags: legacyStandardFlags(family, family === "cpp" ? "-std=gnu++98" : "-std=gnu89"),
       approximate: false,
     };
   }
