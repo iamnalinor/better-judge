@@ -276,6 +276,36 @@ describe("header widgets", () => {
     app.dispose();
   });
 
+  it("uses the eJudge clock when the local countdown would already have expired", async () => {
+    vi.useFakeTimers();
+    const now = new Date("2026-12-07T10:00:00Z").getTime();
+    vi.setSystemTime(now);
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    const session = createMockSession();
+    const status = await session.status();
+    app.setSession({
+      ...session,
+      status: () => Promise.resolve({ ...status, clockOffsetMs: -10 * 60_000 }),
+      deadlines: {
+        load: () => Promise.resolve([{ at: now - 5 * 60_000, title: "Дедлайн" }]),
+      },
+    });
+
+    render(
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={["/ejudge/2401/1"]}>
+          <DeadlineBadge compact />
+        </MemoryRouter>
+      </ContestAppProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText("0:05:00")).toBeVisible();
+    app.dispose();
+  });
+
   it("uses the prototype label and full month for an upcoming contest deadline", async () => {
     const at = new Date(2026, 11, 12, 10).getTime();
     vi.useFakeTimers();

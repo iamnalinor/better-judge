@@ -1,5 +1,5 @@
 import { renderToString } from "katex";
-import { type JSX, useLayoutEffect, useRef } from "react";
+import { type JSX, useLayoutEffect, useMemo, useRef } from "react";
 
 import type { SampleTest, SanitizedHtml, Statement } from "@better-judge/contract";
 
@@ -176,6 +176,40 @@ const StatementFormatBody = ({
   );
 };
 
+const hasLabel = (label: Element | null | undefined, pattern: RegExp): boolean =>
+  pattern.test(label?.textContent.trim() ?? "");
+
+const readInlineSample = (label: Element): SampleTest | undefined => {
+  const input = label.nextElementSibling;
+  const outputLabel = input?.nextElementSibling;
+  const output = outputLabel?.nextElementSibling;
+  return input?.localName === "pre" &&
+    output?.localName === "pre" &&
+    hasLabel(label, /^(?:input|входные данные)$/iu) &&
+    hasLabel(outputLabel, /^(?:output|выходные данные)$/iu)
+    ? { input: input.textContent, expected: output.textContent }
+    : undefined;
+};
+
+const findSeparateSamples = (
+  html: SanitizedHtml,
+  samples: readonly SampleTest[],
+): readonly SampleTest[] => {
+  if (typeof document === "undefined" || samples.length === 0) {
+    return samples;
+  }
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const inlineSamples = [...template.content.querySelectorAll("h4")]
+    .map((label) => readInlineSample(label))
+    .filter((inline) => inline !== undefined);
+  return samples.filter((sample) =>
+    inlineSamples.every(
+      (inline) => inline.input !== sample.input || inline.expected !== sample.expected,
+    ),
+  );
+};
+
 export type StatementBodyProps = {
   readonly statement: Statement;
   readonly fallbackSamples?: readonly SampleTest[];
@@ -188,7 +222,10 @@ export const StatementBody = ({
   loadAttachment,
   statement,
 }: StatementBodyProps): JSX.Element => {
-  const samples = statement.samples ?? fallbackSamples ?? [];
+  const samples = useMemo(() => {
+    const resolved = statement.samples ?? fallbackSamples ?? [];
+    return statement.format === "html" ? findSeparateSamples(statement.body, resolved) : resolved;
+  }, [statement, fallbackSamples]);
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -196,9 +233,7 @@ export const StatementBody = ({
         statement={statement}
         {...(loadAttachment !== undefined && { loadAttachment })}
       />
-      <SamplesList
-        samples={statement.format === "html" && statement.samples !== undefined ? [] : samples}
-      />
+      <SamplesList samples={samples} />
     </div>
   );
 };

@@ -10,7 +10,7 @@ import {
   formatHms,
   formatShortDate,
 } from "../screens/parts/format.ts";
-import { useDeadlinesQuery } from "../screens/parts/session-queries.ts";
+import { useContestStatusQuery, useDeadlinesQuery } from "../screens/parts/session-queries.ts";
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 import { useNow } from "../screens/parts/use-now.ts";
 
@@ -116,12 +116,13 @@ const useDeadlineBadgeDisplay = (
   const deadlinesQuery = useDeadlinesQuery(contestRef);
   const notes = deadlinesQuery.data ?? [];
   const isActive = contestRef !== undefined && session?.deadlines !== undefined && notes.length > 0;
-  const nowMs = useNow(isActive, 1000);
+  const statusQuery = useContestStatusQuery(isActive ? contestRef : undefined);
+  const nowMs = useNow(isActive, 1000) + (statusQuery.data?.clockOffsetMs ?? 0);
 
   return isActive ? formatDeadlineDisplay(notes, nowMs, isCompact) : undefined;
 };
 
-/** Header deadline indicator driven solely by session.deadlines (`DeadlineNote`). */
+/** Header deadline indicator driven by session.deadlines and the contest clock. */
 export const DeadlineBadge = ({
   className = "",
   compact = false,

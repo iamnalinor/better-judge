@@ -11,6 +11,7 @@ export type StandingsHeaderProps = {
   readonly isByPoints: boolean;
   readonly hasPenalty: boolean;
   readonly cellWidth: number;
+  readonly placeWidth: number;
 };
 
 const problemHeaderTitle = (shortName: string, hasVariant: boolean, isMine: boolean): string => {
@@ -26,12 +27,15 @@ export const StandingsHeader = ({
   hasPenalty,
   hasVariant,
   isByPoints,
+  placeWidth,
   problems,
   variantSet,
 }: StandingsHeaderProps): JSX.Element => (
   <div className="flex items-stretch border-b border-rule2 bg-paper text-footnote font-semibold text-muted">
-    <span className="flex w-16 flex-none items-center px-3 py-2.5">№</span>
-    <span className="flex min-w-[164px] flex-1 items-center px-3 py-2.5">Участник</span>
+    <span className="flex flex-none items-center px-3 py-2.5" style={{ width: placeWidth }}>
+      №
+    </span>
+    <span className="flex min-w-44 flex-1 items-center px-3 py-2.5">Участник</span>
     <div className="flex flex-none items-stretch px-3">
       {problems.map((problem) => {
         const isMine = variantSet.has(problem.id);
@@ -60,7 +64,7 @@ export const StandingsHeader = ({
       })}
     </div>
     <div className="flex flex-none items-stretch">
-      <span className="flex w-[72px] flex-none items-center justify-end px-3 py-2.5 text-right">
+      <span className="flex w-17 flex-none items-center justify-end px-3 py-2.5 text-right">
         {isByPoints ? "Баллы" : "Решено"}
       </span>
       {hasPenalty && (
@@ -139,6 +143,7 @@ export type StandingsRowViewProps = {
   readonly isByPoints: boolean;
   readonly hasPenalty: boolean;
   readonly cellWidth: number;
+  readonly placeWidth: number;
 };
 
 /** Standings row without variant cell dimming (prototype default behaviour). */
@@ -146,6 +151,7 @@ export const StandingsRowView = ({
   cellWidth,
   hasPenalty,
   isByPoints,
+  placeWidth,
   problems,
   row,
 }: StandingsRowViewProps): JSX.Element => {
@@ -159,11 +165,14 @@ export const StandingsRowView = ({
     <div
       className={`flex items-stretch border-b border-rule text-subhead not-disabled:hover:bg-wash sm:text-body ${row.isCurrentUser ? "bg-wash font-semibold" : "bg-paper"}`}
     >
-      <span className="flex w-16 flex-none items-center px-3 py-3.5 font-semibold whitespace-nowrap text-muted tabular-nums">
+      <span
+        className="flex flex-none items-center px-3 py-3.5 font-semibold whitespace-nowrap text-muted tabular-nums"
+        style={{ width: placeWidth }}
+      >
         {row.place ?? ""}
       </span>
       <span
-        className="flex min-w-[164px] flex-1 items-center px-3 py-3.5 text-ink"
+        className="flex min-w-44 flex-1 items-center px-3 py-3.5 text-ink"
         title={row.displayName}
       >
         <span className="min-w-0 truncate">{row.displayName}</span>
@@ -180,7 +189,7 @@ export const StandingsRowView = ({
         ))}
       </div>
       <div className="flex flex-none items-stretch">
-        <span className="flex w-[72px] flex-none items-center justify-end px-3 py-3.5 text-right font-semibold text-ink tabular-nums">
+        <span className="flex w-17 flex-none items-center justify-end px-3 py-3.5 text-right font-semibold text-ink tabular-nums">
           {totalValue}
         </span>
         {hasPenalty && (

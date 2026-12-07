@@ -5,7 +5,6 @@ import type { ContestRef, ProblemId, Standings } from "@better-judge/contract";
 import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { StandingsSkeleton } from "../../kit/feedback/skeletons.tsx";
-import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { PageQueryError } from "../parts/page-query-error.tsx";
@@ -18,10 +17,27 @@ export type StandingsViewProps = {
   readonly contestId?: string;
 };
 
+const standingsLayout = ({ problems, rows }: Standings) => {
+  const isByPoints = rows.some((row) => row.score !== undefined);
+  const hasPenalty = rows.some((row) => row.penalty !== undefined);
+  const cellWidth = isByPoints ? 36 : 32;
+  let placeLength = 2;
+  for (const row of rows) {
+    placeLength = Math.max(placeLength, row.place?.length ?? 0);
+  }
+  const placeWidth = placeLength * 10 + 28;
+  // Same columns and desktop gutters as the prototype.
+  const tableWidth = placeWidth + 176 + 24 + problems.length * (cellWidth + 3) + 68;
+  const maxWidth = Math.max(1088, tableWidth + (hasPenalty ? 72 : 0) + 48);
+  return { cellWidth, hasPenalty, isByPoints, maxWidth, placeWidth };
+};
+
 const StandingsTable = ({
+  layout,
   standings,
   variantSet,
 }: {
+  readonly layout: ReturnType<typeof standingsLayout>;
   readonly standings: Standings;
   readonly variantSet: ReadonlySet<ProblemId>;
 }): JSX.Element => {
@@ -29,9 +45,7 @@ const StandingsTable = ({
     return <Empty title="Результатов пока нет" />;
   }
   const hasVariant = variantSet.size > 0 && variantSet.size < standings.problems.length;
-  const isByPoints = standings.rows.some((row) => row.score !== undefined);
-  const hasPenalty = standings.rows.some((row) => row.penalty !== undefined);
-  const cellWidth = isByPoints ? 36 : 32;
+  const { cellWidth, hasPenalty, isByPoints, placeWidth } = layout;
 
   return (
     <div className="overflow-x-auto">
@@ -41,6 +55,7 @@ const StandingsTable = ({
           hasPenalty={hasPenalty}
           hasVariant={hasVariant}
           isByPoints={isByPoints}
+          placeWidth={placeWidth}
           problems={standings.problems}
           variantSet={variantSet}
         />
@@ -51,6 +66,7 @@ const StandingsTable = ({
             isByPoints={isByPoints}
             // eslint-disable-next-line @eslint-react/no-array-index-key -- standings rows may share display names
             key={`${row.displayName}-${idx}`}
+            placeWidth={placeWidth}
             problems={standings.problems}
             row={row}
           />
@@ -83,8 +99,12 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
   }
 
   const standings = standingsQuery.data;
+  const layout = standingsLayout(standings);
   return (
-    <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
+    <main
+      className="mx-auto w-full px-4 pt-10 pb-24 sm:px-6 sm:pt-14"
+      style={{ maxWidth: layout.maxWidth }}
+    >
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink">Результаты</h1>
         {(standings.frozen || standings.virtual) && (
@@ -98,7 +118,7 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
           </div>
         )}
       </div>
-      <StandingsTable standings={standings} variantSet={variantSet} />
+      <StandingsTable layout={layout} standings={standings} variantSet={variantSet} />
     </main>
   );
 };

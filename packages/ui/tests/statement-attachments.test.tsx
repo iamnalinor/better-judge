@@ -1,7 +1,7 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { providerError } from "@better-judge/contract";
+import { providerError, type SanitizedHtml } from "@better-judge/contract";
 
 import { MarkdownStatementBody } from "../src/screens/workspace/statement/markdown-view.tsx";
 import {
@@ -9,6 +9,7 @@ import {
   extractAttachmentFile,
   isSafeExternalHref,
 } from "../src/screens/workspace/statement/statement-attachments.ts";
+import { StatementBody } from "../src/screens/workspace/statement/statement-body.tsx";
 
 const fragment = (markup: string): ParentNode => {
   const template = document.createElement("template");
@@ -149,4 +150,22 @@ describe("statement attachments", () => {
       "graph.svg",
     );
   });
+});
+
+it("renders separate HTML statement samples without repeating an inline example", () => {
+  render(
+    <StatementBody
+      statement={{
+        format: "html",
+        body: "<h4>Input</h4><pre>1 2</pre><h4>Output</h4><pre>3</pre>" as SanitizedHtml,
+        samples: [
+          { input: "1 2", expected: "3" },
+          { input: "31 19", expected: "50" },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByText("1 2")).toBeVisible();
+  expect(screen.getByText("31 19")).toBeVisible();
+  expect(screen.getByText("50")).toBeVisible();
 });
