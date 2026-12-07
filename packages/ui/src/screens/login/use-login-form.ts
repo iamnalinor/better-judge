@@ -219,5 +219,11 @@ export const useLoginForm = (
     syncFields,
     savedLogin,
     ...submit,
+    handleSubmit: (event) => {
+      if (!isBusy) {
+        setSavedLogin(null);
+      }
+      submit.handleSubmit(event);
+    },
   };
 };

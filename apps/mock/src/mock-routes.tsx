@@ -87,13 +87,19 @@ const useMockNavigate: RouterAdapter["useNavigate"] = () => {
   return useCallback((to, options) => navigate(toMockHref(to), options), [navigate]);
 };
 
+const loginSearch = (search: string): string => {
+  const params = new URLSearchParams(search);
+  return params.has("next") || params.has("contestId") || params.has("contest_id")
+    ? mapNext(search, toLibraryPath)
+    : "?next=%2F";
+};
+
 const useMockLocation: RouterAdapter["useLocation"] = () => {
   const location = libraryRouter.useLocation();
   return {
     ...location,
     pathname: toLibraryPath(location.pathname),
-    search:
-      location.pathname === "/login" ? mapNext(location.search, toLibraryPath) : location.search,
+    search: location.pathname === "/login" ? loginSearch(location.search) : location.search,
   };
 };
 

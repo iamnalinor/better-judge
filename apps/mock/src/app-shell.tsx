@@ -22,7 +22,6 @@ import {
 
 import type { DevTweaksStore } from "./dev-tweaks.ts";
 
-import { DEFAULT_DEV_CONTEST_ID } from "./dev-adapter.ts";
 import { DevPanel } from "./dev-panel.tsx";
 import { RouteError } from "./route-error.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
@@ -221,7 +220,6 @@ const AppShellView = ({ store }: AppShellViewProps) => {
   const activeUser = useActiveUser();
   const shouldRedirectToLogin =
     location.pathname === contestHref.list() && activeUser === undefined;
-  const loginNext = new URLSearchParams({ contestId: DEFAULT_DEV_CONTEST_ID, next: "/" });
   const isStandingsPage = useMatch("/contests/:contestId/standings") !== null;
   const { features } = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
@@ -251,11 +249,7 @@ const AppShellView = ({ store }: AppShellViewProps) => {
             Демонстрационные результаты · вымышленные участники и места
           </p>
         )}
-        {shouldRedirectToLogin ? (
-          <Navigate replace to={`${contestHref.login()}?${loginNext}`} />
-        ) : (
-          <Outlet />
-        )}
+        {shouldRedirectToLogin ? <Navigate replace to={contestHref.login()} /> : <Outlet />}
       </div>
       <Toaster />
       <DevPanel store={store} />

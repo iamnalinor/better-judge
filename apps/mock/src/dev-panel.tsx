@@ -47,10 +47,9 @@ const useDockLift = (): number => {
 
 const isPanelInitiallyOpen = (): boolean => {
   try {
-    const value = localStorage.getItem(PANEL_KEY);
-    return value === null ? matchMedia("(min-width: 768px)").matches : value === "1";
+    return localStorage.getItem(PANEL_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 };
 

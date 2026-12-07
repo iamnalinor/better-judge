@@ -15,7 +15,7 @@ import {
 
 import { AppShellError, createMockAppShell } from "./app-shell.tsx";
 import { browserCredentials } from "./browser-credentials.ts";
-import { createDevAdapters } from "./dev-adapter.ts";
+import { createDevAdapters, DEFAULT_DEV_CONTEST_ID } from "./dev-adapter.ts";
 import { createDevCaptcha, DevCaptchaDialog } from "./dev-captcha.tsx";
 import { createDevRunner } from "./dev-runner.ts";
 import { createDevTweaksStore } from "./dev-tweaks.ts";
@@ -23,6 +23,7 @@ import { createFaultTransport } from "./fault-transport.ts";
 import { createFetchTransport } from "./fetch-transport.ts";
 import { createMockRoutes, mockRouterAdapter } from "./mock-routes.tsx";
 import { createSavedSessions } from "./saved-sessions.ts";
+import { installClassicScrollbarFade } from "./scrollbar-fade.ts";
 
 const contestInstance = {
   origin: globalThis.location.origin,
@@ -44,6 +45,7 @@ const baseApp = createContestApp({
   instance: contestInstance,
   runner: devRunner,
   credentials: browserCredentials,
+  defaultContestId: DEFAULT_DEV_CONTEST_ID,
   queryClient,
 });
 const app = {
@@ -73,6 +75,7 @@ const router = createBrowserRouter(
 
 const MockAppRoot = () => {
   const tweaks = useSyncExternalStore(tweaksStore.subscribe, tweaksStore.getSnapshot);
+  useEffect(installClassicScrollbarFade, []);
   useEffect(() => {
     let locationKey = router.state.location.key;
     return router.subscribe(({ location }) => {

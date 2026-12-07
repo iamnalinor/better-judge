@@ -53,8 +53,9 @@ export const parseContestRoute = (pathname: string, basePath: string): ParsedCon
 
 export const readSearchParams = (search: string): URLSearchParams => new URLSearchParams(search);
 
-const isWithinBasePath = (pathname: string, basePath: string): boolean =>
-  basePath.length === 0 || pathname === basePath || pathname.startsWith(`${basePath}/`);
+const isValidNextPath = (pathname: string, basePath: string): boolean =>
+  pathname !== `${basePath}/login` &&
+  (basePath.length === 0 || pathname === basePath || pathname.startsWith(`${basePath}/`));
 
 /** Rejects protocol-relative or external redirect targets to prevent open redirects. */
 export const sanitizeNextPath = (raw: null | string, basePath: string): null | string => {
@@ -71,7 +72,7 @@ export const sanitizeNextPath = (raw: null | string, basePath: string): null | s
   try {
     const url = new URL(raw, origin);
     const isInternal = url.origin === origin && !url.pathname.startsWith("//");
-    return isInternal && isWithinBasePath(url.pathname, normalizeBasePath(basePath))
+    return isInternal && isValidNextPath(url.pathname, normalizeBasePath(basePath))
       ? `${url.pathname}${url.search}${url.hash}`
       : null;
   } catch {
