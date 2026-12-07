@@ -8,6 +8,25 @@ import { type LinearMemory, linearMemory } from "./linear-memory.ts";
 const LIB = "/lib/wasm32-wasi";
 const RESOURCE = "/lib/clang/20";
 const OBJECT = "main.o";
+// The driver adds the target features for `-fwasm-exceptions`; in `-cc1` mode they are passed here.
+// The C++ runtime is built with threads and exceptions; the libc is single-threaded wasi-libc, whose
+// thread creation functions live behind `_WASI_EMULATED_PTHREAD` and a library of failing stubs.
+const cppRuntimeFlags = [
+  "-target-feature",
+  "+exception-handling",
+  "-target-feature",
+  "+multivalue",
+  "-target-feature",
+  "+reference-types",
+  "-fcxx-exceptions",
+  "-fexceptions",
+  "-exception-model=wasm",
+  "-mllvm",
+  "-wasm-enable-eh",
+  "-mllvm",
+  "-wasm-use-legacy-eh=false",
+  "-D_WASI_EMULATED_PTHREAD",
+];
 const allocators = ["malloc", "calloc", "realloc", "aligned_alloc"];
 type Compilation = Extract<Command, { kind: "compile" }>;
 export type NativeTools = {
@@ -71,6 +90,7 @@ function clangArgs(job: Compilation): string[] {
     "-fgnuc-version=4.2.1",
     "-ferror-limit",
     "10",
+    ...(isCpp ? cppRuntimeFlags : []),
     ...job.flags,
     "-x",
     isCpp ? "c++" : "c",
@@ -91,7 +111,7 @@ function linkerArgs(job: Compilation, memory: LinearMemory): string[] {
     `--max-memory=${String(memory.maximum)}`,
     "-z",
     `stack-size=${String(memory.stackBytes)}`,
-    ...(job.family === "cpp" ? ["-lc++", "-lc++abi"] : []),
+    ...(job.family === "cpp" ? ["-lc++", "-lc++abi", "-lunwind", "-lwasi-emulated-pthread"] : []),
     "-lc",
     ...(job.linkMath === true ? ["-lm"] : []),
     `${RESOURCE}/lib/wasm32-unknown-wasi/libclang_rt.builtins.a`,

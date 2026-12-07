@@ -10,6 +10,7 @@ import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
 import { brokenAssets } from "./support/assets.ts";
 import { checkCompilerOptions } from "./support/compiler-options.ts";
+import { checkCppExceptions } from "./support/cpp-exceptions.ts";
 import { checkNativeLimits, checkStackLimits } from "./support/native-limits.ts";
 import { checkOutputLimits } from "./support/output-limits.ts";
 
@@ -119,13 +120,6 @@ async function checkLegacyCpp(): Promise<void> {
   });
   assert.equal(modern.kind, "compileError");
   assert.equal(modern.approximate, false);
-  const exceptions = await run({
-    ...language,
-    source: "int main(){try { throw 1; } catch (int) { return 0; }}",
-    tests: sample,
-  });
-  assert.equal(exceptions.kind, "compileError");
-  assert.match(exceptions.compilerLog, /exceptions disabled/u);
 }
 async function cancellation(): Promise<void> {
   for (const stage of ["compile", "test"]) {
@@ -260,6 +254,7 @@ try {
   }
   await pythonLimits();
   await checkLegacyCpp();
+  await checkCppExceptions(run);
   await checkCompilerOptions(run);
   await checkNativeLimits(run);
   await checkStackLimits(run);

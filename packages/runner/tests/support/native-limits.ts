@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 
 import type { LocalTest, LocalTestResult } from "@better-judge/contract";
 
+import { executed } from "./verdict.ts";
+
 const KIB = 1024;
 const MIB = 1024 * KIB;
 const sample: LocalTest[] = [{ id: "sum", input: "17 25", expected: "42" }];
@@ -24,13 +26,7 @@ type Run = Window["judge"]["run"];
 type Job = Parameters<Run>[0];
 
 async function verdict(run: Run, job: Job): Promise<LocalTestResult> {
-  const report = await run(job);
-  assert.equal(
-    report.kind,
-    "executed",
-    report.kind === "compileError" ? report.compilerLog : undefined,
-  );
-  const [test] = report.tests;
+  const [test] = await executed(run, job);
   assert.ok(test !== undefined);
   return test;
 }

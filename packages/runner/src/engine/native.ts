@@ -13,9 +13,11 @@ function stdin(text: string): OpenFile {
   const data = new TextEncoder().encode(text);
   return new OpenFile(new File(data, { readonly: true }));
 }
-class MemoryLimit extends Error {}
 async function execute(program: ArrayBuffer, input: string): Promise<Execution> {
   const output = new OutputCapture();
+  // The program's allocator wrappers note the limit and trap right after: a trap passes every
+  // handler in the program, so a `catch` can neither hide nor mistake the judge's memory limit.
+  const limit = { isExhausted: false };
   const wasi = new WASI(
     ["main"],
     [],
@@ -25,7 +27,7 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
     wasi_snapshot_preview1: wasi.wasiImport,
     better_judge: {
       memory_limit: () => {
-        throw new MemoryLimit();
+        limit.isExhausted = true;
       },
     },
   });
@@ -39,8 +41,8 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
     if (wasi.start({ exports: { memory, _start: start } }) !== 0) {
       status = "RT";
     }
-  } catch (error) {
-    status = error instanceof MemoryLimit ? "ML" : "RT";
+  } catch {
+    status = limit.isExhausted ? "ML" : "RT";
   }
   return output.finish(status, performance.now() - before);
 }

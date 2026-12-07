@@ -7,7 +7,11 @@ extern void *__real_calloc(size_t,size_t);
 extern void *__real_realloc(void *,size_t);
 extern void *__real_aligned_alloc(size_t,size_t);
 static void *checked(void *value, int requested) {
-    if (!value && requested) memory_limit();
+    if (!value && requested) {
+        /* The host notes the limit; the trap that follows is final, and no handler can catch it. */
+        memory_limit();
+        __builtin_trap();
+    }
     return value;
 }
 void *__wrap_malloc(size_t n) { return checked(__real_malloc(n), n != 0); }

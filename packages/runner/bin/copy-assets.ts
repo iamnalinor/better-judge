@@ -9,10 +9,18 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 import { MAX_ASSET } from "../src/protocol.ts";
+import { mergeSysroot, readTar, writeTar } from "./tarball.ts";
+import { cachedArchive, cacheDirectory, cppRuntime, WASI_SDK_33 } from "./wasi-sdk.ts";
 
 const resolvePackage = createRequire(import.meta.url).resolve;
 const nativeDir = path.dirname(resolvePackage("browsercc"));
 const pythonDir = path.dirname(resolvePackage("pyodide/package.json"));
+// The C++ part of browsercc's sysroot gives way to the wasi-sdk runtime that supports exceptions.
+// The first build downloads the release archive into the cache; later builds need no network.
+async function sysroot(browsercc: Uint8Array): Promise<Uint8Array> {
+  const archive = await cachedArchive(WASI_SDK_33, cacheDirectory());
+  return writeTar(mergeSysroot(readTar(browsercc), cppRuntime(archive)));
+}
 function build(entry: URL): Buffer {
   return execFileSync(
     process.execPath,
@@ -85,6 +93,19 @@ async function assets(directory: string, names: string[]): Promise<Record<string
     ),
   );
 }
+async function nativeAssets(): Promise<Record<string, Uint8Array>> {
+  const native = await assets(nativeDir, ["clang.wasm", "lld.wasm", "sysroot.tar"]);
+  const browsercc = native["sysroot.tar"];
+  if (browsercc === undefined) {
+    throw new Error("browsercc ships no sysroot");
+  }
+  return {
+    ...native,
+    "sysroot.tar": await sysroot(browsercc),
+    "memory.o": await memoryObject(),
+    "engine.js": build(new URL("../src/engine/native.ts", import.meta.url)),
+  };
+}
 async function writeFrame(dir: string): Promise<void> {
   const frame = build(new URL("../src/pool/frame.ts", import.meta.url)).toString();
   const hash = createHash("sha256").update(frame).digest("base64");
@@ -99,12 +120,7 @@ async function copyAssets(dir: string): Promise<void> {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are read or written under the selected output directory.
   await mkdir(dir, { recursive: true });
   await writeFrame(dir);
-  const native = await assets(nativeDir, ["clang.wasm", "lld.wasm", "sysroot.tar"]);
-  await packGroup(dir, "native", {
-    ...native,
-    "memory.o": await memoryObject(),
-    "engine.js": build(new URL("../src/engine/native.ts", import.meta.url)),
-  });
+  await packGroup(dir, "native", await nativeAssets());
   const python = await assets(pythonDir, [
     "pyodide.asm.wasm",
     "pyodide-lock.json",

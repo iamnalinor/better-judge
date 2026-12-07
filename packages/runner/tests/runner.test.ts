@@ -89,6 +89,7 @@ describe("phase deadlines", () => {
     await expect(operation).rejects.toMatchObject({ name: "AbortError" });
   });
 });
+// The first run on a machine downloads the wasi-sdk archive for the C++ runtime.
 it("copies deployable files under the preview limit", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "better-judge-assets-"));
   try {
@@ -108,4 +109,4 @@ it("copies deployable files under the preview limit", async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-}, 30_000);
+}, 180_000);
