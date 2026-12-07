@@ -115,7 +115,7 @@ const BrandLink = ({ compact }: { readonly compact: boolean }) => {
   const Link = router.Link;
   return (
     <Link
-      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink hover:opacity-75"
+      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink"
       title="Все контесты"
       to={contestHref.list(router.basePath)}
     >
@@ -162,7 +162,7 @@ const HeaderBar = ({ contestId }: HeaderBarProps) => {
               </span>
               <span className="flex min-w-0 items-baseline gap-2 text-subhead">
                 <Link
-                  className="flex min-w-0 items-baseline gap-2 rounded-md text-subhead hover:opacity-75"
+                  className="flex min-w-0 items-baseline gap-2 rounded-md text-subhead transition-opacity hover:opacity-75"
                   onFocus={preloadMonaco}
                   onMouseEnter={preloadMonaco}
                   title={

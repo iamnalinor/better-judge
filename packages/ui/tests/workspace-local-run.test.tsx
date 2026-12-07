@@ -167,10 +167,10 @@ describe("workspace shared LocalRunPanel integration", () => {
     });
     await user.click(screen.getByRole("button", { name: "Запустить" }));
     await waitFor(() => {
-      expect(screen.getByText("Пройден 0 из 1 тестов")).toBeVisible();
+      expect(screen.getByText("Пройдено 0 из 1 теста")).toBeVisible();
     });
-    expect(screen.getByRole("region", { name: "Сравнение вывода" })).toBeVisible();
-    expect(screen.getByText("Дифф (ожидалось / получено)")).toBeVisible();
+    expect(screen.getByText("Ожидается")).toBeVisible();
+    expect(screen.getByText("Получено")).toBeVisible();
     app.dispose();
   });
 });

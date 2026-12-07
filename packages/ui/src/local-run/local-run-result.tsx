@@ -8,8 +8,10 @@ import {
   summarizeLocalRun,
 } from "@better-judge/contract";
 
-import { VerdictChip, VerdictText } from "../kit/display/verdict.tsx";
-import { DiffView } from "./diff-view.tsx";
+import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx";
+import { OkBadge } from "../kit/display/ok-badge.tsx";
+import { VerdictText } from "../kit/display/verdict.tsx";
+import { plural } from "../screens/parts/format.ts";
 import { withoutFinalNewline } from "./diff.ts";
 import { formatTestLabel, LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE } from "./local-run-model.ts";
 
@@ -18,214 +20,154 @@ export type LocalRunResultProps = {
   readonly submittedTests: readonly LocalTest[];
 };
 
-const SummaryHeadline = ({ summary }: { readonly summary: LocalRunSummary }): JSX.Element => {
+type FailureVerdict = "ML" | "RT" | "TL" | "WA";
+
+const FAILURE_RU: Readonly<Record<"ML" | "RT" | "TL", string>> = {
+  ML: "Превышен лимит памяти",
+  RT: "Ошибка выполнения",
+  TL: "Превышен лимит времени",
+};
+
+const failureOf = (test: LocalTestResult): FailureVerdict | undefined =>
+  test.verdict === "OK" || test.verdict === "unchecked" ? undefined : test.verdict;
+
+/** What the data boxes show: a crash or a timeout has no output to compare, only the reason. */
+const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => {
+  const failure = failureOf(test);
+  const stderrLine = test.stderr.split("\n", 1)[0] ?? "";
+  if (failure === "RT" || failure === "TL" || failure === "ML") {
+    const reason = failure === "RT" && stderrLine.length > 0 ? `, ${stderrLine}` : "";
+    return {
+      input,
+      got: null,
+      signal: `${FAILURE_RU[failure]}${reason}`,
+      ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
+    };
+  }
+  return {
+    input,
+    got: withoutFinalNewline(test.stdout),
+    ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
+  };
+};
+
+const SummaryLine = ({ summary }: { readonly summary: LocalRunSummary }): JSX.Element | null => {
   switch (summary.kind) {
     case "CE": {
-      return (
-        <div className="flex items-center gap-2">
-          <VerdictChip verdict={{ kind: "CE" }} />
-          <VerdictText variant="head" verdict={{ kind: "CE" }}>
-            Ошибка компиляции
-          </VerdictText>
-        </div>
-      );
+      return null;
+    }
+    case "executed": {
+      return <span className="text-body font-semibold">Запуск выполнен</span>;
     }
     case "ok": {
       return (
-        <VerdictText variant="head" verdict={{ kind: "OK" }}>
-          OK
-        </VerdictText>
+        <span className="flex items-center gap-2.5">
+          <OkBadge />
+          <VerdictText
+            className="text-title3 font-semibold tracking-[-0.01em]"
+            variant="head"
+            verdict={{ kind: "OK" }}
+          >
+            OK
+          </VerdictText>
+        </span>
       );
-    }
-    case "executed": {
-      return <span className="text-subhead font-semibold text-ink">Запуск выполнен</span>;
     }
     case "partial": {
       return (
-        <span className="text-subhead font-semibold text-ink tabular-nums">
-          Пройден {summary.passed} из {summary.total} тестов
+        <span className="text-body font-semibold tabular-nums">
+          {plural(summary.passed, ["Пройден", "Пройдены", "Пройдено"])} {summary.passed} из{" "}
+          {summary.total} {plural(summary.total, ["теста", "тестов", "тестов"])}
         </span>
       );
     }
   }
 };
 
-const formatMetrics = (test: LocalTestResult): null | string => {
-  const parts: string[] = [];
-  if (test.timeMs !== undefined) {
-    parts.push(`${test.timeMs} мс`);
-  }
-  if (test.memoryBytes !== undefined) {
-    const mb = (test.memoryBytes / (1024 * 1024)).toFixed(1);
-    parts.push(`${mb} МБ`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : null;
-};
-
-const pillToneClass = (
-  failureReason: string | undefined,
-  verdict: LocalTestResult["verdict"],
-): string => {
-  if (failureReason !== undefined) {
+const pillTone = (test: LocalTestResult): string => {
+  if (failureOf(test) !== undefined) {
     return "bj-tone-bad";
   }
-  return verdict === "OK" ? "bj-tone-ok" : "bg-wash text-ink";
+  return test.verdict === "OK" ? "bj-tone-ok" : "bg-wash text-ink";
 };
 
-const TestDetailBox = ({
-  input,
-  test,
-}: {
-  readonly test: LocalTestResult;
-  readonly input: string | undefined;
-}): JSX.Element => {
-  const metrics = formatMetrics(test);
-  const shouldShowDiff =
-    test.expected !== undefined &&
-    withoutFinalNewline(test.stdout) !== withoutFinalNewline(test.expected);
-
-  return (
-    <div className="flex flex-col gap-2.5">
-      {input !== undefined && (
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-faint">Ввод</span>
-          <pre className="m-0 max-h-36 overflow-auto rounded-md border border-rule bg-wash2 px-2.5 py-2 font-mono text-caption/5 whitespace-pre text-ink">
-            {input}
-          </pre>
-        </div>
-      )}
-      {test.expected !== undefined && (
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-faint">Ожидаемый вывод</span>
-          <pre className="m-0 max-h-36 overflow-auto rounded-md border border-rule bg-wash2 px-2.5 py-2 font-mono text-caption/5 whitespace-pre text-ink">
-            {test.expected.length > 0 ? test.expected : "(пустой вывод)"}
-          </pre>
-        </div>
-      )}
-      <div className="flex flex-col gap-1">
-        <span className="text-caption text-faint">
-          {test.expected === undefined ? "Вывод (без проверки)" : "Получено"}
-        </span>
-        <pre className="m-0 max-h-36 overflow-auto rounded-md border border-rule bg-wash2 px-2.5 py-2 font-mono text-caption/5 whitespace-pre text-ink">
-          {test.stdout.length > 0 ? test.stdout : "(пустой вывод)"}
-        </pre>
-      </div>
-      {shouldShowDiff && <DiffView actual={test.stdout} expected={test.expected} />}
-      {test.stderr.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-faint">stderr</span>
-          <pre className="m-0 max-h-36 overflow-auto rounded-md border border-rule bg-bad-bg px-2.5 py-2 font-mono text-caption/5 whitespace-pre text-bad">
-            {test.stderr}
-          </pre>
-        </div>
-      )}
-      {metrics !== null && <div className="text-caption text-muted tabular-nums">{metrics}</div>}
-    </div>
-  );
-};
-
-const ExecutedResultsBody = ({
-  summary,
+const ExecutedBody = ({
   submittedTests,
   tests,
 }: {
   readonly tests: readonly LocalTestResult[];
-  readonly summary: LocalRunSummary;
   readonly submittedTests: readonly LocalTest[];
 }): JSX.Element | null => {
-  const failureById = new Map(
-    summary.kind === "partial" ? summary.failures.map((item) => [item.id, item.reason]) : [],
-  );
   const inputById = new Map(submittedTests.map((item) => [item.id, item.input]));
-
-  const defaultIndex = Math.max(
-    0,
-    tests.findIndex((test) => failureById.has(test.id)),
-  );
   const [selectedId, setSelectedId] = useState<null | string>(null);
-  const current = tests.find((test) => test.id === selectedId) ?? tests[defaultIndex];
+  const firstBad = Math.max(
+    0,
+    tests.findIndex((test) => failureOf(test) !== undefined),
+  );
+  const current = tests.find((test) => test.id === selectedId) ?? tests[firstBad];
   if (current === undefined) {
     return null;
   }
-
   return (
     <>
       <div className="flex flex-wrap gap-1.5">
         {tests.map((test, index) => {
-          const failureReason = failureById.get(test.id);
-          const isSelected = test.id === current.id;
-          const toneClass = pillToneClass(failureReason, test.verdict);
+          const failure = failureOf(test);
           return (
             <button
-              aria-pressed={isSelected}
-              className={`bj-press hit-44 relative inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-footnote ${toneClass} ${
-                isSelected ? "border-current font-semibold" : "border-transparent"
-              }`}
+              aria-pressed={test.id === current.id}
+              className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${pillTone(test)} ${test.id === current.id ? "border-current" : "border-transparent"}`}
               key={test.id}
               onClick={() => {
                 setSelectedId(test.id);
               }}
               type="button"
             >
-              <span>{formatTestLabel(test.id, index)}</span>
-              {failureReason !== undefined && (
-                <VerdictText variant="plain" verdict={{ kind: failureReason }}>
-                  {failureReason}
+              {formatTestLabel(test.id, index)}
+              {failure !== undefined && (
+                <VerdictText variant="plain" verdict={{ kind: failure }}>
+                  {" · "}
+                  {failure}
                 </VerdictText>
-              )}
-              {test.verdict === "unchecked" && (
-                <span className="text-caption text-muted">без проверки</span>
               )}
             </button>
           );
         })}
       </div>
-      <TestDetailBox input={inputById.get(current.id)} test={current} />
+      <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} />
     </>
   );
 };
 
-const ReportDetailSection = ({
-  report,
-  submittedTests,
-  summary,
-}: {
-  readonly report: RunReport;
-  readonly summary: LocalRunSummary;
-  readonly submittedTests: readonly LocalTest[];
-}): JSX.Element | null => {
-  if (summary.kind === "CE") {
-    return (
-      <pre
-        aria-label="Вывод компилятора"
-        className="m-0 max-h-56 overflow-auto rounded-md border border-rule bg-wash2 px-3 py-2.5 font-mono text-caption/5 whitespace-pre-wrap text-ink"
-        role="region"
-      >
-        {summary.compilerLog}
-      </pre>
-    );
-  }
-  if (report.kind === "executed") {
-    return (
-      <ExecutedResultsBody submittedTests={submittedTests} summary={summary} tests={report.tests} />
-    );
-  }
-  return null;
-};
-
-/** Displays local run results strictly derived from contract summarizeLocalRun(report). */
+/** Local run output: the summary, one pill per test, and the data of the selected test. */
 export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps): JSX.Element => {
   const summary = summarizeLocalRun(report);
-
   return (
     <div aria-live="polite" className="bj-fade-in flex flex-col gap-3">
-      <SummaryHeadline summary={summary} />
+      {summary.kind === "CE" ? (
+        <>
+          <VerdictText className="text-body" variant="head" verdict={{ kind: "CE" }}>
+            Compilation error
+          </VerdictText>
+          <pre
+            aria-label="Вывод компилятора"
+            className="m-0 rounded-md bg-wash2 px-3 py-2.5 font-mono text-caption whitespace-pre-wrap"
+            role="region"
+          >
+            {summary.compilerLog}
+          </pre>
+        </>
+      ) : (
+        <SummaryLine summary={summary} />
+      )}
       {report.approximate && (
         <p className="m-0 rounded-md border border-rule bg-warn-bg px-3 py-1.5 text-caption text-warn">
           {LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE}
         </p>
       )}
-      <ReportDetailSection report={report} submittedTests={submittedTests} summary={summary} />
+      {report.kind === "executed" && (
+        <ExecutedBody submittedTests={submittedTests} tests={report.tests} />
+      )}
     </div>
   );
 };

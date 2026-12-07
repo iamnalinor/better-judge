@@ -312,6 +312,14 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     }
   }
 
+  .bj-code-font {
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 21px;
+    tab-size: 4;
+    font-variant-ligatures: none;
+  }
+
   .tok-kw,
   .tok-pp {
     color: var(--thm);

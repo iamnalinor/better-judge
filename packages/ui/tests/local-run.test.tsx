@@ -129,7 +129,7 @@ describe("LocalRunPanel", () => {
     });
     expect(load).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Запустить" }));
-    expect(await screen.findByText("Ошибка компиляции")).toBeVisible();
+    expect(await screen.findByText("Compilation error")).toBeVisible();
     expect(screen.queryByText(text)).toBeNull();
     expect(run.mock.lastCall?.[0].compileOptions).toEqual({ published: text });
     expect(load.mock.lastCall?.[0]).toBe(run.mock.lastCall?.[1]);
@@ -310,7 +310,7 @@ describe("LocalRunPanel", () => {
     await user.click(screen.getByRole("button", { name: "Запустить" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Ошибка компиляции")).toBeInTheDocument();
+      expect(screen.getByText("Compilation error")).toBeInTheDocument();
     });
     expect(screen.getByRole("region", { name: "Вывод компилятора" })).toHaveTextContent(
       "main.cpp:3:5: error: expected ';'",
@@ -354,14 +354,13 @@ describe("LocalRunPanel", () => {
     await waitFor(() => {
       expect(screen.getByText("Пройден 1 из 5 тестов")).toBeInTheDocument();
     });
-    expect(screen.getByText("WA")).toBeInTheDocument();
-    expect(screen.getByText("RT")).toBeInTheDocument();
-    expect(screen.getByText("TL")).toBeInTheDocument();
-    expect(screen.getByText("ML")).toBeInTheDocument();
-    expect(screen.getByText("Удалено")).toBeInTheDocument();
-    expect(screen.getByText("Добавлено")).toBeInTheDocument();
-    // First failed test (WA) is selected by default and displays the diff view.
-    expect(screen.getByRole("region", { name: "Сравнение вывода" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Пример 2· WA" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Пример 3· RT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Пример 4· TL" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Пример 5· ML" })).toBeInTheDocument();
+    // First failed test (WA) is selected by default: expected and received sit side by side.
+    expect(screen.getByText("Ожидается")).toBeInTheDocument();
+    expect(screen.getByText("Получено")).toBeInTheDocument();
     app.dispose();
   });
 
@@ -412,7 +411,7 @@ describe("LocalRunPanel", () => {
     await user.click(screen.getByRole("button", { name: "Запустить" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Пройден 0 из 1 тестов")).toBeInTheDocument();
+      expect(screen.getByText("Пройдено 0 из 1 теста")).toBeInTheDocument();
     });
     expect(seenJobs[1]?.tests[0]?.expected).toBe("");
     app.dispose();
@@ -516,7 +515,7 @@ describe("LocalRunPanel", () => {
       });
     });
     await Promise.resolve();
-    expect(screen.queryByText("Ошибка компиляции")).not.toBeInTheDocument();
+    expect(screen.queryByText("Compilation error")).not.toBeInTheDocument();
 
     // 2. Complete a CE run on problem B (C++), then switch language to Python on the same problem.
     rerenderPanel({ problemId: problemId("B"), language: CPP_LANG });
@@ -529,11 +528,11 @@ describe("LocalRunPanel", () => {
       });
     });
     await waitFor(() => {
-      expect(screen.getByText("Ошибка компиляции")).toBeInTheDocument();
+      expect(screen.getByText("Compilation error")).toBeInTheDocument();
     });
 
     rerenderPanel({ problemId: problemId("B"), language: PYTHON_LANG });
-    expect(screen.queryByText("Ошибка компиляции")).not.toBeInTheDocument();
+    expect(screen.queryByText("Compilation error")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Вывод компилятора" })).not.toBeInTheDocument();
 
     // 3. Start a Python run on problem B, then switch to an unsupported language: must still abort.
