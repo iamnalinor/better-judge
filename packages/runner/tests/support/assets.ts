@@ -2,10 +2,12 @@ import type { Page } from "playwright";
 
 import assert from "node:assert/strict";
 
-async function assetFailure(page: Page) {
-  const failure = await page.evaluate(async () => {
+import { manifest } from "../../src/protocol.ts";
+
+async function assetFailure(page: Page, family: "c" | "python" = "c") {
+  const failure = await page.evaluate(async (language) => {
     try {
-      await globalThis.window.judge.preload("c");
+      await globalThis.window.judge.preload(language);
     } catch (error) {
       if (error instanceof Error && "kind" in error && "retryable" in error) {
         return { kind: error.kind, retryable: error.retryable, message: error.message };
@@ -13,7 +15,7 @@ async function assetFailure(page: Page) {
       throw error;
     }
     throw new Error("Preload unexpectedly succeeded");
-  });
+  }, family);
   assert.equal(await page.locator("iframe").count(), 0);
   return failure;
 }
@@ -55,4 +57,34 @@ export async function brokenAssets(page: Page): Promise<void> {
     message: "protocol (runner-asset-checksum)",
   });
   await page.unroute(chunkUrl);
+}
+
+export async function manifestRecovery(page: Page): Promise<void> {
+  for (const [family, group, missing] of [
+    ["c", "native", "engine.js"],
+    ["python", "python", "python_stdlib.zip"],
+  ] as const) {
+    await page.reload();
+    const url = `**/assets/${group}.json`;
+    await page.route(url, async (route) => {
+      const response = await route.fetch();
+      const files = manifest.parse(await response.json());
+      const incomplete = Object.fromEntries(
+        Object.entries(files).filter(([name]) => name !== missing),
+      );
+      await route.fulfill({ json: incomplete });
+    });
+    assert.deepEqual(await assetFailure(page, family), {
+      kind: "protocol",
+      retryable: false,
+      message: "protocol (runner-asset-manifest)",
+    });
+    await page.unroute(url);
+    await page.evaluate(async (language) => {
+      await globalThis.window.judge.preload(language);
+    }, family);
+    await page.evaluate(() => {
+      globalThis.window.judge.dispose();
+    });
+  }
 }

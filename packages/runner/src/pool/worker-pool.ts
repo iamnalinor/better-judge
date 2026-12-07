@@ -63,16 +63,19 @@ export class FamilySlot {
     }
     this.reset();
     return await withWatchdog({ stage: "load" }, signal, async (deadline) => {
-      this.#assets ??= await loadAssets(this.#family, this.#base, deadline);
+      const assets = this.#assets ?? (await loadAssets(this.#family, this.#base, deadline));
+      // Retain the bundle only after the engine has accepted it.
+      this.#assets = undefined;
       deadline.throwIfAborted();
       const worker = new Sandbox();
       this.#sandbox = worker;
-      const script = this.#assets["engine.js"];
+      const script = assets["engine.js"];
       if (script === undefined) {
         throw new Error("No engine in asset manifest");
       }
       await worker.start(this.#base, new Uint8Array(script).slice().buffer, deadline);
-      await worker.load(this.#assets, memoryBytes, deadline);
+      await worker.load(assets, memoryBytes, deadline);
+      this.#assets = assets;
       return worker;
     });
   }

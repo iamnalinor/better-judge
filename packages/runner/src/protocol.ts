@@ -67,4 +67,9 @@ export type Reply =
   | { kind: "error"; message: string }
   | { kind: "oversized" }
   | { kind: "ready" };
-export const assetGroup = (family: string): string => (family === "python" ? "python" : "native");
+export const requiredAssets = {
+  native: ["engine.js", "clang.wasm", "lld.wasm", "sysroot.tar", "memory.o"],
+  python: ["engine.js", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"],
+} as const;
+export const assetGroup = (family: string): keyof typeof requiredAssets =>
+  family === "python" ? "python" : "native";

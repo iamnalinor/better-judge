@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadAssets } from "../src/pool/assets.ts";
-import { manifest, MAX_ASSET } from "../src/protocol.ts";
+import { manifest, MAX_ASSET, requiredAssets } from "../src/protocol.ts";
 
 describe("runner asset downloads", () => {
   afterEach(() => {
@@ -28,13 +28,14 @@ describe("runner asset downloads", () => {
     );
     const headers = hasLength ? { "Content-Length": String(MAX_ASSET + 1) } : {};
     const response = new Response(body, { headers });
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce(Response.json({ "engine.js": ["native.engine.js.1234.gz"] }))
-        .mockResolvedValueOnce(response),
+    const files = Object.fromEntries(
+      requiredAssets.native.map((name) => [name, [`native.${name}.1234.gz`]]),
     );
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(files))
+      .mockResolvedValueOnce(response);
+    vi.stubGlobal("fetch", fetch);
     await expect(
       loadAssets("c", new URL("https://assets.example/runner/"), new AbortController().signal),
     ).rejects.toMatchObject({
@@ -44,6 +45,17 @@ describe("runner asset downloads", () => {
     });
     expect(reads).toBe(hasLength ? 0 : 26);
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("rejects an empty manifest before attempting to load the engine", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
+    await expect(
+      loadAssets("c", new URL("https://assets.example/runner/"), new AbortController().signal),
+    ).rejects.toMatchObject({
+      kind: "protocol",
+      retryable: false,
+      message: "protocol (runner-asset-manifest)",
+    });
   });
 
   it("reports an interrupted response as a retryable transport failure", async () => {

@@ -1,6 +1,6 @@
 import { providerError } from "@better-judge/contract";
 
-import { assetGroup, type Assets, manifest, MAX_ASSET } from "../protocol.ts";
+import { assetGroup, type Assets, manifest, MAX_ASSET, requiredAssets } from "../protocol.ts";
 
 function httpFailure(status: number) {
   switch (status) {
@@ -116,10 +116,15 @@ async function unpack(parts: string[], base: URL, signal: AbortSignal): Promise<
   }
 }
 export async function loadAssets(family: string, base: URL, signal: AbortSignal): Promise<Assets> {
-  const data = await download(base, `${assetGroup(family)}.json`, signal);
+  const group = assetGroup(family);
+  const data = await download(base, `${group}.json`, signal);
   let files: Record<string, string[]>;
   try {
     files = manifest.parse(JSON.parse(new TextDecoder().decode(data)));
+    const missing = requiredAssets[group].filter((name) => !Object.hasOwn(files, name));
+    if (missing.length > 0) {
+      throw new Error(`Missing manifest assets: ${missing.join(", ")}`);
+    }
   } catch (error) {
     throw invalidAsset("runner-asset-manifest", error);
   }
