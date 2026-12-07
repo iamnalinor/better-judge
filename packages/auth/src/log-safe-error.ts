@@ -1,13 +1,19 @@
 import { isProviderError } from "@better-judge/contract";
 
-/**
-A label that is safe to log. A ProviderError message carries only vetted codes and numbers by
-contract; any other error keeps just its class name, because its message may embed request data.
-*/
+const BROWSER_REFUSALS = new Set([
+  "AbortError",
+  "InvalidStateError",
+  "NotAllowedError",
+  "SecurityError",
+]);
+
+/** A fixed diagnostic label that never copies an upstream error message or arbitrary name. */
 export const logSafeErrorLabel = (error: unknown): string => {
   if (isProviderError(error)) {
-    return error.message;
+    return error.kind;
   }
-  const className = error instanceof Error ? error.name : "UnknownError";
-  return className;
+  if (error instanceof DOMException && BROWSER_REFUSALS.has(error.name)) {
+    return error.name;
+  }
+  return error instanceof Error ? "Error" : "UnknownError";
 };

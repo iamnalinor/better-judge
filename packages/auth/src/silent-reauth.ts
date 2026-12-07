@@ -30,18 +30,14 @@ export type SilentReauthOptions = {
   readonly logger?: Logger;
 };
 
-/**
-A judge that rejects a session it issued moments ago is broken. Another login per account and
-contest inside this window cannot fix that and would turn every poll into a login, so the user
-signs in by hand instead. A genuine expiry comes hours apart and never meets this limit.
-*/
+/** Throttles repeated automatic logins after a successful sign-in or a rejected password. */
 const SILENT_REAUTH_COOLDOWN_MS = 60_000;
 
 type DeclineReason =
   | "anonymous-request"
   | "identity-mismatch"
   | "no-matching-credential"
-  | "recent-sign-in"
+  | "recent-attempt"
   | "rejected-password";
 
 type LogContext = {
@@ -51,7 +47,7 @@ type LogContext = {
 
 type ReauthState = {
   readonly credentials: CredentialStore;
-  readonly lastSignInAt: Map<string, number>;
+  readonly lastAttemptAt: Map<string, number>;
   readonly logger: Logger;
   readonly provider: ContestProvider;
 };
@@ -63,20 +59,29 @@ type Attempt = {
   readonly user: UserIdentity;
 };
 
-const expired = (cause: unknown): ProviderError =>
-  providerError({ kind: "sessionExpired", retryable: false }, cause);
+/** Keep the classification only. Provider diagnostics can contain request data. */
+const safeFailure = (error: unknown): ProviderError => {
+  if (!isProviderError(error)) {
+    return providerError({ kind: "protocol", retryable: false }, undefined);
+  }
+  const { kind, retryable } = error;
+  return providerError(
+    kind === "submitOutcomeUnknown" ? { kind, retryable: false } : { kind, retryable },
+    undefined,
+  );
+};
 
 /** The request stays expired for the caller: the UI has to ask the user instead of retrying. */
 const decline = (
   context: LogContext,
   reason: DeclineReason,
-  cause: unknown = new Error(reason),
+  hint?: ProviderError,
 ): ProviderError => {
   context.logger.debug("Silent re-authentication declined", {
     contestId: context.ref.contestId,
     reason,
   });
-  return expired(cause);
+  return providerError({ kind: "sessionExpired", retryable: false }, hint);
 };
 
 const isSameContest = (left: ContestRef, right: ContestRef): boolean =>
@@ -84,8 +89,8 @@ const isSameContest = (left: ContestRef, right: ContestRef): boolean =>
   left.instance.entryPath === right.instance.entryPath &&
   left.contestId === right.contestId;
 
-const isCoolingDown = (lastSignInAt: ReadonlyMap<string, number>, key: string): boolean => {
-  const last = lastSignInAt.get(key);
+const isCoolingDown = (lastAttemptAt: ReadonlyMap<string, number>, key: string): boolean => {
+  const last = lastAttemptAt.get(key);
   return last !== undefined && Date.now() - last < SILENT_REAUTH_COOLDOWN_MS;
 };
 
@@ -97,39 +102,41 @@ const admit = (state: ReauthState, expiry: SessionExpiry): Attempt => {
   }
   const { ref, user } = expiry;
   const key = JSON.stringify([ref.instance.origin, ref.instance.entryPath, ref.contestId, user.id]);
-  if (isCoolingDown(state.lastSignInAt, key)) {
-    throw decline(context, "recent-sign-in");
+  if (isCoolingDown(state.lastAttemptAt, key)) {
+    throw decline(context, "recent-attempt");
   }
   return { key, ref, user };
 };
 
-/** The stored credential counts only when it belongs to the account whose session expired. */
-const loadCredential = async (context: {
-  readonly login: string;
-  readonly store: CredentialStore;
-  readonly signal?: AbortSignal;
-}): Promise<Credentials | null> => {
-  const stored = await context.store.get(context.signal);
-  return stored?.login === context.login ? stored : null;
+const readStoredPassword = async (
+  store: CredentialStore,
+  signal: AbortSignal | undefined,
+): Promise<Credentials | null> => {
+  try {
+    return await store.get(signal);
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw safeFailure(error);
+  }
 };
 
 /** Exactly one login. A password the judge rejected becomes the expiry the user has to resolve. */
 const signIn = async (
-  context: LogContext,
-  input: {
-    readonly credentials: Credentials;
-    readonly provider: ContestProvider;
-    readonly signal?: AbortSignal;
-  },
+  state: ReauthState,
+  attempt: Attempt,
+  { credentials, signal }: { readonly credentials: Credentials; readonly signal?: AbortSignal },
 ): Promise<ContestSession> => {
   try {
-    return await input.provider.login(context.ref, input.credentials, input.signal);
+    return await state.provider.login(attempt.ref, credentials, signal);
   } catch (error) {
-    input.signal?.throwIfAborted();
-    if (isProviderError(error) && error.kind === "invalidCredentials") {
-      throw decline(context, "rejected-password", error);
+    const failure = safeFailure(error);
+    if (failure.kind === "invalidCredentials") {
+      state.lastAttemptAt.set(attempt.key, Date.now());
+      signal?.throwIfAborted();
+      throw decline({ logger: state.logger, ref: attempt.ref }, "rejected-password", failure);
     }
-    throw error;
+    signal?.throwIfAborted();
+    throw failure;
   }
 };
 
@@ -152,18 +159,13 @@ const restore = async (
   signal: AbortSignal | undefined,
 ): Promise<ContestSession> => {
   const context = { logger: state.logger, ref: attempt.ref };
-  const stored = await loadCredential({
-    login: attempt.user.login,
-    store: state.credentials,
-    ...(signal !== undefined && { signal }),
-  });
+  const stored = await readStoredPassword(state.credentials, signal);
   signal?.throwIfAborted();
-  if (stored === null) {
+  if (stored?.login !== attempt.user.login) {
     throw decline(context, "no-matching-credential");
   }
-  const session = await signIn(context, {
+  const session = await signIn(state, attempt, {
     credentials: stored,
-    provider: state.provider,
     ...(signal !== undefined && { signal }),
   });
   const isExpected =
@@ -175,27 +177,26 @@ const restore = async (
     signal?.throwIfAborted();
     throw decline(context, "identity-mismatch");
   }
+  state.lastAttemptAt.set(attempt.key, Date.now());
   return session;
 };
 
 /**
-Signs the user back in without a dialog when the browser holds a password for the account whose
-session expired. Every other outcome rejects with `sessionExpired`, which leaves the decision to
-the user; nothing here retries the request that failed, so a submission is never repeated.
-An aborted signal (a sign-out, a navigation) cancels the attempt and discards its session.
+Signs in with a stored password for the expired account. Missing or rejected credentials,
+a cooldown, and a mismatched session reject with `sessionExpired`. Other provider failures
+retain their kind and retryability without upstream diagnostics. No failed request is retried
+here. Cancellation discards a session if the provider returned it to this handler.
 */
 export const createSilentReauth = (options: SilentReauthOptions): SilentReauth => {
   const state: ReauthState = {
     credentials: options.credentials,
-    lastSignInAt: new Map<string, number>(),
+    lastAttemptAt: new Map<string, number>(),
     logger: options.logger ?? noopLogger,
     provider: options.provider,
   };
   return async (expiry, signal) => {
     signal?.throwIfAborted();
     const attempt = admit(state, expiry);
-    const session = await restore(state, attempt, signal);
-    state.lastSignInAt.set(attempt.key, Date.now());
-    return session;
+    return await restore(state, attempt, signal);
   };
 };

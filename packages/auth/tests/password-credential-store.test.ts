@@ -30,6 +30,20 @@ describe("passwordCredentialStore", () => {
     ]);
   });
 
+  it("does not offer a password when the save was already cancelled", async () => {
+    const manager = installPasswordManager();
+    const reason = new DOMException("Cancelled", "AbortError");
+
+    await expect(
+      passwordCredentialStore().store(
+        { login: "alice", password: PASSWORD },
+        AbortSignal.abort(reason),
+      ),
+    ).rejects.toBe(reason);
+
+    expect(manager.stores).toHaveLength(0);
+  });
+
   it("omits the signal when the caller gave none", async () => {
     const manager = installPasswordManager();
     await passwordCredentialStore().get();

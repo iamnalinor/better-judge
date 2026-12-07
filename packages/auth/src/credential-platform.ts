@@ -5,7 +5,7 @@ longer described by lib.dom.d.ts, so its surface is typed here and reached throu
 
 export type PasswordRequestOptions = {
   readonly password: true;
-  /** The only mediation this package ever asks for: the browser signs in silently when the user allowed it. */
+  /** Allows the browser to ask the user to select a saved credential when needed. */
   readonly mediation: "optional";
   readonly signal?: AbortSignal;
 };

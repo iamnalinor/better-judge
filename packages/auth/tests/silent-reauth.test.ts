@@ -91,18 +91,26 @@ describe("createSilentReauth", () => {
     const failure = await harness.run(expiryOf());
 
     expect(isFinalExpiry(failure)).toBe(true);
-    expect(isProviderError(failure) && failure.cause === rejected).toBe(true);
+    expect(isProviderError(failure) && failure.cause).toMatchObject({
+      kind: "invalidCredentials",
+      retryable: false,
+      cause: undefined,
+    });
     expect(harness.provider.login).toHaveBeenCalledTimes(1);
   });
 
   it.each(["offline", "timeout", "rateLimited"] as const)(
-    "passes %s failures through untouched and does not sign in again",
+    "keeps the %s classification and drops provider diagnostics",
     async (kind) => {
       const harness = createReauthHarness();
       const failure = providerError({ kind, retryable: true }, null);
       harness.provider.login.mockRejectedValue(failure);
 
-      expect(await harness.run(expiryOf())).toBe(failure);
+      expect(await harness.run(expiryOf())).toMatchObject({
+        kind,
+        retryable: true,
+        cause: undefined,
+      });
       expect(harness.provider.login).toHaveBeenCalledTimes(1);
     },
   );
@@ -190,6 +198,24 @@ describe("createSilentReauth", () => {
 
     expect(isFinalExpiry(outcome)).toBe(true);
     expect(harness.provider.login).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not resend a rejected stored password during the cooldown", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(NOON);
+    const harness = createReauthHarness();
+    harness.provider.login.mockRejectedValueOnce(
+      providerError({ kind: "invalidCredentials", retryable: false }, null),
+    );
+
+    const first = await harness.run(expiryOf());
+    const next = await harness.run(expiryOf());
+    expect(isFinalExpiry(first)).toBe(true);
+    expect(isFinalExpiry(next)).toBe(true);
+    expect(harness.provider.login).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(NOON + COOLDOWN_MS);
+    expect(await harness.run(expiryOf())).toMatchObject({ user: ALICE });
+    expect(harness.provider.login).toHaveBeenCalledTimes(2);
   });
 
   it("still signs in for another contest and for another account inside the cooldown", async () => {

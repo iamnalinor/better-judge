@@ -6,7 +6,14 @@ export const collectErrorText = (error: unknown): string => {
   const parts: string[] = [];
   const seen = new Set<object>();
   const visit = (value: unknown, depth: number): void => {
-    if (typeof value !== "object" || value === null || seen.has(value) || depth > 5) {
+    if (depth > 5) {
+      return;
+    }
+    if (typeof value === "string") {
+      parts.push(value);
+      return;
+    }
+    if (typeof value !== "object" || value === null || seen.has(value)) {
       return;
     }
     seen.add(value);
@@ -21,9 +28,6 @@ export const collectErrorText = (error: unknown): string => {
     }
     for (const [key, entry] of Object.entries(value)) {
       parts.push(key);
-      if (typeof entry === "string") {
-        parts.push(entry);
-      }
       visit(entry, depth + 1);
     }
   };

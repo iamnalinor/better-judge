@@ -120,15 +120,6 @@ const REAUTH_PATHS: readonly (readonly [string, () => Promise<Trace>])[] = [
     async () => await traceOf(createReauthHarness(), { event: { ref: STUB_CONTEST } }),
   ],
   [
-    "a password the judge rejected",
-    async () => {
-      const harness = createReauthHarness();
-      const rejected = providerError({ kind: "invalidCredentials", retryable: false }, null);
-      harness.provider.login.mockRejectedValue(rejected);
-      return await traceOf(harness);
-    },
-  ],
-  [
     "a session of another account that is discarded",
     async () => {
       const harness = createReauthHarness();
@@ -141,7 +132,11 @@ const REAUTH_PATHS: readonly (readonly [string, () => Promise<Trace>])[] = [
     async () => {
       const harness = createReauthHarness();
       const stranger = harness.session({ user: BOB });
-      stranger.logout.mockRejectedValue(leaking("logout"));
+      stranger.logout.mockRejectedValue(
+        providerError({ kind: "offline", retryable: true }, leaking("logout"), {
+          reason: PASSWORD,
+        }),
+      );
       harness.provider.login.mockResolvedValue(stranger);
       return await traceOf(harness);
     },
@@ -174,6 +169,27 @@ describe("the password never reaches a log line or an error", () => {
 
     expect(leaksIn(trace)).toEqual(["log", "a settled value"]);
   });
+
+  it("detects a string in a non-enumerable Error.cause", () => {
+    expect(collectErrorText(new Error("outer", { cause: PASSWORD }))).toContain(PASSWORD);
+  });
+
+  it.each(["invalidCredentials", "offline"] as const)(
+    "drops the upstream diagnostics from a %s sign-in failure",
+    async (kind) => {
+      const harness = createReauthHarness();
+      const failure = providerError(
+        { kind, retryable: false },
+        new Error("transport", {
+          cause: PASSWORD,
+        }),
+        { reason: PASSWORD, userMessage: PASSWORD },
+      );
+      harness.provider.login.mockRejectedValue(failure);
+
+      expect(leaksIn(await traceOf(harness))).toEqual([]);
+    },
+  );
 
   describe("when the silent sign-in ends with", () => {
     it.each(REAUTH_PATHS)("%s", async (_, path) => {

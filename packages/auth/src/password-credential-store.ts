@@ -63,6 +63,7 @@ const requestCredential = async (
       readCredentials(
         await platform.container.get({
           password: true,
+          // Intentionally optional: the browser may ask which saved account to use.
           mediation: "optional",
           ...(signal !== undefined && { signal }),
         }),
@@ -80,6 +81,7 @@ const saveCredential = async (
   credentials: Credentials,
   signal: AbortSignal | undefined,
 ): Promise<void> => {
+  signal?.throwIfAborted();
   const platform = readPasswordCredentialPlatform();
   if (platform === null) {
     return;
