@@ -713,7 +713,7 @@ describe("Kit components smoke tests", () => {
     expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
   });
 
-  it("uses the contest and run table tracks in both loading layouts", () => {
+  it("keeps the prototype loading layouts for the contest and run tables", () => {
     render(
       <>
         <ContestsSkeleton />
@@ -721,32 +721,15 @@ describe("Kit components smoke tests", () => {
       </>,
     );
     const contests = screen.getByRole("status", { name: "Загрузка контестов" });
-    const contestTracks = "md:grid-cols-[72px_minmax(0,1fr)_180px]";
-    const sections = contests.querySelectorAll(":scope section");
-    expect(sections).toHaveLength(2);
-    for (const section of sections) {
-      expect(section.querySelector(":scope > div:nth-child(2)")).toHaveClass(
-        contestTracks,
-        "hidden",
-        "md:grid",
-      );
-      const row = section.querySelector(":scope > div:nth-child(3)");
-      expect(row).toHaveClass(contestTracks, "grid");
-      expect(row?.children).toHaveLength(3);
-    }
+    expect(contests.querySelectorAll(":scope > div.border-b")).toHaveLength(6);
 
     const runs = screen.getByRole("status", { name: "Загрузка посылок" });
-    const runTracks = "md:grid-cols-[64px_176px_minmax(0,1fr)_248px_80px_88px]";
-    const row = runs.querySelector(":scope > div:nth-child(3)");
-    expect(runs.querySelector(":scope > div:nth-child(2)")).toHaveClass(
+    const runTracks = "md:grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px]";
+    expect(runs.querySelector(":scope > div:nth-child(2)")).toHaveClass("hidden", "md:grid");
+    expect(runs.querySelector(":scope > div:nth-child(3)")).toHaveClass(
       runTracks,
-      "hidden",
-      "md:grid",
+      "grid-cols-[44px_minmax(0,1fr)_auto]",
     );
-    expect(row).toHaveClass(runTracks, "grid-cols-[48px_minmax(0,1fr)_auto]");
-    const date = row?.querySelector(":scope > div:nth-child(2)");
-    expect(date).toHaveClass("row-start-2", "md:row-start-1");
-    expect(date).not.toHaveClass("hidden");
   });
 
   it("hydrates a neutral shortcut and then renders the Apple shortcut", () => {

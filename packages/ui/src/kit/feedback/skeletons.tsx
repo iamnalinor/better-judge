@@ -15,38 +15,30 @@ const EIGHT_COLS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const FOUR_TESTS = [0, 1, 2, 3] as const;
 const TEN_ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
-const CONTEST_COLS = "grid-cols-[56px_minmax(0,1fr)_auto] md:grid-cols-[72px_minmax(0,1fr)_180px]";
-const RUN_COLS =
-  "grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[64px_176px_minmax(0,1fr)_248px_80px_88px]";
+const CHIP_COLS = [0, 1, 2, 3, 4, 5, 6] as const;
 
-const ContestSectionSkeleton = ({
-  rows,
-  className = "",
+const ContestRowSkeleton = ({
+  isActive,
+  widthClass,
 }: {
-  readonly rows: readonly string[];
-  readonly className?: string;
+  readonly isActive: boolean;
+  readonly widthClass: string;
 }): JSX.Element => (
-  <section className={className}>
-    <div className={`mb-2 h-6 w-24 ${BAR}`} />
-    <div className={`${CONTEST_COLS} hidden border-b border-rule2 md:grid`}>
-      <div className={`my-2.5 ml-3 h-3.5 w-4 ${BAR}`} />
-      <div className={`my-2.5 ml-3 h-3.5 w-20 ${BAR}`} />
-      <div className={`my-2.5 mr-3 ml-auto h-3.5 w-20 ${BAR}`} />
+  <div className="flex items-center justify-between gap-4 border-b border-rule py-4">
+    <div className="flex min-w-0 flex-1 items-center gap-4">
+      <div className={`h-4 w-11 flex-none ${BAR}`} />
+      <div className={`h-5 ${widthClass} max-w-full ${BAR}`} />
     </div>
-    {rows.map((widthClass, rowIndex) => (
-      <div
-        className={`${CONTEST_COLS} grid items-center border-b border-rule py-3 md:py-3.5`}
-        // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed static skeleton rows
-        key={rowIndex}
-      >
-        <div className={`mx-3 h-4 w-8 ${BAR}`} />
-        <div className="min-w-0 px-3">
-          <div className={`h-5 max-w-full ${widthClass} ${BAR}`} />
-        </div>
-        <div className={`mx-3 ml-auto h-4 w-14 md:w-24 ${BAR}`} />
+    {isActive && (
+      <div className="hidden items-center gap-1 md:flex">
+        {CHIP_COLS.map((colIndex) => (
+          <div className={`h-6 w-7 rounded-[5px] ${BAR}`} key={colIndex} />
+        ))}
       </div>
-    ))}
-  </section>
+    )}
+    <div className={`h-4 w-14 flex-none ${BAR}`} />
+    <div className={`hidden h-4 w-24 flex-none md:block ${BAR}`} />
+  </div>
 );
 
 export const ContestsSkeleton = (): JSX.Element => (
@@ -57,8 +49,22 @@ export const ContestsSkeleton = (): JSX.Element => (
     role="status"
   >
     <div className={`mb-8 h-8 w-44 ${BAR}`} />
-    <ContestSectionSkeleton rows={ACTIVE_CONTEST_ROWS} />
-    <ContestSectionSkeleton className="mt-12" rows={PAST_CONTEST_ROWS} />
+    <div className={`mb-3 h-6 w-20 ${BAR}`} />
+    <div className="border-b border-rule pb-2.5">
+      <div className={`h-3.5 w-full max-w-[640px] ${BAR}`} />
+    </div>
+    {ACTIVE_CONTEST_ROWS.map((widthClass) => (
+      <ContestRowSkeleton isActive key={widthClass} widthClass={widthClass} />
+    ))}
+    <div className={`mt-12 mb-3 h-6 w-24 ${BAR}`} />
+    {PAST_CONTEST_ROWS.map((widthClass, rowIndex) => (
+      <ContestRowSkeleton
+        isActive={false}
+        // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed static skeleton rows
+        key={rowIndex}
+        widthClass={widthClass}
+      />
+    ))}
   </main>
 );
 
@@ -70,9 +76,7 @@ export const RunsSkeleton = (): JSX.Element => (
     role="status"
   >
     <div className={`mb-6 h-8 w-44 ${BAR}`} />
-    <div
-      className={`${RUN_COLS} hidden border-b border-rule2 py-2.5 text-footnote font-semibold text-muted md:grid`}
-    >
+    <div className="hidden grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px] border-b border-rule py-2.5 text-footnote font-semibold text-muted md:grid">
       <span className="px-3">№</span>
       <span className="px-3">Отправлена</span>
       <span className="px-3">Задача</span>
@@ -82,24 +86,16 @@ export const RunsSkeleton = (): JSX.Element => (
     </div>
     {RUN_ROW_WIDTHS.map((width, rowIndex) => (
       <div
-        className={`${RUN_COLS} grid items-center border-b border-rule py-2.5 md:py-0`}
+        className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 border-b border-rule py-3.5 md:grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px]"
         // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed static skeleton rows
         key={rowIndex}
       >
-        <div
-          className={`row-span-2 mx-1 h-4 w-7 self-start md:row-span-1 md:mx-3 md:self-center ${BAR}`}
-        />
-        <div
-          className={`col-start-2 row-start-2 mx-1 mt-1 h-3.5 w-24 max-w-full md:row-start-1 md:mx-3 md:my-4 md:h-4 md:w-28 ${BAR}`}
-        />
-        <div className="col-start-2 row-start-1 min-w-0 px-1 md:col-start-3 md:px-3">
-          <div className={`h-4 ${BAR}`} style={{ width }} />
-        </div>
-        <div
-          className={`col-start-3 row-span-2 row-start-1 mx-1 h-4 w-14 md:col-start-4 md:row-span-1 md:mx-3 md:w-32 ${BAR}`}
-        />
-        <div className={`mr-3 ml-auto hidden h-4 w-11 md:block ${BAR}`} />
-        <div className={`mr-3 ml-auto hidden h-4 w-12 md:block ${BAR}`} />
+        <div className={`mx-1 h-4 w-7 md:mx-3 ${BAR}`} />
+        <div className={`hidden h-4 w-28 md:mx-3 md:block ${BAR}`} />
+        <div className={`mx-1 h-4 md:mx-3 ${BAR}`} style={{ width }} />
+        <div className={`mx-1 h-4 w-32 md:mx-3 ${BAR}`} />
+        <div className={`ml-auto hidden h-4 w-11 md:mx-3 md:block ${BAR}`} />
+        <div className={`ml-auto hidden h-4 w-12 md:mx-3 md:block ${BAR}`} />
       </div>
     ))}
   </main>

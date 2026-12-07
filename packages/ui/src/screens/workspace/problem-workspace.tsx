@@ -104,6 +104,15 @@ type WorkspaceContentProps = Pick<ProblemWorkspaceProps, "renderEditor" | "rende
   readonly rawProblemId: string | undefined;
 };
 
+/** Phones stack the panes: bring the submissions list into view after sending. */
+const revealStatement = (isWide: boolean): void => {
+  if (!isWide) {
+    document
+      .querySelector("[data-bj-statement]")
+      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+};
+
 const WorkspaceContent = ({
   contestId,
   contestRef,
@@ -149,6 +158,7 @@ const WorkspaceContent = ({
     model,
     onAfterSubmit: (newRunId) => {
       tabs.updateTabUrl("subs", newRunId);
+      revealStatement(isWide);
     },
     onCheckRuns: handleCheckRuns,
     renderEditor,

@@ -228,7 +228,8 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
 
   return (
     <article
-      className="flex min-h-0 flex-none flex-col overflow-hidden rounded-lg border border-rule bg-card"
+      className="flex min-h-0 flex-none scroll-mt-28 flex-col overflow-hidden rounded-lg border border-rule bg-card"
+      data-bj-statement=""
       style={props.width === undefined ? undefined : { width: props.width }}
     >
       <Tabs

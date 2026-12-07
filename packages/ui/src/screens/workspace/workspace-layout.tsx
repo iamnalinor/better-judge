@@ -154,7 +154,7 @@ const ResizableEditor = ({
   <section className="flex min-h-0 min-w-0 flex-1 flex-col">
     {editorCard}
     <BoundSplitter
-      ariaLabel="Изменить высоту нижней панели"
+      ariaLabel="Изменить высоту панели тестов"
       invert
       maxSize={maxHeight}
       onChange={onChange}
