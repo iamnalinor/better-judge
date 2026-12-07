@@ -18,10 +18,7 @@ type LoginFormBodyProps = {
 };
 
 const LoginCredentials = ({
-  errorId,
-  errorText,
   formId,
-  hasError,
   isBusy,
   login,
   loginRef,
@@ -30,17 +27,9 @@ const LoginCredentials = ({
   passwordRef,
 }: Pick<
   LoginFormBodyProps,
-  | "errorText"
-  | "isBusy"
-  | "login"
-  | "loginRef"
-  | "onLoginChange"
-  | "onPasswordPresenceChange"
-  | "passwordRef"
+  "isBusy" | "login" | "loginRef" | "onLoginChange" | "onPasswordPresenceChange" | "passwordRef"
 > & {
   readonly formId: string;
-  readonly errorId: string;
-  readonly hasError: boolean;
 }): JSX.Element => (
   <>
     <Field id={`${formId}-login`} label="Логин">
@@ -51,7 +40,6 @@ const LoginCredentials = ({
         defaultValue={login}
         disabled={isBusy}
         id={`${formId}-login`}
-        invalid={hasError}
         name="username"
         onChange={(event) => {
           onLoginChange(event.target.value);
@@ -60,19 +48,12 @@ const LoginCredentials = ({
         spellCheck={false}
       />
     </Field>
-    <Field
-      errorId={errorId}
-      id={`${formId}-password`}
-      label="Пароль"
-      {...(hasError && { error: errorText })}
-    >
+    <Field id={`${formId}-password`} label="Пароль">
       <PasswordInput
-        aria-describedby={hasError ? errorId : undefined}
         autoComplete="current-password"
         className="bj-autofill-input"
         disabled={isBusy}
         id={`${formId}-password`}
-        invalid={hasError}
         name="password"
         onChange={(event) => {
           onPasswordPresenceChange(event.target.value.length > 0);
@@ -96,8 +77,6 @@ export const LoginFormBody = ({
   passwordRef,
 }: LoginFormBodyProps): JSX.Element => {
   const formId = useId();
-  const errorId = `${formId}-error`;
-  const hasError = errorText !== undefined && errorText.length > 0;
 
   return (
     <form
@@ -125,17 +104,19 @@ export const LoginFormBody = ({
         Вход в <span className="text-thm">ejudge</span>
       </h1>
       <LoginCredentials
-        errorId={errorId}
         formId={formId}
-        hasError={hasError}
         isBusy={isBusy}
         login={login}
         loginRef={loginRef}
         onLoginChange={onLoginChange}
         onPasswordPresenceChange={onPasswordPresenceChange}
         passwordRef={passwordRef}
-        {...(errorText !== undefined && { errorText })}
       />
+      {errorText !== undefined && errorText.length > 0 && (
+        <div className="bj-fade-in text-footnote text-bad" role="alert">
+          {errorText}
+        </div>
+      )}
       <Button
         className="mt-1 w-full"
         disabled={!canSubmit}

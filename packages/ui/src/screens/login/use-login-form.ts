@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 
-import { type Credentials, isProviderError } from "@better-judge/contract";
+import type { Credentials } from "@better-judge/contract";
 
 import type { LoginAction } from "./use-login-action.ts";
 
@@ -80,15 +80,6 @@ const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
   const { mutation, submit } = action;
   const { loginRef, passwordRef, setHasLogin } = fields;
   const [validationError, setValidationError] = useState<null | string>(null);
-  const isRefused = isProviderError(mutation.error) && mutation.error.kind === "invalidCredentials";
-  useEffect(() => {
-    if (!isRefused) {
-      return;
-    }
-
-    passwordRef.current?.focus({ preventScroll: true });
-    passwordRef.current?.select();
-  }, [isRefused, passwordRef]);
 
   const resetErrors = (): void => {
     setValidationError(null);
