@@ -13,10 +13,22 @@ import {
 
 const RunId = z.object({ run_id: z.number().int().nonnegative() });
 const TestReport = z.object({ num: z.number(), status: z.number() });
-const RunReport = z.object({
-  run: z.object({ status: z.number(), is_report_enabled: z.boolean().optional() }),
-  testing_report: z.object({ tests: z.array(TestReport) }).optional(),
-});
+const CompilerLog = z.object({ method: z.literal(1), size: z.int().positive(), data: z.base64() });
+const COMPILE_ERROR = 1;
+// Both ACM releases can return an empty report when compilation failed.
+const RunReport = z
+  .object({
+    run: z.object({ status: z.number(), is_report_enabled: z.boolean().optional() }),
+    testing_report: z.object({ tests: z.array(TestReport).optional() }).optional(),
+    compiler_output: z.object({ content: CompilerLog }).optional(),
+  })
+  .refine(
+    ({ run, testing_report }) =>
+      run.status === COMPILE_ERROR ||
+      testing_report === undefined ||
+      testing_report.tests !== undefined,
+    { path: ["testing_report", "tests"] },
+  );
 const CustomRunId = z.object({ submit_id: z.number().positive() });
 const CustomRunResult = z.object({ status: z.number(), output: z.string().optional() });
 const OK = 0;
@@ -65,7 +77,7 @@ function testSumSubmissions(contest: Contest, sum: Problem, expected: Capabiliti
       expect(report.run.status).toBe(OK);
       const hasTestData = expected.protocolDepth === "testData";
       expect(report.run.is_report_enabled ?? false).toBe(hasTestData);
-      expect(report.testing_report?.tests.length ?? 0).toBe(hasTestData ? sum.testCount : 0);
+      expect(report.testing_report?.tests?.length ?? 0).toBe(hasTestData ? sum.testCount : 0);
       const testInput = await request("run-test-json", {
         params: { run_id: String(runId), num: "1", index: "0" },
         session,
@@ -174,7 +186,7 @@ const VERDICT_CASES = [
     name: "compile error",
     compiler: "gcc",
     filename: "solution.c",
-    status: 1,
+    status: COMPILE_ERROR,
     text: "int main(void) { return ; syntax error }",
   },
   {
@@ -186,7 +198,7 @@ const VERDICT_CASES = [
   },
 ];
 
-function testVerdicts(contest: Contest, sum: Problem) {
+function testVerdicts(contest: Contest, sum: Problem, expected: Capabilities) {
   // ACM exposes the single verdict to the participant. Kirov can aggregate failures as Partial.
   for (const { compiler, filename, name, status, text } of VERDICT_CASES) {
     test(
@@ -202,6 +214,18 @@ function testVerdicts(contest: Contest, sum: Problem) {
           submission(sum.id, language.id, { filename, text }),
         );
         expect(report.run.status).toBe(status);
+        if (status !== COMPILE_ERROR) {
+          return;
+        }
+        expect(report.testing_report?.tests ?? []).toHaveLength(0);
+        if (expected.protocolDepth !== "testData") {
+          return;
+        }
+        const log = report.compiler_output?.content;
+        if (log === undefined) {
+          throw new Error("Missing compiler log");
+        }
+        expect(atob(log.data)).toHaveLength(log.size);
       },
       POLL_TIMEOUT,
     );
@@ -213,7 +237,7 @@ export function testSubmissions(contest: Contest, expected: Capabilities) {
   if (sum !== undefined) {
     testSumSubmissions(contest, sum, expected);
     if (contest.scoreSystem === "acm") {
-      testVerdicts(contest, sum);
+      testVerdicts(contest, sum, expected);
     }
   }
   testOtherSubmissions(contest);

@@ -200,7 +200,8 @@ for (const { version, base } of targets) {
           languageId(gcc.id),
         );
         expect(ce.verdict.kind).toBe("CE");
-        expect(ce.compilerLog).toBeTruthy();
+        expect(ce.protocolDepth).toBe("verdict");
+        expect(ce.compilerLog).toContain("intentional compilation error");
         const slow = await judge(session, "while True:\n    pass\n");
         expect(slow.verdict.kind).toBe("TL");
         expect(
