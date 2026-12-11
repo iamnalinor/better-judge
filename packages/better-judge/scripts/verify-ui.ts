@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chromium, type Page } from "playwright";
 import { preview } from "vite";
+import { z } from "zod";
+
+import { packageManifest } from "./package-manifest.ts";
+
+const hasMonaco = Object.hasOwn(packageManifest.exports, "./ui/monaco-preload");
+const preload = `import { preloadMonaco } from "@iamnalinor/better-judge/ui/monaco-preload";
+document.body.addEventListener("preload-monaco", preloadMonaco);
+`;
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- Braces in this fixture are literal JSX. */
 const client = `import { Button, ContestAppProvider, createContestApp, Tex, VerdictChip, type RouterAdapter } from "@iamnalinor/better-judge/ui";
@@ -87,9 +95,9 @@ const fixtures = {
 <link rel="stylesheet" href="/app.css"><div id="root"></div>
 <script type="module" src="/client.tsx"></script>
 `,
-  "client.tsx": client,
+  "client.tsx": hasMonaco ? client + preload : client,
   "vite.config.mjs": `import tailwindcss from "@tailwindcss/vite";
-export default { plugins: [tailwindcss()] };
+export default { build: { manifest: true }, plugins: [tailwindcss()] };
 `,
 };
 
@@ -165,7 +173,34 @@ const assertLoginNavigation = async (page: Page): Promise<void> => {
   assert.equal(await page.locator("output").textContent(), "/judge/login");
 };
 
-const verifyBrowser = async (url: string): Promise<void> => {
+const editorChunk = (cwd: string): string | undefined => {
+  if (!hasMonaco) {
+    return undefined;
+  }
+  const file = path.join(cwd, "dist/.vite/manifest.json");
+  const chunks = z
+    .record(z.string(), z.object({ file: z.string(), name: z.string().optional() }))
+    .parse(JSON.parse(readFileSync(file, "utf8")));
+  const editor = Object.values(chunks).find((chunk) => chunk.name === "editor.api");
+  assert.ok(editor !== undefined, "Expected a separate Monaco API chunk in the installed app.");
+  return editor.file;
+};
+
+const assertPreload = async (page: Page, url: string): Promise<void> => {
+  const loaded = await page.evaluate(
+    (src) => globalThis.performance.getEntriesByName(src).length,
+    url,
+  );
+  assert.equal(loaded, 0, "Monaco was already loaded before preloadMonaco().");
+  const response = page.waitForResponse(url, { timeout: 10_000 });
+  await page.locator("body").dispatchEvent("preload-monaco");
+  const chunk = await response;
+  assert.ok(chunk.ok());
+  assert.equal(await chunk.finished(), null);
+  console.log(`Chromium loaded ${url} on preloadMonaco().`);
+};
+
+const verifyBrowser = async (url: string, editor: string | undefined): Promise<void> => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -183,6 +218,9 @@ const verifyBrowser = async (url: string): Promise<void> => {
     await page.mouse.move(1000, 600);
     await assertComputedStyles(page);
     await assertLoginNavigation(page);
+    if (editor !== undefined) {
+      await assertPreload(page, new URL(editor, url).href);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -211,7 +249,7 @@ export const verifyUi = async (cwd: string): Promise<void> => {
   try {
     const url = server.resolvedUrls?.local[0];
     assert.ok(typeof url === "string" && url.length > 0);
-    await verifyBrowser(url);
+    await verifyBrowser(url, editorChunk(cwd));
     console.log(
       "Chromium verified the installed button, verdict chip, KaTeX fonts and lazy routes.",
     );

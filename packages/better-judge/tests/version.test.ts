@@ -69,7 +69,7 @@ test("synchronizes the published package and active internal workspaces", () => 
     }).toThrow("Expected an exact SemVer version");
     expect(readFixture(root, publishedPath)).toBe(JSON.stringify(manifest));
 
-    syncWorkspaceVersions(root, "0.1.0-alpha.1");
+    syncWorkspaceVersions(root, "0.1.0-alpha.1", () => undefined);
 
     for (const path of packagePaths) {
       expect(readFixture(root, path)).toBe(
@@ -95,6 +95,42 @@ test("rejects an unmatched workspace pattern before changing any versions", () =
       syncWorkspaceVersions(root, "1.2.3");
     }).toThrow("No workspace manifests matched missing/*/package.json");
     expect(readFixture(root, publishedPath)).toBe(original);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("holds the checkout lock through refresh and restores all original bytes on failure", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "better-judge-version-"));
+  const files = ["packages/a/package.json", "packages/b/package.json"];
+  const original = '{ "version": "0.0.0" }\r\n';
+  const refresh = (): void => {
+    writeFixture(root, "bun.lock", "new lock");
+  };
+  try {
+    writeFixture(root, "package.json", '{"workspaces":["packages/*"]}');
+    writeFixture(root, "bun.lock", "local changes\n");
+    for (const file of files) {
+      writeFixture(root, file, original);
+    }
+    expect(() => {
+      syncWorkspaceVersions(root, "1.0.0", () => {
+        expect(() => {
+          syncWorkspaceVersions(root, "2.0.0", refresh);
+        }).toThrow("version.lock");
+        for (const file of files) {
+          expect(readFixture(root, file)).toContain("1.0.0");
+        }
+        refresh();
+        throw new Error("refresh failed");
+      });
+    }).toThrow("refresh failed");
+    for (const file of files) {
+      expect(readFixture(root, file)).toBe(original);
+    }
+    expect(readFixture(root, "bun.lock")).toBe("local changes\n");
+    syncWorkspaceVersions(root, "2.0.0", refresh);
+    expect(readFixture(root, "bun.lock")).toBe("new lock");
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

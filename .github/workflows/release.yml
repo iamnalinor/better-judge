@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: better-judge-publish
+  queue: max
 
 jobs:
   publish-packages:
@@ -73,4 +73,5 @@ jobs:
           NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/github-packages.npmrc
         run: |
           printf '%s\n' '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          bun scripts/check-release.ts
           npm publish "$RUNNER_TEMP/better-judge.tgz" --registry https://npm.pkg.github.com --tag "$DIST_TAG"

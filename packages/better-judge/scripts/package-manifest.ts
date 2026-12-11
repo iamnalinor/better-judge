@@ -48,13 +48,36 @@ export const runtimeDependencies = (
   return Object.fromEntries(versions);
 };
 
+// The UI workspace has a no-op preload stub until the real Monaco loader lands.
+export const packageExports = (
+  version: string,
+  dependencies: Readonly<Record<string, string>>,
+): Record<string, string | { default: string; types: string }> => {
+  if (Object.hasOwn(dependencies, "monaco-editor")) {
+    return {
+      ...manifest.exports,
+      "./ui/monaco-preload": {
+        types: "./dist/ui/monaco-preload.d.ts",
+        default: "./dist/ui/monaco-preload.js",
+      },
+    };
+  }
+  if (/-alpha(?:[.-]|$)/iu.test(version)) {
+    throw new Error("Cannot package an alpha without ./ui/monaco-preload.");
+  }
+  return manifest.exports;
+};
+
+const dependencies = runtimeDependencies([
+  manifest.dependencies,
+  ...Array.from(bundledWorkspaces, (name) => {
+    const file = path.join(import.meta.dirname, "../..", name, "package.json");
+    return workspaceSchema.parse(JSON.parse(readFileSync(file, "utf8"))).dependencies ?? {};
+  }),
+]);
+
 export const packageManifest = {
   ...manifest,
-  dependencies: runtimeDependencies([
-    manifest.dependencies,
-    ...Array.from(bundledWorkspaces, (name) => {
-      const file = path.join(import.meta.dirname, "../..", name, "package.json");
-      return workspaceSchema.parse(JSON.parse(readFileSync(file, "utf8"))).dependencies ?? {};
-    }),
-  ]),
+  dependencies,
+  exports: packageExports(manifest.version, dependencies),
 };

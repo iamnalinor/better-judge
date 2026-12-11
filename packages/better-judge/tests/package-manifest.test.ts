@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { assertModuleImports } from "../scripts/module-imports.ts";
-import { runtimeDependencies } from "../scripts/package-manifest.ts";
+import { packageExports, runtimeDependencies } from "../scripts/package-manifest.ts";
 
 test("merges runtime dependencies and excludes bundled imports", () => {
   expect(
@@ -32,4 +32,14 @@ test("checks actual imports while allowing workspace names in comments and strin
   expect(() => {
     check('export * from "unknown-lib";');
   }).toThrow("Undeclared external");
+});
+
+test("publishes the editor entry only with Monaco and blocks incomplete alphas", () => {
+  const subpath = "./ui/monaco-preload";
+  expect(packageExports("0.0.0", {})).not.toHaveProperty([subpath]);
+  expect(() => packageExports("0.1.0-alpha.1", {})).toThrow(subpath);
+  expect(packageExports("0.1.0-alpha.1", { "monaco-editor": "0.58.0" })).toHaveProperty([subpath], {
+    default: "./dist/ui/monaco-preload.js",
+    types: "./dist/ui/monaco-preload.d.ts",
+  });
 });

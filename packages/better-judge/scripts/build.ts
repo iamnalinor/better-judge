@@ -1,8 +1,7 @@
 import { cpSync, existsSync, globSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import manifest from "../package.json" with { type: "json" };
-import { bundledWorkspaces } from "./package-manifest.ts";
+import { bundledWorkspaces, packageManifest as manifest } from "./package-manifest.ts";
 import { rewriteWorkspaceImports } from "./workspace-imports.ts";
 
 const packageDir = path.join(import.meta.dirname, "..");

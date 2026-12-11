@@ -4,7 +4,7 @@ Use Node.js 24 and the repository's Bun version for release checks. `bun run ver
 
 ## Prepare and publish
 
-1. From the repository root, set the version. The version command also refreshes `bun.lock`. Use `0.1.0-alpha.N` with the next alpha number, or an exact stable version such as `0.1.0`. Increment the prerelease number for distinct builds. npm removes build metadata such as `+build.007`, so both the version command and release workflow reject it.
+1. From the repository root, set the version. The version command holds an exclusive checkout lock while updating manifests and refreshing `bun.lock`. A second command fails before reading the workspaces. If the update fails, the command restores the original files. After a hard kill, inspect the changes and remove the empty `.cache/version.lock` directory only once the command has stopped. Use `0.1.0-alpha.N` with the next alpha number, or an exact stable version such as `0.1.0`. Increment the prerelease number for distinct builds. npm removes build metadata such as `+build.007`, so both the version command and release workflow reject it.
 
    ```sh
    bun run version 0.1.0-alpha.1
@@ -19,7 +19,7 @@ Use Node.js 24 and the repository's Bun version for release checks. `bun run ver
    git push origin v0.1.0-alpha.1
    ```
 
-3. Check the Release workflow and the package on GitHub. Prereleases use the `next` dist-tag. Stable releases use `latest`. GitHub Packages initially defaults to private visibility. On the first release, set the package visibility to **Public** in its package settings.
+3. Check the Release workflow and the package on GitHub. Prereleases use the `next` dist-tag. Stable releases use `latest`. Release runs share a queue. Immediately before publishing, the workflow checks the selected channel in GitHub Packages and rejects versions that do not advance it. GitHub Packages initially defaults to private visibility. On the first release, set the package visibility to **Public** in its package settings.
 
    [GitHub Packages npm registry guide](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#publishing-a-package)
 
@@ -61,4 +61,4 @@ When an entry point lands, emit its JavaScript and declarations into the owning 
 
 If the runner gains a CLI, declare the command in `bin`, give its emitted script a shebang and run the installed command in the tarball check.
 
-Before the first alpha, expose `./ui/monaco-preload` once the [real editor loader](https://github.com/iamnalinor/better-judge/pull/11) lands. Extend the installed browser check to call that entry and confirm it requests the editor chunk.
+The staged package exports `./ui/monaco-preload` when the workspaces include the Monaco runtime dependency. Before [the editor loader](https://github.com/iamnalinor/better-judge/pull/11) lands, development builds omit this export and alpha packaging fails. With the loader present, `verify-pack` imports the installed entry in the Vite host and checks in Chromium that calling `preloadMonaco()` loads the editor chunk on demand.
