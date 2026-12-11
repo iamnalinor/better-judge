@@ -127,21 +127,26 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
       },
       signal,
     );
+  let requested = 0;
+  let observed = 0;
   return {
     read,
-    json: async (call, parse, signal) =>
-      await read(
+    json: async (call, parse, signal) => {
+      const sequence = ++requested;
+      const { mime, result } = await read(
         call,
         async (res) => {
           const text = await res.text();
           const reply = jsonReply(text, res.status, call.action);
-          const mime = mediaType(res.headers.get("content-type"));
-          if (mime === "application/json" || mime === "text/json") {
-            connection.observe("contentType", mime === "application/json" ? "yes" : "no");
-          }
-          return parse(reply);
+          return { mime: mediaType(res.headers.get("content-type")), result: parse(reply) };
         },
         signal,
-      ),
+      );
+      if (sequence > observed && (mime === "application/json" || mime === "text/json")) {
+        observed = sequence;
+        connection.observe("contentType", mime === "application/json" ? "yes" : "no");
+      }
+      return result;
+    },
   };
 }

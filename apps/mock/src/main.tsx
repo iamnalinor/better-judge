@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import { isProviderError, providerError, withAdapters } from "@better-judge/contract";
-import { createEjudgeProvider } from "@better-judge/provider-ejudge";
 import {
   ContestAppProvider,
   contestQueryKeys,
@@ -21,6 +20,7 @@ import { createDevRunner } from "./dev-runner.ts";
 import { createDevTweaksStore } from "./dev-tweaks.ts";
 import { createFaultTransport } from "./fault-transport.ts";
 import { createFetchTransport } from "./fetch-transport.ts";
+import { createLazyEjudgeProvider } from "./lazy-ejudge-provider.ts";
 import { createMockRoutes, mockRouterAdapter } from "./mock-routes.tsx";
 import { createSavedSessions } from "./saved-sessions.ts";
 import { installClassicScrollbarFade } from "./scrollbar-fade.ts";
@@ -34,7 +34,10 @@ const tweaksStore = createDevTweaksStore();
 const captcha = createDevCaptcha();
 const baseTransport = createFetchTransport();
 const transport = createFaultTransport(baseTransport, tweaksStore);
-const rawProvider = createEjudgeProvider({ transport, rememberSession: savedSessions.remember });
+const rawProvider = createLazyEjudgeProvider({
+  transport,
+  rememberSession: savedSessions.remember,
+});
 const { adapters, registry } = createDevAdapters(rawProvider, tweaksStore);
 const provider = withAdapters(rawProvider, adapters);
 const devRunner = createDevRunner(tweaksStore);

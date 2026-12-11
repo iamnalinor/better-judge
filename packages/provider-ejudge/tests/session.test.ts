@@ -213,3 +213,137 @@ describe("participant session", () => {
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
   });
 });
+
+it("rechecks unavailable problems and forms even without a phase or ID change", async () => {
+  const { send, provider } = fixture();
+  const unavailable = () => new Response("busy", { status: 503 });
+  send
+    .mockResolvedValueOnce(running(a, b))
+    .mockResolvedValueOnce(unavailable())
+    .mockResolvedValueOnce(details(b))
+    .mockResolvedValueOnce(unavailable());
+  const session = await provider.login(ref, credentials);
+  expect(session.customRun).toBeUndefined();
+  send
+    .mockResolvedValueOnce(running(a, b))
+    .mockResolvedValueOnce(details(a))
+    .mockResolvedValueOnce(details(b))
+    .mockResolvedValueOnce(new Response(form))
+    .mockResolvedValueOnce(new Response(form));
+  await session.status();
+  const feature = session.customRun;
+  expect(feature?.supports?.(first)).toBe(true);
+  expect(feature?.supports?.(second)).toBe(true);
+  send
+    .mockResolvedValueOnce(running(a, b))
+    .mockResolvedValueOnce(
+      ok({ problem: a, problem_status: { is_viewable: true, is_submittable: false } }),
+    )
+    .mockResolvedValueOnce(details(b))
+    .mockResolvedValueOnce(new Response("<form></form>"));
+  await session.status();
+  expect(feature?.supports?.(first)).toBe(false);
+  expect(session.customRun).toBeUndefined();
+});
+
+it("recovers deadline discovery without changing the contest", async () => {
+  const { send, provider } = fixture();
+  send.mockResolvedValueOnce(running(a)).mockResolvedValueOnce(new Response("", { status: 503 }));
+  const session = await provider.login(ref, credentials);
+  expect(session.deadlines).toBeUndefined();
+  send
+    .mockResolvedValueOnce(running(a))
+    .mockResolvedValueOnce(details(a))
+    .mockResolvedValueOnce(new Response(form));
+  await session.status();
+  expect(session.deadlines).toBeDefined();
+});
+
+it("keeps a late discovery from installing stale capabilities or deadlines", async () => {
+  const { send, provider } = fixture();
+  send.mockResolvedValueOnce(running());
+  const session = await provider.login(ref, credentials);
+  const started = Promise.withResolvers<undefined>();
+  const pending = Promise.withResolvers<Response>();
+  send.mockResolvedValueOnce(running(a)).mockImplementationOnce(async () => {
+    started.resolve(undefined);
+    return await pending.promise;
+  });
+  const slow = session.status();
+  await started.promise;
+  send
+    .mockResolvedValueOnce(running(b))
+    .mockResolvedValueOnce(details(b))
+    .mockResolvedValueOnce(new Response("<form></form>"));
+  await session.status();
+  send.mockResolvedValueOnce(new Response(form));
+  pending.resolve(details(a));
+  expect((await slow).problems.map((p) => p.id)).toEqual([second]);
+  expect(session.customRun).toBeUndefined();
+  send.mockResolvedValueOnce(details(b));
+  await expect(session.deadlines?.load()).resolves.toMatchObject([{ problemId: second }]);
+});
+
+it("returns deadlines from the loaded snapshot if the problem list changes meanwhile", async () => {
+  const { send, provider } = fixture();
+  send
+    .mockResolvedValueOnce(running(a))
+    .mockResolvedValueOnce(details(a))
+    .mockResolvedValueOnce(new Response(form));
+  const session = await provider.login(ref, credentials);
+  const pending = Promise.withResolvers<Response>();
+  send.mockReturnValueOnce(pending.promise);
+  const old = session.deadlines?.load();
+  send
+    .mockResolvedValueOnce(running(b))
+    .mockResolvedValueOnce(details(b))
+    .mockResolvedValueOnce(new Response(form));
+  await session.status();
+  pending.resolve(details(a, 30));
+  expect((await old)?.map((n) => n.problemId)).toEqual([first, first]);
+  send.mockResolvedValueOnce(details(b));
+  await expect(session.deadlines?.load()).resolves.toMatchObject([{ problemId: second }]);
+});
+
+it("ignores an older status and its content type when the newer one already succeeded", async () => {
+  const { send, provider } = fixture();
+  send.mockResolvedValueOnce(running());
+  const session = await provider.login(ref, credentials);
+  const pending = Promise.withResolvers<Response>();
+  send
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(ok({ contest: { id: 1, is_stopped: true } }));
+  const slow = session.status();
+  await session.status();
+  pending.resolve(
+    Response.json(
+      { ok: true, result: { contest: { id: 1, is_started: true } } },
+      {
+        headers: { "content-type": "text/json" },
+      },
+    ),
+  );
+  expect((await slow).phase).toBe("finished");
+  expect(provider.profile(ref.instance).contentType).toBe("yes");
+});
+
+it("retains confirmed custom input during a temporary form failure, but drops it on denial", async () => {
+  const { send, provider } = fixture();
+  send
+    .mockResolvedValueOnce(running(a))
+    .mockResolvedValueOnce(details(a))
+    .mockResolvedValueOnce(new Response(form));
+  const session = await provider.login(ref, credentials);
+  send
+    .mockResolvedValueOnce(running(a))
+    .mockResolvedValueOnce(details(a))
+    .mockResolvedValueOnce(new Response("", { status: 503 }));
+  await session.status();
+  expect(session.customRun?.supports?.(first)).toBe(true);
+  send
+    .mockResolvedValueOnce(running(a))
+    .mockResolvedValueOnce(details(a))
+    .mockResolvedValueOnce(new Response("", { status: 403 }));
+  await session.status();
+  expect(session.customRun).toBeUndefined();
+});

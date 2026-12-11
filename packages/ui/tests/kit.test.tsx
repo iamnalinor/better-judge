@@ -1097,3 +1097,81 @@ describe("CSS cascade for KaTeX and button hover states", () => {
     });
   });
 });
+
+it("updates capability subscribers without replacing the session or churning snapshots", async () => {
+  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+  let isAvailable = false;
+  const session = createMockSession();
+  Object.defineProperty(session, "runTest", { get: () => (isAvailable ? vi.fn() : undefined) });
+  app.setSession(session);
+  const Probe = () => (
+    <span>{useCapabilities(TEST_CONTEST_REF)?.runTest === true ? "visible" : "hidden"}</span>
+  );
+  render(
+    <ContestAppProvider app={app} router={createMockRouter()}>
+      <Probe />
+    </ContestAppProvider>,
+  );
+  const snapshot = app.getCapabilities(TEST_CONTEST_REF);
+  const version = app.getSessionVersion(TEST_CONTEST_REF);
+  expect(app.getCapabilities(TEST_CONTEST_REF)).toBe(snapshot);
+  expect(screen.getByText("hidden")).toBeInTheDocument();
+  await act(async () => {
+    await app.runWithSession(TEST_CONTEST_REF, () => {
+      isAvailable = true;
+      return Promise.resolve();
+    });
+  });
+  expect(screen.getByText("visible")).toBeInTheDocument();
+  expect(app.getSessionVersion(TEST_CONTEST_REF)).toBe(version);
+  expect(app.getCapabilities(TEST_CONTEST_REF)).not.toBe(snapshot);
+  isAvailable = false;
+  expect(app.getCapabilities(TEST_CONTEST_REF)?.runTest).toBe(false);
+  act(() => {
+    app.dispose();
+  });
+});
+
+it.each([
+  ["forbidden", "PASSWORD_CHANGE_REQUIRED", "Смените пароль на сайте eJudge."],
+  ["invalidCredentials", "ERR_PERMISSION_DENIED", "Сервер отказал во входе"],
+] as const)(
+  "displays provider instructions for %s on reauthentication",
+  async (kind, reason, userMessage) => {
+    const failure = providerError({ kind, retryable: false }, "sensitive", {
+      reason,
+      userMessage,
+    });
+    const app = createContestApp({
+      provider: createMockProvider({ login: () => Promise.reject(failure) }),
+      instance: TEST_INSTANCE,
+    });
+    render(
+      <ContestAppProvider app={app} router={createMockRouter()}>
+        Контент
+      </ContestAppProvider>,
+    );
+    let outcome: Promise<unknown> | undefined;
+    act(() => {
+      outcome = captureRejection(
+        app.reauth.request({
+          ref: TEST_CONTEST_REF,
+          error: providerError({ kind: "sessionExpired", retryable: false }, null),
+        }),
+      );
+    });
+    await act(async () => {
+      await app.reauth.submit({ login: "student", password: "example" });
+    });
+    expect(app.reauth.getPrompt()?.error).toMatchObject({
+      userMessage,
+      detail: reason,
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(userMessage);
+    expect(screen.queryByText("sensitive")).not.toBeInTheDocument();
+    act(() => {
+      app.dispose();
+    });
+    await outcome;
+  },
+);
