@@ -1,10 +1,20 @@
-import { describe, expect, it, vi } from "vitest";
+import { JSDOM } from "jsdom";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { problemId, runId } from "@better-judge/contract";
 
 import type { Client } from "../src/client/ejudge-client.ts";
 
 import { files } from "../src/session/files.ts";
+
+beforeAll(() => {
+  const dom = new JSDOM();
+  vi.stubGlobal("document", dom.window.document);
+  return () => {
+    dom.window.close();
+    vi.unstubAllGlobals();
+  };
+});
 
 function fileResponse(payload: string, init: ResponseInit = {}) {
   const response = new Response(payload, init);
@@ -111,5 +121,22 @@ it("preserves HTML attachments including login-like content after the CGI header
     }),
   );
   expect(file.type).toBe("text/html");
+  expect(await file.text()).toBe(html);
+});
+
+it.each([
+  "<title> []: Error: Invalid session</title>",
+  '<form><input name="login"><input name="password" type="password"><input name="contest_id"></form>',
+])("recognizes bare HTML session pages without a CGI header", async (html) => {
+  await expect(
+    get(fileResponse(html, { headers: { "content-type": "text/html" } })),
+  ).rejects.toMatchObject({ kind: "sessionExpired" });
+});
+
+it("preserves a normal HTML file if the transport adds a charset", async () => {
+  const html = '<form><input name="email"></form>\r\n';
+  const file = await get(
+    fileResponse(html, { headers: { "content-type": "text/html; charset=utf-8" } }),
+  );
   expect(await file.text()).toBe(html);
 });
