@@ -31,7 +31,7 @@ it("highlights a whole inserted line and only the changed characters of a matche
 });
 
 it("bounds the DOM for 12,000 lines and reveals changes when scrolling", () => {
-  const prefix = "x\n".repeat(11_999);
+  const prefix = `first\n${"x\n".repeat(11_998)}`;
   const { container, rerender } = render(
     <DiffView actual={`${prefix}actual`} expected={`${prefix}expected`} />,
   );
@@ -43,6 +43,12 @@ it("bounds the DOM for 12,000 lines and reveals changes when scrolling", () => {
   expect(screen.getByText("actual")).toBeInTheDocument();
   expect(screen.getByText("expected")).toBeInTheDocument();
   expect(container.querySelectorAll("*").length).toBeLessThan(600);
+  // jsdom has no layout. Simulate the browser clamping scrollTop without a scroll event.
+  Object.defineProperty(viewport, "scrollTop", { value: 0 });
   rerender(<DiffView actual="short" expected="output" />);
   expect(screen.getByText("short")).toBeInTheDocument();
+  rerender(<DiffView actual={`${prefix}actual`} expected={`${prefix}expected`} />);
+  expect(screen.getByRole("list").scrollTop).toBe(0);
+  expect(screen.getByText("first")).toBeInTheDocument();
+  expect(container.querySelectorAll("*").length).toBeLessThan(600);
 });

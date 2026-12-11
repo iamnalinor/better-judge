@@ -7,13 +7,21 @@ import { createFakeMonaco } from "./support/mock-monaco.ts";
 
 describe("C header completions", () => {
   it.each([
-    ['#include "std";', '"', '"'],
-    ["#include <std>;", "<", ">"],
-    ["#include <stdlib.h>;", "<", ">"],
-    ['#include "stdlib.h";', '"', '"'],
-    ["#include <stdlib.h;", "<", ">"],
-    ["#include <std;", "<", ">"],
-  ])("completes %s with one closing delimiter", (line, open, close) => {
+    ['#include "std";', '"'],
+    ["#include <std>;", ">"],
+    ["#include <stdlib.h>;", ">"],
+    ['#include "stdlib.h";', '"'],
+    ["#include <stdlib.h;", ">"],
+    ["#include <std;", ">"],
+    ['#include "std utils.h";', '"'],
+    ['#include "std/файл.h";', '"'],
+    ["#include <std utils.h>;", ">"],
+    ["#include <std/файл.h>;", ">"],
+    ['#include "std utils.h" // "note"', '"', ' // "note"'],
+    ["#include <std/файл.h> /* > */", ">", " /* > */"],
+    ['#include "stdlib.h // "note"', '"', ' // "note"'],
+    ["#include <stdlib.h/* > */", ">", "/* > */"],
+  ])("completes %s with one closing delimiter", (line, close, tail = ";") => {
     type HeaderSuggestion = {
       readonly label: string;
       readonly insertText: string;
@@ -45,7 +53,7 @@ describe("C header completions", () => {
       line.slice(0, suggestion.range.startColumn - 1) +
       suggestion.insertText +
       line.slice(suggestion.range.endColumn - 1);
-    expect(result).toBe(`#include ${open}stdio.h${close};`);
+    expect(result).toBe(`${line.slice(0, column - 4)}stdio.h${close}${tail}`);
   });
 });
 
