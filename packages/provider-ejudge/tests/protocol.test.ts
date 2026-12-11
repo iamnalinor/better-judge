@@ -262,6 +262,27 @@ describe("participant replies", () => {
     ]);
     expect(decoded[0]).toMatchObject({ timeMs: 3, memoryBytes: 400 });
   });
+  it("decodes the compiler log as UTF-8 bytes from standard Base64", () => {
+    expect(
+      decodeRun({
+        run: { run_id: 0, run_time: 1, prob_id: 1, status: 1 },
+        compiler_output: { content: { method: 1, size: 5, data: "Y2Fmw6k=" } },
+      }),
+    ).toMatchObject({ compilerLog: "café", verdict: { kind: "CE" } });
+  });
+
+  it.each([
+    { method: 1, size: 5, data: "invalid!" },
+    { method: 1, size: 4, data: "Y2Fmw6k=" },
+  ])("rejects malformed or truncated compiler log bytes", (content) => {
+    expect(() =>
+      decodeRun({
+        run: { run_id: 0, run_time: 1, prob_id: 1, status: 1 },
+        compiler_output: { content },
+      }),
+    ).toThrow("protocol");
+  });
+
   it("reads partial inline data and run message metadata", () => {
     expect(
       decodeRun({

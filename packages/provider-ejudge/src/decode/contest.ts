@@ -67,3 +67,23 @@ export function decodeContest(ref: ContestRef, reply: Reply): ContestStatus {
     ...(clock !== undefined && { serverTime: clock, clockOffsetMs: clock - Date.now() }),
   };
 }
+
+/** Legacy features need independent flags and the real, rather than scheduled, start time. */
+const flags = z.object({
+  contest: contest.pick({ is_frozen: true, start_time: true }).extend({
+    is_virtual: z.boolean().optional(),
+  }),
+});
+export type ContestFlags = {
+  readonly frozen?: boolean;
+  readonly virtual: boolean;
+  readonly startedAt?: number;
+};
+export function decodeContestFlags(reply: Reply): ContestFlags {
+  const { contest } = decode(flags, reply.result);
+  return {
+    ...optional("frozen", contest.is_frozen),
+    virtual: contest.is_virtual ?? false,
+    ...optional("startedAt", contest.start_time),
+  };
+}

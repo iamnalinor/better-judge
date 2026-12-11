@@ -16,19 +16,20 @@ import { checkStatus, type Client, jsonReply } from "../client/ejudge-client.ts"
 import { checkLoginPage } from "../client/envelope.ts";
 import { inertHtml } from "../client/inert-html.ts";
 import { malformed, numericId } from "../client/validation.ts";
-import { decodeContest } from "../decode/contest.ts";
+import { type ContestFlags, decodeContest, decodeContestFlags } from "../decode/contest.ts";
 import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
 import { customRun } from "./submissions.ts";
 
 type Data = Pick<ContestSession, "problem" | "status"> & {
+  readonly current: () => ContestState;
+  readonly standingsStatus: (signal?: AbortSignal) => Promise<ContestState>;
   readonly deadlines: ContestSession["deadlines"];
   readonly customRun: ContestSession["customRun"];
   readonly languages: () => readonly Language[];
 };
 
-// A problem can be listed before the participant has a variant. Only discovery
-// tolerates local failures; opening that problem still reports the original error.
-function checkDiscoveryError(error: unknown, isTotalFailure: boolean): void {
+// Discovery tolerates local failures. Direct reads still report the judge's error.
+export function checkDiscoveryError(error: unknown, isTotalFailure = false): void {
   if (
     isTotalFailure ||
     !isProviderError(error) ||
@@ -83,18 +84,19 @@ function recordDeadlines(
   notes.set(id, history);
 }
 
-type Snapshot = {
-  contest: ContestStatus;
+type ContestState = { status: ContestStatus; flags: ContestFlags };
+
+type Snapshot = ContestState & {
   notes: Map<ProblemId, DeadlineNote[]>;
   custom: Set<ProblemId>;
 };
 
-function visibleNotes({ contest, notes }: Snapshot): DeadlineNote[] {
+function visibleNotes({ status: contest, notes }: Snapshot): DeadlineNote[] {
   return contest.problems.flatMap(({ id }) => notes.get(id) ?? []);
 }
 
 function problemReader(api: Client, observe: Observe) {
-  return async ({ contest, notes }: Snapshot, id: ProblemId, s?: AbortSignal) => {
+  return async ({ status: contest, notes }: Snapshot, id: ProblemId, s?: AbortSignal) => {
     const result = await api.json(
       { action: "problem-status-json", params: { problem: numericId(id) } },
       (r) =>
@@ -112,6 +114,15 @@ function problemReader(api: Client, observe: Observe) {
   };
 }
 
+function contestReader(api: Client, ref: ContestRef) {
+  return async (s?: AbortSignal) =>
+    await api.json(
+      { action: "contest-status-json" },
+      (r) => ({ status: decodeContest(ref, r), flags: decodeContestFlags(r) }),
+      s,
+    );
+}
+
 function isTemporaryFailure(error: unknown): boolean {
   return (
     isProviderError(error) &&
@@ -124,9 +135,10 @@ function isTemporaryFailure(error: unknown): boolean {
 // Neither submittability nor custom input is part of contest-status-json.
 // Stage each refresh separately so late responses cannot modify the live snapshot.
 function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
-  return async (contest: ContestStatus, previous?: Snapshot, signal?: AbortSignal) => {
+  return async (state: ContestState, previous?: Snapshot, signal?: AbortSignal) => {
+    const { status: contest } = state;
+    const snapshot: Snapshot = { ...state, notes: new Map(previous?.notes), custom: new Set() };
     const results = new Map<ProblemId, ProblemSummary>();
-    const snapshot: Snapshot = { contest, notes: new Map(previous?.notes), custom: new Set() };
     await forEachProblem(
       contest.problems.map((p) => p.id),
       async (id) => {
@@ -139,7 +151,7 @@ function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
         } catch (error) {
           if (
             previous !== undefined &&
-            previous.contest.phase === contest.phase &&
+            previous.status.phase === contest.phase &&
             previous.custom.has(id) &&
             isTemporaryFailure(error)
           ) {
@@ -154,7 +166,7 @@ function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
       const result = results.get(item.id);
       return result === undefined ? item : withProblemResult(item, result);
     });
-    return { ...snapshot, contest: { ...contest, problems } };
+    return { ...snapshot, status: { ...contest, problems } };
   };
 }
 
@@ -163,8 +175,7 @@ export async function contestData(
   context: { ref: ContestRef; observe: Observe },
   signal?: AbortSignal,
 ): Promise<Data> {
-  const fetchStatus = async (s?: AbortSignal) =>
-    await api.json({ action: "contest-status-json" }, (r) => decodeContest(context.ref, r), s);
+  const fetchStatus = contestReader(api, context.ref);
   const readProblem = problemReader(api, context.observe);
   const discover = discovery(api, readProblem);
   let current = await discover(await fetchStatus(signal), undefined, signal);
@@ -174,7 +185,7 @@ export async function contestData(
   const load = async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
     const snapshot = current;
     await forEachProblem(
-      snapshot.contest.problems.map((p) => p.id),
+      snapshot.status.problems.map((p) => p.id),
       async (id) => {
         await readProblem(snapshot, id, s);
       },
@@ -193,7 +204,7 @@ export async function contestData(
           current = snapshot;
         }
       }
-      return current.contest;
+      return current.status;
     },
     problem: async (id, s) => await readProblem(current, id, s),
     get deadlines() {
@@ -202,7 +213,9 @@ export async function contestData(
     get customRun() {
       return current.custom.size > 0 ? feature : undefined;
     },
-    languages: () => current.contest.languages,
+    languages: () => current.status.languages,
+    current: () => current,
+    standingsStatus: fetchStatus,
   };
 }
 

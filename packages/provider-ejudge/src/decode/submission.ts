@@ -28,7 +28,9 @@ export function decodeCustom(value: unknown): CustomRunResult {
   };
 }
 const message = z.object({ clar_id: z.int(), subject: z.string(), time_us: z.number() }).loose();
-export function decodeMessages(value: unknown): readonly ClarificationSummary[] {
+export function decodeMessages(
+  value: unknown,
+): readonly Extract<ClarificationSummary, { readonly sentAt: number }>[] {
   return decode(z.object({ messages: z.array(message) }).loose(), value).messages.map((r) => ({
     id: String(r.clar_id),
     subject: r.subject,

@@ -31,3 +31,13 @@ done
 EJUDGE_URL=http://$(docker port "$container" 80/tcp)
 export EJUDGE_URL
 bun test e2e/ejudge/stand.test.ts
+
+if [[ ${BJ_PROVIDER_LIVE:-0} == 1 ]]; then
+  case "$EJUDGE_TAG" in
+    v3.10.3) export EJ_BASE_3_10_3="$EJUDGE_URL" ;;
+    v3.14.0) export EJ_BASE_3_14_0="$EJUDGE_URL" ;;
+    *) echo "Unsupported live provider release: $EJUDGE_TAG" >&2; exit 1 ;;
+  esac
+  bun --cwd packages/provider-ejudge test:live
+  bun e2e/ejudge/browser-smoke.ts
+fi
