@@ -4,6 +4,7 @@ import {
   type ContestSession,
   type CustomRunFeature,
   type ProblemId,
+  providerError,
   runId,
   type RunSummary,
   type SubmitInput,
@@ -47,10 +48,17 @@ export function submissions(api: Client): Pick<ContestSession, "runs" | "submit"
   };
 }
 
-export function customRun(api: Client): CustomRunFeature {
+export function customRun(api: Client, isSupported: (id: ProblemId) => boolean): CustomRunFeature {
   return {
+    supports: isSupported,
     submit: async (input, signal) => {
       const body = form(input);
+      if (!isSupported(input.problemId)) {
+        throw providerError({ kind: "forbidden", retryable: false }, "custom input unavailable", {
+          reason: "CUSTOM_RUN_UNAVAILABLE",
+          userMessage: "Запуск со своим вводом для этой задачи недоступен.",
+        });
+      }
       body.set("file_input", new Blob([input.stdin], { type: "text/plain" }), "input.txt");
       return await api.json(
         { action: "submit-run-input", params: body },

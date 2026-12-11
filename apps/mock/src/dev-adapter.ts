@@ -148,12 +148,9 @@ const buildVariantOption = (raw: ContestSession, isEnabled: boolean): Partial<Co
 const buildOptionalSessionFields = (
   raw: ContestSession,
   store: DevTweaksStore,
-  depth: ContestSession["protocolDepth"],
 ): Partial<ContestSession> => {
   const tweaks = store.getSnapshot();
   return {
-    ...(raw.runTest !== undefined && depth === "testData" && { runTest: raw.runTest }),
-    ...(raw.customRun !== undefined && { customRun: raw.customRun }),
     ...(raw.clars !== undefined && { clars: raw.clars }),
     ...(raw.compilerOptions !== undefined && { compilerOptions: raw.compilerOptions }),
     ...(tweaks.features.demoStandings
@@ -172,15 +169,13 @@ const buildOptionalSessionFields = (
   };
 };
 
-const decorateSessionFields = (raw: ContestSession, store: DevTweaksStore): ContestSession => {
-  const tweaks = store.getSnapshot();
-  const depth =
-    tweaks.protocolDepthOverride === "server" ? raw.protocolDepth : tweaks.protocolDepthOverride;
-
+const decorateSessionFields = (
+  raw: ContestSession,
+  store: DevTweaksStore,
+): Omit<ContestSession, "logout" | "protocolDepth"> => {
   return {
     ref: raw.ref,
     user: raw.user,
-    protocolDepth: depth,
     status: async (signal) => await raw.status(signal),
     problem: async (id, signal) => await decorateProblem(raw, store, { id, signal }),
     statement: async (id, signal) => await raw.statement(id, signal),
@@ -191,8 +186,7 @@ const decorateSessionFields = (raw: ContestSession, store: DevTweaksStore): Cont
       return items.map((run) => shapeRunSummary(run, store.getSnapshot()));
     },
     run: async (id, signal) => shapeRunDetails(await raw.run(id, signal), store.getSnapshot()),
-    logout: raw.logout,
-    ...buildOptionalSessionFields(raw, store, depth),
+    ...buildOptionalSessionFields(raw, store),
   };
 };
 
@@ -226,16 +220,31 @@ export const createDevAdapters = (
   const sessionKey = ({ ref }: ContestSession): string =>
     JSON.stringify([ref.instance.origin, ref.instance.entryPath, ref.contestId]);
 
-  const decorate = (raw: ContestSession): ContestSession => ({
-    ...decorateSessionFields(raw, store),
-    logout: async (signal) => {
-      const key = sessionKey(raw);
-      if (rawSessions.get(key) === raw) {
-        rawSessions.delete(key);
-      }
-      await raw.logout(signal);
-    },
-  });
+  const decorate = (raw: ContestSession): ContestSession => {
+    const { protocolDepthOverride } = store.getSnapshot();
+    const session: ContestSession = {
+      ...decorateSessionFields(raw, store),
+      get protocolDepth() {
+        return protocolDepthOverride === "server" ? raw.protocolDepth : protocolDepthOverride;
+      },
+      logout: async (signal) => {
+        const key = sessionKey(raw);
+        if (rawSessions.get(key) === raw) {
+          rawSessions.delete(key);
+        }
+        await raw.logout(signal);
+      },
+    };
+    // These capabilities may first appear after a status or run response.
+    Object.defineProperties(session, {
+      customRun: { enumerable: true, get: () => raw.customRun },
+      runTest: {
+        enumerable: true,
+        get: () => (session.protocolDepth === "testData" ? raw.runTest : undefined),
+      },
+    });
+    return session;
+  };
 
   const registry: DecoratedSessionRegistry = {
     decorate,

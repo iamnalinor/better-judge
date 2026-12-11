@@ -142,6 +142,8 @@ describe("createDevCaptcha", () => {
   });
 });
 
+const runTest = () => Promise.resolve(Uint8Array.of(42));
+
 describe("createDevAdapters", () => {
   it("forgets a logged-out session even when server logout fails", async () => {
     const raw = { ...createStubSession(), logout: () => Promise.reject(new Error("offline")) };
@@ -160,6 +162,39 @@ describe("createDevAdapters", () => {
     await expect(registry.decorate(raw).logout()).rejects.toThrow("offline");
     expect(registry.activeRawSessions()).toEqual([]);
     await expect(session.logout()).rejects.toThrow("offline");
+  });
+
+  it("keeps features discovered after login and respects a reduced protocol depth", async () => {
+    const store = createDevTweaksStore();
+    const { registry } = createDevAdapters(createStubProvider(), store);
+    const base = createStubSession();
+    const customRun = {
+      supports: (id: string) => id === "1",
+      submit: () => Promise.resolve("1"),
+      result: () => Promise.reject(new Error("unused")),
+    };
+    let isDiscovered = false;
+    const raw = {
+      ...base,
+      status: () => {
+        isDiscovered = true;
+        return base.status();
+      },
+    };
+    Object.defineProperties(raw, {
+      customRun: { get: () => (isDiscovered ? customRun : undefined) },
+      protocolDepth: { get: () => (isDiscovered ? "testData" : "verdict") },
+      runTest: { get: () => (isDiscovered ? runTest : undefined) },
+    });
+    const session = registry.register(raw);
+    expect(session.customRun).toBeUndefined();
+    expect(session.runTest).toBeUndefined();
+    await session.status();
+    expect(session.customRun?.supports?.(problemId("1"))).toBe(true);
+    expect(session.protocolDepth).toBe("testData");
+    expect(session.runTest).toBe(runTest);
+    store.set({ protocolDepthOverride: "tests" });
+    expect(registry.decorate(raw).runTest).toBeUndefined();
   });
 
   it("toggles standings, deadlines, variant, protocol depth, and rare verdicts", async () => {

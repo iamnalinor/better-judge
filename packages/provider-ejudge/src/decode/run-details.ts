@@ -74,15 +74,17 @@ function compilerLog(c: undefined | z.infer<typeof content>): string | undefined
   if (c?.method !== 1) {
     return undefined;
   }
+  let binary: string;
   try {
-    const bytes = Uint8Array.fromBase64(c.data);
-    if (bytes.length !== c.size) {
-      throw malformed();
-    }
-    return new TextDecoder().decode(bytes);
+    binary = atob(c.data);
   } catch {
     throw malformed();
   }
+  if (binary.length !== c.size) {
+    throw malformed();
+  }
+  const bytes = Uint8Array.from(binary, (char) => char.codePointAt(0) ?? 0);
+  return new TextDecoder().decode(bytes);
 }
 const details = z
   .object({

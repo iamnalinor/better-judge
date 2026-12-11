@@ -117,3 +117,14 @@ describe("binary CGI responses", () => {
     expect(successful.bytes).toHaveBeenCalledTimes(1);
   });
 });
+
+it("preserves HTML attachments including login-like content after the CGI header", async () => {
+  const html = '<form><input type="password"></form>\n';
+  const file = await get(
+    fileResponse(`Content-type: text/html\n\n${html}`, {
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  expect(file.type).toBe("text/html");
+  expect(await file.text()).toBe(html);
+});

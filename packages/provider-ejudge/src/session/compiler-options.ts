@@ -4,8 +4,8 @@ import type {
   PublishedCompilerOptions,
 } from "@better-judge/contract";
 
-import { checkStatus, type Client, type SessionPair } from "../client/ejudge-client.ts";
-import { checkLoginPage, unwrap } from "../client/envelope.ts";
+import { checkStatus, type Client, jsonReply, type SessionPair } from "../client/ejudge-client.ts";
+import { checkLoginPage } from "../client/envelope.ts";
 import { inertHtml } from "../client/inert-html.ts";
 
 function parseCompilerOptions(
@@ -40,7 +40,7 @@ export function compilerOptions(
         async (response) => {
           const body = await response.text();
           if (body.trimStart().startsWith("{")) {
-            unwrap(body, action);
+            jsonReply(body, response.status, action);
           }
           checkStatus(response.status, body);
           checkLoginPage(body);
