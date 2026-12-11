@@ -11,9 +11,25 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "bin",
+    "src"
   ],
   "scripts": {
-    "build": "tsc -b tsconfig.build.json"
+    "build": "tsc -b tsconfig.build.json",
+    "test:browser": "bun tests/browser.ts"
+  },
+  "dependencies": {
+    "@better-judge/contract": "workspace:*",
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "browsercc": "0.1.1",
+    "pyodide": "0.27.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  },
+  "bin": {
+    "better-judge-runner": "./bin/copy-assets.ts"
   }
 }
