@@ -53,6 +53,40 @@ describe("workspace submission", () => {
     app.dispose();
   });
 
+  it("refreshes the ACM result once when the first reply is already final", async () => {
+    const id = runId("17");
+    const base = await contestWithDraft(
+      () => Promise.resolve({ runId: id }),
+      () => Promise.resolve([]),
+    );
+    const load = vi
+      .fn<ContestSession["problem"]>()
+      .mockResolvedValueOnce({ ...problem, solved: false })
+      .mockResolvedValue({ ...problem, solved: true, bestRun: id });
+    const run = vi.fn<ContestSession["run"]>().mockResolvedValue({
+      id,
+      problemId: problem.id,
+      protocolDepth: "verdict",
+      submittedAt: 2000,
+      verdict: { kind: "OK" },
+    });
+    const { app } = mountWorkspace({
+      ...base,
+      run,
+      problem: load,
+      status: async () => ({ ...(await base.status()), scoreSystem: "acm" }),
+    });
+    await settle();
+    trackStatementScroll();
+    expect(screen.queryByRole("button", { name: "OK" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await settle();
+    expect(screen.getByRole("button", { name: "OK" })).toBeVisible();
+    expect(run).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(2);
+    app.dispose();
+  });
+
   it("opens a receipt in the same workspace", async () => {
     const { app } = mountWorkspace(
       await contestWithDraft(

@@ -1,12 +1,13 @@
 import type { JSX, ReactNode } from "react";
 
-import type { RunSummary, Verdict } from "@better-judge/contract";
+import type { Verdict } from "@better-judge/contract";
 
 import type { WorkspaceModel } from "./use-workspace-state.ts";
 
 import { isTransitionalVerdict, VerdictChip, verdictInfo } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
-import { isWaitingVerdict, verdictShortLabel, verdictTooltip } from "../parts/verdict-format.ts";
+import { type ProblemResult, resultLabel, resultTooltip } from "../parts/problem-results.ts";
+import { isWaitingVerdict } from "../parts/verdict-format.ts";
 
 export const MobileEditorDock = ({
   children,
@@ -31,7 +32,7 @@ const DOCK_STAGE: Partial<Record<Verdict["kind"], string>> = {
   RUN: "Тестирование",
 };
 
-const formatDockProgress = ({ verdict, passedTests }: RunSummary): string => {
+const formatDockProgress = ({ verdict, passedTests }: ProblemResult): string => {
   const stage = DOCK_STAGE[verdict.kind] ?? verdictInfo(verdict).ru;
   return passedTests !== undefined && verdict.kind === "RUN"
     ? `${stage} · тест ${passedTests + 1}`
@@ -42,7 +43,7 @@ const DockVerdict = ({
   run,
   sending,
 }: {
-  readonly run: RunSummary | undefined;
+  readonly run: ProblemResult | undefined;
   readonly sending: boolean;
 }): JSX.Element => {
   if (sending || run === undefined) {
@@ -62,13 +63,12 @@ const DockVerdict = ({
       </>
     );
   }
-  const label =
-    verdict.kind === "PT" && run.score !== undefined ? `${run.score}/100` : verdictShortLabel(run);
+  const label = resultLabel(run);
   return (
     <VerdictChip
       className="arrive"
       key={run.id}
-      title={verdictTooltip(run)}
+      title={resultTooltip(run)}
       tone={verdict.kind === "PT" ? "partial" : verdict.kind}
       verdict={verdict}
     >
@@ -86,8 +86,9 @@ export const WorkspaceDockStatus = ({
   readonly onClick: () => void;
   readonly sending: boolean;
 }): JSX.Element | null => {
-  const latest = model.problemRunsQuery.data?.toSorted((a, b) => b.submittedAt - a.submittedAt)[0];
-  if (!sending && latest === undefined) {
+  const result =
+    model.activeProblemId === undefined ? undefined : model.results.get(model.activeProblemId);
+  if (!sending && result === undefined) {
     return null;
   }
   return (
@@ -96,7 +97,7 @@ export const WorkspaceDockStatus = ({
       onClick={onClick}
       type="button"
     >
-      <DockVerdict run={latest} sending={sending} />
+      <DockVerdict run={result} sending={sending} />
     </button>
   );
 };

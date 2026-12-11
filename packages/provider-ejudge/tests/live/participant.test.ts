@@ -189,6 +189,8 @@ for (const { version, base } of targets) {
         // offset distinguishes the requested byte from the start of the file.
         expect(bytes).toEqual(new TextEncoder().encode("3"));
         const wrong = await judge(session, "print(123456)\n");
+        expect(wrong.verdict.kind).toBe("WA");
+        expect((await session.problem(problem)).solved).toBe(true);
         expect(
           wrong.protocolDepth !== "verdict" && wrong.tests.some((t) => t.verdict.kind === "WA"),
         ).toBe(true);
@@ -200,6 +202,7 @@ for (const { version, base } of targets) {
         expect(ce.verdict.kind).toBe("CE");
         expect(ce.compilerLog).toBeTruthy();
         const slow = await judge(session, "while True:\n    pass\n");
+        expect(slow.verdict.kind).toBe("TL");
         expect(
           slow.protocolDepth !== "verdict" && slow.tests.some((t) => t.verdict.kind === "TL"),
         ).toBe(true);

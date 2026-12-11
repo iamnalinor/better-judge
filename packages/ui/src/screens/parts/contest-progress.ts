@@ -1,7 +1,8 @@
-import type { ProblemId, RunSummary } from "@better-judge/contract";
+import type { ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
 export const summarizeProgress = (
   runs: readonly RunSummary[],
+  problems: readonly ProblemSummary[] = [],
 ): {
   readonly latest: ReadonlyMap<ProblemId, RunSummary>;
   readonly solved: ReadonlySet<ProblemId>;
@@ -12,8 +13,15 @@ export const summarizeProgress = (
     if (run.submittedAt >= (latest.get(run.problemId)?.submittedAt ?? -Infinity)) {
       latest.set(run.problemId, run);
     }
-    if (run.verdict.kind === "OK" || run.verdict.kind === "AC") {
+    if (run.verdict.kind === "OK") {
       solved.add(run.problemId);
+    }
+  }
+  for (const problem of problems) {
+    if (problem.solved === true) {
+      solved.add(problem.id);
+    } else if (problem.solved === false) {
+      solved.delete(problem.id);
     }
   }
   return { latest, solved };

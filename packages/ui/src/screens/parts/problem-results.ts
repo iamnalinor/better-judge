@@ -1,0 +1,89 @@
+import {
+  type ContestStatus,
+  type ProblemId,
+  type ProblemSummary,
+  type RunSummary,
+  withProblemResult,
+} from "@better-judge/contract";
+
+import { summarizeProgress } from "./contest-progress.ts";
+import { verdictShortLabel, verdictTooltip } from "./verdict-format.ts";
+
+/** A credited result need not have a corresponding run in the current page of history. */
+export type ProblemResult = Pick<RunSummary, "failedTest" | "passedTests" | "score" | "verdict"> & {
+  readonly id?: RunSummary["id"];
+  readonly points?: string;
+};
+
+export const resultLabel = (result: ProblemResult): string =>
+  result.points ?? verdictShortLabel(result);
+
+export const resultTooltip = (result: ProblemResult): string =>
+  result.points === undefined
+    ? verdictTooltip(result)
+    : `${verdictTooltip({ verdict: result.verdict })} · ${result.points}`;
+
+type ProblemRuns = {
+  readonly best: RunSummary | undefined;
+  readonly latest: RunSummary | undefined;
+  readonly hasAccepted: boolean;
+};
+
+const kirovResult = (
+  problem: ProblemSummary,
+  best: RunSummary | undefined,
+): ProblemResult | undefined => {
+  const score = problem.bestScore ?? best?.score;
+  if (score === undefined) {
+    return undefined;
+  }
+  const points = problem.fullScore === undefined ? String(score) : `${score}/${problem.fullScore}`;
+  const isSolved = problem.solved ?? best?.verdict.kind === "OK";
+  return { verdict: { kind: isSolved ? "OK" : "PT" }, points };
+};
+
+const acmResult = (problem: ProblemSummary, runs: ProblemRuns): ProblemResult | undefined => {
+  if (problem.solved ?? (problem.bestRun === undefined && runs.hasAccepted)) {
+    return { verdict: { kind: "OK" } };
+  }
+  const credited = runs.best ?? runs.latest;
+  return credited?.verdict.kind === "PT" ? { verdict: credited.verdict } : credited;
+};
+
+const creditedResult = (
+  system: ContestStatus["scoreSystem"],
+  problem: ProblemSummary,
+  runs: ProblemRuns,
+): ProblemResult | undefined => {
+  if (system === "acm") {
+    return acmResult(problem, runs);
+  }
+  const points = system === "kirov" ? kirovResult(problem, runs.best) : undefined;
+  if (points !== undefined) {
+    return points;
+  }
+  return problem.solved === true ? { verdict: { kind: "OK" } } : (runs.best ?? runs.latest);
+};
+
+export const problemResults = (
+  status: ContestStatus,
+  runs: readonly RunSummary[],
+  active?: ProblemSummary,
+): ReadonlyMap<ProblemId, ProblemResult> => {
+  const { latest, solved } = summarizeProgress(runs);
+  const byId = new Map(runs.map((run) => [run.id, run]));
+  const results = new Map<ProblemId, ProblemResult>();
+  for (const summary of status.problems) {
+    const problem = active?.id === summary.id ? withProblemResult(summary, active) : summary;
+    const best = problem.bestRun === undefined ? undefined : byId.get(problem.bestRun);
+    const result = creditedResult(status.scoreSystem, problem, {
+      best: best?.problemId === problem.id ? best : undefined,
+      latest: latest.get(problem.id),
+      hasAccepted: solved.has(problem.id),
+    });
+    if (result !== undefined) {
+      results.set(problem.id, result);
+    }
+  }
+  return results;
+};

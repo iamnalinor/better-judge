@@ -6,6 +6,8 @@ import {
   isProviderError,
   type Language,
   type ProblemId,
+  type ProblemSummary,
+  withProblemResult,
 } from "@better-judge/contract";
 
 import type { Observe } from "../profile/instance-profile.ts";
@@ -123,12 +125,14 @@ function isTemporaryFailure(error: unknown): boolean {
 // Stage each refresh separately so late responses cannot modify the live snapshot.
 function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
   return async (contest: ContestStatus, previous?: Snapshot, signal?: AbortSignal) => {
+    const results = new Map<ProblemId, ProblemSummary>();
     const snapshot: Snapshot = { contest, notes: new Map(previous?.notes), custom: new Set() };
     await forEachProblem(
       contest.problems.map((p) => p.id),
       async (id) => {
         try {
           const problem = await readProblem(snapshot, id, signal);
+          results.set(id, problem);
           if (problem.submittable && (await hasCustomRunForm(api, id, signal))) {
             snapshot.custom.add(id);
           }
@@ -145,7 +149,12 @@ function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
         }
       },
     );
-    return snapshot;
+    // Discovery already read each problem. Reuse those results for the whole sidebar.
+    const problems = contest.problems.map((item) => {
+      const result = results.get(item.id);
+      return result === undefined ? item : withProblemResult(item, result);
+    });
+    return { ...snapshot, contest: { ...contest, problems } };
   };
 }
 

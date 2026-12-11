@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import type { ContestRef, ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
-import { isAcceptedVerdict } from "../../kit/display/verdict.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { summarizeProgress } from "../parts/contest-progress.ts";
 
@@ -45,13 +44,8 @@ export const entryProblem = ({
   if (lastProblem !== undefined) {
     return lastProblem;
   }
-  const { latest } = summarizeProgress(runs);
-  return (
-    problems.find((problem) => {
-      const run = latest.get(problem.id);
-      return run === undefined || !isAcceptedVerdict(run.verdict);
-    }) ?? problems[0]
-  );
+  const { solved } = summarizeProgress(runs, problems);
+  return problems.find((problem) => !solved.has(problem.id)) ?? problems[0];
 };
 
 export const useWorkspaceEntry = ({

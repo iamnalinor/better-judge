@@ -347,3 +347,31 @@ it("retains confirmed custom input during a temporary form failure, but drops it
   await session.status();
   expect(session.customRun).toBeUndefined();
 });
+
+it.each([
+  [0, "acm"],
+  [1, "kirov"],
+] as const)("reuses discovery for the %s scoring snapshot", async (scoreSystem, expected) => {
+  const { send, provider, actions } = fixture();
+  send.mockResolvedValueOnce(running());
+  const session = await provider.login(ref, credentials);
+  send
+    .mockResolvedValueOnce(ok({ contest: { id: 1, score_system: scoreSystem }, problems: [a] }))
+    .mockResolvedValueOnce(
+      ok({
+        problem: { ...a, full_score: 75 },
+        problem_status: {
+          is_viewable: true,
+          is_submittable: false,
+          is_solved: false,
+          best_score: 0,
+          best_run: 0,
+        },
+      }),
+    );
+  expect(await session.status()).toMatchObject({
+    scoreSystem: expected,
+    problems: [{ id: first, solved: false, bestScore: 0, fullScore: 75, bestRun: runId("0") }],
+  });
+  expect(actions().filter((action) => action === "problem-status-json")).toHaveLength(1);
+});

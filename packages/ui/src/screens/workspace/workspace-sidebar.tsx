@@ -1,6 +1,8 @@
 import { type JSX, useLayoutEffect, useRef } from "react";
 
-import type { ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
+import type { ProblemId, ProblemSummary } from "@better-judge/contract";
+
+import type { ProblemResult } from "../parts/problem-results.ts";
 
 import { PanelClose, PanelOpen } from "../../kit/primitives/icons.tsx";
 import { ProblemRow, RailItem } from "./problem-list.tsx";
@@ -8,7 +10,7 @@ import { ProblemRow, RailItem } from "./problem-list.tsx";
 export type WorkspaceSidebarProps = {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
+  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
   readonly isOpen: boolean;
   readonly isResizing: boolean;
   readonly width: number;
@@ -65,7 +67,7 @@ export const WorkspaceSidebar = ({
   activeProblemId,
   isOpen,
   isResizing,
-  latestByProblem,
+  results,
   onPick,
   onToggleOpen,
   problems,
@@ -93,7 +95,7 @@ export const WorkspaceSidebar = ({
           <SidebarToggle isOpen onToggle={onToggleOpen} />
         </div>
         <section className="min-h-0 flex-1 overflow-auto" ref={isOpen ? listRef : undefined}>
-          <ProblemEntries {...{ activeProblemId, latestByProblem, onPick, problems }} />
+          <ProblemEntries {...{ activeProblemId, results, onPick, problems }} />
         </section>
       </div>
       <div
@@ -106,7 +108,7 @@ export const WorkspaceSidebar = ({
           <SidebarToggle isOpen={false} onToggle={onToggleOpen} />
         </div>
         <section className="min-h-0 flex-1 overflow-auto" ref={isOpen ? undefined : listRef}>
-          <ProblemEntries {...{ activeProblemId, latestByProblem, onPick, problems }} rail />
+          <ProblemEntries {...{ activeProblemId, results, onPick, problems }} rail />
         </section>
       </div>
     </aside>
@@ -132,25 +134,25 @@ const SidebarToggle = ({
 
 const ProblemEntries = ({
   activeProblemId,
-  latestByProblem,
+  results,
   onPick,
   problems,
   rail = false,
 }: {
   readonly activeProblemId: ProblemId | undefined;
-  readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
+  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
   readonly onPick: (id: ProblemId) => void;
   readonly problems: readonly ProblemSummary[];
   readonly rail?: boolean;
 }): JSX.Element => (
   <>
     {problems.map((problem) => {
-      const latestRun = latestByProblem.get(problem.id);
+      const result = results.get(problem.id);
       const props = {
         problem,
         isCurrent: problem.id === activeProblemId,
         onPick,
-        ...(latestRun !== undefined && { latestRun }),
+        ...(result !== undefined && { result }),
       };
       return rail ? (
         <RailItem key={problem.id} {...props} />
@@ -163,13 +165,13 @@ const ProblemEntries = ({
 
 export const MobileProblemStrip = ({
   activeProblemId,
-  latestByProblem,
+  results,
   onPick,
   problems,
 }: {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
+  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
   readonly onPick: (id: ProblemId) => void;
 }): JSX.Element => {
   const listRef = useKeepProblemVisible(activeProblemId, true);
@@ -180,7 +182,7 @@ export const MobileProblemStrip = ({
       ref={listRef}
     >
       {problems.map((item) => {
-        const latest = latestByProblem.get(item.id);
+        const result = results.get(item.id);
         return (
           <RailItem
             horizontal
@@ -188,7 +190,7 @@ export const MobileProblemStrip = ({
             key={item.id}
             onPick={onPick}
             problem={item}
-            {...(latest !== undefined && { latestRun: latest })}
+            {...(result !== undefined && { result })}
           />
         );
       })}

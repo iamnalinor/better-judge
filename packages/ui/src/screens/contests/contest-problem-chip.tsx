@@ -1,6 +1,8 @@
 import type { JSX } from "react";
 
-import type { ContestRef, ProblemSummary, RunSummary } from "@better-judge/contract";
+import type { ContestRef, ProblemSummary } from "@better-judge/contract";
+
+import type { ProblemResult } from "../parts/problem-results.ts";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
@@ -13,7 +15,7 @@ import {
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 
-const chipForRun = (run: RunSummary | undefined): VerdictChipProps => {
+const chipForRun = (run: ProblemResult | undefined): VerdictChipProps => {
   if (run === undefined) {
     return { tone: "empty" };
   }
@@ -21,11 +23,11 @@ const chipForRun = (run: RunSummary | undefined): VerdictChipProps => {
     return { tone: "empty", children: <Spinner size={12} /> };
   }
   return run.verdict.kind === "PT"
-    ? { tone: "partial", verdict: run.verdict, children: run.score }
+    ? { tone: "partial", verdict: run.verdict, children: run.points ?? run.score }
     : { verdict: run.verdict };
 };
 
-/** Task chip from the prototype catalog, driven by the live judge's latest submission. */
+/** Task chip from the prototype catalog, driven by the live judge's credited result. */
 export const ProblemChip = ({
   contestRef,
   problem,
@@ -33,7 +35,7 @@ export const ProblemChip = ({
 }: {
   readonly contestRef: ContestRef;
   readonly problem: ProblemSummary;
-  readonly run: RunSummary | undefined;
+  readonly run: ProblemResult | undefined;
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;

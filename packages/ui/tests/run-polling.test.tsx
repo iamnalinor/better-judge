@@ -493,3 +493,90 @@ describe("run polling on screens", () => {
     app.dispose();
   });
 });
+
+describe("credited workspace results", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([true, false])(
+    "preserves an earlier ACM solution alongside the latest WA (wide: %s)",
+    async (wide) => {
+      vi.stubGlobal("matchMedia", () => ({
+        matches: wide,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      const clock = createClock();
+      const wrong = { ...summary({ kind: "WA" }), score: 0 };
+      const base = contestSession({ runs: () => Promise.resolve([wrong]), run: vi.fn() });
+      const load = vi.fn(() => Promise.resolve({ ...problem, solved: true, bestScore: 0 }));
+      const session: ContestSession = {
+        ...base,
+        problem: load,
+        status: async () => ({
+          ...(await base.status()),
+          scoreSystem: "acm",
+          problems: [problem, { id: problemId("2"), shortName: "B", title: "Other", solved: true }],
+        }),
+      };
+      const { app } = mountScreen(session, <ProblemWorkspace />);
+      await clock.settle();
+      const activeLabel = wide ? /^A.*OK$/u : /^A\..*Полное решение/u;
+      const otherLabel = wide ? /^B.*OK$/u : /^B\..*Полное решение/u;
+      expect(screen.getByRole("button", { name: activeLabel })).toBeVisible();
+      expect(screen.getByRole("button", { name: otherLabel })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "OK" }) !== null).toBe(!wide);
+      const submissions = screen.getByRole("tabpanel", { name: /^Посылки/u });
+      expect(within(submissions).getByRole("button", { name: /Wrong answer/u })).toBeVisible();
+      expect(load).toHaveBeenCalledOnce();
+      app.dispose();
+    },
+  );
+
+  it.each([true, false])(
+    "refreshes only the judged Kirov problem once even when the receipt is not listed (listed: %s)",
+    async (listed) => {
+      const clock = createClock();
+      const pending = summary({ kind: "RUN" });
+      const old = { ...summary({ kind: "PT" }), id: runId("0"), submittedAt: 500, score: 0 };
+      const run = vi
+        .fn<ContestSession["run"]>()
+        .mockResolvedValueOnce(details({ kind: "RUN" }))
+        .mockResolvedValue({ ...details({ kind: "PT" }), score: 55 });
+      const base = contestSession({
+        runs: () => Promise.resolve(listed ? [old, pending] : [old]),
+        run,
+      });
+      const status = vi.fn<ContestSession["status"]>(async () => ({
+        ...(await base.status()),
+        scoreSystem: "kirov",
+      }));
+      const load = vi
+        .fn<ContestSession["problem"]>()
+        .mockResolvedValueOnce({ ...problem, bestScore: 0, bestRun: old.id, fullScore: 75 })
+        .mockResolvedValue({ ...problem, bestScore: 42, bestRun: rid, fullScore: 75 });
+      const { app } = mountScreen(
+        { ...base, status, problem: load },
+        <ProblemWorkspace />,
+        "/ejudge/2401/1?tab=runs&run=1",
+      );
+      await clock.settle();
+      expect(screen.getByRole("button", { name: "0/75" })).toBeVisible();
+      expect(load).toHaveBeenCalledOnce();
+      await clock.advanceTo(1520);
+      await clock.settle();
+      expect(screen.getByRole("button", { name: "42/75" })).toBeVisible();
+      expect(screen.getByRole("button", { name: /A\..*42\/75/u })).toBeVisible();
+      await clock.advance(60_000);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(status).toHaveBeenCalledOnce();
+      app.dispose();
+    },
+  );
+});

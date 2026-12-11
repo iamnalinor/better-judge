@@ -16,7 +16,7 @@ import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref } from "../parts/route-params.ts";
 import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestRoute } from "../parts/use-contest-route.ts";
-import { latestRunByProblem, useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
+import { useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
 import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
 import { useWorkspaceEntry } from "./workspace-entry.ts";
 import { WorkspaceDesktopLayout, WorkspaceMobileLayout } from "./workspace-layout.tsx";
@@ -77,7 +77,7 @@ const WorkspaceLayout = ({
   const shared = {
     bottomCard,
     editorCard,
-    latestByProblem: latestRunByProblem(model.allRunsQuery.data ?? []),
+    results: model.results,
     onPickProblem: handlePickProblem,
     problems: model.problems,
     ...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId }),

@@ -20,6 +20,7 @@ import {
 
 import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { useWorkspaceRunPolling } from "../parts/active-run.ts";
+import { type ProblemResult, problemResults } from "../parts/problem-results.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
@@ -49,6 +50,7 @@ export type WorkspaceModel = {
   readonly hasDeadlines: boolean;
   readonly problemQuery: UseQueryResult<ProblemDetails>;
   readonly problemRunsQuery: UseQueryResult<readonly RunSummary[]>;
+  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
   readonly problems: readonly ProblemSummary[];
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
@@ -57,19 +59,6 @@ export type WorkspaceModel = {
   readonly statementQuery: UseQueryResult<Statement>;
   readonly statusQuery: UseQueryResult<ContestStatus>;
   readonly user: undefined | UserIdentity;
-};
-
-export const latestRunByProblem = (
-  runs: readonly RunSummary[],
-): ReadonlyMap<ProblemId, RunSummary> => {
-  const map = new Map<ProblemId, RunSummary>();
-  for (const run of runs) {
-    const existing = map.get(run.problemId);
-    if (existing === undefined || run.submittedAt >= existing.submittedAt) {
-      map.set(run.problemId, run);
-    }
-  }
-  return map;
 };
 
 export const useIsWideViewport = (): boolean => {
@@ -198,6 +187,14 @@ export const useWorkspaceModel = (
   });
   const problemRunsQuery = useRunsQuery(contestRef, problem.activeProblemId);
 
+  const results = useMemo(() => {
+    if (statusQuery.data === undefined) {
+      return new Map<ProblemId, ProblemResult>();
+    }
+    const runs = [...(allRunsQuery.data ?? []), ...(problemRunsQuery.data ?? [])];
+    return problemResults(statusQuery.data, runs, problem.problemQuery.data);
+  }, [statusQuery.data, allRunsQuery.data, problemRunsQuery.data, problem.problemQuery.data]);
+
   const hasDeadlines = session?.deadlines !== undefined;
   const now = useNow(hasDeadlines, 60_000);
   const adjustedNow =
@@ -206,6 +203,7 @@ export const useWorkspaceModel = (
   return {
     ...problem,
     adjustedNow,
+    results,
     allRunsQuery,
     deadlinesQuery,
     hasDeadlines,

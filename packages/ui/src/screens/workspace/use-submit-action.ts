@@ -15,6 +15,9 @@ import type { ContestApp } from "../../app/create-contest-app.ts";
 import { useContestApp, useContestMutation } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { describeUiError, type ErrorCopy } from "../parts/error-view.ts";
+import { receiptKey } from "../parts/refresh-problem-result.ts";
+
+type Feedback = "sent" | ErrorCopy | null;
 
 type SubmitAction = {
   readonly isJustSent: boolean;
@@ -36,6 +39,21 @@ type Submission = {
 // contest prefix so logout clears the notice along with the other private data.
 const submitKey = (ref: ContestRef, draftKey: string, version: number) =>
   [...contestQueryKeys.contestScope(ref), "submit", draftKey, version] as const;
+
+const recordSuccess = (
+  app: ContestApp,
+  { ref, userId, input, version, draftKey }: Submission,
+  receipt: SubmitReceipt,
+): void => {
+  const client = app.queryClient;
+  if (app.getSessionVersion(ref) === version) {
+    client.setQueryData<Feedback>(submitKey(ref, draftKey, version), "sent");
+    client.setQueryData(receiptKey(ref, userId, receipt.runId), true);
+  }
+  for (const id of [undefined, input.problemId]) {
+    void client.invalidateQueries({ queryKey: contestQueryKeys.runs(ref, userId, id) });
+  }
+};
 
 const recordFailure = (
   app: ContestApp,
@@ -93,8 +111,6 @@ export const useSubmitAction = ({
   readonly userId: string | undefined;
   readonly onSubmitted: (runId: RunId) => void;
 }): SubmitAction => {
-  type Feedback = "sent" | ErrorCopy | null;
-
   const app = useContestApp();
   const client = app.queryClient;
   const version = app.getSessionVersion(contestRef);
@@ -113,13 +129,8 @@ export const useSubmitAction = ({
   const { mutate, reset: detach } = useContestMutation<SubmitReceipt, Error, Submission>({
     mutationKey: key,
     mutationFn: async (request) => await submitOnce(app, request),
-    onSuccess: (_, { ref, userId: owner, input, version: original, draftKey: draft }) => {
-      if (app.getSessionVersion(ref) === original) {
-        client.setQueryData<Feedback>(submitKey(ref, draft, original), "sent");
-      }
-      for (const id of [undefined, input.problemId]) {
-        void client.invalidateQueries({ queryKey: contestQueryKeys.runs(ref, owner, id) });
-      }
+    onSuccess: (receipt, request) => {
+      recordSuccess(app, request, receipt);
     },
   });
 
