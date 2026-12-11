@@ -954,18 +954,17 @@ const KATEX_CSS = readTestCss(uiRequire.resolve("katex/dist/katex.min.css"));
 
 const STYLESHEET_SOURCES: Readonly<Record<string, string>> = {
   tailwindcss: TAILWIND_LAYER_ENTRY,
-  "./source.css": SOURCE_CSS,
   "katex/dist/katex.min.css": KATEX_CSS,
 };
 
 const compileUiStylesheet = async (
   candidates: readonly string[],
-  entryCss = TOKENS_CSS,
+  sourceCss = SOURCE_CSS,
 ): Promise<string> => {
-  const compiler = await compile(entryCss, {
+  const compiler = await compile(TOKENS_CSS, {
     base: "/virtual/packages/ui/src",
     loadStylesheet: (id) => {
-      const content = STYLESHEET_SOURCES[id];
+      const content = id === "./source.css" ? sourceCss : STYLESHEET_SOURCES[id];
       if (content === undefined) {
         return Promise.reject(new Error(`Unexpected stylesheet import in test: ${id}`));
       }
@@ -1012,15 +1011,15 @@ describe("CSS cascade for KaTeX and button hover states", () => {
   });
 
   it("resets .katex-display margin to 0 inside Tex for both layered and unlayered KaTeX imports", async () => {
-    expect(TOKENS_CSS).toContain('@import "katex/dist/katex.min.css" layer(base);');
+    expect(SOURCE_CSS).toContain('@import "katex/dist/katex.min.css" layer(base);');
     expect(KATEX_CSS).toContain(".katex-display{display:block;margin:1em 0");
 
     const layeredCss = await compileUiStylesheet(["math-display"]);
-    const unlayeredTokens = TOKENS_CSS.replace(
+    const unlayeredSource = SOURCE_CSS.replace(
       '@import "katex/dist/katex.min.css" layer(base);',
       '@import "katex/dist/katex.min.css";',
     );
-    const unlayeredCss = await compileUiStylesheet(["math-display"], unlayeredTokens);
+    const unlayeredCss = await compileUiStylesheet(["math-display"], unlayeredSource);
     expect(layeredCss).toContain(".katex-display");
     expect(layeredCss).toContain(".math-display .katex-display");
 
