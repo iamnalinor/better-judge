@@ -1,7 +1,6 @@
 import {
   type ContestRef,
   type ContestStatus,
-  isProviderError,
   problemId,
   type ProblemSummary,
   providerError,
@@ -15,18 +14,19 @@ import type { Client, SessionPair } from "../client/ejudge-client.ts";
 import type { ContestFlags } from "../decode/contest.ts";
 
 import { entryUrl, malformed, optional } from "../client/validation.ts";
+import {
+  type Availability,
+  type AvailabilityCache,
+  beginCheck,
+  type Phase,
+} from "./availability.ts";
 import { cellText } from "./html-document.ts";
 import { legacyPage } from "./page.ts";
 import { standingsPage } from "./standings-page.ts";
 
 /** Standings availability is a fact about served content, tied to one participant, so the cache
 key carries the user: a cached verdict for one account must never answer for another. */
-const AVAILABILITY_TTL_MS = 60_000;
-export type AvailabilityCache = Map<
-  string,
-  { phase: ContestStatus["phase"]; visible: boolean; expiresAt: number }
->;
-export const availabilityKey = (ref: ContestRef, userId: string): string =>
+const availabilityKey = (ref: ContestRef, userId: string): string =>
   `${entryUrl(ref.instance).href}|${ref.contestId}|${userId}`;
 
 type ColumnKind = "penalty" | "place" | "score" | "solved" | "team";
@@ -226,7 +226,7 @@ export type StandingsContext = {
   readonly selfName: string;
   readonly selfLogin: string;
   readonly available: AvailabilityCache;
-  readonly onHidden: () => void;
+  readonly beginRead: () => () => void;
   readonly contest: (
     signal?: AbortSignal,
   ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
@@ -234,50 +234,36 @@ export type StandingsContext = {
 
 async function readTable(
   context: StandingsContext,
-  { key, phase }: { key: string; phase: ContestStatus["phase"] },
+  { key, phase }: { key: string; phase: Phase },
   signal?: AbortSignal,
 ) {
-  return await context.api.read(
+  const entry = beginCheck(context.available, key, phase);
+  const page = await context.api.read(
     { action: "standings" },
-    async (res) => {
-      try {
-        const markup = await legacyPage(res, "standings", context.credentials());
-        const page = standingsPage(markup, phase);
-        if (page.kind === "notStarted") {
-          // A virtual start can make the table available immediately.
-          context.available.delete(key);
-        } else {
-          context.available.set(key, {
-            phase,
-            visible: page.kind === "available",
-            expiresAt: Date.now() + AVAILABILITY_TTL_MS,
-          });
-        }
-        return page.kind === "available" ? page : null;
-      } catch (error) {
-        if (
-          res.status >= 200 &&
-          res.status < 300 &&
-          isProviderError(error) &&
-          error.kind === "protocol"
-        ) {
-          context.available.delete(key);
-        }
-        throw error;
-      }
-    },
+    async (res) => standingsPage(await legacyPage(res, "standings", context.credentials()), phase),
     signal,
   );
+  const isVisible = page.kind === "available";
+  // A virtual start can make the table available immediately.
+  if (page.kind !== "notStarted") {
+    entry.visible = isVisible;
+  }
+  return {
+    page: page.kind === "available" ? page : null,
+    visible: isVisible,
+    expiresAt: entry.expiresAt,
+  };
 }
 
 export function standingsFeature(context: StandingsContext): StandingsFeature {
   const key = availabilityKey(context.ref, context.userId);
   return {
     load: async (signal) => {
+      const onHidden = context.beginRead();
       const { status, flags } = await context.contest(signal);
-      const page = await readTable(context, { key, phase: status.phase }, signal);
+      const { page } = await readTable(context, { key, phase: status.phase }, signal);
       if (page === null) {
-        context.onHidden();
+        onHidden();
         throw providerError({ kind: "forbidden", retryable: false }, "standings unavailable");
       }
       // login-json may omit the display name. unpriv_header.csp supplies it on
@@ -298,17 +284,21 @@ export function standingsFeature(context: StandingsContext): StandingsFeature {
   };
 }
 
-export async function hasStandingsPage(
+export async function probeStandings(
   context: StandingsContext,
-  phase: ContestStatus["phase"],
+  phase: Phase,
   signal?: AbortSignal,
-): Promise<boolean> {
+): Promise<Availability> {
   const key = availabilityKey(context.ref, context.userId);
   const known = context.available.get(key);
-  return phase !== "notStarted" &&
-    known !== undefined &&
+  if (
+    phase !== "notStarted" &&
+    known?.visible !== undefined &&
     known.phase === phase &&
     Date.now() < known.expiresAt
-    ? known.visible
-    : (await readTable(context, { key, phase }, signal)) !== null;
+  ) {
+    return { visible: known.visible, expiresAt: known.expiresAt };
+  }
+  const { visible, expiresAt } = await readTable(context, { key, phase }, signal);
+  return { visible, expiresAt };
 }

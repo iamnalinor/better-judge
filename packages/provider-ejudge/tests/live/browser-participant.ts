@@ -1,4 +1,9 @@
-import { type ContestSession, isProviderError, type Transport } from "@better-judge/contract";
+import {
+  type ContestSession,
+  isProviderError,
+  type Standings,
+  type Transport,
+} from "@better-judge/contract";
 
 // eslint-disable-next-line import-x/no-relative-packages -- The Docker seed owns the live stand manifest.
 import manifest from "../../../../docker/ejudge/seed/manifest.json";
@@ -35,17 +40,29 @@ async function smoke(): Promise<void> {
   const provider = createEjudgeProvider({ transport });
   const session = await provider.login({ instance, contestId: full.id }, alice);
   try {
-    await checkLegacyFeatures(session);
+    await checkLegacyFeatures(session, alice.login);
   } finally {
     await session.logout();
   }
 }
 
-async function checkLegacyFeatures(session: ContestSession): Promise<void> {
+function checkStandings(standings: Standings, login: string): void {
+  const self = standings.rows.find((row) => row.isCurrentUser);
+  const a = standings.problems.find((problem) => problem.shortName === "A");
+  if (
+    a === undefined ||
+    self?.displayName !== login ||
+    self.cells.find((cell) => cell.problemId === a.id)?.verdict?.kind !== "OK"
+  ) {
+    throw new Error("Missing seeded standings result");
+  }
+}
+
+async function checkLegacyFeatures(session: ContestSession, login: string): Promise<void> {
   if (session.standings === undefined || session.clars === undefined) {
     throw new Error("Missing legacy session features");
   }
-  await session.standings.load();
+  checkStandings(await session.standings.load(), login);
   const [clar] = await session.clars.list();
   if (clar === undefined) {
     throw new Error("Missing seeded clarification");

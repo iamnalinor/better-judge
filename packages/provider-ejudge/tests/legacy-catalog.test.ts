@@ -27,6 +27,17 @@ function providerFor(probe: string, page = probe) {
 }
 
 describe("instance catalog availability", () => {
+  it("orders implicit catalog checks and explicit probes together", async () => {
+    const { judge, send } = providerFor(invalid);
+    const slow = Promise.withResolvers<Response>();
+    send.mockReturnValueOnce(slow.promise);
+    const first = judge.catalog(instance);
+    await judge.probe(instance);
+    slow.resolve(new Response(catalog));
+    await expect(first).resolves.toBeUndefined();
+    expect(judge.profile(instance).contestList).toBe("no");
+  });
+
   it("probes an unknown instance and serves the parsed list", async () => {
     const { judge, send } = providerFor(catalog);
     const feature = await judge.catalog(instance);

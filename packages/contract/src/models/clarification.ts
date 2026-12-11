@@ -6,8 +6,8 @@ export type ClarificationTime =
     }
   | {
       readonly sentAt?: never;
-      /** Display text supplied by the judge when its time zone is unknown. */
-      readonly serverTime: { readonly text: string; readonly label: string };
+      /** Judge-local wall clock without a UTC offset. The viewer supplies the localized label. */
+      readonly serverTime: { readonly text: string };
     };
 
 export type ClarificationSummary = ClarificationTime & {

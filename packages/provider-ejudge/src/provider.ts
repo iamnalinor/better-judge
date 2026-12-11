@@ -7,7 +7,7 @@ import type {
   Transport,
 } from "@better-judge/contract";
 
-import type { AvailabilityCache } from "./legacy/standings.ts";
+import type { AvailabilityCache } from "./legacy/availability.ts";
 
 import { client } from "./client/ejudge-client.ts";
 import { entryUrl, numericId } from "./client/validation.ts";

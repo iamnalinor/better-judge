@@ -13,13 +13,15 @@ import { checkAborted } from "../client/retry-policy.ts";
 import { entryUrl, malformed, numericId } from "../client/validation.ts";
 import { decodeRun } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
+import { AVAILABILITY_TTL_MS, type AvailabilityCache, type Phase } from "../legacy/availability.ts";
 import { clarsFeature, hasClarsPage } from "../legacy/clars.ts";
-import { type AvailabilityCache, hasStandingsPage, standingsFeature } from "../legacy/standings.ts";
+import { probeStandings, standingsFeature } from "../legacy/standings.ts";
 import { inlineEvidence, type Observe } from "../profile/instance-profile.ts";
 import { decodeStatement } from "../statement/statement.ts";
 import { compilerOptions } from "./compiler-options.ts";
-import { checkDiscoveryError, contestData } from "./contest-data.ts";
+import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
+import { pageDiscovery } from "./page-discovery.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
@@ -103,17 +105,6 @@ function sessionReads(
   return { run, statement, depth: () => depth };
 }
 
-// A failed probe cannot establish absence. Let a direct read retry the page
-// and surface its own HTTP or protocol error if it is still broken.
-async function canAttemptRead(probe: Promise<boolean>): Promise<boolean> {
-  try {
-    return await probe;
-  } catch (error) {
-    checkDiscoveryError(error);
-    return true;
-  }
-}
-
 async function legacyFeatures(
   parts: {
     api: ReturnType<typeof client>;
@@ -124,8 +115,8 @@ async function legacyFeatures(
   signal?: AbortSignal,
 ) {
   const { api, auth, data, ctx } = parts;
-  let hasStandings = false;
-  let hasClars = false;
+  const tablePage = pageDiscovery();
+  const inboxPage = pageDiscovery();
   const table = {
     api,
     credentials: auth.read,
@@ -135,40 +126,37 @@ async function legacyFeatures(
     selfLogin: ctx.user.login,
     available: ctx.available,
     contest: data.standingsStatus,
-    onHidden: () => {
-      hasStandings = false;
-    },
+    beginRead: tablePage.beginRead,
   };
   const messages = {
     api,
     credentials: auth.read,
     base: entryUrl(ctx.ref.instance),
     startedAt: () => data.current().flags.startedAt,
-    onHidden: () => {
-      hasClars = false;
-    },
+    beginRead: inboxPage.beginRead,
   };
   const standings = standingsFeature(table);
   const clars = clarsFeature(messages);
-  let probedPhase = data.current().status.phase;
+  const probeTable = async (phase: Phase, s: AbortSignal) => await probeStandings(table, phase, s);
+  const probeInbox = async (_phase: Phase, s: AbortSignal) => ({
+    visible: await hasClarsPage(messages, s),
+    expiresAt: Date.now() + AVAILABILITY_TTL_MS,
+  });
   const refresh = async (s?: AbortSignal) => {
     const phase = data.current().status.phase;
-    [hasStandings, hasClars] = await Promise.all([
-      canAttemptRead(hasStandingsPage(table, phase, s)),
-      canAttemptRead(hasClarsPage(messages, s)),
+    await Promise.all([
+      tablePage.refresh(probeTable, phase, s),
+      inboxPage.refresh(probeInbox, phase, s),
     ]);
-    probedPhase = phase;
   };
   await refresh(signal);
   return {
-    standings: () => (hasStandings ? standings : undefined),
-    clars: () => (hasClars ? clars : undefined),
+    standings: () => (tablePage.visible() ? standings : undefined),
+    clars: () => (inboxPage.visible() ? clars : undefined),
     status: async (s?: AbortSignal) => {
-      const next = await data.status(s);
-      if (next.phase !== probedPhase) {
-        await refresh(s);
-      }
-      return next;
+      await data.status(s);
+      await refresh(s);
+      return data.current().status;
     },
   };
 }

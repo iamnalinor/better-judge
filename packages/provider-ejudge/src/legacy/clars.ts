@@ -17,7 +17,7 @@ export type ClarsContext = {
   readonly credentials: () => SessionPair;
   /** Entry URL used to resolve link parameters in the served pages. */
   readonly base: URL;
-  readonly onHidden: () => void;
+  readonly beginRead: () => () => void;
   readonly startedAt: () => number | undefined;
 };
 
@@ -53,7 +53,7 @@ export function clarTime(text: string, startedAt?: number): ClarificationTime {
   }
   // eJudge uses its local zone for astronomical time and sends no offset with the timestamp.
   if (WALL_CLOCK.test(text)) {
-    return { serverTime: { text, label: "Время сервера" } };
+    return { serverTime: { text } };
   }
   throw malformed();
 }
@@ -116,26 +116,24 @@ export async function hasClarsPage(context: ClarsContext, signal?: AbortSignal):
 
 export function clarsFeature(context: ClarsContext): ClarsFeature {
   return {
-    list: async (signal) =>
-      await context.api.read(
+    list: async (signal) => {
+      const onHidden = context.beginRead();
+      const entries = await context.api.read(
         { action: "view-clars", params: { all_clars: "1" } },
-        async (res) => {
-          const entries = parseClars(
+        async (res) =>
+          parseClars(
             await legacyPage(res, "view-clars", context.credentials()),
             context.base,
             context.startedAt(),
-          );
-          if (entries === undefined) {
-            context.onHidden();
-            throw providerError(
-              { kind: "forbidden", retryable: false },
-              "clarifications unavailable",
-            );
-          }
-          return entries;
-        },
+          ),
         signal,
-      ),
+      );
+      if (entries === undefined) {
+        onHidden();
+        throw providerError({ kind: "forbidden", retryable: false }, "clarifications unavailable");
+      }
+      return entries;
+    },
     read: async (id, signal) =>
       await context.api.read(
         { action: "view-clar", params: { clar_id: numericId(id, true) } },

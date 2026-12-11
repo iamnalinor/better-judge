@@ -2,7 +2,12 @@ import { JSDOM } from "jsdom";
 import { env } from "node:process";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { languageId, problemId, type Transport } from "@better-judge/contract";
+import {
+  type ClarificationTime,
+  languageId,
+  problemId,
+  type Transport,
+} from "@better-judge/contract";
 
 // eslint-disable-next-line import-x/no-relative-packages -- The Docker seed owns the live stand manifest.
 import manifest from "../../../../docker/ejudge/seed/manifest.json";
@@ -47,6 +52,13 @@ const aliceLogin = alice;
 const bobLogin = bob;
 const pythonId = languageId(python.id);
 const sum = "print(sum(map(int,input().split())))\n";
+
+function isValidTime(time: ClarificationTime): boolean {
+  // The seeded contests start in 2000. Wall-clock strings carry no offset.
+  return time.sentAt === undefined
+    ? /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(time.serverTime.text)
+    : time.sentAt > Date.UTC(2000, 0, 1) && time.sentAt < Date.now() + 60_000;
+}
 
 function instanceOf(base: string) {
   const url = new URL(base);
@@ -266,9 +278,9 @@ for (const { version, base } of targets) {
         expect(clar.subject).toBe(mine?.subject);
         await expect(feature.read("999999")).rejects.toMatchObject({ kind: "notFound" });
         expect(clar.body).toContain("extra newlines");
-        // The seeded contests start in 2000; any sane timestamp lies after that anchor.
-        expect(clar.sentAt).toBeGreaterThan(Date.UTC(2000, 0, 1));
-        expect(clar.sentAt).toBeLessThan(Date.now() + 60_000);
+        expect(isValidTime(clar)).toBe(true);
+        expect(clar.serverTime).toEqual(mine?.serverTime);
+        expect(clar.sentAt).toBe(mine?.sentAt);
       } finally {
         await session.logout();
       }

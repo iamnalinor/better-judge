@@ -90,6 +90,16 @@ function actionOf(request: Parameters<Transport["send"]>[0]): string {
 const htmlPage = (markup: string): HttpResponse =>
   replyOf(`<html><body>${markup}</body></html>`, "text/html");
 
+function isUnauthenticatedPage(request: Parameters<Transport["send"]>[0]): boolean {
+  return (
+    ["standings", "view-clars", "view-clar"].includes(actionOf(request)) &&
+    (request.method !== "POST" ||
+      request.body?.get("json") !== "1" ||
+      request.body.get("SID") !== SID ||
+      request.body.get("EJSID") !== EJSID)
+  );
+}
+
 /** Replies for a stand that serves the given legacy pages to one seeded participant. */
 function standWith(
   pages: { standings: string; clars: number | string; clar: string },
@@ -115,6 +125,16 @@ function standWith(
     });
   };
 
+  const pageReply = (action: string) => {
+    const pageByAction: Record<string, number | string> = {
+      standings: pages.standings === "" ? disabledStandings : pages.standings,
+      "view-clar": pages.clar,
+      "view-clars": pages.clars === "" ? disabledClars : pages.clars,
+    };
+    const page = pageByAction[action] ?? "";
+    return typeof page === "number" ? new Response("Gateway", { status: page }) : htmlPage(page);
+  };
+
   const route = (request: Parameters<Transport["send"]>[0]): HttpResponse => {
     const action = actionOf(request);
     if (action === "login-json") {
@@ -133,13 +153,10 @@ function standWith(
     if (action === "submit-run") {
       return jsonReply({ ok: true, result: { run_id: 7 } });
     }
-    const pageByAction: Record<string, number | string> = {
-      standings: pages.standings === "" ? disabledStandings : pages.standings,
-      "view-clar": pages.clar,
-      "view-clars": pages.clars === "" ? disabledClars : pages.clars,
-    };
-    const page = pageByAction[action] ?? "";
-    return typeof page === "number" ? new Response("Gateway", { status: page }) : htmlPage(page);
+    if (isUnauthenticatedPage(request)) {
+      return jsonReply({ ok: false, error: { symbol: "ERR_INV_SESSION" } });
+    }
+    return pageReply(action);
   };
   const send = vi.fn<Transport["send"]>(
     // eslint-disable-next-line @typescript-eslint/require-await -- The stand computes replies synchronously; only HttpResponse reads are async.
@@ -164,6 +181,148 @@ function cancelAtInbox(send: ReturnType<typeof standWith>["send"]): AbortSignal 
   return controller.signal;
 }
 
+function delayNext(send: ReturnType<typeof standWith>["send"], action: string) {
+  const started = Promise.withResolvers<AbortSignal | undefined>();
+  const response = Promise.withResolvers<HttpResponse>();
+  const original = send.getMockImplementation();
+  if (original === undefined) {
+    throw new Error("Missing transport");
+  }
+  send.mockImplementation(async (request, signal) => {
+    if (actionOf(request) !== action) {
+      return await original(request, signal);
+    }
+    send.mockImplementation(original);
+    started.resolve(signal);
+    return await response.promise;
+  });
+  return {
+    started: started.promise,
+    finish: (markup: string) => {
+      response.resolve(htmlPage(markup));
+    },
+  };
+}
+
+describe("legacy discovery", () => {
+  it.each(["standings", "view-clars"])(
+    "bounds login even when %s ignores abort",
+    async (action) => {
+      vi.useFakeTimers();
+      try {
+        const { judge, send } = standWith({ standings: "", clars: "", clar: "" });
+        const pending = delayNext(send, action);
+        const login = judge.login(ref, credentials);
+        const signal = await pending.started;
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(signal?.aborted).toBe(true);
+        const session = await login;
+        expect(capabilitiesOf(session)).toMatchObject({
+          standings: action === "standings",
+          clars: action === "view-clars",
+        });
+        pending.finish(disabledStandings);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("does not advertise or fetch DOM-dependent pages without a document", async () => {
+    const { judge, send } = standWith({ standings: standingsPage, clars: clarsPage(""), clar: "" });
+    vi.stubGlobal("document", undefined);
+    try {
+      const session = await judge.login(ref, credentials);
+      await session.status();
+      expect(capabilitiesOf(session)).toMatchObject({ standings: false, clars: false });
+      expect(send.mock.calls.map(([r]) => actionOf(r))).not.toContain("standings");
+      expect(send.mock.calls.map(([r]) => actionOf(r))).not.toContain("view-clars");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rechecks missing pages after expiry without polling HTML on every status", async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const pages = { standings: "", clars: "", clar: "" };
+      const { judge, send } = standWith(pages);
+      const session = await judge.login(ref, credentials);
+      pages.standings = standingsPage;
+      pages.clars = clarsPage("");
+      send.mockClear();
+      await session.status();
+      const baseline = ["contest-status-json", "problem-status-json", "view-problem-submit"];
+      expect(send.mock.calls.map(([r]) => actionOf(r))).toEqual(baseline);
+      clock.mockReturnValue(now + 61_000);
+      await session.status();
+      expect(capabilitiesOf(session)).toMatchObject({ standings: true, clars: true });
+      send.mockClear();
+      clock.mockReturnValue(now + 122_000);
+      await session.status();
+      expect(send.mock.calls.map(([r]) => actionOf(r))).toEqual(baseline);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("keeps the newest phase and both features when an earlier refresh finishes last", async () => {
+    const contest = { ...status.contest, is_started: false, is_stopped: false };
+    const pages = { standings: "", clars: "", clar: "" };
+    const { judge, send } = standWith(pages, { contest });
+    const session = await judge.login(ref, credentials);
+    const pending = delayNext(send, "standings");
+    contest.is_started = true;
+    const slow = session.status();
+    await pending.started;
+    contest.is_stopped = true;
+    pages.standings = standingsPage;
+    pages.clars = clarsPage("");
+    await session.status();
+    pending.finish(disabledStandings);
+    expect((await slow).phase).toBe("finished");
+    expect(capabilitiesOf(session)).toMatchObject({ standings: true, clars: true });
+  });
+
+  it.each(["standings", "view-clars"])(
+    "ignores an older disabled %s read after a new phase",
+    async (action) => {
+      const contest = { ...status.contest, is_started: true, is_stopped: false };
+      const { judge, send } = standWith(
+        { standings: standingsPage, clars: clarsPage(""), clar: "" },
+        { contest },
+      );
+      const session = await judge.login(ref, credentials);
+      const pending = delayNext(send, action);
+      const slow = action === "standings" ? session.standings?.load() : session.clars?.list();
+      await pending.started;
+      contest.is_stopped = true;
+      await session.status();
+      pending.finish(action === "standings" ? disabledStandings : disabledClars);
+      await expect(slow).rejects.toMatchObject({ kind: "forbidden" });
+      expect(capabilitiesOf(session)).toMatchObject({ standings: true, clars: true });
+    },
+  );
+
+  it.each([disabledStandings, "unexpected"])(
+    "orders shared verdicts even after a late page (%#)",
+    async (markup) => {
+      const { judge, send } = standWith({ standings: standingsPage, clars: "", clar: "" });
+      const pending = delayNext(send, "standings");
+      const slow = judge.login(ref, credentials);
+      await pending.started;
+      expect((await judge.login(ref, credentials)).standings).toBeDefined();
+      pending.finish(markup);
+      await slow;
+      send.mockClear();
+      expect((await judge.login(ref, credentials)).standings).toBeDefined();
+      expect(send.mock.calls.map(([r]) => actionOf(r))).not.toContain("standings");
+    },
+  );
+});
+
 describe("legacy feature wiring", () => {
   it("authenticates all three legacy actions using the POST body", async () => {
     const { judge, send } = standWith({
@@ -184,10 +343,11 @@ describe("legacy feature wiring", () => {
       "view-clar",
     ]);
     for (const request of calls) {
+      expect(request.method).toBe("POST");
       expect(request.body?.get("json")).toBe("1");
       expect(request.body?.get("SID")).toBe(SID);
       expect(request.body?.get("EJSID")).toBe(EJSID);
-      expect(request.headers?.["Cookie"]).toBeUndefined();
+      expect(new Headers(request.headers).has("cookie")).toBe(false);
     }
     expect(calls[2]?.body?.get("all_clars")).toBe("1");
     expect(session.standings).toBeDefined();
@@ -445,7 +605,7 @@ describe("legacy feature wiring", () => {
       clar: clarPage.replace("0:00:10", () => text),
     });
     const session = await judge.login(ref, credentials);
-    const summary = { id: "9", subject: "A: Hi", serverTime: { text, label: "Время сервера" } };
+    const summary = { id: "9", subject: "A: Hi", serverTime: { text } };
     await expect(session.clars?.list()).resolves.toEqual([summary]);
     await expect(session.clars?.read("9")).resolves.toEqual({
       ...summary,
