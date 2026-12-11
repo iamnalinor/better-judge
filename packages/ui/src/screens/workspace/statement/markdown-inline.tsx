@@ -11,62 +11,38 @@ import {
   useAttachmentBlobUrl,
 } from "./statement-attachments.ts";
 
-const attachmentFallbackLabel = (isFailed: boolean, alt: string, file: string): string => {
-  if (isFailed) {
-    return `Не удалось загрузить изображение (${file})`;
-  }
-  return alt.length > 0 ? alt : file;
-};
-
-const AttachmentImage = ({
-  alt,
-  file,
-  loadAttachment,
-  title,
-}: {
-  readonly file: string;
-  readonly alt: string;
-  readonly title?: string;
-  readonly loadAttachment?: AttachmentLoader;
-}): JSX.Element => {
-  const { failure, url } = useAttachmentBlobUrl(file, loadAttachment);
-  if (url === null) {
-    return (
-      <span className="inline-block rounded-md bg-wash2 px-2 py-1 text-caption text-muted">
-        {attachmentFallbackLabel(failure !== null, alt, file)}
-      </span>
-    );
-  }
-  return (
-    <img
-      alt={alt}
-      className="my-2 max-w-full rounded-md border border-rule"
-      src={url}
-      title={title}
-    />
-  );
-};
-
-const AttachmentLink = ({
-  children,
-  file,
-  loadAttachment,
-  title,
-}: {
+type AttachmentProps = ({ readonly alt: string } | { readonly children: ReactNode }) & {
   readonly file: string;
   readonly title?: string;
-  readonly children: ReactNode;
   readonly loadAttachment?: AttachmentLoader;
-}): JSX.Element => {
+};
+
+const Attachment = (props: AttachmentProps): JSX.Element => {
+  const { file, loadAttachment, title } = props;
   const { failure, url } = useAttachmentBlobUrl(file, loadAttachment);
   if (failure !== null) {
     return (
       <span className="text-muted">
-        <span>{children}</span>{" "}
+        <span>{"alt" in props ? props.alt : props.children}</span>{" "}
         <span className="text-bad">{`Не удалось загрузить ${file}: ${failure}`}</span>
       </span>
     );
   }
+  if ("alt" in props) {
+    return url === null ? (
+      <span className="inline-block rounded-md bg-wash2 px-2 py-1 text-caption text-muted">
+        {props.alt.length > 0 ? props.alt : file}
+      </span>
+    ) : (
+      <img
+        alt={props.alt}
+        className="my-2 max-w-full rounded-md border border-rule"
+        src={url}
+        title={title}
+      />
+    );
+  }
+  const { children } = props;
   if (url === null) {
     return <span className="text-muted underline decoration-rule2">{children}</span>;
   }
@@ -92,7 +68,7 @@ const renderLinkToken = (
   const file = extractAttachmentFile(token.href, attachments.instance);
   if (file !== null) {
     return (
-      <AttachmentLink
+      <Attachment
         file={file}
         {...(attachments.loadAttachment !== undefined && {
           loadAttachment: attachments.loadAttachment,
@@ -100,7 +76,7 @@ const renderLinkToken = (
         {...(token.title !== null && token.title !== undefined && { title: token.title })}
       >
         {children}
-      </AttachmentLink>
+      </Attachment>
     );
   }
   if (!isSafeExternalHref(token.href)) {
@@ -124,7 +100,7 @@ const renderImageToken = (token: Tokens.Image, attachments: AttachmentOptions): 
   const file = extractAttachmentFile(token.href, attachments.instance);
   if (file !== null) {
     return (
-      <AttachmentImage
+      <Attachment
         alt={token.text}
         file={file}
         {...(attachments.loadAttachment !== undefined && {

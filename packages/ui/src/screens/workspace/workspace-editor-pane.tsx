@@ -9,6 +9,8 @@ import type {
   SampleTest,
 } from "@better-judge/contract";
 
+import type { ErrorCopy } from "../parts/error-view.ts";
+
 import { CodeEditor } from "../../editor/code-editor.tsx";
 import { Play, Spinner } from "../../kit/primitives/icons.tsx";
 import { IS_MAC, keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
@@ -106,7 +108,7 @@ export type WorkspaceEditorCardProps = {
   readonly justSent: boolean;
   readonly canSubmit: boolean;
   readonly blockingNotice: null | string;
-  readonly submitError: unknown;
+  readonly submitError: ErrorCopy | null;
   readonly onSubmit: () => void;
   readonly onCheckRuns: () => void;
   readonly mobileStatus?: ReactNode;
