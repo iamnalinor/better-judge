@@ -15,6 +15,8 @@ import type {
 
 import type { DevDeadlineMode, DevTweaks, DevTweaksStore } from "./dev-tweaks.ts";
 
+import { seedLanguage } from "./seed-languages.ts";
+
 export const DEFAULT_DEV_CONTEST_ID = "1";
 const SEEDED_CONTEST_IDS = [DEFAULT_DEV_CONTEST_ID, "2", "3"] as const;
 const ONE_HOUR_MS = 3_600_000;
@@ -172,11 +174,19 @@ const buildOptionalSessionFields = (
 const decorateSessionFields = (
   raw: ContestSession,
   store: DevTweaksStore,
+  isLocalSeed: boolean,
 ): Omit<ContestSession, "logout" | "protocolDepth"> => {
   return {
     ref: raw.ref,
     user: raw.user,
-    status: async (signal) => await raw.status(signal),
+    status: async (signal) => {
+      const status = await raw.status(signal);
+      return isLocalSeed &&
+        status.ref.contestId === DEFAULT_DEV_CONTEST_ID &&
+        status.title === "BJ Full"
+        ? { ...status, languages: status.languages.map((item) => seedLanguage(item)) }
+        : status;
+    },
     problem: async (id, signal) => await decorateProblem(raw, store, { id, signal }),
     statement: async (id, signal) => await raw.statement(id, signal),
     attachment: async (id, file, signal) => await raw.attachment(id, file, signal),
@@ -212,6 +222,7 @@ const loadLiveCatalog = async (
 export const createDevAdapters = (
   baseProvider: ContestProvider,
   store: DevTweaksStore,
+  isLocalSeed = false,
 ): {
   readonly adapters: readonly SiteAdapter[];
   readonly registry: DecoratedSessionRegistry;
@@ -223,7 +234,7 @@ export const createDevAdapters = (
   const decorate = (raw: ContestSession): ContestSession => {
     const { protocolDepthOverride } = store.getSnapshot();
     const session: ContestSession = {
-      ...decorateSessionFields(raw, store),
+      ...decorateSessionFields(raw, store, isLocalSeed),
       get protocolDepth() {
         return protocolDepthOverride === "server" ? raw.protocolDepth : protocolDepthOverride;
       },

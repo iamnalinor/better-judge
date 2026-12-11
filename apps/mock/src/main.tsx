@@ -38,7 +38,7 @@ const rawProvider = createLazyEjudgeProvider({
   transport,
   rememberSession: savedSessions.remember,
 });
-const { adapters, registry } = createDevAdapters(rawProvider, tweaksStore);
+const { adapters, registry } = createDevAdapters(rawProvider, tweaksStore, isBjLocalSeed);
 const provider = withAdapters(rawProvider, adapters);
 const devRunner = createDevRunner(tweaksStore);
 const queryClient = createDefaultQueryClient();
