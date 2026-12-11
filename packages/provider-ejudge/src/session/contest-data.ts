@@ -13,6 +13,7 @@ import type { Observe } from "../profile/instance-profile.ts";
 import { checkStatus, type Client, jsonReply } from "../client/ejudge-client.ts";
 import { checkLoginPage } from "../client/envelope.ts";
 import { inertHtml } from "../client/inert-html.ts";
+import { checkAborted } from "../client/retry-policy.ts";
 import { malformed, numericId } from "../client/validation.ts";
 import { decodeContest } from "../decode/contest.ts";
 import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
@@ -22,6 +23,7 @@ type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly deadlines: ContestSession["deadlines"];
   readonly customRun: ContestSession["customRun"];
   readonly languages: () => readonly Language[];
+  readonly refreshProblemCapabilities: ContestSession["status"];
 };
 
 // A problem can be listed before the participant has a variant. Only discovery
@@ -85,6 +87,8 @@ type Snapshot = {
   contest: ContestStatus;
   notes: Map<ProblemId, DeadlineNote[]>;
   custom: Set<ProblemId>;
+  retry: Set<ProblemId>;
+  expiresAt: number;
 };
 
 function visibleNotes({ contest, notes }: Snapshot): DeadlineNote[] {
@@ -119,20 +123,56 @@ function isTemporaryFailure(error: unknown): boolean {
   );
 }
 
+// Only reuse complete observations across a burst of reads. A contest with
+// unknown phase cannot reliably signal a transition.
+const discoveryTtlMs = 5000;
+
+function hasCrossedDeadline(previous: Snapshot, now: number | undefined): boolean {
+  const before = previous.contest.serverTime;
+  return (
+    before !== undefined &&
+    now !== undefined &&
+    visibleNotes(previous).some(({ at }) => before < at && at <= now)
+  );
+}
+
+function canReuse(previous: Snapshot, next: ContestStatus): boolean {
+  const { contest, expiresAt } = previous;
+  return (
+    performance.now() < expiresAt &&
+    !hasCrossedDeadline(previous, next.serverTime) &&
+    next.phase !== undefined &&
+    next.phase === contest.phase &&
+    next.startsAt === contest.startsAt &&
+    next.endsAt === contest.endsAt &&
+    next.problems.length === contest.problems.length &&
+    next.problems.every(({ id }, index) => id === contest.problems[index]?.id)
+  );
+}
+
 // Neither submittability nor custom input is part of contest-status-json.
 // Stage each refresh separately so late responses cannot modify the live snapshot.
 function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
   return async (contest: ContestStatus, previous?: Snapshot, signal?: AbortSignal) => {
-    const snapshot: Snapshot = { contest, notes: new Map(previous?.notes), custom: new Set() };
+    const isFresh = previous !== undefined && canReuse(previous, contest);
+    const snapshot: Snapshot = {
+      contest,
+      notes: new Map(previous?.notes),
+      custom: new Set(isFresh ? previous.custom : []),
+      retry: new Set(),
+      expiresAt: isFresh ? previous.expiresAt : 0,
+    };
     await forEachProblem(
-      contest.problems.map((p) => p.id),
+      isFresh ? [...previous.retry] : contest.problems.map((p) => p.id),
       async (id) => {
         try {
+          snapshot.custom.delete(id);
           const problem = await readProblem(snapshot, id, signal);
           if (problem.submittable && (await hasCustomRunForm(api, id, signal))) {
             snapshot.custom.add(id);
           }
         } catch (error) {
+          snapshot.retry.add(id);
           if (
             previous !== undefined &&
             previous.contest.phase === contest.phase &&
@@ -145,6 +185,9 @@ function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
         }
       },
     );
+    if (!isFresh) {
+      snapshot.expiresAt = performance.now() + discoveryTtlMs;
+    }
     return snapshot;
   };
 }
@@ -161,6 +204,7 @@ export async function contestData(
   let current = await discover(await fetchStatus(signal), undefined, signal);
   let requested = 0;
   let installed = 0;
+  let refreshRequested = 0;
   const feature = customRun(api, (id) => current.custom.has(id));
   const load = async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
     const snapshot = current;
@@ -173,12 +217,19 @@ export async function contestData(
     );
     return visibleNotes(snapshot);
   };
-  return {
+  const data: Data = {
+    refreshProblemCapabilities: async (s) => {
+      // Only a discovery started by this request or a newer one can satisfy it.
+      refreshRequested = requested + 1;
+      return await data.status(s);
+    },
     status: async (s) => {
       const request = ++requested;
       const next = await fetchStatus(s);
       if (request > installed) {
-        const snapshot = await discover(next, current, s);
+        const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
+        const snapshot = await discover(next, previous, s);
+        checkAborted(s);
         if (request > installed) {
           installed = request;
           current = snapshot;
@@ -195,6 +246,7 @@ export async function contestData(
     },
     languages: () => current.contest.languages,
   };
+  return data;
 }
 
 async function hasCustomRunForm(
