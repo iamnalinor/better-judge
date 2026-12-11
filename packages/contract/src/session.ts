@@ -50,6 +50,8 @@ export type ClarsFeature = {
 };
 
 export type CustomRunFeature = {
+  /** Check before offering custom input when availability differs between problems. */
+  readonly supports?: (id: ProblemId) => boolean;
   readonly submit: (
     input: SubmitInput & { readonly stdin: string },
     signal?: AbortSignal,

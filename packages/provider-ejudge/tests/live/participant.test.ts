@@ -1,4 +1,5 @@
 import { JSDOM } from "jsdom";
+import { readFile } from "node:fs/promises";
 import { env } from "node:process";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -143,9 +144,18 @@ for (const { version, base } of targets) {
         expect(diagram.body).toContain(attachment.name);
         const file = await session.attachment(problemId(d.id), attachment.name);
         expect(file.type).toBe(attachment.contentType);
-        expect([...new Uint8Array(await file.arrayBuffer()).slice(0, 8)]).toEqual([
-          137, 80, 78, 71, 13, 10, 26, 10,
-        ]);
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed seed path, independent of the test runner's cwd.
+        const png = await readFile(
+          new URL(
+            "../../../../docker/ejudge/seed/problems/D/attachments/diagram.png",
+            import.meta.url,
+          ),
+        );
+        expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array(png));
+        await expect(session.attachment(problemId(d.id), "missing.png")).rejects.toThrow(
+          "protocol (ERR_OPERATION_FAILED)",
+        );
+        expect(session.customRun?.supports?.(problem)).toBe(true);
         expect(session.deadlines !== undefined).toBe(expected.deadlines);
         const notes = await session.deadlines?.load();
         expect(notes?.some((note) => note.title === "Мягкий дедлайн") ?? false).toBe(
@@ -313,6 +323,9 @@ for (const { version, base } of targets) {
       };
       const session = await createEjudgeProvider({ transport: instrumented }).login(ref, alice);
       shouldInvalidate = true;
+      await expect(session.attachment(problemId(d.id), attachment.name)).rejects.toMatchObject({
+        kind: "sessionExpired",
+      });
       await expect(session.status()).rejects.toMatchObject({ kind: "sessionExpired" });
     }, 20_000);
   });

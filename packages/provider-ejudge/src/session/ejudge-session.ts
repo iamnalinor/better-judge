@@ -8,8 +8,8 @@ import {
   type UserIdentity,
 } from "@better-judge/contract";
 
-import { checkStatus, client, type SessionPair } from "../client/ejudge-client.ts";
-import { unwrap } from "../client/envelope.ts";
+import { checkStatus, client, jsonReply, type SessionPair } from "../client/ejudge-client.ts";
+import { checkAborted } from "../client/retry-policy.ts";
 import { entryUrl, malformed, numericId } from "../client/validation.ts";
 import { decodeRun } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
@@ -20,7 +20,7 @@ import { decodeStatement } from "../statement/statement.ts";
 import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
-import { customRun, submissions } from "./submissions.ts";
+import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
   readonly runMessages: (
@@ -83,7 +83,7 @@ function sessionReads(
       async (res) => {
         const text = await res.text();
         if (text.trimStart().startsWith("{") && /"ok"\s*:/u.test(text)) {
-          unwrap(text, "problem-statement-json");
+          jsonReply(text, res.status, "problem-statement-json");
         }
         checkStatus(res.status);
         const pair = auth.read();
@@ -175,8 +175,6 @@ export async function openSession(
       status: data.status,
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
-
-      ...(data.hasCustomRun && { customRun: customRun(api) }),
       ...(standings !== undefined && { standings }),
       ...(clars !== undefined && { clars }),
       ...submissions(api),
@@ -188,12 +186,14 @@ export async function openSession(
       },
     };
     Object.defineProperties(session, {
+      customRun: { enumerable: true, get: () => data.customRun },
       deadlines: { enumerable: true, get: () => data.deadlines },
       runTest: {
         enumerable: true,
         get: () => (reads.depth() === "testData" ? binary.runTest : undefined),
       },
     });
+    checkAborted(signal);
     return session;
   } catch (error) {
     await Promise.allSettled([logout()]);

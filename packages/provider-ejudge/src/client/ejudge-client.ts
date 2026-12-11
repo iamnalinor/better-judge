@@ -2,6 +2,7 @@ import {
   type HttpRequest,
   type HttpResponse,
   type InstanceRef,
+  isProviderError,
   providerError,
   type Transport,
 } from "@better-judge/contract";
@@ -22,8 +23,6 @@ export type Client = {
   ) => Promise<T>;
   readonly json: <T>(call: Call, parse: (reply: Reply) => T, signal?: AbortSignal) => Promise<T>;
 };
-// The HTML standings and clarification actions also accept the JSON-mode POST credentials.
-const LEGACY_ACTIONS = new Set(["contests-page", "get-file"]);
 function anonymousRequest(url: URL, call: Call): HttpRequest {
   const target = new URL(url);
   if (
@@ -46,22 +45,14 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
   }
   const body = call.params instanceof FormData ? call.params : new URLSearchParams(call.params);
   body.set("action", call.action);
-  const isLegacy = LEGACY_ACTIONS.has(call.action);
-  if (!isLegacy) {
+  if (call.action !== "contests-page") {
     body.set("json", "1");
   }
   if (pair !== undefined) {
     body.set("SID", pair.SID);
-    if (!isLegacy) {
-      body.set("EJSID", pair.EJSID);
-    }
+    body.set("EJSID", pair.EJSID);
   }
-  return {
-    method: "POST",
-    url: url.href,
-    body,
-    ...(isLegacy && pair !== undefined && { headers: { Cookie: `EJSID=${pair.EJSID}` } }),
-  };
+  return { method: "POST", url: url.href, body };
 }
 
 export function checkStatus(status: number, body?: string): void {
@@ -80,8 +71,12 @@ export function checkStatus(status: number, body?: string): void {
   throw providerError({ kind, retryable: false }, "http response", { httpStatus: status });
 }
 
-function jsonReply(text: string, status: number, action: string): Reply {
-  const isAmbiguous = isSubmission(action) && (status === 408 || (status >= 500 && status < 600));
+function isAmbiguousSubmission(action: string, status: number): boolean {
+  return isSubmission(action) && (status === 408 || (status >= 500 && status < 600));
+}
+
+export function jsonReply(text: string, status: number, action: string): Reply {
+  const isAmbiguous = isAmbiguousSubmission(action, status);
   if (!text.trimStart().startsWith("{")) {
     if (isAmbiguous) {
       checkPasswordChangePage(text);
@@ -93,7 +88,15 @@ function jsonReply(text: string, status: number, action: string): Reply {
     }
     checkStatus(status, text);
   }
-  const reply = unwrap(text, action, isSubmission(action));
+  let reply: Reply;
+  try {
+    reply = unwrap(text, action, isSubmission(action));
+  } catch (error) {
+    if (!isAmbiguous && isProviderError(error) && error.cause === "invalid reply") {
+      checkStatus(status);
+    }
+    throw error;
+  }
   // A validated eJudge receipt or rejection settles the submission even if a gateway rewrote its status.
   if (!isAmbiguous) {
     checkStatus(status);
