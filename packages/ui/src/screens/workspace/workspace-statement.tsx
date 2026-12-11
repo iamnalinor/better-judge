@@ -43,12 +43,15 @@ export const WorkspaceStatement = ({
       deadlineNotes={model.hasDeadlines ? (model.deadlinesQuery.data ?? []) : []}
       editorCode={model.draft.code}
       hasDeadlines={model.hasDeadlines}
-      isStatementPending={model.statementQuery.isPending || model.problemQuery.isPending}
+      isStatementPending={model.statementQuery.isPending}
       languages={statusQuery.data?.languages ?? []}
       leftTab={tabs.leftTab}
       loadAttachment={loadAttachment}
       onChangeLeftTab={(tab) => {
         tabs.updateTabUrl(tab, null, true);
+      }}
+      onRetryProblem={() => {
+        void model.problemQuery.refetch();
       }}
       onRetryStatement={() => {
         void model.statementQuery.refetch();
@@ -59,6 +62,7 @@ export const WorkspaceStatement = ({
       openRunId={tabs.openRunId}
       phase={statusQuery.data?.phase}
       problemDetails={model.problemQuery.data}
+      problemError={model.problemQuery.error}
       problemRuns={problemRunsQuery.data ?? []}
       problemSummary={model.activeProblemSummary}
       runsError={

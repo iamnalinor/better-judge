@@ -189,6 +189,39 @@ describe("run polling", () => {
     app.dispose();
   });
 
+  it("keeps polling the same run in two independent query clients", async () => {
+    const clock = createClock();
+    const clients = [0, 1].map(() => {
+      const run = vi.fn<ContestSession["run"]>(() => Promise.resolve(details({ kind: "RUN" })));
+      const { app, wrapper } = mountHook(run);
+      const view = renderHook(() => useRunQuery(TEST_CONTEST_REF, rid), { wrapper });
+      return { app, run, view };
+    });
+    await clock.advanceTo(3750);
+    for (const { app, run, view } of clients) {
+      expect(run).toHaveBeenCalledTimes(3);
+      view.unmount();
+      app.dispose();
+    }
+  });
+
+  it("hands polling over when the first observer leaves the shared client", async () => {
+    const clock = createClock();
+    const run = vi.fn<ContestSession["run"]>(() => Promise.resolve(details({ kind: "RUN" })));
+    const { app, wrapper } = mountHook(run);
+    const first = renderHook(() => useRunQuery(TEST_CONTEST_REF, rid), { wrapper });
+    const second = renderHook(() => useRunQuery(TEST_CONTEST_REF, rid), { wrapper });
+    await clock.advanceTo(1500);
+    expect(run).toHaveBeenCalledTimes(2);
+    first.unmount();
+    await clock.advanceTo(3750);
+    expect(run).toHaveBeenCalledTimes(3);
+    second.unmount();
+    await clock.advance(10_000);
+    expect(run).toHaveBeenCalledTimes(3);
+    app.dispose();
+  });
+
   it("sends one request per interval when two views observe the same run", async () => {
     const clock = createClock();
     const run = vi.fn<ContestSession["run"]>(() => Promise.resolve(details({ kind: "RUN" })));

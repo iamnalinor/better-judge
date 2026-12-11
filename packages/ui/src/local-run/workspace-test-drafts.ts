@@ -2,6 +2,8 @@ import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 
 
 import type { LocalTest } from "@better-judge/contract";
 
+import { readWorkspaceItem } from "../screens/workspace/workspace-storage.ts";
+
 const isStoredTest = (value: unknown): value is LocalTest => {
   return (
     typeof value === "object" &&
@@ -17,7 +19,7 @@ const isStoredTest = (value: unknown): value is LocalTest => {
 
 const readTests = (key: string | undefined): readonly LocalTest[] => {
   try {
-    const raw = key === undefined ? null : localStorage.getItem(key);
+    const raw = key === undefined ? null : readWorkspaceItem(key);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);
     // Both historical draft formats are accepted. An empty field skips comparison.
     const tests =

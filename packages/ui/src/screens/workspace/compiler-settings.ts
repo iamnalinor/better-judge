@@ -1,6 +1,7 @@
 import type { ContestRef, Language, LanguageId } from "@better-judge/contract";
 
 import { displayLanguageName } from "../parts/format.ts";
+import { legacyWorkspaceKey, readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
 
 const C_STANDARDS = new Set([
   "c89",
@@ -47,14 +48,13 @@ const SUPPORTED_WARNINGS = new Set([
   "-Wno-unused-result",
 ]);
 
-/** Builds a secret-free localStorage key scoped to (origin, contestId, languageId). */
 export const buildCompileSettingsKey = (ref: ContestRef, langId: LanguageId): string =>
-  `bj:local-compile:${encodeURIComponent(ref.instance.origin)}:${encodeURIComponent(ref.contestId)}:${encodeURIComponent(langId)}`;
+  workspaceKey("local-compile", ref, langId);
 
 /** Loads a custom manual override string from localStorage, or null when default/published options apply. */
 export const loadCompileOverride = (storageKey: string): null | string => {
   try {
-    return localStorage.getItem(storageKey);
+    return readWorkspaceItem(storageKey);
   } catch {
     return null;
   }
@@ -64,6 +64,10 @@ export const loadCompileOverride = (storageKey: string): null | string => {
 export const saveCompileOverride = (storageKey: string, manualOverride: null | string): void => {
   try {
     if (manualOverride === null) {
+      const legacy = legacyWorkspaceKey(storageKey);
+      if (legacy !== null) {
+        localStorage.removeItem(legacy);
+      }
       localStorage.removeItem(storageKey);
       return;
     }

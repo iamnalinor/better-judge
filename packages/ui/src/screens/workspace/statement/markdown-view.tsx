@@ -1,13 +1,12 @@
 import { marked, type Token, type Tokens } from "marked";
 import { Fragment, type JSX, useMemo } from "react";
 
-import type { AttachmentLoader } from "./statement-attachments.ts";
+import type { AttachmentOptions } from "./statement-attachments.ts";
 
 import { renderInlineToken, renderInlineTokens } from "./markdown-inline.tsx";
 
-export type MarkdownStatementBodyProps = {
+export type MarkdownStatementBodyProps = AttachmentOptions & {
   readonly body: string;
-  readonly loadAttachment?: AttachmentLoader;
 };
 
 const isHeadingToken = (token: Token): token is Tokens.Heading =>
@@ -24,10 +23,10 @@ const isBlockquoteToken = (token: Token): token is Tokens.Blockquote =>
 
 const renderHeading = (
   token: Tokens.Heading,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element => {
-  const content = renderInlineTokens(token.tokens, loadAttachment, key);
+  const content = renderInlineTokens(token.tokens, attachments, key);
   if (token.depth <= 1) {
     return <h2 className="m-0 mt-2 text-title3 font-semibold text-ink">{content}</h2>;
   }
@@ -39,7 +38,7 @@ const renderHeading = (
 
 const renderTable = (
   token: Tokens.Table,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element => (
   <div className="overflow-x-auto">
@@ -49,7 +48,7 @@ const renderTable = (
           {token.header.map((cell, ci) => (
             // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed markdown table header
             <th className="px-3 py-2 font-semibold text-muted" key={ci}>
-              {renderInlineTokens(cell.tokens, loadAttachment, `${key}-h-${ci}`)}
+              {renderInlineTokens(cell.tokens, attachments, `${key}-h-${ci}`)}
             </th>
           ))}
         </tr>
@@ -61,7 +60,7 @@ const renderTable = (
             {row.map((cell, ci) => (
               // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed markdown table cell
               <td className="px-3 py-2 text-ink" key={ci}>
-                {renderInlineTokens(cell.tokens, loadAttachment, `${key}-r-${ri}-${ci}`)}
+                {renderInlineTokens(cell.tokens, attachments, `${key}-r-${ri}-${ci}`)}
               </td>
             ))}
           </tr>
@@ -73,18 +72,18 @@ const renderTable = (
 
 const renderListItemChild = (
   child: Token,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element | null =>
   (child.type === "text" || child.type === "paragraph") &&
   "tokens" in child &&
   Array.isArray(child.tokens)
-    ? renderInlineTokens(child.tokens, loadAttachment, key)
-    : renderBlockToken(child, loadAttachment, key);
+    ? renderInlineTokens(child.tokens, attachments, key)
+    : renderBlockToken(child, attachments, key);
 
 const renderList = (
   token: Tokens.List,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element => {
   const items = token.items.map((item, idx) => (
@@ -94,7 +93,7 @@ const renderList = (
       {item.tokens.map((child, ci) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- immutable AST item tokens
         <Fragment key={`${key}-li-${idx}-${ci}`}>
-          {renderListItemChild(child, loadAttachment, `${key}-li-${idx}-${ci}`)}
+          {renderListItemChild(child, attachments, `${key}-li-${idx}-${ci}`)}
         </Fragment>
       ))}
     </li>
@@ -113,17 +112,17 @@ const renderList = (
 
 const renderContainerBlock = (
   token: Token,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element | null => {
   if (isHeadingToken(token)) {
-    return renderHeading(token, loadAttachment, key);
+    return renderHeading(token, attachments, key);
   }
   if (isListToken(token)) {
-    return renderList(token, loadAttachment, key);
+    return renderList(token, attachments, key);
   }
   if (isTableToken(token)) {
-    return renderTable(token, loadAttachment, key);
+    return renderTable(token, attachments, key);
   }
   if (isBlockquoteToken(token)) {
     return (
@@ -131,7 +130,7 @@ const renderContainerBlock = (
         {token.tokens.map((child, idx) => (
           // eslint-disable-next-line @eslint-react/no-array-index-key -- immutable AST child list
           <Fragment key={`${key}-bq-${idx}`}>
-            {renderBlockToken(child, loadAttachment, `${key}-bq-${idx}`)}
+            {renderBlockToken(child, attachments, `${key}-bq-${idx}`)}
           </Fragment>
         ))}
       </blockquote>
@@ -142,7 +141,7 @@ const renderContainerBlock = (
 
 const renderSimpleBlock = (
   token: Token,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element | null => {
   if (token.type === "hr") {
@@ -162,7 +161,7 @@ const renderSimpleBlock = (
   if (token.type === "paragraph" && "tokens" in token && Array.isArray(token.tokens)) {
     return (
       <p className="m-0 leading-[1.6] text-ink">
-        {renderInlineTokens(token.tokens, loadAttachment, key)}
+        {renderInlineTokens(token.tokens, attachments, key)}
       </p>
     );
   }
@@ -171,27 +170,27 @@ const renderSimpleBlock = (
 
 const renderBlockToken = (
   token: Token,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element | null => {
   return token.type === "space"
     ? null
-    : (renderSimpleBlock(token, loadAttachment, key) ??
-        renderContainerBlock(token, loadAttachment, key) ??
-        renderInlineToken(token, loadAttachment, key));
+    : (renderSimpleBlock(token, attachments, key) ??
+        renderContainerBlock(token, attachments, key) ??
+        renderInlineToken(token, attachments, key));
 };
 
 /** Renders Markdown statements to React elements with raw HTML completely disabled and KaTeX enabled. */
 export const MarkdownStatementBody = ({
   body,
-  loadAttachment,
+  ...attachments
 }: MarkdownStatementBodyProps): JSX.Element => {
   const tokens = useMemo(() => marked.lexer(body), [body]);
   return (
     <div className="flex flex-col gap-3">
       {tokens.map((token, idx) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- immutable top-level AST tokens
-        <Fragment key={idx}>{renderBlockToken(token, loadAttachment, `b-${idx}`)}</Fragment>
+        <Fragment key={idx}>{renderBlockToken(token, attachments, `b-${idx}`)}</Fragment>
       ))}
     </div>
   );

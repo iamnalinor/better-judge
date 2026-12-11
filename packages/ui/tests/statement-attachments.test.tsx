@@ -9,7 +9,11 @@ import {
   extractAttachmentFile,
   isSafeExternalHref,
 } from "../src/screens/workspace/statement/statement-attachments.ts";
-import { StatementBody } from "../src/screens/workspace/statement/statement-body.tsx";
+import {
+  renderMathInHtmlContainer,
+  StatementBody,
+} from "../src/screens/workspace/statement/statement-body.tsx";
+import { TEST_INSTANCE } from "./support/mock-provider.ts";
 
 const fragment = (markup: string): ParentNode => {
   const template = document.createElement("template");
@@ -141,14 +145,19 @@ describe("statement attachments", () => {
   });
 
   it("extracts attachment filenames from numeric eJudge get-file action URLs", () => {
+    const proxy = { origin: globalThis.origin, entryPath: "/ejudge/cgi-bin/new-client" };
+    const download = "/cgi-bin/new-client?prob_id=4&action=194&file=diagram.png";
+    expect(extractAttachmentFile(proxy.origin + download, proxy)).toBe("diagram.png");
+    expect(extractAttachmentFile(TEST_INSTANCE.origin + download, proxy)).toBeNull();
+    expect(extractAttachmentFile(TEST_INSTANCE.origin + download, TEST_INSTANCE)).toBe(
+      "diagram.png",
+    );
     expect(
       extractAttachmentFile(
-        "http://127.0.0.1:4173/cgi-bin/new-client?prob_id=4&action=194&file=diagram.png",
+        "/cgi-bin/new-client?action=get-file&filename=graph.svg",
+        TEST_INSTANCE,
       ),
-    ).toBe("diagram.png");
-    expect(extractAttachmentFile("/cgi-bin/new-client?action=get-file&filename=graph.svg")).toBe(
-      "graph.svg",
-    );
+    ).toBe("graph.svg");
   });
 });
 
@@ -168,4 +177,54 @@ it("renders separate HTML statement samples without repeating an inline example"
   expect(screen.getByText("1 2")).toBeVisible();
   expect(screen.getByText("31 19")).toBeVisible();
   expect(screen.getByText("50")).toBeVisible();
+});
+
+describe("statement rendering", () => {
+  it("routes normalized attachment URLs through the loader only for the configured instance", async () => {
+    const entry = new URL(TEST_INSTANCE.entryPath, TEST_INSTANCE.origin);
+    const image = new URL("get-file/plot%201.png", entry);
+    const container = fragment(
+      `<img src="${image.href}"><a href="${entry.href}?action=get-file&amp;file=test.zip">zip</a>
+      <a href="https://elsewhere.test/cgi-bin/get-file/a.zip">external</a>
+      <a href="https://elsewhere.test/cgi-bin/new-client?action=get-file&amp;file=other">external CGI</a>
+      <a href="${entry.origin}/archive/get-file/data.zip">archive</a>`,
+    );
+    const load = vi.fn((file: string) => Promise.resolve(new Blob([file])));
+    const urls = stubObjectUrls();
+    const cleanup = bindHtmlContainerAttachments(container, load, TEST_INSTANCE);
+    try {
+      expect(load.mock.calls.map(([file]) => file)).toEqual(["plot 1.png", "test.zip"]);
+      await vi.waitFor(() => {
+        expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:created-1");
+        expect(container.querySelector("a")?.getAttribute("download")).toBe("test.zip");
+      });
+    } finally {
+      cleanup();
+      urls.restore();
+    }
+  });
+
+  it("names a failed Markdown file alongside its label and gives the reason", async () => {
+    const view = render(
+      <MarkdownStatementBody
+        body="[архив](get-file/data.zip)"
+        loadAttachment={() =>
+          Promise.reject(providerError({ kind: "forbidden", retryable: false }, null))
+        }
+      />,
+    );
+    expect(await view.findByText(/Не удалось загрузить data.zip.*Доступ запрещён/u)).toBeVisible();
+    expect(view.getByText("архив")).toBeVisible();
+    expect(view.queryByRole("link")).toBeNull();
+  });
+
+  it("typesets a single inline or display token but leaves code and plain text intact", () => {
+    const container = document.createElement("section");
+    container.innerHTML = "<p>$x^2$</p><p>$$y$$</p><code>$x$</code><p>5$</p>";
+    renderMathInHtmlContainer(container);
+    expect(container.querySelector(":scope .math-inline .katex")).not.toBeNull();
+    expect(container.querySelector(":scope .math-display .katex-display")).not.toBeNull();
+    expect(container.querySelector("code")?.textContent).toBe("$x$");
+    expect(container.lastElementChild?.textContent).toBe("5$");
+  });
 });

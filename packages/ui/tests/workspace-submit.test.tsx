@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,8 +11,10 @@ import {
   type ProblemDetails,
   problemId,
   providerError,
+  runId,
+  type SubmitReceipt,
 } from "@better-judge/contract";
-import { ContestAppProvider, createContestApp } from "@better-judge/ui";
+import { ContestAppProvider, contestQueryKeys, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { ProblemWorkspace } from "@better-judge/ui/screens";
 
@@ -60,23 +63,32 @@ const LocationLine = (): JSX.Element => {
   return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 };
 
-/** A contest with one submittable problem in the language the draft is written in. */
+const secondProblem = { ...problem, id: problemId("2"), shortName: "B", title: "Sum" };
 const contestWithDraft = async (submit: ContestSession["submit"], runs: ContestSession["runs"]) => {
   const base = createMockSession();
   const baseStatus = await base.status();
   return {
     ...base,
-    problem: () => Promise.resolve(problem),
+    problem: (id: ProblemDetails["id"]) =>
+      Promise.resolve(id === problem.id ? problem : secondProblem),
     runs,
     status: () =>
       Promise.resolve({
         ...baseStatus,
-        problems: [
-          { id: problem.id, shortName: "A", title: "A+B", viewable: true, submittable: true },
-        ],
+        problems: [problem, secondProblem],
       }),
     submit,
   };
+};
+
+const trackStatementScroll = () => {
+  const pane = document.querySelector("[data-bj-statement]");
+  if (pane === null) {
+    throw new Error("Missing statement pane");
+  }
+  const scroll = vi.fn();
+  Object.defineProperty(pane, "scrollIntoView", { value: scroll });
+  return scroll;
 };
 
 const mountWorkspace = (session: ContestSession) => {
@@ -86,14 +98,14 @@ const mountWorkspace = (session: ContestSession) => {
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={["/ejudge/2401/1"]}>
         <LocationLine />
-        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
+        <ProblemWorkspace />
       </MemoryRouter>
     </ContestAppProvider>,
   );
   return { ...view, app };
 };
 
-describe("submission with an unknown outcome", () => {
+describe("workspace submission", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.setItem(
@@ -103,6 +115,7 @@ describe("submission with an unknown outcome", () => {
   });
 
   afterEach(() => {
+    onlineManager.setOnline(true);
     vi.useRealTimers();
     localStorage.clear();
   });
@@ -128,6 +141,132 @@ describe("submission with an unknown outcome", () => {
     expect(send.parentElement).toHaveAttribute("aria-describedby", tooltip.id);
     fireEvent.click(send);
     expect(submit).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
+  it("opens a receipt in the same workspace", async () => {
+    const { app } = mountWorkspace(
+      await contestWithDraft(
+        () => Promise.resolve({ runId: runId("17") }),
+        () => Promise.resolve([]),
+      ),
+    );
+    await settle();
+    const scroll = trackStatementScroll();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await settle();
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=17");
+    expect(scroll).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
+  it("invalidates the submitted problem without opening its receipt under another problem", async () => {
+    const receipt = Promise.withResolvers<SubmitReceipt>();
+    const runs = vi.fn<ContestSession["runs"]>(() => Promise.resolve([]));
+    const { app } = mountWorkspace(await contestWithDraft(() => receipt.promise, runs));
+    await settle();
+    const scroll = trackStatementScroll();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: /^B\./u }));
+    await settle();
+    runs.mockClear();
+    receipt.resolve({ runId: runId("17") });
+    await settle();
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/2");
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
+    expect(runs.mock.calls.map(([filter]) => filter)).toEqual([{}]);
+    const key = contestQueryKeys.runs(TEST_CONTEST_REF, TEST_USER.id, problem.id);
+    expect(app.queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
+  it("resumes once after reconnect if the session is unchanged", async () => {
+    const submit = vi.fn(createMockSession().submit);
+    const { app } = mountWorkspace(await contestWithDraft(submit, () => Promise.resolve([])));
+    await settle();
+    const scroll = trackStatementScroll();
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await settle();
+    expect(submit).not.toHaveBeenCalled();
+    onlineManager.setOnline(true);
+    await settle();
+    expect(submit).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=1");
+    expect(scroll).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
+  it.each(["another", TEST_USER.id])(
+    "rejects a deferred submission after logout and reconnect as %s",
+    async (id) => {
+      const submit = vi.fn(createMockSession().submit);
+      const session = await contestWithDraft(submit, () => Promise.resolve([]));
+      const { app } = mountWorkspace(session);
+      await settle();
+      onlineManager.setOnline(false);
+      fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+      await settle();
+      const nextSubmit = vi.fn(createMockSession().submit);
+      await act(async () => {
+        await app.logout(TEST_CONTEST_REF);
+        app.setSession({ ...session, user: { ...TEST_USER, id }, submit: nextSubmit });
+        onlineManager.setOnline(true);
+      });
+      await settle();
+      expect(nextSubmit).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(submit).not.toHaveBeenCalled();
+      app.dispose();
+    },
+  );
+
+  it("does not deliver a late receipt to a replacement session for the same user", async () => {
+    const receipt = Promise.withResolvers<SubmitReceipt>();
+    const session = await contestWithDraft(
+      () => receipt.promise,
+      () => Promise.resolve([]),
+    );
+    const { app } = mountWorkspace(session);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await settle();
+    act(() => {
+      app.setSession({ ...session });
+    });
+    receipt.resolve({ runId: runId("17") });
+    await settle();
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1");
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+    app.dispose();
+  });
+
+  it("retries problem details alone while keeping the statement and editor open", async () => {
+    const session = await contestWithDraft(createMockSession().submit, () => Promise.resolve([]));
+    const details = Promise.withResolvers<ProblemDetails>();
+    const load = vi
+      .fn<ContestSession["problem"]>(() => details.promise)
+      .mockRejectedValueOnce(providerError({ kind: "timeout", retryable: false }, null));
+    const statement = vi.fn(session.statement);
+    const { app } = mountWorkspace({ ...session, statement, problem: load });
+    await settle();
+    expect(screen.getByText("a + b")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не удалось загрузить данные задачи. Сервер не ответил вовремя",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    await settle();
+    expect(screen.getByText("a + b")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(CODE);
+    details.resolve(problem);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(statement).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
     app.dispose();
   });
 

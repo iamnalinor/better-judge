@@ -4,6 +4,7 @@ import type { ContestRef, LanguageId, ProblemId, RunId } from "@better-judge/con
 
 import type { WorkspaceRunControls } from "../../local-run/workspace-run-tabs.tsx";
 import type { LangCompileOptionsConfig } from "./lang-picker.tsx";
+import type { WorkspaceModel } from "./use-workspace-state.ts";
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
 import { isLanguageLocallyRunnable } from "../../local-run/local-run-model.ts";
@@ -13,7 +14,7 @@ import {
   saveCompileOverride,
 } from "./compiler-settings.ts";
 import { formatBlockingDeadlineNotice } from "./deadline-helpers.tsx";
-import { useSubmitAction, type WorkspaceModel } from "./use-workspace-state.ts";
+import { useSubmitAction } from "./use-submit-action.ts";
 import { WorkspaceBottomCard } from "./workspace-bottom-card.tsx";
 import {
   WorkspaceEditorCard,
@@ -52,7 +53,6 @@ const EditorCard = ({
   readonly onAddTest: (() => void) | undefined;
 }): JSX.Element => {
   const { adjustedNow, availableLanguages, draft, draftKey, hasDeadlines, selectedLangId } = model;
-  const { isJustSent, mutation } = submit;
   const isSubmittable = model.problemQuery.data?.submittable ?? false;
   const blockingNotice = hasDeadlines
     ? formatBlockingDeadlineNotice(model.deadlinesQuery.data ?? [], activeProblemId, adjustedNow)
@@ -61,7 +61,7 @@ const EditorCard = ({
     selectedLangId !== undefined &&
     isSubmittable &&
     draft.code.trim().length > 0 &&
-    !mutation.isPending;
+    !submit.isPending;
 
   return (
     <WorkspaceEditorCard
@@ -71,27 +71,23 @@ const EditorCard = ({
       compileOptions={compileOptions}
       draftKey={draftKey}
       embedded={!isWide}
-      justSent={isJustSent}
+      justSent={submit.isJustSent}
       languages={availableLanguages}
       mobileStatus={
-        <WorkspaceDockStatus
-          model={model}
-          onClick={onShowLocalOutput}
-          sending={mutation.isPending}
-        />
+        <WorkspaceDockStatus model={model} onClick={onShowLocalOutput} sending={submit.isPending} />
       }
       onAddTest={onAddTest}
       onCheckRuns={() => {
-        mutation.reset();
+        submit.reset();
         onCheckRuns();
       }}
       onCodeChange={model.setCode}
-      onDismissSubmitError={mutation.reset}
+      onDismissSubmitError={submit.reset}
       onRun={onRun}
       onSelectLang={model.setLanguageId}
       onSubmit={() => {
         if (canSubmit) {
-          mutation.mutate({
+          submit.send({
             problemId: activeProblemId,
             languageId: selectedLangId,
             source: draft.code,
@@ -100,8 +96,8 @@ const EditorCard = ({
       }}
       renderEditor={renderEditor}
       selectedLangId={selectedLangId}
-      sending={mutation.isPending}
-      submitError={mutation.isError ? mutation.error : null}
+      sending={submit.isPending}
+      submitError={submit.error}
       submittable={isSubmittable}
     />
   );
@@ -204,8 +200,8 @@ export const useWorkspaceEditorColumn = (
   const submit = useSubmitAction({
     contestRef,
     onSubmitted: onAfterSubmit,
-    ...(activeProblemId !== undefined && { activeProblemId }),
-    ...(user !== undefined && { userId: user.id }),
+    draftKey: model.draftKey,
+    userId: user?.id,
   });
   if (activeProblemId === undefined) {
     return { editorCard: null, bottomCard: null };
