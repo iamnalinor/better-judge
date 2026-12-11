@@ -108,6 +108,7 @@ const buildProbe =
       const firstSession = registry.first();
       if (firstSession !== undefined) {
         await firstSession.status(signal);
+        registry.refreshCapabilities(firstSession.ref);
         return;
       }
       if (config.defaultContestId !== undefined) {

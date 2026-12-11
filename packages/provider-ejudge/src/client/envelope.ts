@@ -140,14 +140,26 @@ export function checkPasswordChangePage(text: string): void {
   }
 }
 
-export function checkLoginPage(text: string): void {
+export function checkLoginPage(text: string, isBareFile = false): void {
   if (LEGACY_INVALID_SESSION.test(text)) {
     throw providerError({ kind: "sessionExpired", retryable: false }, "invalid session");
   }
   checkPasswordChangePage(text);
-  if (/<input\s[^>]*?\btype\s*=\s*["']?password\b/iu.test(text) && /<form\b/iu.test(text)) {
-    throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
+  if (!/<input\s[^>]*?\btype\s*=\s*["']?password\b/iu.test(text) || !/<form\b/iu.test(text)) {
+    return;
   }
+  // A standalone HTML attachment may contain an unrelated password input.
+  if (
+    isBareFile &&
+    [...inertHtml(text).querySelectorAll("form")].every(
+      (form) =>
+        form.querySelector("input[name=login]") === null ||
+        form.querySelector("input[type=password][name=password]") === null,
+    )
+  ) {
+    return;
+  }
+  throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
 }
 
 /** Recognizes a CGI error envelope without claiming ordinary JSON file contents. */

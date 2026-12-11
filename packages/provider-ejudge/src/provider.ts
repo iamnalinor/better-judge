@@ -28,15 +28,11 @@ type EjudgeProvider = Omit<AdaptableProvider, "catalog" | "login" | "probe"> & {
   readonly probe: (instance: InstanceRef, signal?: AbortSignal) => Promise<InstanceProfile>;
   readonly profile: (instance: InstanceRef) => InstanceProfile;
 };
-export function createEjudgeProvider({
-  transport,
-  logger,
-}: {
-  readonly transport: Transport;
-  readonly logger?: Logger;
-}): EjudgeProvider {
+
+function instanceProfiles(transport: Transport) {
+  let probeSequence = 0;
+  const completedProbes = new Map<string, number>();
   const profiles = new Map<string, InstanceProfile>();
-  const available: AvailabilityCache = new Map();
   const profile = (instance: InstanceRef) =>
     profiles.get(entryUrl(instance).href) ?? initialProfile(instance);
   const connection = (instance: InstanceRef) => {
@@ -45,24 +41,43 @@ export function createEjudgeProvider({
       profiles.set(key, { ...profile(instance), [field]: value });
     return { transport, instance, observe };
   };
+
+  const probeInstance = async (instance: InstanceRef, signal?: AbortSignal) => {
+    const ctx = connection(instance);
+    const key = entryUrl(instance).href;
+    const request = ++probeSequence;
+    const evidence = await probe(client(ctx), instance, signal);
+    if (request > (completedProbes.get(key) ?? 0)) {
+      completedProbes.set(key, request);
+      ctx.observe("contestList", evidence);
+    }
+    return profile(instance);
+  };
+  return { connection, profile, probeInstance };
+}
+
+export function createEjudgeProvider({
+  transport,
+  logger,
+}: {
+  readonly transport: Transport;
+  readonly logger?: Logger;
+}): EjudgeProvider {
+  const available: AvailabilityCache = new Map();
+  const { connection, profile, probeInstance } = instanceProfiles(transport);
   return {
     kind: "ejudge",
     transport,
     profile,
     catalog: async (instance, signal) => {
-      const ctx = connection(instance);
       if (profile(instance).contestList === "unknown") {
-        ctx.observe("contestList", await probe(client(ctx), instance, signal));
+        await probeInstance(instance, signal);
       }
       return profile(instance).contestList === "yes"
-        ? contestCatalog(client(ctx), instance)
+        ? contestCatalog(client(connection(instance)), instance)
         : undefined;
     },
-    probe: async (instance, signal) => {
-      const ctx = connection(instance);
-      ctx.observe("contestList", await probe(client(ctx), instance, signal));
-      return profile(instance);
-    },
+    probe: probeInstance,
     contestInfo: async (ref, signal) =>
       await contestInfo(client(connection(ref.instance)), ref, signal),
     login: async (ref: ContestRef, credentials: Credentials, signal) => {

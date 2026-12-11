@@ -5,24 +5,15 @@ import { checkJsonError, checkLoginPage, unwrap } from "../client/envelope.ts";
 import { malformed, numericId } from "../client/validation.ts";
 
 const indices = { input: 0, output: 1, answer: 2, stderr: 3, checker: 4, args: 6 };
-function checkLegacyPage(text: string): never {
-  checkLoginPage(text);
-  throw malformed();
-}
-
 type FileAction = "get-file" | "run-test-json";
 
 const responseHeader = (headers: HttpResponse["headers"], name: string): string =>
   headers.get(name)?.trim().toLowerCase() ?? "";
 
-function fileResponseKind(
-  headers: HttpResponse["headers"],
-  action: FileAction,
-): "download" | "html" | "json" {
+function fileResponseKind(headers: HttpResponse["headers"]): "download" | "html" | "json" {
   const contentType = responseHeader(headers, "content-type");
   const disposition = responseHeader(headers, "content-disposition").split(";", 1)[0]?.trim();
-  // Upstream emits HTML attachments as bare text/html and other downloads with a disposition.
-  if (disposition === "attachment" || (action === "get-file" && contentType === "text/html")) {
+  if (disposition === "attachment") {
     return "download";
   }
   const mime = contentType.split(";", 1)[0]?.trim();
@@ -54,13 +45,18 @@ function cgiDownload(bytes: Uint8Array): Download | undefined {
 }
 
 async function binary(res: HttpResponse, action: FileAction): Promise<Download> {
-  const kind = fileResponseKind(res.headers, action);
+  const kind = fileResponseKind(res.headers);
   if (kind !== "json") {
     checkStatus(res.status);
   }
   const bytes = await res.bytes();
   if (kind === "html") {
-    checkLegacyPage(new TextDecoder().decode(bytes));
+    const isBareFile =
+      action === "get-file" && responseHeader(res.headers, "content-type") === "text/html";
+    checkLoginPage(new TextDecoder().decode(bytes), isBareFile);
+    if (action === "run-test-json") {
+      throw malformed();
+    }
   } else if (kind === "json") {
     const download = jsonDownload(res.status, bytes, action);
     if (download !== undefined) {

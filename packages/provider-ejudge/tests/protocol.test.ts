@@ -467,3 +467,17 @@ it("decodes UTF-8 compiler logs in browsers without Uint8Array.fromBase64", () =
     }
   }
 });
+
+it("keeps the most recent probe evidence for an endpoint", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const send = vi
+    .fn<Transport["send"]>()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(new Response('<a href="?contest_id=1">One</a>'));
+  const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
+  const slow = provider.probe(instance);
+  await provider.probe({ ...instance });
+  pending.resolve(new Response("<title>Invalid contest</title>"));
+  expect((await slow).contestList).toBe("yes");
+  expect(provider.profile(instance).contestList).toBe("yes");
+});

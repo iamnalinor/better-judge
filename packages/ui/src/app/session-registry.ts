@@ -1,3 +1,5 @@
+import { replaceEqualDeep } from "@tanstack/react-query";
+
 import {
   type Capabilities,
   capabilitiesOf,
@@ -5,12 +7,15 @@ import {
   type ContestSession,
 } from "@better-judge/contract";
 
+import { createListenerHub } from "./listeners.ts";
+
 export type SessionRegistry = {
   readonly get: (ref: ContestRef, userId?: string) => ContestSession | undefined;
   readonly set: (session: ContestSession) => void;
   readonly remove: (ref: ContestRef) => ContestSession | undefined;
   readonly removeAll: () => readonly ContestSession[];
   readonly first: () => ContestSession | undefined;
+  readonly refreshCapabilities: (ref: ContestRef) => void;
   readonly capabilities: (ref: ContestRef) => Capabilities | undefined;
   readonly version: (ref: ContestRef) => number;
   readonly logoutEpoch: (ref: ContestRef) => number;
@@ -39,7 +44,7 @@ export const createSessionRegistry = (): SessionRegistry => {
   const versions = new Map<string, number>();
   const logoutEpochs = new Map<string, number>();
   const capabilitiesCache = new WeakMap<ContestSession, Capabilities>();
-  const listeners = new Set<() => void>();
+  const hub = createListenerHub();
 
   const bumpLogoutEpoch = (ref: ContestRef): void => {
     const scope = contestScopeKey(ref);
@@ -49,9 +54,14 @@ export const createSessionRegistry = (): SessionRegistry => {
   const notify = (ref: ContestRef): void => {
     const scope = contestScopeKey(ref);
     versions.set(scope, (versions.get(scope) ?? 0) + 1);
-    for (const listener of listeners) {
-      listener();
-    }
+    hub.emit();
+  };
+
+  // useSyncExternalStore needs a stable reference until a getter actually changes.
+  const snapshot = (session: ContestSession): Capabilities => {
+    const next = replaceEqualDeep(capabilitiesCache.get(session), capabilitiesOf(session));
+    capabilitiesCache.set(session, next);
+    return next;
   };
 
   const get = (ref: ContestRef, userId?: string): ContestSession | undefined => {
@@ -93,28 +103,24 @@ export const createSessionRegistry = (): SessionRegistry => {
     first: () => [...sessions.values()].find((session) => isActive(session, activeUsers)),
     capabilities: (ref) => {
       const session = get(ref);
-      if (session === undefined) {
-        return;
+      return session === undefined ? undefined : snapshot(session);
+    },
+    refreshCapabilities: (ref) => {
+      const session = get(ref);
+      if (
+        session !== undefined &&
+        capabilitiesCache.has(session) &&
+        capabilitiesCache.get(session) !== snapshot(session)
+      ) {
+        hub.emit();
       }
-      const cached = capabilitiesCache.get(session);
-      if (cached !== undefined) {
-        return cached;
-      }
-      const derived = capabilitiesOf(session);
-      capabilitiesCache.set(session, derived);
-      return derived;
     },
     version: (ref) => versions.get(contestScopeKey(ref)) ?? 0,
     logoutEpoch: (ref) => logoutEpochs.get(contestScopeKey(ref)) ?? 0,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: hub.subscribe,
     clear: () => {
       removeAll();
-      listeners.clear();
+      hub.clear();
     },
   };
 };

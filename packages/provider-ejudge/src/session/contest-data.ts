@@ -19,10 +19,8 @@ import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
 import { customRun } from "./submissions.ts";
 
 type Data = Pick<ContestSession, "problem" | "status"> & {
-  readonly current: () => { status: ContestStatus; flags: ContestFlags };
-  readonly standingsStatus: (
-    signal?: AbortSignal,
-  ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
+  readonly current: () => ContestState;
+  readonly standingsStatus: (signal?: AbortSignal) => Promise<ContestState>;
   readonly deadlines: ContestSession["deadlines"];
   readonly customRun: ContestSession["customRun"];
   readonly languages: () => readonly Language[];
@@ -40,29 +38,28 @@ export function checkDiscoveryError(error: unknown, isTotalFailure = false): voi
   }
 }
 
-async function collect(
+async function forEachProblem(
   ids: readonly ProblemId[],
-  isAvailable: (id: ProblemId) => Promise<boolean>,
+  read: (id: ProblemId) => Promise<void>,
   requiresResponse = false,
-): Promise<ProblemId[]> {
-  const available: ProblemId[] = [];
+): Promise<void> {
   let failed = 0;
   // Bound concurrency even when the judge publishes a large problem set.
   for (let start = 0; start < ids.length; start += 3) {
     const batch = ids.slice(start, start + 3);
     const results = await Promise.allSettled(
-      batch.map(async (id) => ((await isAvailable(id)) ? id : undefined)),
+      batch.map(async (id) => {
+        await read(id);
+      }),
     );
     for (const result of results) {
-      if (result.status === "rejected") {
-        failed++;
-        checkDiscoveryError(result.reason, requiresResponse && failed === ids.length);
-      } else if (result.value !== undefined) {
-        available.push(result.value);
+      if (result.status !== "rejected") {
+        continue;
       }
+      failed++;
+      checkDiscoveryError(result.reason, requiresResponse && failed === ids.length);
     }
   }
-  return available;
 }
 
 function recordDeadlines(
@@ -85,16 +82,19 @@ function recordDeadlines(
   notes.set(id, history);
 }
 
-function hasSameProblems(previous: ContestStatus, next: ContestStatus): boolean {
-  return (
-    previous.phase === next.phase &&
-    previous.problems.length === next.problems.length &&
-    previous.problems.every(({ id }, index) => id === next.problems[index]?.id)
-  );
+type ContestState = { status: ContestStatus; flags: ContestFlags };
+
+type Snapshot = ContestState & {
+  notes: Map<ProblemId, DeadlineNote[]>;
+  custom: Set<ProblemId>;
+};
+
+function visibleNotes({ status: contest, notes }: Snapshot): DeadlineNote[] {
+  return contest.problems.flatMap(({ id }) => notes.get(id) ?? []);
 }
 
-function problemReader(api: Client, notes: Map<ProblemId, DeadlineNote[]>, observe: Observe) {
-  return async (contest: ContestStatus, id: ProblemId, s?: AbortSignal) => {
+function problemReader(api: Client, observe: Observe) {
+  return async ({ status: contest, notes }: Snapshot, id: ProblemId, s?: AbortSignal) => {
     const result = await api.json(
       { action: "problem-status-json", params: { problem: numericId(id) } },
       (r) =>
@@ -121,56 +121,88 @@ function contestReader(api: Client, ref: ContestRef) {
     );
 }
 
+function isTemporaryFailure(error: unknown): boolean {
+  return (
+    isProviderError(error) &&
+    (error.retryable ||
+      error.kind === "rateLimited" ||
+      (error.kind === "protocol" && error.cause === "http response"))
+  );
+}
+
+// Neither submittability nor custom input is part of contest-status-json.
+// Stage each refresh separately so late responses cannot modify the live snapshot.
+function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
+  return async (state: ContestState, previous?: Snapshot, signal?: AbortSignal) => {
+    const { status: contest } = state;
+    const snapshot: Snapshot = { ...state, notes: new Map(previous?.notes), custom: new Set() };
+    await forEachProblem(
+      contest.problems.map((p) => p.id),
+      async (id) => {
+        try {
+          const problem = await readProblem(snapshot, id, signal);
+          if (problem.submittable && (await hasCustomRunForm(api, id, signal))) {
+            snapshot.custom.add(id);
+          }
+        } catch (error) {
+          if (
+            previous !== undefined &&
+            previous.status.phase === contest.phase &&
+            previous.custom.has(id) &&
+            isTemporaryFailure(error)
+          ) {
+            snapshot.custom.add(id);
+          }
+          throw error;
+        }
+      },
+    );
+    return snapshot;
+  };
+}
+
 export async function contestData(
   api: Client,
   context: { ref: ContestRef; observe: Observe },
   signal?: AbortSignal,
 ): Promise<Data> {
-  const notes = new Map<ProblemId, DeadlineNote[]>();
   const fetchStatus = contestReader(api, context.ref);
-  const readProblem = problemReader(api, notes, context.observe);
-  const discover = async (contest: ContestStatus, s?: AbortSignal) => {
-    const ids = await collect(
-      contest.problems.map((p) => p.id),
-      async (id) => {
-        const problem = await readProblem(contest, id, s);
-        return problem.submittable;
-      },
-    );
-    return new Set(await collect(ids, async (id) => await hasCustomRunForm(api, id, s)));
-  };
-
-  let current = await fetchStatus(signal);
-  let custom = await discover(current.status, signal);
-  const feature = customRun(api, (id) => custom.has(id));
-  const visibleNotes = () => current.status.problems.flatMap(({ id }) => notes.get(id) ?? []);
+  const readProblem = problemReader(api, context.observe);
+  const discover = discovery(api, readProblem);
+  let current = await discover(await fetchStatus(signal), undefined, signal);
+  let requested = 0;
+  let installed = 0;
+  const feature = customRun(api, (id) => current.custom.has(id));
   const load = async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
-    const contest = current.status;
-    await collect(
-      contest.problems.map((p) => p.id),
+    const snapshot = current;
+    await forEachProblem(
+      snapshot.status.problems.map((p) => p.id),
       async (id) => {
-        await readProblem(contest, id, s);
-        return true;
+        await readProblem(snapshot, id, s);
       },
       true,
     );
-    return visibleNotes();
+    return visibleNotes(snapshot);
   };
   return {
     status: async (s) => {
+      const request = ++requested;
       const next = await fetchStatus(s);
-      if (!hasSameProblems(current.status, next.status)) {
-        custom = await discover(next.status, s);
+      if (request > installed) {
+        const snapshot = await discover(next, current, s);
+        if (request > installed) {
+          installed = request;
+          current = snapshot;
+        }
       }
-      current = next;
       return current.status;
     },
-    problem: async (id, s) => await readProblem(current.status, id, s),
+    problem: async (id, s) => await readProblem(current, id, s),
     get deadlines() {
-      return visibleNotes().length > 0 ? { load } : undefined;
+      return visibleNotes(current).length > 0 ? { load } : undefined;
     },
     get customRun() {
-      return custom.size > 0 ? feature : undefined;
+      return current.custom.size > 0 ? feature : undefined;
     },
     languages: () => current.status.languages,
     current: () => current,
