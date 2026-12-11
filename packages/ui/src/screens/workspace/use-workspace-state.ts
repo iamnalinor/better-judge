@@ -19,12 +19,11 @@ import {
 } from "@better-judge/contract";
 
 import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
-import { findActiveRun } from "../parts/active-run.ts";
+import { useWorkspaceRunPolling } from "../parts/active-run.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
   useProblemQuery,
-  useRunQuery,
   useRunsQuery,
   useStatementQuery,
 } from "../parts/session-queries.ts";
@@ -217,17 +216,7 @@ export const useWorkspaceModel = (
   const allRunsQuery = useRunsQuery(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
 
-  // One run is polled at a time: the submission opened in the panel while it is being judged,
-  // otherwise the newest one that is. The detail panel observes the same run, so the statement tab
-  // and the problem badges keep updating without a second request.
-  const activeRun = useMemo(
-    () => findActiveRun(allRunsQuery.data, openRunId),
-    [allRunsQuery.data, openRunId],
-  );
-  useRunQuery(contestRef, activeRun?.id, {
-    ...(activeRun !== undefined && { initialVerdict: activeRun.verdict }),
-    poll: true,
-  });
+  useWorkspaceRunPolling(contestRef, allRunsQuery.data, openRunId);
 
   const problem = useProblemWorkspaceData({
     contestRef,

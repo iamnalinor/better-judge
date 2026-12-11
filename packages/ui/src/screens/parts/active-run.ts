@@ -1,27 +1,42 @@
-import type { RunId, RunSummary } from "@better-judge/contract";
+import type { ContestRef, RunId, RunSummary, Verdict } from "@better-judge/contract";
 
+import { useRunQuery } from "./session-queries.ts";
 import { isPollableVerdict } from "./verdict-format.ts";
 
-/**
-The one submission a screen polls: the run opened by the user while it is still being judged,
-otherwise the most recent one that is. Undefined once every verdict is final.
-*/
 export const findActiveRun = (
   runs: readonly RunSummary[] | undefined,
-  openRunId: null | RunId = null,
+  excludedId: null | RunId = null,
 ): RunSummary | undefined => {
   let active: RunSummary | undefined;
   const list = runs ?? [];
   for (const run of list) {
-    if (!isPollableVerdict(run.verdict)) {
+    if (run.id === excludedId || !isPollableVerdict(run.verdict)) {
       continue;
-    }
-    if (run.id === openRunId) {
-      return run;
     }
     if (active === undefined || run.submittedAt >= active.submittedAt) {
       active = run;
     }
   }
   return active;
+};
+
+const hasPriority = (id: null | RunId, verdict: undefined | Verdict): boolean =>
+  id !== null && (verdict === undefined || isPollableVerdict(verdict));
+
+// A receipt can precede both lists. Wait for its own verdict before starting a
+// background poll, even if an older submission is the only one in the list.
+export const useWorkspaceRunPolling = (
+  ref: ContestRef,
+  runs: readonly RunSummary[] | undefined,
+  openRunId: null | RunId,
+): void => {
+  const initialVerdict = runs?.find((run) => run.id === openRunId)?.verdict;
+  const opened = useRunQuery(ref, openRunId ?? undefined, {
+    ...(initialVerdict !== undefined && { initialVerdict }),
+  });
+  const verdict = opened.data?.verdict ?? initialVerdict;
+  const active = hasPriority(openRunId, verdict) ? undefined : findActiveRun(runs, openRunId);
+  useRunQuery(ref, active?.id, {
+    ...(active !== undefined && { initialVerdict: active.verdict }),
+  });
 };

@@ -169,7 +169,7 @@ describe("statement rendering", () => {
   it("names a failed Markdown file alongside its label and gives the reason", async () => {
     const view = render(
       <MarkdownStatementBody
-        body="[архив](get-file/data.zip)"
+        body="[архив](get-file/data.zip) ![схема](get-file/pic.png)"
         loadAttachment={() =>
           Promise.reject(providerError({ kind: "forbidden", retryable: false }, null))
         }
@@ -177,6 +177,8 @@ describe("statement rendering", () => {
     );
     expect(await view.findByText(/Не удалось загрузить data.zip.*Доступ запрещён/u)).toBeVisible();
     expect(view.getByText("архив")).toBeVisible();
+    expect(await view.findByText(/Не удалось загрузить pic.png.*Доступ запрещён/u)).toBeVisible();
+    expect(view.getByText("схема")).toBeVisible();
     expect(view.queryByRole("link")).toBeNull();
   });
 

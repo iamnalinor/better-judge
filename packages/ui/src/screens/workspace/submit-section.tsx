@@ -1,29 +1,27 @@
 import type { JSX } from "react";
 
-import { isProviderError } from "@better-judge/contract";
+import type { ErrorCopy } from "../parts/error-view.ts";
 
 import { Button } from "../../kit/primitives/button.tsx";
 import { Check, Spinner, Upload } from "../../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
-import { describeUiError } from "../parts/error-view.ts";
 
 export type SubmitNoticeProps = {
-  readonly error: unknown;
+  readonly error: ErrorCopy | null;
   readonly onCheckRuns: () => void;
   readonly onDismiss: () => void;
 };
 
 /** Displays submit errors, with a dedicated no-retry recovery banner for submitOutcomeUnknown. */
 export const SubmitErrorBanner = ({
-  error,
+  error: copy,
   onCheckRuns,
   onDismiss,
 }: SubmitNoticeProps): JSX.Element | null => {
-  if (error === null || error === undefined) {
+  if (copy === null) {
     return null;
   }
-  const copy = describeUiError(error);
-  const isOutcomeUnknown = isProviderError(error) && error.kind === "submitOutcomeUnknown";
+  const isOutcomeUnknown = copy.kind === "submitOutcomeUnknown";
 
   return (
     <div

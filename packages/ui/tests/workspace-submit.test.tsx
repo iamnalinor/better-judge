@@ -1,114 +1,32 @@
-import type { JSX } from "react";
-
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   type ContestSession,
   languageId,
   type ProblemDetails,
-  problemId,
   providerError,
   runId,
   type SubmitReceipt,
 } from "@better-judge/contract";
-import { ContestAppProvider, contestQueryKeys, createContestApp } from "@better-judge/ui";
-import { reactRouterAdapter } from "@better-judge/ui/react-router";
-import { ProblemWorkspace } from "@better-judge/ui/screens";
+import { contestQueryKeys } from "@better-judge/ui";
 
-import { buildDraftKey } from "../src/screens/workspace/drafts.ts";
+import { createMockSession, TEST_CONTEST_REF, TEST_USER } from "./support/mock-provider.ts";
 import {
-  createMockProvider,
-  createMockSession,
-  TEST_CONTEST_REF,
-  TEST_INSTANCE,
-  TEST_USER,
-} from "./support/mock-provider.ts";
-
-const CODE = "int main(void) { return 0; }";
-const SETTLE_STEPS = 8;
-
-const problem: ProblemDetails = {
-  id: problemId("1"),
-  shortName: "A",
-  title: "A+B",
-  viewable: true,
-  submittable: true,
-  limits: {},
-  languages: [languageId("1")],
-};
-
-const advance = async (ms: number): Promise<void> => {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
-};
-
-/**
-Lets requests resolve and the screen show their answers. A zero-delay timer scheduled while the
-fake clock is ticking is queued one millisecond ahead, so each step moves the clock by one.
-*/
-const settle = async (): Promise<void> => {
-  for (let step = 0; step < SETTLE_STEPS; step += 1) {
-    await advance(1);
-  }
-};
-
-const adapter = reactRouterAdapter("/ejudge");
-
-const LocationLine = (): JSX.Element => {
-  const location = adapter.useLocation();
-  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
-};
-
-const secondProblem = { ...problem, id: problemId("2"), shortName: "B", title: "Sum" };
-const contestWithDraft = async (submit: ContestSession["submit"], runs: ContestSession["runs"]) => {
-  const base = createMockSession();
-  const baseStatus = await base.status();
-  return {
-    ...base,
-    problem: (id: ProblemDetails["id"]) =>
-      Promise.resolve(id === problem.id ? problem : secondProblem),
-    runs,
-    status: () =>
-      Promise.resolve({
-        ...baseStatus,
-        problems: [problem, secondProblem],
-      }),
-    submit,
-  };
-};
-
-const mountWorkspace = (session: ContestSession) => {
-  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
-  app.setSession(session);
-  const view = render(
-    <ContestAppProvider app={app} router={adapter}>
-      <MemoryRouter initialEntries={["/ejudge/2401/1"]}>
-        <LocationLine />
-        <ProblemWorkspace />
-      </MemoryRouter>
-    </ContestAppProvider>,
-  );
-  return { ...view, app };
-};
+  advance,
+  clearDraft,
+  CODE,
+  contestWithDraft,
+  mountWorkspace,
+  prepareDraft,
+  problem,
+  settle,
+} from "./support/submission-workspace.tsx";
 
 describe("workspace submission", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    localStorage.setItem(
-      buildDraftKey(TEST_CONTEST_REF, problem.id, TEST_USER.id),
-      JSON.stringify({ code: CODE, languageId: "1" }),
-    );
-  });
-
-  afterEach(() => {
-    onlineManager.setOnline(true);
-    vi.useRealTimers();
-    localStorage.clear();
-  });
+  beforeEach(prepareDraft);
+  afterEach(clearDraft);
 
   it("opens a receipt in the same workspace", async () => {
     const { app } = mountWorkspace(

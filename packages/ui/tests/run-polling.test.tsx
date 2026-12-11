@@ -301,7 +301,7 @@ const mountScreen = (
 };
 
 /** A contest where the opened submission and a newer one are both still being judged. */
-const twoJudgingRuns = () => {
+const twoJudgingRuns = (isListed: boolean) => {
   const answers = new Map<string, number>();
   const verdictOf = (id: string): Verdict =>
     (answers.get(id) ?? 0) >= 2 ? { kind: "OK" } : { kind: "RUN" };
@@ -315,7 +315,7 @@ const twoJudgingRuns = () => {
   });
   const runs = vi.fn<ContestSession["runs"]>(() =>
     Promise.resolve(
-      ["1", "2"].map((id) => ({
+      (isListed ? ["1", "2"] : ["2"]).map((id) => ({
         ...summary(verdictOf(id)),
         id: runId(id),
         submittedAt: Number(id) * 1000,
@@ -396,43 +396,46 @@ describe("run polling on screens", () => {
     app.dispose();
   });
 
-  it("polls the opened submission alone while it is judged, then the newer one", async () => {
-    const clock = createClock();
-    const { askedFor, run, session } = twoJudgingRuns();
-    const { app } = mountScreen(
-      session,
-      <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
-      "/ejudge/2401/1?tab=runs&run=1",
-    );
+  it.each([true, false])(
+    "polls only the open run until final, then the next active run (open run listed: %s)",
+    async (isListed) => {
+      const clock = createClock();
+      const { askedFor, run, session } = twoJudgingRuns(isListed);
+      const { app } = mountScreen(
+        session,
+        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
+        "/ejudge/2401/1?tab=runs&run=1",
+      );
 
-    await clock.settle();
-    expect(screen.getByRole("link", { name: "Страница посылки" })).toHaveAttribute(
-      "href",
-      "/ejudge/2401/runs/1",
-    );
-    // The newer run being judged is not polled behind the opened one.
-    expect(askedFor("1")).toBe(1);
-    expect(askedFor("2")).toBe(0);
+      await clock.settle();
+      expect(screen.getByRole("link", { name: "Страница посылки" })).toHaveAttribute(
+        "href",
+        "/ejudge/2401/runs/1",
+      );
+      // The newer run being judged is not polled behind the opened one.
+      expect(askedFor("1")).toBe(1);
+      expect(askedFor("2")).toBe(0);
 
-    await clock.advanceTo(1490);
-    expect(run).toHaveBeenCalledTimes(1);
-    await clock.advanceTo(1515);
-    // The opened run got its final verdict, and only then the newer one takes over.
-    expect(askedFor("1")).toBe(2);
-    expect(askedFor("2")).toBe(1);
-    expect(screen.queryByText("Тестируется")).toBeNull();
+      await clock.advanceTo(1490);
+      expect(run).toHaveBeenCalledTimes(1);
+      await clock.advanceTo(1515);
+      // The opened run got its final verdict, and only then the newer one takes over.
+      expect(askedFor("1")).toBe(2);
+      expect(askedFor("2")).toBe(1);
+      expect(screen.queryByText("Тестируется")).toBeNull();
 
-    await clock.advanceTo(3025);
-    expect(askedFor("2")).toBe(2);
-    // The problem badge follows the last verdict without the user leaving the opened run.
-    expect(screen.getByRole("button", { name: /Полное решение/u })).toBeVisible();
+      await clock.advanceTo(3025);
+      expect(askedFor("2")).toBe(2);
+      // The problem badge follows the last verdict without the user leaving the opened run.
+      expect(screen.getByRole("button", { name: /Полное решение/u })).toBeVisible();
 
-    // Both verdicts are final: nothing is asked again.
-    await clock.advance(60_000);
-    expect(askedFor("1")).toBe(2);
-    expect(askedFor("2")).toBe(2);
-    app.dispose();
-  });
+      // Both verdicts are final: nothing is asked again.
+      await clock.advance(60_000);
+      expect(askedFor("1")).toBe(2);
+      expect(askedFor("2")).toBe(2);
+      app.dispose();
+    },
+  );
 
   it("asks for an opened run with a final verdict once while the newer one keeps being polled", async () => {
     const clock = createClock();
