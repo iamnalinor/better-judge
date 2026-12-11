@@ -8,7 +8,7 @@ export type * from "./models/contest.ts";
 export type * from "./models/custom-run.ts";
 export type * from "./models/identity.ts";
 export type * from "./models/language.ts";
-export type * from "./models/problem.ts";
+export * from "./models/problem.ts";
 export type * from "./models/run.ts";
 export type * from "./models/standings.ts";
 export * from "./models/statement.ts";

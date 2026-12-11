@@ -32,7 +32,7 @@ describe("run presentation", () => {
   it("announces checking without placing the elapsed time in the live region", () => {
     render(
       <>
-        <ProblemRow isCurrent latestRun={pending} onPick={vi.fn()} problem={problem} />
+        <ProblemRow isCurrent onPick={vi.fn()} problem={problem} result={pending} />
         <RunVerdict run={pending} size="panel" />
       </>,
     );

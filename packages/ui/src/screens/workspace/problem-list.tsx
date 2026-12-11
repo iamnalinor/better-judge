@@ -1,16 +1,16 @@
 import type { JSX } from "react";
 
-import type { ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
+import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 
 import { isTransitionalVerdict, VerdictChip } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { nonBreakingHyphen } from "../parts/format.ts";
-import { verdictShortLabel, verdictTooltip } from "../parts/verdict-format.ts";
+import { type ProblemResult, resultLabel, resultTooltip } from "../parts/problem-results.ts";
 
 export type ProblemItemProps = {
   readonly problem: ProblemSummary;
   readonly isCurrent: boolean;
-  readonly latestRun?: RunSummary;
+  readonly result?: ProblemResult;
   readonly onPick: (id: ProblemId) => void;
   readonly dense?: boolean;
 };
@@ -18,15 +18,11 @@ export type ProblemItemProps = {
 const problemDisplayTitle = (problem: ProblemSummary): string =>
   problem.title !== undefined && problem.title.length > 0 ? problem.title : problem.shortName;
 
-const RowVerdictBadge = ({
-  latestRun,
-}: {
-  readonly latestRun?: RunSummary;
-}): JSX.Element | null => {
-  if (latestRun === undefined) {
+const RowVerdictBadge = ({ result }: { readonly result?: ProblemResult }): JSX.Element | null => {
+  if (result === undefined) {
     return null;
   }
-  if (isTransitionalVerdict(latestRun.verdict)) {
+  if (isTransitionalVerdict(result.verdict)) {
     return (
       <span className="flex h-6 min-w-8 items-center justify-center text-muted">
         <Spinner size={14} />
@@ -36,13 +32,11 @@ const RowVerdictBadge = ({
   }
   return (
     <VerdictChip
-      title={verdictTooltip(latestRun)}
-      tone={latestRun.verdict.kind === "PT" ? "partial" : latestRun.verdict.kind}
-      verdict={latestRun.verdict}
+      title={resultTooltip(result)}
+      tone={result.verdict.kind === "PT" ? "partial" : result.verdict.kind}
+      verdict={result.verdict}
     >
-      {latestRun.verdict.kind === "PT" && latestRun.score !== undefined
-        ? `${latestRun.score}/100`
-        : verdictShortLabel(latestRun)}
+      {resultLabel(result)}
     </VerdictChip>
   );
 };
@@ -50,7 +44,7 @@ const RowVerdictBadge = ({
 export const ProblemRow = ({
   dense = true,
   isCurrent,
-  latestRun,
+  result,
   onPick,
   problem,
 }: ProblemItemProps): JSX.Element => {
@@ -71,50 +65,50 @@ export const ProblemRow = ({
       <span className="line-clamp-2 min-w-0 flex-1 text-ink" title={titleText}>
         {nonBreakingHyphen(titleText)}
       </span>
-      <RowVerdictBadge {...(latestRun !== undefined && { latestRun })} />
+      <RowVerdictBadge {...(result !== undefined && { result })} />
     </button>
   );
 };
 
 const RailGlyph = ({
-  latestRun,
+  result,
   shortName,
 }: {
   readonly shortName: string;
-  readonly latestRun?: RunSummary;
+  readonly result?: ProblemResult;
 }): JSX.Element => {
-  if (latestRun === undefined) {
+  if (result === undefined) {
     return (
       <span className="pno inline-flex size-7 flex-none items-center justify-center rounded-[5px] border border-rule2 text-caption font-semibold text-ink">
         {shortName}
       </span>
     );
   }
-  if (isTransitionalVerdict(latestRun.verdict)) {
+  if (isTransitionalVerdict(result.verdict)) {
     return <Spinner size={14} />;
   }
   return (
     <VerdictChip
       className="size-7 min-w-0 px-0 font-semibold"
-      tone={latestRun.verdict.kind === "PT" ? "partial" : latestRun.verdict.kind}
-      verdict={latestRun.verdict}
+      tone={result.verdict.kind === "PT" ? "partial" : result.verdict.kind}
+      verdict={result.verdict}
     >
       {shortName}
     </VerdictChip>
   );
 };
 
-const railStateText = (latestRun: RunSummary | undefined): string => {
-  if (latestRun === undefined) {
+const railStateText = (result: ProblemResult | undefined): string => {
+  if (result === undefined) {
     return "не отправлена";
   }
-  return isTransitionalVerdict(latestRun.verdict) ? "проверяется" : verdictTooltip(latestRun);
+  return isTransitionalVerdict(result.verdict) ? "проверяется" : resultTooltip(result);
 };
 
 export type RailItemProps = {
   readonly problem: ProblemSummary;
   readonly isCurrent: boolean;
-  readonly latestRun?: RunSummary;
+  readonly result?: ProblemResult;
   readonly onPick: (id: ProblemId) => void;
   readonly horizontal?: boolean;
 };
@@ -122,7 +116,7 @@ export type RailItemProps = {
 export const RailItem = ({
   horizontal = false,
   isCurrent,
-  latestRun,
+  result,
   onPick,
   problem,
 }: RailItemProps): JSX.Element => {
@@ -130,7 +124,7 @@ export const RailItem = ({
   return (
     <button
       aria-current={isCurrent ? "true" : undefined}
-      aria-label={`${problem.shortName}. ${titleText}: ${railStateText(latestRun)}`}
+      aria-label={`${problem.shortName}. ${titleText}: ${railStateText(result)}`}
       className={`bj-press flex flex-none items-center justify-center border-0 ${horizontal ? "size-11 rounded-md" : "h-12 w-full border-b border-rule"} ${isCurrent ? "bg-wash" : "bg-transparent not-disabled:hover:bg-wash"}`}
       onClick={() => {
         onPick(problem.id);
@@ -138,7 +132,7 @@ export const RailItem = ({
       title={`${problem.shortName}. ${titleText}`}
       type="button"
     >
-      <RailGlyph shortName={problem.shortName} {...(latestRun !== undefined && { latestRun })} />
+      <RailGlyph shortName={problem.shortName} {...(result !== undefined && { result })} />
     </button>
   );
 };

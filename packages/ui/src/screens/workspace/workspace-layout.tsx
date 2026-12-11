@@ -1,6 +1,8 @@
 import { type JSX, type ReactNode, useRef, useState } from "react";
 
-import type { ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
+import type { ProblemId, ProblemSummary } from "@better-judge/contract";
+
+import type { ProblemResult } from "../parts/problem-results.ts";
 
 import { Splitter } from "../../kit/display/splitter.tsx";
 import {
@@ -17,7 +19,7 @@ import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
 export type WorkspaceDesktopLayoutProps = {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
+  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
   readonly onPickProblem: (id: ProblemId) => void;
   readonly renderStatement: (width: number) => ReactNode;
   readonly editorCard: ReactNode;
@@ -84,7 +86,7 @@ const BoundSplitter = ({
 const ResizableSidebar = ({
   activeProblemId,
   isListOpen,
-  latestByProblem,
+  results,
   onChange,
   onCommit,
   onPickProblem,
@@ -94,7 +96,7 @@ const ResizableSidebar = ({
   width,
 }: Pick<
   WorkspaceDesktopLayoutProps,
-  "activeProblemId" | "latestByProblem" | "onPickProblem" | "problems"
+  "activeProblemId" | "onPickProblem" | "problems" | "results"
 > & {
   readonly isListOpen: boolean;
   readonly onChange: (value: number) => void;
@@ -109,10 +111,10 @@ const ResizableSidebar = ({
       <WorkspaceSidebar
         isOpen={isListOpen}
         isResizing={isResizing}
-        latestByProblem={latestByProblem}
         onPick={onPickProblem}
         onToggleOpen={onToggle}
         problems={problems}
+        results={results}
         width={width}
         {...(activeProblemId !== undefined && { activeProblemId })}
       />
@@ -174,7 +176,7 @@ export const WorkspaceDesktopLayout = ({
   activeProblemId,
   bottomCard,
   editorCard,
-  latestByProblem,
+  results,
   onPickProblem,
   problems,
   renderStatement,
@@ -197,7 +199,6 @@ export const WorkspaceDesktopLayout = ({
     >
       <ResizableSidebar
         isListOpen={isListOpen}
-        latestByProblem={latestByProblem}
         onChange={(listW) => {
           setSplit((prev) => ({ ...prev, listW }));
         }}
@@ -212,6 +213,7 @@ export const WorkspaceDesktopLayout = ({
           setIsListOpen((prev) => !prev);
         }}
         problems={problems}
+        results={results}
         width={split.listW}
         {...(activeProblemId !== undefined && { activeProblemId })}
       />
@@ -255,14 +257,14 @@ export const WorkspaceMobileLayout = ({
   activeProblemId,
   bottomCard,
   editorCard,
-  latestByProblem,
+  results,
   onPickProblem,
   problems,
   statementPane,
 }: {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly latestByProblem: ReadonlyMap<ProblemId, RunSummary>;
+  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
   readonly onPickProblem: (id: ProblemId) => void;
   readonly statementPane: ReactNode;
   readonly editorCard: ReactNode;
@@ -270,9 +272,9 @@ export const WorkspaceMobileLayout = ({
 }): JSX.Element => (
   <main className="flex flex-col gap-2 bg-ground p-2 pb-24">
     <MobileProblemStrip
-      latestByProblem={latestByProblem}
       onPick={onPickProblem}
       problems={problems}
+      results={results}
       {...(activeProblemId !== undefined && { activeProblemId })}
     />
     {statementPane}

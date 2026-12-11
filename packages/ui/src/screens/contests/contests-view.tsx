@@ -1,11 +1,6 @@
 import { type JSX, useEffect } from "react";
 
-import type {
-  ContestRef,
-  ContestSummary,
-  ProblemSummary,
-  RunSummary,
-} from "@better-judge/contract";
+import type { ContestRef, ContestStatus, ContestSummary, RunSummary } from "@better-judge/contract";
 
 import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
@@ -17,6 +12,7 @@ import { contestHref } from "../../router/paths.ts";
 import { summarizeProgress } from "../parts/contest-progress.ts";
 import { formatShortDate, formatTimeLeft } from "../parts/format.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
+import { problemResults } from "../parts/problem-results.ts";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
@@ -65,14 +61,16 @@ const contestRowTime = (contest: ContestSummary, group: ContestGroup, now: numbe
 
 const ContestProgress = ({
   contestRef,
-  problems,
+  status,
   runs,
 }: {
   readonly contestRef: ContestRef;
-  readonly problems: readonly ProblemSummary[] | undefined;
+  readonly status: ContestStatus | undefined;
   readonly runs: readonly RunSummary[] | undefined;
 }): JSX.Element => {
-  const { latest, solved } = summarizeProgress(runs ?? []);
+  const problems = status?.problems;
+  const { solved } = summarizeProgress(runs ?? [], problems);
+  const results = status === undefined ? undefined : problemResults(status, runs ?? []);
   return (
     <>
       <span
@@ -86,7 +84,7 @@ const ContestProgress = ({
             contestRef={contestRef}
             key={problem.id}
             problem={problem}
-            run={latest.get(problem.id)}
+            run={results?.get(problem.id)}
           />
         ))}
       </span>
@@ -134,7 +132,7 @@ const ContestRow = ({
       >
         {contest.title}
       </Link>
-      <ContestProgress contestRef={contest.ref} problems={status?.problems} runs={runs} />
+      <ContestProgress contestRef={contest.ref} runs={runs} status={status} />
       <span className="col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap">
         <span className={hasCountdown ? "font-semibold text-ink" : ""}>
           {contestRowTime(contest, group, now)}

@@ -18,12 +18,16 @@ export const ContestProgressBadge = ({
   }
 
   const total = status.problems.length;
-  const { solved } = summarizeProgress(runs);
+  const { solved } = summarizeProgress(runs, status.problems);
   const accepted = status.problems.filter((problem) => solved.has(problem.id)).length;
   return (
     <span
       className="hidden flex-none pl-2 text-footnote whitespace-nowrap text-muted xl:inline"
-      title={runs.length === 0 ? "Посылок нет" : `Принято задач: ${accepted} из ${total}`}
+      title={
+        accepted === 0 && runs.length === 0
+          ? "Посылок нет"
+          : `Принято задач: ${accepted} из ${total}`
+      }
     >
       {`${accepted} из ${total} ${plural(total, ["задачи", "задач", "задач"])}`}
     </span>

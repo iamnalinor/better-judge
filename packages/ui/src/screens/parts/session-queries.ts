@@ -19,6 +19,7 @@ import {
 
 import { useContestApp, useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { refreshProblemResult } from "./refresh-problem-result.ts";
 import { useRunSummaryCache } from "./run-summary-cache.ts";
 import { useIsDocumentVisible } from "./use-now.ts";
 import { useIsPollerOwner } from "./use-poller-owner.ts";
@@ -203,6 +204,7 @@ export const useRunQuery = (
   const { safeRef, read } = useSessionQueryContext(ref);
   const userId = useSessionUser(safeRef)?.id;
   const isEnabled = hasRunTarget(ref, userId, id);
+  const app = useContestApp();
   const canPoll = useCanPollRun({
     ref: safeRef,
     userId,
@@ -221,8 +223,13 @@ export const useRunQuery = (
         currentQuery.state.data?.verdict ?? options?.initialVerdict,
         currentQuery.state.dataUpdateCount,
       ) ?? false,
-    queryFn: async ({ signal }) =>
-      await read(async (session, sig) => await session.run(safeRunId, sig), signal),
+    queryFn: async ({ signal }) => {
+      const details = await read(async (session, sig) => await session.run(safeRunId, sig), signal);
+      if (userId !== undefined && !signal.aborted) {
+        void refreshProblemResult(app, { ref: safeRef, userId }, details);
+      }
+      return details;
+    },
     staleTime: RUN_DETAILS_FRESH_MS,
   });
 

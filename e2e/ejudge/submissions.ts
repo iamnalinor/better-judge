@@ -135,9 +135,12 @@ function testOtherSubmissions(contest: Contest) {
         expect((await judge(session, fast)).report.run.status).toBe(OK);
         const busy = submission(slow.id, python.id, "while True:\n    pass\n");
         const { report } = await judge(session, busy);
-        // Kirov aggregates failed tests into Partial, while each test records TL.
+        // ACM stops at the first failed test. Kirov can aggregate failures as Partial.
+        if (contest.scoreSystem === "acm") {
+          expect(report.run.status).toBe(TIME_LIMIT);
+        }
         const tests = report.testing_report?.tests;
-        expect(tests).toHaveLength(slow.testCount);
+        expect(tests).toHaveLength(contest.scoreSystem === "acm" ? 1 : slow.testCount);
         expect(tests?.every((entry) => entry.status === TIME_LIMIT)).toBe(true);
       },
       POLL_TIMEOUT,

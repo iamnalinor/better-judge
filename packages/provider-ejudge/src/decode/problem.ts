@@ -28,6 +28,7 @@ const memory = z.union([
   z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative()),
 ]);
 const problem = base.extend({
+  full_score: z.number().optional(),
   time_limit_ms: z.number().optional(),
   max_vm_size: memory.optional(),
   compilers: z.array(z.int().positive()).optional(),
@@ -77,6 +78,7 @@ export function decodeProblem(value: unknown, languages: readonly LanguageId[]):
     viewable: s.is_viewable,
     submittable: s.is_submittable,
     limits: { ...optional("timeMs", p.time_limit_ms), ...optional("memoryBytes", p.max_vm_size) },
+    ...optional("fullScore", p.full_score),
     ...optional("solved", s.is_solved),
     ...optional("attempts", s.attempts),
     ...optional("bestScore", s.best_score),

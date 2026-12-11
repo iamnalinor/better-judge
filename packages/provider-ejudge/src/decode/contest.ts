@@ -17,6 +17,7 @@ const contest = z
   .object({
     id: z.int().positive(),
     name: z.string().optional(),
+    score_system: z.int().optional(),
     is_stopped: z.boolean().optional(),
     is_started: z.boolean().optional(),
     is_frozen: z.boolean().optional(),
@@ -58,6 +59,8 @@ export function decodeContest(ref: ContestRef, reply: Reply): ContestStatus {
     title: c.name ?? ref.contestId,
     problems,
     languages,
+    ...(c.score_system === 0 && { scoreSystem: "acm" }),
+    ...(c.score_system === 1 && { scoreSystem: "kirov" }),
     ...optional("phase", phase(c)),
     ...optional("startsAt", c.start_time ?? c.scheduled_start_time),
     ...optional("endsAt", c.stop_time ?? c.expected_stop_time ?? c.scheduled_finish_time),
