@@ -13,7 +13,7 @@ import type {
 import { useContestApp } from "../app/contest-app-provider.tsx";
 import { ErrorPanel } from "../kit/feedback/error-panel.tsx";
 import { Button } from "../kit/primitives/button.tsx";
-import { Play, Spinner } from "../kit/primitives/icons.tsx";
+import { Play } from "../kit/primitives/icons.tsx";
 import { CustomInputForm, SamplePreview } from "./local-run-inputs.tsx";
 import {
   buildCustomTest,
@@ -48,7 +48,6 @@ type ToolbarProps = {
   readonly running: boolean;
   readonly onModeChange: (mode: RunMode) => void;
   readonly onRun: () => void;
-  readonly onStop: () => void;
 };
 
 const LocalRunToolbar = ({
@@ -56,7 +55,6 @@ const LocalRunToolbar = ({
   hasSamples,
   onModeChange,
   onRun,
-  onStop,
   running,
 }: ToolbarProps): JSX.Element => (
   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
@@ -92,27 +90,15 @@ const LocalRunToolbar = ({
         Свой ввод
       </button>
     </div>
-    {running ? (
-      <Button onClick={onStop} size="sm" variant="danger">
-        Остановить
-      </Button>
-    ) : (
-      <Button onClick={onRun} size="sm" variant="primary">
-        <Play size={14} />
-        Запустить
-      </Button>
-    )}
+    <Button loading={running} onClick={onRun} size="sm" variant="primary">
+      {!running && <Play size={14} />}
+      Запустить
+    </Button>
   </div>
 );
 
 const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => (
   <>
-    {state.running && (
-      <div className="flex items-center gap-2 text-footnote text-muted" role="status">
-        <Spinner size={15} />
-        <span>Выполняется локальный запуск…</span>
-      </div>
-    )}
     {state.cancelled && !state.running && state.error === null && state.report === null && (
       <div className="text-footnote text-muted" role="status">
         Локальный запуск отменён.
@@ -201,7 +187,6 @@ const ActiveLocalRunPanel = ({
         hasSamples={hasSamples}
         onModeChange={setMode}
         onRun={handleRun}
-        onStop={execution.stop}
         running={execution.state.running}
       />
       <div className="flex flex-col gap-4 p-4">

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -22,6 +22,7 @@ import {
 } from "@better-judge/ui/local-run";
 
 import { resolveLimits } from "../src/local-run/local-run-model.ts";
+import { useLocalRunExecution } from "../src/local-run/use-local-run.ts";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
 const CPP_LANG: Language = {
@@ -418,7 +419,29 @@ describe("LocalRunPanel", () => {
     app.dispose();
   });
 
-  it("guards against double clicks and aborts via Stop button and on unmount", () => {
+  it("allows a new run immediately after programmatic cancellation", () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const runner: Runner = {
+      families: ["cpp"],
+      run: (_job, signal) => {
+        signals.push(signal);
+        return Promise.withResolvers<RunReport>().promise;
+      },
+    };
+    const job = { language: CPP_LANG, source: "", tests: [], limits: DEFAULT_LOCAL_LIMITS };
+    const { result } = renderHook(() => useLocalRunExecution(runner));
+    act(() => {
+      result.current.start(job);
+      result.current.stop();
+      result.current.start(job);
+    });
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+    expect(result.current.state.running).toBe(true);
+  });
+
+  it("guards against double clicks and indicates busy state and aborts on unmount", () => {
     const signals: (AbortSignal | undefined)[] = [];
     const runner: Runner = {
       families: ["cpp"],
@@ -436,7 +459,7 @@ describe("LocalRunPanel", () => {
     const { app, unmount } = renderPanel({ runner });
     const runButton = screen.getByRole("button", { name: "Запустить" });
 
-    // Batch both clicks before React commits the switch to the Stop button.
+    // Batch both clicks before React commits the disabled state.
     act(() => {
       fireEvent.click(runButton);
       expect(screen.getByRole("button", { name: "Запустить" })).toBe(runButton);
@@ -445,18 +468,12 @@ describe("LocalRunPanel", () => {
     expect(signals).toHaveLength(1);
     expect(signals[0]?.aborted).toBe(false);
 
-    // Stop button aborts the active AbortSignal and restores idle state.
-    fireEvent.click(screen.getByRole("button", { name: "Остановить" }));
-    expect(signals[0]?.aborted).toBe(true);
-    expect(screen.getByRole("button", { name: "Запустить" })).toBeInTheDocument();
-
-    // Starting again and unmounting must abort the in-flight signal too.
-    fireEvent.click(screen.getByRole("button", { name: "Запустить" }));
-    expect(signals).toHaveLength(2);
-    expect(signals[1]?.aborted).toBe(false);
-
+    expect(runButton).toBeDisabled();
+    expect(runButton).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("button", { name: "Остановить" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     unmount();
-    expect(signals[1]?.aborted).toBe(true);
+    expect(signals[0]?.aborted).toBe(true);
     app.dispose();
   });
 
@@ -501,7 +518,7 @@ describe("LocalRunPanel", () => {
     await user.click(screen.getByRole("button", { name: "Запустить" }));
     expect(signals).toHaveLength(1);
     expect(signals[0]?.aborted).toBe(false);
-    expect(screen.getByRole("button", { name: "Остановить" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Запустить" })).toBeDisabled();
 
     rerenderPanel({ problemId: problemId("B"), language: PYTHON_LANG });
     expect(signals[0]?.aborted).toBe(true);

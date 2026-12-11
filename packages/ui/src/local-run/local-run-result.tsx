@@ -180,7 +180,7 @@ const ExecutedResultsBody = ({
           );
         })}
       </div>
-      <TestDetailBox input={inputById.get(current.id)} test={current} />
+      <TestDetailBox input={inputById.get(current.id)} key={current.id} test={current} />
     </>
   );
 };
