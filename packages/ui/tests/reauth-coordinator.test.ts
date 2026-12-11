@@ -166,10 +166,11 @@ describe("createReauthCoordinator", () => {
     await coordinator.submit({ login: "alice", password: "wrong" });
 
     const settled = await Promise.allSettled([p1, p2, p3]);
+    const safeTimeout = providerError({ kind: "timeout", retryable: true }, undefined);
     expect(settled).toEqual([
-      { status: "rejected", reason: loginFailure },
-      { status: "rejected", reason: loginFailure },
-      { status: "rejected", reason: loginFailure },
+      { status: "rejected", reason: safeTimeout },
+      { status: "rejected", reason: safeTimeout },
+      { status: "rejected", reason: safeTimeout },
     ]);
     expect(coordinator.getPrompt()).toBeNull();
 

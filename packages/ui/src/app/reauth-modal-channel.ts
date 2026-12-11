@@ -8,6 +8,7 @@ import {
   type Logger,
   noopLogger,
   type ProviderError,
+  providerError,
   type UserIdentity,
 } from "@better-judge/contract";
 
@@ -102,6 +103,17 @@ const cancelActivePending = (store: ModalStore): void => {
   }
 };
 
+/** Query state retains this rejection, so omit provider diagnostics and the original cause. */
+const safeLoginFailure = (error: unknown): ProviderError => {
+  if (!isProviderError(error)) {
+    return providerError({ kind: "protocol", retryable: false }, undefined);
+  }
+  if (error.kind === "submitOutcomeUnknown") {
+    return providerError({ kind: error.kind, retryable: false }, undefined);
+  }
+  return providerError({ kind: error.kind, retryable: error.retryable }, undefined);
+};
+
 const handleLoginFailure = (
   store: ModalStore,
   attempt: { readonly pending: PendingModal; readonly prompt: ReauthPromptState },
@@ -110,16 +122,17 @@ const handleLoginFailure = (
   if (store.getPending() !== attempt.pending) {
     return;
   }
-  if (isProviderError(error) && error.kind === "invalidCredentials") {
+  const failure = safeLoginFailure(error);
+  if (failure.kind === "invalidCredentials") {
     store.setPrompt({
       ...attempt.prompt,
       busy: false,
-      error: projectProviderError(error),
+      error: projectProviderError(failure),
       sessionMismatch: false,
     });
     return;
   }
-  store.rejectPending(error instanceof Error ? error : attempt.pending.error);
+  store.rejectPending(failure);
 };
 
 type SubmitDeps = ModalChannelOptions & {
@@ -191,15 +204,14 @@ const completeLogin = async (
     }
     return;
   }
-  await discardSession(session, logger);
-  if (store.getPending() !== pending) {
-    return;
+  if (store.getPending() === pending) {
+    if (isMatching) {
+      store.rejectPending(pending.error);
+    } else {
+      store.setPrompt({ ...prompt, busy: false, sessionMismatch: true });
+    }
   }
-  if (isMatching) {
-    store.rejectPending(pending.error);
-  } else {
-    store.setPrompt({ ...prompt, busy: false, sessionMismatch: true });
-  }
+  void discardSession(session, logger);
 };
 
 /** Signs in by hand and offers the typed password after the app accepts the session. */

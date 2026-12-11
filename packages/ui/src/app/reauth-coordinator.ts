@@ -59,26 +59,6 @@ const contestFlightKey = (context: SessionExpiredContext): string =>
     context.sessionVersion ?? "",
   ].join("\0");
 
-const awaitAbort = (
-  signal: AbortSignal,
-): { readonly promise: Promise<never>; readonly cleanup: () => void } => {
-  let onAbort: (() => void) | undefined;
-  const promise = new Promise<never>((_resolve, reject) => {
-    onAbort = () => {
-      reject(createAbortError(signal));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-  return {
-    promise,
-    cleanup: () => {
-      if (onAbort !== undefined) {
-        signal.removeEventListener("abort", onAbort);
-      }
-    },
-  };
-};
-
 const raceWithSignal = async (
   entry: FlightEntry,
   signal?: AbortSignal,
@@ -94,12 +74,20 @@ const raceWithSignal = async (
     entry.releaseWaiter();
     throw createAbortError(signal);
   }
-  const abortRace = awaitAbort(signal);
-  try {
-    return await Promise.race([entry.promise, abortRace.promise]);
-  } finally {
-    abortRace.cleanup();
+  const aborted = Promise.withResolvers<never>();
+  const onAbort = (): void => {
+    // A login can resolve before the race's finally runs. Cancel the last waiter now.
+    aborted.reject(createAbortError(signal));
     entry.releaseWaiter();
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await Promise.race([entry.promise, aborted.promise]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    if (!isAborted(signal)) {
+      entry.releaseWaiter();
+    }
   }
 };
 
