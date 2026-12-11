@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -134,43 +134,76 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
-  it("runs samples via the shared LocalRunPanel, supports cancellation, and renders diffs", async () => {
+  it("aborts pending work when the session is replaced for the same user", async () => {
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const button = await screen.findByRole("button", { name: "Запустить" });
+    fireEvent.click(button);
+    const session = app.getSession(TEST_CONTEST_REF);
+    if (session === undefined) {
+      throw new Error("Missing test session");
+    }
+    act(() => {
+      app.setSession({ ...session });
+    });
+    expect(run.mock.lastCall?.[1]?.aborted).toBe(true);
+    expect(button).toBeEnabled();
+    await act(async () => {
+      deferred.resolve({
+        kind: "compileError",
+        compilerLog: "stale diagnostic",
+        approximate: false,
+      });
+      await deferred.promise;
+    });
+    expect(screen.queryByText("stale diagnostic")).toBeNull();
+    app.dispose();
+  });
+
+  it.each([false, true])("disables repeat runs and shows the verdict (wide: %s)", async (wide) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      addEventListener: () => undefined,
+      matches: wide && query === "(min-width: 1024px)",
+      media: query,
+      removeEventListener: () => undefined,
+    }));
     const user = userEvent.setup();
     const deferred = Promise.withResolvers<RunReport>();
-    const run = vi.fn<Runner["run"]>((_job, signal) => {
-      signal?.addEventListener("abort", () => {
-        deferred.reject(new DOMException("Aborted", "AbortError"));
-      });
-      return deferred.promise;
-    });
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
     const { app } = await mountWorkspace({ families: ["c"], run });
-
-    const runButton = await screen.findByRole("button", { name: "Запустить" });
-    await user.click(runButton);
-    expect(await screen.findByRole("button", { name: "Остановить" })).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "Остановить" }));
-    expect(await screen.findByText("Локальный запуск отменён.")).toBeVisible();
-
+    const button = await screen.findByRole("button", { name: "Запустить" });
+    expect(button.closest("[data-dock]") === null).toBe(wide);
+    await user.click(button);
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button.querySelector(".bj-spin")).not.toBeNull();
+    expect(screen.queryByText("Запуск")).toBeNull();
+    expect(screen.queryByText("Остановить")).toBeNull();
+    await user.click(button);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Редактор кода" }), {
+      ctrlKey: true,
+      key: "Enter",
+    });
+    expect(run).toHaveBeenCalledOnce();
+    deferred.resolve({
+      kind: "executed",
+      approximate: false,
+      tests: [{ id: "sample-1", verdict: "OK", stdout: "5\r\n", expected: "5", stderr: "" }],
+    });
+    const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+    expect(await within(output).findByText("OK")).toBeVisible();
+    expect(button).toBeEnabled();
+    expect(output.querySelector(".bj-tone-bad, .bj-tone-bad-text")).toBeNull();
+    expect(within(output).getAllByText("5")).toHaveLength(2);
     run.mockResolvedValueOnce({
       kind: "executed",
       approximate: false,
-      tests: [
-        {
-          id: "sample-1",
-          verdict: "WA",
-          stdout: "4\n",
-          expected: "5\n",
-          stderr: "",
-        },
-      ],
+      tests: [{ id: "sample-1", verdict: "WA", stdout: "4\n", expected: "5\n", stderr: "" }],
     });
-    await user.click(screen.getByRole("button", { name: "Запустить" }));
-    await waitFor(() => {
-      expect(screen.getByText("Пройдено 0 из 1 теста")).toBeVisible();
-    });
-    expect(screen.getByText("Ожидается")).toBeVisible();
-    expect(screen.getByText("Получено")).toBeVisible();
+    await user.click(button);
+    expect(await within(output).findByText("Пройдено 0 из 1 теста")).toBeVisible();
+    expect(within(output).getByText("4").parentElement).toHaveClass("bj-tone-bad-text");
     app.dispose();
   });
 });

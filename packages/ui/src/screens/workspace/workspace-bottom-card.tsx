@@ -8,6 +8,7 @@ import { LocalRunPanel } from "../../local-run/local-run-panel.tsx";
 type WorkspaceBottomCardProps = {
   readonly slotProps: WorkspaceLocalRunSlotProps;
   readonly manualOverride: null | string;
+  readonly onRunningChange: (isRunning: boolean) => void;
   readonly draftKey: string;
   readonly controls: RefObject<null | WorkspaceRunControls>;
   readonly rawLoadPublishedCompilerOptions?:
@@ -20,6 +21,7 @@ export const WorkspaceBottomCard = ({
   controls,
   draftKey,
   manualOverride,
+  onRunningChange,
   rawLoadPublishedCompilerOptions,
   renderLocalRun,
   slotProps,
@@ -30,6 +32,7 @@ export const WorkspaceBottomCard = ({
         embedded
         language={slotProps.language}
         limits={slotProps.limits}
+        onRunningChange={onRunningChange}
         problemId={slotProps.problemId}
         samples={slotProps.samples}
         showWithoutRunner

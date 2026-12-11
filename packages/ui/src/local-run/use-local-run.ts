@@ -96,7 +96,7 @@ export type LocalRunExecution = {
 };
 
 /**
-Manages local run execution with double-click protection, Stop cancellation,
+Manages local run execution with double-click protection, programmatic cancellation,
 scope-change reset/abort (problem, language, or runner switch), and unmount abort.
 */
 export const useLocalRunExecution = (

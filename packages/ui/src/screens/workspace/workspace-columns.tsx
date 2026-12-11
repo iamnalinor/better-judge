@@ -40,6 +40,7 @@ const EditorCard = ({
   model,
   onAddTest,
   onRun,
+  running,
   onShowLocalOutput,
   onCheckRuns,
   renderEditor,
@@ -48,6 +49,7 @@ const EditorCard = ({
   readonly activeProblemId: ProblemId;
   readonly compileOptions: LangCompileOptionsConfig;
   readonly submit: ReturnType<typeof useSubmitAction>;
+  readonly running: boolean;
   readonly onRun: (() => void) | undefined;
   readonly onShowLocalOutput: () => void;
   readonly onAddTest: (() => void) | undefined;
@@ -95,6 +97,7 @@ const EditorCard = ({
         }
       }}
       renderEditor={renderEditor}
+      running={running}
       selectedLangId={selectedLangId}
       sending={submit.isPending}
       submitError={submit.error}
@@ -191,8 +194,8 @@ export const useWorkspaceEditorColumn = (
   const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
   const { activeProblemId, selectedLangId, user } = model;
   const { runner } = useContestApp();
+  const [running, setRunning] = useState(false);
   const controlsRef = useRef<WorkspaceRunControls>(null);
-  const canRun = isLanguageLocallyRunnable(runner, model.selectedLanguage);
   const loadPublishedByLang = useContestPublishedOptionsLoader(contestRef);
   const rawLoadPublishedCompilerOptions = usePublishedCompilerOptions(contestRef, selectedLangId);
   const { getOverride, setOverride } = useContestCompileOverrides(contestRef);
@@ -232,7 +235,7 @@ export const useWorkspaceEditorColumn = (
             : undefined
         }
         onRun={
-          canRun && renderLocalRun === undefined
+          renderLocalRun === undefined && isLanguageLocallyRunnable(runner, model.selectedLanguage)
             ? () => {
                 controlsRef.current?.run();
               }
@@ -241,6 +244,7 @@ export const useWorkspaceEditorColumn = (
         onShowLocalOutput={() => {
           controlsRef.current?.showResult();
         }}
+        running={running}
         submit={submit}
       />
     ),
@@ -249,6 +253,7 @@ export const useWorkspaceEditorColumn = (
         controls={controlsRef}
         draftKey={model.draftKey}
         manualOverride={manualOverride}
+        onRunningChange={setRunning}
         rawLoadPublishedCompilerOptions={rawLoadPublishedCompilerOptions}
         renderLocalRun={renderLocalRun}
         slotProps={slotProps}

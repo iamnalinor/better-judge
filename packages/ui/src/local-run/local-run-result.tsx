@@ -132,7 +132,7 @@ const ExecutedBody = ({
           );
         })}
       </div>
-      <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} />
+      <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} key={current.id} />
     </>
   );
 };

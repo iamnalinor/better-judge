@@ -1,4 +1,4 @@
-import { type JSX, type Ref, useState } from "react";
+import { type JSX, type Ref, useLayoutEffect, useState } from "react";
 
 import type {
   ContestRef,
@@ -42,6 +42,7 @@ export type LocalRunPanelProps = {
   readonly className?: string;
   readonly embedded?: boolean;
   readonly showWithoutRunner?: boolean;
+  readonly onRunningChange?: (isRunning: boolean) => void;
   readonly workspaceControls?: Ref<WorkspaceRunControls>;
   readonly workspaceDraftKey?: string;
 };
@@ -174,7 +175,6 @@ const StandaloneLocalRun = ({
         hasSamples={hasSamples}
         onModeChange={setMode}
         onRun={handleRun}
-        onStop={execution.stop}
         running={execution.state.running}
       />
       <LocalRunBody
@@ -204,6 +204,7 @@ const ActiveLocalRunPanel = ({
   limits,
   loadPublishedCompilerOptions,
   manualCompilerOptions,
+  onRunningChange,
   runner,
   samples = EMPTY_SAMPLES,
   source,
@@ -217,6 +218,13 @@ const ActiveLocalRunPanel = ({
     runner,
     JSON.stringify([language?.id ?? "", manualCompilerOptions ?? null]),
   );
+
+  useLayoutEffect(() => {
+    onRunningChange?.(execution.state.running);
+    return () => {
+      onRunningChange?.(false);
+    };
+  }, [execution.state.running, onRunningChange]);
 
   const startTests = (tests: readonly LocalTest[]): void => {
     if (language === undefined || runner === undefined) {
@@ -251,9 +259,8 @@ const ActiveLocalRunPanel = ({
         canRun={canRun}
         controls={workspaceControls}
         draftKey={workspaceDraftKey}
-        key={workspaceDraftKey}
         onRun={startTests}
-        result={<WorkspaceRunResult canRun={canRun} execution={execution} />}
+        result={<WorkspaceRunResult canRun={canRun} state={execution.state} />}
         running={execution.state.running}
         samples={samples}
         tones={testTones(execution.state)}
@@ -264,7 +271,7 @@ const ActiveLocalRunPanel = ({
 
 /** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
 export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => {
-  const { runner } = useContestApp();
+  const { getSessionVersion, runner } = useContestApp();
   const { className = "", contestRef, language, problemId, showWithoutRunner = false } = props;
   const canRun = isLanguageLocallyRunnable(runner, language);
   if (!showWithoutRunner) {
@@ -286,6 +293,8 @@ export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => 
     contestRef?.instance.origin,
     contestRef?.instance.entryPath,
     contestRef?.contestId,
+    contestRef === undefined ? undefined : getSessionVersion(contestRef),
+    props.workspaceDraftKey,
     problemId,
   ]);
   return <ActiveLocalRunPanel canRun={canRun} key={problemScope} {...props} runner={runner} />;

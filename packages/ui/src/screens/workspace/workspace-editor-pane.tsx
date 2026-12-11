@@ -10,7 +10,7 @@ import type {
 } from "@better-judge/contract";
 
 import { CodeEditor } from "../../editor/code-editor.tsx";
-import { Play } from "../../kit/primitives/icons.tsx";
+import { Play, Spinner } from "../../kit/primitives/icons.tsx";
 import { IS_MAC, keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
 import { EditorFileUpload, useLoadedFile } from "./editor-file-upload.tsx";
 import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
@@ -101,6 +101,7 @@ export type WorkspaceEditorCardProps = {
   readonly onCodeChange: (value: string) => void;
   readonly draftKey: string;
   readonly submittable: boolean;
+  readonly running: boolean;
   readonly sending: boolean;
   readonly justSent: boolean;
   readonly canSubmit: boolean;
@@ -124,6 +125,7 @@ const EditorActions = ({
   justSent,
   onRun,
   onSubmit,
+  running,
   sending,
   submittable,
 }: Pick<
@@ -134,6 +136,7 @@ const EditorActions = ({
   | "justSent"
   | "onRun"
   | "onSubmit"
+  | "running"
   | "sending"
   | "submittable"
 >): JSX.Element => {
@@ -141,13 +144,15 @@ const EditorActions = ({
     <>
       {onRun !== undefined && (
         <button
+          aria-busy={running}
           aria-label="Запустить"
           className={`bj-press flex flex-none items-center gap-1.5 rounded-md border border-rule bg-card px-2.5 whitespace-nowrap hover:bg-wash ${embedded ? "h-11 min-w-11 justify-center text-subhead sm:px-3.5" : "h-8 text-footnote @min-[440px]:px-3"}`}
+          disabled={running}
           onClick={onRun}
           title={keysText(SHORTCUTS.run)}
           type="button"
         >
-          <Play size={14} />
+          {running ? <Spinner size={14} /> : <Play size={14} />}
           <span className={embedded ? "hidden sm:inline" : undefined}>Запустить</span>
         </button>
       )}
@@ -166,13 +171,10 @@ const EditorActions = ({
 
 /** Code editor panel with language selector, file upload, submit controls, and pluggable editor slot. */
 export const WorkspaceEditorCard = ({
-  blockingNotice,
-  canSubmit,
   code,
   compileOptions,
   draftKey,
   embedded = false,
-  justSent,
   languages,
   mobileStatus,
   onAddTest,
@@ -184,17 +186,14 @@ export const WorkspaceEditorCard = ({
   onRun,
   renderEditor,
   selectedLangId,
-  sending,
   submitError,
-  submittable,
+  ...actionProps
 }: WorkspaceEditorCardProps): JSX.Element => {
   const activeLanguage = languages.find((item) => item.id === selectedLangId) ?? languages[0];
   const handleLoaded = useLoadedFile({ activeLanguage, languages, onCodeChange, onSelectLang });
 
   const actions = (
-    <EditorActions
-      {...{ blockingNotice, canSubmit, embedded, justSent, onRun, onSubmit, sending, submittable }}
-    />
+    <EditorActions {...actionProps} embedded={embedded} onRun={onRun} onSubmit={onSubmit} />
   );
 
   return (

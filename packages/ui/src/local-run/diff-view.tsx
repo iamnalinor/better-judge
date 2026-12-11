@@ -1,4 +1,4 @@
-import { type JSX, useMemo } from "react";
+import { type JSX, useMemo, useState } from "react";
 
 import { type DiffRowKind, diffStat, diffText } from "./diff.ts";
 
@@ -26,10 +26,17 @@ const HIGHLIGHT_CLASS: Readonly<Record<DiffRowKind, string>> = {
   add: "bj-tone-bad rounded-xs font-semibold",
 };
 
+const WINDOW_SIZE = 48;
+const OVERSCAN = 12;
+
 /** Renders a line-by-line diff between expected output (−) and actual program output (+). */
 export const DiffView = ({ actual, className = "", expected }: DiffViewProps): JSX.Element => {
   const rows = useMemo(() => diffText(expected, actual), [expected, actual]);
   const stat = useMemo(() => diffStat(rows), [rows]);
+
+  const [firstVisible, setFirstVisible] = useState(0);
+  const start = Math.max(0, Math.min(firstVisible - OVERSCAN, rows.length - WINDOW_SIZE));
+  const end = Math.min(start + WINDOW_SIZE, rows.length);
 
   return (
     <div
@@ -44,12 +51,23 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
           <span className="text-bad">+{stat.added}</span>
         </span>
       </div>
-      <div className="max-h-56 overflow-auto py-1.5 font-mono text-caption/5">
-        {rows.map((row, rowIndex) => (
-          <div
-            className={`grid grid-cols-[2rem_2rem_1rem_minmax(0,1fr)] px-2 whitespace-pre ${ROW_CLASS[row.kind]}`}
-            // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed diff snapshot rows
-            key={rowIndex}
+      <ol
+        className="m-0 max-h-56 list-none overflow-auto p-0 font-mono text-caption/5 [overflow-anchor:none]"
+        onScroll={({ currentTarget }) => {
+          if (rows.length > WINDOW_SIZE && currentTarget.scrollHeight > 0) {
+            setFirstVisible(
+              Math.floor((currentTarget.scrollTop / currentTarget.scrollHeight) * rows.length),
+            );
+          }
+        }}
+      >
+        <li aria-hidden="true" style={{ height: `${start}lh` }} />
+        {rows.slice(start, end).map((row, rowIndex) => (
+          <li
+            aria-posinset={start + rowIndex + 1}
+            aria-setsize={rows.length}
+            className={`grid h-lh grid-cols-[2rem_2rem_1rem_minmax(0,1fr)] px-2 whitespace-pre ${ROW_CLASS[row.kind]}`}
+            key={`${row.prevLine}-${row.curLine}`}
           >
             <span className="pr-1.5 text-right text-faint tabular-nums select-none">
               {row.prevLine ?? ""}
@@ -76,9 +94,10 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
                 ),
               )}
             </span>
-          </div>
+          </li>
         ))}
-      </div>
+        <li aria-hidden="true" style={{ height: `${rows.length - end}lh` }} />
+      </ol>
     </div>
   );
 };

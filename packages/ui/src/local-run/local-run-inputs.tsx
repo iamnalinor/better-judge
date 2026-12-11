@@ -14,7 +14,6 @@ export type LocalRunToolbarProps = {
   readonly running: boolean;
   readonly onModeChange: (mode: LocalRunMode) => void;
   readonly onRun: () => void;
-  readonly onStop: () => void;
 };
 
 export const LocalRunToolbar = ({
@@ -23,7 +22,6 @@ export const LocalRunToolbar = ({
   hasSamples,
   onModeChange,
   onRun,
-  onStop,
   running,
 }: LocalRunToolbarProps): JSX.Element => (
   <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
@@ -59,17 +57,12 @@ export const LocalRunToolbar = ({
         Свой ввод
       </button>
     </div>
-    {canRun &&
-      (running ? (
-        <Button onClick={onStop} size="sm" variant="danger">
-          Остановить
-        </Button>
-      ) : (
-        <Button onClick={onRun} size="sm" variant="primary">
-          <Play size={14} />
-          Запустить
-        </Button>
-      ))}
+    {canRun && (
+      <Button loading={running} onClick={onRun} size="sm" variant="primary">
+        {!running && <Play size={14} />}
+        Запустить
+      </Button>
+    )}
   </div>
 );
 

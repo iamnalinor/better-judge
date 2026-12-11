@@ -9,6 +9,9 @@ describe("C header completions", () => {
   it.each([
     ['#include "std";', '"', '"'],
     ["#include <std>;", "<", ">"],
+    ["#include <stdlib.h>;", "<", ">"],
+    ['#include "stdlib.h";', '"', '"'],
+    ["#include <stdlib.h;", "<", ">"],
     ["#include <std;", "<", ">"],
   ])("completes %s with one closing delimiter", (line, open, close) => {
     type HeaderSuggestion = {

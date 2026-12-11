@@ -108,7 +108,7 @@ const LANGUAGE_SPECS: readonly LanguageCompletions[] = [
   },
 ];
 
-const INCLUDE_RE = /^\s*#\s*include\s*[<"]([\w./+]*)$/;
+const INCLUDE_RE = /^\s*#\s*include\s*[<"]([\w./+-]*)$/;
 const TRIGGER_TAIL_RE = /[<".]$/;
 
 const registeredApis = new WeakSet<MonacoApi>();
@@ -193,10 +193,12 @@ export const registerEditorCompletions = (monaco: MonacoApi): void => {
         if (includeMatch !== null) {
           const typed = includeMatch[1] ?? "";
           const closeChar = before.includes("<") ? ">" : '"';
+          const suffix = /^[\w./+-]*/.exec(line.slice(pos.column - 1))?.[0] ?? "";
+          const end = pos.column + suffix.length;
           const headerRange = {
             ...range,
             startColumn: pos.column - typed.length,
-            endColumn: line[pos.column - 1] === closeChar ? pos.column + 1 : pos.column,
+            endColumn: line[end - 1] === closeChar ? end + 1 : end,
           };
           return {
             suggestions: spec.headers.map((header) => ({

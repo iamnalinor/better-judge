@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { DiffView } from "@better-judge/ui/local-run";
@@ -28,4 +28,21 @@ it("highlights a whole inserted line and only the changed characters of a matche
   expect(screen.getByText("4")).toHaveClass("bj-tone-bad");
   expect(screen.getAllByText("beta=")[0]).not.toHaveClass("bj-tone-ok");
   expect(screen.getAllByText("beta=")[1]).not.toHaveClass("bj-tone-bad");
+});
+
+it("bounds the DOM for 12,000 lines and reveals changes when scrolling", () => {
+  const prefix = "x\n".repeat(11_999);
+  const { container, rerender } = render(
+    <DiffView actual={`${prefix}actual`} expected={`${prefix}expected`} />,
+  );
+  expect(container.querySelectorAll("*").length).toBeLessThan(600);
+  expect(screen.getByText("+1")).toBeInTheDocument();
+  const viewport = screen.getByRole("list");
+  Object.defineProperty(viewport, "scrollHeight", { value: 12_001 * 20 });
+  fireEvent.scroll(viewport, { target: { scrollTop: 11_990 * 20 } });
+  expect(screen.getByText("actual")).toBeInTheDocument();
+  expect(screen.getByText("expected")).toBeInTheDocument();
+  expect(container.querySelectorAll("*").length).toBeLessThan(600);
+  rerender(<DiffView actual="short" expected="output" />);
+  expect(screen.getByText("short")).toBeInTheDocument();
 });
