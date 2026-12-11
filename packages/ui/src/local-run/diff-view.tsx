@@ -1,4 +1,4 @@
-import { type JSX, useMemo, useState } from "react";
+import { type JSX, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { type DiffRowKind, diffStat, diffText } from "./diff.ts";
 
@@ -35,6 +35,19 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
   const stat = useMemo(() => diffStat(rows), [rows]);
 
   const [firstVisible, setFirstVisible] = useState(0);
+  const viewportRef = useRef<HTMLOListElement>(null);
+  const syncScroll = useCallback(() => {
+    const list = viewportRef.current;
+    setFirstVisible(
+      list !== null && rows.length > WINDOW_SIZE && list.scrollHeight > 0
+        ? Math.floor((list.scrollTop / list.scrollHeight) * rows.length)
+        : 0,
+    );
+  }, [rows.length]);
+
+  // A shorter diff can clamp scrollTop without firing a scroll event before the next render.
+  useLayoutEffect(syncScroll, [syncScroll]);
+
   const start = Math.max(0, Math.min(firstVisible - OVERSCAN, rows.length - WINDOW_SIZE));
   const end = Math.min(start + WINDOW_SIZE, rows.length);
 
@@ -53,13 +66,8 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
       </div>
       <ol
         className="m-0 max-h-56 list-none overflow-auto p-0 font-mono text-caption/5 [overflow-anchor:none]"
-        onScroll={({ currentTarget }) => {
-          if (rows.length > WINDOW_SIZE && currentTarget.scrollHeight > 0) {
-            setFirstVisible(
-              Math.floor((currentTarget.scrollTop / currentTarget.scrollHeight) * rows.length),
-            );
-          }
-        }}
+        onScroll={syncScroll}
+        ref={viewportRef}
       >
         <li aria-hidden="true" style={{ height: `${start}lh` }} />
         {rows.slice(start, end).map((row, rowIndex) => (

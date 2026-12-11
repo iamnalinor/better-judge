@@ -111,6 +111,14 @@ const LANGUAGE_SPECS: readonly LanguageCompletions[] = [
 const INCLUDE_RE = /^\s*#\s*include\s*[<"]([\w./+-]*)$/;
 const TRIGGER_TAIL_RE = /[<".]$/;
 
+const headerSuffixLength = (suffix: string, closeChar: string): number => {
+  // A delimiter inside a trailing comment does not close an unfinished include.
+  const comment = suffix.search(/\/[/*]/);
+  const header = comment === -1 ? suffix : suffix.slice(0, comment);
+  const close = header.indexOf(closeChar);
+  return close === -1 ? (header.split(";", 1)[0]?.trimEnd().length ?? 0) : close + 1;
+};
+
 const registeredApis = new WeakSet<MonacoApi>();
 
 const buildSuggestions = (
@@ -193,12 +201,10 @@ export const registerEditorCompletions = (monaco: MonacoApi): void => {
         if (includeMatch !== null) {
           const typed = includeMatch[1] ?? "";
           const closeChar = before.includes("<") ? ">" : '"';
-          const suffix = /^[\w./+-]*/.exec(line.slice(pos.column - 1))?.[0] ?? "";
-          const end = pos.column + suffix.length;
           const headerRange = {
             ...range,
             startColumn: pos.column - typed.length,
-            endColumn: line[end - 1] === closeChar ? end + 1 : end,
+            endColumn: pos.column + headerSuffixLength(line.slice(pos.column - 1), closeChar),
           };
           return {
             suggestions: spec.headers.map((header) => ({
