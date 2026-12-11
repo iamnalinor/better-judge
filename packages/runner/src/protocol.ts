@@ -22,7 +22,7 @@ export const command: z.ZodType<Command> = z.discriminatedUnion("kind", [
     linkMath: z.literal(true).optional(),
     memoryBytes: z.number().int().positive(),
   }),
-  z.object({ kind: z.literal("test"), input: z.string(), program }),
+  z.object({ kind: z.literal("test"), input: z.string(), program, source: z.string().optional() }),
 ]);
 export const reply: z.ZodType<Reply> = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ready") }),
@@ -51,7 +51,7 @@ export type Command =
       memoryBytes: number;
     }
   | { kind: "load"; assets: Assets; memoryBytes: number }
-  | { kind: "test"; input: string; program: Program };
+  | { kind: "test"; input: string; program: Program; source?: string | undefined };
 export type Execution = {
   kind: "result";
   stdout: string;

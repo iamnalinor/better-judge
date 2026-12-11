@@ -13,6 +13,7 @@ import { checkCompilerOptions } from "./support/compiler-options.ts";
 import { checkCppExceptions } from "./support/cpp-exceptions.ts";
 import { checkNativeLimits, checkStackLimits } from "./support/native-limits.ts";
 import { checkOutputLimits } from "./support/output-limits.ts";
+import { checkPythonTimeout } from "./support/python-timeout.ts";
 import { checkCustomFailures, checkPythonShutdown } from "./support/script-exit.ts";
 
 const directory = path.join(import.meta.dirname, "../../../.cache/runner-browser");
@@ -152,18 +153,30 @@ async function cancellation(): Promise<void> {
     "OK",
   );
 }
-async function pythonLimits(): Promise<void> {
-  const tests = [
-    { id: "first", input: "", expected: "fresh" },
-    { id: "second", input: "", expected: "fresh" },
-  ];
-  const source =
-    'from pathlib import Path\np=Path("marker")\nprint("stale" if p.exists() or Path("main.py").exists() else "fresh")\np.touch()';
+async function compilationCount(): Promise<number> {
+  return await page.evaluate(() => globalThis.window.judge.timing.compilations);
+}
+async function checkPythonScript(): Promise<void> {
+  const source = `import sys
+from pathlib import Path
+# Привет, мир 🌍
+print(__file__, sys.argv, Path("marker").exists())
+print(Path(__file__).read_text(encoding="utf-8"), end="")
+Path("marker").touch()
+Path(__file__).unlink()
+sys.argv.append("changed")`;
+  const expected = `main.py ['main.py'] False\n${source}`;
+  const tests = ["first", "second"].map((id) => ({ id, input: "", expected }));
+  const before = await compilationCount();
   const report = executed(await run({ family: "python", source, tests }));
-  assert.deepEqual(
-    report.map((test) => test.verdict),
-    ["OK", "OK"],
-  );
+  assert.equal(await compilationCount(), before + 1);
+  for (const test of report) {
+    assert.equal(test.verdict, "OK", JSON.stringify(test));
+    assert.equal(test.stdout, expected);
+  }
+  assert.equal(report.length, 2);
+}
+async function pythonLimits(): Promise<void> {
   const [mainModule, exception] = executed(
     await run({
       family: "python",
@@ -177,7 +190,10 @@ async function pythonLimits(): Promise<void> {
   );
   assert.equal(mainModule?.verdict, "OK", JSON.stringify(mainModule));
   assert.equal(exception?.verdict, "RT");
-  assert.match(exception.stderr, /File "main\.py", line 3[\s\S]*ValueError: sample/u);
+  assert.match(
+    exception.stderr,
+    /File "main\.py", line 3[\s\S]*raise ValueError\("sample"\)[\s\S]*ValueError: sample/u,
+  );
   assert.doesNotMatch(exception.stderr, /__bj_run/u);
   const [out] = executed(
     await run({
@@ -255,7 +271,9 @@ try {
   }
   await checkPythonShutdown(run);
   await checkCustomFailures(run);
+  await checkPythonScript();
   await pythonLimits();
+  await checkPythonTimeout(run);
   await checkLegacyCpp();
   await checkCppExceptions(run);
   await checkCompilerOptions(run);

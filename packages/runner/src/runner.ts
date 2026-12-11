@@ -81,7 +81,15 @@ async function runTest(
       { stage: "test", timeMs: job.limits.timeMs },
       signal,
       async (deadline) =>
-        await worker.request({ kind: "test", program, input: test.input }, deadline),
+        await worker.request(
+          {
+            kind: "test",
+            program,
+            input: test.input,
+            ...(job.language.toolchain?.family === "python" && { source: job.source }),
+          },
+          deadline,
+        ),
     );
     if (output.kind !== "result") {
       throw new Error("Invalid test response");

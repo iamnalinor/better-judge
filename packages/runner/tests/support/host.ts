@@ -18,7 +18,7 @@ function host() {
     compileOptions?: LocalCompileOptions;
   };
   let phaseToAbort = "";
-  const timing = { compileMs: 0 };
+  const timing = { compileMs: 0, compilations: 0 };
   const runner = createRunner({
     assetsBaseUrl: "/assets/",
     logger: {
@@ -31,9 +31,11 @@ function host() {
             controller.abort();
           }, 30);
         }
-        if (typeof fields?.["compileMs"] === "number") {
-          timing.compileMs = fields["compileMs"];
+        if (typeof fields?.["compileMs"] !== "number") {
+          return;
         }
+        timing.compilations++;
+        timing.compileMs = fields["compileMs"];
       },
     },
   });

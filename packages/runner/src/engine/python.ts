@@ -46,6 +46,7 @@ def __bj_run():
     original_main = sys.modules["__main__"]
     script = types.ModuleType("__main__")
     script.__file__ = "main.py"
+    sys.argv = [script.__file__]
     sys.modules["__main__"] = script
     try:
         with open("main.code", "rb") as file:
@@ -123,8 +124,11 @@ function startPython(): void {
     if (py === undefined) {
       throw new Error("Interpreter is uninitialized");
     }
+    if (message.source === undefined) {
+      throw new Error("Missing Python source");
+    }
+    py.FS.writeFile("main.py", message.source);
     if (message.kind === "compile") {
-      py.FS.writeFile("main.py", message.source);
       try {
         py.runPython(
           'import marshal\nwith open("main.code","wb") as file:\n    marshal.dump(compile(open("main.py",encoding="utf-8").read(),"main.py","exec"),file)',
