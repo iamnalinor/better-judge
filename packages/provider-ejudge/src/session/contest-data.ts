@@ -19,8 +19,7 @@ import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
 import { customRun } from "./submissions.ts";
 
 type Data = Pick<ContestSession, "problem" | "status"> & {
-  readonly startedAt: number | undefined;
-  readonly initialPhase: ContestStatus["phase"];
+  readonly current: () => { status: ContestStatus; flags: ContestFlags };
   readonly standingsStatus: (
     signal?: AbortSignal,
   ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
@@ -29,9 +28,8 @@ type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly languages: () => readonly Language[];
 };
 
-// A problem can be listed before the participant has a variant. Only discovery
-// tolerates local failures; opening that problem still reports the original error.
-function checkDiscoveryError(error: unknown, isTotalFailure: boolean): void {
+// Discovery tolerates local failures. Direct reads still report the judge's error.
+export function checkDiscoveryError(error: unknown, isTotalFailure = false): void {
   if (
     isTotalFailure ||
     !isProviderError(error) ||
@@ -142,13 +140,12 @@ export async function contestData(
     return new Set(await collect(ids, async (id) => await hasCustomRunForm(api, id, s)));
   };
 
-  const initial = await fetchStatus(signal);
-  let current = initial.status;
-  let custom = await discover(current, signal);
+  let current = await fetchStatus(signal);
+  let custom = await discover(current.status, signal);
   const feature = customRun(api, (id) => custom.has(id));
-  const visibleNotes = () => current.problems.flatMap(({ id }) => notes.get(id) ?? []);
+  const visibleNotes = () => current.status.problems.flatMap(({ id }) => notes.get(id) ?? []);
   const load = async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
-    const contest = current;
+    const contest = current.status;
     await collect(
       contest.problems.map((p) => p.id),
       async (id) => {
@@ -161,23 +158,22 @@ export async function contestData(
   };
   return {
     status: async (s) => {
-      const { status: next } = await fetchStatus(s);
-      if (!hasSameProblems(current, next)) {
-        custom = await discover(next, s);
+      const next = await fetchStatus(s);
+      if (!hasSameProblems(current.status, next.status)) {
+        custom = await discover(next.status, s);
       }
       current = next;
-      return current;
+      return current.status;
     },
-    problem: async (id, s) => await readProblem(current, id, s),
+    problem: async (id, s) => await readProblem(current.status, id, s),
     get deadlines() {
       return visibleNotes().length > 0 ? { load } : undefined;
     },
     get customRun() {
       return custom.size > 0 ? feature : undefined;
     },
-    languages: () => current.languages,
-    startedAt: initial.flags.startedAt,
-    initialPhase: current.phase,
+    languages: () => current.status.languages,
+    current: () => current,
     standingsStatus: fetchStatus,
   };
 }

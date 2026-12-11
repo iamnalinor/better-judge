@@ -7,24 +7,29 @@ import { cellText, numericParam, pageFragment } from "./html-document.ts";
 /** One row of the anonymous contest selection page. */
 export type CatalogEntry = { readonly contestId: string; readonly name: string };
 
-/** Parses `csp/contests/unpriv_contests_page.csp` output (observed on v3.10.3 and v3.14.0):
-a table.b1 whose data rows pair a numeric cell with a link carrying contest_id. Header and
-malformed rows have no such link and are skipped. */
+// Both versions of unpriv_contests_page.csp emit an untranslated N even when
+// the registration filters exclude every contest.
+export function catalogTable(page: DocumentFragment): Element | undefined {
+  return [...page.querySelectorAll("table.b1")].find((table) => {
+    const header = table.querySelector("tr");
+    const cells = header?.querySelectorAll(":scope > td.b1");
+    return cells?.length === 2 && cellText(cells.item(0)) === "N" && cellText(cells.item(1)) !== "";
+  });
+}
+
 export function parseContestCatalog(markup: string, base: URL): readonly CatalogEntry[] {
-  const table = pageFragment(markup).querySelector("table.b1");
-  if (table === null) {
+  const table = catalogTable(pageFragment(markup));
+  if (table === undefined) {
     throw malformed();
   }
-  const entries: CatalogEntry[] = [];
-  for (const row of table.querySelectorAll("tr")) {
+  return [...table.querySelectorAll("tr")].slice(1).map((row) => {
     const link = row.querySelector("a[href]");
     const contestId = link === null ? undefined : numericParam(link, base, "contest_id");
-    if (contestId === undefined || !/^[1-9]\d*$/u.test(contestId)) {
-      continue;
+    if (contestId === undefined || !/^[1-9]\d*$/u.test(contestId) || cellText(link) === "") {
+      throw malformed();
     }
-    entries.push({ contestId, name: cellText(link) });
-  }
-  return entries;
+    return { contestId, name: cellText(link) };
+  });
 }
 
 export function contestCatalog(api: Client, instance: InstanceRef): ContestCatalogFeature {

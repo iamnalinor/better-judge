@@ -13,12 +13,12 @@ import { checkAborted } from "../client/retry-policy.ts";
 import { entryUrl, malformed, numericId } from "../client/validation.ts";
 import { decodeRun } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
-import { resolveClars } from "../legacy/clars.ts";
-import { type AvailabilityCache, resolveStandings } from "../legacy/standings.ts";
+import { clarsFeature, hasClarsPage } from "../legacy/clars.ts";
+import { type AvailabilityCache, hasStandingsPage, standingsFeature } from "../legacy/standings.ts";
 import { inlineEvidence, type Observe } from "../profile/instance-profile.ts";
 import { decodeStatement } from "../statement/statement.ts";
 import { compilerOptions } from "./compiler-options.ts";
-import { contestData } from "./contest-data.ts";
+import { checkDiscoveryError, contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
 import { submissions } from "./submissions.ts";
 
@@ -103,43 +103,74 @@ function sessionReads(
   return { run, statement, depth: () => depth };
 }
 
-/** Resolves the legacy HTML features by probing both pages once for this participant. */
+// A failed probe cannot establish absence. Let a direct read retry the page
+// and surface its own HTTP or protocol error if it is still broken.
+async function canAttemptRead(probe: Promise<boolean>): Promise<boolean> {
+  try {
+    return await probe;
+  } catch (error) {
+    checkDiscoveryError(error);
+    return true;
+  }
+}
+
 async function legacyFeatures(
   parts: {
     api: ReturnType<typeof client>;
     auth: ReturnType<typeof credentials>;
-    contest: Awaited<ReturnType<typeof contestData>>;
-    session: Context;
+    data: Awaited<ReturnType<typeof contestData>>;
+    ctx: Context;
   },
   signal?: AbortSignal,
 ) {
-  const { api, auth, contest: data, session: ctx } = parts;
-  const [standings, clars] = await Promise.all([
-    resolveStandings(
-      {
-        api,
-        credentials: auth.read,
-        ref: ctx.ref,
-        userId: ctx.user.id,
-        selfName: ctx.user.displayName,
-        selfLogin: ctx.user.login,
-        available: ctx.available,
-        contest: data.standingsStatus,
-        initialPhase: data.initialPhase,
-      },
-      signal,
-    ),
-    resolveClars(
-      {
-        api,
-        credentials: auth.read,
-        base: entryUrl(ctx.ref.instance),
-        ...(data.startedAt !== undefined && { startedAt: data.startedAt }),
-      },
-      signal,
-    ),
-  ]);
-  return { standings, clars };
+  const { api, auth, data, ctx } = parts;
+  let hasStandings = false;
+  let hasClars = false;
+  const table = {
+    api,
+    credentials: auth.read,
+    ref: ctx.ref,
+    userId: ctx.user.id,
+    selfName: ctx.user.displayName,
+    selfLogin: ctx.user.login,
+    available: ctx.available,
+    contest: data.standingsStatus,
+    onHidden: () => {
+      hasStandings = false;
+    },
+  };
+  const messages = {
+    api,
+    credentials: auth.read,
+    base: entryUrl(ctx.ref.instance),
+    startedAt: () => data.current().flags.startedAt,
+    onHidden: () => {
+      hasClars = false;
+    },
+  };
+  const standings = standingsFeature(table);
+  const clars = clarsFeature(messages);
+  let probedPhase = data.current().status.phase;
+  const refresh = async (s?: AbortSignal) => {
+    const phase = data.current().status.phase;
+    [hasStandings, hasClars] = await Promise.all([
+      canAttemptRead(hasStandingsPage(table, phase, s)),
+      canAttemptRead(hasClarsPage(messages, s)),
+    ]);
+    probedPhase = phase;
+  };
+  await refresh(signal);
+  return {
+    standings: () => (hasStandings ? standings : undefined),
+    clars: () => (hasClars ? clars : undefined),
+    status: async (s?: AbortSignal) => {
+      const next = await data.status(s);
+      if (next.phase !== probedPhase) {
+        await refresh(s);
+      }
+      return next;
+    },
+  };
 }
 
 export async function openSession(
@@ -158,10 +189,7 @@ export async function openSession(
     const data = await contestData(api, ctx, signal);
     const reads = sessionReads(api, ctx, auth);
     const binary = files(api);
-    const { standings, clars } = await legacyFeatures(
-      { api, auth, contest: data, session: ctx },
-      signal,
-    );
+    const legacy = await legacyFeatures({ api, auth, data, ctx }, signal);
     const session: EjudgeSession = {
       runMessages: async (id, s) =>
         await api.json(
@@ -172,11 +200,9 @@ export async function openSession(
       ref: ctx.ref,
       logout,
       user: ctx.user,
-      status: data.status,
+      status: legacy.status,
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
-      ...(standings !== undefined && { standings }),
-      ...(clars !== undefined && { clars }),
       ...submissions(api),
       run: reads.run,
       statement: reads.statement,
@@ -186,6 +212,8 @@ export async function openSession(
       },
     };
     Object.defineProperties(session, {
+      standings: { enumerable: true, get: legacy.standings },
+      clars: { enumerable: true, get: legacy.clars },
       customRun: { enumerable: true, get: () => data.customRun },
       deadlines: { enumerable: true, get: () => data.deadlines },
       runTest: {

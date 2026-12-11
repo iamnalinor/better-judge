@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { capabilitiesOf, type HttpResponse, type Transport } from "@better-judge/contract";
+import {
+  capabilitiesOf,
+  type HttpResponse,
+  languageId,
+  problemId,
+  type Transport,
+} from "@better-judge/contract";
 
 import { createEjudgeProvider } from "../src/index.ts";
 import { legacyPage } from "../src/legacy/page.ts";
@@ -77,17 +83,23 @@ function replyOf(markup: string, contentType: string): HttpResponse {
 }
 const jsonReply = (value: unknown): HttpResponse =>
   replyOf(JSON.stringify(value), "application/json");
-const actionOf = (request: Parameters<Transport["send"]>[0]): string =>
-  (request.body instanceof URLSearchParams ? request.body.get("action") : null) ?? "";
+function actionOf(request: Parameters<Transport["send"]>[0]): string {
+  const action = request.body?.get("action");
+  return typeof action === "string" ? action : "";
+}
 const htmlPage = (markup: string): HttpResponse =>
   replyOf(`<html><body>${markup}</body></html>`, "text/html");
 
 /** Replies for a stand that serves the given legacy pages to one seeded participant. */
 function standWith(
-  pages: { standings: string; clars: string; clar: string },
+  pages: { standings: string; clars: number | string; clar: string },
   options: {
     names?: string[];
-    contest?: typeof status.contest & {
+    contest?: {
+      id: number;
+      is_virtual: boolean;
+      start_time?: number;
+      scheduled_start_time?: number;
       is_started?: boolean;
       is_stopped?: boolean;
       is_frozen?: boolean;
@@ -118,12 +130,16 @@ function standWith(
       return jsonReply({ ok: true });
     }
 
-    const pageByAction: Record<string, string> = {
+    if (action === "submit-run") {
+      return jsonReply({ ok: true, result: { run_id: 7 } });
+    }
+    const pageByAction: Record<string, number | string> = {
       standings: pages.standings === "" ? disabledStandings : pages.standings,
       "view-clar": pages.clar,
       "view-clars": pages.clars === "" ? disabledClars : pages.clars,
     };
-    return htmlPage(pageByAction[action] ?? "");
+    const page = pageByAction[action] ?? "";
+    return typeof page === "number" ? new Response("Gateway", { status: page }) : htmlPage(page);
   };
   const send = vi.fn<Transport["send"]>(
     // eslint-disable-next-line @typescript-eslint/require-await -- The stand computes replies synchronously; only HttpResponse reads are async.
@@ -131,6 +147,21 @@ function standWith(
   );
   const judge = createEjudgeProvider({ transport: { kind: "fetch", send } });
   return { judge, send };
+}
+
+function cancelAtInbox(send: ReturnType<typeof standWith>["send"]): AbortSignal {
+  const controller = new AbortController();
+  const original = send.getMockImplementation();
+  send.mockImplementation(async (request, signal) => {
+    if (actionOf(request) === "view-clars") {
+      controller.abort();
+    }
+    if (original === undefined) {
+      throw new Error("Missing transport");
+    }
+    return await original(request, signal);
+  });
+  return controller.signal;
 }
 
 describe("legacy feature wiring", () => {
@@ -197,17 +228,124 @@ describe("legacy feature wiring", () => {
   });
 
   it.each(["standings", "clars"] as const)(
-    "rejects an unexpected successful %s probe",
+    "reports unexpected %s markup on direct reads and keeps the session usable",
     async (page) => {
-      const { judge } = standWith({
+      const { judge, send } = standWith({
         standings: "",
         clars: "",
         clar: "",
         [page]: "<main>Under maintenance</main>",
       });
-      await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
+      const session = await judge.login(ref, credentials);
+      const read = page === "standings" ? session.standings?.load() : session.clars?.list();
+      await expect(read).rejects.toMatchObject({ kind: "protocol" });
+      await expect(
+        session.submit({
+          problemId: problemId("1"),
+          languageId: languageId("2"),
+          source: "code",
+        }),
+      ).resolves.toEqual({ runId: "7" });
+      expect(send.mock.calls.map(([req]) => actionOf(req))).not.toContain("logout");
     },
   );
+
+  it("isolates HTTP errors and retries on the next clarification request", async () => {
+    const pages: Parameters<typeof standWith>[0] = {
+      standings: standingsPage,
+      clars: 503,
+      clar: "",
+    };
+    const { judge } = standWith(pages);
+    const session = await judge.login(ref, credentials);
+    await expect(session.standings?.load()).resolves.toHaveProperty("rows");
+    await expect(session.clars?.list()).rejects.toThrow("protocol (HTTP 503)");
+    pages.clars = clarsPage("");
+    await expect(session.clars?.list()).resolves.toEqual([]);
+  });
+
+  it("still closes an expired session even alongside a local page error", async () => {
+    const { judge, send } = standWith({
+      standings: "unknown",
+      clars: '<form><input type="password"></form>',
+      clar: "",
+    });
+    await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "sessionExpired" });
+    expect(send.mock.calls.map(([req]) => actionOf(req)).at(-1)).toBe("logout");
+  });
+
+  it("closes a cancelled login during a legacy probe", async () => {
+    const { judge, send } = standWith({ standings: "", clars: "", clar: "" });
+    await expect(judge.login(ref, credentials, cancelAtInbox(send))).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(send.mock.calls.map(([req]) => actionOf(req)).at(-1)).toBe("logout");
+  });
+
+  it("retries a cancelled phase change probe on the next refresh", async () => {
+    const contest = { ...status.contest, is_started: false };
+    const pages = { standings: "", clars: "", clar: "" };
+    const { judge, send } = standWith(pages, { contest });
+    const session = await judge.login(ref, credentials);
+    contest.is_started = true;
+    pages.clars = clarsPage("");
+    await expect(session.status(cancelAtInbox(send))).rejects.toMatchObject({ name: "AbortError" });
+    await session.status();
+    expect(session.clars).toBeDefined();
+  });
+
+  it("clears the feature when the judge explicitly disables the inbox after login", async () => {
+    const pages = { standings: "", clars: clarsPage(""), clar: "" };
+    const { judge } = standWith(pages);
+    const session = await judge.login(ref, credentials);
+    pages.clars = "";
+    await expect(session.clars?.list()).rejects.toMatchObject({ kind: "forbidden" });
+    expect(session.clars).toBeUndefined();
+  });
+
+  it("checks the participant header when login returns only the login as display name", async () => {
+    const table = standingsPage.replace(">alice<", ">student<");
+    const { judge } = standWith(
+      {
+        standings: `<div class="main_phrase">Alex Smith [1]: Standings</div><div class="l14"><h2>Standings</h2>${table}</div>`,
+        clars: "",
+        clar: "",
+      },
+      { names: ["student"] },
+    );
+    const session = await judge.login(ref, credentials);
+    await expect(session.standings?.load()).resolves.toMatchObject({
+      rows: [{ displayName: "student", isCurrentUser: false }],
+    });
+  });
+
+  it("reads a table with stand_table_attr inside the standings area", async () => {
+    const custom = standingsPage.replace('class="standings"', 'class="school"');
+    const { judge } = standWith({
+      standings: `<div class="l14"><h2>Standings</h2><table><tr><th>Title</th></tr></table>${custom}</div>`,
+      clars: "",
+      clar: "",
+    });
+    const session = await judge.login(ref, credentials);
+    await expect(session.standings?.load()).resolves.toMatchObject({
+      rows: [{ displayName: "alice" }],
+    });
+  });
+
+  it("uses the actual start for existing clarification handles after a status refresh", async () => {
+    const contest = { id: 1, is_virtual: true, is_started: false, scheduled_start_time: 123 };
+    const pages = { standings: "", clars: clarsPage(""), clar: clarPage };
+    const { judge } = standWith(pages, { contest });
+    const session = await judge.login(ref, credentials);
+    const feature = session.clars;
+    pages.clars = clarsPage(clarRow);
+    await expect(feature?.list()).rejects.toMatchObject({ kind: "protocol" });
+    Object.assign(contest, { is_started: true, start_time: startedAtMs / 1000 });
+    await session.status();
+    const time = { sentAt: startedAtMs + 10_000 };
+    await expect(feature?.list()).resolves.toMatchObject([time]);
+    await expect(feature?.read("9")).resolves.toMatchObject(time);
+  });
 
   it.each(["Standings [not started]", "Положение [не начат]"])(
     "opens before the virtual start on the stock page %s and reprobes after the start",
@@ -219,10 +357,14 @@ describe("legacy feature wiring", () => {
       };
       const contest = { ...status.contest, is_started: false };
       const { judge } = standWith(pages, { contest });
-      expect((await judge.login(ref, credentials)).standings).toBeUndefined();
+      const session = await judge.login(ref, credentials);
+      expect(session.standings).toBeUndefined();
       contest.is_started = true;
       pages.standings = standingsPage;
-      expect((await judge.login(ref, credentials)).standings).toBeDefined();
+      pages.clars = clarsPage("");
+      expect((await session.status()).phase).toBe("running");
+      expect(capabilitiesOf(session)).toMatchObject({ standings: true, clars: true });
+      await expect(session.standings?.load()).resolves.toHaveProperty("rows");
     },
   );
 
@@ -235,7 +377,9 @@ describe("legacy feature wiring", () => {
       },
       { contest: { ...status.contest, is_started: true } },
     );
-    await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
+    await expect((await judge.login(ref, credentials)).standings?.load()).rejects.toMatchObject({
+      kind: "protocol",
+    });
   });
 
   it("rejects unexpected content alongside the pre-start heading", async () => {
@@ -247,7 +391,9 @@ describe("legacy feature wiring", () => {
       },
       { contest: { ...status.contest, is_started: false } },
     );
-    await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
+    await expect((await judge.login(ref, credentials)).standings?.load()).rejects.toMatchObject({
+      kind: "protocol",
+    });
   });
 
   it("opens standings when the team column uses custom attributes", async () => {
@@ -386,7 +532,9 @@ describe("legacy feature wiring", () => {
     const { judge } = standWith(pages);
     const session = await judge.login(ref, credentials);
     pages.standings = "";
-    await expect(session.standings?.load()).rejects.toMatchObject({ kind: "protocol" });
+    await expect(session.standings?.load()).rejects.toMatchObject({ kind: "forbidden" });
+    expect(session.standings).toBeUndefined();
+    expect(capabilitiesOf(session).standings).toBe(false);
     expect((await judge.login(ref, credentials)).standings).toBeUndefined();
   });
 
@@ -396,7 +544,9 @@ describe("legacy feature wiring", () => {
     const session = await judge.login(ref, credentials);
     pages.standings = "<main>Under maintenance</main>";
     await expect(session.standings?.load()).rejects.toMatchObject({ kind: "protocol" });
-    await expect(judge.login(ref, credentials)).rejects.toMatchObject({ kind: "protocol" });
+    await expect((await judge.login(ref, credentials)).standings?.load()).rejects.toMatchObject({
+      kind: "protocol",
+    });
     pages.standings = standingsPage;
     expect((await judge.login(ref, credentials)).standings).toBeDefined();
   });
@@ -443,6 +593,13 @@ describe("legacy feature wiring", () => {
 });
 
 describe("legacy HTML response errors", () => {
+  it("recognizes an expired session even when the JSON error omits the server clock", async () => {
+    const response = Response.json({ ok: false, error: { symbol: "ERR_INV_SESSION" } });
+    await expect(legacyPage(response, "view-clars")).rejects.toMatchObject({
+      kind: "sessionExpired",
+    });
+  });
+
   it("uses the HTTP status for ordinary JSON from a rate-limiting gateway", async () => {
     const response = Response.json({ error: "Too many requests" }, { status: 429 });
     await expect(legacyPage(response, "standings")).rejects.toMatchObject({ kind: "rateLimited" });

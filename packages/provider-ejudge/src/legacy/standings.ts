@@ -4,6 +4,7 @@ import {
   isProviderError,
   problemId,
   type ProblemSummary,
+  providerError,
   type StandingCell,
   type StandingRow,
   type Standings,
@@ -14,13 +15,17 @@ import type { Client, SessionPair } from "../client/ejudge-client.ts";
 import type { ContestFlags } from "../decode/contest.ts";
 
 import { entryUrl, malformed, optional } from "../client/validation.ts";
-import { cellText, pageFragment } from "./html-document.ts";
+import { cellText } from "./html-document.ts";
 import { legacyPage } from "./page.ts";
+import { standingsPage } from "./standings-page.ts";
 
 /** Standings availability is a fact about served content, tied to one participant, so the cache
 key carries the user: a cached verdict for one account must never answer for another. */
 const AVAILABILITY_TTL_MS = 60_000;
-export type AvailabilityCache = Map<string, { visible: boolean; expiresAt: number }>;
+export type AvailabilityCache = Map<
+  string,
+  { phase: ContestStatus["phase"]; visible: boolean; expiresAt: number }
+>;
 export const availabilityKey = (ref: ContestRef, userId: string): string =>
   `${entryUrl(ref.instance).href}|${ref.contestId}|${userId}`;
 
@@ -201,7 +206,8 @@ export function parseStandings(input: StandingsInput): Standings {
     rows: people.map(
       ({ name, cells, place, solved, score, penalty }): StandingRow => ({
         displayName: name,
-        isCurrentUser: selfCount === 1 && isSelfName(name),
+        // stand_use_login is not exposed. A login alone may be another participant's name.
+        isCurrentUser: selfCount === 1 && name === input.selfName,
         cells,
         ...optional("place", place),
         ...optional("solved", solved),
@@ -220,44 +226,11 @@ export type StandingsContext = {
   readonly selfName: string;
   readonly selfLogin: string;
   readonly available: AvailabilityCache;
-  readonly initialPhase: ContestStatus["phase"];
+  readonly onHidden: () => void;
   readonly contest: (
     signal?: AbortSignal,
   ) => Promise<{ status: ContestStatus; flags: ContestFlags }>;
 };
-
-/** The disabled branch of unpriv_standings_page.csp emits only this notice below its heading. */
-function isUnavailable(layout: Element | null): boolean {
-  const text = cellText(layout?.querySelector(":scope > h2 + p:last-child") ?? null);
-  return text === "Information is not available." || text === "Информация недоступна.";
-}
-
-function isBeforeStart(layout: Element | null, heading: string): boolean {
-  return (
-    (heading === "Standings [not started]" || heading === "Положение [не начат]") &&
-    layout?.children.length === 1 &&
-    cellText(layout) === heading
-  );
-}
-
-const FROZEN_HEADING =
-  /^(?:Standings \[[^\]\n]+, frozen|Положение участников \[[^\]\n]+, заморожено)\]$/u;
-
-function classifyPage(page: DocumentFragment, phase: ContestStatus["phase"]) {
-  const table = page.querySelector("table.standings");
-  const layout = page.querySelector(".l14");
-  const heading = cellText(layout?.querySelector(":scope > h2") ?? null);
-  if (table !== null) {
-    return { kind: "available", table, heading } as const;
-  }
-  if (phase === "notStarted" && isBeforeStart(layout, heading)) {
-    return { kind: "notStarted" } as const;
-  }
-  if (isUnavailable(layout)) {
-    return { kind: "disabled" } as const;
-  }
-  throw malformed();
-}
 
 async function readTable(
   context: StandingsContext,
@@ -269,12 +242,13 @@ async function readTable(
     async (res) => {
       try {
         const markup = await legacyPage(res, "standings", context.credentials());
-        const page = classifyPage(pageFragment(markup), phase);
+        const page = standingsPage(markup, phase);
         if (page.kind === "notStarted") {
           // A virtual start can make the table available immediately.
           context.available.delete(key);
         } else {
           context.available.set(key, {
+            phase,
             visible: page.kind === "available",
             expiresAt: Date.now() + AVAILABILITY_TTL_MS,
           });
@@ -296,40 +270,45 @@ async function readTable(
   );
 }
 
-function standingsFeature(context: StandingsContext, key: string): StandingsFeature {
+export function standingsFeature(context: StandingsContext): StandingsFeature {
+  const key = availabilityKey(context.ref, context.userId);
   return {
     load: async (signal) => {
       const { status, flags } = await context.contest(signal);
       const page = await readTable(context, { key, phase: status.phase }, signal);
       if (page === null) {
-        throw malformed();
+        context.onHidden();
+        throw providerError({ kind: "forbidden", retryable: false }, "standings unavailable");
       }
+      // login-json may omit the display name. unpriv_header.csp supplies it on
+      // the same page, including when a different participant is named after our login.
+      const suffix = ` [${status.title}]: ${page.heading}`;
+      const selfName = page.title.endsWith(suffix)
+        ? page.title.slice(0, -suffix.length)
+        : context.selfName;
       return parseStandings({
         table: page.table,
         problems: status.problems,
-        selfName: context.selfName,
+        selfName,
         selfLogin: context.selfLogin,
-        frozen: flags.frozen ?? FROZEN_HEADING.test(page.heading),
+        frozen: flags.frozen ?? page.frozen,
         virtual: flags.virtual,
       });
     },
   };
 }
 
-export async function resolveStandings(
+export async function hasStandingsPage(
   context: StandingsContext,
+  phase: ContestStatus["phase"],
   signal?: AbortSignal,
-): Promise<StandingsFeature | undefined> {
+): Promise<boolean> {
   const key = availabilityKey(context.ref, context.userId);
   const known = context.available.get(key);
-  if (
+  return phase !== "notStarted" &&
     known !== undefined &&
-    context.initialPhase !== "notStarted" &&
+    known.phase === phase &&
     Date.now() < known.expiresAt
-  ) {
-    return known.visible ? standingsFeature(context, key) : undefined;
-  }
-  return (await readTable(context, { key, phase: context.initialPhase }, signal)) === null
-    ? undefined
-    : standingsFeature(context, key);
+    ? known.visible
+    : (await readTable(context, { key, phase }, signal)) !== null;
 }

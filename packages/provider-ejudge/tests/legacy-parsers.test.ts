@@ -134,9 +134,9 @@ describe("legacy standings markup", () => {
     expect(parseStandings({ ...self, markup }).rows.map((row) => row.penalty)).toEqual([10, 12]);
   });
 
-  it("matches the login only when the name and login identify at most one row", () => {
+  it("does not interpret another display name as the current login", () => {
     const aliased = { ...self, selfName: "Alice Example", selfLogin: "alice" };
-    expect(parseStandings({ ...aliased, markup: kirov }).rows[0]?.isCurrentUser).toBe(true);
+    expect(parseStandings({ ...aliased, markup: kirov }).rows[0]?.isCurrentUser).toBe(false);
     const markup = kirov.replace(">bob<", ">Alice Example<");
     expect(parseStandings({ ...aliased, markup }).rows.some((row) => row.isCurrentUser)).toBe(
       false,

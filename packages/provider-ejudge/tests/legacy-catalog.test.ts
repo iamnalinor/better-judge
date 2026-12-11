@@ -7,7 +7,6 @@ import { createEjudgeProvider } from "../src/index.ts";
 
 const instance = { origin: "https://judge.invalid", entryPath: "/cgi-bin/new-client" };
 const base = `${instance.origin}${instance.entryPath}`;
-/** The probe decides by page body: contest_id links mean the selection page is served. */
 const catalog = `<h2>Select one of available contests</h2>
 <table class="b1"><tr><td class="b1">N</td><td class="b1">Contest name</td></tr>
 <tr><td class="b1">1</td><td class="b1"><a href="${base}?contest_id=1">BJ Full</a></td></tr>
@@ -37,6 +36,21 @@ describe("instance catalog availability", () => {
       { ref: { instance, contestId: "2" }, title: "BJ Minimal" },
     ]);
     expect(send.mock.calls.map(([request]) => request.method)).toEqual(["GET", "POST"]);
+  });
+
+  it("keeps a published table with only the localized header", async () => {
+    const { judge } = providerFor(
+      '<table class="b1"><tr><td class="b1">N</td><td class="b1">Название</td></tr></table>',
+    );
+    const feature = await judge.catalog(instance);
+    expect(judge.profile(instance).contestList).toBe("yes");
+    await expect(feature?.load()).resolves.toEqual([]);
+  });
+
+  it("rejects malformed rows instead of presenting an empty catalog", async () => {
+    const { judge } = providerFor(catalog, catalog.replaceAll("contest_id", "unknown"));
+    const feature = await judge.catalog(instance);
+    await expect(feature?.load()).rejects.toMatchObject({ kind: "protocol" });
   });
 
   it("returns no feature when the instance hides the contest list", async () => {

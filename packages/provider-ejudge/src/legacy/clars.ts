@@ -1,8 +1,9 @@
-import type {
-  Clarification,
-  ClarificationSummary,
-  ClarificationTime,
-  ClarsFeature,
+import {
+  type Clarification,
+  type ClarificationSummary,
+  type ClarificationTime,
+  type ClarsFeature,
+  providerError,
 } from "@better-judge/contract";
 
 import type { Client, SessionPair } from "../client/ejudge-client.ts";
@@ -16,7 +17,8 @@ export type ClarsContext = {
   readonly credentials: () => SessionPair;
   /** Entry URL used to resolve link parameters in the served pages. */
   readonly base: URL;
-  readonly startedAt?: number;
+  readonly onHidden: () => void;
+  readonly startedAt: () => number | undefined;
 };
 
 function messagesTable(markup: string, base: URL): Element | null {
@@ -60,10 +62,10 @@ export function parseClars(
   markup: string,
   base: URL,
   startedAt?: number,
-): readonly ClarificationSummary[] {
+): readonly ClarificationSummary[] | undefined {
   const table = messagesTable(markup, base);
   if (table === null) {
-    throw malformed();
+    return undefined;
   }
   return [...table.querySelectorAll("tr")].slice(1).map((row) => {
     const cells = row.querySelectorAll("td");
@@ -101,11 +103,8 @@ export function parseClar(markup: string, id: string, startedAt?: number): Clari
   };
 }
 
-export async function resolveClars(
-  context: ClarsContext,
-  signal?: AbortSignal,
-): Promise<ClarsFeature | undefined> {
-  const isAvailable = await context.api.read(
+export async function hasClarsPage(context: ClarsContext, signal?: AbortSignal): Promise<boolean> {
+  return await context.api.read(
     { action: "view-clars" },
     async (res) => {
       const markup = await legacyPage(res, "view-clars", context.credentials());
@@ -113,20 +112,28 @@ export async function resolveClars(
     },
     signal,
   );
-  return isAvailable ? clarsFeature(context) : undefined;
 }
 
-function clarsFeature(context: ClarsContext): ClarsFeature {
+export function clarsFeature(context: ClarsContext): ClarsFeature {
   return {
     list: async (signal) =>
       await context.api.read(
         { action: "view-clars", params: { all_clars: "1" } },
-        async (res) =>
-          parseClars(
+        async (res) => {
+          const entries = parseClars(
             await legacyPage(res, "view-clars", context.credentials()),
             context.base,
-            context.startedAt,
-          ),
+            context.startedAt(),
+          );
+          if (entries === undefined) {
+            context.onHidden();
+            throw providerError(
+              { kind: "forbidden", retryable: false },
+              "clarifications unavailable",
+            );
+          }
+          return entries;
+        },
         signal,
       ),
     read: async (id, signal) =>
@@ -136,7 +143,7 @@ function clarsFeature(context: ClarsContext): ClarsFeature {
           parseClar(
             await legacyPage(res, "view-clar", context.credentials()),
             id,
-            context.startedAt,
+            context.startedAt(),
           ),
         signal,
       ),
