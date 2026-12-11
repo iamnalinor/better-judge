@@ -1,6 +1,6 @@
 import { isProviderError, providerError, type ProviderError } from "@better-judge/contract";
 
-function checkAborted(signal?: AbortSignal): void {
+export function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted === true) {
     throw new DOMException("Request aborted", "AbortError");
   }
@@ -55,7 +55,10 @@ export async function execute<T>(
     checkAborted(signal);
     try {
       const value = await send();
-      checkAborted(signal);
+      // A decoded login owns a server session. Let openSession dispose of it on cancellation.
+      if (action !== "login-json") {
+        checkAborted(signal);
+      }
       return value;
     } catch (error) {
       checkAborted(signal);

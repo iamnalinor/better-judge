@@ -323,7 +323,7 @@ describe("submission transport", () => {
     const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
     const isCustomRun = action === "submit-run-input";
     const submit = isCustomRun
-      ? async () => await customRun(api).submit({ ...input, stdin: "" })
+      ? async () => await customRun(api, () => true).submit({ ...input, stdin: "" })
       : async () => await submissions(api).submit(input);
     for (const body of [
       "Gateway timeout",
@@ -374,6 +374,7 @@ describe("submission transport", () => {
     const send = vi.fn<Transport["send"]>().mockRejectedValue(new TypeError("disconnected"));
     const feature = customRun(
       client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() }),
+      () => true,
     );
     await expect(feature.submit({ ...input, stdin: "" })).rejects.toMatchObject({
       kind: "submitOutcomeUnknown",
@@ -427,4 +428,21 @@ describe("submission transport", () => {
       expect(values).not.toContain(secret);
     }
   });
+});
+
+it("decodes UTF-8 compiler logs in browsers without Uint8Array.fromBase64", () => {
+  const original = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+  try {
+    Reflect.deleteProperty(Uint8Array, "fromBase64");
+    expect(
+      decodeRun({
+        run: { run_id: 0, run_time: 1, prob_id: 1, status: 1 },
+        compiler_output: { content: { method: 1, size: 2, data: "0ZE=" } },
+      }).compilerLog,
+    ).toBe("ё");
+  } finally {
+    if (original !== undefined) {
+      Object.defineProperty(Uint8Array, "fromBase64", original);
+    }
+  }
 });
