@@ -31,7 +31,7 @@ export const TEST_CONTEST_REF: ContestRef = {
 };
 
 export const TEST_USER: UserIdentity = {
-  id: "user-1",
+  id: "u-student1",
   login: "student1",
   displayName: "Иван Иванов",
 };

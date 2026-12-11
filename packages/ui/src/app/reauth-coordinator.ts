@@ -1,17 +1,22 @@
-import type {
-  ContestProvider,
-  ContestRef,
-  ContestSession,
-  Credentials,
+import {
+  type ContestProvider,
+  type ContestRef,
+  type ContestSession,
+  type Credentials,
+  isProviderError,
+  type ProviderError,
 } from "@better-judge/contract";
 
 import {
   createAbortError,
   createModalChannel,
+  type ModalChannel,
+  type ModalChannelOptions,
   type OnSessionExpired,
   type ReauthPromptState,
   type SessionExpiredContext,
 } from "./reauth-modal-channel.ts";
+import { isSameContestRef } from "./session-registry.ts";
 
 export type {
   OnSessionExpired,
@@ -19,7 +24,7 @@ export type {
   SessionExpiredContext,
 } from "./reauth-modal-channel.ts";
 
-export type ReauthCoordinatorOptions = {
+export type ReauthCoordinatorOptions = ModalChannelOptions & {
   readonly provider: ContestProvider;
   readonly onSessionExpired?: OnSessionExpired;
 };
@@ -53,12 +58,6 @@ const contestFlightKey = (context: SessionExpiredContext): string =>
     context.user?.id ?? "",
     context.sessionVersion ?? "",
   ].join("\0");
-
-const isMatchingContestRef = (left: ContestRef, right?: ContestRef): boolean =>
-  right === undefined ||
-  (left.instance.origin === right.instance.origin &&
-    left.instance.entryPath === right.instance.entryPath &&
-    left.contestId === right.contestId);
 
 const awaitAbort = (
   signal: AbortSignal,
@@ -167,15 +166,61 @@ const launchFlight = (
   return entry;
 };
 
+const rejectedPasswordHint = (failure: ProviderError): ProviderError | undefined => {
+  const { cause } = failure;
+  return isProviderError(cause) && cause.kind === "invalidCredentials" ? cause : undefined;
+};
+
+/** Read afresh each time: the signal may be aborted while an await is pending. */
+const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
+/**
+A silent handler that reports the session still expired hands the request back to the user, so the
+dialog opens once for the same event. What the handler learned (a stored password the judge
+rejected) is shown in it; a user who dismisses it gets the original expiry, not the silent failure.
+*/
+const withModalFallback = (modal: ModalChannel, silent: OnSessionExpired): OnSessionExpired => {
+  const prompt = async (
+    context: SessionExpiredContext,
+    signal: AbortSignal | undefined,
+    failure: unknown,
+  ): Promise<ContestSession> => {
+    if (!isProviderError(failure) || failure.kind !== "sessionExpired" || isAborted(signal)) {
+      throw failure;
+    }
+    const rejected = rejectedPasswordHint(failure);
+    const shown: SessionExpiredContext =
+      rejected === undefined ? context : { ...context, error: rejected };
+    try {
+      return await modal.open(shown, signal);
+    } catch (error) {
+      if (error === rejected && !isAborted(signal)) {
+        throw context.error;
+      }
+      throw error;
+    }
+  };
+  return async (context, signal) => {
+    try {
+      return await silent(context, signal);
+    } catch (error) {
+      return await prompt(context, signal, error);
+    }
+  };
+};
+
 export const createReauthCoordinator = (options: ReauthCoordinatorOptions): ReauthCoordinator => {
   const flights = new Map<string, FlightEntry>();
-  const modal = createModalChannel(options.provider);
-  const handler = options.onSessionExpired ?? modal.open;
+  const modal = createModalChannel(options.provider, options);
+  const handler =
+    options.onSessionExpired === undefined
+      ? modal.open
+      : withModalFallback(modal, options.onSessionExpired);
   let isDisposed = false;
 
   const invalidate = (ref?: ContestRef): void => {
     for (const entry of flights.values()) {
-      if (isMatchingContestRef(entry.ref, ref)) {
+      if (ref === undefined || isSameContestRef(entry.ref, ref)) {
         entry.invalidate();
       }
     }

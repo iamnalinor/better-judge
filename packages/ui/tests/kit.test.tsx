@@ -197,6 +197,18 @@ describe("ContestAppProvider and hooks", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByLabelText("Логин")).toHaveValue("student1");
 
+    const login = screen.getByLabelText("Логин");
+    await user.clear(login);
+    await user.type(login, "bob");
+    await user.type(screen.getByLabelText("Пароль"), "other-pass");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Судья вернул сессию другого аккаунта или соревнования.",
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.clear(login);
+    await user.type(login, TEST_USER.login);
     await user.type(screen.getByLabelText("Пароль"), "fresh-pass");
     await user.click(screen.getByRole("button", { name: "Войти" }));
 

@@ -25,6 +25,7 @@ import {
   createReauthCoordinator,
   type OnSessionExpired,
   type ReauthCoordinator,
+  type ReauthCoordinatorOptions,
 } from "./reauth-coordinator.ts";
 import { projectErrorForLog } from "./safe-error.ts";
 import { createSessionRegistry, type SessionRegistry } from "./session-registry.ts";
@@ -37,9 +38,14 @@ export type ContestAppConfig = {
   readonly provider: ContestProvider;
   readonly instance: InstanceRef;
   readonly runner?: Runner;
+  /** The host's password manager; without it sign-ins are never offered to the browser. */
   readonly credentials?: CredentialStore;
   readonly queryClient?: QueryClient;
   readonly logger?: Logger;
+  /**
+Tries to restore an expired session using saved credentials. When it rejects with
+`sessionExpired`, the re-authentication dialog opens for the same event instead.
+*/
   readonly onSessionExpired?: OnSessionExpired;
   readonly defaultContestId?: string;
   readonly connectionEnvironment?: ConnectionEnvironment;
@@ -129,6 +135,19 @@ const buildProbe =
     }
   };
 
+const acceptModalSession =
+  (registry: SessionRegistry): NonNullable<ReauthCoordinatorOptions["acceptModalSession"]> =>
+  ({ ref, sessionVersion }, session) => {
+    if (sessionVersion === undefined) {
+      return true;
+    }
+    if (registry.version(ref) !== sessionVersion) {
+      return false;
+    }
+    registry.set(session);
+    return true;
+  };
+
 /** Creates the framework-agnostic Better Judge application store outside React. */
 export const createContestApp = (config: ContestAppConfig): ContestApp => {
   const logger = config.logger ?? noopLogger;
@@ -143,7 +162,10 @@ export const createContestApp = (config: ContestAppConfig): ContestApp => {
   });
   const reauth = createReauthCoordinator({
     provider: config.provider,
+    logger,
+    acceptModalSession: acceptModalSession(registry),
     ...(config.onSessionExpired !== undefined && { onSessionExpired: config.onSessionExpired }),
+    ...(config.credentials !== undefined && { credentials: config.credentials }),
   });
   const toasts = createToastStore();
   const logoutDeps = {

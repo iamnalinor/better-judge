@@ -23,6 +23,11 @@ export type SessionRegistry = {
   readonly clear: () => void;
 };
 
+export const isSameContestRef = (left: ContestRef, right: ContestRef): boolean =>
+  left.instance.origin === right.instance.origin &&
+  left.instance.entryPath === right.instance.entryPath &&
+  left.contestId === right.contestId;
+
 const contestScope = (ref: ContestRef): readonly [string, string, string] => [
   ref.instance.origin,
   ref.instance.entryPath,
