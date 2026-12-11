@@ -1134,6 +1134,7 @@ it("updates capability subscribers without replacing the session or churning sna
   await act(async () => {
     await app.runWithSession(TEST_CONTEST_REF, () => {
       isAvailable = true;
+      expect(app.getCapabilities(TEST_CONTEST_REF)?.runTest).toBe(true);
       return Promise.resolve();
     });
   });

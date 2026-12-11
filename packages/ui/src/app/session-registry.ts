@@ -37,13 +37,38 @@ const sessionKey = (ref: ContestRef, userId: string): string =>
 const isActive = (session: ContestSession, activeUsers: ReadonlyMap<string, string>): boolean =>
   activeUsers.get(contestScopeKey(session.ref)) === session.user.id;
 
+const createCapabilitySnapshots = () => {
+  const cached = new WeakMap<ContestSession, Capabilities>();
+  const changed = new WeakSet<ContestSession>();
+
+  // useSyncExternalStore needs a stable reference until a getter actually changes.
+  const read = (session: ContestSession): Capabilities => {
+    const previous = cached.get(session);
+    const next = replaceEqualDeep(previous, capabilitiesOf(session));
+    cached.set(session, next);
+    // A caller can read the new snapshot before the session operation finishes.
+    if (previous !== undefined && next !== previous) {
+      changed.add(session);
+    }
+    return next;
+  };
+  const didChange = (session: ContestSession): boolean => {
+    if (!cached.has(session)) {
+      return false;
+    }
+    read(session);
+    return changed.delete(session);
+  };
+  return { didChange, read };
+};
+
 /** Keeps sessions scoped to the endpoint, contest and user. */
 export const createSessionRegistry = (): SessionRegistry => {
   const sessions = new Map<string, ContestSession>();
   const activeUsers = new Map<string, string>();
   const versions = new Map<string, number>();
   const logoutEpochs = new Map<string, number>();
-  const capabilitiesCache = new WeakMap<ContestSession, Capabilities>();
+  const capabilities = createCapabilitySnapshots();
   const hub = createListenerHub();
 
   const bumpLogoutEpoch = (ref: ContestRef): void => {
@@ -55,13 +80,6 @@ export const createSessionRegistry = (): SessionRegistry => {
     const scope = contestScopeKey(ref);
     versions.set(scope, (versions.get(scope) ?? 0) + 1);
     hub.emit();
-  };
-
-  // useSyncExternalStore needs a stable reference until a getter actually changes.
-  const snapshot = (session: ContestSession): Capabilities => {
-    const next = replaceEqualDeep(capabilitiesCache.get(session), capabilitiesOf(session));
-    capabilitiesCache.set(session, next);
-    return next;
   };
 
   const get = (ref: ContestRef, userId?: string): ContestSession | undefined => {
@@ -85,6 +103,7 @@ export const createSessionRegistry = (): SessionRegistry => {
     set: (session) => {
       sessions.set(sessionKey(session.ref, session.user.id), session);
       activeUsers.set(contestScopeKey(session.ref), session.user.id);
+      capabilities.didChange(session);
       notify(session.ref);
     },
     remove: (ref) => {
@@ -103,15 +122,11 @@ export const createSessionRegistry = (): SessionRegistry => {
     first: () => [...sessions.values()].find((session) => isActive(session, activeUsers)),
     capabilities: (ref) => {
       const session = get(ref);
-      return session === undefined ? undefined : snapshot(session);
+      return session === undefined ? undefined : capabilities.read(session);
     },
     refreshCapabilities: (ref) => {
       const session = get(ref);
-      if (
-        session !== undefined &&
-        capabilitiesCache.has(session) &&
-        capabilitiesCache.get(session) !== snapshot(session)
-      ) {
+      if (session !== undefined && capabilities.didChange(session)) {
         hub.emit();
       }
     },

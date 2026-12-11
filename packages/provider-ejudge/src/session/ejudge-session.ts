@@ -25,6 +25,8 @@ import { pageDiscovery } from "./page-discovery.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
+  /** Recheck deadlines and custom input immediately, even during a burst of status reads. */
+  readonly refreshProblemCapabilities: ContestSession["status"];
   readonly runMessages: (
     id: RunId,
     signal?: AbortSignal,
@@ -186,6 +188,7 @@ export async function openSession(
           s,
         ),
       ref: ctx.ref,
+      refreshProblemCapabilities: data.refreshProblemCapabilities,
       logout,
       user: ctx.user,
       status: legacy.status,
