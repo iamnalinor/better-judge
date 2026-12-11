@@ -91,17 +91,26 @@ export const useRunsQuery = (
   problemId?: ProblemId,
 ): UseQueryResult<readonly RunSummary[]> => {
   const { safeRef, read } = useSessionQueryContext(ref);
-  const user = useSessionUser(safeRef);
-  const isEnabled = ref !== undefined && user !== undefined;
+  const app = useContestApp();
+  const userId = useSessionUser(safeRef)?.id;
+  const isEnabled = ref !== undefined && userId !== undefined;
   return useQuery({
-    queryKey: contestQueryKeys.runs(safeRef, user?.id ?? "", problemId),
+    queryKey: contestQueryKeys.runs(safeRef, userId ?? "", problemId),
     enabled: isEnabled,
-    queryFn: async ({ signal }) =>
-      await read(
+    queryFn: async ({ signal }) => {
+      const version = app.getSessionVersion(safeRef);
+      const runs = await read(
         async (session, sig) =>
           await session.runs(problemId === undefined ? {} : { problemId }, sig),
         signal,
-      ),
+      );
+      if (userId !== undefined && !signal.aborted) {
+        for (const run of runs) {
+          void refreshProblemResult(app, { ref: safeRef, userId, version }, run);
+        }
+      }
+      return runs;
+    },
   });
 };
 
@@ -224,9 +233,10 @@ export const useRunQuery = (
         currentQuery.state.dataUpdateCount,
       ) ?? false,
     queryFn: async ({ signal }) => {
+      const version = app.getSessionVersion(safeRef);
       const details = await read(async (session, sig) => await session.run(safeRunId, sig), signal);
       if (userId !== undefined && !signal.aborted) {
-        void refreshProblemResult(app, { ref: safeRef, userId }, details);
+        void refreshProblemResult(app, { ref: safeRef, userId, version }, details);
       }
       return details;
     },

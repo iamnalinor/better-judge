@@ -46,10 +46,11 @@ const recordSuccess = (
   receipt: SubmitReceipt,
 ): void => {
   const client = app.queryClient;
-  if (app.getSessionVersion(ref) === version) {
-    client.setQueryData<Feedback>(submitKey(ref, draftKey, version), "sent");
-    client.setQueryData(receiptKey(ref, userId, receipt.runId), true);
+  if (app.getSessionVersion(ref) !== version) {
+    return;
   }
+  client.setQueryData<Feedback>(submitKey(ref, draftKey, version), "sent");
+  client.setQueryData(receiptKey({ ref, userId, version }, receipt.runId), true);
   for (const id of [undefined, input.problemId]) {
     void client.invalidateQueries({ queryKey: contestQueryKeys.runs(ref, userId, id) });
   }
@@ -163,7 +164,11 @@ export const useSubmitAction = ({
     error: feedback === "sent" ? null : (feedback ?? null),
     reset,
     send: (input) => {
-      if (userId === undefined || client.isMutating({ mutationKey: key, exact: true }) > 0) {
+      if (
+        userId === undefined ||
+        client.getQueryData<Feedback>(key) === "sent" ||
+        client.isMutating({ mutationKey: key, exact: true }) > 0
+      ) {
         return;
       }
       reset();

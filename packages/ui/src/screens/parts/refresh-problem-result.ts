@@ -12,24 +12,35 @@ import type { ContestApp } from "../../app/create-contest-app.ts";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { isPollableVerdict } from "./verdict-format.ts";
 
+type Owner = { readonly ref: ContestRef; readonly userId: string; readonly version: number };
+
 export const receiptKey = (
-  ref: ContestRef,
-  userId: string,
+  { ref, userId, version }: Owner,
   id: RunId,
-): readonly [...ReturnType<typeof contestQueryKeys.run>, "receipt"] =>
-  [...contestQueryKeys.run(ref, userId, id), "receipt"] as const;
+): readonly [...ReturnType<typeof contestQueryKeys.run>, "receipt", number] =>
+  [...contestQueryKeys.run(ref, userId, id), "receipt", version] as const;
 
-type Owner = { readonly ref: ContestRef; readonly userId: string };
+const isCurrentOwner = (app: ContestApp, { ref, userId, version }: Owner): boolean =>
+  app.getSessionUser(ref)?.id === userId && app.getSessionVersion(ref) === version;
 
-const shouldRefresh = (app: ContestApp, { ref, userId }: Owner, run: RunDetails): boolean => {
+const shouldRefresh = (
+  app: ContestApp,
+  { ref, userId, version }: Owner,
+  run: RunSummary,
+): boolean => {
   if (isPollableVerdict(run.verdict)) {
     return false;
   }
   const client = app.queryClient;
-  const receipt = receiptKey(ref, userId, run.id);
-  if (client.getQueryData(receipt) === true) {
-    client.removeQueries({ queryKey: receipt, exact: true });
+  const receipt = receiptKey({ ref, userId, version }, run.id);
+  const pending = client.getQueryData<boolean>(receipt);
+  if (pending === true) {
+    // Both run lists and the details can return the final receipt concurrently.
+    client.setQueryData(receipt, false);
     return true;
+  }
+  if (pending === false || !("protocolDepth" in run)) {
+    return false;
   }
   // Opening a historical verdict is not a change to the problem.
   const previous = client.getQueryData<RunDetails>(contestQueryKeys.run(ref, userId, run.id));
@@ -38,39 +49,47 @@ const shouldRefresh = (app: ContestApp, { ref, userId }: Owner, run: RunDetails)
   return known !== undefined && isPollableVerdict(known.verdict);
 };
 
-// Run this once per shared query, not once per view observing the run. A receipt
-// may already be final on the first read, before it appears in either list.
+// Run once per shared query. Either a list or the details can first see the final receipt.
 export const refreshProblemResult = async (
   app: ContestApp,
   owner: Owner,
-  run: RunDetails,
+  run: RunSummary,
 ): Promise<void> => {
   const { ref, userId } = owner;
   const client = app.queryClient;
   const statusKey = contestQueryKeys.status(ref, userId);
   if (
-    !shouldRefresh(app, owner, run) ||
-    client.getQueryData<ContestStatus>(statusKey)?.scoreSystem === undefined
+    !isCurrentOwner(app, owner) ||
+    client.getQueryData<ContestStatus>(statusKey)?.scoreSystem === undefined ||
+    !shouldRefresh(app, owner, run)
   ) {
     return;
   }
   const queryKey = contestQueryKeys.problem(ref, userId, run.problemId);
   // A read started before the verdict could still contain the old score.
   await client.cancelQueries({ queryKey, exact: true });
-  if (app.getSessionUser(ref)?.id !== userId) {
+  if (!isCurrentOwner(app, owner)) {
     return;
   }
   try {
     const result = await client.query({
       queryKey,
       staleTime: 0,
-      queryFn: async ({ signal }) =>
-        await app.runWithSession(
+      queryFn: async ({ signal }) => {
+        const problem = await app.runWithSession(
           ref,
           async (session, active) => await session.problem(run.problemId, active),
           { signal, retryOnSessionExpired: true },
-        ),
+        );
+        if (!signal.aborted && !isCurrentOwner(app, owner)) {
+          await client.cancelQueries({ queryKey, exact: true });
+        }
+        return problem;
+      },
     });
+    if (!isCurrentOwner(app, owner)) {
+      return;
+    }
     client.setQueryData<ContestStatus>(statusKey, (status) =>
       status === undefined
         ? undefined
