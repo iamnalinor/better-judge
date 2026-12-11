@@ -6,19 +6,29 @@ import { expect, test } from "vitest";
 // eslint-disable-next-line import-x/no-relative-packages -- The release command lives at the workspace root.
 import { syncWorkspaceVersions, validateVersion } from "../../../scripts/version.ts";
 
-test.each(["0.1.0-alpha.1", "1.2.3", "1.2.3-rc.2+build.007", "1.2.3-01a"])(
+test.each(["0.1.0-alpha.1", "1.2.3", "1.2.3-rc.2", "1.2.3-01a"])(
   "accepts exact SemVer %s",
   (version) => {
     expect(validateVersion(version)).toBe(version);
   },
 );
 
-test.each(["^1.2.3", "~1.2.3", "v1.2.3", "1.2", "01.2.3", "1.2.3-alpha.01", "1.2.3\n", "1.2.3+"])(
-  "rejects a range or malformed SemVer %j",
-  (version) => {
-    expect(() => validateVersion(version)).toThrow("Expected an exact SemVer version");
-  },
-);
+test.each([
+  "^1.2.3",
+  "~1.2.3",
+  "v1.2.3",
+  "1.2",
+  "01.2.3",
+  "1.2.3-alpha.01",
+  "1.2.3\n",
+  "1.2.3+",
+  "1.2.3-rc.2+build.007",
+  "1.2.3+build.008",
+  "9007199254740992.0.0",
+  `1.2.3-${"a".repeat(251)}`,
+])("rejects a noncanonical npm version %j", (version) => {
+  expect(() => validateVersion(version)).toThrow("Expected an exact SemVer version");
+});
 
 const writeFixture = (root: string, file: string, contents: string): void => {
   const filename = path.join(root, file);

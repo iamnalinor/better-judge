@@ -6,15 +6,27 @@ import { chromium, type Page } from "playwright";
 import { preview } from "vite";
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- Braces in this fixture are literal JSX. */
-const client = `import { Button, Tex, VerdictChip, type RouterAdapter } from "@iamnalinor/better-judge/ui";
+const client = `import { Button, ContestAppProvider, createContestApp, Tex, VerdictChip, type RouterAdapter } from "@iamnalinor/better-judge/ui";
 import { createContestRoutes, reactRouterAdapter, type CreateContestRoutesOptions } from "@iamnalinor/better-judge/ui/react-router";
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 
 const client = new QueryClient();
 const adapter: RouterAdapter = reactRouterAdapter("/judge/");
 const Link = adapter.Link;
+const unexpected = () => { throw new Error("Unexpected provider operation"); };
+const app = createContestApp({
+  instance: { origin: location.origin, entryPath: "/" },
+  queryClient: client,
+  provider: {
+    kind: "smoke",
+    catalog: async () => ({ load: async () => [] }),
+    probe: unexpected,
+    contestInfo: unexpected,
+    login: unexpected,
+  },
+});
 
 function Layout() {
   const { pathname } = adapter.useLocation();
@@ -26,7 +38,7 @@ function Layout() {
     <Button variant="primary">Run</Button>
     <VerdictChip tone="OK">OK</VerdictChip>
     <Tex>{"$$x^2$$"}</Tex>
-    <Link to="/judge/login">Login</Link>
+    <Link to="/judge/login?contestId=1">Login</Link>
     <output>{pathname}</output>
     <Outlet />
   </section>;
@@ -37,7 +49,9 @@ const router = createMemoryRouter(createContestRoutes(options), { initialEntries
 const root = document.querySelector("#root");
 if (!root) throw new Error("Missing root");
 createRoot(root).render(
-  <QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>,
+  <ContestAppProvider app={app} router={adapter}>
+    <RouterProvider router={router} />
+  </ContestAppProvider>,
 );
 `;
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- End of the literal JSX fixture. */
@@ -141,6 +155,16 @@ const assertComputedStyles = async (page: Page): Promise<void> => {
   assert.deepEqual(math, { fontLoaded: true, margin: "0px" });
 };
 
+const assertLoginNavigation = async (page: Page): Promise<void> => {
+  await page.getByRole("link", { name: "Login" }).click();
+  const login = page.getByRole("main");
+  await login
+    .locator('form input[type="password"]')
+    .or(login.filter({ hasText: /^Вход в Better Judge$/u }))
+    .waitFor();
+  assert.equal(await page.locator("output").textContent(), "/judge/login");
+};
+
 const verifyBrowser = async (url: string): Promise<void> => {
   const browser = await chromium.launch();
   try {
@@ -158,9 +182,7 @@ const verifyBrowser = async (url: string): Promise<void> => {
     await page.getByText("Контесты", { exact: true }).waitFor();
     await page.mouse.move(1000, 600);
     await assertComputedStyles(page);
-    await page.getByRole("link", { name: "Login" }).click();
-    await page.getByText("Вход в Better Judge", { exact: true }).waitFor();
-    assert.equal(await page.locator("output").textContent(), "/judge/login");
+    await assertLoginNavigation(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

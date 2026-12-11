@@ -44,7 +44,11 @@ jobs:
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
-          version=$(node -p 'require("./packages/better-judge/package.json").version')
+          version=$(node --input-type=module -e '
+            import { validateVersion } from "./scripts/version.ts";
+            import pkg from "./packages/better-judge/package.json" with { type: "json" };
+            console.log(validateVersion(pkg.version));
+          ')
           if [[ "$GITHUB_REF_TYPE" == tag || "$DRY_RUN" != true ]]; then
             if [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" != "v$version" ]]; then
               echo "::error::Select the tag v$version to publish this version."
@@ -52,7 +56,7 @@ jobs:
             fi
           fi
           dist_tag=latest
-          if [[ "${version%%+*}" == *-* ]]; then
+          if [[ "$version" == *-* ]]; then
             dist_tag=next
           fi
           echo "dist-tag=$dist_tag" >> "$GITHUB_OUTPUT"

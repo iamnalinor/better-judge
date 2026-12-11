@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   globSync,
   lstatSync,
   mkdirSync,
@@ -10,22 +11,17 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import ts from "typescript";
 
 // eslint-disable-next-line import-x/no-relative-packages -- Install the exact TypeScript version used by the root toolchain.
 import rootManifest from "../../../package.json" with { type: "json" };
-import manifest from "../package.json" with { type: "json" };
+import { assertModuleImports } from "./module-imports.ts";
+import { packageManifest as manifest } from "./package-manifest.ts";
 import { verifyUi } from "./verify-ui.ts";
 
 const packageDir = path.join(import.meta.dirname, "..");
 const repo = path.join(packageDir, "..", "..");
-const declaredDependencies = new Set([
-  ...Object.keys(manifest.dependencies),
-  ...Object.keys(manifest.peerDependencies),
-]);
 const browserExports = new Set(["./ui/react-router", "./ui/source.css"]);
 const nodeImports = Object.keys(manifest.exports)
   .filter((entry) => !browserExports.has(entry))
@@ -108,24 +104,6 @@ const createConsumer = (cwd: string, tarball: string, additional: string[] = [])
   install(cwd, [tarball, `typescript@${rootManifest.devDependencies.typescript}`, ...additional]);
 };
 
-const assertModuleImports = (file: string, contents: string, files: ReadonlySet<string>): void => {
-  for (const { fileName } of ts.preProcessFile(contents, true, true).importedFiles) {
-    if (fileName.startsWith(".")) {
-      // The tsc checks handle declaration specifiers using TypeScript's extension substitution.
-      if (!file.endsWith(".d.ts")) {
-        const target = path.normalize(path.join(path.dirname(file), fileName));
-        assert.ok(files.has(target), `Missing local runtime import ${fileName} in ${file}`);
-      }
-    } else if (!isBuiltin(fileName)) {
-      const name = fileName
-        .split("/")
-        .slice(0, fileName.startsWith("@") ? 2 : 1)
-        .join("/");
-      assert.ok(declaredDependencies.has(name), `Undeclared external ${fileName} in ${file}`);
-    }
-  }
-};
-
 const assertInstalledArchive = (cwd: string): void => {
   const installed = path.join(cwd, "node_modules", manifest.name);
   assert.ok(
@@ -138,12 +116,8 @@ const assertInstalledArchive = (cwd: string): void => {
 
   const files = new Set(globSync("dist/**/*.{js,mjs,cjs,ts,mts,cts,css,json}", { cwd: installed }));
   for (const file of files) {
-    const contents = readFileSync(path.join(installed, file), "utf8");
-    if (contents.includes("@better-judge/") || contents.includes("workspace:*")) {
-      throw new Error(`Workspace reference leaked into installed file: ${file}`);
-    }
     if (/\.[cm]?[jt]s$/u.test(file)) {
-      assertModuleImports(file, contents, files);
+      assertModuleImports(file, readFileSync(path.join(installed, file), "utf8"), files);
     }
   }
 };
@@ -199,6 +173,17 @@ const verifyConsumers = async (directory: string, tarball: string): Promise<void
   await verifyUi(ui);
 };
 
+const stagePackage = (cwd: string): string => {
+  // Stage the merged manifest without modifying tracked files or the workspace lockfile.
+  const stage = path.join(cwd, "package");
+  mkdirSync(stage);
+  for (const entry of ["dist", "README.md", "LICENSE"]) {
+    cpSync(path.join(packageDir, entry), path.join(stage, entry), { recursive: true });
+  }
+  writeFileSync(path.join(stage, "package.json"), JSON.stringify(manifest));
+  return stage;
+};
+
 const verifyPack = async (output?: string): Promise<void> => {
   const cwd = mkdtempSync(path.join(tmpdir(), "better-judge-pack-"));
   try {
@@ -211,7 +196,7 @@ const verifyPack = async (output?: string): Promise<void> => {
       "npm",
       ["pack", "--quiet", "--ignore-scripts", "--pack-destination", cwd],
       {
-        cwd: packageDir,
+        cwd: stagePackage(cwd),
         encoding: "utf8",
       },
     ).trim();

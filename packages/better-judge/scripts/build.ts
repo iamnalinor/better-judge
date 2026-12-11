@@ -2,6 +2,7 @@ import { cpSync, existsSync, globSync, readFileSync, rmSync, writeFileSync } fro
 import path from "node:path";
 
 import manifest from "../package.json" with { type: "json" };
+import { bundledWorkspaces } from "./package-manifest.ts";
 import { rewriteWorkspaceImports } from "./workspace-imports.ts";
 
 const packageDir = path.join(import.meta.dirname, "..");
@@ -11,11 +12,7 @@ const exportsBySubpath = Object.entries<string | { default: string; types: strin
 );
 
 const copyWorkspaceOutput = (): void => {
-  const packages = new Set(exportsBySubpath.map(([subpath]) => subpath.split("/", 2)[1]));
-  for (const name of packages) {
-    if (name === undefined) {
-      throw new Error("Expected a workspace name in every export subpath.");
-    }
+  for (const name of bundledWorkspaces) {
     cpSync(path.join(packageDir, "..", name, "dist"), path.join(dist, name), { recursive: true });
   }
 };

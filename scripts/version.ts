@@ -7,28 +7,26 @@ const VERSION_NUMBER = /^(?:0|[1-9]\d*)$/u;
 const IDENTIFIER = /^[\dA-Za-z-]+$/u;
 const NUMERIC_IDENTIFIER_WITH_LEADING_ZERO = /^0\d+$/u;
 
-const areValidIdentifiers = (value: string | undefined, isPrerelease = false): boolean =>
-  value === undefined ||
-  value
-    .split(".")
-    .every(
-      (part) =>
-        IDENTIFIER.test(part) && !(isPrerelease && NUMERIC_IDENTIFIER_WITH_LEADING_ZERO.test(part)),
-    );
+const isValidPrerelease = (part: string): boolean =>
+  IDENTIFIER.test(part) && !NUMERIC_IDENTIFIER_WITH_LEADING_ZERO.test(part);
 
 export const validateVersion = (version: string): string => {
-  const [versionAndPrerelease = "", metadata, ...extra] = version.split("+");
-  const [core = "", ...prereleaseParts] = versionAndPrerelease.split("-");
+  const [core = "", ...suffix] = version.split("-");
   const coreParts = core.split(".");
-  const prerelease = prereleaseParts.length === 0 ? undefined : prereleaseParts.join("-");
+  // npm drops build metadata and limits versions to 256 characters and safe core integers.
   if (
-    extra.length > 0 ||
+    version.length > 256 ||
     coreParts.length !== 3 ||
-    coreParts.some((part) => !VERSION_NUMBER.test(part)) ||
-    !areValidIdentifiers(prerelease, true) ||
-    !areValidIdentifiers(metadata)
+    coreParts.some((part) => !VERSION_NUMBER.test(part) || !Number.isSafeInteger(Number(part))) ||
+    (suffix.length > 0 &&
+      suffix
+        .join("-")
+        .split(".")
+        .some((part) => !isValidPrerelease(part)))
   ) {
-    throw new Error(`Expected an exact SemVer version, received ${JSON.stringify(version)}.`);
+    throw new Error(
+      `Expected an exact SemVer version without build metadata, received ${JSON.stringify(version)}.`,
+    );
   }
   return version;
 };

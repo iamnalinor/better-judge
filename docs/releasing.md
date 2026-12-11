@@ -4,7 +4,7 @@ Use Node.js 24 and the repository's Bun version for release checks. `bun run ver
 
 ## Prepare and publish
 
-1. From the repository root, set the version. The version command also refreshes `bun.lock`. Use `0.1.0-alpha.N` with the next alpha number, or an exact stable version such as `0.1.0`.
+1. From the repository root, set the version. The version command also refreshes `bun.lock`. Use `0.1.0-alpha.N` with the next alpha number, or an exact stable version such as `0.1.0`. Increment the prerelease number for distinct builds. npm removes build metadata such as `+build.007`, so both the version command and release workflow reject it.
 
    ```sh
    bun run version 0.1.0-alpha.1
@@ -40,7 +40,7 @@ Install a published version with `bun add --exact "@iamnalinor/better-judge@$BET
 
 ## Develop against a local checkout
 
-From the Better Judge root, build and verify an archive.
+From the Better Judge root, build and verify an archive. Use the tarball from `verify-pack` for installation and release. It stages a manifest with the runtime dependencies of all bundled workspaces before packing. Running `npm pack` directly in the workspace skips this step.
 
 ```sh
 bun install --frozen-lockfile
