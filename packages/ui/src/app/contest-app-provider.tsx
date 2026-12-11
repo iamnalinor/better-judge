@@ -28,6 +28,7 @@ import type { ToastItem } from "./toast-store.ts";
 
 import { ReauthModal } from "../kit/overlays/reauth-modal.tsx";
 import { NO_RETRY_MUTATION_OPTIONS } from "./query-keys.ts";
+import { loginErrorMessage } from "./safe-error.ts";
 
 type ContestContextValue = {
   readonly app: ContestApp;
@@ -53,6 +54,7 @@ export type ContestAppProviderProps = {
 const DefaultReauthModal = (): JSX.Element => {
   const app = useContestApp();
   const prompt = useReauthPrompt();
+  const error = loginErrorMessage(prompt?.error);
   return (
     <ReauthModal
       busy={prompt?.busy ?? false}
@@ -63,9 +65,7 @@ const DefaultReauthModal = (): JSX.Element => {
       }}
       open={prompt !== null}
       {...(prompt?.user !== undefined && { initialLogin: prompt.user.login })}
-      {...(prompt?.error.kind === "invalidCredentials" && {
-        error: "Неверный логин или пароль",
-      })}
+      {...(error !== undefined && { error })}
     />
   );
 };

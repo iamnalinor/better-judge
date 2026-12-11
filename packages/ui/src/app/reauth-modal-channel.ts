@@ -106,7 +106,11 @@ const handleLoginFailure = (
   if (store.getPending() !== attempt.pending) {
     return;
   }
-  if (isProviderError(error) && error.kind === "invalidCredentials") {
+  if (
+    isProviderError(error) &&
+    (error.kind === "invalidCredentials" ||
+      (error.kind === "forbidden" && (error.userMessage?.trim() ?? "") !== ""))
+  ) {
     store.setPrompt({ ...attempt.prompt, busy: false, error: projectProviderError(error) });
     return;
   }

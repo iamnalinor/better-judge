@@ -163,5 +163,7 @@ export const createSessionRunner =
         throw error;
       }
       return await runRetry(deps.connection, () => task(active, options?.signal));
+    } finally {
+      deps.registry.refreshCapabilities(ref);
     }
   };

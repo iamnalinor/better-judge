@@ -44,6 +44,8 @@ export function createEjudgeProvider({
   /** Called after a successful login. The host owns storage of the session pair. */
   readonly rememberSession?: (snapshot: EjudgeSessionSnapshot) => void;
 }): EjudgeProvider {
+  let probeSequence = 0;
+  const completedProbes = new Map<string, number>();
   const profiles = new Map<string, InstanceProfile>();
   const profile = (instance: InstanceRef) =>
     profiles.get(entryUrl(instance).href) ?? initialProfile(instance);
@@ -59,7 +61,13 @@ export function createEjudgeProvider({
     profile,
     probe: async (instance, signal) => {
       const ctx = connection(instance);
-      ctx.observe("contestList", await probe(client(ctx), instance, signal));
+      const key = entryUrl(instance).href;
+      const request = ++probeSequence;
+      const evidence = await probe(client(ctx), instance, signal);
+      if (request > (completedProbes.get(key) ?? 0)) {
+        completedProbes.set(key, request);
+        ctx.observe("contestList", evidence);
+      }
       return profile(instance);
     },
     contestInfo: async (ref, signal) =>

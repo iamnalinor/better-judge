@@ -183,8 +183,11 @@ for (const { version, base } of targets) {
         expect(await session.runs({ problemId: problem })).toContainEqual(
           expect.objectContaining({ id: ok.id }),
         );
-        const bytes = await session.runTest?.(ok.id, 1, "input", { offset: 0, length: 1 });
-        expect(bytes?.length).toBe(1);
+        const range = { offset: 2, length: 1 };
+        const bytes = await session.runTest?.(ok.id, 1, "input", range);
+        // The first seeded input in problems/A/cases.tsv is "2 3". A nonzero
+        // offset distinguishes the requested byte from the start of the file.
+        expect(bytes).toEqual(new TextEncoder().encode("3"));
         const wrong = await judge(session, "print(123456)\n");
         expect(
           wrong.protocolDepth !== "verdict" && wrong.tests.some((t) => t.verdict.kind === "WA"),

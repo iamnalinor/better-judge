@@ -13,6 +13,7 @@ import { type Credentials, isProviderError } from "@better-judge/contract";
 import type { LoginAction } from "./use-login-action.ts";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { loginErrorMessage, projectProviderError } from "../../app/safe-error.ts";
 import { formatInlineError } from "../parts/error-view.ts";
 
 type LoginFields = {
@@ -69,10 +70,10 @@ const useAutofillSync = (fields: LoginFields): (() => void) => {
   return syncFields;
 };
 
-const describeSubmitError = (error: unknown): string =>
-  isProviderError(error) && error.kind === "invalidCredentials"
-    ? "Неверный логин или пароль"
-    : formatInlineError(error);
+const describeSubmitError = (error: unknown): string => {
+  const safe = isProviderError(error) ? projectProviderError(error) : undefined;
+  return loginErrorMessage(safe) ?? formatInlineError(error);
+};
 
 type LoginSubmitInput = {
   readonly action: LoginAction;
