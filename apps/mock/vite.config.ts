@@ -26,6 +26,10 @@ const ejudgeProxy = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Only expose the seed switch to the client, never the upstream URL.
+  define: {
+    isBjLocalSeed: /^http:\/\/(?:127\.0\.0\.1|localhost):808[01]\/?$/u.test(ejudgeTarget),
+  },
   optimizeDeps: {
     exclude: ["@better-judge/ui"],
   },
