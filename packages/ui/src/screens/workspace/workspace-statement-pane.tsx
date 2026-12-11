@@ -37,6 +37,8 @@ export type WorkspaceStatementPaneProps = {
   readonly problemDetails?: ProblemDetails | undefined;
   readonly statement?: Statement | undefined;
   readonly isStatementPending: boolean;
+  readonly problemError: Error | null;
+  readonly onRetryProblem: () => void;
   readonly statementError: unknown;
   readonly onRetryStatement: () => void;
   readonly loadAttachment: AttachmentLoader;
@@ -86,9 +88,11 @@ const ProblemMetaRow = ({
 };
 
 const PaneQueryError = ({
+  context,
   error,
   onRetry,
 }: {
+  readonly context?: string;
   readonly error: unknown;
   readonly onRetry: () => void;
 }): JSX.Element => {
@@ -102,7 +106,7 @@ const PaneQueryError = ({
           </Button>
         }
         description={copy.description}
-        title={copy.title}
+        title={context === undefined ? copy.title : `${context}. ${copy.title}`}
         {...(copy.summary !== undefined && { summary: copy.summary })}
       />
     </div>
@@ -139,20 +143,8 @@ const StatementDescriptionTab = ({
   problemSummary,
   statement,
   statementError,
-}: Pick<
-  WorkspaceStatementPaneProps,
-  | "adjustedNow"
-  | "deadlineNotes"
-  | "hasDeadlines"
-  | "isStatementPending"
-  | "loadAttachment"
-  | "onRetryStatement"
-  | "phase"
-  | "problemDetails"
-  | "problemSummary"
-  | "statement"
-  | "statementError"
->): JSX.Element => {
+  contestRef,
+}: WorkspaceStatementPaneProps): JSX.Element => {
   if (isStatementPending) {
     return <StatementSkeleton />;
   }
@@ -170,6 +162,7 @@ const StatementDescriptionTab = ({
       {statement !== undefined && (
         <StatementBody
           fallbackSamples={problemDetails?.samples ?? []}
+          instance={contestRef.instance}
           loadAttachment={loadAttachment}
           statement={statement}
         />
@@ -252,20 +245,15 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
         ]}
         value={props.leftTab}
       />
-      <WorkspaceTabPanel id="desc" prefix={leftTabsId} selected={props.leftTab === "desc"}>
-        <StatementDescriptionTab
-          adjustedNow={props.adjustedNow}
-          deadlineNotes={props.deadlineNotes}
-          hasDeadlines={props.hasDeadlines}
-          isStatementPending={props.isStatementPending}
-          loadAttachment={props.loadAttachment}
-          onRetryStatement={props.onRetryStatement}
-          statementError={props.statementError}
-          {...(props.phase !== undefined && { phase: props.phase })}
-          {...(props.problemDetails !== undefined && { problemDetails: props.problemDetails })}
-          {...(props.problemSummary !== undefined && { problemSummary: props.problemSummary })}
-          {...(props.statement !== undefined && { statement: props.statement })}
+      {props.problemError !== null && (
+        <PaneQueryError
+          context="Не удалось загрузить данные задачи"
+          error={props.problemError}
+          onRetry={props.onRetryProblem}
         />
+      )}
+      <WorkspaceTabPanel id="desc" prefix={leftTabsId} selected={props.leftTab === "desc"}>
+        <StatementDescriptionTab {...props} />
       </WorkspaceTabPanel>
       <WorkspaceTabPanel id="subs" prefix={leftTabsId} selected={props.leftTab === "subs"}>
         <WorkspaceSubmissionsTab {...props} />

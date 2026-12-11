@@ -5,6 +5,8 @@ import {
   type ProblemId,
 } from "@better-judge/contract";
 
+import { readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
+
 export type ProblemDraft = {
   readonly code: string;
   readonly languageId?: LanguageId;
@@ -32,13 +34,12 @@ export const clampSplitSize = (key: keyof SplitSizes, value: number): number => 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
-/** Builds a secret-free localStorage key scoped to (origin, contestId, problemId, userId). */
 export const buildDraftKey = (ref: ContestRef, problemId: ProblemId, userId: string): string =>
-  `bj:draft:${encodeURIComponent(ref.instance.origin)}:${encodeURIComponent(ref.contestId)}:${encodeURIComponent(problemId)}:${encodeURIComponent(userId)}`;
+  workspaceKey("draft", ref, problemId, userId);
 
 export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = readWorkspaceItem(storageKey);
     if (raw === null) {
       return null;
     }

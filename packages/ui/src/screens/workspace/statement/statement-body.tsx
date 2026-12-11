@@ -6,11 +6,10 @@ import type { SampleTest, SanitizedHtml, Statement } from "@better-judge/contrac
 import { useLatexCopyHandler } from "../../../kit/display/tex.tsx";
 import { CopyIcon } from "../../parts/copy-icon.tsx";
 import { MarkdownStatementBody } from "./markdown-view.tsx";
-import { type AttachmentLoader, bindHtmlContainerAttachments } from "./statement-attachments.ts";
+import { type AttachmentOptions, bindHtmlContainerAttachments } from "./statement-attachments.ts";
 
-export type HtmlStatementViewProps = {
+export type HtmlStatementViewProps = AttachmentOptions & {
   readonly html: SanitizedHtml;
-  readonly loadAttachment?: AttachmentLoader;
 };
 
 const SKIP_MATH_TAGS = new Set(["CODE", "PRE", "SCRIPT", "STYLE", "TEXTAREA"]);
@@ -58,15 +57,17 @@ const collectMathTextNodes = (container: HTMLElement): readonly Text[] => {
   return nodes;
 };
 
-const renderMathInHtmlContainer = (container: HTMLElement): void => {
+export const renderMathInHtmlContainer = (container: HTMLElement): void => {
   for (const node of collectMathTextNodes(container)) {
-    const parts = node.data.split(MATH_TOKEN_RE).filter((part) => part.length > 0);
+    const parts = node.data.split(MATH_TOKEN_RE);
     if (parts.length <= 1) {
       continue;
     }
     const fragment = document.createDocumentFragment();
     for (const part of parts) {
-      fragment.append(buildMathNode(part));
+      if (part.length > 0) {
+        fragment.append(buildMathNode(part));
+      }
     }
     node.replaceWith(fragment);
   }
@@ -75,6 +76,7 @@ const renderMathInHtmlContainer = (container: HTMLElement): void => {
 /** Strictly requires the SanitizedHtml brand from the contract; never accepts raw strings. */
 export const HtmlStatementView = ({
   html,
+  instance,
   loadAttachment,
 }: HtmlStatementViewProps): JSX.Element => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -87,14 +89,14 @@ export const HtmlStatementView = ({
     }
     const template = document.createElement("template");
     template.innerHTML = html;
-    const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment);
+    const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment, instance);
     container.replaceChildren(template.content);
     renderMathInHtmlContainer(container);
     return () => {
       cleanup();
       container.replaceChildren();
     };
-  }, [html, loadAttachment]);
+  }, [html, instance, loadAttachment]);
 
   return (
     <div
@@ -153,27 +155,14 @@ const SamplesList = ({
 };
 
 const StatementFormatBody = ({
-  loadAttachment,
   statement,
-}: {
-  readonly statement: Statement;
-  readonly loadAttachment?: AttachmentLoader;
-}): JSX.Element => {
+  ...attachments
+}: AttachmentOptions & { readonly statement: Statement }): JSX.Element => {
   if (statement.format === "html") {
-    return (
-      <HtmlStatementView
-        html={statement.body}
-        {...(loadAttachment !== undefined && { loadAttachment })}
-      />
-    );
+    return <HtmlStatementView html={statement.body} {...attachments} />;
   }
   if (statement.format === "markdown") {
-    return (
-      <MarkdownStatementBody
-        body={statement.body}
-        {...(loadAttachment !== undefined && { loadAttachment })}
-      />
-    );
+    return <MarkdownStatementBody body={statement.body} {...attachments} />;
   }
   return (
     <pre className="m-0 overflow-x-auto font-mono text-footnote/relaxed whitespace-pre-wrap text-ink">
@@ -182,26 +171,22 @@ const StatementFormatBody = ({
   );
 };
 
-export type StatementBodyProps = {
+export type StatementBodyProps = AttachmentOptions & {
   readonly statement: Statement;
   readonly fallbackSamples?: readonly SampleTest[];
-  readonly loadAttachment?: AttachmentLoader;
 };
 
 /** Renders problem statements in html (SanitizedHtml), markdown (no raw HTML), or plain text formats. */
 export const StatementBody = ({
   fallbackSamples,
-  loadAttachment,
   statement,
+  ...attachments
 }: StatementBodyProps): JSX.Element => {
   const samples = statement.samples ?? fallbackSamples ?? [];
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatementFormatBody
-        statement={statement}
-        {...(loadAttachment !== undefined && { loadAttachment })}
-      />
+      <StatementFormatBody statement={statement} {...attachments} />
       <SamplesList samples={samples} />
     </div>
   );
