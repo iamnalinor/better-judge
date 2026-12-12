@@ -44,7 +44,7 @@ it("uses the credited verdict for HSE and keeps points for providers without the
     { ...run("8", "CE", 0), problemId: problemId("6") },
   ];
   const labels = (status: ContestStatus) =>
-    [...problemResults(status, runs).values()].map(resultLabel);
+    [...problemResults(status, runs).values()].map((result) => resultLabel(result));
   expect(labels({ ...status, showScores: false })).toEqual(["CE", "OK", "PT", "WA"]);
   expect(labels(status)).toEqual(["0/1", "1/1", "0/1", "0/1", "1/1"]);
 });

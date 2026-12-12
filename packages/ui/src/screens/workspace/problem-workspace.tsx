@@ -208,11 +208,11 @@ export const ProblemWorkspace = ({
   renderLocalRun,
 }: ProblemWorkspaceProps): JSX.Element => {
   const { parsedRoute, contestId, contestRef } = useContestRoute(contestIdProp);
-  const rawProblemId = problemIdProp ?? parsedRoute.problemId;
-
   if (contestId === undefined || contestRef === undefined) {
     return <NotFoundView title="Контест не найден" />;
   }
+
+  const rawProblemId = problemIdProp ?? parsedRoute.problemId;
   return (
     <ContestSessionGate contestRef={contestRef} fallback={sessionFallback ?? <StatementSkeleton />}>
       <WorkspaceContent

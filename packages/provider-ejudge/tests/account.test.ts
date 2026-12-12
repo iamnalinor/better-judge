@@ -132,22 +132,21 @@ it.each(["account", "login", "restore"] as const)(
         "user-contests-json": { contests: [{ id: 2, name: "Fixture" }] },
         "contest-status-json": { contest: { id: 2, is_started: true }, problems: [] },
       };
-      if (action !== null && Object.hasOwn(results, action)) {
-        return Response.json({ ok: true, result: results[action as keyof typeof results] });
-      }
-      return new Response("", { status: 403 });
+      return typeof action === "string" && Object.hasOwn(results, action)
+        ? Response.json({ ok: true, result: results[action as keyof typeof results] })
+        : new Response("", { status: 403 });
     });
     const provider = createEjudgeProvider({
       transport: { kind: "fetch", send },
       shouldDeferAccountDiscovery: true,
       shouldSkipStandings: (target) => target.origin === instance.origin,
     });
-    const session =
-      entry === "account"
-        ? await (await provider.account.login(instance, credentials)).enter("2")
-        : entry === "login"
-          ? await provider.login(ref, credentials)
-          : await provider.restoreSession({ ref, user, pair: login.result });
+    const enter = {
+      account: async () => await (await provider.account.login(instance, credentials)).enter("2"),
+      login: async () => await provider.login(ref, credentials),
+      restore: async () => await provider.restoreSession({ ref, user, pair: login.result }),
+    };
+    const session = await enter[entry]();
     await session.catalogStatus?.();
     await session.status();
     await session.status();

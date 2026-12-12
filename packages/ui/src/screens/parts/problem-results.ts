@@ -90,10 +90,10 @@ export const problemResults = (
   const { latest, solved } = summarizeProgress(runs);
   const byId = new Map(runs.map((run) => [run.id, run]));
   const results = new Map<ProblemId, ProblemResult>();
+  const selectResult = status.showScores === false ? verdictOnly : creditedResult;
   for (const summary of status.problems) {
     const problem = active?.id === summary.id ? withProblemResult(summary, active) : summary;
     const best = problem.bestRun === undefined ? undefined : byId.get(problem.bestRun);
-    const selectResult = status.showScores === false ? verdictOnly : creditedResult;
     const result = selectResult(status.scoreSystem, problem, {
       best: best?.problemId === problem.id ? best : undefined,
       latest: latest.get(problem.id),

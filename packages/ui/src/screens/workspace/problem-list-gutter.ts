@@ -21,7 +21,11 @@ const paintGutter = (list: HTMLElement): void => {
 
 export const useProblemListGutter = (
   listRef: RefObject<HTMLElement | null>,
-  { problems, active, isOpen }: {
+  {
+    problems,
+    active,
+    isOpen,
+  }: {
     readonly problems: readonly ProblemSummary[];
     readonly active: ProblemId | undefined;
     readonly isOpen: boolean;

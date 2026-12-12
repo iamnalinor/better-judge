@@ -5,8 +5,8 @@ import { problemId } from "@better-judge/contract";
 
 import { clarTime, parseClar, parseClars } from "../src/legacy/clars.ts";
 import { parseContestCatalog } from "../src/legacy/contest-catalog.ts";
-import { parseStandings as parseTable } from "../src/legacy/standings.ts";
 import { standingsPage } from "../src/legacy/standings-page.ts";
+import { parseStandings as parseTable } from "../src/legacy/standings.ts";
 
 const base = new URL("https://judge.invalid/cgi-bin/new-client");
 const problems = [
@@ -106,19 +106,19 @@ describe("legacy standings markup", () => {
     expect(standings.frozen).toBe(false);
   });
   it.each([
-    ["cell_attr_rj", "0", "RJ", 0],
-    ["cell_attr_dq", "&nbsp;", "DQ", undefined],
-    ["cell_attr_pr", "0", "PR", 0],
-    ["cell_attr_sm", "&nbsp;", "SM", undefined],
-    ["cell_attr_cf", "0", "CF", 0],
-    ["cell_attr_tr", "0", "PENDING", 0],
-    ["cell_attr_tr", "<b>1</b>", "PENDING", 1],
-    ["", "0", "WA", 0],
-    ["cell_attr_first", "<b>1</b>", "OK", 1],
-  ])("reads Kirov class %s and visible markup %s", (marker, value, kind, score) => {
+    { marker: "cell_attr_rj", value: "0", kind: "RJ", score: 0 },
+    { marker: "cell_attr_dq", value: "&nbsp;", kind: "DQ", score: undefined },
+    { marker: "cell_attr_pr", value: "0", kind: "PR", score: 0 },
+    { marker: "cell_attr_sm", value: "&nbsp;", kind: "SM", score: undefined },
+    { marker: "cell_attr_cf", value: "&nbsp;", kind: "CF", score: undefined },
+    { marker: "cell_attr_tr", value: "0", kind: "PENDING", score: 0 },
+    { marker: "cell_attr_tr", value: "<b>1</b>", kind: "PENDING", score: 1 },
+    { marker: "", value: "0", kind: "WA", score: 0 },
+    { marker: "cell_attr_first", value: "<b>1</b>", kind: "OK", score: 1 },
+  ])("reads Kirov class $marker and visible markup $value", ({ marker, value, kind, score }) => {
     const markup = kirov.replace(
       '<td class="st_prob">50<div>0:15:00</div></td>',
-      `<td class="st_prob ${marker}">${value}<div>0:15:00</div></td>`,
+      () => `<td class="st_prob ${marker}">${value}<div>0:15:00</div></td>`,
     );
     const standings = parseStandings({ ...self, markup, scoreSystem: "kirov" });
     expect(standings.rows[0]?.cells[1]).toEqual({
