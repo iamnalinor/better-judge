@@ -116,6 +116,33 @@ int main(void) {
   );
 }
 
+async function checkLegacyUnusedVariables(run: Run): Promise<void> {
+  const job = {
+    ...LEGACY_C,
+    source: "int main(void){int n; n=1; return 0;}",
+    tests: [{ id: "unused-variable", input: "", expected: "" }],
+    compileOptions: { published: PUBLISHED },
+  };
+  const assigned = await run(job);
+  assert.equal(
+    assigned.kind,
+    "executed",
+    assigned.kind === "compileError" ? assigned.compilerLog : undefined,
+  );
+  assert.equal(assigned.tests[0]?.verdict, "OK");
+
+  const untouched = await run({ ...job, source: "int main(void){int n; return 0;}" });
+  assert.equal(untouched.kind, "compileError");
+  assert.match(untouched.compilerLog, /-Wunused-variable/u);
+
+  const manual = await run({
+    ...job,
+    compileOptions: { ...job.compileOptions, manual: PUBLISHED },
+  });
+  assert.equal(manual.kind, "compileError");
+  assert.match(manual.compilerLog, /-Wunused-but-set-variable/u);
+}
+
 async function checkModernDowngrades(run: Run): Promise<void> {
   const cases = [
     {
@@ -145,6 +172,7 @@ export async function checkCompilerOptions(run: Run): Promise<void> {
   await checkStandards(run);
   await checkOverrides(run);
   await checkSwitchDefault(run);
+  await checkLegacyUnusedVariables(run);
   await checkModernDowngrades(run);
   const math = await run({
     ...LEGACY_C,

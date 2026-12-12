@@ -118,6 +118,30 @@ describe("resolveCompileOptions", () => {
     });
   });
 
+  it.each([
+    ["published GNU99", { published: PUBLISHED }, true],
+    ["last standard is GNU99", { published: "-Wall -std=c99 -std=gnu99" }, true],
+    ["manual override", { published: PUBLISHED, manual: PUBLISHED }, false],
+    ["omitted -Wall", { published: "-std=gnu99 -Werror" }, false],
+    ["implicit standard", { published: "-Wall" }, false],
+    ["last standard is C99", { published: "-std=gnu99 -std=c99 -Wall" }, false],
+  ] as const)("matches GCC 4.4.3 set-but-unused behavior for %s", (_name, options, expected) => {
+    expect(
+      resolveCompileOptions(legacyC, options).flags.includes("-Wno-unused-but-set-variable"),
+    ).toBe(expected);
+  });
+
+  it.each([{ ...legacyC, version: "12.2.0" }, { ...legacyC, kind: "clang" }, legacyCpp])(
+    "keeps set-but-unused warnings for $family $kind $version",
+    (toolchain) => {
+      const { flags } = resolveCompileOptions(toolchain, {
+        published: "-std=gnu99 -std=gnu++98 -Wall",
+      });
+
+      expect(flags).not.toContain("-Wno-unused-but-set-variable");
+    },
+  );
+
   it("reports all Python option tokens as unsupported", () => {
     const toolchain = { family: "python", kind: "CPython", version: "3.12.7" } as const;
     const manual = " -std=gnu99\t-Wall\n-O2 -lm --other ";

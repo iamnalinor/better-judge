@@ -63,9 +63,28 @@ function flagsForStandard(
     : [standard];
 }
 
+function addGcc443WarningCompatibility(
+  { family, kind, version }: Toolchain,
+  source: AppliedCompileOptions["source"],
+  flags: string[],
+): void {
+  if (
+    source === "published" &&
+    family === "c" &&
+    version === "4.4.3" &&
+    flags.includes("-std=gnu99") &&
+    flags.includes("-Wall") &&
+    kind.toLowerCase() === "gcc"
+  ) {
+    // GCC added this -Wall diagnostic in 4.6.
+    flags.push("-Wno-unused-but-set-variable");
+  }
+}
+
 function nativeOptions(
   profile: ReturnType<typeof compileProfile> & { family: "c" | "cpp" },
   options: Pick<AppliedCompileOptions, "source" | "text">,
+  toolchain: Toolchain,
 ): CompilePlan {
   const compileFlags: string[] = [];
   const unsupported: string[] = [];
@@ -83,9 +102,11 @@ function nativeOptions(
       unsupported.push(token);
     }
   }
+  const flags = [...flagsForStandard(profile, standard), ...compileFlags];
+  addGcc443WarningCompatibility(toolchain, options.source, flags);
   return {
     ...profile,
-    flags: [...flagsForStandard(profile, standard), ...compileFlags],
+    flags,
     ...(isLinkMath && { linkMath: true }),
     options: { ...options, unsupported },
   };
@@ -103,5 +124,5 @@ export function resolveCompileOptions(
   const source = options?.manual === undefined ? "published" : "manual";
   return profile.family === "python"
     ? { ...profile, options: { source, text, unsupported: text.match(/\S+/gu) ?? [] } }
-    : nativeOptions({ ...profile, family: profile.family }, { source, text });
+    : nativeOptions({ ...profile, family: profile.family }, { source, text }, toolchain);
 }
