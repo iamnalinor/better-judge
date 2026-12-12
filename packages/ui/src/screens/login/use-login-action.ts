@@ -55,7 +55,7 @@ const resolvePostLoginHref = async ({
 export type LoginAction = {
   readonly mutation: UseMutationResult<unknown, Error, number>;
   /** Credentials are handed off once and never passed through the mutation cache. */
-  readonly submit: (credentials: Credentials) => void;
+  readonly submit: (credentials: Credentials, isSaved?: boolean) => void;
   readonly cancel: () => void;
 };
 
@@ -69,13 +69,25 @@ const useContestSignIn = (
   const navigate = router.useNavigate();
   return async ({
     credentials,
+    isSaved,
     signal,
   }: {
     readonly credentials: Credentials;
+    readonly isSaved: boolean;
     readonly signal: AbortSignal;
   }) => {
     if (contestId === undefined) {
       await app.account?.login(credentials, signal);
+      const user = app.account?.getUser();
+      // Acceptance unmounts the form and aborts its controller before this continuation.
+      if (!isSaved && user !== undefined) {
+        void persistCredentials({
+          credentials: app.credentials,
+          logger: app.logger,
+          login: user.login,
+          password: credentials.password,
+        });
+      }
       return;
     }
     const ref = { instance: app.instance, contestId };
@@ -106,6 +118,7 @@ export const useLoginAction = (
   type SignInAttempt = {
     readonly id: number;
     credentials?: Credentials;
+    readonly isSaved: boolean;
     readonly controller: AbortController;
   };
   const requestRef = useRef<null | SignInAttempt>(null);
@@ -124,17 +137,17 @@ export const useLoginAction = (
       if (current?.id !== id || current.credentials === undefined) {
         throw new DOMException("Sign-in cancelled", "AbortError");
       }
-      const { credentials, controller } = current;
-      requestRef.current = { id, controller };
-      await signIn({ credentials, signal: controller.signal });
+      const { credentials, controller, isSaved } = current;
+      requestRef.current = { id, controller, isSaved };
+      await signIn({ credentials, isSaved, signal: controller.signal });
     },
   });
   const { mutate, reset } = mutation;
   const submit = useCallback(
-    (credentials: Credentials): void => {
+    (credentials: Credentials, isSaved = false): void => {
       cancel();
       const id = ++sequenceRef.current;
-      requestRef.current = { id, credentials, controller: new AbortController() };
+      requestRef.current = { id, credentials, isSaved, controller: new AbortController() };
       mutate(id);
     },
     [cancel, mutate],
