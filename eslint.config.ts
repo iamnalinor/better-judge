@@ -62,6 +62,33 @@ const RESTRICTED_SYNTAX = [
   },
 ] as const;
 
+const HTML_BRANDING_DYNAMIC_IMPORT_RULE = {
+  selector: "ImportExpression > Literal[value=/contract|\\/statement/]",
+  message:
+    "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
+} as const;
+
+const MONACO_DYNAMIC_IMPORT_MESSAGE =
+  "Dynamic imports of monaco-editor are only allowed inside packages/ui/src/editor/monaco-bundle.ts.";
+
+const MONACO_DYNAMIC_IMPORT_RULES = [
+  {
+    selector: "ImportExpression > Literal[value=/^monaco-editor(\\/|$)/]",
+    message: MONACO_DYNAMIC_IMPORT_MESSAGE,
+  },
+  {
+    selector:
+      "ImportExpression[source.type='TemplateLiteral'][source.quasis.0.value.cooked=/^monaco-editor(\\/|$)/]",
+    message: MONACO_DYNAMIC_IMPORT_MESSAGE,
+  },
+] as const;
+
+const HTML_BRANDING_ALLOWED = [
+  "packages/contract/src/index.ts",
+  "packages/provider-*/src/sanitize/sanitize-html.ts",
+  "packages/provider-mock/**",
+];
+
 export default defineConfig([
   globalIgnores(["playwright-report/", "test-results/", "**/dist/", ".cache/", "coverage/"]),
 
@@ -300,22 +327,33 @@ export default defineConfig([
 
   {
     files: ["**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
-    // The contract entry point re-exports the constructor for trusted consumers.
-    ignores: [
-      "packages/contract/src/index.ts",
-      "packages/provider-*/src/sanitize/sanitize-html.ts",
-      "packages/provider-mock/**",
-    ],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...RESTRICTED_SYNTAX,
+        HTML_BRANDING_DYNAMIC_IMPORT_RULE,
+        ...MONACO_DYNAMIC_IMPORT_RULES,
+      ],
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
         {
-          selector: "ImportExpression > Literal[value=/contract|\\/statement/]",
-          message:
-            "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
+          patterns: [
+            {
+              regex: "^monaco-editor(?:/|$)",
+              allowTypeImports: true,
+              message:
+                "Static runtime imports of monaco-editor are forbidden; load Monaco dynamically via monaco-loader.ts.",
+            },
+          ],
         },
       ],
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
+    // The contract entry point re-exports the constructor for trusted consumers.
+    ignores: HTML_BRANDING_ALLOWED,
+    rules: {
       "no-restricted-imports": [
         "error",
         {
@@ -329,6 +367,20 @@ export default defineConfig([
           ],
         },
       ],
+    },
+  },
+  {
+    // Provider HTML sanitizers, mock provider, and contract index may dynamically import the branding module.
+    files: HTML_BRANDING_ALLOWED,
+    rules: {
+      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX, ...MONACO_DYNAMIC_IMPORT_RULES],
+    },
+  },
+  {
+    // Only monaco-bundle.ts may dynamically import monaco-editor modules.
+    files: ["packages/ui/src/editor/monaco-bundle.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX, HTML_BRANDING_DYNAMIC_IMPORT_RULE],
     },
   },
 

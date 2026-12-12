@@ -3,11 +3,25 @@ import type { ResourceLimits } from "./models/problem.ts";
 import type { SampleTest } from "./models/statement.ts";
 
 export type LocalTest = SampleTest & { readonly id: string };
+export type LocalCompileOptions = {
+  /** Options published for this language by the current contest. */
+  readonly published?: string;
+  /** Explicit local override, including an empty string to remove published options. */
+  readonly manual?: string;
+};
+
+export type AppliedCompileOptions = {
+  readonly source: "manual" | "published";
+  readonly text: string;
+  readonly unsupported: readonly string[];
+};
+
 export type RunJob = {
   readonly language: Language;
   readonly source: string;
   readonly tests: readonly LocalTest[];
   readonly limits: Required<ResourceLimits>;
+  readonly compileOptions?: LocalCompileOptions;
 };
 
 type FailureReason = "ML" | "RT" | "TL" | "WA";
@@ -25,13 +39,14 @@ export type LocalTestResult = (
 };
 
 /** approximate is true when the contest toolchain had no match and the runner used its default profile. */
-export type RunReport =
+export type RunReport = { readonly compileOptions?: AppliedCompileOptions } & (
   | { readonly kind: "compileError"; readonly compilerLog: string; readonly approximate: boolean }
   | {
       readonly kind: "executed";
       readonly tests: readonly LocalTestResult[];
       readonly approximate: boolean;
-    };
+    }
+);
 
 export type Runner = {
   /** The UI offers local execution when the contest language has a toolchain in one of these families. */
