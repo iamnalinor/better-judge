@@ -5,6 +5,7 @@ import {
   type LocalTest,
   type RunJob,
   type Runner,
+  type RunProgress,
   type RunReport,
 } from "@better-judge/contract";
 
@@ -16,6 +17,7 @@ export type LocalRunState = {
   readonly submittedTests: readonly LocalTest[];
   readonly error: null | string;
   readonly cancelled: boolean;
+  readonly progress?: RunProgress;
 };
 
 const INITIAL_RUN_STATE: LocalRunState = {
@@ -150,39 +152,33 @@ export const useLocalRunExecution = (
     const controller = new AbortController();
     abortRef.current = controller;
     runningRef.current = true;
-    setState({
-      running: true,
-      report: null,
-      submittedTests: job.tests,
-      error: null,
-      cancelled: false,
-    });
+    setState({ ...INITIAL_RUN_STATE, running: true, submittedTests: job.tests });
 
+    const finish = (next: LocalRunState): void => {
+      if (!mountedRef.current || abortRef.current !== controller) {
+        return;
+      }
+      runningRef.current = false;
+      abortRef.current = null;
+      setState(next);
+    };
     const execute = async (): Promise<void> => {
       try {
-        const report = await runJob(runner, job, {
+        const reportingJob: RunJob = {
+          ...job,
+          onProgress: (progress) => {
+            if (mountedRef.current && abortRef.current === controller) {
+              setState((prev) => ({ ...prev, progress }));
+            }
+          },
+        };
+        const report = await runJob(runner, reportingJob, {
           signal: controller.signal,
           loadPublishedOptions,
         });
-        if (!mountedRef.current || abortRef.current !== controller) {
-          return;
-        }
-        runningRef.current = false;
-        abortRef.current = null;
-        setState({
-          running: false,
-          report,
-          submittedTests: job.tests,
-          error: null,
-          cancelled: false,
-        });
+        finish({ ...INITIAL_RUN_STATE, report, submittedTests: job.tests });
       } catch (error) {
-        if (!mountedRef.current || abortRef.current !== controller) {
-          return;
-        }
-        runningRef.current = false;
-        abortRef.current = null;
-        setState(buildFailureState(job.tests, error, controller.signal.aborted));
+        finish(buildFailureState(job.tests, error, controller.signal.aborted));
       }
     };
 

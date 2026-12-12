@@ -1,9 +1,10 @@
 import type { JSX } from "react";
 
+import type { RunProgress } from "@better-judge/contract";
+
 import type { LocalRunState } from "./use-local-run.ts";
 
 import { ErrorPanel } from "../kit/feedback/error-panel.tsx";
-import { Spinner } from "../kit/primitives/icons.tsx";
 import { LocalRunResult } from "./local-run-result.tsx";
 
 export const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => (
@@ -20,6 +21,27 @@ export const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JS
   </>
 );
 
+const WorkspaceRunProgress = ({
+  progress,
+}: {
+  readonly progress: RunProgress | undefined;
+}): JSX.Element => {
+  const test = progress?.phase === "test" ? progress : undefined;
+  const starting = progress === undefined ? "Запуск" : "Компиляция";
+  const label =
+    test === undefined ? starting : `Тест ${String(test.index)} из ${String(test.total)}`;
+  return (
+    <div className="m-auto flex w-48 max-w-full flex-col items-center gap-2 text-muted">
+      <span role="status">{label}</span>
+      <progress
+        aria-label="Ход локального запуска"
+        className="h-2 w-full accent-current"
+        {...(test !== undefined && { max: test.total, value: test.index - 1 })}
+      />
+    </div>
+  );
+};
+
 export const WorkspaceRunResult = ({
   canRun,
   state,
@@ -28,12 +50,7 @@ export const WorkspaceRunResult = ({
   readonly state: LocalRunState;
 }): JSX.Element => {
   if (state.running) {
-    return (
-      <div className="m-auto flex items-center gap-2 text-muted" role="status">
-        <Spinner />
-        Запуск
-      </div>
-    );
+    return <WorkspaceRunProgress progress={state.progress} />;
   }
   if (state.report === null && state.error === null && !state.cancelled) {
     return (

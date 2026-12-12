@@ -133,6 +133,35 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("shows actual compilation and test progress for the submitted test count", async () => {
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run }, 2);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Запустить" }));
+    const notify = run.mock.calls[0]?.[0].onProgress;
+
+    act(() => {
+      notify?.({ phase: "compile" });
+    });
+    expect(screen.getByText("Компиляция")).toBeVisible();
+
+    for (const index of [1, 2]) {
+      act(() => {
+        notify?.({ phase: "test", index, total: 2 });
+      });
+      expect(screen.getByText(`Тест ${String(index)} из 2`)).toBeVisible();
+      expect(screen.getByRole("progressbar")).toHaveAttribute("max", "2");
+      expect(screen.getByRole("progressbar")).toHaveAttribute("value", String(index - 1));
+    }
+
+    await act(async () => {
+      deferred.resolve({ kind: "executed", approximate: false, tests: [] });
+      await deferred.promise;
+    });
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    app.dispose();
+  });
+
   it("aborts pending work when the session is replaced for the same user", async () => {
     const deferred = Promise.withResolvers<RunReport>();
     const run = vi.fn<Runner["run"]>(() => deferred.promise);

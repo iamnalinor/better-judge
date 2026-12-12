@@ -115,6 +115,7 @@ async function runTest(
 async function compileJob(context: Context, profile: CompilePlan) {
   const { slot, signal, job } = context;
   const worker = await slot.prepare(job.limits.memoryBytes, signal);
+  job.onProgress?.({ phase: "compile" });
   context.logger?.debug("compile");
   const start = performance.now();
   const compilation = await withWatchdog(
@@ -169,7 +170,8 @@ async function execute(context: Context, profile: CompilePlan): Promise<RunRepor
     throw new Error("Invalid compiler response");
   }
   const tests: LocalTestResult[] = [];
-  for (const test of job.tests) {
+  for (const [offset, test] of job.tests.entries()) {
+    job.onProgress?.({ phase: "test", index: offset + 1, total: job.tests.length });
     tests.push(await runTest(context, compilation.program, test));
   }
   return { kind: "executed", tests, ...metadata };

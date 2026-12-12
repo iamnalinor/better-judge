@@ -16,12 +16,17 @@ export type AppliedCompileOptions = {
   readonly unsupported: readonly string[];
 };
 
+export type RunProgress =
+  | { readonly phase: "compile" }
+  | { readonly phase: "test"; readonly index: number; readonly total: number };
+
 export type RunJob = {
   readonly language: Language;
   readonly source: string;
   readonly tests: readonly LocalTest[];
   readonly limits: Required<ResourceLimits>;
   readonly compileOptions?: LocalCompileOptions;
+  readonly onProgress?: (progress: RunProgress) => void;
 };
 
 type FailureReason = "ML" | "RT" | "TL" | "WA";
