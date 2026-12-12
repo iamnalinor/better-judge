@@ -504,6 +504,38 @@ describe("account password manager", () => {
     app.dispose();
   });
 
+  it.each(["saved", "manual"])(
+    "masks a %s account password while the judge responds",
+    async (source) => {
+      const saved = { login: "student1", password: "s3cret" };
+      const credentials = createMockCredentialStore(source === "saved" ? saved : undefined);
+      const { login, provider } = accountProvider();
+      const response = Promise.withResolvers<never>();
+      login.mockReturnValueOnce(response.promise);
+      const { app, unmount } = mountLogin(provider, "/ejudge/login", { credentials });
+
+      if (source === "manual") {
+        const user = userEvent.setup();
+        await enterCredentials(user);
+        await user.click(screen.getByRole("button", { name: "Войти" }));
+      }
+      await screen.findByRole("button", { name: /^Входим/u });
+      const input = passwordInput();
+      expect(input).toHaveAttribute("placeholder", "••••••");
+      expect(input).toHaveValue("");
+      expect(hasPasswordInMutationCache(app)).toBe(false);
+
+      response.reject(providerError({ kind: "invalidCredentials", retryable: false }, "denied"));
+      await screen.findByRole("alert");
+      expect(input).not.toHaveAttribute("placeholder");
+      expect(input).toHaveValue("");
+      expect(credentials.store).not.toHaveBeenCalled();
+      unmount();
+      expect(input).toHaveValue("");
+      app.dispose();
+    },
+  );
+
   it("offers a manually entered password only after account acceptance", async () => {
     const user = userEvent.setup();
     const credentials = createMockCredentialStore();

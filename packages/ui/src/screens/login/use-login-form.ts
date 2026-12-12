@@ -153,6 +153,7 @@ export type LoginFormState = {
   readonly handleSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly isBusy: boolean;
   readonly loginRef: RefObject<HTMLInputElement | null>;
+  readonly passwordMask: string | undefined;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
   readonly resetErrors: () => void;
   readonly setHasPassword: (hasValue: boolean) => void;
@@ -265,13 +266,28 @@ export const useLoginForm = (
     [loginRef, passwordRef, setHasLogin, setHasPassword],
   );
   const syncFields = useAutofillSync(fields);
-  const submit = useLoginSubmit({ action, fields, shouldClearPassword: isAccountLogin });
+  const [passwordLength, setPasswordLength] = useState(0);
+  const { submit: submitCredentials } = action;
+  const submitWithMask: LoginAction["submit"] = useCallback(
+    (credentials, isSaved) => {
+      if (isAccountLogin) {
+        setPasswordLength(credentials.password.length);
+      }
+      submitCredentials(credentials, isSaved);
+    },
+    [isAccountLogin, submitCredentials],
+  );
+  const submit = useLoginSubmit({
+    action: { ...action, submit: submitWithMask },
+    fields,
+    shouldClearPassword: isAccountLogin,
+  });
   const { savedLogin, setSavedLogin } = useSavedLogin({
     initialLogin,
     isAccountLogin,
     loginRef,
     passwordRef,
-    submitCredentials: action.submit,
+    submitCredentials: submitWithMask,
     syncFields,
   });
 
@@ -289,6 +305,7 @@ export const useLoginForm = (
     canSubmit: !isBusy && hasLogin && hasPassword,
     isBusy,
     loginRef,
+    passwordMask: isAccountLogin && isBusy ? "•".repeat(passwordLength) : undefined,
     passwordRef,
     setHasPassword,
     setLogin: (value) => {

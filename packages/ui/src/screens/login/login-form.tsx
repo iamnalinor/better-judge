@@ -25,6 +25,7 @@ type LoginFormBodyProps = {
   readonly onPasswordPresenceChange: (hasValue: boolean) => void;
   readonly onSyncFields: () => void;
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
+  readonly passwordMask: string | undefined;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
 };
 
@@ -35,10 +36,17 @@ const LoginCredentials = ({
   loginRef,
   onLoginChange,
   onPasswordPresenceChange,
+  passwordMask,
   passwordRef,
 }: Pick<
   LoginFormBodyProps,
-  "isBusy" | "login" | "loginRef" | "onLoginChange" | "onPasswordPresenceChange" | "passwordRef"
+  | "isBusy"
+  | "login"
+  | "loginRef"
+  | "onLoginChange"
+  | "onPasswordPresenceChange"
+  | "passwordMask"
+  | "passwordRef"
 > & {
   readonly formId: string;
 }): JSX.Element => (
@@ -70,6 +78,7 @@ const LoginCredentials = ({
           onPasswordPresenceChange(event.target.value.length > 0);
         }}
         ref={passwordRef}
+        {...(passwordMask !== undefined && { placeholder: passwordMask })}
       />
     </Field>
   </>
@@ -129,6 +138,7 @@ export const LoginFormBody = ({
   onPasswordPresenceChange,
   onSyncFields,
   onSubmit,
+  passwordMask,
   passwordRef,
   savedLogin,
 }: LoginFormBodyProps): JSX.Element => {
@@ -165,6 +175,7 @@ export const LoginFormBody = ({
         loginRef={loginRef}
         onLoginChange={onLoginChange}
         onPasswordPresenceChange={onPasswordPresenceChange}
+        passwordMask={passwordMask}
         passwordRef={passwordRef}
       />
       {errorText !== undefined && errorText.length > 0 && (
