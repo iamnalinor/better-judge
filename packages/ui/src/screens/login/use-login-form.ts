@@ -8,7 +8,12 @@ import {
   useState,
 } from "react";
 
-import { type Credentials, isProviderError } from "@better-judge/contract";
+import {
+  type Credentials,
+  type CredentialStore,
+  isProviderError,
+  type Logger,
+} from "@better-judge/contract";
 
 import type { LoginAction } from "./use-login-action.ts";
 
@@ -143,6 +148,22 @@ export type LoginFormState = {
   readonly savedLogin: null | string;
 };
 
+const readSavedCredentials = async (
+  credentials: CredentialStore,
+  signal: AbortSignal,
+  logger: Logger,
+): Promise<Credentials | null> => {
+  try {
+    return await credentials.get(signal);
+  } catch {
+    // StrictMode and leaving the form both cancel an outstanding credential request.
+    if (!signal.aborted) {
+      logger.warn("Credential lookup failed");
+    }
+    return null;
+  }
+};
+
 /** Lifecycle of the sign-in form: field presence, password manager fills, validation and submit. */
 export const useLoginForm = (
   initialLogin: string,
@@ -162,18 +183,17 @@ export const useLoginForm = (
   );
   const syncFields = useAutofillSync(fields);
   const submit = useLoginSubmit({ action, fields, contestId });
-  const app = useContestApp();
+  const { credentials, instance, logger } = useContestApp();
   const submitCredentials = action.submit;
   const [savedLogin, setSavedLogin] = useState<null | string>(null);
 
   useEffect(() => {
-    const credentials = app.credentials;
     if (credentials === undefined || initialLogin.length > 0) {
       return;
     }
     const controller = new AbortController();
     const trySaved = async (): Promise<void> => {
-      const saved = await credentials.get(controller.signal);
+      const saved = await readSavedCredentials(credentials, controller.signal, logger);
       const login = loginRef.current;
       const password = passwordRef.current;
       if (
@@ -190,13 +210,13 @@ export const useLoginForm = (
       password.value = saved.password;
       syncFields();
       setSavedLogin(saved.login);
-      submitCredentials({ instance: app.instance, contestId }, saved);
+      submitCredentials({ instance, contestId }, saved);
     };
     void trySaved();
     return () => {
       controller.abort();
     };
-  }, [app.credentials, app.instance, contestId, initialLogin, submitCredentials, syncFields]);
+  }, [credentials, instance, logger, contestId, initialLogin, submitCredentials, syncFields]);
 
   const isBusy = action.mutation.isPending;
 

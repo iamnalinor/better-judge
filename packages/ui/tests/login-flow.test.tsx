@@ -189,6 +189,32 @@ describe("login screen", () => {
     app.dispose();
   });
 
+  it("accepts native autofill without events when the credential request fails", async () => {
+    const credentials = createMockCredentialStore();
+    credentials.get.mockRejectedValue(new Error("private diagnostic"));
+    const logger = createMockLogger();
+    const login = vi.fn<ContestProvider["login"]>((ref) =>
+      Promise.resolve({ ...createMockSession(), ref }),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      credentials,
+      logger,
+    });
+    const submit = screen.getByRole("button", { name: "Войти" });
+    autofill(screen.getByLabelText<HTMLInputElement>("Логин"), "student1");
+    autofill(passwordInput(), "s3cret");
+    await waitFor(() => {
+      expect(submit).toBeEnabled();
+    });
+    await userEvent.setup().click(submit);
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledOnce();
+    });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith("Credential lookup failed");
+    expect(logger.text()).not.toContain("private diagnostic");
+    app.dispose();
+  });
+
   it("keeps the filled login when the user edits the password", async () => {
     const user = userEvent.setup();
     const { app } = mountLogin(createMockProvider(), "/ejudge/login?contestId=2401");
