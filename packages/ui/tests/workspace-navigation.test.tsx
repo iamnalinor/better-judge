@@ -244,6 +244,54 @@ it.each([true, false])(
   },
 );
 
+it("opens the previously selected task while contest-wide submissions are still loading", async () => {
+  const base = await contestWithThreeSubmissions();
+  const status = await base.status();
+  const stored = JSON.stringify([
+    TEST_INSTANCE.origin,
+    TEST_INSTANCE.entryPath,
+    TEST_CONTEST_REF.contestId,
+    base.user.id,
+  ]);
+  const key = `bj:last-problem:${stored}`;
+  const selected = { ...problem, id: problemId("22"), title: "Previously selected task" };
+  const problems = [
+    ...Array.from({ length: 21 }, (_, index) => ({ ...problem, id: problemId(String(index + 1)) })),
+    selected,
+  ];
+  const pendingRuns = Promise.withResolvers<readonly RunSummary[]>();
+  const loadProblem = vi.fn<ContestSession["problem"]>(() => Promise.resolve(selected));
+  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+  app.setSession({
+    ...base,
+    catalogStatus: base.status,
+    status: () => Promise.resolve({ ...status, problems }),
+    problem: loadProblem,
+    runs: ({ problemId: id }) => (id === undefined ? pendingRuns.promise : Promise.resolve([])),
+  });
+  localStorage.setItem(key, selected.id);
+  const { unmount } = render(
+    <ContestAppProvider app={app} router={adapter}>
+      <MemoryRouter initialEntries={["/ejudge/2401"]}>
+        <LocationLine />
+        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} />
+      </MemoryRouter>
+    </ContestAppProvider>,
+  );
+
+  try {
+    await waitFor(() => {
+      expect(loadProblem.mock.calls[0]?.[0]).toBe(selected.id);
+      showsPage("/ejudge/2401/22");
+    });
+  } finally {
+    pendingRuns.resolve([]);
+    unmount();
+    localStorage.removeItem(key);
+    app.dispose();
+  }
+});
+
 it("prioritizes the active task and reads the remaining sidebar scores one at a time", async () => {
   const base = await contestWithThreeSubmissions();
   const status = await base.status();

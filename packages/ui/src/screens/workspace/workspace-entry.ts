@@ -30,19 +30,24 @@ export const entryProblem = ({
   userId,
   problems,
   runs,
+  canResumeWhileRunsLoad,
 }: {
   readonly ref: ContestRef;
   readonly userId: string | undefined;
   readonly problems: readonly ProblemSummary[];
   readonly runs: readonly RunSummary[] | undefined;
+  readonly canResumeWhileRunsLoad: boolean;
 }): ProblemSummary | undefined => {
-  if (runs === undefined) {
+  if (!canResumeWhileRunsLoad && runs === undefined) {
     return undefined;
   }
   const last = userId === undefined ? null : loadLastProblem(ref, userId);
   const lastProblem = problems.find((problem) => problem.id === last);
   if (lastProblem !== undefined) {
     return lastProblem;
+  }
+  if (runs === undefined) {
+    return undefined;
   }
   const { solved } = summarizeProgress(runs, problems);
   return problems.find((problem) => !solved.has(problem.id)) ?? problems[0];

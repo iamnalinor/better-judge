@@ -115,6 +115,7 @@ const useWorkspaceLanguages = (
 };
 
 const useProblemWorkspaceData = ({
+  canResumeWhileRunsLoad,
   contestRef,
   rawProblemId,
   problems,
@@ -122,6 +123,7 @@ const useProblemWorkspaceData = ({
   status,
   userId,
 }: {
+  readonly canResumeWhileRunsLoad: boolean;
   readonly contestRef: ContestRef;
   readonly rawProblemId: string | undefined;
   readonly problems: readonly ProblemSummary[];
@@ -131,7 +133,7 @@ const useProblemWorkspaceData = ({
 }) => {
   const activeProblemSummary =
     rawProblemId === undefined
-      ? entryProblem({ ref: contestRef, userId, problems, runs })
+      ? entryProblem({ ref: contestRef, userId, problems, runs, canResumeWhileRunsLoad })
       : status?.problems.find((item) => item.id === brandProblemId(rawProblemId));
   const activeProblemId = activeProblemSummary?.id;
 
@@ -204,7 +206,9 @@ export const useWorkspaceModel = (
 
   useWorkspaceRunPolling(contestRef, allRunsQuery.data, openRunId);
 
+  const isDeferred = hasDeferredResults(session);
   const problem = useProblemWorkspaceData({
+    canResumeWhileRunsLoad: isDeferred,
     contestRef,
     rawProblemId,
     problems,
@@ -229,7 +233,7 @@ export const useWorkspaceModel = (
 
   return {
     ...problem,
-    isDeferred: hasDeferredResults(session),
+    isDeferred,
     adjustedNow,
     results,
     allRunsQuery,
