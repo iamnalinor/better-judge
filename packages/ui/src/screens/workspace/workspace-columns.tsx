@@ -3,6 +3,7 @@ import { type JSX, type ReactNode, useCallback, useState } from "react";
 import type { ContestRef, LanguageId, ProblemId, RunId } from "@better-judge/contract";
 
 import type { LangCompileOptionsConfig } from "./lang-picker.tsx";
+import type { WorkspaceModel } from "./use-workspace-state.ts";
 import type { WorkspaceTabState } from "./workspace-route.ts";
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
@@ -12,7 +13,7 @@ import {
   saveCompileOverride,
 } from "./compiler-settings.ts";
 import { formatBlockingDeadlineNotice } from "./deadline-helpers.tsx";
-import { useSubmitAction, type WorkspaceModel } from "./use-workspace-state.ts";
+import { useSubmitAction } from "./use-submit-action.ts";
 import {
   WorkspaceBottomCard,
   WorkspaceEditorCard,
@@ -45,7 +46,6 @@ const editorCard = ({
   readonly submit: ReturnType<typeof useSubmitAction>;
 }): JSX.Element => {
   const { adjustedNow, availableLanguages, draft, draftKey, hasDeadlines, selectedLangId } = model;
-  const { isJustSent, mutation } = submit;
   const isSubmittable = model.problemQuery.data?.submittable ?? false;
   const blockingNotice = hasDeadlines
     ? formatBlockingDeadlineNotice(model.deadlinesQuery.data ?? [], activeProblemId, adjustedNow)
@@ -54,7 +54,7 @@ const editorCard = ({
     selectedLangId !== undefined &&
     isSubmittable &&
     draft.code.trim().length > 0 &&
-    !mutation.isPending;
+    !submit.isPending;
 
   return (
     <WorkspaceEditorCard
@@ -64,18 +64,18 @@ const editorCard = ({
       compileOptions={compileOptions}
       draftKey={draftKey}
       embedded={!isWide}
-      justSent={isJustSent}
+      justSent={submit.isJustSent}
       languages={availableLanguages}
       onCheckRuns={() => {
-        mutation.reset();
+        submit.reset();
         onCheckRuns();
       }}
       onCodeChange={model.setCode}
-      onDismissSubmitError={mutation.reset}
+      onDismissSubmitError={submit.reset}
       onSelectLang={model.setLanguageId}
       onSubmit={() => {
         if (canSubmit) {
-          mutation.mutate({
+          submit.send({
             problemId: activeProblemId,
             languageId: selectedLangId,
             source: draft.code,
@@ -84,8 +84,8 @@ const editorCard = ({
       }}
       renderEditor={renderEditor}
       selectedLangId={selectedLangId}
-      sending={mutation.isPending}
-      submitError={mutation.isError ? mutation.error : null}
+      sending={submit.isPending}
+      submitError={submit.error}
       submittable={isSubmittable}
     />
   );
@@ -185,8 +185,8 @@ export const useWorkspaceEditorColumn = (
   const submit = useSubmitAction({
     contestRef,
     onSubmitted: onAfterSubmit,
-    ...(activeProblemId !== undefined && { activeProblemId }),
-    ...(user !== undefined && { userId: user.id }),
+    draftKey: model.draftKey,
+    userId: user?.id,
   });
   if (activeProblemId === undefined) {
     return { editorCard: null, bottomCard: null };
@@ -251,12 +251,15 @@ export const WorkspaceStatement = ({
       deadlineNotes={model.hasDeadlines ? (model.deadlinesQuery.data ?? []) : []}
       editorCode={model.draft.code}
       hasDeadlines={model.hasDeadlines}
-      isStatementPending={model.statementQuery.isPending || model.problemQuery.isPending}
+      isStatementPending={model.statementQuery.isPending}
       languages={statusQuery.data?.languages ?? []}
       leftTab={tabs.leftTab}
       loadAttachment={loadAttachment}
       onChangeLeftTab={(tab) => {
         tabs.updateTabUrl(tab, null, true);
+      }}
+      onRetryProblem={() => {
+        void model.problemQuery.refetch();
       }}
       onRetryStatement={() => {
         void model.statementQuery.refetch();
@@ -267,6 +270,7 @@ export const WorkspaceStatement = ({
       openRunId={tabs.openRunId}
       phase={statusQuery.data?.phase}
       problemDetails={model.problemQuery.data}
+      problemError={model.problemQuery.error}
       problemRuns={problemRunsQuery.data ?? []}
       problemSummary={model.activeProblemSummary}
       runsError={

@@ -8,6 +8,7 @@ import {
   type ContestSession,
   type ProblemDetails,
   problemId,
+  providerError,
   type RunDetails,
   runId,
   type RunSummary,
@@ -189,6 +190,39 @@ describe("run polling", () => {
     app.dispose();
   });
 
+  it("keeps polling the same run in two independent query clients", async () => {
+    const clock = createClock();
+    const clients = [0, 1].map(() => {
+      const run = vi.fn<ContestSession["run"]>(() => Promise.resolve(details({ kind: "RUN" })));
+      const { app, wrapper } = mountHook(run);
+      const view = renderHook(() => useRunQuery(TEST_CONTEST_REF, rid), { wrapper });
+      return { app, run, view };
+    });
+    await clock.advanceTo(3750);
+    for (const { app, run, view } of clients) {
+      expect(run).toHaveBeenCalledTimes(3);
+      view.unmount();
+      app.dispose();
+    }
+  });
+
+  it("hands polling over when the first observer leaves the shared client", async () => {
+    const clock = createClock();
+    const run = vi.fn<ContestSession["run"]>(() => Promise.resolve(details({ kind: "RUN" })));
+    const { app, wrapper } = mountHook(run);
+    const first = renderHook(() => useRunQuery(TEST_CONTEST_REF, rid), { wrapper });
+    const second = renderHook(() => useRunQuery(TEST_CONTEST_REF, rid), { wrapper });
+    await clock.advanceTo(1500);
+    expect(run).toHaveBeenCalledTimes(2);
+    first.unmount();
+    await clock.advanceTo(3750);
+    expect(run).toHaveBeenCalledTimes(3);
+    second.unmount();
+    await clock.advance(10_000);
+    expect(run).toHaveBeenCalledTimes(3);
+    app.dispose();
+  });
+
   it("sends one request per interval when two views observe the same run", async () => {
     const clock = createClock();
     const run = vi.fn<ContestSession["run"]>(() => Promise.resolve(details({ kind: "RUN" })));
@@ -268,7 +302,7 @@ const mountScreen = (
 };
 
 /** A contest where the opened submission and a newer one are both still being judged. */
-const twoJudgingRuns = () => {
+const twoJudgingRuns = (isListed: boolean) => {
   const answers = new Map<string, number>();
   const verdictOf = (id: string): Verdict =>
     (answers.get(id) ?? 0) >= 2 ? { kind: "OK" } : { kind: "RUN" };
@@ -282,7 +316,7 @@ const twoJudgingRuns = () => {
   });
   const runs = vi.fn<ContestSession["runs"]>(() =>
     Promise.resolve(
-      ["1", "2"].map((id) => ({
+      (isListed ? ["1", "2"] : ["2"]).map((id) => ({
         ...summary(verdictOf(id)),
         id: runId(id),
         submittedAt: Number(id) * 1000,
@@ -363,40 +397,68 @@ describe("run polling on screens", () => {
     app.dispose();
   });
 
-  it("polls the opened submission alone while it is judged, then the newer one", async () => {
+  it.each([true, false])(
+    "polls only the open run until final, then the next active run (open run listed: %s)",
+    async (isListed) => {
+      const clock = createClock();
+      const { askedFor, run, session } = twoJudgingRuns(isListed);
+      const { app } = mountScreen(
+        session,
+        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
+        "/ejudge/2401/1?tab=runs&run=1",
+      );
+
+      await clock.settle();
+      expect(screen.getByRole("link", { name: "Страница посылки" })).toHaveAttribute(
+        "href",
+        "/ejudge/2401/runs/1",
+      );
+      // The newer run being judged is not polled behind the opened one.
+      expect(askedFor("1")).toBe(1);
+      expect(askedFor("2")).toBe(0);
+
+      await clock.advanceTo(1490);
+      expect(run).toHaveBeenCalledTimes(1);
+      await clock.advanceTo(1515);
+      // The opened run got its final verdict, and only then the newer one takes over.
+      expect(askedFor("1")).toBe(2);
+      expect(askedFor("2")).toBe(1);
+      expect(screen.queryByText("Тестируется")).toBeNull();
+
+      await clock.advanceTo(3025);
+      expect(askedFor("2")).toBe(2);
+      // The problem badge follows the last verdict without the user leaving the opened run.
+      expect(screen.getByRole("button", { name: /Полное решение/u })).toBeVisible();
+
+      // Both verdicts are final: nothing is asked again.
+      await clock.advance(60_000);
+      expect(askedFor("1")).toBe(2);
+      expect(askedFor("2")).toBe(2);
+      app.dispose();
+    },
+  );
+
+  it("polls the listed run after the unlisted open run fails without details", async () => {
     const clock = createClock();
-    const { askedFor, run, session } = twoJudgingRuns();
+    const { askedFor, run, session } = twoJudgingRuns(false);
+    const opened = Promise.withResolvers<RunDetails>();
+    run.mockReturnValueOnce(opened.promise);
     const { app } = mountScreen(
       session,
       <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
       "/ejudge/2401/1?tab=runs&run=1",
     );
 
-    await clock.settle();
-    expect(screen.getByRole("link", { name: "Страница посылки" })).toHaveAttribute(
-      "href",
-      "/ejudge/2401/runs/1",
-    );
-    // The newer run being judged is not polled behind the opened one.
+    await clock.advance(3000);
     expect(askedFor("1")).toBe(1);
     expect(askedFor("2")).toBe(0);
 
-    await clock.advanceTo(1490);
-    expect(run).toHaveBeenCalledTimes(1);
-    await clock.advanceTo(1515);
-    // The opened run got its final verdict, and only then the newer one takes over.
-    expect(askedFor("1")).toBe(2);
+    opened.reject(providerError({ kind: "notFound", retryable: false }, null));
+    await clock.settle();
     expect(askedFor("2")).toBe(1);
-    expect(screen.queryByText("Тестируется")).toBeNull();
 
-    await clock.advanceTo(3025);
-    expect(askedFor("2")).toBe(2);
-    // The problem badge follows the last verdict without the user leaving the opened run.
-    expect(screen.getByRole("button", { name: /Полное решение/u })).toBeVisible();
-
-    // Both verdicts are final: nothing is asked again.
-    await clock.advance(60_000);
-    expect(askedFor("1")).toBe(2);
+    await clock.advance(1600);
+    expect(askedFor("1")).toBe(1);
     expect(askedFor("2")).toBe(2);
     app.dispose();
   });

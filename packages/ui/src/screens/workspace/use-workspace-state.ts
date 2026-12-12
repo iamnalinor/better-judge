@@ -1,6 +1,6 @@
-import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   problemId as brandProblemId,
@@ -15,23 +15,15 @@ import {
   type RunId,
   type RunSummary,
   type Statement,
-  type SubmitReceipt,
   type UserIdentity,
 } from "@better-judge/contract";
 
-import {
-  useContestApp,
-  useContestMutation,
-  useSession,
-  useSessionUser,
-} from "../../app/contest-app-provider.tsx";
-import { contestQueryKeys } from "../../app/query-keys.ts";
-import { findActiveRun } from "../parts/active-run.ts";
+import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
+import { useWorkspaceRunPolling } from "../parts/active-run.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
   useProblemQuery,
-  useRunQuery,
   useRunsQuery,
   useStatementQuery,
 } from "../parts/session-queries.ts";
@@ -42,12 +34,6 @@ export type WorkspaceDraftState = {
   readonly key: string;
   readonly code: string;
   readonly languageId?: LanguageId;
-};
-
-export type SubmitVariables = {
-  readonly problemId: ProblemId;
-  readonly languageId: LanguageId;
-  readonly source: string;
 };
 
 export type WorkspaceModel = {
@@ -154,62 +140,6 @@ const filterAllowedLanguages = (
   return all.filter((item) => allowed.has(item.id));
 };
 
-export const useSubmitAction = (options: {
-  readonly contestRef: ContestRef;
-  readonly activeProblemId?: ProblemId;
-  readonly userId?: string;
-  readonly onSubmitted: (runId: RunId) => void;
-}): {
-  readonly isJustSent: boolean;
-  readonly mutation: UseMutationResult<SubmitReceipt, Error, SubmitVariables>;
-} => {
-  const app = useContestApp();
-  const [isJustSent, setIsJustSent] = useState(false);
-  const timerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  // Submit NEVER retries automatically (useContestMutation enforces retry: false; runWithSession omits retryOnSessionExpired).
-  const mutation = useContestMutation<SubmitReceipt, Error, SubmitVariables>({
-    mutationFn: async (input) =>
-      await app.runWithSession(
-        options.contestRef,
-        async (active, sig) => await active.submit(input, sig),
-      ),
-    onSuccess: (receipt) => {
-      if (options.userId !== undefined && options.activeProblemId !== undefined) {
-        void app.queryClient.invalidateQueries({
-          queryKey: contestQueryKeys.runs(options.contestRef, options.userId),
-        });
-        void app.queryClient.invalidateQueries({
-          queryKey: contestQueryKeys.runs(
-            options.contestRef,
-            options.userId,
-            options.activeProblemId,
-          ),
-        });
-      }
-      setIsJustSent(true);
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-      }
-      timerRef.current = setTimeout(() => {
-        setIsJustSent(false);
-        timerRef.current = null;
-      }, 1100);
-      options.onSubmitted(receipt.runId);
-    },
-  });
-
-  return { isJustSent, mutation };
-};
-
 const useWorkspaceLanguages = (
   languages: readonly Language[] | undefined,
   allowed: readonly LanguageId[] | undefined,
@@ -286,17 +216,7 @@ export const useWorkspaceModel = (
   const allRunsQuery = useRunsQuery(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
 
-  // One run is polled at a time: the submission opened in the panel while it is being judged,
-  // otherwise the newest one that is. The detail panel observes the same run, so the statement tab
-  // and the problem badges keep updating without a second request.
-  const activeRun = useMemo(
-    () => findActiveRun(allRunsQuery.data, openRunId),
-    [allRunsQuery.data, openRunId],
-  );
-  useRunQuery(contestRef, activeRun?.id, {
-    ...(activeRun !== undefined && { initialVerdict: activeRun.verdict }),
-    poll: true,
-  });
+  useWorkspaceRunPolling(contestRef, allRunsQuery.data, openRunId);
 
   const problem = useProblemWorkspaceData({
     contestRef,

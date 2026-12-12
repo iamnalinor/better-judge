@@ -5,59 +5,44 @@ import { Fragment, type JSX, type ReactNode } from "react";
 import { Tex } from "../../../kit/display/tex.tsx";
 import {
   type AttachmentLoader,
+  type AttachmentOptions,
   extractAttachmentFile,
   isSafeExternalHref,
   useAttachmentBlobUrl,
 } from "./statement-attachments.ts";
 
-const attachmentFallbackLabel = (isFailed: boolean, alt: string, file: string): string => {
-  if (isFailed) {
-    return `Не удалось загрузить изображение (${file})`;
-  }
-  return alt.length > 0 ? alt : file;
-};
-
-const AttachmentImage = ({
-  alt,
-  file,
-  loadAttachment,
-  title,
-}: {
+type AttachmentProps = ({ readonly alt: string } | { readonly children: ReactNode }) & {
   readonly file: string;
-  readonly alt: string;
   readonly title?: string;
   readonly loadAttachment?: AttachmentLoader;
-}): JSX.Element => {
-  const { failed, url } = useAttachmentBlobUrl(file, loadAttachment);
-  if (url === null) {
+};
+
+const Attachment = (props: AttachmentProps): JSX.Element => {
+  const { file, loadAttachment, title } = props;
+  const { failure, url } = useAttachmentBlobUrl(file, loadAttachment);
+  if (failure !== null) {
     return (
-      <span className="inline-block rounded-md bg-wash2 px-2 py-1 text-caption text-muted">
-        {attachmentFallbackLabel(failed, alt, file)}
+      <span className="text-muted">
+        <span>{"alt" in props ? props.alt : props.children}</span>{" "}
+        <span className="text-bad">{`Не удалось загрузить ${file}: ${failure}`}</span>
       </span>
     );
   }
-  return (
-    <img
-      alt={alt}
-      className="my-2 max-w-full rounded-md border border-rule"
-      src={url}
-      title={title}
-    />
-  );
-};
-
-const AttachmentLink = ({
-  children,
-  file,
-  loadAttachment,
-  title,
-}: {
-  readonly file: string;
-  readonly title?: string;
-  readonly children: ReactNode;
-  readonly loadAttachment?: AttachmentLoader;
-}): JSX.Element => {
-  const { url } = useAttachmentBlobUrl(file, loadAttachment);
+  if ("alt" in props) {
+    return url === null ? (
+      <span className="inline-block rounded-md bg-wash2 px-2 py-1 text-caption text-muted">
+        {props.alt.length > 0 ? props.alt : file}
+      </span>
+    ) : (
+      <img
+        alt={props.alt}
+        className="my-2 max-w-full rounded-md border border-rule"
+        src={url}
+        title={title}
+      />
+    );
+  }
+  const { children } = props;
   if (url === null) {
     return <span className="text-muted underline decoration-rule2">{children}</span>;
   }
@@ -76,20 +61,22 @@ const AttachmentLink = ({
 
 const renderLinkToken = (
   token: Tokens.Link,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element => {
-  const children = renderInlineTokens(token.tokens, loadAttachment, key);
-  const file = extractAttachmentFile(token.href);
+  const children = renderInlineTokens(token.tokens, attachments, key);
+  const file = extractAttachmentFile(token.href, attachments.instance);
   if (file !== null) {
     return (
-      <AttachmentLink
+      <Attachment
         file={file}
-        {...(loadAttachment !== undefined && { loadAttachment })}
+        {...(attachments.loadAttachment !== undefined && {
+          loadAttachment: attachments.loadAttachment,
+        })}
         {...(token.title !== null && token.title !== undefined && { title: token.title })}
       >
         {children}
-      </AttachmentLink>
+      </Attachment>
     );
   }
   if (!isSafeExternalHref(token.href)) {
@@ -109,17 +96,16 @@ const renderLinkToken = (
   );
 };
 
-const renderImageToken = (
-  token: Tokens.Image,
-  loadAttachment: AttachmentLoader | undefined,
-): JSX.Element => {
-  const file = extractAttachmentFile(token.href);
+const renderImageToken = (token: Tokens.Image, attachments: AttachmentOptions): JSX.Element => {
+  const file = extractAttachmentFile(token.href, attachments.instance);
   if (file !== null) {
     return (
-      <AttachmentImage
+      <Attachment
         alt={token.text}
         file={file}
-        {...(loadAttachment !== undefined && { loadAttachment })}
+        {...(attachments.loadAttachment !== undefined && {
+          loadAttachment: attachments.loadAttachment,
+        })}
         {...(token.title !== null && { title: token.title })}
       />
     );
@@ -142,7 +128,7 @@ const childTokensOf = (token: Token): readonly Token[] | undefined =>
 
 const renderEmphasisToken = (
   token: Token,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element | null => {
   const children = childTokensOf(token);
@@ -150,14 +136,12 @@ const renderEmphasisToken = (
     return null;
   }
   if (token.type === "strong") {
-    return <strong>{renderInlineTokens(children, loadAttachment, key)}</strong>;
+    return <strong>{renderInlineTokens(children, attachments, key)}</strong>;
   }
   if (token.type === "em") {
-    return <em>{renderInlineTokens(children, loadAttachment, key)}</em>;
+    return <em>{renderInlineTokens(children, attachments, key)}</em>;
   }
-  return token.type === "del" ? (
-    <del>{renderInlineTokens(children, loadAttachment, key)}</del>
-  ) : null;
+  return token.type === "del" ? <del>{renderInlineTokens(children, attachments, key)}</del> : null;
 };
 
 const renderLeafInline = (token: Token): JSX.Element | null => {
@@ -187,7 +171,7 @@ const isImageToken = (token: Token): token is Tokens.Image =>
 
 export const renderInlineToken = (
   token: Token,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   key: string,
 ): JSX.Element => {
   const leaf = renderLeafInline(token);
@@ -195,18 +179,18 @@ export const renderInlineToken = (
     return leaf;
   }
   if (isLinkToken(token)) {
-    return renderLinkToken(token, loadAttachment, key);
+    return renderLinkToken(token, attachments, key);
   }
   if (isImageToken(token)) {
-    return renderImageToken(token, loadAttachment);
+    return renderImageToken(token, attachments);
   }
-  const formatted = renderEmphasisToken(token, loadAttachment, key);
+  const formatted = renderEmphasisToken(token, attachments, key);
   if (formatted !== null) {
     return formatted;
   }
   const children = childTokensOf(token);
   if (children !== undefined) {
-    return <Fragment>{renderInlineTokens(children, loadAttachment, key)}</Fragment>;
+    return <Fragment>{renderInlineTokens(children, attachments, key)}</Fragment>;
   }
   const text = "text" in token && typeof token.text === "string" ? token.text : token.raw;
   return <Tex>{text}</Tex>;
@@ -214,14 +198,14 @@ export const renderInlineToken = (
 
 export const renderInlineTokens = (
   tokens: readonly Token[] | undefined,
-  loadAttachment: AttachmentLoader | undefined,
+  attachments: AttachmentOptions,
   prefix: string,
 ): JSX.Element => (
   <>
     {tokens?.map((token, idx) => (
       // eslint-disable-next-line @eslint-react/no-array-index-key -- immutable AST token list
       <Fragment key={`${prefix}-${idx}`}>
-        {renderInlineToken(token, loadAttachment, `${prefix}-${idx}`)}
+        {renderInlineToken(token, attachments, `${prefix}-${idx}`)}
       </Fragment>
     ))}
   </>

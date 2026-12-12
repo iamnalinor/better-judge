@@ -8,6 +8,8 @@ import {
   bindHtmlContainerAttachments,
   isSafeExternalHref,
 } from "../src/screens/workspace/statement/statement-attachments.ts";
+import { renderMathInHtmlContainer } from "../src/screens/workspace/statement/statement-body.tsx";
+import { TEST_INSTANCE } from "./support/mock-provider.ts";
 
 const fragment = (markup: string): ParentNode => {
   const template = document.createElement("template");
@@ -136,5 +138,57 @@ describe("statement attachments", () => {
     expect(picture?.getAttribute("title")).toBeNull();
     expect(picture?.getAttribute("src")).toBeNull();
     expect(picture?.nextElementSibling).toBeNull();
+  });
+});
+
+describe("statement rendering", () => {
+  it("routes normalized attachment URLs through the loader only for the configured instance", async () => {
+    const entry = new URL(TEST_INSTANCE.entryPath, TEST_INSTANCE.origin);
+    const image = new URL("get-file/plot%201.png", entry);
+    const container = fragment(
+      `<img src="${image.href}"><a href="${entry.href}?action=get-file&amp;file=test.zip">zip</a>
+      <a href="https://elsewhere.test/cgi-bin/get-file/a.zip">external</a>
+      <a href="https://elsewhere.test/cgi-bin/new-client?action=get-file&amp;file=other">external CGI</a>
+      <a href="${entry.origin}/archive/get-file/data.zip">archive</a>`,
+    );
+    const load = vi.fn((file: string) => Promise.resolve(new Blob([file])));
+    const urls = stubObjectUrls();
+    const cleanup = bindHtmlContainerAttachments(container, load, TEST_INSTANCE);
+    try {
+      expect(load.mock.calls.map(([file]) => file)).toEqual(["plot 1.png", "test.zip"]);
+      await vi.waitFor(() => {
+        expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:created-1");
+        expect(container.querySelector("a")?.getAttribute("download")).toBe("test.zip");
+      });
+    } finally {
+      cleanup();
+      urls.restore();
+    }
+  });
+
+  it("names a failed Markdown file alongside its label and gives the reason", async () => {
+    const view = render(
+      <MarkdownStatementBody
+        body="[архив](get-file/data.zip) ![схема](get-file/pic.png)"
+        loadAttachment={() =>
+          Promise.reject(providerError({ kind: "forbidden", retryable: false }, null))
+        }
+      />,
+    );
+    expect(await view.findByText(/Не удалось загрузить data.zip.*Доступ запрещён/u)).toBeVisible();
+    expect(view.getByText("архив")).toBeVisible();
+    expect(await view.findByText(/Не удалось загрузить pic.png.*Доступ запрещён/u)).toBeVisible();
+    expect(view.getByText("схема")).toBeVisible();
+    expect(view.queryByRole("link")).toBeNull();
+  });
+
+  it("typesets a single inline or display token but leaves code and plain text intact", () => {
+    const container = document.createElement("section");
+    container.innerHTML = "<p>$x^2$</p><p>$$y$$</p><code>$x$</code><p>5$</p>";
+    renderMathInHtmlContainer(container);
+    expect(container.querySelector(":scope .math-inline .katex")).not.toBeNull();
+    expect(container.querySelector(":scope .math-display .katex-display")).not.toBeNull();
+    expect(container.querySelector("code")?.textContent).toBe("$x$");
+    expect(container.lastElementChild?.textContent).toBe("5$");
   });
 });

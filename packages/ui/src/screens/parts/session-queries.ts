@@ -1,5 +1,4 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   problemId as brandProblemId,
@@ -22,57 +21,8 @@ import { useContestApp, useSession, useSessionUser } from "../../app/contest-app
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { useRunSummaryCache } from "./run-summary-cache.ts";
 import { useIsDocumentVisible } from "./use-now.ts";
+import { useIsPollerOwner } from "./use-poller-owner.ts";
 import { isPollableVerdict, nextRunPollDelayMs, type RunPollDelay } from "./verdict-format.ts";
-
-const pollerQueues = new Map<string, symbol[]>();
-const pollerListeners = new Set<() => void>();
-
-const notifyPollers = (): void => {
-  for (const listener of pollerListeners) {
-    listener();
-  }
-};
-
-const subscribePollers = (listener: () => void): (() => void) => {
-  pollerListeners.add(listener);
-  return () => {
-    pollerListeners.delete(listener);
-  };
-};
-
-/** Ensures at most one active polling timer per run key even when multiple views observe the same run. */
-const useIsPollerOwner = (key: null | string): boolean => {
-  const [token] = useState(() => Symbol("poller"));
-
-  useEffect(() => {
-    if (key === null) {
-      return;
-    }
-    const queue = pollerQueues.get(key) ?? [];
-    queue.push(token);
-    pollerQueues.set(key, queue);
-    notifyPollers();
-    return () => {
-      const current = pollerQueues.get(key);
-      if (current === undefined) {
-        return;
-      }
-      const next = current.filter((item) => item !== token);
-      if (next.length === 0) {
-        pollerQueues.delete(key);
-      } else {
-        pollerQueues.set(key, next);
-      }
-      notifyPollers();
-    };
-  }, [key, token]);
-
-  return useSyncExternalStore(
-    subscribePollers,
-    () => key !== null && pollerQueues.get(key)?.[0] === token,
-    () => false,
-  );
-};
 
 const useSessionQueryContext = (ref: ContestRef | undefined) => {
   const app = useContestApp();

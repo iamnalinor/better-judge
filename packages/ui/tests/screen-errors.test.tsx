@@ -49,7 +49,13 @@ describe("screen errors", () => {
         userMessage: "Проверь посылку в разделе <Посылки>.",
       },
     );
-    render(<SubmitErrorBanner error={error} onCheckRuns={onCheckRuns} onDismiss={vi.fn()} />);
+    render(
+      <SubmitErrorBanner
+        error={describeUiError(error)}
+        onCheckRuns={onCheckRuns}
+        onDismiss={vi.fn()}
+      />,
+    );
     expect(screen.getByText("Проверь посылку в разделе <Посылки>.")).toBeVisible();
     expect(screen.queryByText("submitOutcomeUnknown: MISSING_RECEIPT")).toBeNull();
     expect(screen.queryByText("sensitive reply")).toBeNull();

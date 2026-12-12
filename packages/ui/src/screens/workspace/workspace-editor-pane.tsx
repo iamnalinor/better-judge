@@ -16,6 +16,8 @@ import type {
   SampleTest,
 } from "@better-judge/contract";
 
+import type { ErrorCopy } from "../parts/error-view.ts";
+
 import { Clip } from "../../kit/primitives/icons.tsx";
 import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
 import { WorkspaceLocalRunPanel } from "./local-run-panel.tsx";
@@ -153,7 +155,7 @@ export type WorkspaceEditorCardProps = {
   readonly justSent: boolean;
   readonly canSubmit: boolean;
   readonly blockingNotice: null | string;
-  readonly submitError: unknown;
+  readonly submitError: ErrorCopy | null;
   readonly onSubmit: () => void;
   readonly onCheckRuns: () => void;
   readonly onDismissSubmitError: () => void;

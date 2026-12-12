@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 
+import type { InstanceRef } from "@better-judge/contract";
+
 import { formatInlineError } from "../../parts/error-view.ts";
 
 export type AttachmentLoader = (file: string, signal?: AbortSignal) => Promise<Blob>;
 
-const RELATIVE_GET_FILE_RE = /^(?:\.\/)?get-file\/(.+)$/i;
 const SAFE_PROTOCOL_RE = /^(?:https?:|mailto:)/i;
 
 const safeDecode = (value: string): string => {
@@ -15,37 +16,49 @@ const safeDecode = (value: string): string => {
   }
 };
 
-const extractQueryAttachment = (trimmed: string, pathOnly: string): null | string => {
-  const queryStart = trimmed.indexOf("?");
-  if (queryStart === -1) {
-    return null;
-  }
-  const queryEnd = trimmed.indexOf("#", queryStart);
-  const query =
-    queryEnd === -1 ? trimmed.slice(queryStart + 1) : trimmed.slice(queryStart + 1, queryEnd);
-  const params = new URLSearchParams(query);
-  const isGetFile = params.get("action") === "get-file" || /(?:^|\/)get-file$/i.test(pathOnly);
-  if (!isGetFile) {
-    return null;
-  }
-  const file = params.get("file") ?? params.get("filename");
-  return file !== null && file.length > 0 ? file : null;
+export type AttachmentOptions = {
+  readonly instance?: InstanceRef;
+  readonly loadAttachment?: AttachmentLoader;
 };
 
-/**
-Extracts an attachment filename from relative or CGI `get-file` URLs inside problem statements.
-Returns null for ordinary external links or unsafe schemes.
-*/
-export const extractAttachmentFile = (rawUrl: string): null | string => {
+const attachmentEntry = (instance: InstanceRef | undefined, target: string): null | URL => {
+  if (instance === undefined) {
+    // Standalone renderers without a trusted base can only resolve relative links.
+    return /^(?:[a-z][a-z\d+.-]*:|\/\/)/iu.test(target)
+      ? null
+      : new URL("https://judge.invalid/new-client");
+  }
+  const entry = URL.parse(instance.entryPath, instance.origin);
+  return entry?.origin === URL.parse(instance.origin)?.origin ? entry : null;
+};
+
+const readAttachmentPath = (url: URL, entry: URL): null | string => {
+  const endpoint = new URL("get-file", entry).pathname;
+  if (url.pathname.startsWith(`${endpoint}/`)) {
+    const file = url.pathname.slice(endpoint.length + 1);
+    return file.length === 0 ? null : safeDecode(file);
+  }
+  if (
+    url.pathname === endpoint ||
+    (url.pathname === entry.pathname && url.searchParams.get("action") === "get-file")
+  ) {
+    const file = url.searchParams.get("file") ?? url.searchParams.get("filename");
+    return file !== null && file.length > 0 ? file : null;
+  }
+  return null;
+};
+
+/** The sanitizer resolves get-file against the CGI entry URL, not the UI host. */
+export const extractAttachmentFile = (rawUrl: string, instance?: InstanceRef): null | string => {
   const trimmed = rawUrl.trim();
-  if (trimmed.length === 0 || /^(?:javascript|vbscript|data):/i.test(trimmed)) {
+  const entry = attachmentEntry(instance, trimmed);
+  if (entry === null) {
     return null;
   }
-  const pathOnly = trimmed.split(/[?#]/, 1)[0] ?? "";
-  const relMatch = RELATIVE_GET_FILE_RE.exec(pathOnly);
-  return relMatch?.[1] !== undefined && relMatch[1].length > 0
-    ? safeDecode(relMatch[1])
-    : extractQueryAttachment(trimmed, pathOnly);
+  const url = URL.parse(trimmed, entry);
+  return url?.origin === entry.origin && url.username === "" && url.password === ""
+    ? readAttachmentPath(url, entry)
+    : null;
 };
 
 /** Allows only http/https/mailto links, anchor hashes, and root-relative paths. */
@@ -63,10 +76,10 @@ export const isSafeExternalHref = (rawUrl: string): boolean => {
 
 export type AttachmentUrlState = {
   readonly url: null | string;
-  readonly failed: boolean;
+  readonly failure: null | string;
 };
 
-const NOTHING_LOADED: AttachmentUrlState = { url: null, failed: false };
+const NOTHING_LOADED: AttachmentUrlState = { url: null, failure: null };
 
 /**
 Resolves one statement attachment into an object URL and revokes it on change or unmount.
@@ -85,7 +98,7 @@ export const useAttachmentBlobUrl = (
     forFile: null,
     loader: undefined,
     url: null,
-    failed: false,
+    failure: null,
   });
 
   useEffect(() => {
@@ -102,10 +115,15 @@ export const useAttachmentBlobUrl = (
           return;
         }
         createdUrl = URL.createObjectURL(blob);
-        setRecord({ forFile: file, loader: loadAttachment, url: createdUrl, failed: false });
-      } catch {
+        setRecord({ forFile: file, loader: loadAttachment, url: createdUrl, failure: null });
+      } catch (error) {
         if (!controller.signal.aborted) {
-          setRecord({ forFile: file, loader: loadAttachment, url: null, failed: true });
+          setRecord({
+            forFile: file,
+            loader: loadAttachment,
+            url: null,
+            failure: formatInlineError(error),
+          });
         }
       }
     };
@@ -124,7 +142,7 @@ export const useAttachmentBlobUrl = (
     loadAttachment !== undefined &&
     record.forFile === file &&
     record.loader === loadAttachment;
-  return isCurrent ? { url: record.url, failed: record.failed } : NOTHING_LOADED;
+  return isCurrent ? { url: record.url, failure: record.failure } : NOTHING_LOADED;
 };
 
 type AttachmentTarget = {
@@ -135,11 +153,12 @@ type AttachmentTarget = {
 const collectElementTargets = (
   elements: NodeListOf<HTMLAnchorElement> | NodeListOf<HTMLImageElement>,
   attr: "href" | "src",
+  instance: InstanceRef | undefined,
 ): readonly AttachmentTarget[] => {
   const targets: AttachmentTarget[] = [];
   for (const el of elements) {
     const raw = el.getAttribute(attr) ?? el.dataset["bjFile"] ?? "";
-    const file = extractAttachmentFile(raw);
+    const file = extractAttachmentFile(raw, instance);
     if (file === null) {
       continue;
     }
@@ -177,13 +196,14 @@ Returns a cleanup function that aborts in-flight loads and revokes all created o
 export const bindHtmlContainerAttachments = (
   container: ParentNode,
   loadAttachment: AttachmentLoader | undefined,
+  instance?: InstanceRef,
 ): (() => void) => {
   if (loadAttachment === undefined) {
     return () => undefined;
   }
   const targets = [
-    ...collectElementTargets(container.querySelectorAll("img"), "src"),
-    ...collectElementTargets(container.querySelectorAll("a"), "href"),
+    ...collectElementTargets(container.querySelectorAll("img"), "src", instance),
+    ...collectElementTargets(container.querySelectorAll("a"), "href", instance),
   ];
   if (targets.length === 0) {
     return () => undefined;
