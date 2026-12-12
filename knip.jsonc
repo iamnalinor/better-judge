@@ -9,11 +9,16 @@
     "packages/*": {
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
+    "packages/provider-ejudge": {
+      "entry": ["src/index.ts", "tests/live/browser-participant.ts"]
+    },
     "packages/ui": {
       "entry": ["src/index.ts", "src/react-router.ts", "src/monaco-preload.ts"],
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "apps/*": {},
-    "e2e": {}
+    "e2e": {
+      "entry": ["ejudge/browser-smoke.ts"]
+    }
   }
 }

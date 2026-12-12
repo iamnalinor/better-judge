@@ -26,6 +26,7 @@ const reasons: readonly (readonly [
   [37, "ERR_LANG_DISABLED", "forbidden", "Этот язык отключён в контесте"],
   [38, "ERR_LANG_NOT_AVAIL_FOR_PROBLEM", "forbidden", "Этот язык недоступен для задачи"],
   [39, "ERR_LANG_DISABLED_FOR_PROBLEM", "forbidden", "Этот язык отключён для задачи"],
+  [52, "ERR_INV_CLAR_ID", "notFound", "Сообщение не найдено"],
   [60, "ERR_INV_PROB_ID", "notFound", "Неверный идентификатор задачи"],
   [61, "ERR_SOURCE_UNAVAILABLE", "protocol", "Исходный код недоступен"],
   [62, "ERR_SOURCE_NONEXISTANT", "notFound", "Исходный код не найден"],

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { languageId, type Transport } from "@better-judge/contract";
 
 import { createEjudgeProvider } from "../src/index.ts";
+import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
 const SID = "01aa55aa77aa99aa";
 const EJSID = "02bb55bb77bb99bb";
@@ -33,7 +34,19 @@ async function fixture(page: string, pageStatus = 200) {
   const send = vi.fn<Transport["send"]>();
   send.mockResolvedValueOnce(Response.json({ ok: true, result: payloads["login-json"] }));
   send.mockResolvedValueOnce(Response.json({ ok: true, result: payloads["contest-status-json"] }));
-  send.mockResolvedValueOnce(new Response(page, { status: pageStatus }));
+  // Session construction probes the standings and clarification pages; this stand has neither,
+  // so only the participant info page returns the fixture below.
+  send.mockImplementation(
+    // eslint-disable-next-line @typescript-eslint/require-await -- The stand computes replies synchronously.
+    async (request) => {
+      const action = request.body instanceof URLSearchParams ? request.body.get("action") : null;
+      const isInfo = action === "main-page";
+      const markup = action === "standings" ? disabledStandings : disabledClars;
+      return new Response(isInfo ? page : markup, {
+        status: isInfo ? pageStatus : 200,
+      });
+    },
+  );
   const transport: Transport = { kind: "fetch", send };
   const session = await createEjudgeProvider({ transport }).login(ref, {
     login: "student",
@@ -60,6 +73,8 @@ describe("published participant compiler options", () => {
     expect(send.mock.calls.map(([request]) => request.body?.get("action"))).toEqual([
       "login-json",
       "contest-status-json",
+      "standings",
+      "view-clars",
     ]);
     await expect(feature.load()).resolves.toEqual([
       { languageId: languageId("2"), text: " -std=gnu99 & -lm " },

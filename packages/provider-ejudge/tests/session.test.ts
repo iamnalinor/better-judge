@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { languageId, problemId, type Transport } from "@better-judge/contract";
 import { createEjudgeProvider } from "@better-judge/provider-ejudge";
 
+import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
+
 const ref = {
   instance: { origin: "https://judge.invalid", entryPath: "/cgi-bin/new-client" },
   contestId: "1",
@@ -44,7 +46,18 @@ function details(problem: typeof a, next?: number) {
 
 function fixture() {
   const send = vi.fn<Transport["send"]>().mockResolvedValueOnce(login());
-  const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
+  const provider = createEjudgeProvider({
+    transport: {
+      kind: "fetch",
+      send: async (req, signal) => {
+        const action = req.body?.get("action");
+        if (action === "standings" || action === "view-clars") {
+          return new Response(action === "standings" ? disabledStandings : disabledClars);
+        }
+        return await send(req, signal);
+      },
+    },
+  });
   return { send, provider, actions: () => send.mock.calls.map(([r]) => r.body?.get("action")) };
 }
 

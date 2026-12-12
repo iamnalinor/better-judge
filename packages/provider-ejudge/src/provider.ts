@@ -7,14 +7,19 @@ import type {
   Transport,
 } from "@better-judge/contract";
 
+import type { AvailabilityCache } from "./legacy/availability.ts";
+
 import { client } from "./client/ejudge-client.ts";
 import { entryUrl, numericId } from "./client/validation.ts";
 import { decodeLogin } from "./decode/login.ts";
+import { contestCatalog } from "./legacy/contest-catalog.ts";
 import { initialProfile, type InstanceProfile, type Observe } from "./profile/instance-profile.ts";
 import { contestInfo, probe } from "./profile/probe.ts";
 import { type EjudgeSession, openSession } from "./session/ejudge-session.ts";
 
-type EjudgeProvider = Omit<AdaptableProvider, "login" | "probe"> & {
+type EjudgeProvider = Omit<AdaptableProvider, "catalog" | "login" | "probe"> & {
+  /** Always callable: resolves to undefined when the instance hides its contest list. */
+  readonly catalog: NonNullable<AdaptableProvider["catalog"]>;
   readonly login: (
     ref: ContestRef,
     credentials: Credentials,
@@ -23,13 +28,8 @@ type EjudgeProvider = Omit<AdaptableProvider, "login" | "probe"> & {
   readonly probe: (instance: InstanceRef, signal?: AbortSignal) => Promise<InstanceProfile>;
   readonly profile: (instance: InstanceRef) => InstanceProfile;
 };
-export function createEjudgeProvider({
-  transport,
-  logger,
-}: {
-  readonly transport: Transport;
-  readonly logger?: Logger;
-}): EjudgeProvider {
+
+function instanceProfiles(transport: Transport) {
   let probeSequence = 0;
   const completedProbes = new Map<string, number>();
   const profiles = new Map<string, InstanceProfile>();
@@ -41,21 +41,43 @@ export function createEjudgeProvider({
       profiles.set(key, { ...profile(instance), [field]: value });
     return { transport, instance, observe };
   };
+
+  const probeInstance = async (instance: InstanceRef, signal?: AbortSignal) => {
+    const ctx = connection(instance);
+    const key = entryUrl(instance).href;
+    const request = ++probeSequence;
+    const evidence = await probe(client(ctx), instance, signal);
+    if (request > (completedProbes.get(key) ?? 0)) {
+      completedProbes.set(key, request);
+      ctx.observe("contestList", evidence);
+    }
+    return profile(instance);
+  };
+  return { connection, profile, probeInstance };
+}
+
+export function createEjudgeProvider({
+  transport,
+  logger,
+}: {
+  readonly transport: Transport;
+  readonly logger?: Logger;
+}): EjudgeProvider {
+  const available: AvailabilityCache = new Map();
+  const { connection, profile, probeInstance } = instanceProfiles(transport);
   return {
     kind: "ejudge",
     transport,
     profile,
-    probe: async (instance, signal) => {
-      const ctx = connection(instance);
-      const key = entryUrl(instance).href;
-      const request = ++probeSequence;
-      const evidence = await probe(client(ctx), instance, signal);
-      if (request > (completedProbes.get(key) ?? 0)) {
-        completedProbes.set(key, request);
-        ctx.observe("contestList", evidence);
+    catalog: async (instance, signal) => {
+      if (profile(instance).contestList === "unknown") {
+        await probeInstance(instance, signal);
       }
-      return profile(instance);
+      return profile(instance).contestList === "yes"
+        ? contestCatalog(client(connection(instance)), instance)
+        : undefined;
     },
+    probe: probeInstance,
     contestInfo: async (ref, signal) =>
       await contestInfo(client(connection(ref.instance)), ref, signal),
     login: async (ref: ContestRef, credentials: Credentials, signal) => {
@@ -72,7 +94,7 @@ export function createEjudgeProvider({
         (r) => decodeLogin(r.result, ref.contestId),
         signal,
       );
-      const session = await openSession({ ...ctx, ref, user }, pair, signal);
+      const session = await openSession({ ...ctx, ref, user, available }, pair, signal);
       logger?.debug("eJudge participant session opened");
       return session;
     },

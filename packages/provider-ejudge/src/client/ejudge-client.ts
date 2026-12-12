@@ -45,7 +45,9 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
   }
   const body = call.params instanceof FormData ? call.params : new URLSearchParams(call.params);
   body.set("action", call.action);
-  body.set("json", "1");
+  if (call.action !== "contests-page") {
+    body.set("json", "1");
+  }
   if (pair !== undefined) {
     body.set("SID", pair.SID);
     body.set("EJSID", pair.EJSID);
