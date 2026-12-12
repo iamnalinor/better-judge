@@ -254,7 +254,7 @@ describe("legacy discovery", () => {
       pages.clars = clarsPage("");
       send.mockClear();
       await session.status();
-      const baseline = ["contest-status-json", "problem-status-json", "view-problem-submit"];
+      const baseline = ["contest-status-json", "problem-status-json"];
       expect(send.mock.calls.map(([r]) => actionOf(r))).toEqual(baseline);
       clock.mockReturnValue(now + 61_000);
       await session.status();
@@ -740,7 +740,7 @@ describe("legacy feature wiring", () => {
       "login-json",
       "contest-status-json",
       "problem-status-json",
-      "view-problem-submit",
+
       "view-clars",
     ]);
     await second.logout();

@@ -59,10 +59,15 @@ const visibleRuns = (
 };
 
 const loadPreview = async (session: ContestSession, signal?: AbortSignal): Promise<Preview> => {
+  const summary = (session.catalogStatus ?? session.status)(signal);
+  const loadVariant = async () => {
+    const { problems } = await summary;
+    return await session.variant?.load(signal, problems);
+  };
   const [status, runs, variant, deadlines] = await Promise.allSettled([
-    session.status(signal),
+    summary,
     session.runs({}, signal),
-    session.variant?.load(signal),
+    loadVariant(),
     session.deadlines?.load(signal),
   ]);
   if (status.status === "rejected") {

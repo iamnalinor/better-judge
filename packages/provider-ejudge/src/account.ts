@@ -230,6 +230,8 @@ const validateAccount = async (
     ...account,
     catalog: {
       load: async (nextSignal) => {
+        // A cancelled first observer (React Strict Mode) must not consume the validated catalog.
+        await Promise.resolve();
         checkAborted(nextSignal);
         if (!hasInitialCatalog) {
           return await account.catalog.load(nextSignal);

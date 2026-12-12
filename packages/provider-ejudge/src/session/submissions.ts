@@ -2,9 +2,7 @@ import { z } from "zod";
 
 import {
   type ContestSession,
-  type CustomRunFeature,
   type ProblemId,
-  providerError,
   runId,
   type RunSummary,
   type SubmitInput,
@@ -14,10 +12,9 @@ import type { Client } from "../client/ejudge-client.ts";
 
 import { decode, numericId } from "../client/validation.ts";
 import { decodeRuns } from "../decode/runs.ts";
-import { decodeCustom } from "../decode/submission.ts";
 
 const receiptSchema = z.object({ run_id: z.int().nonnegative() }).loose();
-const customIdSchema = z.object({ submit_id: z.int().positive() }).loose();
+
 function form(input: SubmitInput): FormData {
   const body = new FormData();
   body.set("prob_id", numericId(input.problemId));
@@ -43,33 +40,6 @@ export function submissions(api: Client): Pick<ContestSession, "runs" | "submit"
           params: filter.problemId === undefined ? {} : { prob_id: numericId(filter.problemId) },
         },
         (r) => decodeRuns(r.result),
-        signal,
-      ),
-  };
-}
-
-export function customRun(api: Client, isSupported: (id: ProblemId) => boolean): CustomRunFeature {
-  return {
-    supports: isSupported,
-    submit: async (input, signal) => {
-      const body = form(input);
-      if (!isSupported(input.problemId)) {
-        throw providerError({ kind: "forbidden", retryable: false }, "custom input unavailable", {
-          reason: "CUSTOM_RUN_UNAVAILABLE",
-          userMessage: "Запуск со своим вводом для этой задачи недоступен.",
-        });
-      }
-      body.set("file_input", new Blob([input.stdin], { type: "text/plain" }), "input.txt");
-      return await api.json(
-        { action: "submit-run-input", params: body },
-        (r) => String(decode(customIdSchema, r.result).submit_id),
-        signal,
-      );
-    },
-    result: async (id, signal) =>
-      await api.json(
-        { action: "get-submit", params: { submit_id: numericId(id) } },
-        (r) => decodeCustom(r.result),
         signal,
       ),
   };

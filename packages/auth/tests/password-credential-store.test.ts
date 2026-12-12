@@ -44,6 +44,22 @@ describe("passwordCredentialStore", () => {
     expect(manager.stores).toHaveLength(0);
   });
 
+  it("waits for explicit logout before requesting a saved password again", async () => {
+    const pending = Promise.withResolvers<undefined>();
+    const manager = installPasswordManager({
+      preventSilentAccess: async () => {
+        await pending.promise;
+      },
+    });
+    const store = passwordCredentialStore();
+    const logout = store.preventSilentAccess();
+    const next = store.get();
+    expect(manager.gets).toHaveLength(0);
+    pending.resolve(undefined);
+    await Promise.all([logout, next]);
+    expect(manager.gets).toEqual([{ password: true, mediation: "optional" }]);
+  });
+
   it("omits the signal when the caller gave none", async () => {
     const manager = installPasswordManager();
     await passwordCredentialStore().get();

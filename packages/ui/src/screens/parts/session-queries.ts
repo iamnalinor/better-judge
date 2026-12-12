@@ -137,13 +137,16 @@ export const useVariantQuery = (
 ): UseQueryResult<readonly ProblemId[]> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const session = useSession(safeRef);
-  const isEnabled = ref !== undefined && session?.variant !== undefined;
+  const hasVariant = session?.variant !== undefined;
+  const status = useContestStatusQuery(hasVariant ? ref : undefined);
+  const isEnabled = ref !== undefined && hasVariant && status.data !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.variant(safeRef, session?.user.id ?? ""),
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(
-        async (active, sig) => (active.variant === undefined ? [] : await active.variant.load(sig)),
+        async (active, sig) =>
+          active.variant === undefined ? [] : await active.variant.load(sig, status.data?.problems),
         signal,
       ),
   });

@@ -149,7 +149,6 @@ export type LoginFormState = {
   /** Changes on every refused sign-in so the form can nudge again. */
   readonly nudgeKey: number;
   readonly canSubmit: boolean;
-  readonly cancel: () => void;
   readonly errorText: string | undefined;
   readonly handleSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly isBusy: boolean;
@@ -281,10 +280,6 @@ export const useLoginForm = (
   return {
     nudgeKey: refusedAt,
     canSubmit: !isBusy && hasLogin && hasPassword,
-    cancel: () => {
-      action.cancel();
-      resetPassword(fields);
-    },
     isBusy,
     loginRef,
     passwordRef,

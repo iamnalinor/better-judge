@@ -1,5 +1,19 @@
 import type { ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
+import { isPollableVerdict } from "./verdict-format.ts";
+
+// The prototype's task counter uses the last completed run, independently of credited points.
+export const countAccepted = (
+  runs: readonly RunSummary[],
+  problems: readonly ProblemSummary[],
+): number => {
+  const { latest } = summarizeProgress(runs.filter(({ verdict }) => !isPollableVerdict(verdict)));
+  return problems.filter((problem) => {
+    const kind = latest.get(problem.id)?.verdict.kind;
+    return kind === undefined ? problem.solved === true : kind === "OK" || kind === "AC";
+  }).length;
+};
+
 export const summarizeProgress = (
   runs: readonly RunSummary[],
   problems: readonly ProblemSummary[] = [],

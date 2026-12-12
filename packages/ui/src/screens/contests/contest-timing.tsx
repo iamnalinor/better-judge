@@ -44,11 +44,10 @@ export const contestGroup = (
   return defaultGroup;
 };
 
-export const CONTEST_GROUP_LABELS: Readonly<Record<ContestGroup, string>> = {
+export const CONTEST_GROUP_LABELS: Readonly<Partial<Record<ContestGroup, string>>> = {
   upcoming: "Предстоящие",
   open: "Идут",
   closed: "Закрыты",
-  unknown: "Без расписания",
 };
 
 const displayDeadline = (notes: readonly DeadlineNote[], now: number): DeadlineNote | undefined => {

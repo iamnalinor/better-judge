@@ -72,6 +72,8 @@ function instanceProfiles(transport: Transport) {
 type ProviderOptions = {
   readonly transport: Transport;
   readonly logger?: Logger;
+  /** Defer per-problem and legacy page reads until the host requests full contest status. */
+  readonly shouldDeferAccountDiscovery?: boolean;
   readonly accountSnapshots?: EjudgeAccountSnapshots;
   /** Resolve the registration endpoint on the same origin. Defaults to the new-register sibling. */
   readonly registrationPath?: (instance: InstanceRef) => string | undefined;
@@ -86,10 +88,11 @@ const participantSessions = (
   const openContest = async (
     snapshot: EjudgeSessionSnapshot,
     signal?: AbortSignal,
+    shouldDeferDiscovery = false,
   ): Promise<EjudgeSession> => {
     const { ref, user, pair } = snapshot;
     const session = await openSession(
-      { ...connection(ref.instance), ref, user, available },
+      { ...connection(ref.instance), ref, user, available, shouldDeferDiscovery },
       pair,
       signal,
     );
@@ -129,7 +132,8 @@ export function createEjudgeProvider(options: ProviderOptions): EjudgeProvider {
     kind: "ejudge",
     account: accountAccess({
       connection,
-      openContest,
+      openContest: async (snapshot, signal) =>
+        await openContest(snapshot, signal, options.shouldDeferAccountDiscovery),
       ...(accountSnapshots !== undefined && { snapshots: accountSnapshots }),
       ...(registrationPath !== undefined && { registrationPath }),
     }),

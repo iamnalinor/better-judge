@@ -29,7 +29,7 @@ export async function transportOperation<T>(read: () => Promise<T>): Promise<T> 
 }
 
 export function isSubmission(action: string): boolean {
-  return action === "submit-run" || action === "submit-run-input";
+  return action === "submit-run";
 }
 
 const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);

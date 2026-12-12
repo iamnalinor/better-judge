@@ -1,8 +1,8 @@
 import type { JSX } from "react";
 
-import type { ContestRef, ProblemSummary } from "@better-judge/contract";
+import type { ContestRef, ContestStatus, ProblemSummary, RunSummary } from "@better-judge/contract";
 
-import type { ProblemResult } from "../parts/problem-results.ts";
+import type { ContestGroup } from "./contest-timing.tsx";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
@@ -14,21 +14,20 @@ import {
 } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
+import { countAccepted, summarizeProgress } from "../parts/contest-progress.ts";
 
-const chipForRun = (run: ProblemResult | undefined): VerdictChipProps => {
+const chipForRun = (run: RunSummary | undefined): VerdictChipProps => {
   if (run === undefined) {
     return { tone: "empty" };
   }
   if (isTransitionalVerdict(run.verdict)) {
     return { tone: "empty", children: <Spinner size={12} /> };
   }
-  return run.verdict.kind === "PT"
-    ? { tone: "partial", verdict: run.verdict, children: run.points ?? run.score }
-    : { verdict: run.verdict };
+  return { verdict: run.verdict };
 };
 
-/** Task chip from the prototype catalog, driven by the live judge's credited result. */
-export const ProblemChip = ({
+/** Task chip from the prototype catalog, showing the latest submission independently of the credited score. */
+const ProblemChip = ({
   contestRef,
   isResultKnown,
   problem,
@@ -37,7 +36,7 @@ export const ProblemChip = ({
   readonly contestRef: ContestRef;
   readonly isResultKnown: boolean;
   readonly problem: ProblemSummary;
-  readonly run: ProblemResult | undefined;
+  readonly run: RunSummary | undefined;
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
@@ -56,5 +55,73 @@ export const ProblemChip = ({
     >
       <VerdictChip className="min-w-7! px-0! lg:min-w-8!" {...chipForRun(run)} />
     </Link>
+  );
+};
+
+const ChipSkeletons = (): JSX.Element => (
+  <span
+    aria-label="Загрузка задач"
+    className="col-span-2 col-start-2 row-start-2 mt-2 flex gap-[3px] px-3 motion-safe:animate-pulse md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0"
+    role="status"
+  >
+    {[1, 2, 3, 4].map((slot) => (
+      <span className="h-6 w-7 rounded-[5px] bg-wash lg:w-8" key={slot} />
+    ))}
+  </span>
+);
+
+const ProgressCount = ({
+  problems,
+  runs,
+  group,
+}: {
+  readonly problems: readonly ProblemSummary[] | undefined;
+  readonly runs: readonly RunSummary[] | undefined;
+  readonly group: ContestGroup;
+}): JSX.Element => {
+  const accepted = countAccepted(runs ?? [], problems ?? []);
+  const tone = group === "closed" ? "text-muted" : "text-ink";
+  const isEmpty = accepted === 0 && (runs?.length ?? 0) === 0;
+  return (
+    <span
+      className={`px-3 text-right whitespace-nowrap md:col-start-4 md:row-start-1 ${isEmpty ? "text-faint" : tone}`}
+    >
+      {problems === undefined || runs === undefined ? "—" : `${accepted} / ${problems.length}`}
+    </span>
+  );
+};
+export const ContestProgress = ({
+  isLoading,
+  group,
+  contestRef,
+  status,
+  runs,
+}: {
+  readonly group: ContestGroup;
+  readonly isLoading: boolean;
+  readonly contestRef: ContestRef;
+  readonly status: ContestStatus | undefined;
+  readonly runs: readonly RunSummary[] | undefined;
+}): JSX.Element => {
+  if (isLoading) {
+    return <ChipSkeletons />;
+  }
+  const problems = status?.problems;
+  const { latest } = summarizeProgress(runs ?? []);
+  return (
+    <>
+      <ProgressCount group={group} problems={problems} runs={runs} />
+      <span className="relative z-1 col-span-2 col-start-2 row-start-2 mt-2 flex flex-wrap gap-x-0.5 gap-y-[3px] justify-self-start px-3 sm:gap-x-[3px] md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
+        {problems?.map((problem) => (
+          <ProblemChip
+            contestRef={contestRef}
+            isResultKnown={runs !== undefined}
+            key={problem.id}
+            problem={problem}
+            run={latest.get(problem.id)}
+          />
+        ))}
+      </span>
+    </>
   );
 };
