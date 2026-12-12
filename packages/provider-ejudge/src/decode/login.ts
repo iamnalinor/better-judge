@@ -1,0 +1,36 @@
+import { z } from "zod";
+
+import type { UserIdentity } from "@better-judge/contract";
+
+import type { SessionPair } from "../client/ejudge-client.ts";
+
+import { decode, malformed } from "../client/validation.ts";
+
+const token = z.string().regex(/^[\da-f]{16}$/u);
+const login = z
+  .object({
+    SID: token,
+    EJSID: token,
+    user_id: z.int().positive(),
+    user_login: z.string(),
+    user_name: z.string().optional(),
+    contest_id: z.int().positive(),
+  })
+  .loose();
+export function decodeLogin(
+  value: unknown,
+  contestId: string,
+): { pair: SessionPair; user: UserIdentity } {
+  const result = decode(login, value);
+  if (String(result.contest_id) !== contestId) {
+    throw malformed();
+  }
+  return {
+    pair: { SID: result.SID, EJSID: result.EJSID },
+    user: {
+      id: String(result.user_id),
+      login: result.user_login,
+      displayName: result.user_name ?? result.user_login,
+    },
+  };
+}

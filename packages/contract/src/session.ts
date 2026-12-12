@@ -2,6 +2,7 @@ import type { Clarification, ClarificationSummary } from "./models/clarification
 import type { ContestStatus, ContestSummary } from "./models/contest.ts";
 import type { CustomRunResult } from "./models/custom-run.ts";
 import type { UserIdentity } from "./models/identity.ts";
+import type { PublishedCompilerOptions } from "./models/language.ts";
 import type { ProblemDetails } from "./models/problem.ts";
 import type {
   ByteRange,
@@ -21,6 +22,7 @@ type Load<T> = (signal?: AbortSignal) => Promise<T>;
 export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
 export type StandingsFeature = { readonly load: Load<Standings> };
 export type VariantFeature = { readonly load: Load<readonly ProblemId[]> };
+export type CompilerOptionsFeature = { readonly load: Load<readonly PublishedCompilerOptions[]> };
 
 /**
 Providers return every deadline, including past ones, with no guaranteed order. The UI sorts
@@ -48,6 +50,8 @@ export type ClarsFeature = {
 };
 
 export type CustomRunFeature = {
+  /** Check before offering custom input when availability differs between problems. */
+  readonly supports?: (id: ProblemId) => boolean;
   readonly submit: (
     input: SubmitInput & { readonly stdin: string },
     signal?: AbortSignal,
@@ -80,5 +84,6 @@ export type ContestSession = {
   readonly customRun?: CustomRunFeature;
   readonly clars?: ClarsFeature;
   readonly deadlines?: DeadlinesFeature;
+  readonly compilerOptions?: CompilerOptionsFeature;
   readonly variant?: VariantFeature;
 };

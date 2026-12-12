@@ -4,15 +4,17 @@ import {
   type ProviderErrorKind,
 } from "@better-judge/contract";
 
-export type SafeProviderError = {
+type ProviderDiagnostics = {
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
   readonly message: string;
   readonly detail?: string;
 };
 
+export type SafeProviderError = ProviderDiagnostics & { readonly userMessage?: string };
+
 export type SafeLogError =
-  | SafeProviderError
+  | ProviderDiagnostics
   | {
       readonly name: string;
       readonly message: string;
@@ -27,8 +29,7 @@ const extractProviderDetail = (error: ProviderError): string | undefined => {
   return detail.length > 0 ? detail : undefined;
 };
 
-/** Projects a ProviderError into a plain object with only display-safe fields (no cause or stack). */
-export const projectProviderError = (error: ProviderError): SafeProviderError => {
+const diagnostics = (error: ProviderError): ProviderDiagnostics => {
   const detail = extractProviderDetail(error);
   return {
     kind: error.kind,
@@ -38,10 +39,18 @@ export const projectProviderError = (error: ProviderError): SafeProviderError =>
   };
 };
 
+export const projectProviderError = (error: ProviderError): SafeProviderError => {
+  const userMessage = error.userMessage?.trim();
+  return {
+    ...diagnostics(error),
+    ...(userMessage !== undefined && userMessage !== "" && { userMessage }),
+  };
+};
+
 /** Projects an unknown error into a log-safe plain object without cause, stack, or raw payloads. */
 export const projectErrorForLog = (error: unknown): SafeLogError => {
   if (isProviderError(error)) {
-    return projectProviderError(error);
+    return diagnostics(error);
   }
   if (error instanceof Error) {
     return {

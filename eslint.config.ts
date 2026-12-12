@@ -445,4 +445,25 @@ export default defineConfig([
       "no-unexpected-multiline": "error",
     },
   },
+  {
+    files: ["packages/{contract,provider-ejudge}/**/*.{ts,tsx}"],
+    rules: {
+      "padding-line-between-statements": [
+        "error",
+        { blankLine: "always", prev: "block-like", next: "block-like" },
+        // The layout rule separates function bodies (including exports and callbacks assigned to const).
+        // Adjacent control-flow statements within a function keep their existing grouping.
+        {
+          blankLine: "any",
+          prev: ["if", "for", "while", "do", "try", "switch", "block"],
+          next: "*",
+        },
+        {
+          blankLine: "any",
+          prev: "*",
+          next: ["if", "for", "while", "do", "try", "switch", "block"],
+        },
+      ],
+    },
+  },
 ]);

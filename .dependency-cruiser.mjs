@@ -140,7 +140,7 @@ const config = {
       },
       to: {
         dependencyTypes: ["npm-dev"],
-        dependencyTypesNot: ["type-only", "npm-peer"],
+        dependencyTypesNot: ["type-only", "npm", "npm-peer"],
         pathNot: ["node_modules/@types/"],
       },
     },
