@@ -489,12 +489,14 @@ const accountProvider = () => {
 describe("account password manager", () => {
   it("uses saved credentials once for the account without selecting a contest", async () => {
     const saved = { login: "student1", password: "s3cret" };
-    const credentials = createMockCredentialStore(saved);
+    const credentials = createMockCredentialStore();
+    credentials.get.mockResolvedValueOnce(saved);
     const { direct, login, provider } = accountProvider();
     const { app } = mountLogin(provider, "/ejudge/login", { credentials });
     await waitFor(() => {
       expect(login).toHaveBeenCalledTimes(1);
     });
+    expect(credentials.get).toHaveBeenCalledOnce();
     expect(login).toHaveBeenCalledWith(TEST_INSTANCE, saved, expect.any(AbortSignal));
     expect(direct).not.toHaveBeenCalled();
     expect(credentials.store).not.toHaveBeenCalled();

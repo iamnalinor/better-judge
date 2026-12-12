@@ -72,7 +72,7 @@ function instanceProfiles(transport: Transport) {
 type ProviderOptions = {
   readonly transport: Transport;
   readonly logger?: Logger;
-  /** Defer per-problem and legacy page reads until the host requests full contest status. */
+  /** Read official problem details on demand and defer legacy pages until contest entry. */
   readonly shouldDeferAccountDiscovery?: boolean;
   readonly accountSnapshots?: EjudgeAccountSnapshots;
   /** Resolve the registration endpoint on the same origin. Defaults to the new-register sibling. */

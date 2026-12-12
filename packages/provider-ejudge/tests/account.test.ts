@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
 
-import type { Transport } from "@better-judge/contract";
+import { problemId, type Transport } from "@better-judge/contract";
 
 import { createEjudgeProvider } from "../src/index.ts";
 
@@ -51,7 +51,7 @@ it("opens a catalog row without probing tasks or legacy pages, then reads offici
   const status = { contest: { id: 2, is_started: true, score_system: 1 }, problems: [problem] };
   const send = vi
     .fn<Transport["send"]>()
-    .mockResolvedValueOnce(Response.json(login))
+    .mockResolvedValueOnce(ok({ ...login.result, user_name: "Student Name" }))
     .mockResolvedValueOnce(ok({ contests: [{ id: 2, name: "Arrays" }] }))
     .mockResolvedValueOnce(ok({ ...login.result, contest_id: 2, SID: "cccccccccccccccc" }))
     .mockResolvedValueOnce(ok(status))
@@ -63,6 +63,7 @@ it("opens a catalog row without probing tasks or legacy pages, then reads offici
   const account = await provider.account.login(instance, credentials);
   await account.catalog.load();
   const session = await account.enter("2");
+  expect(session.user.displayName).toBe("Student Name");
   await expect(session.catalogStatus?.()).resolves.toMatchObject({
     problems: [{ shortName: "02-4" }],
   });
@@ -77,6 +78,8 @@ it("opens a catalog row without probing tasks or legacy pages, then reads offici
   ]);
   send
     .mockResolvedValueOnce(ok(status))
+    .mockResolvedValueOnce(new Response("", { status: 403 }))
+    .mockResolvedValueOnce(new Response("", { status: 403 }))
     .mockResolvedValueOnce(
       ok({
         problem: { ...problem, full_score: 75 },
@@ -85,7 +88,13 @@ it("opens a catalog row without probing tasks or legacy pages, then reads offici
     )
     .mockResolvedValue(new Response("", { status: 403 }));
   await expect(session.status()).resolves.toMatchObject({
-    problems: [{ bestScore: 34, fullScore: 75, bestRun: "5" }],
+    problems: [{ shortName: "02-4" }],
+  });
+  expect(actions()).not.toContain("problem-status-json");
+  await expect(session.problem(problemId("4"))).resolves.toMatchObject({
+    bestScore: 34,
+    fullScore: 75,
+    bestRun: "5",
   });
   expect(actions()).toContain("standings");
   expect(actions()).toContain("view-clars");

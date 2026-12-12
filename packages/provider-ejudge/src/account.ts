@@ -115,7 +115,14 @@ const identifyChild = async (
     if (childUser.id !== user.id || childUser.login !== user.login) {
       throw malformed();
     }
-    return { ref: { instance, contestId }, user: childUser, pair: childPair };
+    return {
+      ref: { instance, contestId },
+      user:
+        childUser.displayName === user.login || childUser.displayName.trim() === ""
+          ? user
+          : childUser,
+      pair: childPair,
+    };
   } catch (error) {
     const child = client(options.connection(instance), () => childPair);
     await Promise.allSettled([

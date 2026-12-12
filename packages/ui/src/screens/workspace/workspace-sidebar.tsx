@@ -10,7 +10,7 @@ import { ProblemRow, RailItem } from "./problem-list.tsx";
 export type WorkspaceSidebarProps = {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
+  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
   readonly isOpen: boolean;
   readonly isResizing: boolean;
   readonly width: number;
@@ -140,7 +140,7 @@ const ProblemEntries = ({
   rail = false,
 }: {
   readonly activeProblemId: ProblemId | undefined;
-  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
+  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
   readonly onPick: (id: ProblemId) => void;
   readonly problems: readonly ProblemSummary[];
   readonly rail?: boolean;
@@ -171,7 +171,7 @@ export const MobileProblemStrip = ({
 }: {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
+  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
   readonly onPick: (id: ProblemId) => void;
 }): JSX.Element => {
   const listRef = useKeepProblemVisible(activeProblemId, true);

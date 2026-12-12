@@ -40,9 +40,11 @@ export const useContestStatusQuery = (
 ): UseQueryResult<ContestStatus> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const user = useSessionUser(safeRef);
+  const session = useSession(safeRef);
   const isEnabled = ref !== undefined && user !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.status(safeRef, user?.id ?? ""),
+    ...(session?.catalogStatus !== undefined && { staleTime: 5000 }),
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await session.status(sig), signal),
@@ -59,9 +61,11 @@ const useProblemSessionQuery = <T>(
 ): UseQueryResult<T> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const user = useSessionUser(safeRef);
+  const session = useSession(safeRef);
   const safeProblemId = problemId ?? brandProblemId("");
   return useQuery({
     queryKey: query.key(safeRef, user?.id ?? "", safeProblemId),
+    ...(session?.catalogStatus !== undefined && { staleTime: 5000 }),
     enabled: ref !== undefined && user !== undefined && problemId !== undefined,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await query.load(session, safeProblemId, sig), signal),

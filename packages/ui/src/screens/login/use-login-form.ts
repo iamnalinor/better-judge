@@ -201,6 +201,13 @@ const useSavedLogin = ({
     }
     const controller = new AbortController();
     const trySaved = async (): Promise<void> => {
+      // Strict Mode immediately cleans up the first effect. Only the surviving form may ask
+      // the browser for a one-time account selection.
+      await Promise.resolve();
+      const isCancelled = () => controller.signal.aborted;
+      if (isCancelled()) {
+        return;
+      }
       const saved = await readSavedCredentials(credentials, controller.signal, logger);
       const login = loginRef.current;
       const password = passwordRef.current;

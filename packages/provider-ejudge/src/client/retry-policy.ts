@@ -32,6 +32,27 @@ export function isSubmission(action: string): boolean {
   return action === "submit-run";
 }
 
+// Only explicitly known reads may reuse a connection or be retried after a lost response.
+const READS = new Set([
+  "contest-info-json",
+  "contest-status-json",
+  "contests-page",
+  "download-run",
+  "get-file",
+  "list-runs-json",
+  "main-page",
+  "problem-statement-json",
+  "problem-status-json",
+  "run-messages-json",
+  "run-status-json",
+  "run-test-json",
+  "standings",
+  "user-contests-json",
+  "view-clar",
+  "view-clars",
+]);
+export const isReadOnlyAction = (action: string): boolean => READS.has(action);
+
 const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 
 function canRetry(action: string, error: ProviderError): boolean {
@@ -45,9 +66,7 @@ function canRetry(action: string, error: ProviderError): boolean {
     }
     return false;
   }
-  return (
-    error.retryable && isLost && !OPENS_SESSION.has(action) && !["logout", "probe"].includes(action)
-  );
+  return error.retryable && isLost && isReadOnlyAction(action);
 }
 
 export async function execute<T>(

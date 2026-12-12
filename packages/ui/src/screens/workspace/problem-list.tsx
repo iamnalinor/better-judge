@@ -10,7 +10,7 @@ import { type ProblemResult, resultLabel, resultTooltip } from "../parts/problem
 export type ProblemItemProps = {
   readonly problem: ProblemSummary;
   readonly isCurrent: boolean;
-  readonly result?: ProblemResult;
+  readonly result?: null | ProblemResult;
   readonly onPick: (id: ProblemId) => void;
   readonly dense?: boolean;
 };
@@ -18,7 +18,19 @@ export type ProblemItemProps = {
 const problemDisplayTitle = (problem: ProblemSummary): string =>
   problem.title !== undefined && problem.title.length > 0 ? problem.title : problem.shortName;
 
-const RowVerdictBadge = ({ result }: { readonly result?: ProblemResult }): JSX.Element | null => {
+const RowVerdictBadge = ({
+  result,
+}: {
+  readonly result?: null | ProblemResult;
+}): JSX.Element | null => {
+  if (result === null) {
+    return (
+      <span
+        aria-busy="true"
+        className="inline-block h-5 w-8 rounded-md bg-wash motion-safe:animate-pulse"
+      />
+    );
+  }
   if (result === undefined) {
     return null;
   }
@@ -75,8 +87,18 @@ const RailGlyph = ({
   shortName,
 }: {
   readonly shortName: string;
-  readonly result?: ProblemResult;
+  readonly result?: null | ProblemResult;
 }): JSX.Element => {
+  if (result === null) {
+    return (
+      <span
+        aria-busy="true"
+        className="inline-flex size-7 items-center justify-center rounded-md bg-wash text-caption motion-safe:animate-pulse"
+      >
+        {shortName}
+      </span>
+    );
+  }
   if (result === undefined) {
     return (
       <span className="pno inline-flex size-7 flex-none items-center justify-center rounded-[5px] border border-rule2 text-caption font-semibold text-ink">
@@ -98,7 +120,10 @@ const RailGlyph = ({
   );
 };
 
-const railStateText = (result: ProblemResult | undefined): string => {
+const railStateText = (result: null | ProblemResult | undefined): string => {
+  if (result === null) {
+    return "Загрузка";
+  }
   if (result === undefined) {
     return "не отправлена";
   }
@@ -108,7 +133,7 @@ const railStateText = (result: ProblemResult | undefined): string => {
 export type RailItemProps = {
   readonly problem: ProblemSummary;
   readonly isCurrent: boolean;
-  readonly result?: ProblemResult;
+  readonly result?: null | ProblemResult;
   readonly onPick: (id: ProblemId) => void;
   readonly horizontal?: boolean;
 };

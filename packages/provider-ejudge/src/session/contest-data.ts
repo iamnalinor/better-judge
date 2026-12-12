@@ -225,11 +225,8 @@ export async function contestData(
       checkAborted(s);
       const summary = initialSummary;
       initialSummary = undefined;
-      if (summary !== undefined) {
-        return summary;
-      }
-      const next = await fetchStatus(s);
-      return next.status;
+      const value = summary === undefined ? await fetchStatus(s) : { status: summary };
+      return value.status;
     },
     refreshProblemCapabilities: async (s) => {
       // Only a discovery started by this request or a newer one can satisfy it.
@@ -242,7 +239,10 @@ export async function contestData(
       const next = await fetchStatus(s);
       if (request > installed) {
         const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
-        const snapshot = await discover(next, previous, s);
+        const snapshot =
+          context.shouldDeferDiscovery === true
+            ? { ...previous, ...next }
+            : await discover(next, previous, s);
         checkAborted(s);
         if (request > installed) {
           installed = request;

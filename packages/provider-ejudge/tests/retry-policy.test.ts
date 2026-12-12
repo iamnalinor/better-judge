@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { languageId, problemId, providerError, type Transport } from "@better-judge/contract";
 
+import { client } from "../src/client/ejudge-client.ts";
 import { createEjudgeProvider } from "../src/index.ts";
 import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
@@ -114,4 +115,21 @@ describe("public provider retry policy", () => {
     await expect(result).rejects.toMatchObject({ name: "AbortError" });
     expect(send).toHaveBeenCalledTimes(1);
   });
+});
+
+it.each([
+  "login-json",
+  "enter-contest-json",
+  "logout",
+  "submit-run",
+  "unknown-action",
+  "contest-status-json",
+  "list-runs-json",
+])("isolates writes and retries only known reads for %s", async (action) => {
+  const send = vi.fn<Transport["send"]>().mockRejectedValue(new TypeError("disconnected"));
+  const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+  await expect(api.json({ action }, () => undefined)).rejects.toThrow();
+  const isReadOnly = action === "contest-status-json" || action === "list-runs-json";
+  expect(send).toHaveBeenCalledTimes(isReadOnly ? 2 : 1);
+  expect(send.mock.calls[0]?.[0].isReadOnly === true).toBe(isReadOnly);
 });

@@ -51,6 +51,10 @@ const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () =>
       await (accountUser !== undefined || contestRef === undefined
         ? app.logoutAll()
         : app.logout(contestRef));
+      // A new account can already be signed in while the old network logout is finishing.
+      if (accountUser !== undefined && app.account?.getUser() !== undefined) {
+        return;
+      }
       if (onLoggedOut === undefined) {
         void navigate(targetHref);
       } else {
