@@ -1,0 +1,235 @@
+import { type JSX, useEffect } from "react";
+
+import {
+  runId as brandRunId,
+  type ContestRef,
+  isProviderError,
+  type RunDetails,
+  type RunId,
+} from "@better-judge/contract";
+
+import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { verdictInfo } from "../../kit/display/verdict.tsx";
+import { RunPageSkeleton } from "../../kit/feedback/skeletons.tsx";
+import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
+import { ChevronLeft } from "../../kit/primitives/icons.tsx";
+import { contestHref } from "../../router/paths.ts";
+import { NotFoundView } from "../not-found/not-found-view.tsx";
+import { PageQueryError } from "../parts/page-query-error.tsx";
+import { useRunArrowShortcuts } from "../parts/run-arrow-shortcuts.ts";
+import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
+import { RunCode } from "../parts/run-detail/run-code.tsx";
+import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
+import { RunFacts } from "../parts/run-detail/run-facts.tsx";
+import { RunVerdict } from "../parts/run-detail/run-verdict.tsx";
+import { useHasSession } from "../parts/session-guard.tsx";
+import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
+import { useContestRoute } from "../parts/use-contest-route.ts";
+import { findAdjacentRuns, RunNavigationFooter } from "./run-navigation.tsx";
+
+export type RunDetailViewProps = {
+  readonly contestId?: string;
+  readonly runId?: string;
+};
+
+const RunErrorState = ({
+  basePath,
+  contestId,
+  error,
+  onRetry,
+  rawRunId,
+}: {
+  readonly basePath: string;
+  readonly contestId: string;
+  readonly rawRunId: string;
+  readonly error: unknown;
+  readonly onRetry: () => void;
+}): JSX.Element => {
+  if (isProviderError(error) && error.kind === "notFound") {
+    return (
+      <NotFoundView
+        actionLabel="Все посылки"
+        actionTo={contestHref.runs(basePath, contestId)}
+        note={`Посылки №${rawRunId} в контесте ${contestId} нет.`}
+        title="Посылка не найдена"
+      />
+    );
+  }
+  return <PageQueryError error={error} onRetry={onRetry} />;
+};
+
+const useRunDocument = (run: RunDetails | undefined) => {
+  const runCodeRef = useHighlightedRunCode(run);
+  useEffect(() => {
+    document.title =
+      run === undefined ? "Посылка · Better Judge" : `Посылка ${run.id} · Better Judge`;
+  }, [run]);
+
+  return runCodeRef;
+};
+
+const RunDetailContent = ({
+  contestId,
+  contestRef,
+  neighbours,
+  onNavigate,
+  run,
+  runCodeRef,
+  status,
+}: {
+  readonly contestId: string;
+  readonly contestRef: ContestRef;
+  readonly neighbours: {
+    readonly nextRun: ReturnType<typeof findAdjacentRuns>["nextRun"];
+    readonly prevRun: ReturnType<typeof findAdjacentRuns>["prevRun"];
+  };
+  readonly onNavigate: (id: RunId) => void;
+  readonly run: RunDetails;
+  readonly runCodeRef: ReturnType<typeof useRunDocument>;
+  readonly status: ReturnType<typeof useContestStatusQuery>["data"];
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  const problem = status?.problems.find((item) => item.id === run.problemId);
+  const language = status?.languages.find((item) => item.id === run.languageId);
+
+  return (
+    <main className={`${LAYOUT_PAGE} pt-4 pb-24 sm:pt-8`}>
+      <nav
+        aria-label="Навигация"
+        className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
+      >
+        <Link
+          className="flex items-center gap-1 not-disabled:hover:text-ink"
+          to={contestHref.runs(router.basePath, contestId)}
+        >
+          <ChevronLeft size={14} />
+          Мои посылки
+        </Link>
+        <span aria-hidden="true" className="text-faint">
+          /
+        </span>
+        <span className="text-ink">{run.id}</span>
+      </nav>
+      <h1 className="m-0 mt-2 mb-6 sm:mt-3">
+        <span className="sr-only">Посылка {run.id}: </span>
+        <RunVerdict run={run} size="page" />
+      </h1>
+      <RunFacts
+        contestId={contestId}
+        run={run}
+        size="page"
+        {...(language !== undefined && { language })}
+        {...(problem !== undefined && { problem })}
+      />
+      <div className="mt-10 flex flex-col gap-10 empty:hidden">
+        <RunEvidence
+          contestRef={contestRef}
+          onJumpLine={(line) => {
+            runCodeRef.current?.reveal(line);
+          }}
+          run={run}
+          size="page"
+        />
+      </div>
+      {run.source !== undefined && (
+        <div className="mt-10">
+          <RunCode code={run.source} key={run.id} ref={runCodeRef} size="page" />
+        </div>
+      )}
+      <RunNavigationFooter
+        onNavigate={onNavigate}
+        {...(neighbours.nextRun !== undefined && { nextRun: neighbours.nextRun })}
+        {...(neighbours.prevRun !== undefined && { prevRun: neighbours.prevRun })}
+      />
+      <p className="sr-only">{verdictInfo(run.verdict).ru}</p>
+    </main>
+  );
+};
+
+const RunDetailBody = ({
+  brandedRunId,
+  contestId,
+  contestRef,
+}: {
+  readonly contestId: string;
+  readonly contestRef: ContestRef;
+  readonly brandedRunId: RunId;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const navigate = router.useNavigate();
+  const statusQuery = useContestStatusQuery(contestRef);
+  const runsQuery = useRunsQuery(contestRef);
+  const runQuery = useRunQuery(contestRef, brandedRunId, { poll: true });
+  const { nextRun, prevRun } = findAdjacentRuns(runsQuery.data ?? [], brandedRunId);
+  const activeRun = runQuery.data;
+  const runCodeRef = useRunDocument(activeRun);
+
+  const goToRun = (targetId: RunId): void => {
+    void navigate(contestHref.run(router.basePath, contestId, targetId));
+  };
+
+  useRunArrowShortcuts({
+    isActive: activeRun !== undefined,
+    ...(prevRun !== undefined && {
+      onPrev: () => {
+        goToRun(prevRun.id);
+      },
+    }),
+    ...(nextRun !== undefined && {
+      onNext: () => {
+        goToRun(nextRun.id);
+      },
+    }),
+  });
+
+  if (runQuery.isPending) {
+    return <RunPageSkeleton />;
+  }
+  if (runQuery.isError) {
+    return (
+      <RunErrorState
+        basePath={router.basePath}
+        contestId={contestId}
+        error={runQuery.error}
+        onRetry={() => {
+          void runQuery.refetch();
+        }}
+        rawRunId={brandedRunId}
+      />
+    );
+  }
+
+  return (
+    <RunDetailContent
+      contestId={contestId}
+      contestRef={contestRef}
+      neighbours={{ nextRun, prevRun }}
+      onNavigate={goToRun}
+      run={runQuery.data}
+      runCodeRef={runCodeRef}
+      status={statusQuery.data}
+    />
+  );
+};
+
+/** Full-page submission detail view with active polling, protocol inspection, and keyboard navigation. */
+export const RunDetailView = ({
+  contestId: contestIdProp,
+  runId: runIdProp,
+}: RunDetailViewProps): JSX.Element | null => {
+  const { parsedRoute, contestId, contestRef } = useContestRoute(contestIdProp);
+  const rawRunId = runIdProp ?? parsedRoute.runId;
+  const hasSession = useHasSession(contestRef);
+
+  if (contestId === undefined || contestRef === undefined || rawRunId === undefined) {
+    return <NotFoundView title="Посылка не найдена" />;
+  }
+  return hasSession ? (
+    <RunDetailBody
+      brandedRunId={brandRunId(rawRunId)}
+      contestId={contestId}
+      contestRef={contestRef}
+    />
+  ) : null;
+};

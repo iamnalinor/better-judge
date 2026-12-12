@@ -39,3 +39,24 @@ it("requires a known kind, a cause and consistent retry semantics", () => {
   expect(isProviderError(unknown)).toBe(false);
   expect(isProviderError(null)).toBe(false);
 });
+
+it("accepts provider display copy and errors without it", () => {
+  const withReason = providerError({ kind: "forbidden", retryable: false }, null, {
+    reason: "ERR_PERMISSION_DENIED",
+    userMessage: "Доступ запрещён",
+  });
+  const withoutReason = providerError({ kind: "notFound", retryable: false }, null);
+  expect(isProviderError(withReason)).toBe(true);
+  expect(withReason.userMessage).toBe("Доступ запрещён");
+  expect(isProviderError(withoutReason)).toBe(true);
+});
+
+it.each([42, null, { code: "accessDenied" }])(
+  "rejects a non-string userMessage: %j",
+  (userMessage) => {
+    const error = Object.assign(providerError({ kind: "forbidden", retryable: false }, null), {
+      userMessage,
+    });
+    expect(isProviderError(error)).toBe(false);
+  },
+);

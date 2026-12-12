@@ -5,7 +5,7 @@ import { Check, ChevronDown, Copy } from "../primitives/icons.tsx";
 export type ErrorPanelProps = {
   readonly title: string;
   readonly description?: string;
-  readonly summary: string;
+  readonly summary?: string;
   readonly detail?: string;
   readonly actions?: ReactNode;
 };
@@ -44,7 +44,7 @@ const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element =
   );
 };
 
-const useCopyError = (summary: string, detail?: string) => {
+const useCopyError = (summary?: string, detail?: string) => {
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const timerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
 
@@ -57,7 +57,8 @@ const useCopyError = (summary: string, detail?: string) => {
   }, []);
 
   const handleCopy = async (): Promise<void> => {
-    const text = detail === undefined ? summary : `${summary}\n\n${detail}`;
+    const base = summary ?? "";
+    const text = detail === undefined ? base : `${base}\n\n${detail}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopyStatus("copied");
@@ -76,6 +77,50 @@ const useCopyError = (summary: string, detail?: string) => {
   return { copyStatus, handleCopy };
 };
 
+const ErrorSummaryBox = ({
+  detail,
+  summary,
+}: {
+  readonly detail?: string;
+  readonly summary?: string;
+}): JSX.Element => {
+  const { copyStatus, handleCopy } = useCopyError(summary, detail);
+  const isCopied = copyStatus === "copied";
+  const copyLabel = isCopied ? COPY_STATUS_TEXT.copied : "Скопировать ошибку";
+
+  return (
+    <div className="mt-5 w-full max-w-[560px] overflow-hidden rounded-lg border border-rule bg-card text-left">
+      {summary !== undefined && summary.length > 0 && (
+        <>
+          <div className="flex items-start justify-between gap-2 px-3.5 py-2.5">
+            <code className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word text-bad">
+              {summary}
+            </code>
+            <button
+              aria-label={copyLabel}
+              className="bj-press hit-44 relative flex size-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-wash hover:text-ink"
+              onClick={async () => {
+                await handleCopy();
+              }}
+              title={copyLabel}
+              type="button"
+            >
+              {isCopied ? <Check size={14} /> : <Copy size={14} />}
+            </button>
+          </div>
+          <div
+            className={copyStatus === "failed" ? "px-3.5 pb-2.5 text-footnote text-bad" : "sr-only"}
+            role="status"
+          >
+            {copyStatus === null ? "" : COPY_STATUS_TEXT[copyStatus]}
+          </div>
+        </>
+      )}
+      {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}
+    </div>
+  );
+};
+
 /** Displays a concrete failure cause with copy support and an optional collapsible stack trace. */
 export const ErrorPanel = ({
   actions,
@@ -84,9 +129,8 @@ export const ErrorPanel = ({
   summary,
   title,
 }: ErrorPanelProps): JSX.Element => {
-  const { copyStatus, handleCopy } = useCopyError(summary, detail);
-  const isCopied = copyStatus === "copied";
-  const copyLabel = isCopied ? COPY_STATUS_TEXT.copied : "Скопировать ошибку";
+  const hasTechnical =
+    (summary !== undefined && summary.length > 0) || (detail !== undefined && detail.length > 0);
 
   return (
     <div className="flex flex-col items-center py-12 text-center" role="alert">
@@ -94,31 +138,12 @@ export const ErrorPanel = ({
       {description !== undefined && description.length > 0 && (
         <p className="m-0 mt-2 max-w-[520px] text-subhead text-muted">{description}</p>
       )}
-      <div className="mt-5 w-full max-w-[560px] overflow-hidden rounded-lg border border-rule bg-card text-left">
-        <div className="flex items-start justify-between gap-2 px-3.5 py-2.5">
-          <code className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word text-bad">
-            {summary}
-          </code>
-          <button
-            aria-label={copyLabel}
-            className="bj-press hit-44 relative flex size-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-wash hover:text-ink"
-            onClick={async () => {
-              await handleCopy();
-            }}
-            title={copyLabel}
-            type="button"
-          >
-            {isCopied ? <Check size={14} /> : <Copy size={14} />}
-          </button>
-        </div>
-        <div
-          className={copyStatus === "failed" ? "px-3.5 pb-2.5 text-footnote text-bad" : "sr-only"}
-          role="status"
-        >
-          {copyStatus === null ? "" : COPY_STATUS_TEXT[copyStatus]}
-        </div>
-        {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}
-      </div>
+      {hasTechnical && (
+        <ErrorSummaryBox
+          {...(detail !== undefined && { detail })}
+          {...(summary !== undefined && { summary })}
+        />
+      )}
       {actions !== undefined && <div className="mt-6 flex items-center gap-2.5">{actions}</div>}
     </div>
   );

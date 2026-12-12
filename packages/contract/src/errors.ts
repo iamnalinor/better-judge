@@ -20,17 +20,19 @@ type Failure =
       readonly retryable: boolean;
     };
 
-/** Only the message is displayable. The underlying cause stays available for local diagnostics. */
+/** UI actions use kind/retryable. Providers may supply trusted display copy separately from diagnostics. */
 export type ProviderError = Error & {
+  readonly userMessage?: string;
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
 };
 
 /** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
-type FailureDetail =
+type FailureDetail = (
   | { readonly httpStatus: number }
   | { readonly reason: string }
-  | { readonly timeoutMs: number };
+  | { readonly timeoutMs: number }
+) & { readonly userMessage?: string };
 
 const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string => {
   if (detail === undefined) {
@@ -50,7 +52,11 @@ export const providerError = (
   cause: unknown,
   detail?: FailureDetail,
 ): ProviderError =>
-  Object.assign(new Error(failureMessage(kind, detail), { cause }), { kind, retryable });
+  Object.assign(new Error(failureMessage(kind, detail), { cause }), {
+    kind,
+    retryable,
+    ...(detail?.userMessage !== undefined && { userMessage: detail.userMessage }),
+  });
 
 const isErrorKind = (value: unknown): value is ProviderErrorKind =>
   ERROR_KINDS.some((kind) => kind === value);
@@ -59,6 +65,7 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   error instanceof Error &&
   "kind" in error &&
   isErrorKind(error.kind) &&
+  (!("userMessage" in error) || typeof error.userMessage === "string") &&
   "cause" in error &&
   "retryable" in error &&
   typeof error.retryable === "boolean" &&

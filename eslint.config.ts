@@ -311,7 +311,8 @@ export default defineConfig([
         "error",
         ...RESTRICTED_SYNTAX,
         {
-          selector: "ImportExpression > Literal[value=/contract|\\/statement/]",
+          selector:
+            "ImportExpression > Literal[value=/(?:^|\\/)contract(?:\\/|$)|^\\.\\/index(?:\\.[cm]?[jt]s)?$|(?:^|\\/)statement(?:\\.[cm]?[jt]s)?$/]",
           message:
             "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
         },

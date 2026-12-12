@@ -1,44 +1,47 @@
 import type { JSX } from "react";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter, type RouteObject } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { preloadMonaco } from "@better-judge/ui/monaco-preload";
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
+import {
+  ContestsView,
+  LoginView,
+  NotFoundView,
+  ProblemWorkspace,
+  RunDetailView,
+  RunsView,
+  StandingsView,
+} from "@better-judge/ui/screens";
 
 import { createMockRouter } from "./support/mock-provider.ts";
 
 const TestLayout = (): JSX.Element => <div data-testid="layout" />;
 
 const ROUTE_SCREENS = [
-  ["<index>", "Контесты"],
-  ["login", "Вход в Better Judge"],
-  [":contestId/:problemId", "Задача"],
-  [":contestId/runs", "Посылки"],
-  [":contestId/runs/:runId", "Посылка"],
-  [":contestId/standings", "Результаты"],
-  ["*", "Страница не найдена"],
+  ["<index>", ContestsView],
+  ["login", LoginView],
+  [":contestId/:problemId", ProblemWorkspace],
+  [":contestId/runs", RunsView],
+  [":contestId/runs/:runId", RunDetailView],
+  [":contestId/standings", StandingsView],
+  ["*", NotFoundView],
 ] as const;
 
 const routePaths = (routes: readonly RouteObject[]): (string | undefined)[] =>
   routes.map((route) => (route.index === true ? "<index>" : route.path));
 
 const assertLazyScreens = async (children: readonly RouteObject[]): Promise<void> => {
-  for (const [index, [, title]] of ROUTE_SCREENS.entries()) {
+  for (const [index, [path, screenComponent]] of ROUTE_SCREENS.entries()) {
     const load = children[index]?.lazy;
     if (typeof load !== "function") {
-      throw new TypeError(`Missing loader for ${title}`);
+      throw new TypeError(`Missing loader for ${path}`);
     }
     const resolved = await load();
     expect(resolved).not.toHaveProperty("children");
-    const Screen = resolved.Component;
-    if (Screen === undefined || Screen === null) {
-      throw new TypeError(`Missing screen for ${title}`);
-    }
-    render(<Screen />);
-    expect(screen.getByText(title)).toBeInTheDocument();
-    cleanup();
+    expect(resolved.Component).toBe(screenComponent);
   }
 };
 

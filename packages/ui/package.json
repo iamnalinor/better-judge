@@ -19,6 +19,10 @@
       "types": "./dist/monaco-preload.d.ts",
       "default": "./dist/monaco-preload.js"
     },
+    "./screens": {
+      "types": "./dist/screens.d.ts",
+      "default": "./dist/screens.js"
+    },
     "./source.css": "./src/source.css",
     "./tokens.example.css": "./src/tokens.example.css"
   },
@@ -32,7 +36,8 @@
   },
   "dependencies": {
     "@better-judge/contract": "workspace:*",
-    "katex": "0.19.1"
+    "katex": "0.19.1",
+    "marked": "18.4.0"
   },
   "peerDependencies": {
     "@tanstack/react-query": "5.108.4",
