@@ -121,6 +121,15 @@ export const useSessionUser = (contestRef: ContestRef): undefined | UserIdentity
   );
 };
 
+export const useAccountUser = (): undefined | UserIdentity => {
+  const app = useContestApp();
+  return useSyncExternalStore(
+    app.subscribeSessions,
+    () => app.account?.getUser(),
+    () => undefined,
+  );
+};
+
 export const useActiveUser = (): undefined | UserIdentity => {
   const app = useContestApp();
   return useSyncExternalStore(app.subscribeSessions, app.getActiveUser, () => undefined);

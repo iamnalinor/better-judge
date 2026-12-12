@@ -80,14 +80,24 @@ const describeSubmitError = (error: unknown): string => {
   return loginErrorMessage(safe) ?? formatInlineError(error);
 };
 
+const resetPassword = ({
+  passwordRef,
+  setHasPassword,
+}: Pick<LoginFields, "passwordRef" | "setHasPassword">): void => {
+  const input = passwordRef.current;
+  if (input !== null) {
+    input.value = "";
+  }
+  setHasPassword(false);
+};
+
 type LoginSubmitInput = {
   readonly action: LoginAction;
   readonly fields: LoginFields;
-  readonly contestId: string;
+  readonly shouldClearPassword: boolean;
 };
 
-const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
-  const app = useContestApp();
+const useLoginSubmit = ({ action, fields, shouldClearPassword }: LoginSubmitInput) => {
   const { mutation, submit } = action;
   const { loginRef, passwordRef, setHasLogin } = fields;
   const [validationError, setValidationError] = useState<null | string>(null);
@@ -121,7 +131,10 @@ const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
       loginRef.current.value = credentials.login;
     }
     setHasLogin(true);
-    submit({ instance: app.instance, contestId }, credentials);
+    if (shouldClearPassword) {
+      resetPassword(fields);
+    }
+    submit(credentials);
   };
 
   return {
@@ -136,6 +149,7 @@ export type LoginFormState = {
   /** Changes on every refused sign-in so the form can nudge again. */
   readonly nudgeKey: number;
   readonly canSubmit: boolean;
+  readonly cancel: () => void;
   readonly errorText: string | undefined;
   readonly handleSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly isBusy: boolean;
@@ -164,31 +178,26 @@ const readSavedCredentials = async (
   }
 };
 
-/** Lifecycle of the sign-in form: field presence, password manager fills, validation and submit. */
-export const useLoginForm = (
-  initialLogin: string,
-  contestId: string,
-  action: LoginAction,
-): LoginFormState => {
-  const [hasLogin, setHasLogin] = useState(initialLogin.trim().length > 0);
-  const [hasPassword, setHasPassword] = useState(false);
-  const loginRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
-
-  usePasswordCleanup(passwordRef);
-
-  const fields = useMemo<LoginFields>(
-    () => ({ loginRef, passwordRef, setHasLogin, setHasPassword }),
-    [loginRef, passwordRef, setHasLogin, setHasPassword],
-  );
-  const syncFields = useAutofillSync(fields);
-  const submit = useLoginSubmit({ action, fields, contestId });
-  const { credentials, instance, logger } = useContestApp();
-  const submitCredentials = action.submit;
+const useSavedLogin = ({
+  initialLogin,
+  canUseSaved,
+  loginRef,
+  passwordRef,
+  submitCredentials,
+  syncFields,
+}: {
+  readonly initialLogin: string;
+  readonly canUseSaved: boolean;
+  readonly loginRef: LoginFields["loginRef"];
+  readonly passwordRef: LoginFields["passwordRef"];
+  readonly submitCredentials: LoginAction["submit"];
+  readonly syncFields: () => void;
+}) => {
+  const { credentials, logger } = useContestApp();
   const [savedLogin, setSavedLogin] = useState<null | string>(null);
 
   useEffect(() => {
-    if (credentials === undefined || initialLogin.length > 0) {
+    if (!canUseSaved || credentials === undefined || initialLogin.length > 0) {
       return;
     }
     const controller = new AbortController();
@@ -210,13 +219,53 @@ export const useLoginForm = (
       password.value = saved.password;
       syncFields();
       setSavedLogin(saved.login);
-      submitCredentials({ instance, contestId }, saved);
+      submitCredentials(saved);
     };
     void trySaved();
     return () => {
       controller.abort();
     };
-  }, [credentials, instance, logger, contestId, initialLogin, submitCredentials, syncFields]);
+  }, [
+    canUseSaved,
+    credentials,
+    logger,
+    initialLogin,
+    submitCredentials,
+    syncFields,
+    loginRef,
+    passwordRef,
+  ]);
+
+  return { savedLogin, setSavedLogin };
+};
+
+/** Lifecycle of the sign-in form: field presence, password manager fills, validation and submit. */
+export const useLoginForm = (
+  initialLogin: string,
+  canUseSaved: boolean,
+  action: LoginAction,
+): LoginFormState => {
+  const [hasLogin, setHasLogin] = useState(initialLogin.trim().length > 0);
+  const [hasPassword, setHasPassword] = useState(false);
+  const loginRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  usePasswordCleanup(passwordRef);
+
+  const fields = useMemo<LoginFields>(
+    () => ({ loginRef, passwordRef, setHasLogin, setHasPassword }),
+    [loginRef, passwordRef, setHasLogin, setHasPassword],
+  );
+  const syncFields = useAutofillSync(fields);
+  const submit = useLoginSubmit({ action, fields, shouldClearPassword: !canUseSaved });
+  const { savedLogin, setSavedLogin } = useSavedLogin({
+    initialLogin,
+    canUseSaved,
+    loginRef,
+    passwordRef,
+    submitCredentials: action.submit,
+    syncFields,
+  });
 
   const isBusy = action.mutation.isPending;
 
@@ -230,6 +279,10 @@ export const useLoginForm = (
   return {
     nudgeKey: refusedAt,
     canSubmit: !isBusy && hasLogin && hasPassword,
+    cancel: () => {
+      action.cancel();
+      resetPassword(fields);
+    },
     isBusy,
     loginRef,
     passwordRef,

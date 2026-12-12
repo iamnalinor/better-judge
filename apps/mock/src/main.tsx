@@ -4,8 +4,15 @@ import { StrictMode, useEffect, useMemo, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
-import { createSilentReauth, passwordCredentialStore } from "@better-judge/auth";
-import { isProviderError, providerError, withAdapters } from "@better-judge/contract";
+import type { EjudgeAccountSnapshot, EjudgeSessionSnapshot } from "@better-judge/provider-ejudge";
+
+import { passwordCredentialStore } from "@better-judge/auth";
+import {
+  isProviderError,
+  providerError,
+  type UserIdentity,
+  withAdapters,
+} from "@better-judge/contract";
 import {
   ContestAppProvider,
   contestQueryKeys,
@@ -26,7 +33,7 @@ import { createLazyLiveRunner } from "./live/lazy-runner.ts";
 import { seedSession } from "./live/seed-session.ts";
 import { liveTarget } from "./live/target.ts";
 import { createMockRoutes, mockRouterAdapter } from "./mock-routes.tsx";
-import { createSavedSessions } from "./saved-sessions.ts";
+import { createSavedAccount, createSavedSessions } from "./saved-sessions.ts";
 import { installClassicScrollbarFade } from "./scrollbar-fade.ts";
 
 const contestInstance = {
@@ -36,7 +43,12 @@ const contestInstance = {
       ? "/ejudge/cgi-bin/new-client"
       : `/ejudge/${liveTarget}/cgi-bin/new-client`,
 } as const;
-const savedSessions = createSavedSessions(contestInstance);
+const savedSessions = createSavedSessions(
+  contestInstance,
+  liveTarget === undefined ? "localStorage" : "sessionStorage",
+);
+const savedAccount = createSavedAccount(contestInstance);
+const stagedAccounts = new WeakMap<UserIdentity, EjudgeAccountSnapshot>();
 const tweaksStore = createDevTweaksStore();
 const captcha = createDevCaptcha();
 const baseTransport = createFetchTransport();
@@ -45,12 +57,21 @@ const transport =
 const snapshots = acceptedSessions(savedSessions.remember);
 const rawProvider = createLazyEjudgeProvider({
   transport,
+  ...(liveTarget !== undefined && {
+    accountSnapshots: {
+      load: savedAccount.load,
+      forget: savedAccount.forget,
+      stage: (snapshot) => {
+        stagedAccounts.set(snapshot.user, snapshot);
+      },
+    },
+  }),
   rememberSession: (snapshot) => {
     snapshots.stage(snapshot);
   },
 });
 const { adapters, registry } = createDevAdapters(rawProvider, tweaksStore, isBjLocalSeed);
-const { catalog: _catalog, ...devProvider } = rawProvider;
+const { account: _account, catalog: _catalog, ...devProvider } = rawProvider;
 const provider =
   liveTarget === undefined
     ? withAdapters(devProvider, adapters)
@@ -75,14 +96,32 @@ const baseApp = createContestApp({
           const { createRunner } = await import("@better-judge/runner");
           return createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
         }),
-  credentials,
-  ...(liveTarget !== undefined && {
-    onSessionExpired: createSilentReauth({ provider, credentials }),
-  }),
+  ...(liveTarget === undefined && { credentials }),
   defaultContestId: DEFAULT_DEV_CONTEST_ID,
   queryClient,
 });
 snapshots.observe(baseApp);
+const observeAcceptedAccount = () => {
+  let accepted: undefined | UserIdentity;
+  return baseApp.subscribeSessions(() => {
+    const user = baseApp.account?.getUser();
+    if (accepted !== undefined && user !== accepted) {
+      savedSessions.clear();
+    }
+    accepted = user;
+    if (user === undefined) {
+      return;
+    }
+    const snapshot = stagedAccounts.get(user);
+    if (snapshot === undefined) {
+      return;
+    }
+
+    stagedAccounts.delete(user);
+    savedAccount.remember(snapshot);
+  });
+};
+observeAcceptedAccount();
 const app = {
   ...baseApp,
   login: async (...[ref, credentials, signal]: Parameters<typeof baseApp.login>) => {
@@ -179,22 +218,54 @@ if (rootEl === null) {
   throw new Error("Root container #root not found");
 }
 
+const canRestoreChildren = async (signal: AbortSignal): Promise<boolean> => {
+  const { account } = baseApp;
+  if (account === undefined) {
+    return true;
+  }
+  if (savedAccount.load() === undefined) {
+    return false;
+  }
+  try {
+    await account.restore(signal);
+  } catch (error) {
+    baseApp.connection.reportNetworkError(error);
+    return false;
+  }
+  if (account.getUser() === undefined) {
+    savedSessions.clear();
+    return false;
+  }
+  return true;
+};
+
+const restoreChild = async (snapshot: EjudgeSessionSnapshot, signal: AbortSignal) => {
+  try {
+    const session = await rawProvider.restoreSession(snapshot, signal);
+    baseApp.setSession(
+      liveTarget === undefined ? registry.register(session) : seedSession(session),
+    );
+  } catch (error) {
+    if (isProviderError(error) && error.kind === "sessionExpired") {
+      savedSessions.forgetExpired(snapshot);
+    }
+  }
+};
+
 const restoreSavedSessions = async (): Promise<void> => {
   const signal = AbortSignal.timeout(6000);
-  await Promise.all(
-    savedSessions.load().map(async (snapshot) => {
-      try {
-        const session = await rawProvider.restoreSession(snapshot, signal);
-        baseApp.setSession(
-          liveTarget === undefined ? registry.register(session) : seedSession(session),
-        );
-      } catch (error) {
-        if (isProviderError(error) && error.kind === "sessionExpired") {
-          savedSessions.forgetExpired(snapshot);
-        }
-      }
-    }),
-  );
+  if (!(await canRestoreChildren(signal))) {
+    return;
+  }
+  const user = baseApp.account?.getUser();
+  for (const snapshot of savedSessions.load()) {
+    if (
+      user === undefined ||
+      (user.id === snapshot.user.id && user.login === snapshot.user.login)
+    ) {
+      await restoreChild(snapshot, signal);
+    }
+  }
 };
 
 const root = createRoot(rootEl);

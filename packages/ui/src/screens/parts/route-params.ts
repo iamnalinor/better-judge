@@ -53,31 +53,33 @@ export const parseContestRoute = (pathname: string, basePath: string): ParsedCon
 
 export const readSearchParams = (search: string): URLSearchParams => new URLSearchParams(search);
 
-const isValidNextPath = (pathname: string, basePath: string): boolean =>
-  pathname !== `${basePath}/login` &&
-  (basePath.length === 0 || pathname === basePath || pathname.startsWith(`${basePath}/`));
+const isValidNextPath = (pathname: string, basePath: string): boolean => {
+  const route = safeDecode(pathname).split("/").filter(Boolean).join("/").toLowerCase();
+  const login = `${basePath}/login`.slice(1).toLowerCase();
+  return (
+    route !== login &&
+    (basePath.length === 0 || pathname === basePath || pathname.startsWith(`${basePath}/`))
+  );
+};
+
+const hasCredentialParams = (url: URL): boolean =>
+  [...url.searchParams.keys(), ...new URLSearchParams(url.hash.slice(1)).keys()].some((key) =>
+    /^(?:SID|EJSID|session|password|token)$/iu.test(key),
+  );
 
 /** Rejects protocol-relative or external redirect targets to prevent open redirects. */
 export const sanitizeNextPath = (raw: null | string, basePath: string): null | string => {
-  if (
-    raw === null ||
-    raw.length === 0 ||
-    !raw.startsWith("/") ||
-    raw.startsWith("//") ||
-    raw.includes("\\")
-  ) {
+  if (raw === null || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
     return null;
   }
   const origin = "https://better-judge.invalid";
-  try {
-    const url = new URL(raw, origin);
-    const isInternal = url.origin === origin && !url.pathname.startsWith("//");
-    return isInternal && isValidNextPath(url.pathname, normalizeBasePath(basePath))
-      ? `${url.pathname}${url.search}${url.hash}`
-      : null;
-  } catch {
-    return null;
-  }
+  const url = URL.parse(raw, origin);
+  return url?.origin === origin &&
+    !url.pathname.startsWith("//") &&
+    isValidNextPath(url.pathname, normalizeBasePath(basePath)) &&
+    !hasCredentialParams(url)
+    ? `${url.pathname}${url.search}${url.hash}`
+    : null;
 };
 
 export const buildQueryHref = (pathname: string, params: URLSearchParams): string => {

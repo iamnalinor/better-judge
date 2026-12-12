@@ -3,6 +3,7 @@ const ERROR_KINDS = [
   "timeout",
   "sessionExpired",
   "invalidCredentials",
+  "accountUnavailable",
   "forbidden",
   "notFound",
   "contestNotRunning",

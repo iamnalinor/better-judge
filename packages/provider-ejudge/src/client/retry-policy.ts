@@ -32,6 +32,8 @@ export function isSubmission(action: string): boolean {
   return action === "submit-run" || action === "submit-run-input";
 }
 
+const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
+
 function canRetry(action: string, error: ProviderError): boolean {
   const isLost = error.kind === "offline" || error.kind === "timeout";
   if (isSubmission(action)) {
@@ -43,7 +45,9 @@ function canRetry(action: string, error: ProviderError): boolean {
     }
     return false;
   }
-  return error.retryable && isLost && !["login-json", "logout", "probe"].includes(action);
+  return (
+    error.retryable && isLost && !OPENS_SESSION.has(action) && !["logout", "probe"].includes(action)
+  );
 }
 
 export async function execute<T>(
@@ -56,7 +60,7 @@ export async function execute<T>(
     try {
       const value = await send();
       // A decoded login owns a server session. Let openSession dispose of it on cancellation.
-      if (action !== "login-json") {
+      if (!OPENS_SESSION.has(action)) {
         checkAborted(signal);
       }
       return value;

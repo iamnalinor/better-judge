@@ -1,8 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 
-import type { ContestSummary } from "@better-judge/contract";
-
+import { type ContestSummary, problemId, runId } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { ContestsView } from "@better-judge/ui/screens";
 
@@ -11,7 +10,9 @@ import {
   createMockProvider,
   createMockRouter,
   createMockSession,
+  TEST_CONTEST_REF,
   TEST_INSTANCE,
+  TEST_USER,
 } from "./support/mock-provider.ts";
 
 it("groups future, active and closed contests, keeping links with and without a session", async () => {
@@ -46,5 +47,57 @@ it("groups future, active and closed contests, keeping links with and without a 
   expect(
     within(screen.getByRole("region", { name: "Закрыты" })).getByRole("link"),
   ).toHaveTextContent("Закрытый");
+  app.dispose();
+});
+
+it("loads an account row immediately and counts only problems in the confirmed variant", async () => {
+  const ref = TEST_CONTEST_REF;
+  const mine = { id: problemId("1"), shortName: "A", title: "Своя" };
+  const other = { id: problemId("2"), shortName: "B", title: "Чужая" };
+  const base = createMockSession();
+  const session = {
+    ...base,
+    status: () =>
+      Promise.resolve({ ref, title: "На судье", problems: [mine, other], languages: [] }),
+    runs: () =>
+      Promise.resolve([
+        {
+          id: runId("9"),
+          problemId: other.id,
+          submittedAt: 1,
+          verdict: { kind: "OK" as const },
+        },
+      ]),
+    variant: { load: () => Promise.resolve([mine.id]) },
+    deadlines: {
+      load: () => Promise.resolve([{ at: Date.now() + 86_400_000, title: "Срок контеста" }]),
+    },
+  };
+  const provider = {
+    ...createMockProvider(),
+    account: {
+      login: () =>
+        Promise.resolve({
+          user: TEST_USER,
+          catalog: { load: () => Promise.resolve([{ ref, title: "На сайте" }]) },
+          enter: () => Promise.resolve(session),
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  await app.account?.login({ login: TEST_USER.login, password: "fixture" });
+  render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
+  );
+
+  const group = within(await screen.findByRole("region", { name: "Без расписания" }));
+  expect(await group.findByText("0 / 1")).toBeVisible();
+  expect(group.getByRole("link", { name: "На сайте" })).toBeVisible();
+  expect(group.getByRole("link", { name: /Задача A\. Своя/u })).toBeVisible();
+  expect(group.queryByRole("link", { name: /Задача B/u })).toBeNull();
+  expect(group.getByTitle("Срок контеста")).toBeVisible();
   app.dispose();
 });

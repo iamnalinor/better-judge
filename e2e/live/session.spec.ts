@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
-import { env } from "node:process";
 
-import { alice, manifest } from "../ejudge/stand-manifest";
+import { alice } from "../ejudge/stand-manifest";
 import {
   action,
   closed,
@@ -46,18 +45,19 @@ test("rejects a wrong password, restores an accepted login and forgets it on sig
   await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
 });
 
-test("honors the anonymous contest selection policy", async ({ page, traffic }) => {
-  await page.goto(link("/"));
-  if (env["EJ_CONTEST_SELECT"] === "yes") {
-    for (const contest of manifest.contests) {
-      await expect(page.getByRole("link", { name: contest.name })).toBeVisible();
+test("starts at sign-in and shows real progress from separate contest sessions", async ({
+  page,
+  traffic,
+}) => {
+  const credentialRequests: string[] = [];
+  page.on("request", (req) => {
+    if (action(req) === "login-json") {
+      credentialRequests.push(new URL(req.url()).pathname);
     }
-    await page.getByRole("link", { name: minimal.name }).click();
-  } else {
-    await expect(page).toHaveURL((url) => url.pathname === "/login");
-    await expect(page.getByRole("heading", { name: "Контесты" })).toHaveCount(0);
-    await page.goto(`${link("/")}&contest_id=${minimal.id}`);
-  }
+  });
+  await page.goto(link("/"));
+  await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Контесты" })).toHaveCount(0);
   // A positive control on a static asset checks the audit independently of eJudge.
   const marker = crypto.randomUUID();
   await page.context().addCookies([
@@ -81,7 +81,45 @@ test("honors the anonymous contest selection policy", async ({ page, traffic }) 
     )
     .toBe(true);
   await signIn(page);
+  await expect(page.getByRole("heading", { name: "Контесты" })).toBeVisible();
+  await expect(page.getByRole("link", { name: full.name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: minimal.name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Задача A\./u })).toHaveCount(2);
+  const hasDistinctSessions = await page.evaluate(() => {
+    const pairs = Object.entries(globalThis.sessionStorage)
+      .filter(([key]) => key.startsWith("bj:mock:account:") || key.startsWith("bj:mock:session:"))
+      .map(([, value]) => {
+        const data: unknown = typeof value === "string" ? JSON.parse(value) : null;
+        return typeof data === "object" &&
+          data !== null &&
+          "pair" in data &&
+          typeof data.pair === "object" &&
+          data.pair !== null &&
+          "SID" in data.pair &&
+          typeof data.pair.SID === "string"
+          ? data.pair.SID
+          : null;
+      });
+    return pairs.length === 3 && !pairs.includes(null) && new Set(pairs).size === 3;
+  });
+  expect(hasDistinctSessions).toBe(true);
+  expect(credentialRequests).toEqual([expect.stringMatching(/\/new-register$/u)]);
+  await page.reload();
+  await expect(page.getByRole("link", { name: /^Задача A\./u })).toHaveCount(2);
+  expect(credentialRequests).toHaveLength(1);
+  await page.getByRole("link", { name: minimal.name, exact: true }).click();
   await expect(page.getByRole("link", { name: `${minimal.id} ${minimal.name}` })).toBeVisible();
+  const logoutPaths: string[] = [];
+  page.on("response", (response) => {
+    if (action(response.request()) === "logout" && response.ok()) {
+      logoutPaths.push(new URL(response.url()).pathname.split("/").at(-1) ?? "");
+    }
+  });
+  await page.getByRole("button", { name: `Выйти (${alice.login})` }).click();
+  await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+  await expect
+    .poll(() => logoutPaths.toSorted((a, b) => a.localeCompare(b)))
+    .toEqual(["new-client", "new-client", "new-register"]);
 });
 
 test("shows the scheduled contest before it starts", async ({ page }) => {
@@ -90,25 +128,52 @@ test("shows the scheduled contest before it starts", async ({ page }) => {
   await expect(page.getByText("Контест не начался")).toBeVisible();
 });
 
-test("resumes the interrupted read without reloading after upstream logout", async ({ page }) => {
+test("renews an expired contest session without asking for the account password", async ({
+  page,
+}) => {
   await enter(page);
-  const origin = await page.evaluate(() => globalThis.performance.timeOrigin);
   await expire(page);
   const next = full.problems[1];
   if (next === undefined) {
     throw new Error("Missing second problem");
   }
   await page.getByRole("button", { name: `${next.shortName} ${next.name}` }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  const bob = manifest.users.find((user) => user.login === "bj-bob");
-  if (bob === undefined) {
-    throw new Error("Missing second participant");
-  }
-  await signIn(page, bob);
-  await expect(page.getByRole("dialog")).toContainText("другого аккаунта");
+  await expect(page.getByRole("heading", { name: next.name, exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("shows the full submission number at desktop and mobile widths", async ({ page }) => {
+  const id = 2_147_483_647;
+  await page.route("**/cgi-bin/new-client", async (route) => {
+    if (action(route.request()) !== "list-runs-json") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      json: {
+        ok: true,
+        result: {
+          runs: [{ run_id: id, prob_id: Number(full.problems[0]?.id), status: 0, run_time: 1 }],
+        },
+      },
+    });
+  });
+  await page.goto(link(`/contests/${full.id}/runs`));
   await signIn(page);
-  await expect(page.getByRole("heading", { name: next.name, exact: true })).toBeVisible();
-  expect(await page.evaluate(() => globalThis.performance.timeOrigin)).toBe(origin);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: next.name, exact: true })).toBeVisible();
+  const number = page.getByText(String(id), { exact: true });
+  await expect(number).toBeVisible();
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await number.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const cell = element.getBoundingClientRect();
+        return (
+          [...range.getClientRects()].every((rect) => rect.right <= cell.right + 1) &&
+          getComputedStyle(element).textOverflow !== "ellipsis"
+        );
+      }),
+    ).toBe(true);
+  }
 });

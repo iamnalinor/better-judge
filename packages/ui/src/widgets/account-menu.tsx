@@ -1,6 +1,7 @@
 import { type JSX, useState } from "react";
 
 import {
+  useAccountUser,
   useActiveUser,
   useContestApp,
   useRouterAdapter,
@@ -32,10 +33,14 @@ const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () =>
   const { contestId, contestRef } = useContestRoute(contestIdProp);
   const contestUser = useSessionUser(contestRef ?? { instance: EMPTY_INSTANCE, contestId: "" });
   const fallbackUser = useActiveUser();
-  const user = contestRef === undefined ? fallbackUser : contestUser;
+  const accountUser = useAccountUser();
+  const user = accountUser ?? (contestRef === undefined ? fallbackUser : contestUser);
   const [isBusy, setIsBusy] = useState(false);
 
-  const targetHref = resolveLogoutTarget(router.basePath, contestId);
+  const targetHref =
+    accountUser === undefined
+      ? resolveLogoutTarget(router.basePath, contestId)
+      : contestHref.login(router.basePath);
 
   const handleLogout = async (): Promise<void> => {
     if (isBusy) {
@@ -43,7 +48,9 @@ const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () =>
     }
     setIsBusy(true);
     try {
-      await (contestRef === undefined ? app.logoutAll() : app.logout(contestRef));
+      await (accountUser !== undefined || contestRef === undefined
+        ? app.logoutAll()
+        : app.logout(contestRef));
       if (onLoggedOut === undefined) {
         void navigate(targetHref);
       } else {

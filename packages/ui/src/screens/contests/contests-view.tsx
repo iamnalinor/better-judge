@@ -2,7 +2,12 @@ import { type JSX, useEffect } from "react";
 
 import type { ContestRef, ContestStatus, ContestSummary, RunSummary } from "@better-judge/contract";
 
-import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
+import {
+  useAccountUser,
+  useContestApp,
+  useRouterAdapter,
+  useSession,
+} from "../../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
@@ -10,54 +15,26 @@ import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { summarizeProgress } from "../parts/contest-progress.ts";
-import { formatShortDate, formatTimeLeft } from "../parts/format.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { problemResults } from "../parts/problem-results.ts";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
 import { ProblemChip } from "./contest-problem-chip.tsx";
+import {
+  CONTEST_GROUP_LABELS,
+  type ContestGroup,
+  contestGroup,
+  ContestTime,
+} from "./contest-timing.tsx";
+import { type ContestPreview, useAccountPreviews } from "./use-account-previews.ts";
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
 };
 
-const ONE_DAY_MS = 24 * 3600 * 1000;
 const ROW_COLS =
   "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
-
-const formatContestEndLabel = (
-  endsAt: number | undefined,
-  isClosed: boolean,
-  now: number,
-): string => {
-  if (endsAt === undefined) {
-    return "—";
-  }
-  return !isClosed && endsAt - now < ONE_DAY_MS
-    ? formatTimeLeft(endsAt, now)
-    : formatShortDate(endsAt);
-};
-
-type ContestGroup = "closed" | "open" | "upcoming";
-
-const contestGroup = ({ startsAt, endsAt }: ContestSummary, now: number): ContestGroup => {
-  if (endsAt !== undefined && endsAt <= now) {
-    return "closed";
-  }
-  return startsAt !== undefined && startsAt > now ? "upcoming" : "open";
-};
-
-const CONTEST_GROUP_LABELS: Readonly<Record<ContestGroup, string>> = {
-  upcoming: "Предстоящие",
-  open: "Идут",
-  closed: "Закрыты",
-};
-
-const contestRowTime = (contest: ContestSummary, group: ContestGroup, now: number): string =>
-  group === "upcoming" && contest.startsAt !== undefined
-    ? formatShortDate(contest.startsAt)
-    : formatContestEndLabel(contest.endsAt, group === "closed", now);
 
 const ContestProgress = ({
   contestRef,
@@ -82,6 +59,7 @@ const ContestProgress = ({
         {problems?.map((problem) => (
           <ProblemChip
             contestRef={contestRef}
+            isResultKnown={runs !== undefined}
             key={problem.id}
             problem={problem}
             run={results?.get(problem.id)}
@@ -92,29 +70,38 @@ const ContestProgress = ({
   );
 };
 
+const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined) => {
+  const router = useRouterAdapter();
+  const session = useSession(ref);
+  const sessionHref = contestHref.problem(router.basePath, ref.contestId);
+  const href =
+    session === undefined
+      ? buildQueryHref(
+          contestHref.login(router.basePath),
+          new URLSearchParams({ contestId: ref.contestId, next: sessionHref }),
+        )
+      : sessionHref;
+  const legacyRef = preview === undefined ? ref : undefined;
+  const status = useContestStatusQuery(legacyRef).data;
+  const runs = useRunsQuery(legacyRef).data;
+  return { href, status: preview?.data?.status ?? status, runs: preview?.data?.runs ?? runs };
+};
+
 const ContestRow = ({
   contest,
   group,
   now,
+  preview,
 }: {
   readonly contest: ContestSummary;
   readonly group: ContestGroup;
   readonly now: number;
+  readonly preview: ContestPreview | undefined;
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  const session = useSession(contest.ref);
-  const sessionHref = contestHref.problem(router.basePath, contest.ref.contestId);
-  const loginHref = buildQueryHref(
-    contestHref.login(router.basePath),
-    new URLSearchParams({ contestId: contest.ref.contestId, next: sessionHref }),
-  );
-  const status = useContestStatusQuery(contest.ref).data;
-  const runs = useRunsQuery(contest.ref).data;
-  const href = session === undefined ? loginHref : sessionHref;
+  const { href, status, runs } = useContestRowData(contest.ref, preview);
   const entry = status?.problems[0];
-  const hasCountdown =
-    group === "open" && contest.endsAt !== undefined && contest.endsAt - now < ONE_DAY_MS;
 
   return (
     <div
@@ -132,12 +119,19 @@ const ContestRow = ({
       >
         {contest.title}
       </Link>
-      <ContestProgress contestRef={contest.ref} runs={runs} status={status} />
-      <span className="col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap">
-        <span className={hasCountdown ? "font-semibold text-ink" : ""}>
-          {contestRowTime(contest, group, now)}
+      {preview?.isError === true ? (
+        <span className="col-span-2 col-start-2 row-start-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
+          Прогресс недоступен
         </span>
-      </span>
+      ) : (
+        <ContestProgress contestRef={contest.ref} runs={runs} status={status} />
+      )}
+      <ContestTime
+        contest={contest}
+        group={group}
+        notes={preview?.data?.deadlines ?? []}
+        now={now}
+      />
     </div>
   );
 };
@@ -157,16 +151,25 @@ const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element =
 const ContestsSections = ({
   contests,
   now,
+  previews,
 }: {
+  readonly previews: ReadonlyMap<string, ContestPreview>;
   readonly contests: readonly ContestSummary[];
   readonly now: number;
 }): JSX.Element => {
   if (contests.length === 0) {
     return <Empty title="Контестов пока нет" />;
   }
-  const byGroup = Map.groupBy(contests, (contest) => contestGroup(contest, now));
+  const summaries = contests.map((contest) => {
+    const status = previews.get(contest.ref.contestId)?.data?.status;
+    return { ...contest, ...status, title: contest.title };
+  });
+  const byGroup = Map.groupBy(summaries, (contest) =>
+    contestGroup(contest, now, previews.size === 0 ? "open" : "unknown"),
+  );
   const groups = [
     { type: "open", items: byGroup.get("open") ?? [] },
+    { type: "unknown", items: byGroup.get("unknown") ?? [] },
     {
       type: "upcoming",
       items: (byGroup.get("upcoming") ?? []).toSorted(
@@ -190,7 +193,13 @@ const ContestsSections = ({
             </h2>
             <TableHeader group={type} />
             {items.map((contest) => (
-              <ContestRow contest={contest} group={type} key={contest.ref.contestId} now={now} />
+              <ContestRow
+                contest={contest}
+                group={type}
+                key={contest.ref.contestId}
+                now={now}
+                preview={previews.get(contest.ref.contestId)}
+              />
             ))}
           </section>
         ))}
@@ -198,67 +207,83 @@ const ContestsSections = ({
   );
 };
 
-const useCatalogRedirect = (shouldOpenContest: boolean, knownContestId?: string): void => {
+const useCatalogRedirect = ({
+  contestId,
+  isLinked,
+  isCatalogUnavailable,
+  requiresAccountLogin,
+}: {
+  readonly contestId: string | undefined;
+  readonly isLinked: boolean;
+  readonly isCatalogUnavailable: boolean;
+  readonly requiresAccountLogin: boolean;
+}) => {
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
-
-  const targetRef = { instance: app.instance, contestId: knownContestId ?? "" };
-  const hasSession = useSession(targetRef) !== undefined;
-
+  const hasSession =
+    useSession({ instance: app.instance, contestId: contestId ?? "" }) !== undefined;
+  const login = contestHref.login(router.basePath);
+  let redirect = requiresAccountLogin ? login : undefined;
+  if (contestId !== undefined && (isLinked || (!requiresAccountLogin && isCatalogUnavailable))) {
+    const next = contestHref.runs(router.basePath, contestId);
+    redirect = hasSession ? next : buildQueryHref(login, new URLSearchParams({ contestId, next }));
+  }
   useEffect(() => {
-    if (!shouldOpenContest || knownContestId === undefined) {
-      return;
+    if (redirect !== undefined) {
+      void navigate(redirect, { replace: true });
     }
-    const target = hasSession
-      ? contestHref.runs(router.basePath, knownContestId)
-      : buildQueryHref(
-          contestHref.login(router.basePath),
-          new URLSearchParams({ contestId: knownContestId }),
-        );
-    void navigate(target, { replace: true });
-  }, [hasSession, shouldOpenContest, knownContestId, navigate, router.basePath]);
+  }, [navigate, redirect]);
+  return redirect;
 };
 
 const useCatalogScreen = (defaultContestId?: string) => {
   const app = useContestApp();
   const router = useRouterAdapter();
-  const location = router.useLocation();
-
-  const search = readSearchParams(location.search);
+  const search = readSearchParams(router.useLocation().search);
   const linkedContestId = search.get("contestId") ?? search.get("contest_id");
-  const knownContestId = [defaultContestId, linkedContestId, app.defaultContestId]
+  const accountUser = useAccountUser();
+  const requiresAccountLogin = app.account !== undefined && accountUser === undefined;
+  const catalogQuery = useCatalogQuery(!requiresAccountLogin && linkedContestId === null);
+  const isCatalogUnavailable =
+    app.account === undefined &&
+    (app.provider.catalog === undefined || catalogQuery.data?.available === false);
+  const contestId = [defaultContestId, linkedContestId, app.defaultContestId]
     .map((value) => value?.trim())
     .find((value) => value !== undefined && value.length > 0);
-  const catalogQuery = useCatalogQuery();
-  const isCatalogUnavailable =
-    app.provider.catalog === undefined ||
-    (catalogQuery.data !== undefined && !catalogQuery.data.available);
-  const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
-  const now = useNow(contests.length > 0, 1000);
-
-  useCatalogRedirect(isCatalogUnavailable || linkedContestId !== null, knownContestId);
-  return { catalogQuery, contests, isCatalogUnavailable, knownContestId, now };
+  const redirect = useCatalogRedirect({
+    contestId,
+    isLinked: linkedContestId !== null,
+    isCatalogUnavailable,
+    requiresAccountLogin,
+  });
+  return { accountUser, catalogQuery, isCatalogUnavailable, redirect };
 };
 
 /** Contest catalog screen with contextual entry when the provider has no catalog. */
 export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
-  const { catalogQuery, contests, isCatalogUnavailable, knownContestId, now } =
+  const { accountUser, catalogQuery, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
-  const isNeedsContestLink = isCatalogUnavailable && knownContestId === undefined;
+  const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
+  const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
+  const now = useNow(contests.length > 0, 1000);
+
   useEffect(() => {
-    document.title = isNeedsContestLink
+    document.title = isCatalogUnavailable
       ? "Каталог недоступен · Better Judge"
       : "Контесты · Better Judge";
-  }, [isNeedsContestLink]);
+  }, [isCatalogUnavailable]);
 
+  if (redirect !== undefined) {
+    return null;
+  }
   if (isCatalogUnavailable) {
-    return isNeedsContestLink ? (
+    return (
       <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
         <h1 className="m-0 mb-2 text-headline font-bold">Каталог недоступен</h1>
         <p className="text-muted">Открой контест по ссылке.</p>
       </main>
-    ) : null;
+    );
   }
   if (catalogQuery.isPending) {
     return <ContestsSkeleton />;
@@ -277,7 +302,7 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
   return (
     <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
       <h1 className="m-0 mb-8 text-headline font-bold tracking-[-0.01em] text-ink">Контесты</h1>
-      <ContestsSections contests={contests} now={now} />
+      <ContestsSections contests={contests} now={now} previews={previews} />
     </main>
   );
 };

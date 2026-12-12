@@ -180,3 +180,40 @@ describe("withAdapters", () => {
     expect(await provider.login({ ...ref, instance: other }, credentials)).toBe(session);
   });
 });
+
+it("intersects an account catalog with the matching site publication before opening sessions", async () => {
+  const extra = { instance, contestId: "private" };
+  const accessible = [
+    { ref, title: "Native" },
+    { ref: extra, title: "Private" },
+  ];
+  const published = [
+    { ref, title: "Published" },
+    { ref: { instance, contestId: "unregistered" }, title: "Unregistered" },
+  ];
+  const enter = vi.fn().mockResolvedValue(session);
+  const login = vi.fn().mockResolvedValue({
+    user,
+    catalog: { load: vi.fn<ContestCatalogFeature["load"]>().mockResolvedValue(accessible) },
+    enter,
+    logout: vi.fn(),
+  });
+  const decorate = vi.fn(adapter.decorate);
+  const provider = withAdapters({ ...base, account: { login } }, [
+    {
+      ...adapter,
+      catalog: () => ({
+        load: vi.fn<ContestCatalogFeature["load"]>().mockResolvedValue(published),
+      }),
+      decorate,
+    },
+  ]);
+
+  const account = await provider.account?.login(instance, credentials);
+  await expect(account?.catalog.load()).resolves.toEqual([{ ref, title: "Published" }]);
+  expect(enter).not.toHaveBeenCalled();
+  await account?.enter(ref.contestId);
+  expect(decorate).toHaveBeenCalledOnce();
+  const unmatched = await provider.account?.login(other, credentials);
+  await expect(unmatched?.catalog.load()).resolves.toEqual(accessible);
+});

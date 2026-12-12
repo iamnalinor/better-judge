@@ -3,7 +3,14 @@ import type { createEjudgeProvider } from "@better-judge/provider-ejudge";
 type EjudgeProvider = ReturnType<typeof createEjudgeProvider>;
 type MockProvider = Pick<
   EjudgeProvider,
-  "catalog" | "contestInfo" | "kind" | "login" | "probe" | "restoreSession" | "transport"
+  | "account"
+  | "catalog"
+  | "contestInfo"
+  | "kind"
+  | "login"
+  | "probe"
+  | "restoreSession"
+  | "transport"
 >;
 
 /** Load the participant HTML parser with the first eJudge request, sharing one profile cache. */
@@ -19,6 +26,16 @@ export const createLazyEjudgeProvider = (
   return {
     kind: "ejudge",
     transport: options.transport,
+    account: {
+      login: async (...args) => {
+        const active = await load();
+        return await active.account.login(...args);
+      },
+      restore: async (...args) => {
+        const active = await load();
+        return await active.account.restore?.(...args);
+      },
+    },
     catalog: async (...args) => {
       const active = await load();
       return await active.catalog(...args);
