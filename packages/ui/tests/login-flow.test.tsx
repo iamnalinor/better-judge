@@ -60,6 +60,7 @@ const mountLogin = (
         {options?.canLeave === true ? <LoginHost /> : <LoginView />}
       </MemoryRouter>
     </ContestAppProvider>,
+    { reactStrictMode: true },
   );
   return { ...view, app };
 };
@@ -101,6 +102,16 @@ describe("login screen", () => {
     onlineManager.setOnline(true);
   });
 
+  it("opens the contest catalog if sign-in was opened without a contest link", async () => {
+    const { app } = mountLogin(createMockProvider(), "/ejudge/login");
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge$/u);
+    });
+    expect(screen.queryByRole("button", { name: "Войти" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Контест")).not.toBeInTheDocument();
+    app.dispose();
+  });
+
   it("signs in with the entered credentials and opens the first problem", async () => {
     const user = userEvent.setup();
     const session = await sessionWithFirstProblem();
@@ -114,6 +125,7 @@ describe("login screen", () => {
     await user.type(passwordInput(), "s3cret");
     expect(submit).toBeEnabled();
 
+    const password = passwordInput();
     await user.click(submit);
 
     await waitFor(() => {
@@ -122,17 +134,14 @@ describe("login screen", () => {
     expect(login).toHaveBeenCalledTimes(1);
     expect(login.mock.calls[0]?.[0]).toEqual(TEST_CONTEST_REF);
     expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
-    expect(passwordInput()).toHaveValue("");
+    expect(password).toHaveValue("");
     expect(hasPasswordInMutationCache(app)).toBe(false);
     app.dispose();
   });
 
   it("returns to the page named in `next` after signing in", async () => {
     const user = userEvent.setup();
-    const { app } = mountLogin(
-      createMockProvider(),
-      "/ejudge/login?contestId=2401&next=%2Fejudge%2F2401%2Fruns",
-    );
+    const { app } = mountLogin(createMockProvider(), "/ejudge/login?next=%2Fejudge%2F2401%2Fruns");
 
     await user.type(screen.getByLabelText("Логин"), "hse26111");
     await user.type(passwordInput(), "s3cret");
@@ -157,9 +166,12 @@ describe("login screen", () => {
     autofill(screen.getByLabelText<HTMLInputElement>("Логин"), "hse26111");
     autofill(passwordInput(), "s3cret");
 
-    await waitFor(() => {
-      expect(submit).toBeEnabled();
-    });
+    for (const type of ["animationstart", "webkitAnimationStart"]) {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperty(event, "animationName", { value: "bj-autofill-start" });
+      fireEvent(passwordInput(), event);
+    }
+    expect(submit).toBeEnabled();
     await user.click(submit);
 
     await waitFor(() => {
@@ -189,7 +201,7 @@ describe("login screen", () => {
     app.dispose();
   });
 
-  it("keeps the login after a refused sign-in, clears the password, and retains no password", async () => {
+  it("keeps a refused password in the field until leaving without retaining it in the mutation cache", async () => {
     const user = userEvent.setup();
     const login = vi.fn<ContestProvider["login"]>(() =>
       Promise.reject(providerError({ kind: "invalidCredentials", retryable: false }, null)),
@@ -203,14 +215,16 @@ describe("login screen", () => {
     await user.type(passwordInput(), "s3cret");
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
-    expect(await screen.findByText("Не удалось войти")).toBeVisible();
+    expect(await screen.findByText("Неверный логин или пароль")).toBeVisible();
     expect(screen.getByLabelText("Логин")).toHaveValue("hse26111");
-    expect(passwordInput()).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Войти" })).toBeDisabled();
+    const password = passwordInput();
+    expect(password).toHaveValue("s3cret");
+    expect(screen.getByRole("button", { name: "Войти" })).toBeEnabled();
     expect(login).toHaveBeenCalledTimes(1);
+    expect(hasPasswordInMutationCache(app)).toBe(false);
 
     unmount();
-    expect(hasPasswordInMutationCache(app)).toBe(false);
+    expect(password).toHaveValue("");
     app.dispose();
   });
 
@@ -226,13 +240,14 @@ describe("login screen", () => {
     await enterCredentials(user);
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
-    // Offline: the sign-in waits for the connection, and the password field is already empty.
+    const password = passwordInput();
     expect(login).not.toHaveBeenCalled();
-    expect(passwordInput()).toHaveValue("");
+    expect(password).toHaveValue("s3cret");
 
     // The user leaves the form; the connection returns afterwards.
     await user.click(screen.getByRole("button", { name: "Покинуть вход" }));
     expect(screen.queryByLabelText("Логин")).toBeNull();
+    expect(password).toHaveValue("");
     await act(async () => {
       onlineManager.setOnline(true);
       await app.queryClient.resumePausedMutations();
@@ -284,9 +299,9 @@ describe("login screen", () => {
     const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401");
     await enterCredentials(user, "first");
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    expect(await screen.findByText("Не удалось войти")).toBeVisible();
+    expect(await screen.findByText("Неверный логин или пароль")).toBeVisible();
 
-    // The field was cleared by the failed attempt; the next password is entered afresh.
+    // Replacing a refused password prepares a separate sign-in attempt.
     fireEvent.input(passwordInput(), { target: { value: "second" } });
     await user.click(screen.getByRole("button", { name: "Войти" }));
     await waitFor(() => {

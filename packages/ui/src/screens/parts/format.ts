@@ -1,4 +1,4 @@
-import type { ProblemSummary, RunSummary } from "@better-judge/contract";
+import type { Language, ProblemSummary, RunSummary } from "@better-judge/contract";
 
 const MONTHS_SHORT = [
   "янв",
@@ -49,6 +49,12 @@ export const plural = (count: number, forms: readonly [string, string, string]):
 export const formatShortDate = (ms: number): string => {
   const date = new Date(ms);
   const month = MONTHS_SHORT[date.getMonth()] ?? "";
+  return `${date.getDate()} ${month}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+};
+
+export const formatDayMonthTime = (ms: number): string => {
+  const date = new Date(ms);
+  const month = MONTHS_FULL[date.getMonth()] ?? "";
   return `${date.getDate()} ${month}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 };
 
@@ -152,3 +158,7 @@ export const formatRunMemory = (run: RunSummary): null | string => {
   const formatted = formatMemoryBytes(run.memoryBytes);
   return run.verdict.kind === "ML" ? `> ${formatted}` : formatted;
 };
+
+/** Some eJudge builds publish placeholder long names even when the compiler short name is known. */
+export const displayLanguageName = (language: Pick<Language, "name" | "shortName">): string =>
+  /^Language \d+$/iu.test(language.name) ? language.shortName : language.name;

@@ -102,7 +102,7 @@ export const VerdictChip = ({
   });
   return (
     <span
-      className={`bj-vchip ${className}`.trim()}
+      className={`vchip bj-vchip ${className}`.trim()}
       data-v={dataTone}
       style={style}
       title={resolvedTitle}
@@ -122,8 +122,8 @@ export type VerdictTextProps = {
 
 const TEXT_VARIANT: Readonly<Record<NonNullable<VerdictTextProps["variant"]>, string>> = {
   default: "",
-  plain: "bj-vtext-plain",
-  head: "bj-vtext-head",
+  plain: "plain bj-vtext-plain",
+  head: "vhead bj-vtext-head",
 };
 
 export const VerdictText = ({
@@ -133,7 +133,7 @@ export const VerdictText = ({
   variant = "default",
   verdict,
 }: VerdictTextProps): JSX.Element => {
-  const composed = ["bj-vtext", TEXT_VARIANT[variant], className]
+  const composed = ["vtext bj-vtext", TEXT_VARIANT[variant], className]
     .filter((part) => part.length > 0)
     .join(" ");
   return (

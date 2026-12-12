@@ -1,0 +1,1095 @@
+@import "@better-judge/ui/tokens.example.css";
+@source "./";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Fonts: HSE Sans is the site's own file (copied from web/src/styles/fonts of hse-lecture-notes), JetBrains Mono (latin, SIL OFL 1.1) is code only. */
+@font-face {
+  font-family: "HSE Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/hse-sans-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HSE Sans";
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/hse-sans-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HSE Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/hse-sans-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-latin-400.woff2") format("woff2");
+}
+
+/* Site tokens, verbatim from web/src/styles/app.css. */
+:root {
+  color-scheme: light;
+  --paper: #fafaf8;
+  --card: #fff;
+  --ink: #1c1c1e;
+  --muted: #5f5f63;
+  --faint: #6b6b70;
+  --rule: #e4e4e1;
+  --wash: #f1f1ee;
+  --brand: #0f2d69;
+  --def: #2a58a6;
+  --thm: #a14e17;
+  --brand-mark: #a14e17;
+  --ex: #2f7350;
+  --prob: #5e4a96;
+  --red: #b03a2e;
+  --org: #c76a00;
+  --flash: #d6aa28;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #141415;
+  --card: #1c1c1e;
+  --ink: #ececee;
+  --muted: #a3a3a8;
+  --faint: #8e8e93;
+  --rule: #2c2c2e;
+  --wash: #232325;
+  --brand: #2e4f94;
+  --def: #8db6f2;
+  --thm: #e5a370;
+  --brand-mark: #b85c1e;
+  --ex: #7cc79c;
+  --prob: #b8a6e6;
+  --red: #ec8a7d;
+  --org: #e8a24e;
+  --flash: #e8c65e;
+}
+
+/* ejudge additions: the workspace ground, a stronger rule for inputs, and verdict tones. */
+:root {
+  --ground: #eeeeeb;
+  --rule2: #b9b9b5;
+  --wash2: #f6f6f3;
+  --warn: #8a5a00;
+  --warn-bg: #fbf1dc;
+  --bad-bg: #f8e9e6;
+  --ce-bg: #efecf7;
+  --def-bg: #eaf0fa;
+  --ok-bg: #e6f1ea;
+
+  /* OK: solid dark green. AC: light green tint. RJ: solid red. DQ: black. */
+  --v-ok-fg: #fff;
+  --v-ok-bg: #22603f;
+  --v-ok-ring: transparent;
+  --v-ok-text: #1d5436;
+  --v-ac-fg: #1c6640;
+  --v-ac-bg: #cbe8d6;
+  --v-ac-text: #2b7049;
+  --v-rj-fg: #fff;
+  --v-rj-bg: #b03a2e;
+  --v-rj-ring: transparent;
+  --v-dq-fg: #fff;
+  --v-dq-bg: #111112;
+  --v-dq-ring: transparent;
+  /* Tinted chips: dense enough to read against paper and the wash of my row. */
+  --v-bad-fg: #a3291d;
+  --v-bad-bg: #f6d8d2;
+  --v-ce-fg: #4f3a90;
+  --v-ce-bg: #e3ddf4;
+  --v-warn-fg: #7a4c00;
+  --v-warn-bg: #f6e1b5;
+  --v-empty: #e6e6e2;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --top-bar: 61px;
+}
+:root[data-theme="dark"] {
+  --ground: #101011;
+  --rule2: #48484b;
+  --wash2: #202022;
+  --warn: #e8a24e;
+  --warn-bg: #33271a;
+  --bad-bg: #331f1c;
+  --ce-bg: #272236;
+  --def-bg: #1c2638;
+  --ok-bg: #1c2b23;
+
+  /* Final / heavy verdicts (OK, RJ, DQ): deepest dark fills with subtle ring. */
+  --v-ok-fg: #e6f7ed;
+  --v-ok-bg: #143824;
+  --v-ok-ring: rgb(124 199 156 / 0.35);
+  --v-ok-text: #7cc79c;
+  --v-rj-fg: #fde8e6;
+  --v-rj-bg: #4f1713;
+  --v-rj-ring: rgb(236 138 125 / 0.38);
+  --v-dq-fg: #ececee;
+  --v-dq-bg: #050506;
+  --v-dq-ring: rgb(255 255 255 / 0.28);
+  /* Non-final / intermediate verdicts (AC, WA/RT, CE/PE, TL/ML/PT): lighter, brighter tones. */
+  --v-ac-fg: #effaf3;
+  --v-ac-bg: #2e6f4c;
+  --v-ac-text: #a9e3c0;
+  --v-bad-fg: #fff0ee;
+  --v-bad-bg: #82312a;
+  --v-ce-fg: #f0ebfc;
+  --v-ce-bg: #4c3c78;
+  --v-warn-fg: #fdf3e3;
+  --v-warn-bg: #6e4d1c;
+  --v-empty: #2a2a2d;
+}
+
+@layer base {
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+  }
+  :root {
+    --scroll-thumb: oklch(0.708 0 0 / 0.5);
+  }
+  :root[data-theme="dark"] {
+    --scroll-thumb: oklch(0.556 0 0 / 0.5);
+  }
+  /* Keep the native scrollbar geometry while its thumb fades. */
+  :root[data-scrollbars="classic"],
+  :root[data-scrollbars="classic"] * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-size: 15px;
+    line-height: 21px;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* "/=" or "!=" must read as typed in C, not as ≠: no ligatures in any code. */
+  code,
+  pre,
+  kbd,
+  .font-mono,
+  .code-font {
+    font-variant-ligatures: none;
+    font-feature-settings:
+      "calt" 0,
+      "liga" 0;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--def) 24%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--def);
+    outline-offset: 2px;
+  }
+  a,
+  button,
+  [role="option"] {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      opacity 150ms ease;
+  }
+}
+
+/* ---------- Pressables ---------- */
+.press {
+  transition:
+    transform 160ms var(--ease-out),
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hov:hover:not(:disabled) {
+    background: var(--wash);
+  }
+  .row:hover {
+    background: color-mix(in srgb, var(--wash) 65%, transparent);
+  }
+  .quiet:hover {
+    color: var(--ink);
+  }
+  .prim:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 85%, var(--paper));
+  }
+}
+
+/* ---------- Verdict chips: the code is always text, colour only helps to scan. ---------- */
+.vchip[data-v="partial"] {
+  color: var(--v-ok-text);
+  background: color-mix(in srgb, var(--v-ok-bg) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-bg) 52%, transparent);
+}
+:root[data-theme="dark"] .vchip[data-v="partial"] {
+  background: color-mix(in srgb, var(--v-ok-text) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-text) 48%, transparent);
+}
+.vchip[data-v="none"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--rule2);
+}
+.vtext {
+  -webkit-text-stroke: 0.35px currentColor;
+  letter-spacing: 0.02em;
+}
+/* A verdict in a list of runs: plain weight, the colour is enough. */
+.vtext.plain {
+  -webkit-text-stroke: 0;
+  letter-spacing: 0.01em;
+}
+/* A headline verdict: a real semibold, as the problem title, without the stroke. */
+.vtext.vhead {
+  -webkit-text-stroke: 0;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+html[data-light-verdict-detail] .verdict-detail {
+  font-weight: 400;
+}
+
+/* 404 oversized typographic backdrop (outline / solid / blueprint variants selectable in Tweaks). */
+.nf-num {
+  font-size: clamp(340px, 50vw, 720px);
+  line-height: 0.78;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+.nf-num[data-style="outline"] {
+  color: transparent;
+  -webkit-text-stroke: 1.75px color-mix(in srgb, var(--ink) 13%, transparent);
+}
+:root[data-theme="dark"] .nf-num[data-style="outline"] {
+  -webkit-text-stroke: 1.75px color-mix(in srgb, var(--ink) 17%, transparent);
+}
+.nf-num[data-style="solid"] {
+  color: color-mix(in srgb, var(--ink) 5.5%, transparent);
+}
+:root[data-theme="dark"] .nf-num[data-style="solid"] {
+  color: color-mix(in srgb, var(--ink) 7.5%, transparent);
+}
+.nf-num[data-style="blueprint"] {
+  color: transparent;
+  -webkit-text-stroke: 1.35px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+:root[data-theme="dark"] .nf-num[data-style="blueprint"] {
+  -webkit-text-stroke: 1.35px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.nf-num[data-style="blueprint"] .nf-zero {
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--thm) 34%, transparent);
+}
+.nf-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, #000 25%, transparent 85%);
+}
+.nf-px-stroke-four {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 12%, transparent);
+  stroke-width: 1.35;
+  stroke-linecap: square;
+}
+.nf-px-stroke-zero {
+  fill: none;
+  stroke: color-mix(in srgb, var(--thm) 34%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: square;
+}
+:root[data-theme="dark"] .nf-px-stroke-four {
+  stroke: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+:root[data-theme="dark"] .nf-px-stroke-zero {
+  stroke: color-mix(in srgb, var(--thm) 38%, transparent);
+}
+.nf-px-grid-line {
+  stroke: color-mix(in srgb, var(--ink) 5%, transparent);
+  stroke-width: 1;
+}
+.vtext[data-v="OK"] {
+  color: var(--v-ok-text);
+}
+.vtext[data-v="AC"] {
+  color: var(--v-ac-text);
+}
+.vtext[data-v="WA"],
+.vtext[data-v="RT"],
+.vtext[data-v="RJ"] {
+  color: var(--red);
+}
+.vtext[data-v="CE"],
+.vtext[data-v="PE"] {
+  color: var(--prob);
+}
+.vtext[data-v="TL"],
+.vtext[data-v="ML"],
+.vtext[data-v="PT"] {
+  color: var(--warn);
+}
+.vtext[data-v="DQ"] {
+  color: var(--ink);
+}
+
+/* ---------- Tones: a zone that passed or failed, in the colour of its verdict ---------- */
+/* A test pill, a line of the expected or of the received data. */
+.tone-ok {
+  background: var(--ok-bg);
+  color: var(--ex);
+}
+.tone-bad {
+  background: var(--bad-bg);
+  color: var(--red);
+}
+.tone-ok-text {
+  color: var(--ex);
+}
+.tone-bad-text {
+  color: var(--red);
+}
+/* A line of a diff: the changed side is tinted, the characters that changed are tinted harder. */
+.diff-add {
+  background: var(--ok-bg);
+  --diff-hl: color-mix(in srgb, var(--ex) 26%, transparent);
+}
+.diff-del {
+  background: var(--bad-bg);
+  --diff-hl: color-mix(in srgb, var(--red) 26%, transparent);
+}
+.diff-hl {
+  background: var(--diff-hl);
+}
+
+/* ---------- Deep palette: the «Палитра» tweak. One shade a hue, the deep one; no tints. ---------- */
+:root[data-deep-palette] {
+  /* Every verdict of a hue wears the fill its final verdict already has: AC → OK, WA/RT → RJ. */
+  --v-ac-fg: var(--v-ok-fg);
+  --v-ac-bg: var(--v-ok-bg);
+  --v-ac-ring: var(--v-ok-ring);
+  --v-ac-text: var(--v-ok-text);
+  --v-bad-fg: var(--v-rj-fg);
+  --v-bad-bg: var(--v-rj-bg);
+  --v-bad-ring: var(--v-rj-ring);
+  /* CE/PE and TL/ML/PT had a tint only: their deep fill is the solid tone of their hue. */
+  --v-ce-fg: #fff;
+  --v-ce-bg: var(--prob);
+  --v-ce-ring: transparent;
+  --v-warn-fg: #fff;
+  --v-warn-bg: var(--warn);
+  --v-warn-ring: transparent;
+  /* No tints: what was tinted is the deep fill. */
+  --ok-bg: var(--v-ok-bg);
+  --bad-bg: var(--v-rj-bg);
+  --ce-bg: var(--v-ce-bg);
+  --warn-bg: var(--v-warn-bg);
+}
+/* On light paper a hue is also the colour of its text; the dark theme already writes with its light shade. */
+:root:not([data-theme="dark"])[data-deep-palette] {
+  --v-ok-text: var(--v-ok-bg);
+  --ex: var(--v-ok-bg);
+}
+:root[data-theme="dark"][data-deep-palette] {
+  --v-ce-fg: #f0ebfc;
+  --v-ce-bg: #231a3d;
+  --v-ce-ring: rgb(184 166 230 / 0.35);
+  --v-warn-fg: #fdf3e3;
+  --v-warn-bg: #4c2f10;
+  --v-warn-ring: rgb(232 162 78 / 0.38);
+}
+/* The fills that had only a tint get, in the dark theme, the same subtle ring as OK and RJ. */
+:root[data-deep-palette] .vchip[data-v="AC"] {
+  box-shadow: inset 0 0 0 1px var(--v-ac-ring);
+}
+:root[data-deep-palette] .vchip:is([data-v="WA"], [data-v="RT"]) {
+  box-shadow: inset 0 0 0 1px var(--v-bad-ring);
+}
+:root[data-deep-palette] .vchip:is([data-v="CE"], [data-v="PE"]) {
+  box-shadow: inset 0 0 0 1px var(--v-ce-ring);
+}
+:root[data-deep-palette] .vchip:is([data-v="TL"], [data-v="ML"], [data-v="PT"]) {
+  box-shadow: inset 0 0 0 1px var(--v-warn-ring);
+}
+/* A partial score is OK's colour at full strength too. */
+:root[data-deep-palette] .vchip[data-v="partial"] {
+  color: var(--v-ok-fg);
+  background: var(--v-ok-bg);
+  box-shadow: inset 0 0 0 1px var(--v-ok-ring);
+}
+/* A deep zone writes with the light text of its fill; the faint and coloured text tokens would sink into it. */
+:root[data-deep-palette] :is(.tone-ok, .diff-add) {
+  color: var(--v-ok-fg);
+  --zone-ring: var(--v-ok-text);
+}
+:root[data-deep-palette] :is(.tone-bad, .diff-del) {
+  color: var(--v-rj-fg);
+  --zone-ring: var(--red);
+}
+:root[data-deep-palette]
+  :is(.tone-ok, .tone-bad, .diff-add, .diff-del)
+  :is(.text-faint, .text-ok, .text-bad) {
+  color: inherit;
+}
+:root[data-deep-palette] :is(.tone-ok, .tone-bad, .diff-add, .diff-del) .text-faint {
+  opacity: 0.6;
+}
+/* The characters that changed are a lighter patch of the same fill. */
+:root[data-deep-palette] .diff-add {
+  --diff-hl: color-mix(in srgb, var(--v-ok-fg) 26%, transparent);
+}
+:root[data-deep-palette] .diff-del {
+  --diff-hl: color-mix(in srgb, var(--v-rj-fg) 26%, transparent);
+}
+/* A deep pill has no room for a border of its own colour: the selected one gets a ring outside. */
+:root[data-deep-palette] :is(.tone-ok, .tone-bad).border-current {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--zone-ring);
+}
+
+/* A problem number. */
+.pno {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--rule2);
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--ink);
+  transition:
+    color 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+/* ---------- Motion ---------- */
+
+/* Theme switch, as on the site: a soft circle from the toggle (theme.ts animates the mask). */
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-theme-reveal="dark"]::view-transition-new(root),
+:root[data-theme-reveal="light"]::view-transition-old(root) {
+  z-index: 1;
+  mask-image: radial-gradient(closest-side, #000 60%, transparent);
+  mask-repeat: no-repeat;
+}
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+.theme-icon {
+  position: absolute;
+  transition:
+    transform 400ms var(--ease-out),
+    opacity 200ms ease-out;
+}
+[data-dark="false"] .theme-icon.moon,
+[data-dark="true"] .theme-icon.sun {
+  opacity: 0;
+  transform: rotate(-60deg) scale(0.6);
+}
+
+/* Workspace problem list: the card narrows to a rail; the list leaves first, the rail arrives last. */
+.list-pane {
+  transition: width 280ms var(--ease-out);
+}
+.list-pane[data-resizing="true"] {
+  transition: none;
+}
+.list-full,
+.list-rail {
+  transition: opacity 120ms ease-out;
+}
+.list-pane[data-open="true"] .list-rail,
+.list-pane[data-open="false"] .list-full {
+  opacity: 0;
+}
+.list-pane[data-open="true"] .list-full,
+.list-pane[data-open="false"] .list-rail {
+  transition: opacity 160ms ease-out 140ms;
+}
+
+/* Segmented control thumb (density, settings). */
+.seg-thumb {
+  transition: translate 280ms var(--ease-out);
+}
+
+/* Popovers scale from their trigger. */
+.pop {
+  transform-origin: var(--origin, top left);
+  transition:
+    opacity 160ms var(--ease-out),
+    scale 160ms var(--ease-out),
+    display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+}
+@starting-style {
+  .pop {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+/* The connection banner opens and closes by its own height. */
+.note {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 280ms var(--ease-out),
+    visibility 280ms;
+}
+.note[data-open="false"] {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+@starting-style {
+  .note[data-open="true"] {
+    grid-template-rows: 0fr;
+  }
+}
+
+/* A verdict that has just arrived. */
+.arrive {
+  animation: arrive 160ms ease-out both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: fade-in 180ms ease-out both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Spinner and the progress bar of testing. */
+.spin {
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.progress > i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--ink);
+  transition: transform 140ms linear;
+}
+
+/* Toasts: interruptible transitions, Sonner-like timing. */
+.toast {
+  transition:
+    opacity 400ms ease,
+    transform 400ms ease;
+}
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+  transition-duration: 200ms;
+}
+
+/* Login checkbox draws its tick. */
+.cbx .box svg path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  transition: stroke-dashoffset 220ms var(--ease-out) 40ms;
+}
+.cbx input:checked + .box {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.cbx input:checked + .box svg path {
+  stroke-dashoffset: 0;
+}
+.cbx input:focus-visible + .box {
+  outline: 2px solid var(--def);
+  outline-offset: 2px;
+}
+.cbx:active .box {
+  transform: scale(0.9);
+}
+
+/* iOS-style switch. */
+.sw {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--rule2);
+  transition: background-color 250ms ease-out;
+}
+.sw > i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition:
+    translate 300ms var(--ease-out),
+    width 200ms var(--ease-out);
+}
+[aria-checked="true"] > .sw {
+  background: var(--v-ok-bg);
+}
+[aria-checked="true"] > .sw > i {
+  translate: 18px 0;
+}
+.swb:active .sw > i {
+  width: 27px;
+}
+[aria-checked="true"].swb:active .sw > i {
+  translate: 13px 0;
+}
+
+/* Detect browser autofill before user interaction (Chromium hides input.value until a gesture, but applies :-webkit-autofill). */
+@keyframes ej-autofill-start {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ej-autofill-cancel {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ej-autofill-input:-webkit-autofill {
+  animation: ej-autofill-start 1ms;
+}
+.ej-autofill-input:not(:-webkit-autofill) {
+  animation: ej-autofill-cancel 1ms;
+}
+
+/* ---------- Modals: smooth GPU-composited overlay + Emil Kowalski morph-in-place motion ---------- */
+.modal-dialog {
+  pointer-events: none;
+}
+.modal-dialog[data-state="open"] {
+  pointer-events: auto;
+}
+
+.captcha-card {
+  position: relative;
+  width: 100%;
+  padding: 22px 24px 24px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.06),
+    0 16px 48px rgb(0 0 0 / 0.16);
+}
+:root[data-theme="dark"] .captcha-card {
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.4),
+    0 16px 48px rgb(0 0 0 / 0.5);
+}
+.captcha-title {
+  margin: 0 32px 16px 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.captcha-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+/* Stacked re-auth surfaces sharing one top edge: crossfade + blur + subtle opposing scale (170ms). */
+.reauth-stack {
+  display: grid;
+  align-items: start;
+  width: 100%;
+}
+.reauth-surface {
+  grid-area: 1 / 1;
+  position: relative;
+  width: 100%;
+  padding: 28px;
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.06),
+    0 18px 52px rgb(0 0 0 / 0.16);
+  transform-origin: top center;
+  will-change: opacity, transform, filter;
+  transition:
+    opacity 170ms var(--modal-ease),
+    transform 170ms var(--modal-ease),
+    filter 170ms var(--modal-ease);
+}
+:root[data-theme="dark"] .reauth-surface {
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.4),
+    0 18px 52px rgb(0 0 0 / 0.55);
+}
+.reauth-surface[data-surface="parent"] {
+  z-index: 2;
+}
+.reauth-surface[data-surface="parent"][data-active="false"] {
+  opacity: 0;
+  transform: scale(0.96);
+  filter: blur(4px);
+  pointer-events: none;
+}
+.reauth-surface[data-surface="child"] {
+  z-index: 1;
+}
+.reauth-surface[data-surface="child"][data-active="false"] {
+  opacity: 0;
+  transform: scale(1.03);
+  filter: blur(4px);
+  pointer-events: none;
+}
+.reauth-surface[data-active="true"] {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+  pointer-events: auto;
+}
+.reauth-x {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-slot,
+  .modal-dialog[data-state="closing"] .modal-slot,
+  .reauth-surface[data-surface="parent"][data-active="false"],
+  .reauth-surface[data-surface="child"][data-active="false"] {
+    transform: none !important;
+    filter: none !important;
+  }
+}
+
+/* The Cloudflare widget as it renders in that dialog: one box, one checkbox. A stand-in, the check itself is local. */
+.ts {
+  --ts-bg: #fafafa;
+  --ts-line: #e0e0e0;
+  --ts-ink: #232323;
+  --ts-mute: #707070;
+  --ts-box: #cfcfcf;
+  --ts-ok: #038127;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 65px;
+  padding: 0 14px;
+  border: 1px solid var(--ts-line);
+  border-radius: 4px;
+  background: var(--ts-bg);
+  color: var(--ts-ink);
+  /* The real widget is an iframe with a system font of its own. */
+  font:
+    400 14px / 20px system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  text-align: left;
+  user-select: none;
+}
+:root[data-theme="dark"] .ts {
+  --ts-bg: #232323;
+  --ts-line: #4d4d4d;
+  --ts-ink: #fafafa;
+  --ts-mute: #a3a3a3;
+  --ts-box: #7a7a7a;
+  --ts-ok: #32b14f;
+}
+.ts-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ts-box);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ts-ok);
+  transition: border-color 150ms ease-out;
+}
+:root[data-theme="dark"] .ts-box {
+  background: #1b1b1b;
+}
+.ts:not([aria-disabled="true"]):hover .ts-box {
+  border-color: var(--ts-ink);
+}
+.ts[data-st="checking"] .ts-box {
+  border-color: transparent;
+  color: var(--ts-mute);
+}
+.ts[data-st="done"] .ts-box {
+  border-color: var(--ts-ok);
+}
+.ts-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--ts-mute);
+}
+
+/* Icon swap (copy → copied): short blur cross-fade. */
+.icon-swap {
+  animation: icon-swap 180ms var(--ease-out) both;
+}
+@keyframes icon-swap {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: scale(0.8);
+  }
+}
+
+/* Shake the login form on a wrong password: a nudge, not a wobble. */
+.nudge {
+  animation: nudge 320ms var(--ease-out);
+}
+@keyframes nudge {
+  20% {
+    transform: translateX(-6px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  .spin {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---------- Math: KaTeX, as in the site's reader (web/src/styles/prose.css). ---------- */
+.katex {
+  font-size: 1.04em;
+}
+.math-display {
+  display: block;
+  margin: 0.6em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+.math-display .katex-display {
+  margin: 0;
+}
+
+/* ---------- Code ---------- */
+.code-font {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 21px;
+  tab-size: 4;
+  /* "/=" or "!=" must read as typed in C, not as ≠. */
+  font-variant-ligatures: none;
+}
+/* The workspace dock on phones: toasts and the scenario panel sit above it. */
+:root[data-dock] .toaster,
+:root[data-dock] .proto-fab {
+  bottom: 84px;
+}
+:root[data-dock] .proto-panel {
+  bottom: 132px;
+}
+
+/* ---------- Workspace resizable splitters (3 variants in Tweaks) ---------- */
+/* Variant 1: YaContest-style 3 dots */
+.splitter[data-variant="dots"]:hover,
+.splitter[data-variant="dots"][data-dragging="true"],
+.splitter[data-variant="dots"]:focus-visible {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.splitter-dots {
+  display: flex;
+  gap: 3px;
+}
+.splitter[data-orientation="vertical"] .splitter-dots {
+  flex-direction: column;
+}
+.splitter[data-orientation="horizontal"] .splitter-dots {
+  flex-direction: row;
+}
+.splitter-dots > i {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--rule2);
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+.splitter[data-variant="dots"]:hover .splitter-dots > i,
+.splitter[data-variant="dots"][data-dragging="true"] .splitter-dots > i,
+.splitter[data-variant="dots"]:focus-visible .splitter-dots > i {
+  background: var(--muted);
+}
+.splitter[data-variant="dots"][data-dragging="true"] .splitter-dots > i {
+  background: var(--def);
+}
+
+/* Variant 2: Thin capsule pill with accent border highlight on hover/drag */
+.splitter[data-variant="pill"] {
+  border-radius: 2px;
+}
+.splitter[data-variant="pill"][data-orientation="vertical"]:hover,
+.splitter[data-variant="pill"][data-orientation="vertical"][data-dragging="true"],
+.splitter[data-variant="pill"][data-orientation="vertical"]:focus-visible {
+  background: color-mix(in srgb, var(--def) 10%, var(--wash));
+  box-shadow:
+    inset 1.5px 0 0 var(--def),
+    inset -1.5px 0 0 var(--def);
+}
+.splitter[data-variant="pill"][data-orientation="horizontal"]:hover,
+.splitter[data-variant="pill"][data-orientation="horizontal"][data-dragging="true"],
+.splitter[data-variant="pill"][data-orientation="horizontal"]:focus-visible {
+  background: color-mix(in srgb, var(--def) 10%, var(--wash));
+  box-shadow:
+    inset 0 1.5px 0 var(--def),
+    inset 0 -1.5px 0 var(--def);
+}
+.splitter-pill {
+  border-radius: 9999px;
+  background: var(--rule2);
+  transition:
+    background-color 150ms ease,
+    width 150ms ease,
+    height 150ms ease;
+}
+.splitter[data-orientation="vertical"] .splitter-pill {
+  width: 3px;
+  height: 28px;
+}
+.splitter[data-orientation="horizontal"] .splitter-pill {
+  width: 28px;
+  height: 3px;
+}
+.splitter[data-variant="pill"]:hover .splitter-pill,
+.splitter[data-variant="pill"][data-dragging="true"] .splitter-pill,
+.splitter[data-variant="pill"]:focus-visible .splitter-pill {
+  background: var(--ink);
+}
+
+/* Variant 3: Quiet edge line (Linear / VS Code style) */
+.splitter-line {
+  border-radius: 9999px;
+  background: transparent;
+  transition:
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+.splitter[data-orientation="vertical"] .splitter-line {
+  width: 2px;
+  height: 100%;
+}
+.splitter[data-orientation="horizontal"] .splitter-line {
+  width: 100%;
+  height: 2px;
+}
+.splitter[data-variant="line"]:hover .splitter-line,
+.splitter[data-variant="line"][data-dragging="true"] .splitter-line,
+.splitter[data-variant="line"]:focus-visible .splitter-line {
+  background: var(--def);
+}
+
+/* Compiler error line highlight in submitted code. */
+.ce-error-line {
+  background: color-mix(in srgb, var(--flash) 24%, transparent);
+}
+:root[data-theme="dark"] .ce-error-line {
+  background: color-mix(in srgb, var(--flash) 18%, transparent);
+}

@@ -11,8 +11,9 @@ import {
 } from "react";
 
 import { Check } from "../../../kit/primitives/icons.tsx";
+import { type DiffStat, diffStat, diffText } from "../../../local-run/diff.ts";
 import { CopyIcon } from "../copy-icon.tsx";
-import { diffLines, type DiffOp, diffStat, type DiffStats } from "./diff.ts";
+import { CodeBody, DiffBody } from "./code-lines.tsx";
 
 export type RunCodeHandle = {
   readonly highlight: (line: number) => void;
@@ -33,14 +34,6 @@ export type RunCodeProps = {
   readonly footer?: ReactNode;
   readonly scrollPanel?: RefObject<HTMLDivElement | null>;
   readonly ref?: Ref<RunCodeHandle>;
-};
-
-const DIFF_ROW_STYLE: Readonly<
-  Record<DiffOp["kind"], { readonly bg: string; readonly prefix: string; readonly tone: string }>
-> = {
-  add: { bg: "bg-ok-bg", prefix: "+", tone: "text-ok" },
-  del: { bg: "bg-bad-bg", prefix: "−", tone: "text-bad" },
-  same: { bg: "", prefix: " ", tone: "text-faint" },
 };
 
 const scrollRowIntoView = (
@@ -66,72 +59,6 @@ const scrollRowIntoView = (
   }
 };
 
-const CodeBody = ({
-  code,
-  fontClass,
-  highlightLine,
-}: {
-  readonly code: string;
-  readonly fontClass: string;
-  readonly highlightLine?: number;
-}): JSX.Element => {
-  const lines = code.split("\n");
-  return (
-    <div className={`font-mono ${fontClass}`}>
-      {lines.map((line, idx) => {
-        const lineNo = idx + 1;
-        return (
-          <div
-            className={`flex px-3.5 whitespace-pre ${highlightLine === lineNo ? "bg-bad-bg" : ""}`}
-            data-line={lineNo}
-            // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed lines of one code snapshot
-            key={idx}
-          >
-            <span className="mr-4 inline-block w-8 flex-none text-right text-faint select-none">
-              {lineNo}
-            </span>
-            <span className="text-ink">{line.length > 0 ? line : " "}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
-const DiffBody = ({
-  fontClass,
-  ops,
-}: {
-  readonly ops: readonly DiffOp[];
-  readonly fontClass: string;
-}): JSX.Element => {
-  return (
-    <div className={`font-mono ${fontClass}`}>
-      {ops.map((op, idx) => {
-        const style = DIFF_ROW_STYLE[op.kind];
-        return (
-          <div
-            className={`flex px-3.5 whitespace-pre ${style.bg}`}
-            // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed diff rows for one snapshot
-            key={idx}
-          >
-            <span className="mr-2 inline-block w-7 flex-none text-right text-faint select-none">
-              {op.oldNo ?? ""}
-            </span>
-            <span className="mr-2 inline-block w-7 flex-none text-right text-faint select-none">
-              {op.newNo ?? ""}
-            </span>
-            <span className={`mr-2 inline-block w-3 flex-none select-none ${style.tone}`}>
-              {style.prefix}
-            </span>
-            <span className="text-ink">{op.line.length > 0 ? op.line : " "}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
 const DiffToggle = ({
   isShowingDiff,
   label,
@@ -140,7 +67,7 @@ const DiffToggle = ({
 }: {
   readonly isShowingDiff: boolean;
   readonly label: string;
-  readonly stats: DiffStats;
+  readonly stats: DiffStat;
   readonly onToggle: (isChecked: boolean) => void;
 }): JSX.Element => (
   <label
@@ -162,8 +89,8 @@ const DiffToggle = ({
     </span>
     Дифф с {label}
     <span className="flex gap-1.5">
-      <span className="text-ok">+{stats.add}</span>
-      <span className="text-bad">−{stats.del}</span>
+      <span className="text-ok">+{stats.added}</span>
+      <span className="text-bad">−{stats.removed}</span>
     </span>
   </label>
 );
@@ -192,7 +119,7 @@ const RunCodeHeader = ({
   readonly isPage: boolean;
   readonly againstLabel?: string;
   readonly isShowingDiff: boolean;
-  readonly stats: DiffStats | null;
+  readonly stats: DiffStat | null;
   readonly onToggle: (isChecked: boolean) => void;
 }): JSX.Element => (
   <div className="flex min-h-8 items-center gap-1">
@@ -234,12 +161,12 @@ export const RunCode = ({
   const isPage = size === "page";
   const { curCode, hasDiff, prevCode } = resolveDiffPair(code, against);
   const isShowingDiff = isDiffEnabled && hasDiff;
-  const ops = useMemo(
-    () => (hasDiff ? diffLines(prevCode, curCode) : []),
+  const rows = useMemo(
+    () => (hasDiff ? diffText(prevCode, curCode) : []),
     [curCode, hasDiff, prevCode],
   );
-  const stats = hasDiff ? diffStat(ops) : null;
-  const fontClass = isPage ? "text-[14px] leading-[22px]" : "text-caption leading-[19px]";
+  const stats = hasDiff ? diffStat(rows) : null;
+  const fontSize = isPage ? 14 : 12;
 
   useImperativeHandle(
     ref,
@@ -284,11 +211,11 @@ export const RunCode = ({
       >
         <div className="w-max min-w-full">
           {isShowingDiff ? (
-            <DiffBody fontClass={fontClass} ops={ops} />
+            <DiffBody fontSize={fontSize} rows={rows} />
           ) : (
             <CodeBody
               code={code}
-              fontClass={fontClass}
+              fontSize={fontSize}
               {...(focusLine !== null && { highlightLine: focusLine.no })}
             />
           )}

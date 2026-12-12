@@ -38,8 +38,8 @@ it("groups future, active and closed contests, keeping links with and without a 
   const links = upcoming.getAllByRole("link");
   expect(links.map((link) => link.textContent)).toEqual(["Скорее начнётся", "Начнётся позже"]);
   expect(upcoming.getByText(formatShortDate(startsAt))).toBeInTheDocument();
-  expect(links[0]).toHaveAttribute("href", "/ejudge/4/runs");
-  expect(links[1]).toHaveAttribute("href", "/ejudge/login?contestId=2");
+  expect(links[0]).toHaveAttribute("href", "/ejudge/4");
+  expect(links[1]).toHaveAttribute("href", "/ejudge/login?contestId=2&next=%2Fejudge%2F2");
   expect(within(screen.getByRole("region", { name: "Идут" })).getByRole("link")).toHaveTextContent(
     "Без даты",
   );

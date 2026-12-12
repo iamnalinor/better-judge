@@ -47,10 +47,31 @@ describe("standings availability", () => {
     const { app } = mountStandings({ ...createMockSession(), standings: { load } });
 
     expect(await screen.findByRole("heading", { name: "Результаты" })).toBeVisible();
+    expect(screen.getByRole("main")).toHaveStyle({ maxWidth: "1088px" });
     expect(screen.getByText("Таблица заморожена")).toBeVisible();
     expect(screen.getByText("Иван Иванов")).toBeVisible();
     expect(load).toHaveBeenCalledOnce();
     expect(document.title).toBe("Результаты · Better Judge");
+    app.dispose();
+  });
+
+  it("expands the desktop page for a wide contest table", async () => {
+    const problems = Array.from({ length: 22 }, (_, index) => ({
+      id: problemId(String(index + 1)),
+      shortName: String(index + 1),
+    }));
+    const standings: Standings = {
+      ...table,
+      problems,
+      rows: [{ displayName: "Участник", place: "100–120", isCurrentUser: false, cells: [] }],
+    };
+    const { app } = mountStandings({
+      ...createMockSession(),
+      standings: { load: () => Promise.resolve(standings) },
+    });
+
+    expect(await screen.findByRole("heading", { name: "Результаты" })).toBeVisible();
+    expect(screen.getByRole("main")).toHaveStyle({ maxWidth: "1184px" });
     app.dispose();
   });
 

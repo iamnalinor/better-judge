@@ -1,0 +1,101 @@
+import { type ChangeEvent, type JSX, useLayoutEffect, useRef, useState } from "react";
+
+import type { Language, LanguageId } from "@better-judge/contract";
+
+import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { Clip } from "../../kit/primitives/icons.tsx";
+import { detectLanguageFamily, languageForFile } from "./language-detect.ts";
+
+/** A loaded file replaces the code and, when its language differs, switches the picker with a note. */
+export const useLoadedFile = ({
+  activeLanguage,
+  languages,
+  onCodeChange,
+  onSelectLang,
+}: {
+  readonly activeLanguage: Language | undefined;
+  readonly languages: readonly Language[];
+  readonly onCodeChange: (value: string) => void;
+  readonly onSelectLang: (id: LanguageId, code?: string) => void;
+}): ((content: string, fileName: string) => void) => {
+  const app = useContestApp();
+  return (content, fileName) => {
+    const next = languageForFile(
+      languages,
+      activeLanguage,
+      detectLanguageFamily(fileName, content),
+    );
+    if (next === undefined) {
+      onCodeChange(content);
+      return;
+    }
+
+    onSelectLang(next.id, content);
+    app.toasts.push({ title: `Язык переключён на ${next.name}`, detail: `По файлу ${fileName}` });
+  };
+};
+
+export const EditorFileUpload = ({
+  onLoaded,
+  tall = false,
+}: {
+  readonly onLoaded: (content: string, fileName: string) => void;
+  readonly tall?: boolean;
+}): JSX.Element => {
+  const generationRef = useRef(0);
+  const [hasReadError, setHasReadError] = useState(false);
+
+  useLayoutEffect(
+    () => () => {
+      generationRef.current += 1;
+    },
+    [],
+  );
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file === undefined) {
+      return;
+    }
+    const generation = ++generationRef.current;
+    setHasReadError(false);
+    let content: string;
+    try {
+      content = await file.text();
+    } catch {
+      if (generation === generationRef.current) {
+        setHasReadError(true);
+      }
+      return;
+    }
+    if (generation === generationRef.current) {
+      onLoaded(content.replaceAll("\r\n", "\n"), file.name);
+    }
+  };
+
+  return (
+    <div className="flex flex-none items-center gap-2">
+      <label
+        className={`hov relative flex flex-none cursor-pointer items-center gap-1.5 rounded-md not-disabled:hover:bg-wash ${tall ? "h-11 min-w-11 justify-center border border-rule bg-card px-2.5 text-subhead text-ink sm:px-3.5" : "h-8 px-2 text-footnote text-muted @min-[440px]:px-2.5"}`}
+        title="Загрузить файл"
+      >
+        <Clip size={tall ? 16 : 15} />
+        <span className={tall ? "hidden sm:inline" : "hidden @min-[440px]:inline"}>Загрузить</span>
+        <input
+          accept=".c,.cpp,.cc,.cxx,.h,.hpp,.py,.txt"
+          aria-label="Загрузить файл"
+          className="absolute size-px opacity-0"
+          onChange={handleFileChange}
+          type="file"
+        />
+      </label>
+      {hasReadError && (
+        <span className="text-caption text-bad" role="alert">
+          Не удалось прочитать файл
+        </span>
+      )}
+    </div>
+  );
+};

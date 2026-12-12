@@ -32,16 +32,24 @@ const attachmentEntry = (instance: InstanceRef | undefined, target: string): nul
   return entry?.origin === URL.parse(instance.origin)?.origin ? entry : null;
 };
 
+const isDownloadAction = (url: URL, entry: URL): boolean => {
+  const action = url.searchParams.get("action");
+  // The dev proxy strips /ejudge before the CGI builds absolute download links.
+  const isEntry =
+    url.pathname === entry.pathname ||
+    (entry.origin === globalThis.origin &&
+      entry.pathname === "/ejudge/cgi-bin/new-client" &&
+      url.pathname === "/cgi-bin/new-client");
+  return isEntry && (action === "get-file" || action === "194");
+};
+
 const readAttachmentPath = (url: URL, entry: URL): null | string => {
   const endpoint = new URL("get-file", entry).pathname;
   if (url.pathname.startsWith(`${endpoint}/`)) {
     const file = url.pathname.slice(endpoint.length + 1);
     return file.length === 0 ? null : safeDecode(file);
   }
-  if (
-    url.pathname === endpoint ||
-    (url.pathname === entry.pathname && url.searchParams.get("action") === "get-file")
-  ) {
+  if (url.pathname === endpoint || isDownloadAction(url, entry)) {
     const file = url.searchParams.get("file") ?? url.searchParams.get("filename");
     return file !== null && file.length > 0 ? file : null;
   }

@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { languageId, problemId, type RunDetails, runId } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 
+import { diffStat, diffText } from "../src/local-run/diff.ts";
 import { CompilerLog, firstErrorLine } from "../src/screens/parts/run-detail/compiler-log.tsx";
-import { diffLines, diffStat } from "../src/screens/parts/run-detail/diff.ts";
 import { ProtocolSection } from "../src/screens/parts/run-detail/protocol-section.tsx";
 import { RunVerdict } from "../src/screens/parts/run-detail/run-verdict.tsx";
 import { LangPicker } from "../src/screens/workspace/lang-picker.tsx";
@@ -32,7 +32,7 @@ describe("run presentation", () => {
   it("announces checking without placing the elapsed time in the live region", () => {
     render(
       <>
-        <ProblemRow isCurrent latestRun={pending} onPick={vi.fn()} problem={problem} />
+        <ProblemRow isCurrent onPick={vi.fn()} problem={problem} result={pending} />
         <RunVerdict run={pending} size="panel" />
       </>,
     );
@@ -83,10 +83,10 @@ describe("run presentation", () => {
   it("keeps context and line numbers for large source diffs with one edit", () => {
     const original = Array.from({ length: 620 }, (_, index) => `line ${index}`);
     const changed = original.with(450, "replacement");
-    const ops = diffLines(original.join("\n"), changed.join("\n"));
-    expect(diffStat(ops)).toEqual({ add: 1, del: 1 });
-    expect(ops[449]).toMatchObject({ kind: "same", oldNo: 450, newNo: 450 });
-    expect(ops.at(-1)).toMatchObject({ kind: "same", oldNo: 620, newNo: 620 });
+    const rows = diffText(original.join("\n"), changed.join("\n"));
+    expect(diffStat(rows)).toEqual({ added: 1, removed: 1 });
+    expect(rows[449]).toMatchObject({ kind: "same", prevLine: 450, curLine: 450 });
+    expect(rows.at(-1)).toMatchObject({ kind: "same", prevLine: 620, curLine: 620 });
   });
 });
 

@@ -19,11 +19,20 @@ import {
   prepareDraft,
   problem,
   settle,
+  trackStatementScroll,
 } from "./support/submission-workspace.tsx";
 
 const click = async (name: RegExp | string): Promise<void> => {
   fireEvent.click(screen.getByRole("button", { name }));
   await settle();
+};
+
+const expectPendingSubmission = (): void => {
+  // The dock also has a clickable status with the same label.
+  const submit = screen.getByTitle("Ctrl+Shift+Enter");
+  expect(submit).toHaveAccessibleName("Отправляем");
+  expect(submit).toBeDisabled();
+  expect(screen.getAllByRole("button", { name: "Отправляем" })).toHaveLength(2);
 };
 
 const startSubmission = async (submit: ContestSession["submit"], isOffline = false) => {
@@ -49,9 +58,10 @@ describe("submission context", () => {
       await click(/^B\./u);
       expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
       await click(/^A\./u);
-      expect(screen.getByRole("button", { name: "Отправляем" })).toBeDisabled();
+      expectPendingSubmission();
       fireEvent.keyDown(screen.getByRole("textbox", { name: "Редактор кода" }), {
         ctrlKey: true,
+        shiftKey: true,
         key: "Enter",
       });
       onlineManager.setOnline(true);
@@ -103,7 +113,7 @@ describe("submission context", () => {
     first.reject(providerError({ kind: "submitOutcomeUnknown", retryable: false }, null));
     await settle();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("button", { name: "Отправляем" })).toBeDisabled();
+    expectPendingSubmission();
     await click(/^A\./u);
     second.resolve({ runId: runId("18") });
     await settle();
@@ -159,7 +169,9 @@ describe("submission context", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("нажми «Отправить»");
     expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(CODE);
     expect(submit).toHaveBeenCalledOnce();
+    const scroll = trackStatementScroll();
     await click("Отправить");
+    expect(scroll).toHaveBeenCalledOnce();
     expect(submit).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=17");

@@ -1,5 +1,5 @@
 import { renderToString } from "katex";
-import { type JSX, useLayoutEffect, useRef } from "react";
+import { type JSX, useLayoutEffect, useMemo, useRef } from "react";
 
 import type { SampleTest, SanitizedHtml, Statement } from "@better-judge/contract";
 
@@ -100,7 +100,7 @@ export const HtmlStatementView = ({
 
   return (
     <div
-      className="flex flex-col gap-3 leading-[1.6] text-ink [&_code]:rounded-sm [&_code]:bg-wash [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.86em] [&_img]:my-2 [&_img]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-wash2 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-footnote"
+      className="flex flex-col gap-3 leading-[1.6] text-ink [&_code]:rounded-sm [&_code]:bg-wash [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.86em] [&_h2]:text-subhead [&_h2]:font-bold [&_h3]:text-subhead [&_h3]:font-bold [&_h4]:text-footnote [&_h4]:font-semibold [&_img]:my-2 [&_img]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-wash2 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-footnote"
       ref={containerRef}
     />
   );
@@ -118,9 +118,7 @@ const SampleBox = ({
       <span className="text-caption text-faint">{label}</span>
       <CopyIcon compact text={value} title={`Скопировать ${label.toLowerCase()}`} />
     </div>
-    <code className="block overflow-x-auto font-mono text-footnote whitespace-pre text-ink">
-      {value}
-    </code>
+    <code className="block overflow-x-auto font-mono text-footnote whitespace-pre">{value}</code>
   </div>
 );
 
@@ -133,18 +131,12 @@ const SamplesList = ({
     return null;
   }
   return (
-    <div className="mt-2 flex flex-col gap-3.5">
+    <div className="flex flex-col gap-3.5">
       {samples.map((sample, idx) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- positional problem samples
         <div className="flex flex-col gap-2" key={idx}>
-          <h2 className="m-0 text-subhead font-semibold text-ink">{`Пример ${idx + 1}`}</h2>
-          <div
-            className={
-              sample.expected === undefined
-                ? "grid grid-cols-1 gap-2"
-                : "grid grid-cols-1 gap-2 sm:grid-cols-2"
-            }
-          >
+          <h2 className="m-0 mt-1 text-subhead font-semibold">{`Пример ${idx + 1}`}</h2>
+          <div className="grid grid-cols-1 gap-2">
             <SampleBox label="Ввод" value={sample.input} />
             {sample.expected !== undefined && <SampleBox label="Вывод" value={sample.expected} />}
           </div>
@@ -171,6 +163,40 @@ const StatementFormatBody = ({
   );
 };
 
+const hasLabel = (label: Element | null | undefined, pattern: RegExp): boolean =>
+  pattern.test(label?.textContent.trim() ?? "");
+
+const readInlineSample = (label: Element): SampleTest | undefined => {
+  const input = label.nextElementSibling;
+  const outputLabel = input?.nextElementSibling;
+  const output = outputLabel?.nextElementSibling;
+  return input?.localName === "pre" &&
+    output?.localName === "pre" &&
+    hasLabel(label, /^(?:input|входные данные)$/iu) &&
+    hasLabel(outputLabel, /^(?:output|выходные данные)$/iu)
+    ? { input: input.textContent, expected: output.textContent }
+    : undefined;
+};
+
+const findSeparateSamples = (
+  html: SanitizedHtml,
+  samples: readonly SampleTest[],
+): readonly SampleTest[] => {
+  if (typeof document === "undefined" || samples.length === 0) {
+    return samples;
+  }
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const inlineSamples = [...template.content.querySelectorAll("h4")]
+    .map((label) => readInlineSample(label))
+    .filter((inline) => inline !== undefined);
+  return samples.filter((sample) =>
+    inlineSamples.every(
+      (inline) => inline.input !== sample.input || inline.expected !== sample.expected,
+    ),
+  );
+};
+
 export type StatementBodyProps = AttachmentOptions & {
   readonly statement: Statement;
   readonly fallbackSamples?: readonly SampleTest[];
@@ -182,7 +208,10 @@ export const StatementBody = ({
   statement,
   ...attachments
 }: StatementBodyProps): JSX.Element => {
-  const samples = statement.samples ?? fallbackSamples ?? [];
+  const samples = useMemo(() => {
+    const resolved = statement.samples ?? fallbackSamples ?? [];
+    return statement.format === "html" ? findSeparateSamples(statement.body, resolved) : resolved;
+  }, [statement, fallbackSamples]);
 
   return (
     <div className="flex flex-col gap-3.5">

@@ -37,9 +37,9 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --v-warn-bg: color-mix(in oklch, var(--org) 22%, var(--paper));
   --v-empty: color-mix(in oklch, var(--rule) 80%, var(--wash));
 
-  --modal-backdrop: color-mix(in oklch, oklch(0% 0 0) 36%, transparent);
-  --modal-shadow-sm: color-mix(in oklch, oklch(0% 0 0) 8%, transparent);
-  --modal-shadow-lg: color-mix(in oklch, oklch(0% 0 0) 18%, transparent);
+  --modal-backdrop: rgb(0 0 0 / 0.32);
+  --modal-shadow-sm: rgb(0 0 0 / 0.06);
+  --modal-shadow-lg: rgb(0 0 0 / 0.16);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -217,6 +217,20 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     color: var(--ink);
   }
 
+  /* Sliding header section pill. */
+  .bj-nav-pill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: var(--radius-md);
+    background: var(--wash);
+    opacity: 0;
+    transition:
+      translate 260ms var(--ease-out),
+      width 260ms var(--ease-out);
+  }
+
   /* Sliding tab indicator. */
   .bj-tind {
     position: absolute;
@@ -256,12 +270,148 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     visibility: visible;
   }
 
+  .bj-lang-menu {
+    transform-origin: top center;
+    animation: bj-lang-menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .bj-lang-option:hover,
+  .bj-lang-menu:not(:has(.bj-lang-option:hover)) .bj-lang-option:has(:focus-visible) {
+    background: var(--wash);
+  }
+  @keyframes bj-lang-menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+      filter: blur(4px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+      filter: blur(0);
+    }
+  }
+
   .bj-fade-in {
     animation: bj-fade-in 180ms ease-out both;
   }
   @keyframes bj-fade-in {
     from {
       opacity: 0;
+    }
+  }
+
+  /* Shake the login form on a refused password: a nudge, not a wobble. */
+  .bj-nudge {
+    animation: bj-nudge 320ms var(--ease-out, ease-out);
+  }
+  @keyframes bj-nudge {
+    20% {
+      transform: translateX(-6px);
+    }
+    45% {
+      transform: translateX(5px);
+    }
+    70% {
+      transform: translateX(-2px);
+    }
+  }
+
+  .bj-code-font {
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 21px;
+    tab-size: 4;
+    font-variant-ligatures: none;
+  }
+
+  .tok-kw,
+  .tok-pp {
+    color: var(--thm);
+  }
+  .tok-ty {
+    color: var(--def);
+  }
+  .tok-str {
+    color: var(--ex);
+  }
+  .tok-num {
+    color: var(--prob);
+  }
+  .tok-com {
+    color: var(--faint);
+  }
+
+  /* A line of a diff: the changed side is tinted, the characters that changed are tinted harder. */
+  .bj-diff-add {
+    background: var(--ok-bg);
+    --diff-hl: color-mix(in srgb, var(--ex) 26%, transparent);
+  }
+  .bj-diff-del {
+    background: var(--bad-bg);
+    --diff-hl: color-mix(in srgb, var(--red) 26%, transparent);
+  }
+  .bj-diff-hl {
+    background: var(--diff-hl);
+  }
+
+  /* Compiler error line highlight in submitted code. */
+  .bj-ce-error-line {
+    background: color-mix(in srgb, var(--flash) 24%, transparent);
+  }
+  :root[data-theme="dark"] .bj-ce-error-line {
+    background: color-mix(in srgb, var(--flash) 18%, transparent);
+  }
+
+  .bj-row:hover {
+    background: color-mix(in srgb, var(--wash) 65%, transparent);
+  }
+
+  /* A row that changed: a new submission at the top of the list, the own row in the standings. */
+  .bj-flash {
+    animation: bj-flash 1.4s ease-out;
+  }
+  @keyframes bj-flash {
+    0%,
+    60% {
+      background-color: color-mix(in srgb, var(--flash) 18%, var(--flash-base, var(--paper)));
+    }
+    100% {
+      background-color: var(--flash-base, var(--paper));
+    }
+  }
+
+  /* First OK on a problem: one soft ring, once. */
+  .bj-ok-ring {
+    animation: bj-ok-ring 700ms var(--ease-out) 1;
+  }
+  @keyframes bj-ok-ring {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--v-ok-bg) 45%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 10px color-mix(in srgb, var(--v-ok-bg) 0%, transparent);
+    }
+  }
+  .bj-check-draw path {
+    stroke-dasharray: 22;
+    stroke-dashoffset: 22;
+    animation: bj-check-draw 360ms var(--ease-out) 120ms forwards;
+  }
+  @keyframes bj-check-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* Icon swap (copy → copied): short blur cross-fade. */
+  .bj-icon-swap {
+    animation: bj-icon-swap 180ms var(--ease-out) both;
+  }
+  @keyframes bj-icon-swap {
+    from {
+      opacity: 0;
+      filter: blur(2px);
+      transform: scale(0.8);
     }
   }
 
@@ -286,8 +436,46 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     transition-duration: 200ms;
   }
 
+  /* The animation names signal native autofill to the uncontrolled login form. */
+  .bj-autofill-input:is(:autofill, :-webkit-autofill) {
+    animation: bj-autofill-start 1ms;
+  }
+  .bj-autofill-input:not(:is(:autofill, :-webkit-autofill)) {
+    animation: bj-autofill-end 1ms;
+  }
+  @keyframes bj-autofill-start {
+    from {
+      --bj-autofill-event: 1;
+    }
+  }
+  @keyframes bj-autofill-end {
+    from {
+      --bj-autofill-event: 0;
+    }
+  }
+
+  [data-bj-problem-list="pane"] {
+    transition: width 280ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+  [data-bj-problem-list="pane"][data-resizing="true"] {
+    transition: none;
+  }
+  [data-bj-problem-list="full"],
+  [data-bj-problem-list="rail"] {
+    transition: opacity 120ms ease-out;
+  }
+  [data-bj-problem-list="pane"][data-open="true"] [data-bj-problem-list="rail"],
+  [data-bj-problem-list="pane"][data-open="false"] [data-bj-problem-list="full"] {
+    opacity: 0;
+  }
+  [data-bj-problem-list="pane"][data-open="true"] [data-bj-problem-list="full"],
+  [data-bj-problem-list="pane"][data-open="false"] [data-bj-problem-list="rail"] {
+    transition: opacity 160ms ease-out 140ms;
+  }
+
   /* Modal dialog. */
   .bj-modal-dialog {
+    --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: fixed;
     inset: 0;
     z-index: 80;
@@ -312,11 +500,47 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     inset: 0;
     background: var(--modal-backdrop);
     backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    opacity: 0;
+    will-change: opacity;
+    transition: opacity 150ms var(--modal-ease);
+  }
+  .bj-modal-dialog[data-state="open"] .bj-modal-backdrop {
+    opacity: 1;
   }
   .bj-modal-slot {
     position: relative;
     z-index: 1;
     width: min(420px, 100%);
+    transform-origin: top center;
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(4px);
+    will-change: opacity, transform, filter;
+    transition:
+      opacity 150ms var(--modal-ease),
+      transform 150ms var(--modal-ease),
+      filter 150ms var(--modal-ease);
+  }
+  .bj-modal-dialog[data-state="open"] .bj-modal-slot {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  .bj-modal-dialog[data-state="closing"] .bj-modal-slot {
+    opacity: 0;
+    transform: scale(1);
+    filter: blur(2px);
+    transition:
+      opacity 150ms var(--modal-ease),
+      filter 150ms var(--modal-ease);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bj-modal-slot,
+    .bj-modal-dialog[data-state="closing"] .bj-modal-slot {
+      transform: none !important;
+      filter: none !important;
+    }
   }
   .bj-modal-slot[data-size="sm"] {
     width: min(372px, 100%);
@@ -456,14 +680,25 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-bj-problem-list] {
+    transition: none !important;
+  }
   .bj-press,
+  .bj-nav-pill,
   .bj-tind,
   .bj-note,
   .bj-pop,
   .bj-toast,
+  .bj-nudge,
+  .bj-flash,
+  .bj-ok-ring,
+  .bj-icon-swap,
   .bj-fade-in {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .bj-lang-menu {
+    animation: none;
   }
   .bj-spin {
     animation-duration: 2.4s !important;

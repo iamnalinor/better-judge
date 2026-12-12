@@ -11,11 +11,16 @@ import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
 describe("screen errors", () => {
-  it("shows a denied login in the form without guessing why the server refused it", async () => {
+  it.each([
+    [undefined, "Неверный логин или пароль"],
+    ["  ", "Неверный логин или пароль"],
+    ["Сервер отказал во входе", "Сервер отказал во входе"],
+  ])("shows the login error with provider copy %s", async (userMessage, expected) => {
     const user = userEvent.setup();
     const login = vi.fn().mockRejectedValue(
       providerError({ kind: "invalidCredentials", retryable: false }, "sensitive server reply", {
         reason: "ERR_PERMISSION_DENIED",
+        ...(userMessage !== undefined && { userMessage }),
       }),
     );
     const app = createContestApp({
@@ -31,11 +36,14 @@ describe("screen errors", () => {
     await user.type(screen.getByLabelText("Пароль", { selector: "input" }), "example");
     await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    expect(await screen.findByText("Не удалось войти (ERR_PERMISSION_DENIED)")).toBeVisible();
+    expect(await screen.findByText(expected)).toBeVisible();
     expect(screen.queryByText(/sensitive server reply/u)).toBeNull();
-    expect(screen.getByLabelText("Пароль", { selector: "input" })).toHaveValue("");
-    expect(screen.queryByRole("button", { name: "Показать пароль" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Скрыть пароль" })).toBeNull();
+    const password = screen.getByLabelText("Пароль", { selector: "input" });
+    expect(password).toHaveValue("example");
+    expect(password).not.toHaveFocus();
+    expect(password).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByLabelText("Логин")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByRole("button", { name: "Скрыть пароль" })).toBeVisible();
     app.dispose();
   });
 

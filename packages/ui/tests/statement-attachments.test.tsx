@@ -1,14 +1,18 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { providerError } from "@better-judge/contract";
+import { providerError, type SanitizedHtml } from "@better-judge/contract";
 
 import { MarkdownStatementBody } from "../src/screens/workspace/statement/markdown-view.tsx";
 import {
   bindHtmlContainerAttachments,
+  extractAttachmentFile,
   isSafeExternalHref,
 } from "../src/screens/workspace/statement/statement-attachments.ts";
-import { renderMathInHtmlContainer } from "../src/screens/workspace/statement/statement-body.tsx";
+import {
+  renderMathInHtmlContainer,
+  StatementBody,
+} from "../src/screens/workspace/statement/statement-body.tsx";
 import { TEST_INSTANCE } from "./support/mock-provider.ts";
 
 const fragment = (markup: string): ParentNode => {
@@ -139,6 +143,40 @@ describe("statement attachments", () => {
     expect(picture?.getAttribute("src")).toBeNull();
     expect(picture?.nextElementSibling).toBeNull();
   });
+
+  it("extracts attachment filenames from numeric eJudge get-file action URLs", () => {
+    const proxy = { origin: globalThis.origin, entryPath: "/ejudge/cgi-bin/new-client" };
+    const download = "/cgi-bin/new-client?prob_id=4&action=194&file=diagram.png";
+    expect(extractAttachmentFile(proxy.origin + download, proxy)).toBe("diagram.png");
+    expect(extractAttachmentFile(TEST_INSTANCE.origin + download, proxy)).toBeNull();
+    expect(extractAttachmentFile(TEST_INSTANCE.origin + download, TEST_INSTANCE)).toBe(
+      "diagram.png",
+    );
+    expect(
+      extractAttachmentFile(
+        "/cgi-bin/new-client?action=get-file&filename=graph.svg",
+        TEST_INSTANCE,
+      ),
+    ).toBe("graph.svg");
+  });
+});
+
+it("renders separate HTML statement samples without repeating an inline example", () => {
+  render(
+    <StatementBody
+      statement={{
+        format: "html",
+        body: "<h4>Input</h4><pre>1 2</pre><h4>Output</h4><pre>3</pre>" as SanitizedHtml,
+        samples: [
+          { input: "1 2", expected: "3" },
+          { input: "31 19", expected: "50" },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByText("1 2")).toBeVisible();
+  expect(screen.getByText("31 19")).toBeVisible();
+  expect(screen.getByText("50")).toBeVisible();
 });
 
 describe("statement rendering", () => {

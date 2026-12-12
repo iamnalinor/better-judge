@@ -75,14 +75,13 @@ export const describeUiError = (error: unknown): ErrorCopy => {
   if (isProviderError(error)) {
     const safe = projectProviderError(error);
     const copy = PROVIDER_ERROR_COPY[safe.kind];
-    const userMessage = error.userMessage?.trim();
-    const hasUserMessage = userMessage !== undefined && userMessage !== "";
+    const { userMessage } = safe;
     return {
       title: copy.title,
-      description: hasUserMessage ? userMessage : copy.description,
-      ...(hasUserMessage
-        ? { userMessage }
-        : { summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}` }),
+      description: userMessage ?? copy.description,
+      ...(userMessage === undefined
+        ? { summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}` }
+        : { userMessage }),
       kind: safe.kind,
     };
   }

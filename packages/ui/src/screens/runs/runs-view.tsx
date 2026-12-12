@@ -15,6 +15,7 @@ import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { PaginationBar, RUN_TABLE_COLS, RunRow, RUNS_PER_PAGE } from "./runs-table.tsx";
+import { useSeenThrough } from "./use-seen-through.ts";
 
 export type RunsViewProps = {
   readonly contestId?: string;
@@ -37,12 +38,14 @@ const indexProblems = (
 };
 
 const RunsContent = ({
+  contestRef,
   contestId,
   onSelectPage,
   orderedRuns,
   problems,
   requestedPage,
 }: {
+  readonly contestRef: ContestRef;
   readonly contestId: string;
   readonly orderedRuns: readonly RunSummary[];
   readonly problems: readonly ProblemSummary[];
@@ -51,19 +54,22 @@ const RunsContent = ({
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
+  const seen = useSeenThrough(contestRef, orderedRuns, requestedPage);
 
   if (orderedRuns.length === 0) {
-    const firstProblem = problems[0];
-    const emptyAction =
-      firstProblem === undefined ? undefined : (
-        <Link
-          className="bj-press inline-flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
-          to={contestHref.problem(router.basePath, contestId, firstProblem.id)}
-        >
-          К задачам
-        </Link>
-      );
-    return <Empty action={emptyAction} title="Посылок пока нет" />;
+    const emptyAction = (
+      <Link
+        className="bj-press flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
+        to={contestHref.problem(router.basePath, contestId)}
+      >
+        К задачам
+      </Link>
+    );
+    return (
+      <div className="flex min-h-[calc(100dvh-var(--top-bar,61px)-260px)] items-center justify-center">
+        <Empty action={emptyAction} title="Посылок пока нет" />
+      </div>
+    );
   }
 
   const pageCount = Math.max(1, Math.ceil(orderedRuns.length / RUNS_PER_PAGE));
@@ -77,7 +83,7 @@ const RunsContent = ({
   return (
     <>
       <div
-        className={`${RUN_TABLE_COLS} hidden border-b border-rule2 text-footnote font-semibold text-muted md:grid`}
+        className={`${RUN_TABLE_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
       >
         <span className="px-3 py-2.5">№</span>
         <span className="px-3 py-2.5">Отправлена</span>
@@ -86,12 +92,13 @@ const RunsContent = ({
         <span className="px-3 py-2.5 text-right">Время</span>
         <span className="px-3 py-2.5 text-right">Память</span>
       </div>
-      <div className="bj-fade-in" key={currentPage}>
+      <div className="fade-in bj-fade-in" key={currentPage}>
         {visibleRuns.map((run) => {
           const problem = problemMap.get(run.problemId);
           return (
             <RunRow
               contestId={contestId}
+              isNew={run.submittedAt > seen}
               key={run.id}
               run={run}
               {...(problem !== undefined && { problem })}
@@ -151,6 +158,7 @@ const RunsScreenBody = ({
       <h1 className="m-0 mb-6 text-headline font-bold tracking-[-0.01em] text-ink">Мои посылки</h1>
       <RunsContent
         contestId={contestId}
+        contestRef={contestRef}
         onSelectPage={(nextPage) => {
           const params =
             nextPage > 0

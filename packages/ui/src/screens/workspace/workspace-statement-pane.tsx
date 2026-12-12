@@ -65,11 +65,11 @@ const ProblemMetaRow = ({
   readonly phase?: ContestStatus["phase"];
   readonly problemDetails?: ProblemDetails | undefined;
 }): JSX.Element => {
-  const phaseText = phase === undefined ? "неизвестно" : PHASE_LABELS[phase];
+  const phaseText = phase === undefined || phase === "running" ? undefined : PHASE_LABELS[phase];
   const timeMs = problemDetails?.limits.timeMs;
   const memoryBytes = problemDetails?.limits.memoryBytes;
   return (
-    <div className="-mt-1 flex flex-wrap gap-x-5 gap-y-1 text-footnote text-muted">
+    <div className="-mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-footnote text-muted">
       {timeMs !== undefined && (
         <span>
           Время <span className="text-ink">{formatTimeMs(timeMs)}</span>
@@ -80,9 +80,7 @@ const ProblemMetaRow = ({
           Память <span className="text-ink">{formatMemoryBytes(memoryBytes)}</span>
         </span>
       )}
-      <span>
-        Статус <span className="text-ink">{phaseText}</span>
-      </span>
+      {phaseText !== undefined && <span className="text-ink">{phaseText}</span>}
     </div>
   );
 };
@@ -122,7 +120,7 @@ const ProblemHeading = ({
     return null;
   }
   return (
-    <h1 className="m-0 text-title3 font-semibold text-ink">
+    <h1 className="m-0 text-title3 font-semibold text-ink" style={{ textWrap: "pretty" }}>
       {summary.shortName}
       {summary.title !== undefined &&
         summary.title.length > 0 &&
@@ -223,7 +221,8 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
 
   return (
     <article
-      className="flex min-h-0 flex-none flex-col overflow-hidden rounded-lg border border-rule bg-card"
+      className="flex min-h-0 flex-none scroll-mt-28 flex-col overflow-hidden rounded-lg border border-rule bg-card"
+      data-bj-statement=""
       style={props.width === undefined ? undefined : { width: props.width }}
     >
       <Tabs

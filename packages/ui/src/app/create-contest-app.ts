@@ -49,6 +49,7 @@ export type ContestApp = {
   readonly provider: ContestProvider;
   readonly instance: InstanceRef;
   readonly runner?: Runner;
+  readonly credentials?: CredentialStore;
   readonly queryClient: QueryClient;
   readonly logger: Logger;
   readonly defaultContestId?: string;
@@ -65,6 +66,7 @@ export type ContestApp = {
   readonly logoutAll: (signal?: AbortSignal) => Promise<void>;
   readonly getSession: (ref: ContestRef, userId?: string) => ContestSession | undefined;
   readonly getSessionUser: (ref: ContestRef) => undefined | UserIdentity;
+  readonly getActiveUser: () => undefined | UserIdentity;
   readonly getCapabilities: (ref: ContestRef) => Capabilities | undefined;
   readonly getSessionVersion: (ref: ContestRef) => number;
   readonly subscribeSessions: (listener: () => void) => () => void;
@@ -108,6 +110,7 @@ const buildProbe =
       const firstSession = registry.first();
       if (firstSession !== undefined) {
         await firstSession.status(signal);
+        registry.refreshCapabilities(firstSession.ref);
         return;
       }
       if (config.defaultContestId !== undefined) {
@@ -157,6 +160,7 @@ export const createContestApp = (config: ContestAppConfig): ContestApp => {
     reauth,
     toasts,
     ...(config.runner !== undefined && { runner: config.runner }),
+    ...(config.credentials !== undefined && { credentials: config.credentials }),
     ...(config.defaultContestId !== undefined && { defaultContestId: config.defaultContestId }),
     login: async (ref, credentials, signal) => {
       try {
@@ -190,6 +194,7 @@ export const createContestApp = (config: ContestAppConfig): ContestApp => {
     },
     getSession: registry.get,
     getSessionUser: (ref) => registry.get(ref)?.user,
+    getActiveUser: () => registry.first()?.user,
     getCapabilities: registry.capabilities,
     getSessionVersion: registry.version,
     subscribeSessions: registry.subscribe,

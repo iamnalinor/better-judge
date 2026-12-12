@@ -32,7 +32,7 @@ describe("contestHref and patterns", () => {
     expect(CONTEST_ROUTE_PATTERNS).toEqual({
       list: "",
       login: "login",
-      problem: ":contestId/:problemId",
+      problem: ":contestId/:problemId?",
       runs: ":contestId/runs",
       run: ":contestId/runs/:runId",
       standings: ":contestId/standings",

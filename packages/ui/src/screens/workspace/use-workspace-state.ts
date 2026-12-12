@@ -20,6 +20,7 @@ import {
 
 import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { useWorkspaceRunPolling } from "../parts/active-run.ts";
+import { type ProblemResult, problemResults } from "../parts/problem-results.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
@@ -28,13 +29,14 @@ import {
   useStatementQuery,
 } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
-import { buildDraftKey, loadProblemDraft, saveProblemDraft } from "./drafts.ts";
-
-export type WorkspaceDraftState = {
-  readonly key: string;
-  readonly code: string;
-  readonly languageId?: LanguageId;
-};
+import {
+  buildDraftKey,
+  isStarterTemplate,
+  starterTemplate,
+  useProblemDraft,
+  type WorkspaceDraftState,
+} from "./drafts.ts";
+import { entryProblem } from "./workspace-entry.ts";
 
 export type WorkspaceModel = {
   readonly activeProblemId: ProblemId | undefined;
@@ -48,27 +50,15 @@ export type WorkspaceModel = {
   readonly hasDeadlines: boolean;
   readonly problemQuery: UseQueryResult<ProblemDetails>;
   readonly problemRunsQuery: UseQueryResult<readonly RunSummary[]>;
+  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
   readonly problems: readonly ProblemSummary[];
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
   readonly setCode: (code: string) => void;
-  readonly setLanguageId: (id: LanguageId) => void;
+  readonly setLanguageId: (id: LanguageId, code?: string) => void;
   readonly statementQuery: UseQueryResult<Statement>;
   readonly statusQuery: UseQueryResult<ContestStatus>;
   readonly user: undefined | UserIdentity;
-};
-
-export const latestRunByProblem = (
-  runs: readonly RunSummary[],
-): ReadonlyMap<ProblemId, RunSummary> => {
-  const map = new Map<ProblemId, RunSummary>();
-  for (const run of runs) {
-    const existing = map.get(run.problemId);
-    if (existing === undefined || run.submittedAt >= existing.submittedAt) {
-      map.set(run.problemId, run);
-    }
-  }
-  return map;
 };
 
 export const useIsWideViewport = (): boolean => {
@@ -90,46 +80,6 @@ export const useIsWideViewport = (): boolean => {
     };
   }, []);
   return isMatches;
-};
-
-export const useProblemDraft = (
-  draftKey: string,
-): {
-  readonly draft: WorkspaceDraftState;
-  readonly setCode: (code: string) => void;
-  readonly setLanguageId: (id: LanguageId) => void;
-} => {
-  const [draft, setDraft] = useState<WorkspaceDraftState>({ key: "", code: "" });
-  if (draftKey.length > 0 && draft.key !== draftKey) {
-    const restored = loadProblemDraft(draftKey);
-    setDraft({
-      key: draftKey,
-      code: restored?.code ?? "",
-      ...(restored?.languageId !== undefined && { languageId: restored.languageId }),
-    });
-  }
-  return {
-    draft,
-    setCode: (nextCode) => {
-      setDraft((prev) => {
-        if (draftKey.length > 0) {
-          saveProblemDraft(draftKey, {
-            code: nextCode,
-            ...(prev.languageId !== undefined && { languageId: prev.languageId }),
-          });
-        }
-        return { ...prev, code: nextCode };
-      });
-    },
-    setLanguageId: (nextLangId) => {
-      setDraft((prev) => {
-        if (draftKey.length > 0) {
-          saveProblemDraft(draftKey, { code: prev.code, languageId: nextLangId });
-        }
-        return { ...prev, languageId: nextLangId };
-      });
-    },
-  };
 };
 
 const filterAllowedLanguages = (
@@ -161,18 +111,20 @@ const useWorkspaceLanguages = (
 const useProblemWorkspaceData = ({
   contestRef,
   rawProblemId,
+  runs,
   status,
   userId,
 }: {
   readonly contestRef: ContestRef;
   readonly rawProblemId: string | undefined;
+  readonly runs: readonly RunSummary[] | undefined;
   readonly status: ContestStatus | undefined;
   readonly userId: string | undefined;
 }) => {
   const problems = status?.problems ?? [];
   const activeProblemSummary =
     rawProblemId === undefined
-      ? problems[0]
+      ? entryProblem({ ref: contestRef, userId, problems, runs })
       : problems.find((item) => item.id === brandProblemId(rawProblemId));
   const activeProblemId = activeProblemSummary?.id;
 
@@ -191,16 +143,24 @@ const useProblemWorkspaceData = ({
     draft.languageId,
   );
 
+  const code = draft.code ?? starterTemplate(languages.selectedLanguage);
   return {
     activeProblemId,
     activeProblemSummary,
     ...languages,
-    draft,
+    draft: { ...draft, code },
     draftKey,
     problemQuery,
     problems,
     setCode,
-    setLanguageId,
+    setLanguageId: (id: LanguageId, uploadedSource?: string) => {
+      const language = languages.availableLanguages.find((item) => item.id === id);
+      setLanguageId(
+        id,
+        uploadedSource ??
+          (isStarterTemplate(code) || draft.code === undefined ? starterTemplate(language) : code),
+      );
+    },
     statementQuery,
   };
 };
@@ -221,10 +181,19 @@ export const useWorkspaceModel = (
   const problem = useProblemWorkspaceData({
     contestRef,
     rawProblemId,
+    runs: allRunsQuery.isPending ? undefined : (allRunsQuery.data ?? []),
     status: statusQuery.data,
     userId: user?.id,
   });
   const problemRunsQuery = useRunsQuery(contestRef, problem.activeProblemId);
+
+  const results = useMemo(() => {
+    if (statusQuery.data === undefined) {
+      return new Map<ProblemId, ProblemResult>();
+    }
+    const runs = [...(allRunsQuery.data ?? []), ...(problemRunsQuery.data ?? [])];
+    return problemResults(statusQuery.data, runs, problem.problemQuery.data);
+  }, [statusQuery.data, allRunsQuery.data, problemRunsQuery.data, problem.problemQuery.data]);
 
   const hasDeadlines = session?.deadlines !== undefined;
   const now = useNow(hasDeadlines, 60_000);
@@ -234,6 +203,7 @@ export const useWorkspaceModel = (
   return {
     ...problem,
     adjustedNow,
+    results,
     allRunsQuery,
     deadlinesQuery,
     hasDeadlines,

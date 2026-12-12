@@ -1,0 +1,209 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { languageId, problemId, type Runner, type RunReport } from "@better-judge/contract";
+import { ContestAppProvider, createContestApp } from "@better-judge/ui";
+import { reactRouterAdapter } from "@better-judge/ui/react-router";
+import { ProblemWorkspace } from "@better-judge/ui/screens";
+
+import {
+  createMockProvider,
+  createMockSession,
+  TEST_CONTEST_REF,
+  TEST_INSTANCE,
+} from "./support/mock-provider.ts";
+
+const adapter = reactRouterAdapter("/ejudge");
+
+const mountWorkspace = async (runner?: Runner, hasSamples = true) => {
+  const app = createContestApp({
+    provider: createMockProvider(),
+    instance: TEST_INSTANCE,
+    ...(runner !== undefined && { runner }),
+  });
+  const base = createMockSession();
+  const status = await base.status();
+  const sampleProblem = {
+    id: problemId("1"),
+    shortName: "A",
+    title: "A+B",
+    viewable: true,
+    submittable: true,
+    limits: { timeMs: 1000, memoryBytes: 64 * 1024 * 1024 },
+    languages: [languageId("1")],
+    samples: hasSamples ? [{ input: "2 3\n", expected: "5\n" }] : [],
+  };
+  app.setSession({
+    ...base,
+    status: () =>
+      Promise.resolve({
+        ...status,
+        problems: [sampleProblem],
+        languages: [
+          {
+            id: languageId("1"),
+            shortName: "gcc",
+            name: "GNU C",
+            toolchain: { family: "c", kind: "gcc", version: "13" },
+          },
+        ],
+      }),
+    problem: () => Promise.resolve(sampleProblem),
+    statement: () =>
+      Promise.resolve({
+        format: "text",
+        body: "Sum two numbers",
+        samples: sampleProblem.samples,
+      }),
+  });
+
+  render(
+    <ContestAppProvider app={app} router={adapter}>
+      <MemoryRouter initialEntries={["/ejudge/2401/1"]}>
+        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
+      </MemoryRouter>
+    </ContestAppProvider>,
+  );
+
+  return { app };
+};
+
+describe("workspace shared LocalRunPanel integration", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  it("keeps sample preview and custom input available when no runner is provided", async () => {
+    const user = userEvent.setup();
+    const { app } = await mountWorkspace();
+
+    expect(await screen.findByRole("tab", { name: "Вывод запуска", selected: true })).toBeVisible();
+    await user.click(await screen.findByRole("tab", { name: "Тесты 1" }));
+    const localRunRegion = screen.getByRole("region", { name: "Локальный запуск" });
+    expect(within(localRunRegion).getByRole("textbox", { name: "Ввод" })).toHaveValue("2 3\n");
+    expect(within(localRunRegion).getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveValue(
+      "5\n",
+    );
+    expect(screen.queryByRole("button", { name: "Запустить" })).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: "Вывод запуска" }));
+    expect(screen.getByText("Локальный запуск недоступен.")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Тесты 1" }));
+    await user.click(screen.getByRole("button", { name: "Добавить тест" }));
+    const customInput = screen.getByRole("textbox", { name: "Ввод" });
+    await user.type(customInput, "10 20");
+    expect(customInput).toHaveValue("10 20");
+    await user.click(screen.getByRole("button", { name: "Удалить Тест 1" }));
+    expect(screen.queryByRole("button", { name: "Тест 1" })).toBeNull();
+    fireEvent.keyDown(document.body, { code: "KeyZ", key: "z", ctrlKey: true });
+    expect(screen.getByRole("button", { name: "Тест 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("textbox", { name: "Ввод" })).toHaveValue("10 20");
+    app.dispose();
+  });
+
+  it("opens a new test before running and only checks a non-empty expected field", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn<Runner["run"]>(() =>
+      Promise.resolve({ kind: "executed", approximate: false, tests: [] }),
+    );
+    const { app } = await mountWorkspace({ families: ["c"], run }, false);
+
+    const runButton = await screen.findByRole("button", { name: "Запустить" });
+    await user.click(runButton);
+    expect(run).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Тест 1" })).toBeVisible();
+
+    expect(screen.queryByRole("checkbox", { name: "Проверять вывод" })).toBeNull();
+    const expected = screen.getByRole("textbox", { name: "Ожидаемый вывод" });
+    expect(expected).toHaveAttribute("placeholder", "Можно не заполнять");
+    await user.type(expected, "5");
+    await user.click(runButton);
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({ tests: [{ id: "custom-1", input: "", expected: "5" }] }),
+      expect.any(AbortSignal),
+    );
+
+    await user.click(screen.getByRole("tab", { name: "Тесты 1" }));
+    await user.clear(expected);
+    await user.click(runButton);
+    expect(run).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tests: [{ id: "custom-1", input: "" }] }),
+      expect.any(AbortSignal),
+    );
+    app.dispose();
+  });
+
+  it("aborts pending work when the session is replaced for the same user", async () => {
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const button = await screen.findByRole("button", { name: "Запустить" });
+    fireEvent.click(button);
+    const session = app.getSession(TEST_CONTEST_REF);
+    if (session === undefined) {
+      throw new Error("Missing test session");
+    }
+    act(() => {
+      app.setSession({ ...session });
+    });
+    expect(run.mock.lastCall?.[1]?.aborted).toBe(true);
+    expect(button).toBeEnabled();
+    await act(async () => {
+      deferred.resolve({
+        kind: "compileError",
+        compilerLog: "stale diagnostic",
+        approximate: false,
+      });
+      await deferred.promise;
+    });
+    expect(screen.queryByText("stale diagnostic")).toBeNull();
+    app.dispose();
+  });
+
+  it.each([false, true])("disables repeat runs and shows the verdict (wide: %s)", async (wide) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      addEventListener: () => undefined,
+      matches: wide && query === "(min-width: 1024px)",
+      media: query,
+      removeEventListener: () => undefined,
+    }));
+    const user = userEvent.setup();
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const button = await screen.findByRole("button", { name: "Запустить" });
+    expect(button.closest("[data-dock]") === null).toBe(wide);
+    await user.click(button);
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button.querySelector(".bj-spin")).not.toBeNull();
+    expect(screen.queryByText("Запуск")).toBeNull();
+    expect(screen.queryByText("Остановить")).toBeNull();
+    await user.click(button);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Редактор кода" }), {
+      ctrlKey: true,
+      key: "Enter",
+    });
+    expect(run).toHaveBeenCalledOnce();
+    deferred.resolve({
+      kind: "executed",
+      approximate: false,
+      tests: [{ id: "sample-1", verdict: "OK", stdout: "5\r\n", expected: "5", stderr: "" }],
+    });
+    const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+    expect(await within(output).findByText("OK")).toBeVisible();
+    expect(button).toBeEnabled();
+    expect(output.querySelector(".bj-tone-bad, .bj-tone-bad-text")).toBeNull();
+    expect(within(output).getAllByText("5")).toHaveLength(2);
+    run.mockResolvedValueOnce({
+      kind: "executed",
+      approximate: false,
+      tests: [{ id: "sample-1", verdict: "WA", stdout: "4\n", expected: "5\n", stderr: "" }],
+    });
+    await user.click(button);
+    expect(await within(output).findByText("Пройдено 0 из 1 теста")).toBeVisible();
+    expect(within(output).getByText("4").parentElement).toHaveClass("bj-tone-bad-text");
+    app.dispose();
+  });
+});

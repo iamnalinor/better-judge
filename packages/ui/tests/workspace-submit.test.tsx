@@ -22,11 +22,77 @@ import {
   prepareDraft,
   problem,
   settle,
+  trackStatementScroll,
 } from "./support/submission-workspace.tsx";
 
 describe("workspace submission", () => {
   beforeEach(prepareDraft);
   afterEach(clearDraft);
+
+  it("explains a passed deadline in the disabled submit action's tooltip", async () => {
+    const submit = vi.fn<ContestSession["submit"]>();
+    const base = await contestWithDraft(submit, () => Promise.resolve([]));
+    const { app } = mountWorkspace({
+      ...base,
+      deadlines: {
+        load: () =>
+          Promise.resolve([{ at: Date.now() - 60_000, title: "Дедлайн", blocksSubmission: true }]),
+      },
+      problem: () => Promise.resolve({ ...problem, submittable: false }),
+    });
+    await settle();
+
+    const send = screen.getByRole("button", { name: "Отправить" });
+    expect(send).toBeDisabled();
+    const tooltip = screen.getByText(/^Дедлайн был /u);
+    expect(tooltip).toHaveAttribute("role", "tooltip");
+    expect(tooltip).toHaveAttribute("aria-hidden", "true");
+    expect(send.parentElement).toHaveAttribute("aria-describedby", tooltip.id);
+    fireEvent.click(send);
+    expect(submit).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
+  it("refreshes the ACM result once when the first reply is already final", async () => {
+    const id = runId("17");
+    let hasSubmitted = false;
+    const final = {
+      id,
+      problemId: problem.id,
+      submittedAt: 2000,
+      verdict: { kind: "OK" },
+    } as const;
+    const base = await contestWithDraft(
+      () => {
+        hasSubmitted = true;
+        return Promise.resolve({ runId: id });
+      },
+      () => Promise.resolve(hasSubmitted ? [final] : []),
+    );
+    const load = vi
+      .fn<ContestSession["problem"]>()
+      .mockResolvedValueOnce({ ...problem, solved: false })
+      .mockResolvedValue({ ...problem, solved: true, bestRun: id });
+    const run = vi.fn<ContestSession["run"]>().mockResolvedValue({
+      ...final,
+      protocolDepth: "verdict",
+    });
+    const { app } = mountWorkspace({
+      ...base,
+      run,
+      problem: load,
+      status: async () => ({ ...(await base.status()), scoreSystem: "acm" }),
+    });
+    await settle();
+    trackStatementScroll();
+    expect(screen.queryByRole("button", { name: "OK" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await settle();
+    expect(screen.getByRole("button", { name: "OK" })).toBeVisible();
+    expect(run).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(2);
+    app.dispose();
+  });
 
   it("opens a receipt in the same workspace", async () => {
     const { app } = mountWorkspace(
@@ -36,9 +102,11 @@ describe("workspace submission", () => {
       ),
     );
     await settle();
+    const scroll = trackStatementScroll();
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     await settle();
     expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=17");
+    expect(scroll).toHaveBeenCalledOnce();
     app.dispose();
   });
 
@@ -47,6 +115,7 @@ describe("workspace submission", () => {
     const runs = vi.fn<ContestSession["runs"]>(() => Promise.resolve([]));
     const { app } = mountWorkspace(await contestWithDraft(() => receipt.promise, runs));
     await settle();
+    const scroll = trackStatementScroll();
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     await settle();
     fireEvent.click(screen.getByRole("button", { name: /^B\./u }));
@@ -59,6 +128,129 @@ describe("workspace submission", () => {
     expect(runs.mock.calls.map(([filter]) => filter)).toEqual([{}]);
     const key = contestQueryKeys.runs(TEST_CONTEST_REF, TEST_USER.id, problem.id);
     expect(app.queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
+  it.each([false, true])(
+    "refreshes A from a late final receipt on B only for the same session (replaced: %s)",
+    async (replaced) => {
+      const receipt = Promise.withResolvers<SubmitReceipt>();
+      const refreshed = Promise.withResolvers<ProblemDetails>();
+      const id = runId("17");
+      let isListed = false;
+      const base = await contestWithDraft(
+        () => receipt.promise,
+        () =>
+          Promise.resolve(
+            isListed
+              ? [
+                  {
+                    id,
+                    problemId: problem.id,
+                    submittedAt: 2000,
+                    verdict: { kind: "PT" },
+                    score: 55,
+                  },
+                ]
+              : [],
+          ),
+      );
+      const run = vi.fn(base.run);
+      const load = vi.fn<ContestSession["problem"]>(async (problemId) => {
+        const current = await base.problem(problemId);
+        if (problemId !== problem.id) {
+          return current;
+        }
+        return isListed ? await refreshed.promise : { ...current, bestScore: 0, fullScore: 75 };
+      });
+      const session: ContestSession = {
+        ...base,
+        run,
+        problem: load,
+        status: async () => {
+          const status = await base.status();
+          return {
+            ...status,
+            scoreSystem: "kirov",
+            problems: status.problems.map((item) =>
+              item.id === problem.id ? { ...item, bestScore: 0, fullScore: 75 } : item,
+            ),
+          };
+        },
+      };
+      const { app } = mountWorkspace(session);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: /^B\./u }));
+      await settle();
+      expect(screen.getByRole("button", { name: /A\..*0\/75/u })).toBeVisible();
+      load.mockClear();
+
+      isListed = true;
+      receipt.resolve({ runId: id });
+      await settle();
+      expect(load.mock.calls.map(([id]) => id)).toEqual([problem.id]);
+      if (replaced) {
+        act(() => {
+          app.setSession({ ...session });
+        });
+      }
+      refreshed.resolve({ ...problem, bestScore: 42, fullScore: 75 });
+      await settle();
+
+      expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/2");
+      expect(screen.getByRole("button", { name: /^A\./u })).toHaveAccessibleName(
+        replaced ? /0\/75/u : /42\/75/u,
+      );
+      const key = contestQueryKeys.problem(TEST_CONTEST_REF, TEST_USER.id, problem.id);
+      expect(app.queryClient.getQueryData<ProblemDetails>(key)?.bestScore).toBe(replaced ? 0 : 42);
+      expect(run).not.toHaveBeenCalled();
+      expect(load.mock.calls.map(([id]) => id)).toEqual([problem.id]);
+      app.dispose();
+    },
+  );
+
+  it.each([true, false])("blocks click and shortcut while sent (wide: %s)", async (wide) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: wide,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const submit = vi.fn(createMockSession().submit);
+    const { app } = mountWorkspace(await contestWithDraft(submit, () => Promise.resolve([])));
+    await settle();
+    trackStatementScroll();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await settle();
+
+    const shortcut = (): void => {
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Редактор кода" }), {
+        ctrlKey: true,
+        shiftKey: true,
+        key: "Enter",
+      });
+    };
+    await advance(1000);
+    const sent = screen.getByRole("button", { name: "Отправлено" });
+    expect(sent).toBeDisabled();
+    fireEvent.click(sent);
+    shortcut();
+    await settle();
+    expect(submit).toHaveBeenCalledOnce();
+
+    await advance(100);
+    const ready = screen.getByRole("button", { name: "Отправить" });
+    expect(ready).toBeEnabled();
+    if (wide) {
+      shortcut();
+    } else {
+      fireEvent.click(ready);
+    }
+    await settle();
+    expect(submit).toHaveBeenCalledTimes(2);
     app.dispose();
   });
 
@@ -66,6 +258,7 @@ describe("workspace submission", () => {
     const submit = vi.fn(createMockSession().submit);
     const { app } = mountWorkspace(await contestWithDraft(submit, () => Promise.resolve([])));
     await settle();
+    const scroll = trackStatementScroll();
     onlineManager.setOnline(false);
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     await settle();
@@ -74,6 +267,7 @@ describe("workspace submission", () => {
     await settle();
     expect(submit).toHaveBeenCalledOnce();
     expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=1");
+    expect(scroll).toHaveBeenCalledOnce();
     app.dispose();
   });
 

@@ -1,7 +1,7 @@
 export const CONTEST_ROUTE_PATTERNS = {
   list: "",
   login: "login",
-  problem: ":contestId/:problemId",
+  problem: ":contestId/:problemId?",
   runs: ":contestId/runs",
   run: ":contestId/runs/:runId",
   standings: ":contestId/standings",
@@ -47,7 +47,7 @@ const encodeSegment = (value: string): string => encodeURIComponent(value);
 export const contestHref = {
   list: (basePath = ""): string => joinContestPath(basePath),
   login: (basePath = ""): string => joinContestPath(basePath, "login"),
-  problem: (basePath: string, contestId: string, problemId: string): string =>
+  problem: (basePath: string, contestId: string, problemId = ""): string =>
     joinContestPath(basePath, encodeSegment(contestId), encodeSegment(problemId)),
   runs: (basePath: string, contestId: string): string =>
     joinContestPath(basePath, encodeSegment(contestId), "runs"),

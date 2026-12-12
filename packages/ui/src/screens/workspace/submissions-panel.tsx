@@ -79,7 +79,7 @@ const SubmissionsList = ({
   }
   return (
     <>
-      <div className="grid grid-cols-[56px_1fr_auto] gap-2 border-b border-rule2 px-5 py-2.5 text-footnote font-semibold text-muted">
+      <div className="grid grid-cols-[56px_1fr_auto] gap-2 border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] px-5 py-2.5 text-footnote font-semibold text-muted">
         <span>№</span>
         <span>Вердикт</span>
         <span className="text-right">Отправлена</span>

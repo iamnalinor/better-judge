@@ -1,7 +1,9 @@
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { languageId, problemId } from "@better-judge/contract";
 
+import { useWorkspaceTestDrafts } from "../src/local-run/workspace-test-drafts.ts";
 import {
   buildCompileSettingsKey,
   loadCompileOverride,
@@ -41,6 +43,18 @@ describe("workspace storage", () => {
     expect(loadCompileOverride(first.flags)).toBe("-O2");
     expect(loadProblemDraft(second.code)).toEqual({ code: "print(1)" });
     expect(loadCompileOverride(second.flags)).toBe("");
+  });
+
+  it("restores custom tests alongside the original draft only at the demo entry", () => {
+    const oldTests = `bj:draft:${encodeURIComponent(globalThis.origin)}:2401:1:user-1:tests`;
+    const tests = [{ id: "custom-1", input: "31 19", expected: "50" }];
+    localStorage.setItem(oldTests, JSON.stringify({ tests }));
+    const other = renderHook(() => useWorkspaceTestDrafts(keys("/other/cgi-bin/new-client").code));
+    expect(other.result.current.customTests).toEqual([]);
+    const original = renderHook(() =>
+      useWorkspaceTestDrafts(keys("/ejudge/cgi-bin/new-client").code),
+    );
+    expect(original.result.current.customTests).toEqual(tests);
   });
 
   it("restores old data only for the original same-origin host and prefers newer edits", () => {

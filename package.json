@@ -9,15 +9,16 @@
     "e2e"
   ],
   "scripts": {
-    "lint": "bun run lint:format && bun run typecheck && bun run lint:eslint && bun run lint:knip && bun run lint:dup && bun run lint:arch",
+    "lint": "bun run lint:format && bun run typecheck && bun run lint:eslint && bun run lint:knip && bun run lint:dup && bun run lint:arch && bun run lint:bundle",
     "lint:format": "biome format .",
     "lint:eslint": "eslint . --max-warnings 0 --cache --cache-location .cache/eslint/",
-    "typecheck": "tsc -b && tsc -p tsconfig.json && for f in packages/*/tsconfig.json e2e/tsconfig.json; do tsc -p \"$f\" || exit 1; done",
+    "typecheck": "tsc -b && tsc -p tsconfig.json && for f in packages/*/tsconfig.json apps/*/tsconfig.json e2e/tsconfig.json; do tsc -p \"$f\" || exit 1; done",
     "lint:knip": "knip --no-progress",
     "lint:dup": "jscpd",
     "lint:arch": "depcruise packages apps e2e --config .dependency-cruiser.mjs",
+    "lint:bundle": "bun run --cwd apps/mock check-bundle",
     "test": "tsc -b && vitest run",
-    "build": "tsc -b",
+    "build": "tsc -b && bun run --cwd apps/mock build",
     "prepare": "lefthook install",
     "clean": "rm -rf .cache/tsc packages/*/dist"
   },

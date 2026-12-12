@@ -16,10 +16,12 @@ import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref } from "../parts/route-params.ts";
 import { useHasSession } from "../parts/session-guard.tsx";
 import { useContestRoute } from "../parts/use-contest-route.ts";
-import { latestRunByProblem, useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
-import { useWorkspaceEditorColumn, WorkspaceStatement } from "./workspace-columns.tsx";
+import { useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
+import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
+import { useWorkspaceEntry } from "./workspace-entry.ts";
 import { WorkspaceDesktopLayout, WorkspaceMobileLayout } from "./workspace-layout.tsx";
 import { useWorkspaceTabState } from "./workspace-route.ts";
+import { WorkspaceStatement } from "./workspace-statement.tsx";
 
 export type {
   WorkspaceEditorSlotProps,
@@ -75,7 +77,7 @@ const WorkspaceLayout = ({
   const shared = {
     bottomCard,
     editorCard,
-    latestByProblem: latestRunByProblem(model.allRunsQuery.data ?? []),
+    results: model.results,
     onPickProblem: handlePickProblem,
     problems: model.problems,
     ...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId }),
@@ -96,24 +98,39 @@ const WorkspaceLayout = ({
   );
 };
 
+type WorkspaceContentProps = Pick<ProblemWorkspaceProps, "renderEditor" | "renderLocalRun"> & {
+  readonly contestId: string;
+  readonly contestRef: ContestRef;
+  readonly rawProblemId: string | undefined;
+};
+
+/** Phones stack the panes: bring the submissions list into view after sending. */
+const revealStatement = (isWide: boolean): void => {
+  if (!isWide) {
+    document
+      .querySelector("[data-bj-statement]")
+      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+};
+
 const WorkspaceContent = ({
   contestId,
   contestRef,
   rawProblemId,
   renderEditor,
   renderLocalRun,
-}: {
-  readonly contestId: string;
-  readonly contestRef: ContestRef;
-  readonly rawProblemId: string | undefined;
-  readonly renderEditor?: (props: WorkspaceEditorSlotProps) => ReactNode;
-  readonly renderLocalRun?: (props: WorkspaceLocalRunSlotProps) => ReactNode;
-}): JSX.Element => {
+}: WorkspaceContentProps): JSX.Element => {
   const app = useContestApp();
   const router = useRouterAdapter();
   const tabs = useWorkspaceTabState();
   const model = useWorkspaceModel(contestRef, rawProblemId, tabs.openRunId);
   const isWide = useIsWideViewport();
+  useWorkspaceEntry({
+    ref: contestRef,
+    userId: model.user?.id,
+    activeProblemId: model.activeProblemId,
+    rawProblemId,
+  });
 
   const isNotFound =
     rawProblemId !== undefined &&
@@ -141,6 +158,7 @@ const WorkspaceContent = ({
     model,
     onAfterSubmit: (newRunId) => {
       tabs.updateTabUrl("subs", newRunId);
+      revealStatement(isWide);
     },
     onCheckRuns: handleCheckRuns,
     renderEditor,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  type Capabilities,
   capabilitiesOf,
   type CatalogContext,
   type ContestCatalogFeature,
@@ -32,8 +33,18 @@ const session: ContestSession = Object.freeze({
 const transport: Transport = { kind: "fetch", send: vi.fn<Transport["send"]>() };
 
 describe("capabilitiesOf", () => {
+  it("projects compiler options only for sessions that publish them", () => {
+    const load = vi.fn();
+    expect(capabilitiesOf(session)).not.toHaveProperty("compilerOptions");
+    expect(capabilitiesOf({ ...session, compilerOptions: { load } })).toEqual({
+      ...capabilitiesOf(session),
+      compilerOptions: true,
+    });
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("reports only the current session's features", () => {
-    const baseline = {
+    const baseline: Capabilities = {
       protocolDepth: "verdict",
       standings: false,
       customRun: false,

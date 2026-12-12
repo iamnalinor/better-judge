@@ -1,7 +1,8 @@
-import type { JSX } from "react";
+import { type JSX, useState } from "react";
 
 import type { RunSummary } from "@better-judge/contract";
 
+import { OkBadge } from "../../../kit/display/ok-badge.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../../kit/display/verdict.tsx";
 import { Spinner } from "../../../kit/primitives/icons.tsx";
 import { formatMmSs } from "../format.ts";
@@ -15,24 +16,6 @@ export type RunVerdictProps = {
   >;
   readonly size: "page" | "panel";
 };
-
-const OkBadge = (): JSX.Element => (
-  <span className="flex size-6 flex-none items-center justify-center rounded-full bg-ok text-paper">
-    <svg
-      aria-hidden="true"
-      fill="none"
-      height={14}
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="3"
-      viewBox="0 0 24 24"
-      width={14}
-    >
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-  </span>
-);
 
 const TransitionalVerdict = ({
   isPage,
@@ -66,12 +49,23 @@ const TransitionalVerdict = ({
   );
 };
 
+/** A verdict that arrives while the run is on screen draws its check once; an old OK stays still. */
+const useIsFreshOk = (isTransitional: boolean, isOk: boolean): boolean => {
+  const [wasTransitional, setWasTransitional] = useState(isTransitional);
+  if (isTransitional && !wasTransitional) {
+    setWasTransitional(true);
+  }
+  return wasTransitional && isOk;
+};
+
 /** Verdict headline for a submission; transitional verdicts show a spinner and elapsed timer. */
 export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
   const isPage = size === "page";
   const isTransitional = isTransitionalVerdict(run.verdict);
   const isWaiting = isWaitingVerdict(run.verdict);
   const now = useNow(isTransitional, 1000);
+  // A verdict that arrives while the run is on screen draws its check once; an old OK stays still.
+  const isFresh = useIsFreshOk(isTransitional, run.verdict.kind === "OK");
 
   if (isTransitional) {
     return <TransitionalVerdict isPage={isPage} now={now} run={run} />;
@@ -100,13 +94,15 @@ export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
 
   return (
     <span aria-live="polite" className="block">
-      <span className="bj-fade-in flex items-center gap-2.5">
-        {run.verdict.kind === "OK" && !isPage && <OkBadge />}
+      <span className="arrive bj-fade-in flex items-center gap-2.5" key={run.verdict.kind}>
+        {run.verdict.kind === "OK" && <OkBadge isFresh={isFresh} isPage={isPage} />}
         <span className={textClass} title={verdictTooltip(run)}>
           <VerdictText variant="head" verdict={run.verdict}>
             {meta.en}
           </VerdictText>
-          {detail !== null && <span className="font-normal text-ink"> · {detail}</span>}
+          {detail !== null && (
+            <span className="verdict-detail font-normal text-ink"> · {detail}</span>
+          )}
         </span>
       </span>
     </span>

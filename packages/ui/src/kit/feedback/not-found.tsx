@@ -146,7 +146,9 @@ export const NotFound = ({ action, note, title }: NotFoundProps): JSX.Element =>
     <PixelBackdrop />
     <div className={`${LAYOUT_PAGE} relative z-10 py-16`}>
       <div className="mx-auto flex max-w-[460px] flex-col items-center text-center">
-        <h1 className="m-0 text-headline font-bold tracking-[-0.02em] text-ink">{title}</h1>
+        <h1 className="m-0 text-headline font-bold tracking-[-0.02em] text-ink sm:text-[36px] sm:leading-[42px]">
+          {title}
+        </h1>
         {note !== undefined && note.length > 0 && (
           <p className="m-0 mt-3 text-body leading-[24px] text-muted">{note}</p>
         )}

@@ -62,6 +62,33 @@ const RESTRICTED_SYNTAX = [
   },
 ] as const;
 
+const HTML_BRANDING_DYNAMIC_IMPORT_RULE = {
+  selector:
+    "ImportExpression > Literal[value=/(?:^|\\/)contract(?:\\/|$)|^\\.\\/index(?:\\.[cm]?[jt]s)?$|(?:^|\\/)statement(?:\\.[cm]?[jt]s)?$/]",
+  message:
+    "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
+} as const;
+
+const MONACO_DYNAMIC_IMPORT_MESSAGE =
+  "Dynamic imports of monaco-editor are only allowed inside packages/ui/src/editor/monaco-bundle.ts.";
+
+const MONACO_DYNAMIC_IMPORT_RULES = [
+  {
+    selector: "ImportExpression > Literal[value=/^monaco-editor(\\/|$)/]",
+    message: MONACO_DYNAMIC_IMPORT_MESSAGE,
+  },
+  {
+    selector:
+      "ImportExpression[source.type='TemplateLiteral'][source.quasis.0.value.cooked=/^monaco-editor(\\/|$)/]",
+    message: MONACO_DYNAMIC_IMPORT_MESSAGE,
+  },
+] as const;
+
+const HTML_BRANDING_ALLOWED = [
+  "packages/contract/src/index.ts",
+  "packages/provider-*/src/sanitize/sanitize-html.ts",
+];
+
 export default defineConfig([
   globalIgnores(["playwright-report/", "test-results/", "**/dist/", ".cache/", "coverage/"]),
 
@@ -300,23 +327,33 @@ export default defineConfig([
 
   {
     files: ["**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
-    // The contract entry point re-exports the constructor for trusted consumers.
-    ignores: [
-      "packages/contract/src/index.ts",
-      "packages/provider-*/src/sanitize/sanitize-html.ts",
-      "packages/provider-mock/**",
-    ],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...RESTRICTED_SYNTAX,
+        HTML_BRANDING_DYNAMIC_IMPORT_RULE,
+        ...MONACO_DYNAMIC_IMPORT_RULES,
+      ],
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
         {
-          selector:
-            "ImportExpression > Literal[value=/(?:^|\\/)contract(?:\\/|$)|^\\.\\/index(?:\\.[cm]?[jt]s)?$|(?:^|\\/)statement(?:\\.[cm]?[jt]s)?$/]",
-          message:
-            "Only a provider HTML sanitizer or the mock provider may dynamically import the HTML branding module.",
+          patterns: [
+            {
+              regex: "^monaco-editor(?:/|$)",
+              allowTypeImports: true,
+              message:
+                "Static runtime imports of monaco-editor are forbidden; load Monaco dynamically via monaco-loader.ts.",
+            },
+          ],
         },
       ],
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
+    // The contract entry point re-exports the constructor for trusted consumers.
+    ignores: HTML_BRANDING_ALLOWED,
+    rules: {
       "no-restricted-imports": [
         "error",
         {
@@ -332,10 +369,24 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // Provider HTML sanitizers, mock provider, and contract index may dynamically import the branding module.
+    files: HTML_BRANDING_ALLOWED,
+    rules: {
+      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX, ...MONACO_DYNAMIC_IMPORT_RULES],
+    },
+  },
+  {
+    // Only monaco-bundle.ts may dynamically import monaco-editor modules.
+    files: ["packages/ui/src/editor/monaco-bundle.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...RESTRICTED_SYNTAX, HTML_BRANDING_DYNAMIC_IMPORT_RULE],
+    },
+  },
 
   // ── Dev scripts own stdout/stderr and the exit code ──────────────────────────
   {
-    files: ["scripts/**"],
+    files: ["scripts/**", "apps/*/scripts/**"],
     rules: {
       "no-console": "off",
       "unicorn/no-process-exit": "off",
@@ -373,18 +424,21 @@ export default defineConfig([
     rules: {
       ...betterTailwind.configs["recommended-error"].rules,
       "better-tailwindcss/enforce-consistent-line-wrapping": "off",
-      // Hand-written component classes in packages/ui/src/source.css are detected automatically;
-      // only inline KaTeX marker classes without CSS rules are allowlisted.
+      // The port retains the prototype's unlayered CSS. This rule discovers classes in
+      // @layer components only, so list the unlayered selectors used in JSX.
       "better-tailwindcss/no-unknown-classes": [
         "error",
         {
           detectComponentClasses: true,
-          ignore: ["^math-inline$"],
+          ignore: [
+            "^math-inline$",
+            "^(arrive|captcha-card|captcha-title|captcha-x|check-draw|ej-autofill-input|fade-in|flash|hov|list-full|list-pane|list-rail|modal-backdrop|modal-dialog|modal-slot|moon|nav-pill|note|ok-ring|pno|pop|press|prim|quiet|row|spin|splitter|splitter-dots|splitter-line|splitter-pill|sun|theme-icon|tind|toast|ts|ts-box|ts-foot|verdict-detail)$",
+          ],
         },
       ],
     },
     settings: {
-      "better-tailwindcss": { entryPoint: "packages/ui/src/tokens.example.css" },
+      "better-tailwindcss": { entryPoint: "apps/mock/src/styles.css" },
     },
   },
 
@@ -444,6 +498,27 @@ export default defineConfig([
     rules: {
       curly: ["error", "all"],
       "no-unexpected-multiline": "error",
+    },
+  },
+  {
+    files: ["packages/{contract,provider-ejudge}/**/*.{ts,tsx}"],
+    rules: {
+      "padding-line-between-statements": [
+        "error",
+        { blankLine: "always", prev: "block-like", next: "block-like" },
+        // The layout rule separates function bodies (including exports and callbacks assigned to const).
+        // Adjacent control-flow statements within a function keep their existing grouping.
+        {
+          blankLine: "any",
+          prev: ["if", "for", "while", "do", "try", "switch", "block"],
+          next: "*",
+        },
+        {
+          blankLine: "any",
+          prev: "*",
+          next: ["if", "for", "while", "do", "try", "switch", "block"],
+        },
+      ],
     },
   },
 ]);

@@ -111,3 +111,13 @@ export const mountWorkspace = (session: ContestSession) => {
   );
   return { ...view, app };
 };
+
+export const trackStatementScroll = () => {
+  const pane = document.querySelector("[data-bj-statement]");
+  if (pane === null) {
+    throw new Error("Missing statement pane");
+  }
+  const scroll = vi.fn();
+  Object.defineProperty(pane, "scrollIntoView", { value: scroll });
+  return scroll;
+};

@@ -4,7 +4,12 @@ import type { DeadlineNote, ProblemId } from "@better-judge/contract";
 
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Clock } from "../../kit/primitives/icons.tsx";
-import { formatElapsedAgo, formatShortDate, formatTimeLeft } from "../parts/format.ts";
+import {
+  formatDayMonthTime,
+  formatElapsedAgo,
+  formatShortDate,
+  formatTimeLeft,
+} from "../parts/format.ts";
 
 /** Filters contest-wide and problem-specific notes and sorts chronologically by timestamp. */
 export const sortDeadlinesForProblem = (
@@ -16,8 +21,8 @@ export const sortDeadlinesForProblem = (
     .toSorted((a, b) => a.at - b.at);
 
 /**
-Finds the latest passed note with `blocksSubmission` for this problem or contest
-and formats `{title} · {date} ({elapsed})` without inflecting `title`.
+Finds the latest passed note with `blocksSubmission` for this problem or contest.
+The standard deadline uses the prototype tooltip. Custom titles keep provider wording.
 */
 export const formatBlockingDeadlineNotice = (
   notes: readonly DeadlineNote[],
@@ -28,9 +33,14 @@ export const formatBlockingDeadlineNotice = (
     (note) => note.blocksSubmission === true && note.at <= nowMs,
   );
   const latest = passedBlocking.at(-1);
-  return latest === undefined
-    ? null
-    : `${latest.title} · ${formatShortDate(latest.at)} (${formatElapsedAgo(latest.at, nowMs)})`;
+  if (latest === undefined) {
+    return null;
+  }
+  const elapsed = formatElapsedAgo(latest.at, nowMs);
+  const moment = nowMs - latest.at < 86_400_000 ? elapsed : formatDayMonthTime(latest.at);
+  return latest.title === "Дедлайн"
+    ? `Дедлайн был ${moment}`
+    : `${latest.title} · ${formatShortDate(latest.at)} (${elapsed})`;
 };
 
 export type DeadlineStripProps = {
@@ -46,6 +56,9 @@ export const DeadlineStrip = ({
   problemId,
 }: DeadlineStripProps): JSX.Element | null => {
   const sorted = sortDeadlinesForProblem(notes, problemId);
+  if (sorted.length === 1 && sorted[0]?.title === "Дедлайн" && sorted[0].problemId === undefined) {
+    return null;
+  }
   if (sorted.length === 0) {
     return null;
   }

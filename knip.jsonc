@@ -10,10 +10,22 @@
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "packages/ui": {
-      "entry": ["src/index.ts", "src/react-router.ts", "src/monaco-preload.ts", "src/screens.ts"],
+      "entry": [
+        "src/index.ts",
+        "src/editor.ts",
+        "src/local-run.ts",
+        "src/react-router.ts",
+        "src/monaco-preload.ts",
+        "src/screens.ts",
+        "src/widgets.ts"
+      ],
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "apps/*": {},
+    "apps/mock": {
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/*.ts", "tests/**/*.ts"],
+      "ignoreDependencies": ["tailwindcss"]
+    },
     "e2e": {}
   }
 }

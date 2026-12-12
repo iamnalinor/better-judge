@@ -13,6 +13,13 @@ const resolveCopyError = (error: unknown): string =>
     ? "Доступ к буферу запрещён"
     : "Не удалось скопировать";
 
+const copyGlyphKey = (state: "copied" | null | { readonly error: string }): string => {
+  if (state === null) {
+    return "idle";
+  }
+  return state === "copied" ? "copied" : "failed";
+};
+
 const CopyGlyph = ({
   errorText,
   iconSize,
@@ -23,12 +30,12 @@ const CopyGlyph = ({
   readonly iconSize: number;
 }): JSX.Element => {
   if (isCopied) {
-    return <Check className="text-ok" size={iconSize} />;
+    return <Check className="bj-icon-swap text-ok" size={iconSize} />;
   }
   if (errorText !== null) {
-    return <X className="text-bad" size={iconSize} />;
+    return <X className="bj-icon-swap text-bad" size={iconSize} />;
   }
-  return <Copy size={iconSize} />;
+  return <Copy className="bj-icon-swap" size={iconSize} />;
 };
 
 /** Icon-only copy button with temporary visual feedback. */
@@ -91,11 +98,13 @@ export const CopyIcon = ({
         title={label}
         type="button"
       >
-        <CopyGlyph errorText={errorText} iconSize={iconSize} isCopied={status === "copied"} />
+        <span className="flex" key={copyGlyphKey(status)}>
+          <CopyGlyph errorText={errorText} iconSize={iconSize} isCopied={status === "copied"} />
+        </span>
       </button>
       {errorText !== null && (
         <span
-          className="bj-pop pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-[200px] rounded-md border border-rule bg-card px-2 py-1 text-caption text-bad shadow-lg"
+          className="bj-pop pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-[200px] rounded-md border border-rule bg-card px-2 py-1 text-caption text-bad shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
           data-open=""
           role="status"
         >
