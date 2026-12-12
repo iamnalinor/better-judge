@@ -185,11 +185,15 @@ describe("workspace shared LocalRunPanel integration", () => {
 
     await user.click(stop);
     expect(run.mock.calls[0]?.[1]?.aborted).toBe(true);
-    expect(screen.getByText("Локальный запуск отменён.")).toBeVisible();
+    const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+    expect(within(output).getByRole("status")).toHaveTextContent(/^Запуск остановлен$/u);
+    expect(within(output).queryByRole("progressbar")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Запустить" }));
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]?.[1]?.aborted).toBe(false);
+    expect(within(output).getByRole("status")).toHaveTextContent(/^Запуск$/u);
+    expect(within(output).getByRole("progressbar")).toBeVisible();
     await act(async () => {
       first.resolve({ kind: "executed", approximate: false, tests: [] });
       await first.promise;

@@ -65,7 +65,14 @@ export const WorkspaceRunResult = ({
   if (state.running) {
     return <WorkspaceRunProgress progress={state.progress} />;
   }
-  if (state.report === null && state.error === null && !state.cancelled) {
+  if (state.report === null && state.error === null) {
+    if (state.cancelled) {
+      return (
+        <p className="bj-workspace-run-label m-auto" role="status">
+          Запуск остановлен
+        </p>
+      );
+    }
     return (
       <p className="m-auto text-center text-faint">
         {canRun ? "Здесь появится результат" : "Локальный запуск недоступен."}
