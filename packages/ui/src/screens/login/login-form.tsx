@@ -172,17 +172,6 @@ export const LoginFormBody = ({
         </div>
       )}
       <LoginButton canSubmit={canSubmit} isBusy={isBusy} savedLogin={savedLogin} />
-      <p className="m-0 mt-1 text-subhead text-muted">
-        Мы не храним, не собираем и не имеем доступа к твоим данным, в том числе паролям и решениям.{" "}
-        <a
-          className="font-semibold whitespace-nowrap text-ink underline decoration-rule2 underline-offset-[3px] hover:opacity-75"
-          href="https://github.com/iamnalinor/better-judge"
-          rel="noreferrer"
-          target="_blank"
-        >
-          Подробнее
-        </a>
-      </p>
     </form>
   );
 };

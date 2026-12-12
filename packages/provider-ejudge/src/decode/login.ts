@@ -7,22 +7,25 @@ import type { SessionPair } from "../client/ejudge-client.ts";
 import { decode, malformed } from "../client/validation.ts";
 
 const token = z.string().regex(/^[\da-f]{16}$/u);
-const login = z
-  .object({
-    SID: token,
-    EJSID: token,
-    user_id: z.int().positive(),
-    user_login: z.string(),
-    user_name: z.string().optional(),
-    contest_id: z.int().positive(),
-  })
-  .loose();
+const pair = z.object({ SID: token, EJSID: token });
+const identity = z.object({
+  user_id: z.int().positive(),
+  user_login: z.string(),
+  user_name: z.string().optional(),
+});
+const login = pair.extend(identity.shape);
+const contestLogin = login.extend({ contest_id: z.int().positive() });
+
+export function decodePair(value: unknown): SessionPair {
+  return decode(pair, value);
+}
+
 export function decodeLogin(
   value: unknown,
-  contestId: string,
+  contestId?: string,
 ): { pair: SessionPair; user: UserIdentity } {
   const result = decode(login, value);
-  if (String(result.contest_id) !== contestId) {
+  if (contestId !== undefined && String(decode(contestLogin, value).contest_id) !== contestId) {
     throw malformed();
   }
   return {

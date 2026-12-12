@@ -9,6 +9,7 @@ export {
 export {
   ContestAppProvider,
   type ContestAppProviderProps,
+  useAccountUser,
   useActiveUser,
   useCapabilities,
   useConnection,

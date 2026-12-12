@@ -17,7 +17,7 @@ import { verdictDetailText, verdictShortLabel, verdictTooltip } from "../parts/v
 
 export const RUNS_PER_PAGE = 20;
 export const RUN_TABLE_COLS =
-  "grid grid-cols-[44px_minmax(0,1fr)_auto] md:grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px]";
+  "grid grid-cols-[4.75rem_minmax(0,1fr)_auto] md:grid-cols-[6.5rem_148px_minmax(0,1fr)_minmax(132px,1fr)_72px_84px] lg:grid-cols-[6.5rem_176px_minmax(0,1fr)_248px_72px_84px]";
 
 const isPageVisible = (index: number, pageCount: number, current: number): boolean =>
   pageCount <= 7 ||
@@ -79,7 +79,7 @@ export const RunRow = ({
       className={`row bj-row ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body ${isFlashing ? "bj-flash" : ""}`}
       to={contestHref.run(router.basePath, contestId, run.id)}
     >
-      <span className="row-span-2 self-start truncate px-1 text-muted md:row-span-1 md:self-center md:px-3 md:py-3.5">
+      <span className="row-span-2 self-start px-1 wrap-anywhere text-muted tabular-nums md:row-span-1 md:self-center md:px-2 md:py-3.5">
         {run.id}
       </span>
       <span

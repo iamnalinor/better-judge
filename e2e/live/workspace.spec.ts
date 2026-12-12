@@ -2,7 +2,7 @@ import { expect, type Page, type Response } from "@playwright/test";
 import { createHash } from "node:crypto";
 
 import { alice, capabilities, type Contest, type Problem } from "../ejudge/stand-manifest";
-import { action, enter, expire, full, minimal, problemA, signIn, test } from "./participant";
+import { action, enter, expire, full, minimal, problemA, test } from "./participant";
 
 async function openStatement(page: Page, problem: Problem) {
   await page.getByRole("button", { name: `${problem.shortName} ${problem.name}` }).click();
@@ -196,8 +196,7 @@ test("does not replay an expired submission and shows WA after an explicit resub
     }
   });
   await submit(page).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await signIn(page);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Решение не отправлено")).toBeVisible();
   expect(writes).toBe(1);
   await submit(page).click();

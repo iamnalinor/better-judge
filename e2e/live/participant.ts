@@ -72,13 +72,13 @@ const success = z.object({ ok: z.literal(true) });
 
 export async function expire(page: Page) {
   const raw = await page.evaluate(() => {
-    const key = Object.keys(globalThis.localStorage).find((item) =>
+    const key = Object.keys(globalThis.sessionStorage).find((item) =>
       item.startsWith("bj:mock:session:"),
     );
     if (key === undefined) {
       throw new Error("Missing accepted session");
     }
-    return globalThis.localStorage.getItem(key);
+    return globalThis.sessionStorage.getItem(key);
   });
   const tokens = z.object({ pair }).safeParse(JSON.parse(raw ?? "{}"));
   if (!tokens.success) {
@@ -132,12 +132,13 @@ export const test = base.extend<{ traffic: Traffic }>({
     page.on("request", (req) => {
       samples.push(req.url(), JSON.stringify(req.headers()));
       // Only a POST to this stand may carry credentials or the session pair.
-      if (req.url() !== traffic.endpoint || req.method() !== "POST") {
+      const register = traffic.endpoint.replace(/new-client$/u, "new-register");
+      if (![traffic.endpoint, register].includes(req.url()) || req.method() !== "POST") {
         samples.push(req.postData() ?? "");
       }
     });
     page.on("response", (response) => {
-      if (action(response.request()) !== "login-json") {
+      if (!["login-json", "enter-contest-json"].includes(action(response.request()) ?? "")) {
         return;
       }
       logins.push(loginSecrets(response));

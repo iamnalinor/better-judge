@@ -27,8 +27,10 @@ import {
   useProblemQuery,
   useRunsQuery,
   useStatementQuery,
+  useVariantQuery,
 } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
+import { variantProblems } from "../parts/variant-problems.ts";
 import {
   buildDraftKey,
   isStarterTemplate,
@@ -111,21 +113,22 @@ const useWorkspaceLanguages = (
 const useProblemWorkspaceData = ({
   contestRef,
   rawProblemId,
+  problems,
   runs,
   status,
   userId,
 }: {
   readonly contestRef: ContestRef;
   readonly rawProblemId: string | undefined;
+  readonly problems: readonly ProblemSummary[];
   readonly runs: readonly RunSummary[] | undefined;
   readonly status: ContestStatus | undefined;
   readonly userId: string | undefined;
 }) => {
-  const problems = status?.problems ?? [];
   const activeProblemSummary =
     rawProblemId === undefined
       ? entryProblem({ ref: contestRef, userId, problems, runs })
-      : problems.find((item) => item.id === brandProblemId(rawProblemId));
+      : status?.problems.find((item) => item.id === brandProblemId(rawProblemId));
   const activeProblemId = activeProblemSummary?.id;
 
   const problemQuery = useProblemQuery(contestRef, activeProblemId);
@@ -165,6 +168,17 @@ const useProblemWorkspaceData = ({
   };
 };
 
+const useWorkspaceProblems = (
+  ref: ContestRef,
+  status: ContestStatus | undefined,
+  hasVariant: boolean,
+): readonly ProblemSummary[] => {
+  const variant = useVariantQuery(ref);
+  return hasVariant && variant.isPending
+    ? []
+    : variantProblems(status?.problems ?? [], variant.data);
+};
+
 export const useWorkspaceModel = (
   contestRef: ContestRef,
   rawProblemId?: string,
@@ -175,12 +189,18 @@ export const useWorkspaceModel = (
   const statusQuery = useContestStatusQuery(contestRef);
   const allRunsQuery = useRunsQuery(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
+  const problems = useWorkspaceProblems(
+    contestRef,
+    statusQuery.data,
+    session?.variant !== undefined,
+  );
 
   useWorkspaceRunPolling(contestRef, allRunsQuery.data, openRunId);
 
   const problem = useProblemWorkspaceData({
     contestRef,
     rawProblemId,
+    problems,
     runs: allRunsQuery.isPending ? undefined : (allRunsQuery.data ?? []),
     status: statusQuery.data,
     userId: user?.id,
@@ -196,9 +216,7 @@ export const useWorkspaceModel = (
   }, [statusQuery.data, allRunsQuery.data, problemRunsQuery.data, problem.problemQuery.data]);
 
   const hasDeadlines = session?.deadlines !== undefined;
-  const now = useNow(hasDeadlines, 60_000);
-  const adjustedNow =
-    statusQuery.data?.clockOffsetMs === undefined ? now : now + statusQuery.data.clockOffsetMs;
+  const adjustedNow = useNow(hasDeadlines, 60_000) + (statusQuery.data?.clockOffsetMs ?? 0);
 
   return {
     ...problem,

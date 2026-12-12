@@ -10,6 +10,7 @@ import type {
 
 import type { AvailabilityCache } from "./legacy/availability.ts";
 
+import { accountAccess, type EjudgeAccountSnapshots } from "./account.ts";
 import { client, type SessionPair } from "./client/ejudge-client.ts";
 import { entryUrl, numericId } from "./client/validation.ts";
 import { decodeLogin } from "./decode/login.ts";
@@ -24,7 +25,8 @@ export type EjudgeSessionSnapshot = {
   readonly pair: SessionPair;
 };
 
-type EjudgeProvider = Omit<AdaptableProvider, "catalog" | "login" | "probe"> & {
+type EjudgeProvider = Omit<AdaptableProvider, "account" | "catalog" | "login" | "probe"> & {
+  readonly account: NonNullable<AdaptableProvider["account"]>;
   /** Always callable: resolves to undefined when the instance hides its contest list. */
   readonly catalog: NonNullable<AdaptableProvider["catalog"]>;
   readonly login: (
@@ -67,21 +69,73 @@ function instanceProfiles(transport: Transport) {
   return { connection, profile, probeInstance };
 }
 
-export function createEjudgeProvider({
-  transport,
-  logger,
-  rememberSession,
-}: {
+type ProviderOptions = {
   readonly transport: Transport;
   readonly logger?: Logger;
+  readonly accountSnapshots?: EjudgeAccountSnapshots;
+  /** Resolve the registration endpoint on the same origin. Defaults to the new-register sibling. */
+  readonly registrationPath?: (instance: InstanceRef) => string | undefined;
   readonly rememberSession?: (snapshot: EjudgeSessionSnapshot) => void;
-}): EjudgeProvider {
+};
+
+const participantSessions = (
+  connection: ReturnType<typeof instanceProfiles>["connection"],
+  { logger, rememberSession }: ProviderOptions,
+) => {
   const available: AvailabilityCache = new Map();
+  const openContest = async (
+    snapshot: EjudgeSessionSnapshot,
+    signal?: AbortSignal,
+  ): Promise<EjudgeSession> => {
+    const { ref, user, pair } = snapshot;
+    const session = await openSession(
+      { ...connection(ref.instance), ref, user, available },
+      pair,
+      signal,
+    );
+    rememberSession?.(snapshot);
+    logger?.debug("eJudge participant session opened");
+    return session;
+  };
+  const restoreSession: EjudgeProvider["restoreSession"] = async ({ ref, user, pair }, signal) =>
+    await openSession(
+      { ...connection(ref.instance), ref, user, available, restoring: true },
+      pair,
+      signal,
+    );
+  const login: EjudgeProvider["login"] = async (ref, credentials, signal) => {
+    const { user, pair } = await client(connection(ref.instance)).json(
+      {
+        action: "login-json",
+        params: {
+          contest_id: numericId(ref.contestId),
+          login: credentials.login,
+          password: credentials.password,
+        },
+      },
+      (r) => decodeLogin(r.result, ref.contestId),
+      signal,
+    );
+    return await openContest({ ref, user, pair }, signal);
+  };
+  return { openContest, restoreSession, login };
+};
+
+export function createEjudgeProvider(options: ProviderOptions): EjudgeProvider {
+  const { transport, accountSnapshots, registrationPath } = options;
   const { connection, profile, probeInstance } = instanceProfiles(transport);
+  const { openContest, ...sessions } = participantSessions(connection, options);
   return {
     kind: "ejudge",
+    account: accountAccess({
+      connection,
+      openContest,
+      ...(accountSnapshots !== undefined && { snapshots: accountSnapshots }),
+      ...(registrationPath !== undefined && { registrationPath }),
+    }),
     transport,
     profile,
+    ...sessions,
     catalog: async (instance, signal) => {
       if (profile(instance).contestList === "unknown") {
         await probeInstance(instance, signal);
@@ -93,30 +147,5 @@ export function createEjudgeProvider({
     probe: probeInstance,
     contestInfo: async (ref, signal) =>
       await contestInfo(client(connection(ref.instance)), ref, signal),
-    restoreSession: async ({ ref, user, pair }, signal) =>
-      await openSession(
-        { ...connection(ref.instance), ref, user, available, restoring: true },
-        pair,
-        signal,
-      ),
-    login: async (ref: ContestRef, credentials: Credentials, signal) => {
-      const ctx = connection(ref.instance);
-      const { user, pair } = await client(ctx).json(
-        {
-          action: "login-json",
-          params: {
-            contest_id: numericId(ref.contestId),
-            login: credentials.login,
-            password: credentials.password,
-          },
-        },
-        (r) => decodeLogin(r.result, ref.contestId),
-        signal,
-      );
-      const session = await openSession({ ...ctx, ref, user, available }, pair, signal);
-      rememberSession?.({ ref, user, pair });
-      logger?.debug("eJudge participant session opened");
-      return session;
-    },
   };
 }

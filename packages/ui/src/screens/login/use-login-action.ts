@@ -53,75 +53,99 @@ const resolvePostLoginHref = async ({
 };
 
 export type LoginAction = {
-  readonly mutation: UseMutationResult<ContestRef, Error, ContestRef>;
-  /** Arms the next sign-in request with these credentials; the request takes them exactly once. */
-  readonly submit: (ref: ContestRef, credentials: Credentials) => void;
+  readonly mutation: UseMutationResult<unknown, Error, number>;
+  /** Credentials are handed off once and never passed through the mutation cache. */
+  readonly submit: (credentials: Credentials) => void;
+  readonly cancel: () => void;
 };
 
-/**
-Sign-in request and the redirect that follows it.
-
-The password is handed over exactly once, when the request really leaves, and never becomes
-mutation variables: the mutation cache keeps those after the form is gone. A sign-in paused
-offline resumes later as well; by then the handover slot is empty and nothing is sent.
-*/
-export const useLoginAction = (
+const useContestSignIn = (
+  contestId: string | undefined,
   nextTarget: null | string,
   onSuccess?: (contestId: string) => void,
-): LoginAction => {
-  const credentialsRef = useRef<Credentials | null>(null);
+) => {
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
-
-  // A password nobody has used is dropped together with the form.
-  useEffect(() => {
-    return () => {
-      credentialsRef.current = null;
-    };
-  }, []);
-
-  const mutation = useContestMutation<ContestRef, Error, ContestRef>({
-    mutationFn: async (ref) => {
-      const credentials = credentialsRef.current;
-      credentialsRef.current = null;
-      if (credentials === null) {
-        throw new Error("Login credentials are no longer available");
-      }
-      const user = await app.login(ref, credentials);
-      // Offered once the judge accepted this request's password, not when the form was submitted.
-      void persistCredentials({
-        credentials: app.credentials,
-        logger: app.logger,
-        login: user.login,
-        password: credentials.password,
-        ref,
-      });
-      return ref;
-    },
-    onSuccess: async (ref) => {
-      if (onSuccess !== undefined) {
-        onSuccess(ref.contestId);
-        return;
-      }
-      const target = await resolvePostLoginHref({
-        app,
-        ref,
-        basePath: router.basePath,
-        nextTarget,
-      });
+  return async ({
+    credentials,
+    signal,
+  }: {
+    readonly credentials: Credentials;
+    readonly signal: AbortSignal;
+  }) => {
+    if (contestId === undefined) {
+      await app.account?.login(credentials, signal);
+      return;
+    }
+    const ref = { instance: app.instance, contestId };
+    const user = await app.login(ref, credentials, signal);
+    void persistCredentials({
+      credentials: app.credentials,
+      logger: app.logger,
+      login: user.login,
+      password: credentials.password,
+      ref,
+    });
+    if (onSuccess !== undefined) {
+      onSuccess(contestId);
+      return;
+    }
+    const target = await resolvePostLoginHref({ app, ref, basePath: router.basePath, nextTarget });
+    if (!signal.aborted) {
       void navigate(target, { replace: true });
+    }
+  };
+};
+
+export const useLoginAction = (
+  contestId: string | undefined,
+  nextTarget: null | string,
+  onSuccess?: (contestId: string) => void,
+): LoginAction => {
+  type SignInAttempt = {
+    readonly id: number;
+    credentials?: Credentials;
+    readonly controller: AbortController;
+  };
+  const requestRef = useRef<null | SignInAttempt>(null);
+  const sequenceRef = useRef(0);
+  const signIn = useContestSignIn(contestId, nextTarget, onSuccess);
+
+  const cancel = useCallback(() => {
+    requestRef.current?.controller.abort();
+    requestRef.current = null;
+  }, []);
+  useEffect(() => cancel, [cancel]);
+
+  const mutation = useContestMutation<unknown, Error, number>({
+    mutationFn: async (id) => {
+      const current = requestRef.current;
+      if (current?.id !== id || current.credentials === undefined) {
+        throw new DOMException("Sign-in cancelled", "AbortError");
+      }
+      const { credentials, controller } = current;
+      requestRef.current = { id, controller };
+      await signIn({ credentials, signal: controller.signal });
     },
   });
-
-  const { mutate } = mutation;
+  const { mutate, reset } = mutation;
   const submit = useCallback(
-    (ref: ContestRef, credentials: Credentials): void => {
-      credentialsRef.current = credentials;
-      mutate(ref);
+    (credentials: Credentials): void => {
+      cancel();
+      const id = ++sequenceRef.current;
+      requestRef.current = { id, credentials, controller: new AbortController() };
+      mutate(id);
     },
-    [mutate],
+    [cancel, mutate],
   );
 
-  return { mutation, submit };
+  return {
+    mutation,
+    submit,
+    cancel: () => {
+      cancel();
+      reset();
+    },
+  };
 };

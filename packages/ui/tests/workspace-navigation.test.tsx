@@ -70,9 +70,9 @@ const contestWithThreeSubmissions = async (): Promise<ContestSession> => {
   };
 };
 
-const mountWorkspace = async (entry: string) => {
+const mountWorkspace = async (entry: string, session?: ContestSession) => {
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
-  app.setSession(await contestWithThreeSubmissions());
+  app.setSession(session ?? (await contestWithThreeSubmissions()));
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={[entry]}>
@@ -214,3 +214,32 @@ describe("submission navigation in the workspace", () => {
     app.dispose();
   });
 });
+
+it.each([true, false])(
+  "limits problem navigation while preserving an explicit link (wide: %s)",
+  async (wide) => {
+    const original = globalThis.matchMedia;
+    const media = vi
+      .spyOn(globalThis, "matchMedia")
+      .mockImplementation((query) =>
+        Object.defineProperty(original(query), "matches", { value: wide }),
+      );
+    const base = await contestWithThreeSubmissions();
+    const status = await base.status();
+    const mine = { id: problemId("2"), shortName: "B", title: "Задача варианта" };
+    const session: ContestSession = {
+      ...base,
+      status: () => Promise.resolve({ ...status, problems: [...status.problems, mine] }),
+      variant: { load: () => Promise.resolve([mine.id]) },
+    };
+    const { app } = await mountWorkspace("/ejudge/2401/1", session);
+    try {
+      expect(await screen.findByRole("button", { name: /^B[.\s]*Задача варианта/u })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /^A[.\s]*A\+B/u })).toBeNull();
+      expect(await screen.findByRole("heading", { name: /A\+B/u })).toBeVisible();
+    } finally {
+      media.mockRestore();
+      app.dispose();
+    }
+  },
+);

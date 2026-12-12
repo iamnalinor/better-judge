@@ -30,10 +30,12 @@ const chipForRun = (run: ProblemResult | undefined): VerdictChipProps => {
 /** Task chip from the prototype catalog, driven by the live judge's credited result. */
 export const ProblemChip = ({
   contestRef,
+  isResultKnown,
   problem,
   run,
 }: {
   readonly contestRef: ContestRef;
+  readonly isResultKnown: boolean;
   readonly problem: ProblemSummary;
   readonly run: ProblemResult | undefined;
 }): JSX.Element => {
@@ -41,7 +43,8 @@ export const ProblemChip = ({
   const Link = router.Link;
   const title =
     problem.title === undefined ? problem.shortName : `${problem.shortName}. ${problem.title}`;
-  const state = run === undefined ? "Нет посылок" : verdictInfo(run.verdict).ru;
+  const noRunLabel = isResultKnown ? "Нет посылок" : "Результат недоступен";
+  const state = run === undefined ? noRunLabel : verdictInfo(run.verdict).ru;
   return (
     <Link
       aria-label={`Задача ${title}: ${state}`}
