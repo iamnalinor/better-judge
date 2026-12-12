@@ -41,7 +41,7 @@ test("rejects a wrong password, restores an accepted login and forgets it on sig
   await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
 });
 
-test("honors the anonymous contest selection policy", async ({ page }) => {
+test("honors the anonymous contest selection policy", async ({ page, traffic }) => {
   await page.goto(link("/"));
   if (env["EJ_CONTEST_SELECT"] === "yes") {
     for (const contest of manifest.contests) {
@@ -53,6 +53,28 @@ test("honors the anonymous contest selection policy", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Контесты" })).toHaveCount(0);
     await page.goto(`${link("/")}&contest_id=${minimal.id}`);
   }
+  // A positive control on a static asset checks the audit independently of eJudge.
+  const marker = crypto.randomUUID();
+  await page.context().addCookies([
+    {
+      name: "bj-probe",
+      value: marker,
+      domain: new URL(page.url()).hostname,
+      path: "/favicon.svg",
+      sameSite: "Strict",
+    },
+  ]);
+  await page.evaluate(async (value) => {
+    await globalThis.fetch("/favicon.svg", { cache: "no-store", headers: { "X-BJ-Probe": value } });
+  }, marker);
+  await expect
+    .poll(() =>
+      traffic.headers.some((headers) => {
+        const lower = headers.toLowerCase();
+        return lower.includes(`bj-probe=${marker}`) && lower.includes(`"x-bj-probe":"${marker}"`);
+      }),
+    )
+    .toBe(true);
   await signIn(page);
   await expect(page.getByRole("link", { name: `${minimal.id} ${minimal.name}` })).toBeVisible();
 });

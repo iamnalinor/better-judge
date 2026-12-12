@@ -98,22 +98,27 @@ export async function expire(page: Page) {
   expect(success.safeParse(await response.json()).success).toBe(true);
 }
 
-// Audit only observable channels. The same-origin judge must receive the pair in
-// its POST body. Neither the values nor the inspected traffic enter test output.
-async function requestHeaders(request: Request) {
-  return JSON.stringify(await request.allHeaders());
-}
-
 async function loginSecrets(response: Response) {
   const parsed = login.safeParse(await response.json());
   return parsed.success ? Object.values(parsed.data.result) : [];
 }
 
-export const test = base.extend({
-  page: async ({ page, baseURL }, use) => {
+type Traffic = { readonly endpoint: string; readonly headers: string[] };
+
+export const test = base.extend<{ traffic: Traffic }>({
+  traffic: async ({ baseURL }, use) => {
     const endpoint = `${baseURL}/ejudge/${base.info().project.name.slice(1)}/cgi-bin/new-client`;
+    await use({ endpoint, headers: [] });
+  },
+  page: async ({ page, traffic }, use) => {
     const samples: string[] = [];
-    const headers: Promise<string>[] = [];
+    // Observe the actual outgoing headers, including cookies. Calling allHeaders()
+    // asynchronously from a request listener can outlive a short test.
+    const network = await page.context().newCDPSession(page);
+    network.on("Network.requestWillBeSentExtraInfo", ({ headers }) => {
+      traffic.headers.push(JSON.stringify(headers));
+    });
+    await network.send("Network.enable");
     const logins: Promise<string[]>[] = [];
     page.on("console", (message) => {
       samples.push(message.text());
@@ -125,9 +130,9 @@ export const test = base.extend({
       samples.push(frame.url());
     });
     page.on("request", (req) => {
-      samples.push(req.url());
-      headers.push(requestHeaders(req));
-      if (req.url() !== endpoint || req.method() !== "POST") {
+      samples.push(req.url(), JSON.stringify(req.headers()));
+      // Only a POST to this stand may carry credentials or the session pair.
+      if (req.url() !== traffic.endpoint || req.method() !== "POST") {
         samples.push(req.postData() ?? "");
       }
     });
@@ -138,7 +143,8 @@ export const test = base.extend({
       logins.push(loginSecrets(response));
     });
     await use(page);
-    samples.push(...(await Promise.all(headers)));
+    await network.detach();
+    samples.push(...traffic.headers);
     const secrets = (await Promise.all(logins)).flat();
     expect(secrets.length).toBeGreaterThan(0);
     secrets.push(...manifest.users.map((user) => user.password));

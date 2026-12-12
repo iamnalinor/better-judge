@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
+import { createHash } from "node:crypto";
 
 import { alice, capabilities, type Contest, type Problem } from "../ejudge/stand-manifest";
 import { action, enter, expire, full, minimal, problemA, signIn, test } from "./participant";
@@ -56,14 +57,44 @@ async function upload(page: Page, source: string) {
   await expect(page.locator(".monaco-editor .view-lines").first()).toContainText(marker);
 }
 
+async function checkBootstrap(page: Page, response: Response | undefined) {
+  if (response === undefined) {
+    throw new Error("Missing browser runner bootstrap");
+  }
+  expect(response.status()).toBe(200);
+  expect(response.request().redirectedFrom()).toBeNull();
+  expect(response.request().resourceType()).toBe("fetch");
+  const html = await response.text();
+  const [head, block] = html.split("<script>", 2);
+  const script = block?.split("</script>", 1)[0];
+  if (script === undefined) {
+    throw new Error("Missing bootstrap script");
+  }
+  const hash = createHash("sha256").update(script).digest("base64");
+  expect(head).toContain(`script-src 'sha256-${hash}' 'wasm-unsafe-eval'`);
+  expect(head).toContain("worker-src blob:");
+  expect(head).toContain("connect-src 'none'");
+  await expect(page.locator('iframe[sandbox="allow-scripts"][srcdoc]')).toHaveAttribute(
+    "srcdoc",
+    html,
+  );
+}
+
 test("runs A+B in the browser and terminates an infinite loop", async ({ page }) => {
   test.setTimeout(180_000);
+  const bootstraps: Response[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/bj/runner/sandbox.html") {
+      bootstraps.push(response);
+    }
+  });
   await enter(page);
   const output = page.getByRole("tabpanel", { name: "Вывод запуска" });
   const run = page.getByRole("button", { name: "Запустить", exact: true });
   await upload(page, sum);
   await run.click();
   await expect.poll(async () => await output.innerText(), { timeout: 100_000 }).toContain("OK");
+  await checkBootstrap(page, bootstraps[0]);
   await upload(page, loop);
   await run.click();
   await expect.poll(async () => await output.innerText(), { timeout: 60_000 }).toContain("TL");
