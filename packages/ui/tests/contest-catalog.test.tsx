@@ -113,7 +113,12 @@ it("loads an account row immediately and counts only problems in the confirmed v
   await waitFor(() => {
     expect(app.queryClient.isFetching()).toBe(1);
   });
-  expect(screen.getAllByRole("status", { name: "Загрузка задач" })).toHaveLength(2);
+  const taskPlaceholders = screen.getAllByRole("status", { name: "Загрузка задач" });
+  expect(taskPlaceholders).toHaveLength(2);
+  for (const placeholder of taskPlaceholders) {
+    expect(placeholder.childElementCount).toBe(1);
+    expect(placeholder.nextElementSibling).toHaveAttribute("data-bj-result-skeleton");
+  }
   expect(screen.queryByText("0 / 1")).toBeNull();
   expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
   ready.resolve(true);

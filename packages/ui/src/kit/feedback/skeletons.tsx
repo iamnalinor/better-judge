@@ -5,6 +5,43 @@ import { LAYOUT_PAGE as PAGE } from "../primitives/brand.tsx";
 
 const BAR = "rounded-md bg-wash motion-safe:animate-pulse";
 
+export const CONTEST_ROW_COLS =
+  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
+
+export const ContestProgressSkeleton = ({
+  announce = true,
+}: {
+  readonly announce?: boolean;
+}): JSX.Element => (
+  <>
+    <span
+      className="col-span-2 col-start-2 row-start-2 mt-2 flex min-h-6 items-center px-3 md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0"
+      data-bj-task-skeleton=""
+      {...(announce ? { "aria-label": "Загрузка задач", role: "status" } : { "aria-hidden": true })}
+    >
+      <span className={`h-2.5 w-full ${BAR}`} />
+    </span>
+    <span
+      aria-hidden="true"
+      className="justify-self-end px-3 md:col-start-4 md:row-start-1"
+      data-bj-result-skeleton=""
+    >
+      <span className={`block h-3 w-9 ${BAR}`} />
+    </span>
+  </>
+);
+
+const ContestSkeletonRow = ({ titleWidth }: { readonly titleWidth: string }): JSX.Element => (
+  <div className={`${CONTEST_ROW_COLS} items-center border-b border-rule py-3 md:py-3.5`}>
+    <span className={`ml-3 h-4 w-6 ${BAR}`} />
+    <span className="min-w-0 px-3">
+      <span className={`block h-5 max-w-full ${titleWidth} ${BAR}`} />
+    </span>
+    <ContestProgressSkeleton announce={false} />
+    <span className={`mr-3 hidden h-4 w-24 justify-self-end md:block ${BAR}`} />
+  </div>
+);
+
 export const ContestsSkeleton = (): JSX.Element => (
   <main
     aria-busy="true"
@@ -17,32 +54,12 @@ export const ContestsSkeleton = (): JSX.Element => (
     <div className="border-b border-rule pb-2.5">
       <div className={`h-3.5 w-full max-w-[640px] ${BAR}`} />
     </div>
-    {[0, 1].map((i) => (
-      <div className="flex items-center justify-between gap-4 border-b border-rule py-4" key={i}>
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <div className={`h-4 w-11 flex-none ${BAR}`} />
-          <div className={`h-5 ${i === 0 ? "w-64" : "w-52"} max-w-full ${BAR}`} />
-        </div>
-        <div className="hidden items-center gap-1 md:flex">
-          {Array.from({ length: 7 }, (_, j) => (
-            <div className={`h-6 w-7 rounded-[5px] ${BAR}`} key={j} />
-          ))}
-        </div>
-        <div className={`h-4 w-14 flex-none ${BAR}`} />
-        <div className={`hidden h-4 w-24 flex-none md:block ${BAR}`} />
-      </div>
-    ))}
+    <ContestSkeletonRow titleWidth="w-64" />
+    <ContestSkeletonRow titleWidth="w-52" />
     <div className={`mt-12 mb-3 h-6 w-24 ${BAR}`} />
-    {[0, 1, 2].map((i) => (
-      <div className="flex items-center justify-between gap-4 border-b border-rule py-4" key={i}>
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <div className={`h-4 w-11 flex-none ${BAR}`} />
-          <div className={`h-5 ${i === 1 ? "w-72" : "w-56"} max-w-full ${BAR}`} />
-        </div>
-        <div className={`h-4 w-14 flex-none ${BAR}`} />
-        <div className={`hidden h-4 w-24 flex-none md:block ${BAR}`} />
-      </div>
-    ))}
+    <ContestSkeletonRow titleWidth="w-56" />
+    <ContestSkeletonRow titleWidth="w-72" />
+    <ContestSkeletonRow titleWidth="w-56" />
   </main>
 );
 

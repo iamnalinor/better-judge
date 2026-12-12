@@ -736,6 +736,12 @@ describe("Kit components smoke tests", () => {
     );
     const contests = screen.getByRole("status", { name: "Загрузка контестов" });
     expect(contests.querySelectorAll(":scope > div.border-b")).toHaveLength(6);
+    const taskBars = [...contests.querySelectorAll("[data-bj-task-skeleton]")];
+    expect(taskBars).toHaveLength(5);
+    for (const tasks of taskBars) {
+      expect(tasks.childElementCount).toBe(1);
+      expect(tasks.nextElementSibling).toHaveAttribute("data-bj-result-skeleton");
+    }
 
     const runs = screen.getByRole("status", { name: "Загрузка посылок" });
     const runTracks = "md:grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px]";

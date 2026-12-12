@@ -11,7 +11,7 @@ import {
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
-import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
+import { CONTEST_ROW_COLS, ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
@@ -30,9 +30,6 @@ import { type ContestPreview, useAccountPreviews } from "./use-account-previews.
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
 };
-
-const ROW_COLS =
-  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
 
 const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined) => {
   const router = useRouterAdapter();
@@ -70,7 +67,7 @@ const ContestRow = ({
 
   return (
     <div
-      className={`bj-row relative ${ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
+      className={`bj-row relative ${CONTEST_ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
     >
       <span className="row-span-3 self-start px-3 pt-px font-semibold text-muted md:row-span-1 md:self-center md:pt-0">
         {contest.ref.contestId}
@@ -109,7 +106,7 @@ const ContestRow = ({
 
 const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element => (
   <div
-    className={`${ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
+    className={`${CONTEST_ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
   >
     <span className="px-3 py-2.5">№</span>
     <span className="px-3 py-2.5">Контест</span>

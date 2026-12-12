@@ -12,6 +12,7 @@ import {
   type VerdictChipProps,
   verdictInfo,
 } from "../../kit/display/verdict.tsx";
+import { ContestProgressSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { countAccepted, summarizeProgress } from "../parts/contest-progress.ts";
@@ -58,18 +59,6 @@ const ProblemChip = ({
   );
 };
 
-const ChipSkeletons = (): JSX.Element => (
-  <span
-    aria-label="Загрузка задач"
-    className="col-span-2 col-start-2 row-start-2 mt-2 flex gap-[3px] px-3 motion-safe:animate-pulse md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0"
-    role="status"
-  >
-    {[1, 2, 3, 4].map((slot) => (
-      <span className="h-6 w-7 rounded-[5px] bg-wash lg:w-8" key={slot} />
-    ))}
-  </span>
-);
-
 const ProgressCount = ({
   problems,
   runs,
@@ -104,7 +93,7 @@ export const ContestProgress = ({
   readonly runs: readonly RunSummary[] | undefined;
 }): JSX.Element => {
   if (isLoading) {
-    return <ChipSkeletons />;
+    return <ContestProgressSkeleton />;
   }
   const problems = status?.problems;
   const { latest } = summarizeProgress(runs ?? []);
