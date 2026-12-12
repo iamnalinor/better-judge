@@ -9,6 +9,7 @@ import {
   useContestMutation,
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
+import { persistCredentials } from "../../app/persist-credentials.ts";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { projectErrorForLog } from "../../app/safe-error.ts";
 import { contestHref } from "../../router/paths.ts";
@@ -87,7 +88,15 @@ export const useLoginAction = (
       if (credentials === null) {
         throw new Error("Login credentials are no longer available");
       }
-      await app.login(ref, credentials);
+      const user = await app.login(ref, credentials);
+      // Offered once the judge accepted this request's password, not when the form was submitted.
+      void persistCredentials({
+        credentials: app.credentials,
+        logger: app.logger,
+        login: user.login,
+        password: credentials.password,
+        ref,
+      });
       return ref;
     },
     onSuccess: async (ref) => {

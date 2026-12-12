@@ -7,7 +7,8 @@ import {
 
 import type { ConnectionMonitor } from "./connection-monitor.ts";
 import type { ReauthCoordinator } from "./reauth-coordinator.ts";
-import type { SessionRegistry } from "./session-registry.ts";
+
+import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
 
 export type RunWithSessionOptions = {
   /** Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never auto-retry. */
@@ -26,11 +27,6 @@ type SessionSnapshot = {
   readonly version: number;
   readonly logoutEpoch: number;
 };
-
-const isSameContestRef = (left: ContestRef, right: ContestRef): boolean =>
-  left.instance.origin === right.instance.origin &&
-  left.instance.entryPath === right.instance.entryPath &&
-  left.contestId === right.contestId;
 
 const isMatchingSessionIdentity = (candidate: ContestSession, original: ContestSession): boolean =>
   candidate.user.id === original.user.id && isSameContestRef(candidate.ref, original.ref);
