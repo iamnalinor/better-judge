@@ -491,23 +491,23 @@ describe("LocalRunPanel", () => {
     app.dispose();
   });
 
-  it("uses the runner asset failure copy without exposing the transport reason", async () => {
+  it("shows a safe asset diagnostic in the existing error panel", async () => {
     const runner: Runner = {
       families: ["cpp"],
       run: () =>
         Promise.reject(
           providerError({ kind: "offline", retryable: true }, new Error("unexpected redirect"), {
             reason: "runner-asset-transport",
-            userMessage: "Не удалось загрузить среду запуска. Попробуй ещё раз",
+            userMessage: "«native.json» — сбой запроса файла (unexpected redirect)",
           }),
         ),
     };
     const { app } = renderPanel({ runner });
     await userEvent.setup().click(screen.getByRole("button", { name: "Запустить" }));
     expect(
-      await screen.findByText("Не удалось загрузить среду запуска. Попробуй ещё раз"),
+      await screen.findByText("«native.json» — сбой запроса файла (unexpected redirect)"),
     ).toBeVisible();
-    expect(screen.queryByText(/runner-asset-transport|unexpected redirect/u)).toBeNull();
+    expect(screen.queryByText(/runner-asset-transport/u)).toBeNull();
     app.dispose();
   });
 

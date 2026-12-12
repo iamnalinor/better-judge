@@ -36,51 +36,83 @@ function httpFailure(status: number) {
     }
   }
 }
-function transportFailure(error: unknown, signal: AbortSignal) {
+const browserDiagnostics = new Set([
+  "Failed to fetch",
+  "Load failed",
+  "NetworkError when attempting to fetch resource.",
+  "network error",
+  "Connection interrupted",
+  "unexpected redirect",
+]);
+
+function transportFailure(
+  error: unknown,
+  signal: AbortSignal,
+  { file, status }: { file: string; status?: number },
+) {
   signal.throwIfAborted();
+  // Only surface known, self-contained diagnostics. Exceptions can embed URLs or response data.
+  const diagnostic =
+    error instanceof Error && browserDiagnostics.has(error.message) ? ` (${error.message})` : "";
+  const detail =
+    status === undefined ? "сбой запроса файла" : `сбой чтения ответа (HTTP ${String(status)})`;
   return providerError({ kind: "offline", retryable: true }, error, {
     reason: "runner-asset-transport",
-    userMessage: "Не удалось загрузить среду запуска. Попробуй ещё раз",
+    userMessage: `«${file}» — ${detail}${diagnostic}`,
   });
 }
-function invalidAsset(reason: string, cause: unknown) {
-  return providerError({ kind: "protocol", retryable: false }, cause, { reason });
+function invalidAsset(
+  reason: string,
+  { file, detail }: { file: string; detail: string },
+  cause: unknown = file,
+) {
+  return providerError({ kind: "protocol", retryable: false }, cause, {
+    reason,
+    userMessage: `«${file}» — ${detail}`,
+  });
 }
-async function fetchAsset(url: URL, signal: AbortSignal): Promise<Response> {
+type Source = { base: URL; signal: AbortSignal };
+
+async function fetchAsset({ base, signal }: Source, file: string): Promise<Response> {
   try {
-    return await fetch(url, {
+    return await fetch(new URL(file, base), {
       signal,
       credentials: "omit",
       referrerPolicy: "no-referrer",
       redirect: "error",
     });
   } catch (error) {
-    throw transportFailure(error, signal);
+    throw transportFailure(error, signal, { file });
   }
 }
-type Source = { base: URL; signal: AbortSignal };
 
-async function download(
-  { base, signal }: Source,
-  file: string,
-  limit: number,
-): Promise<ArrayBuffer> {
-  const response = await fetchAsset(new URL(file, base), signal);
+async function download(source: Source, file: string, limit: number): Promise<ArrayBuffer> {
+  const response = await fetchAsset(source, file);
   if (!response.ok) {
     try {
       await response.body?.cancel();
     } catch {
       // Preserve the HTTP status even when the response stream has already errored.
     }
-    throw providerError(httpFailure(response.status), file, { httpStatus: response.status });
+    throw providerError(httpFailure(response.status), file, {
+      httpStatus: response.status,
+      userMessage: `«${file}» — запрос файла завершился с HTTP ${String(response.status)}`,
+    });
   }
   try {
-    return await readBody(response, limit, invalidAsset("runner-asset-size", file));
+    return await readBody(
+      response,
+      limit,
+      invalidAsset("runner-asset-size", {
+        file,
+        detail: `при чтении превышен допустимый размер файла (HTTP ${String(response.status)})`,
+      }),
+    );
   } catch (error) {
     if (isProviderError(error)) {
       throw error;
     }
-    throw transportFailure(error, signal);
+    throw transportFailure(error, source.signal, { file, status: response.status });
   }
 }
 export async function loadFrame(base: URL, signal: AbortSignal): Promise<string | URL> {
@@ -106,39 +138,66 @@ async function downloadParts(parts: string[], source: Source, limit: number) {
       byte.toString(16).padStart(2, "0"),
     ).join("");
     if (!file.endsWith(`.${hash}.gz`)) {
-      throw invalidAsset("runner-asset-checksum", file);
+      throw invalidAsset("runner-asset-checksum", {
+        file,
+        detail: "контрольная сумма SHA-256 не совпала",
+      });
     }
     chunks.push(chunk);
   }
   return new Blob(chunks);
 }
-async function unpack(packed: Blob, signal: AbortSignal, limit: number): Promise<ArrayBuffer> {
+async function unpack(
+  packed: Blob,
+  signal: AbortSignal,
+  { limit, file }: { limit: number; file: string },
+): Promise<ArrayBuffer> {
   try {
     const expanded = packed.stream().pipeThrough(new DecompressionStream("gzip"), { signal });
     return await readBody(
       new Response(expanded),
       Math.min(MAX_EXPANDED_ASSET, limit),
-      invalidAsset("runner-asset-size", undefined),
+      invalidAsset("runner-asset-size", {
+        file,
+        detail: "при распаковке превышен допустимый размер",
+      }),
     );
   } catch (error) {
     signal.throwIfAborted();
     if (isProviderError(error)) {
       throw error;
     }
-    throw invalidAsset("runner-asset-gzip", error);
+    throw invalidAsset("runner-asset-gzip", { file, detail: "не удалось распаковать gzip" }, error);
   }
 }
 function parseManifest(data: ArrayBuffer, group: keyof typeof requiredAssets) {
+  const file = `${group}.json`;
+  let decoded: unknown;
   try {
-    const files = manifest.parse(JSON.parse(new TextDecoder().decode(data)));
-    const missing = requiredAssets[group].filter((name) => !Object.hasOwn(files, name));
-    if (missing.length > 0) {
-      throw new Error(`Missing manifest assets: ${missing.join(", ")}`);
-    }
-    return files;
+    decoded = JSON.parse(new TextDecoder().decode(data));
   } catch (error) {
-    throw invalidAsset("runner-asset-manifest", error);
+    throw invalidAsset(
+      "runner-asset-manifest",
+      { file, detail: "некорректный JSON при чтении списка файлов" },
+      error,
+    );
   }
+  const parsed = manifest.safeParse(decoded);
+  if (!parsed.success) {
+    throw invalidAsset(
+      "runner-asset-manifest",
+      { file, detail: "некорректный формат списка файлов" },
+      parsed.error,
+    );
+  }
+  const missing = requiredAssets[group].filter((name) => !Object.hasOwn(parsed.data, name));
+  if (missing.length > 0) {
+    throw invalidAsset("runner-asset-manifest", {
+      file,
+      detail: `в списке отсутствуют обязательные файлы (${missing.join(", ")})`,
+    });
+  }
+  return parsed.data;
 }
 export async function loadAssets(family: string, base: URL, signal: AbortSignal): Promise<Assets> {
   const group = assetGroup(family);
@@ -151,7 +210,7 @@ export async function loadAssets(family: string, base: URL, signal: AbortSignal)
   for (const [name, parts] of Object.entries(files)) {
     const packed = await downloadParts(parts, source, compressed);
     compressed -= packed.size;
-    const bytes = await unpack(packed, signal, expanded);
+    const bytes = await unpack(packed, signal, { limit: expanded, file: name });
     expanded -= bytes.byteLength;
     assets[name] = bytes;
   }

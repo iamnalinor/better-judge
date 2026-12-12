@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadAssets } from "../src/pool/assets.ts";
+import { loadAssets, loadFrame } from "../src/pool/assets.ts";
 import { manifest, MAX_ASSET, requiredAssets } from "../src/protocol.ts";
 
 vi.mock(import("../src/protocol.ts"), async (original) => ({
@@ -51,6 +51,8 @@ describe("runner asset downloads", () => {
       kind: "protocol",
       retryable: false,
       message: "protocol (runner-asset-size)",
+      userMessage:
+        "«native.engine.js.1234.gz» — при чтении превышен допустимый размер файла (HTTP 200)",
     });
     expect(reads).toBe(hasLength ? 0 : 26);
     expect(cancel).toHaveBeenCalledOnce();
@@ -108,6 +110,7 @@ describe("runner asset downloads", () => {
       kind: "protocol",
       retryable: false,
       message: "protocol (runner-asset-manifest)",
+      userMessage: `«native.json» — в списке отсутствуют обязательные файлы (${requiredAssets.native.join(", ")})`,
     });
   });
 
@@ -124,6 +127,47 @@ describe("runner asset downloads", () => {
       kind: "offline",
       retryable: true,
       message: "offline (runner-asset-transport)",
+      userMessage: "«native.json» — сбой чтения ответа (HTTP 200) (Connection interrupted)",
+    });
+  });
+
+  it.each([
+    ["Failed to fetch", "«native.json» — сбой запроса файла (Failed to fetch)"],
+    ["unexpected redirect", "«native.json» — сбой запроса файла (unexpected redirect)"],
+    [
+      "Failed to fetch https://host/native.json?secret=hidden",
+      "«native.json» — сбой запроса файла",
+    ],
+  ])("limits the displayed fetch diagnostic for %s", async (message, userMessage) => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError(message));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+    ).rejects.toMatchObject({ kind: "offline", userMessage });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      new URL("https://assets.example/native.json"),
+      expect.objectContaining({ redirect: "error", credentials: "omit" }),
+    );
+  });
+
+  it("reports the HTTP status and filename for the sandbox request", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("private", { status: 403 })));
+    await expect(
+      loadFrame(new URL("https://assets.example/?secret=hidden"), new AbortController().signal),
+    ).rejects.toMatchObject({
+      kind: "forbidden",
+      message: "forbidden (HTTP 403)",
+      userMessage: "«sandbox.html» — запрос файла завершился с HTTP 403",
+    });
+  });
+
+  it("reports malformed JSON without echoing the manifest body", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("private")));
+    await expect(
+      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+    ).rejects.toMatchObject({
+      kind: "protocol",
+      userMessage: "«native.json» — некорректный JSON при чтении списка файлов",
     });
   });
 });
