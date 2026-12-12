@@ -181,6 +181,19 @@ function assetDirectory(url: string | URL): URL {
   }
   return base;
 }
+function planJob(job: RunJob): CompilePlan {
+  if (job.language.toolchain === undefined) {
+    throw providerError({ kind: "protocol", retryable: false }, undefined, {
+      reason: "unsupported-language",
+    });
+  }
+  if (!Number.isSafeInteger(job.limits.memoryBytes) || job.limits.memoryBytes <= 0) {
+    throw providerError({ kind: "protocol", retryable: false }, undefined, {
+      reason: "memoryBytes-must-be-a-positive-integer",
+    });
+  }
+  return resolveCompileOptions(job.language.toolchain, job.compileOptions);
+}
 export function createRunner(options: Options): LocalRunner {
   const base = assetDirectory(options.assetsBaseUrl);
   const lifetime = new AbortController();
@@ -217,12 +230,7 @@ export function createRunner(options: Options): LocalRunner {
       });
     },
     run: async (job, signal) => {
-      if (job.language.toolchain === undefined) {
-        throw providerError({ kind: "protocol", retryable: false }, undefined, {
-          reason: "unsupported-language",
-        });
-      }
-      const profile = resolveCompileOptions(job.language.toolchain, job.compileOptions);
+      const profile = planJob(job);
       return await use(
         profile.family,
         signal,

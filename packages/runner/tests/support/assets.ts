@@ -57,6 +57,17 @@ export async function brokenAssets(page: Page): Promise<void> {
     message: "protocol (runner-asset-checksum)",
   });
   await page.unroute(chunkUrl);
+
+  const frameUrl = "**/assets/sandbox.html";
+  await page.route(frameUrl, async (route) => {
+    await route.fulfill({ status: 302, headers: { location: "/probe" } });
+  });
+  assert.deepEqual(await assetFailure(page, "python"), {
+    kind: "offline",
+    retryable: true,
+    message: "offline (runner-asset-transport)",
+  });
+  await page.unroute(frameUrl);
 }
 
 export async function manifestRecovery(page: Page): Promise<void> {
@@ -87,4 +98,11 @@ export async function manifestRecovery(page: Page): Promise<void> {
       globalThis.window.judge.dispose();
     });
   }
+}
+
+export function sandboxPolicy(bootstrap: string): string {
+  // srcdoc also inherits the host policy. Permit only the generated inline bootstrap.
+  const hash = /'sha256-[A-Za-z0-9+/=]+'/u.exec(bootstrap)?.[0];
+  assert.ok(hash !== undefined);
+  return `default-src 'self'; script-src 'self' ${hash} 'wasm-unsafe-eval'; worker-src blob:`;
 }

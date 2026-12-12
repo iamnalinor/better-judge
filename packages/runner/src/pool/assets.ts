@@ -1,6 +1,17 @@
-import { providerError } from "@better-judge/contract";
+import { isProviderError, providerError } from "@better-judge/contract";
 
-import { assetGroup, type Assets, manifest, MAX_ASSET, requiredAssets } from "../protocol.ts";
+import { readBody } from "../limits/read-body.ts";
+import {
+  assetGroup,
+  type Assets,
+  manifest,
+  MAX_ASSET,
+  MAX_COMPRESSED_BUNDLE,
+  MAX_EXPANDED_ASSET,
+  MAX_EXPANDED_BUNDLE,
+  MAX_MANIFEST,
+  requiredAssets,
+} from "../protocol.ts";
 
 function httpFailure(status: number) {
   switch (status) {
@@ -46,58 +57,49 @@ async function fetchAsset(url: URL, signal: AbortSignal): Promise<Response> {
     throw transportFailure(error, signal);
   }
 }
-async function readChunk(
-  reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>,
-  signal: AbortSignal,
-) {
+type Source = { base: URL; signal: AbortSignal };
+
+async function download(
+  { base, signal }: Source,
+  file: string,
+  limit: number,
+): Promise<ArrayBuffer> {
+  const response = await fetchAsset(new URL(file, base), signal);
+  if (!response.ok) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // Preserve the HTTP status even when the response stream has already errored.
+    }
+    throw providerError(httpFailure(response.status), file, { httpStatus: response.status });
+  }
   try {
-    return await reader.read();
+    return await readBody(response, limit, invalidAsset("runner-asset-size", file));
   } catch (error) {
+    if (isProviderError(error)) {
+      throw error;
+    }
     throw transportFailure(error, signal);
   }
 }
-async function readBody(
-  reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>,
-  file: string,
-  signal: AbortSignal,
-): Promise<ArrayBuffer> {
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await readChunk(reader, signal);
-    if (done) {
-      return await new Blob(chunks).arrayBuffer();
-    }
-    size += value.byteLength;
-    if (size > MAX_ASSET) {
-      throw invalidAsset("runner-asset-size", file);
-    }
-    chunks.push(value);
-  }
+export async function loadFrame(base: URL, signal: AbortSignal): Promise<string | URL> {
+  const url = new URL("sandbox.html", base);
+  // MV3 sandbox pages are packaged with the host and must load by their declared URL.
+  const isPackaged =
+    (url.protocol === "chrome-extension:" || url.protocol === "moz-extension:") &&
+    url.protocol === location.protocol &&
+    url.host === location.host;
+  return isPackaged
+    ? url
+    : new TextDecoder().decode(await download({ base, signal }, "sandbox.html", MAX_ASSET));
 }
-async function download(base: URL, file: string, signal: AbortSignal): Promise<ArrayBuffer> {
-  const response = await fetchAsset(new URL(file, base), signal);
-  const reader = response.body?.getReader();
-  try {
-    if (!response.ok) {
-      throw providerError(httpFailure(response.status), file, { httpStatus: response.status });
-    }
-    if (Number(response.headers.get("Content-Length")) > MAX_ASSET) {
-      throw invalidAsset("runner-asset-size", file);
-    }
-    return reader === undefined ? new ArrayBuffer(0) : await readBody(reader, file, signal);
-  } finally {
-    try {
-      await reader?.cancel();
-    } catch {
-      // Preserve the original failure when the stream has already errored.
-    }
-  }
-}
-async function unpack(parts: string[], base: URL, signal: AbortSignal): Promise<ArrayBuffer> {
+
+async function downloadParts(parts: string[], source: Source, limit: number) {
   const chunks: ArrayBuffer[] = [];
+  let size = 0;
   for (const file of parts) {
-    const chunk = await download(base, file, signal);
+    const chunk = await download(source, file, Math.min(MAX_ASSET, limit - size));
+    size += chunk.byteLength;
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", chunk));
     const hash = Array.from(digest.subarray(0, 8), (byte) =>
       byte.toString(16).padStart(2, "0"),
@@ -107,30 +109,50 @@ async function unpack(parts: string[], base: URL, signal: AbortSignal): Promise<
     }
     chunks.push(chunk);
   }
+  return new Blob(chunks);
+}
+async function unpack(packed: Blob, signal: AbortSignal, limit: number): Promise<ArrayBuffer> {
   try {
-    return await new Response(
-      new Blob(chunks).stream().pipeThrough(new DecompressionStream("gzip")),
-    ).arrayBuffer();
+    const expanded = packed.stream().pipeThrough(new DecompressionStream("gzip"), { signal });
+    return await readBody(
+      new Response(expanded),
+      Math.min(MAX_EXPANDED_ASSET, limit),
+      invalidAsset("runner-asset-size", undefined),
+    );
   } catch (error) {
+    signal.throwIfAborted();
+    if (isProviderError(error)) {
+      throw error;
+    }
     throw invalidAsset("runner-asset-gzip", error);
   }
 }
-export async function loadAssets(family: string, base: URL, signal: AbortSignal): Promise<Assets> {
-  const group = assetGroup(family);
-  const data = await download(base, `${group}.json`, signal);
-  let files: Record<string, string[]>;
+function parseManifest(data: ArrayBuffer, group: keyof typeof requiredAssets) {
   try {
-    files = manifest.parse(JSON.parse(new TextDecoder().decode(data)));
+    const files = manifest.parse(JSON.parse(new TextDecoder().decode(data)));
     const missing = requiredAssets[group].filter((name) => !Object.hasOwn(files, name));
     if (missing.length > 0) {
       throw new Error(`Missing manifest assets: ${missing.join(", ")}`);
     }
+    return files;
   } catch (error) {
     throw invalidAsset("runner-asset-manifest", error);
   }
+}
+export async function loadAssets(family: string, base: URL, signal: AbortSignal): Promise<Assets> {
+  const group = assetGroup(family);
+  const source = { base, signal };
+  const data = await download(source, `${group}.json`, MAX_MANIFEST);
+  const files = parseManifest(data, group);
+  let compressed = MAX_COMPRESSED_BUNDLE;
+  let expanded = MAX_EXPANDED_BUNDLE;
   const assets: Assets = {};
   for (const [name, parts] of Object.entries(files)) {
-    assets[name] = await unpack(parts, base, signal);
+    const packed = await downloadParts(parts, source, compressed);
+    compressed -= packed.size;
+    const bytes = await unpack(packed, signal, expanded);
+    expanded -= bytes.byteLength;
+    assets[name] = bytes;
   }
   return assets;
 }

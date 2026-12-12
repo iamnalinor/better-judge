@@ -41,15 +41,24 @@ export class Sandbox {
   readonly #channel = new MessageChannel();
   readonly #closed = new AbortController();
   memoryBytes = 0;
-  async start(base: URL, script: ArrayBuffer, signal: AbortSignal): Promise<void> {
+  async start(bootstrap: string | URL, script: ArrayBuffer, signal: AbortSignal): Promise<void> {
     const frame = this.#frame;
     frame.hidden = true;
     frame.sandbox.add("allow-scripts");
     frame.referrerPolicy = "no-referrer";
-    frame.src = new URL("sandbox.html", base).href;
-    frame.addEventListener("load", () =>
-      // eslint-disable-next-line sonarjs/post-message -- An opaque origin requires wildcard delivery to this specific iframe.
-      frame.contentWindow?.postMessage({ script }, "*", [this.#channel.port2, script]),
+    if (bootstrap instanceof URL) {
+      frame.src = bootstrap.href;
+    } else {
+      // A second navigation could redirect after a successful fetch.
+      frame.srcdoc = bootstrap;
+    }
+    frame.addEventListener(
+      "load",
+      () => {
+        // eslint-disable-next-line sonarjs/post-message -- An opaque origin requires wildcard delivery to this specific iframe.
+        frame.contentWindow?.postMessage({ script }, "*", [this.#channel.port2, script]);
+      },
+      { once: true },
     );
     document.body.append(frame);
     await response(this.#channel.port1, signal);

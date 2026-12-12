@@ -2,13 +2,20 @@
 import Clang from "browsercc/dist/clang.js";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-import { MAX_ASSET } from "../src/protocol.ts";
+import {
+  MAX_ASSET,
+  MAX_COMPRESSED_BUNDLE,
+  MAX_EXPANDED_ASSET,
+  MAX_EXPANDED_BUNDLE,
+  MAX_MANIFEST,
+} from "../src/protocol.ts";
+import { publish } from "./publish.ts";
 import { mergeSysroot, readTar, writeTar } from "./tarball.ts";
 import { cachedArchive, cacheDirectory, cppRuntime, WASI_SDK_33 } from "./wasi-sdk.ts";
 
@@ -63,24 +70,37 @@ async function memoryObject(): Promise<Uint8Array> {
   }
   return clang.FS.readFile("memory.o");
 }
+async function writeChunks(dir: string, prefix: string, packed: Uint8Array): Promise<string[]> {
+  const parts: string[] = [];
+  for (let pos = 0; pos < packed.length; pos += MAX_ASSET) {
+    const part = packed.subarray(pos, pos + MAX_ASSET);
+    const hash = createHash("sha256").update(part).digest("hex").slice(0, 16);
+    const filename = `${prefix}.${hash}.gz`;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are read or written under the selected output directory.
+    await writeFile(path.join(dir, filename), part);
+    parts.push(filename);
+  }
+  return parts;
+}
 async function packGroup(
   dir: string,
   group: string,
   files: Record<string, Uint8Array>,
 ): Promise<void> {
   const manifest: Record<string, string[]> = {};
+  let expanded = 0;
+  let compressed = 0;
   for (const [name, bytes] of Object.entries(files)) {
-    const packed = gzipSync(bytes, { level: 9 });
-    const parts: string[] = [];
-    for (let pos = 0; pos < packed.length; pos += MAX_ASSET) {
-      const part = packed.subarray(pos, pos + MAX_ASSET);
-      const hash = createHash("sha256").update(part).digest("hex").slice(0, 16);
-      const filename = `${group}.${name}.${hash}.gz`;
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are read or written under the selected output directory.
-      await writeFile(path.join(dir, filename), part);
-      parts.push(filename);
+    expanded += bytes.length;
+    if (bytes.length > MAX_EXPANDED_ASSET || expanded > MAX_EXPANDED_BUNDLE) {
+      throw new Error(`Oversized expanded runner assets: ${group}/${name}`);
     }
-    manifest[name] = parts;
+    const packed = gzipSync(bytes, { level: 9 });
+    compressed += packed.length;
+    if (compressed > MAX_COMPRESSED_BUNDLE) {
+      throw new Error(`Oversized compressed bundle: ${group}`);
+    }
+    manifest[name] = await writeChunks(dir, `${group}.${name}`, packed);
   }
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are read or written under the selected output directory.
   await writeFile(path.join(dir, `${group}.json`), JSON.stringify(manifest));
@@ -117,8 +137,6 @@ async function writeFrame(dir: string): Promise<void> {
   );
 }
 async function copyAssets(dir: string): Promise<void> {
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are read or written under the selected output directory.
-  await mkdir(dir, { recursive: true });
   await writeFrame(dir);
   await packGroup(dir, "native", await nativeAssets());
   const python = await assets(pythonDir, [
@@ -140,7 +158,7 @@ async function copyAssets(dir: string): Promise<void> {
   for (const name of ["sandbox.html", "native.json", "python.json"]) {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are read or written under the selected output directory.
     const info = await stat(path.join(dir, name));
-    if (info.size > MAX_ASSET) {
+    if (info.size > (name === "sandbox.html" ? MAX_ASSET : MAX_MANIFEST)) {
       throw new Error("Oversized bootstrap file");
     }
   }
@@ -149,4 +167,4 @@ const [action, destination] = process.argv.slice(2);
 if (action !== "copy-assets" || destination === undefined || destination === "") {
   throw new Error("Usage: better-judge-runner copy-assets <dir>");
 }
-await copyAssets(path.resolve(destination));
+await publish(path.resolve(destination), copyAssets);

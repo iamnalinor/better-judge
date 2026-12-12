@@ -2,10 +2,11 @@
 // The release archive is not kept in Git: the first asset build downloads it, and later builds
 // read the local cache.
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 
+import { readBody } from "../src/limits/read-body.ts";
 import { readTar, type TarEntry } from "./tarball.ts";
 
 export type Release = {
@@ -36,6 +37,8 @@ const LIBRARY_FILES = [
   "libc++.modules.json",
   "libunwind.a",
 ];
+// The pinned archive is 124,253,494 bytes. Leave room for release updates.
+const MAX_ARCHIVE = 160 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT = 10 * 60_000;
 
 export function releaseUrl(release: Release): string {
@@ -53,7 +56,9 @@ const digest = (bytes: Uint8Array): string => createHash("sha256").update(bytes)
 async function stored(file: string): Promise<Uint8Array | undefined> {
   try {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- The name is the pinned release archive.
-    return await readFile(file);
+    const info = await stat(file);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The name is the pinned release archive.
+    return info.size > MAX_ARCHIVE ? undefined : await readFile(file);
   } catch {
     return undefined;
   }
@@ -66,7 +71,9 @@ async function download(release: Release, fetcher: Fetch): Promise<Uint8Array> {
   if (!response.ok) {
     throw new Error(`Cannot download ${release.archive}: HTTP ${String(response.status)}`);
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = new Uint8Array(
+    await readBody(response, MAX_ARCHIVE, new Error(`${release.archive} exceeds 160 MiB`)),
+  );
   const received = digest(bytes);
   if (received !== release.sha256) {
     throw new Error(

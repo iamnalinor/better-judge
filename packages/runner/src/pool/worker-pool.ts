@@ -3,12 +3,12 @@ import type { LanguageFamily } from "@better-judge/contract";
 import type { Assets } from "../protocol.ts";
 
 import { abortError, withWatchdog } from "../limits/watchdog.ts";
-import { loadAssets } from "./assets.ts";
+import { loadAssets, loadFrame } from "./assets.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export class FamilySlot {
   #sandbox: Sandbox | undefined;
-  #assets: Assets | undefined;
+  #bundle: undefined | { assets: Assets; bootstrap: string | URL };
   readonly #base: URL;
   readonly #family: LanguageFamily;
   #tail: Promise<void> = Promise.resolve();
@@ -63,9 +63,12 @@ export class FamilySlot {
     }
     this.reset();
     return await withWatchdog({ stage: "load" }, signal, async (deadline) => {
-      const assets = this.#assets ?? (await loadAssets(this.#family, this.#base, deadline));
+      const { assets, bootstrap } = this.#bundle ?? {
+        assets: await loadAssets(this.#family, this.#base, deadline),
+        bootstrap: await loadFrame(this.#base, deadline),
+      };
       // Retain the bundle only after the engine has accepted it.
-      this.#assets = undefined;
+      this.#bundle = undefined;
       deadline.throwIfAborted();
       const worker = new Sandbox();
       this.#sandbox = worker;
@@ -73,9 +76,9 @@ export class FamilySlot {
       if (script === undefined) {
         throw new Error("No engine in asset manifest");
       }
-      await worker.start(this.#base, new Uint8Array(script).slice().buffer, deadline);
+      await worker.start(bootstrap, new Uint8Array(script).slice().buffer, deadline);
       await worker.load(assets, memoryBytes, deadline);
-      this.#assets = assets;
+      this.#bundle = { assets, bootstrap };
       return worker;
     });
   }
@@ -85,6 +88,6 @@ export class FamilySlot {
   }
   dispose(): void {
     this.reset();
-    this.#assets = undefined;
+    this.#bundle = undefined;
   }
 }
