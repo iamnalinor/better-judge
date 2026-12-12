@@ -18,9 +18,11 @@
     "lint:arch": "depcruise packages apps e2e --config .dependency-cruiser.mjs",
     "lint:bundle": "bun run --cwd apps/mock check-bundle",
     "test": "tsc -b && vitest run",
-    "build": "tsc -b && bun run --cwd apps/mock build",
+    "build": "bun run clean && tsc -b && bun packages/better-judge/scripts/build.ts && bun run --cwd apps/mock build",
     "prepare": "lefthook install",
-    "clean": "rm -rf .cache/tsc packages/*/dist"
+    "clean": "rm -rf .cache/tsc packages/*/dist",
+    "version": "bun scripts/version.ts",
+    "verify-pack": "node packages/better-judge/scripts/verify-pack.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -62,6 +64,8 @@
     "typescript-eslint": "8.74.0",
     "vite": "8.4.1",
     "vitest": "5.1.2",
-    "zod": "4.6.7"
-  }
+    "zod": "4.6.7",
+    "playwright": "1.65.1"
+  },
+  "dependencies": {}
 }
