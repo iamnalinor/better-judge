@@ -10,6 +10,7 @@ import {
   ContestNavTabs,
   ContestProgressBadge,
   DeadlineBadge,
+  Empty,
   LAYOUT_EDGE,
   LAYOUT_PAGE,
   preloadMonaco,
@@ -23,6 +24,7 @@ import {
 import type { DevTweaksStore } from "./dev-tweaks.ts";
 
 import { DevPanel } from "./dev-panel.tsx";
+import { liveTarget } from "./live/target.ts";
 import { RouteError } from "./route-error.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 
@@ -208,6 +210,25 @@ const HeaderBar = ({ contestId }: HeaderBarProps) => {
 
 export const AppShellError = () => <RouteError header={<HeaderBar contestId={undefined} />} />;
 
+const LiveContest = ({ contestId }: { readonly contestId: string }) => {
+  const { instance } = useContestApp();
+  const status = useContestStatusQuery({ instance, contestId }).data;
+  // Some judges omit the started flag and withhold the problem list until the scheduled start.
+  const isScheduled =
+    status?.phase === undefined &&
+    status?.startsAt !== undefined &&
+    status.serverTime !== undefined &&
+    status.startsAt > status.serverTime;
+  if (isScheduled || status?.phase === "notStarted") {
+    return (
+      <main>
+        <Empty title="Контест не начался" />
+      </main>
+    );
+  }
+  return <Outlet />;
+};
+
 type AppShellViewProps = {
   readonly store: DevTweaksStore;
 };
@@ -219,7 +240,15 @@ const AppShellView = ({ store }: AppShellViewProps) => {
   const contestId = params.contestId;
   const activeUser = useActiveUser();
   const shouldRedirectToLogin =
-    location.pathname === contestHref.list() && activeUser === undefined;
+    liveTarget === undefined &&
+    location.pathname === contestHref.list() &&
+    activeUser === undefined;
+  const content =
+    liveTarget === undefined || contestId === undefined ? (
+      <Outlet />
+    ) : (
+      <LiveContest contestId={contestId} />
+    );
   const isStandingsPage = useMatch("/contests/:contestId/standings") !== null;
   const { features } = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
@@ -249,10 +278,10 @@ const AppShellView = ({ store }: AppShellViewProps) => {
             Демонстрационные результаты · вымышленные участники и места
           </p>
         )}
-        {shouldRedirectToLogin ? <Navigate replace to={contestHref.login()} /> : <Outlet />}
+        {shouldRedirectToLogin ? <Navigate replace to={contestHref.login()} /> : content}
       </div>
       <Toaster />
-      <DevPanel store={store} />
+      {liveTarget === undefined && <DevPanel store={store} />}
     </div>
   );
 };

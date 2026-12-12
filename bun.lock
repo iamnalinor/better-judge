@@ -55,8 +55,10 @@
       "name": "@better-judge/mock",
       "version": "0.0.0",
       "dependencies": {
+        "@better-judge/auth": "workspace:*",
         "@better-judge/contract": "workspace:*",
         "@better-judge/provider-ejudge": "workspace:*",
+        "@better-judge/runner": "workspace:*",
         "@better-judge/ui": "workspace:*",
         "@tanstack/react-query": "5.108.4",
         "react": "19.3.1",
@@ -76,6 +78,9 @@
     "e2e": {
       "name": "@better-judge/e2e",
       "version": "0.0.0",
+      "devDependencies": {
+        "@playwright/test": "1.65.1",
+      },
     },
     "packages/adapters": {
       "name": "@better-judge/adapters",
@@ -389,6 +394,8 @@
     "@oxc-resolver/binding-win32-x64-msvc": ["@oxc-resolver/binding-win32-x64-msvc@11.24.2", "", { "os": "win32", "cpu": "x64" }, "sha512-UqGPmo56KDfLlfXFAFIrNflHT8tFxWGEivWg3Zeyp4Uy2NlKN1FGPr6/BxcLGG3+kZ6Wp14g5Uj+n71boqZfiw=="],
 
     "@pkgr/core": ["@pkgr/core@0.3.6", "", {}, "sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA=="],
+
+    "@playwright/test": ["@playwright/test@1.65.1", "", { "dependencies": { "playwright": "1.65.1" }, "bin": { "playwright": "cli.js" } }, "sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw=="],
 
     "@remix-run/route-pattern": ["@remix-run/route-pattern@0.22.1", "", {}, "sha512-czdGJWh09Lapvcqt7Vb09KlrU2PhRJ8xQaI+AItTuD9aDJ5MAgxnS38lnys6Ll+6RJEqPiaUqTwIQhVLwFvv+w=="],
 

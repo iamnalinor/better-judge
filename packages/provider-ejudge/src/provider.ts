@@ -94,7 +94,11 @@ export function createEjudgeProvider({
     contestInfo: async (ref, signal) =>
       await contestInfo(client(connection(ref.instance)), ref, signal),
     restoreSession: async ({ ref, user, pair }, signal) =>
-      await openSession({ ...connection(ref.instance), ref, user, available, restoring: true }, pair, signal),
+      await openSession(
+        { ...connection(ref.instance), ref, user, available, restoring: true },
+        pair,
+        signal,
+      ),
     login: async (ref: ContestRef, credentials: Credentials, signal) => {
       const ctx = connection(ref.instance);
       const { user, pair } = await client(ctx).json(

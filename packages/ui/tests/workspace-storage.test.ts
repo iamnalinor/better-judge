@@ -46,7 +46,7 @@ describe("workspace storage", () => {
   });
 
   it("restores custom tests alongside the original draft only at the demo entry", () => {
-    const oldTests = `bj:draft:${encodeURIComponent(globalThis.origin)}:2401:1:user-1:tests`;
+    const oldTests = `bj:draft:${encodeURIComponent(globalThis.origin)}:2401:1:${encodeURIComponent(TEST_USER.id)}:tests`;
     const tests = [{ id: "custom-1", input: "31 19", expected: "50" }];
     localStorage.setItem(oldTests, JSON.stringify({ tests }));
     const other = renderHook(() => useWorkspaceTestDrafts(keys("/other/cgi-bin/new-client").code));

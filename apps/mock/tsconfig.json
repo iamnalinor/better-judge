@@ -12,6 +12,8 @@
   },
   "include": ["src", "scripts", "tests", "vite.config.ts"],
   "references": [
+    { "path": "../../packages/runner/tsconfig.build.json" },
+    { "path": "../../packages/auth/tsconfig.build.json" },
     {
       "path": "../../packages/contract/tsconfig.build.json"
     },

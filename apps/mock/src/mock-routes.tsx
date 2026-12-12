@@ -6,6 +6,8 @@ import type { RouterAdapter, RouterLinkProps } from "@better-judge/ui";
 
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
+import { onSelectedStand } from "./live/target.ts";
+
 const libraryRouter = reactRouterAdapter();
 const LibraryLink = libraryRouter.Link;
 
@@ -80,11 +82,16 @@ export const toMockHref = (target: string): string => {
   return `/login${mapNext(search, toHostPath)}${hash}`;
 };
 
-const MockLink = (props: RouterLinkProps) => <LibraryLink {...props} to={toMockHref(props.to)} />;
+const MockLink = (props: RouterLinkProps) => (
+  <LibraryLink {...props} to={onSelectedStand(toMockHref(props.to))} />
+);
 
 const useMockNavigate: RouterAdapter["useNavigate"] = () => {
   const navigate = libraryRouter.useNavigate();
-  return useCallback((to, options) => navigate(toMockHref(to), options), [navigate]);
+  return useCallback(
+    (to, options) => navigate(onSelectedStand(toMockHref(to)), options),
+    [navigate],
+  );
 };
 
 const loginSearch = (search: string): string => {

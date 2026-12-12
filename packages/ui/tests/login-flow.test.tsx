@@ -340,7 +340,7 @@ describe("login screen", () => {
       });
     });
     expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
-    expect(credentials.get).not.toHaveBeenCalled();
+    expect(credentials.get).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(credentials.preventSilentAccess).not.toHaveBeenCalled();
     app.dispose();
   });
@@ -359,7 +359,7 @@ describe("login screen", () => {
     await user.type(passwordInput(), "s3cret");
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
-    expect(await screen.findByText("Не удалось войти")).toBeVisible();
+    expect(await screen.findByText("Неверный логин или пароль")).toBeVisible();
     expect(credentials.store).not.toHaveBeenCalled();
     expect(app.getSessionUser(TEST_CONTEST_REF)).toBeUndefined();
     expect(hasPasswordInMutationCache(app)).toBe(false);

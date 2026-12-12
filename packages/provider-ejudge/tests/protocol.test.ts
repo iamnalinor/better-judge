@@ -19,6 +19,7 @@ import { decodeRuns } from "../src/decode/runs.ts";
 import { decodeMessages } from "../src/decode/submission.ts";
 import { createEjudgeProvider, reconcileSubmit } from "../src/index.ts";
 import { customRun, submissions } from "../src/session/submissions.ts";
+import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/client" };
 const ref = { instance, contestId: "1" };
@@ -129,14 +130,20 @@ describe("participant replies", () => {
     };
     const send = vi
       .fn<Transport["send"]>()
-      .mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }));
+      .mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }))
+      .mockResolvedValueOnce(new Response(disabledStandings))
+      .mockResolvedValueOnce(new Response(disabledClars));
     const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
 
     await expect(provider.restoreSession(saved)).resolves.toMatchObject({ ref, user: saved.user });
     expect(send.mock.calls[0]?.[0].body).toEqual(
       new URLSearchParams({ action: "contest-status-json", json: "1", ...saved.pair }),
     );
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls.map(([req]) => req.body?.get("action"))).toEqual([
+      "contest-status-json",
+      "standings",
+      "view-clars",
+    ]);
   });
 
   it("accepts a legacy numeric rejection", () => {

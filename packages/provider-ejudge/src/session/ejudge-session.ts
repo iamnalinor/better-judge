@@ -206,7 +206,8 @@ export async function openSession(
         return reads.depth();
       },
     };
-    Object.defineProperties(session, {
+    checkAborted(signal);
+    return Object.defineProperties(session, {
       standings: { enumerable: true, get: legacy.standings },
       clars: { enumerable: true, get: legacy.clars },
       customRun: { enumerable: true, get: () => data.customRun },
@@ -216,8 +217,6 @@ export async function openSession(
         get: () => (reads.depth() === "testData" ? binary.runTest : undefined),
       },
     });
-    checkAborted(signal);
-    return session;
   } catch (error) {
     if (ctx.restoring === true) {
       auth.clear();

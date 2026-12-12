@@ -5,3 +5,4 @@ declare module "*?worker&inline" {
 }
 
 declare const isBjLocalSeed: boolean;
+declare const isBjLiveEnabled: boolean;

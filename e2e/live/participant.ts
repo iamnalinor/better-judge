@@ -1,0 +1,152 @@
+import { test as base, expect, type Page, type Request, type Response } from "@playwright/test";
+import { z } from "zod";
+
+import { alice, type Contest, manifest, type User } from "../ejudge/stand-manifest";
+
+const [first, second, third] = manifest.contests;
+const observerUser = manifest.users.find((user) => user.contests.includes(third?.id ?? ""));
+if (
+  first === undefined ||
+  second === undefined ||
+  third === undefined ||
+  observerUser === undefined
+) {
+  throw new Error("Missing Docker seed contests");
+}
+export const full = first;
+export const minimal = second;
+export const closed = third;
+export const observer = observerUser;
+
+export function problemA(contest: Contest) {
+  const problem = contest.problems.find((p) => p.shortName === "A");
+  if (problem === undefined) {
+    throw new Error("Missing sum problem");
+  }
+  return problem;
+}
+
+export function link(path: string) {
+  return `${path}?provider=ejudge&target=${test.info().project.name.slice(1)}`;
+}
+
+export const workspace = (contest: Contest) =>
+  link(`/contests/${contest.id}/problem/${problemA(contest).id}`);
+
+export async function signIn(page: Page, user: User = alice, password = user.password) {
+  await page.getByLabel("Логин", { exact: true }).fill(user.login);
+  // Playwright embeds fill() values in HTML report step titles.
+  await page.locator("input[type=password]").evaluate((field, value) => {
+    if (!(field instanceof HTMLInputElement)) {
+      throw new TypeError("Missing password field");
+    }
+    field.setRangeText(value, 0, field.value.length, "end");
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  }, password);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+}
+
+export async function enter(page: Page, contest = full) {
+  await page.goto(workspace(contest));
+  await signIn(page);
+  await expect(page.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: problemA(contest).name, exact: true }),
+  ).toBeVisible();
+}
+
+export const action = (req: Request) => {
+  // Chromium omits multipart bodies with file parts. In the workspace only
+  // solution submissions upload files. Count the HTTP writes themselves.
+  return req.headers()["content-type"]?.startsWith("multipart/form-data") === true
+    ? "submit-run"
+    : new URLSearchParams(req.postData() ?? "").get("action");
+};
+
+const pair = z.object({
+  SID: z.string().regex(/^[\da-f]{16}$/u),
+  EJSID: z.string().regex(/^[\da-f]{16}$/u),
+});
+const login = z.object({ ok: z.literal(true), result: pair });
+const success = z.object({ ok: z.literal(true) });
+
+export async function expire(page: Page) {
+  const raw = await page.evaluate(() => {
+    const key = Object.keys(globalThis.localStorage).find((item) =>
+      item.startsWith("bj:mock:session:"),
+    );
+    if (key === undefined) {
+      throw new Error("Missing accepted session");
+    }
+    return globalThis.localStorage.getItem(key);
+  });
+  const tokens = z.object({ pair }).safeParse(JSON.parse(raw ?? "{}"));
+  if (!tokens.success) {
+    throw new Error("Invalid session in browser storage");
+  }
+  const form = new URLSearchParams({ ...tokens.data.pair, action: "logout", json: "1" });
+  const endpoint = new URL(
+    `/ejudge/${test.info().project.name.slice(1)}/cgi-bin/new-client`,
+    page.url(),
+  );
+  const response = await fetch(endpoint, {
+    method: "POST",
+    body: form,
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  });
+  expect(success.safeParse(await response.json()).success).toBe(true);
+}
+
+// Audit only observable channels. The same-origin judge must receive the pair in
+// its POST body. Neither the values nor the inspected traffic enter test output.
+async function requestHeaders(request: Request) {
+  return JSON.stringify(await request.allHeaders());
+}
+
+async function loginSecrets(response: Response) {
+  const parsed = login.safeParse(await response.json());
+  return parsed.success ? Object.values(parsed.data.result) : [];
+}
+
+export const test = base.extend({
+  page: async ({ page, baseURL }, use) => {
+    const endpoint = `${baseURL}/ejudge/${base.info().project.name.slice(1)}/cgi-bin/new-client`;
+    const samples: string[] = [];
+    const headers: Promise<string>[] = [];
+    const logins: Promise<string[]>[] = [];
+    page.on("console", (message) => {
+      samples.push(message.text());
+    });
+    page.on("pageerror", (error) => {
+      samples.push(error.message);
+    });
+    page.on("framenavigated", (frame) => {
+      samples.push(frame.url());
+    });
+    page.on("request", (req) => {
+      samples.push(req.url());
+      headers.push(requestHeaders(req));
+      if (req.url() !== endpoint || req.method() !== "POST") {
+        samples.push(req.postData() ?? "");
+      }
+    });
+    page.on("response", (response) => {
+      if (action(response.request()) !== "login-json") {
+        return;
+      }
+      logins.push(loginSecrets(response));
+    });
+    await use(page);
+    samples.push(...(await Promise.all(headers)));
+    const secrets = (await Promise.all(logins)).flat();
+    expect(secrets.length).toBeGreaterThan(0);
+    secrets.push(...manifest.users.map((user) => user.password));
+    expect(
+      samples.some(
+        (sample) =>
+          secrets.some((secret) => sample.includes(secret)) || /\b(?:ej)?sid[=:]/iu.test(sample),
+      ),
+    ).toBe(false);
+  },
+});

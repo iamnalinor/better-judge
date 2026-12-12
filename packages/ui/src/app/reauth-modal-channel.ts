@@ -130,7 +130,7 @@ const handleLoginFailure = (
     store.setPrompt({
       ...attempt.prompt,
       busy: false,
-      error: { ...projectProviderError(safeLoginFailure(error)), ...(error.userMessage && {userMessage:error.userMessage}) },
+      error: projectProviderError(error),
       sessionMismatch: false,
     });
     return;

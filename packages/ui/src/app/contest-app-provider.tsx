@@ -52,10 +52,9 @@ export type ContestAppProviderProps = {
 };
 
 const reauthErrorMessage = (prompt: null | ReauthPromptState): string | undefined => {
-  if (prompt?.sessionMismatch === true) {
-    return "Судья вернул сессию другого аккаунта или соревнования. Войдите в исходный аккаунт.";
-  }
-  return loginErrorMessage(prompt?.error);
+  return prompt?.sessionMismatch === true
+    ? "Судья вернул сессию другого аккаунта или соревнования. Войдите в исходный аккаунт."
+    : loginErrorMessage(prompt?.error);
 };
 
 const DefaultReauthModal = (): JSX.Element => {
