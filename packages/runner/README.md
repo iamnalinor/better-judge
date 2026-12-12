@@ -33,7 +33,7 @@ The runner chooses flags from `language.toolchain`. GCC 4.4.3 maps to GNU89 or G
 
 Supply contest-specific options in `job.compileOptions.published` and user overrides in `job.compileOptions.manual`. Manual options take precedence. When neither is supplied, the toolchain version determines the profile. For the bundled Clang/LLVM 20 toolchain, the native runner accepts selected C/C++ standards, optimization levels and warning flags, and applies `-lm` at link time. The [runner allowlist](src/compile/options.ts) defines the options applied by this integration. The last supported `-std=` sets the language standard. The runner applies compatibility warning flags in C89/C90 and C++98/C++03 modes, including their GNU variants. This applies both to the GCC 4.4.3 defaults and to an explicit standard in a newer profile.
 
-The report records the selected source (`published` or `manual`) in `compileOptions.source` and retains its original text in `compileOptions.text`. Options outside the allowlist appear in `compileOptions.unsupported`, including `-Wswitch-default` and `-Wno-logical-op`. For Python, every option token appears in `compileOptions.unsupported`.
+The report records the selected source (`published` or `manual`) in `compileOptions.source` and retains its original text in `compileOptions.text`. Options outside the allowlist appear in `compileOptions.unsupported`. Clang 20 applies `-Wswitch-default`. It accepts `-Winit-self`, `-Wold-style-definition` and `-Wnested-externs` for GCC compatibility without enabling a diagnostic, and rejects `-Wno-logical-op`, `-Wold-style-declaration` and `-Wmissing-parameter-type`. All six appear as unsupported. For Python, every option token appears in `compileOptions.unsupported`.
 
 ## Isolation and CSP
 

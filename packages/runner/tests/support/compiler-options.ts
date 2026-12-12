@@ -38,7 +38,10 @@ int main(void) {
 
   const published = await run({
     ...LEGACY_C,
-    source: LOOP,
+    source: `#if __STDC_VERSION__ != 199901L || defined(__STRICT_ANSI__)
+#error Expected GNU99
+#endif
+${LOOP}`,
     tests: expected,
     compileOptions: { published: PUBLISHED },
   });
@@ -50,7 +53,14 @@ int main(void) {
   assert.equal(published.tests[0]?.verdict, "OK");
   assert.equal(published.compileOptions?.source, "published");
   assert.equal(published.compileOptions.text, PUBLISHED);
-  assert.ok(published.compileOptions.unsupported.includes("-Wno-logical-op"));
+  assert.deepEqual(published.compileOptions.unsupported, [
+    "-Winit-self",
+    "-Wno-logical-op",
+    "-Wold-style-declaration",
+    "-Wold-style-definition",
+    "-Wmissing-parameter-type",
+    "-Wnested-externs",
+  ]);
 }
 
 async function checkOverrides(run: Run): Promise<void> {
@@ -73,6 +83,37 @@ async function checkOverrides(run: Run): Promise<void> {
   assert.equal(override.kind, "compileError");
   assert.equal(override.compileOptions?.source, "manual");
   assert.equal(override.compileOptions.text, manual);
+}
+
+async function checkSwitchDefault(run: Run): Promise<void> {
+  const job = {
+    ...LEGACY_C,
+    source: `#include <stdio.h>
+int main(void) {
+  unsigned n = 1;
+  switch (n) {
+    case 1: puts("45"); break;
+  }
+  return 0;
+}`,
+    tests: expected,
+  };
+  const withoutWarning = await run({
+    ...job,
+    compileOptions: { published: PUBLISHED.replace(" -Wswitch-default", "") },
+  });
+  assert.equal(withoutWarning.kind, "executed");
+  assert.equal(withoutWarning.tests[0]?.verdict, "OK");
+
+  const withWarning = await run({
+    ...job,
+    compileOptions: { published: PUBLISHED },
+  });
+  assert.equal(withWarning.kind, "compileError");
+  assert.match(
+    withWarning.compilerLog,
+    /error: 'switch' missing 'default' label.*-Wswitch-default/u,
+  );
 }
 
 async function checkModernDowngrades(run: Run): Promise<void> {
@@ -103,6 +144,7 @@ async function checkModernDowngrades(run: Run): Promise<void> {
 export async function checkCompilerOptions(run: Run): Promise<void> {
   await checkStandards(run);
   await checkOverrides(run);
+  await checkSwitchDefault(run);
   await checkModernDowngrades(run);
   const math = await run({
     ...LEGACY_C,

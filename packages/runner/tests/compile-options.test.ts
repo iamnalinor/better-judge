@@ -136,12 +136,14 @@ describe("resolveCompileOptions", () => {
   it("reports the exact unsupported options from the contest", () => {
     const plan = resolveCompileOptions(legacyC, { published: PUBLISHED });
 
+    expect(plan.flags).toContain("-Wswitch-default");
     expect(plan.options?.unsupported).toEqual([
-      "-Wswitch-default",
+      "-Winit-self",
       "-Wno-logical-op",
       "-Wold-style-declaration",
       "-Wold-style-definition",
       "-Wmissing-parameter-type",
+      "-Wnested-externs",
     ]);
   });
 });
