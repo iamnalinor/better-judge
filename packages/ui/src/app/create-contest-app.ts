@@ -218,7 +218,7 @@ const sessionActions = (config: ContestAppConfig, deps: SessionActions) => {
     },
     getSession: registry.get,
     getSessionUser: (ref: ContestRef) => registry.get(ref)?.user,
-    getActiveUser: () => account?.getUser() ?? registry.first()?.user,
+    getActiveUser: () => account?.getDisplayUser() ?? registry.first()?.user,
     getCapabilities: registry.capabilities,
     getSessionVersion: registry.version,
     subscribeSessions: (listener: () => void) => {

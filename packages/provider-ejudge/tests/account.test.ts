@@ -117,3 +117,45 @@ it("retains the validated catalog when the first observer unsubscribes immediate
   await expect(account.catalog.load()).resolves.toMatchObject([{ title: "Arrays" }]);
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+it.each(["account", "login", "restore"] as const)(
+  "skips standings discovery for an adapted instance via %s",
+  async (entry) => {
+    const ref = { instance, contestId: "2" };
+    const user = { id: "2", login: "student", displayName: "student" };
+    const send = vi.fn<Transport["send"]>(async (request) => {
+      await Promise.resolve();
+      const action = request.body?.get("action") ?? new URL(request.url).searchParams.get("action");
+      const results = {
+        "login-json": { ...login.result, contest_id: 2 },
+        "enter-contest-json": { ...login.result, contest_id: 2, SID: "cccccccccccccccc" },
+        "user-contests-json": { contests: [{ id: 2, name: "Fixture" }] },
+        "contest-status-json": { contest: { id: 2, is_started: true }, problems: [] },
+      };
+      if (action !== null && Object.hasOwn(results, action)) {
+        return Response.json({ ok: true, result: results[action as keyof typeof results] });
+      }
+      return new Response("", { status: 403 });
+    });
+    const provider = createEjudgeProvider({
+      transport: { kind: "fetch", send },
+      shouldDeferAccountDiscovery: true,
+      shouldSkipStandings: (target) => target.origin === instance.origin,
+    });
+    const session =
+      entry === "account"
+        ? await (await provider.account.login(instance, credentials)).enter("2")
+        : entry === "login"
+          ? await provider.login(ref, credentials)
+          : await provider.restoreSession({ ref, user, pair: login.result });
+    await session.catalogStatus?.();
+    await session.status();
+    await session.status();
+    const actions = send.mock.calls.map(
+      ([r]) => r.body?.get("action") ?? new URL(r.url).searchParams.get("action"),
+    );
+    expect(actions).toContain("view-clars");
+    expect(actions).not.toContain("standings");
+    expect(session.standings).toBeUndefined();
+  },
+);

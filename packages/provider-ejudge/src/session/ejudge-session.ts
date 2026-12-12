@@ -41,6 +41,7 @@ type Context = {
   available: AvailabilityCache;
   restoring?: boolean;
   shouldDeferDiscovery?: boolean;
+  skipStandings?: boolean;
 };
 function credentials(initial: SessionPair) {
   let pair: SessionPair | undefined = initial;
@@ -142,7 +143,7 @@ async function legacyFeatures(
     startedAt: () => data.current().flags.startedAt,
     beginRead: inboxPage.beginRead,
   };
-  const standings = standingsFeature(table);
+  const standings = ctx.skipStandings === true ? undefined : standingsFeature(table);
   const clars = clarsFeature(messages);
   const probeTable = async (phase: Phase, s: AbortSignal) => await probeStandings(table, phase, s);
   const probeInbox = async (_phase: Phase, s: AbortSignal) => ({
@@ -152,7 +153,7 @@ async function legacyFeatures(
   const refresh = async (s?: AbortSignal) => {
     const phase = data.current().status.phase;
     await Promise.all([
-      tablePage.refresh(probeTable, phase, s),
+      standings === undefined ? undefined : tablePage.refresh(probeTable, phase, s),
       inboxPage.refresh(probeInbox, phase, s),
     ]);
   };

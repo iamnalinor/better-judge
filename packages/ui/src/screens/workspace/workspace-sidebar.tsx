@@ -5,6 +5,7 @@ import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 import type { ProblemResult } from "../parts/problem-results.ts";
 
 import { PanelClose, PanelOpen } from "../../kit/primitives/icons.tsx";
+import { useProblemListGutter } from "./problem-list-gutter.ts";
 import { ProblemRow, RailItem } from "./problem-list.tsx";
 
 export type WorkspaceSidebarProps = {
@@ -74,6 +75,7 @@ export const WorkspaceSidebar = ({
   width,
 }: WorkspaceSidebarProps): JSX.Element => {
   const listRef = useKeepProblemVisible(activeProblemId, false, isOpen);
+  useProblemListGutter(listRef, { problems, active: activeProblemId, isOpen });
   return (
     <aside
       aria-label="Задачи"
@@ -94,7 +96,11 @@ export const WorkspaceSidebar = ({
           <span className="flex-1 text-footnote font-semibold text-muted">Задачи</span>
           <SidebarToggle isOpen onToggle={onToggleOpen} />
         </div>
-        <section className="min-h-0 flex-1 overflow-auto" ref={isOpen ? listRef : undefined}>
+        <section
+          className="relative min-h-0 flex-1 overflow-auto"
+          data-bj-problem-scroll=""
+          ref={isOpen ? listRef : undefined}
+        >
           <ProblemEntries {...{ activeProblemId, results, onPick, problems }} />
         </section>
       </div>
@@ -107,7 +113,11 @@ export const WorkspaceSidebar = ({
         <div className="flex h-11 flex-none items-center justify-center border-b border-rule">
           <SidebarToggle isOpen={false} onToggle={onToggleOpen} />
         </div>
-        <section className="min-h-0 flex-1 overflow-auto" ref={isOpen ? undefined : listRef}>
+        <section
+          className="relative min-h-0 flex-1 overflow-auto"
+          data-bj-problem-scroll=""
+          ref={isOpen ? undefined : listRef}
+        >
           <ProblemEntries {...{ activeProblemId, results, onPick, problems }} rail />
         </section>
       </div>

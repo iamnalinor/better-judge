@@ -74,6 +74,8 @@ type ProviderOptions = {
   readonly logger?: Logger;
   /** Read official problem details on demand and defer legacy pages until contest entry. */
   readonly shouldDeferAccountDiscovery?: boolean;
+  /** Skip legacy standings discovery and reads when the host supplies its own results. */
+  readonly shouldSkipStandings?: (instance: InstanceRef) => boolean;
   readonly accountSnapshots?: EjudgeAccountSnapshots;
   /** Resolve the registration endpoint on the same origin. Defaults to the new-register sibling. */
   readonly registrationPath?: (instance: InstanceRef) => string | undefined;
@@ -82,9 +84,12 @@ type ProviderOptions = {
 
 const participantSessions = (
   connection: ReturnType<typeof instanceProfiles>["connection"],
-  { logger, rememberSession }: ProviderOptions,
+  { logger, rememberSession, shouldSkipStandings }: ProviderOptions,
 ) => {
   const available: AvailabilityCache = new Map();
+  const standingsOptions = (instance: InstanceRef) => ({
+    skipStandings: shouldSkipStandings?.(instance) === true,
+  });
   const openContest = async (
     snapshot: EjudgeSessionSnapshot,
     signal?: AbortSignal,
@@ -92,7 +97,14 @@ const participantSessions = (
   ): Promise<EjudgeSession> => {
     const { ref, user, pair } = snapshot;
     const session = await openSession(
-      { ...connection(ref.instance), ref, user, available, shouldDeferDiscovery },
+      {
+        ...connection(ref.instance),
+        ...standingsOptions(ref.instance),
+        ref,
+        user,
+        available,
+        shouldDeferDiscovery,
+      },
       pair,
       signal,
     );
@@ -102,7 +114,14 @@ const participantSessions = (
   };
   const restoreSession: EjudgeProvider["restoreSession"] = async ({ ref, user, pair }, signal) =>
     await openSession(
-      { ...connection(ref.instance), ref, user, available, restoring: true },
+      {
+        ...connection(ref.instance),
+        ...standingsOptions(ref.instance),
+        ref,
+        user,
+        available,
+        restoring: true,
+      },
       pair,
       signal,
     );

@@ -20,7 +20,14 @@ import type { ContestRef, ProblemId, RunId } from "./refs.ts";
 type Load<T> = (signal?: AbortSignal) => Promise<T>;
 
 export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
-export type StandingsFeature = { readonly load: Load<Standings> };
+export type StandingsFeature = {
+  readonly load: (
+    signal?: AbortSignal,
+    knownProblems?: readonly ProblemSummary[],
+  ) => Promise<Standings>;
+  /** Optional check for a separately published table. */
+  readonly isAvailable?: Load<boolean>;
+};
 export type VariantFeature = {
   readonly load: (
     signal?: AbortSignal,

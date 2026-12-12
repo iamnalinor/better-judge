@@ -202,6 +202,19 @@ const deadlineLoader =
     return visibleNotes(snapshot);
   };
 
+const readStatus = async (
+  read: Data["standingsStatus"],
+  signal?: AbortSignal,
+): Promise<ContestStatus> => {
+  const { status } = await read(signal);
+  return status;
+};
+
+const updateStatus =
+  (discover: ReturnType<typeof discovery>, isDeferred: boolean) =>
+  async (next: ContestState, previous: Snapshot, signal?: AbortSignal): Promise<Snapshot> =>
+    isDeferred ? { ...previous, ...next } : await discover(next, previous, signal);
+
 export async function contestData(
   api: Client,
   context: { ref: ContestRef; observe: Observe; shouldDeferDiscovery?: boolean },
@@ -210,6 +223,7 @@ export async function contestData(
   const fetchStatus = contestReader(api, context.ref);
   const readProblem = problemReader(api, context.observe);
   const discover = discovery(readProblem);
+  const update = updateStatus(discover, context.shouldDeferDiscovery === true);
   const initial = await fetchStatus(signal);
   let current: Snapshot =
     context.shouldDeferDiscovery === true
@@ -223,26 +237,26 @@ export async function contestData(
   const data: Data = {
     catalogStatus: async (s) => {
       checkAborted(s);
-      const summary = initialSummary;
+      const summary = initialSummary ?? (await readStatus(fetchStatus, s));
       initialSummary = undefined;
-      const value = summary === undefined ? await fetchStatus(s) : { status: summary };
-      return value.status;
+      return summary;
     },
     refreshProblemCapabilities: async (s) => {
       // Only a discovery started by this request or a newer one can satisfy it.
       refreshRequested = requested + 1;
+      initialSummary = undefined;
       return await data.status(s);
     },
     status: async (s) => {
+      if (initialSummary !== undefined && context.shouldDeferDiscovery === true) {
+        return await data.catalogStatus(s);
+      }
       initialSummary = undefined;
       const request = ++requested;
       const next = await fetchStatus(s);
       if (request > installed) {
         const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
-        const snapshot =
-          context.shouldDeferDiscovery === true
-            ? { ...previous, ...next }
-            : await discover(next, previous, s);
+        const snapshot = await update(next, previous, s);
         checkAborted(s);
         if (request > installed) {
           installed = request;

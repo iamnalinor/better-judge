@@ -112,7 +112,7 @@ describe("standings availability", () => {
       app.queryClient
         .getQueryCache()
         .getAll()
-        .filter((query) => JSON.stringify(query.queryKey).includes("standings")),
+        .filter((query) => JSON.stringify(query.queryKey).includes('"standings"')),
     ).toEqual([]);
     expect(document.title).toBe("Страница не найдена · Better Judge");
     app.dispose();

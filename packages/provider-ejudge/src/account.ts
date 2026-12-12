@@ -14,7 +14,7 @@ import {
 import { client, jsonReply, type SessionPair } from "./client/ejudge-client.ts";
 import { checkAborted } from "./client/retry-policy.ts";
 import { decode, entryUrl, malformed, numericId } from "./client/validation.ts";
-import { decodeLogin, decodePair } from "./decode/login.ts";
+import { decodeLogin, decodePair, hasDisplayName } from "./decode/login.ts";
 
 export type EjudgeAccountSnapshot = {
   readonly instance: InstanceRef;
@@ -117,10 +117,7 @@ const identifyChild = async (
     }
     return {
       ref: { instance, contestId },
-      user:
-        childUser.displayName === user.login || childUser.displayName.trim() === ""
-          ? user
-          : childUser,
+      user: hasDisplayName(childUser) ? childUser : user,
       pair: childPair,
     };
   } catch (error) {
@@ -186,7 +183,8 @@ const makeAccount = (
   snapshot: EjudgeAccountSnapshot,
   registration: InstanceRef,
 ): AccountSession => {
-  const { instance, user, pair } = snapshot;
+  const { instance, pair } = snapshot;
+  let user = snapshot.user;
   let isClosed = false;
   const api = client(options.connection(registration), () => pair);
   const checkOpen = () => {
@@ -200,7 +198,9 @@ const makeAccount = (
     return await loadCatalog(api, instance, signal);
   };
   return {
-    user,
+    get user() {
+      return user;
+    },
     catalog: { load },
     enter: async (contestId, signal) => {
       checkOpen();
@@ -209,11 +209,22 @@ const makeAccount = (
         (reply) => reply.result,
         signal,
       );
-      return await openChild(options, snapshot, {
-        result,
-        contestId,
-        ...(signal !== undefined && { signal }),
-      });
+      const session = await openChild(
+        options,
+        { ...snapshot, user },
+        {
+          result,
+          contestId,
+          ...(signal !== undefined && { signal }),
+        },
+      );
+      const contestant = session.user;
+      user = hasDisplayName(user) ? user : contestant;
+      if (!hasDisplayName(contestant)) {
+        // A later contest may fill the account name. IDs and login were checked before opening.
+        Object.defineProperty(session, "user", { get: () => user, enumerable: true });
+      }
+      return session;
     },
     logout: async (signal) => {
       if (isClosed) {
@@ -235,6 +246,9 @@ const validateAccount = async (
   checkAborted(signal);
   return {
     ...account,
+    get user() {
+      return account.user;
+    },
     catalog: {
       load: async (nextSignal) => {
         // A cancelled first observer (React Strict Mode) must not consume the validated catalog.

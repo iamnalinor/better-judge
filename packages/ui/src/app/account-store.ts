@@ -24,6 +24,7 @@ export const isAccountUser = (account: UserIdentity, candidate: UserIdentity): b
 
 type AccountState = {
   readonly session: AccountSession;
+  readonly authenticatedUser: UserIdentity;
   readonly lifetime: AbortController;
   readonly openings: Map<string, Promise<void>>;
 };
@@ -32,6 +33,7 @@ type AccountStore = {
   readonly login: (credentials: Credentials, signal?: AbortSignal) => Promise<void>;
   readonly restore: (signal?: AbortSignal) => Promise<void>;
   readonly getUser: () => undefined | UserIdentity;
+  readonly getDisplayUser: () => undefined | UserIdentity;
   readonly subscribe: (listener: () => void) => () => void;
   readonly catalog: AccountSession["catalog"]["load"];
   readonly enter: (ref: ContestRef) => Promise<void>;
@@ -53,6 +55,13 @@ const closeQuietly = (session: AccountSession | ContestSession) =>
 
 const withLifetime = (controller: AbortController, parent?: AbortSignal): AbortSignal =>
   parent === undefined ? controller.signal : AbortSignal.any([controller.signal, parent]);
+
+const authenticatedAccount = (session: AccountSession): AccountState => ({
+  session,
+  authenticatedUser: session.user,
+  lifetime: new AbortController(),
+  openings: new Map(),
+});
 
 const accountAuthentication = ({ clearContests, connection }: AccountDeps) => {
   const events = createListenerHub();
@@ -90,7 +99,7 @@ const accountAuthentication = ({ clearContests, connection }: AccountDeps) => {
       throw cancelled();
     }
     connection.reportSuccess();
-    active = { session, lifetime: new AbortController(), openings: new Map() };
+    active = authenticatedAccount(session);
     events.emit();
   };
 
@@ -113,13 +122,12 @@ const accountAuthentication = ({ clearContests, connection }: AccountDeps) => {
         connection.reportNetworkError(error);
         throw error;
       } finally {
-        if (attempt === controller) {
-          attempt = undefined;
-        }
+        attempt = attempt === controller ? undefined : attempt;
       }
     },
     requireAccount,
-    getUser: () => active?.session.user,
+    getUser: () => active?.authenticatedUser,
+    getDisplayUser: () => active?.session.user,
     subscribe: events.subscribe,
     isActive: (state: AccountState) => active === state,
     expire: async () => {
@@ -217,6 +225,7 @@ export const createAccountStore = (deps: AccountDeps): AccountStore => {
       await auth.authenticate(async (sig) => await access.restore?.(instance, sig), signal);
     },
     getUser: auth.getUser,
+    getDisplayUser: auth.getDisplayUser,
     subscribe: auth.subscribe,
     catalog: async (parent) => {
       const state = auth.requireAccount();

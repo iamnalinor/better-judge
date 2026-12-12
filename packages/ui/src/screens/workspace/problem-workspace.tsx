@@ -9,12 +9,13 @@ import type {
 
 import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { formatProblemLabel } from "../parts/format.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref } from "../parts/route-params.ts";
-import { useHasSession } from "../parts/session-guard.tsx";
+import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
 import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
@@ -31,6 +32,7 @@ export type {
 export type ProblemWorkspaceProps = {
   readonly contestId?: string;
   readonly problemId?: string;
+  readonly sessionFallback?: ReactNode;
   readonly renderEditor?: (props: WorkspaceEditorSlotProps) => ReactNode;
   readonly renderLocalRun?: (props: WorkspaceLocalRunSlotProps) => ReactNode;
 };
@@ -201,23 +203,25 @@ const WorkspaceContent = ({
 export const ProblemWorkspace = ({
   contestId: contestIdProp,
   problemId: problemIdProp,
+  sessionFallback,
   renderEditor,
   renderLocalRun,
-}: ProblemWorkspaceProps): JSX.Element | null => {
+}: ProblemWorkspaceProps): JSX.Element => {
   const { parsedRoute, contestId, contestRef } = useContestRoute(contestIdProp);
   const rawProblemId = problemIdProp ?? parsedRoute.problemId;
-  const hasSession = useHasSession(contestRef);
 
   if (contestId === undefined || contestRef === undefined) {
     return <NotFoundView title="Контест не найден" />;
   }
-  return hasSession ? (
-    <WorkspaceContent
-      contestId={contestId}
-      contestRef={contestRef}
-      rawProblemId={rawProblemId}
-      {...(renderEditor !== undefined && { renderEditor })}
-      {...(renderLocalRun !== undefined && { renderLocalRun })}
-    />
-  ) : null;
+  return (
+    <ContestSessionGate contestRef={contestRef} fallback={sessionFallback ?? <StatementSkeleton />}>
+      <WorkspaceContent
+        contestId={contestId}
+        contestRef={contestRef}
+        rawProblemId={rawProblemId}
+        {...(renderEditor !== undefined && { renderEditor })}
+        {...(renderLocalRun !== undefined && { renderLocalRun })}
+      />
+    </ContestSessionGate>
+  );
 };

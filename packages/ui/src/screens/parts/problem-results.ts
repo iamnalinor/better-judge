@@ -10,7 +10,10 @@ import { summarizeProgress } from "./contest-progress.ts";
 import { verdictShortLabel, verdictTooltip } from "./verdict-format.ts";
 
 /** A credited result need not have a corresponding run in the current page of history. */
-export type ProblemResult = Pick<RunSummary, "failedTest" | "passedTests" | "score" | "verdict"> & {
+export type ProblemResult = Pick<
+  RunSummary,
+  "failedTest" | "passedTests" | "score" | "showScores" | "verdict"
+> & {
   readonly id?: RunSummary["id"];
   readonly points?: string;
 };
@@ -65,6 +68,20 @@ const creditedResult = (
   return problem.solved === true ? { verdict: { kind: "OK" } } : (runs.best ?? runs.latest);
 };
 
+const verdictOnly = (
+  system: ContestStatus["scoreSystem"],
+  problem: ProblemSummary,
+  runs: ProblemRuns,
+): ProblemResult | undefined => {
+  // An official credited run can only be labelled with that run's verdict.
+  const hasCredit =
+    problem.bestRun !== undefined ||
+    problem.solved === true ||
+    (system === "kirov" && problem.bestScore !== undefined);
+  const run = hasCredit ? runs.best : runs.latest;
+  return run === undefined ? undefined : { ...run, showScores: false };
+};
+
 export const problemResults = (
   status: ContestStatus,
   runs: readonly RunSummary[],
@@ -76,7 +93,8 @@ export const problemResults = (
   for (const summary of status.problems) {
     const problem = active?.id === summary.id ? withProblemResult(summary, active) : summary;
     const best = problem.bestRun === undefined ? undefined : byId.get(problem.bestRun);
-    const result = creditedResult(status.scoreSystem, problem, {
+    const selectResult = status.showScores === false ? verdictOnly : creditedResult;
+    const result = selectResult(status.scoreSystem, problem, {
       best: best?.problemId === problem.id ? best : undefined,
       latest: latest.get(problem.id),
       hasAccepted: solved.has(problem.id),

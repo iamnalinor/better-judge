@@ -12,7 +12,7 @@ import { isWaitingVerdict, verdictDetailText, verdictTooltip } from "../verdict-
 export type RunVerdictProps = {
   readonly run: Pick<
     RunSummary,
-    "failedTest" | "passedTests" | "score" | "submittedAt" | "verdict"
+    "failedTest" | "passedTests" | "score" | "showScores" | "submittedAt" | "verdict"
   >;
   readonly size: "page" | "panel";
 };
@@ -98,7 +98,7 @@ export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
         {run.verdict.kind === "OK" && <OkBadge isFresh={isFresh} isPage={isPage} />}
         <span className={textClass} title={verdictTooltip(run)}>
           <VerdictText variant="head" verdict={run.verdict}>
-            {meta.en}
+            {run.showScores === false ? meta.code : meta.en}
           </VerdictText>
           {detail !== null && (
             <span className="verdict-detail font-normal text-ink"> · {detail}</span>

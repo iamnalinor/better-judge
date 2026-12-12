@@ -58,6 +58,10 @@ export const contestQueryKeys: {
     userId: string,
     runId: RunId,
   ) => readonly [...ContestUserScope, "run", RunId];
+  readonly standingsAvailability: (
+    ref: ContestRef,
+    userId: string,
+  ) => readonly [...ContestUserScope, "standingsAvailability"];
   readonly standings: (
     ref: ContestRef,
     userId: string,
@@ -92,6 +96,10 @@ export const contestQueryKeys: {
       : [...userScope(ref, userId), "runs", "problem", problemId],
   run: (ref: ContestRef, userId: string, runId: RunId) =>
     [...userScope(ref, userId), "run", runId] as const,
+  standingsAvailability: (ref: ContestRef, userId: string) => [
+    ...userScope(ref, userId),
+    "standingsAvailability",
+  ],
   standings: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "standings"] as const,
   deadlines: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "deadlines"] as const,
   variant: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "variant"] as const,

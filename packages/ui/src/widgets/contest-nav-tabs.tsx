@@ -3,6 +3,7 @@ import { type JSX, type RefObject, useLayoutEffect, useRef, useState } from "rea
 import { useCapabilities, useRouterAdapter, useSession } from "../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../editor/monaco-loader.ts";
 import { contestHref } from "../router/paths.ts";
+import { useStandingsAvailability } from "../screens/parts/session-queries.ts";
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 
 export type ContestNavTabsProps = {
@@ -143,13 +144,17 @@ const useContestNavState = (contestIdProp: string | undefined) => {
   const safeRef = contestRef ?? EMPTY_REF;
   const session = useSession(safeRef);
   const capabilities = useCapabilities(safeRef);
+  const hasPublishedTable = session?.standings?.isAvailable !== undefined;
+  const availability = useStandingsAvailability(hasPublishedTable ? contestRef : undefined);
   const { pathname } = router.useLocation();
 
   if (contestId === undefined || session === undefined) {
     return null;
   }
 
-  const hasStandings = capabilities?.standings === true;
+  const hasStandings = hasPublishedTable
+    ? availability.data === true || availability.isError
+    : capabilities?.standings === true;
 
   return {
     activeSection: resolveActiveSection(pathname, router.basePath, contestId),

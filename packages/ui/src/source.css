@@ -454,6 +454,32 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     }
   }
 
+  @media (forced-colors: none) {
+    [data-bj-problem-scroll] {
+      background-image: var(--bj-gutter-rows, none);
+      background-position: right var(--bj-gutter-scroll, 0px);
+      background-repeat: no-repeat;
+      background-size: var(--bj-gutter-width, 0px) var(--bj-gutter-height, 0px);
+    }
+    [data-bj-problem-scroll]:dir(rtl) {
+      background-position-x: left;
+    }
+    @supports (animation-timeline: scroll(self block)) {
+      [data-bj-problem-scroll] {
+        animation: bj-problem-gutter linear both;
+        animation-timeline: scroll(self block);
+      }
+      @keyframes bj-problem-gutter {
+        from {
+          background-position-y: 0%;
+        }
+        to {
+          background-position-y: 100%;
+        }
+      }
+    }
+  }
+
   [data-bj-problem-list="pane"] {
     transition: width 280ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
   }

@@ -1,18 +1,25 @@
 import { type CSSProperties, type JSX, type ReactNode, type Ref, useEffect, useMemo } from "react";
 
-import type { ContestRef, ProblemId, StandingRow, Standings } from "@better-judge/contract";
+import type {
+  ContestRef,
+  ProblemId,
+  ProblemSummary,
+  StandingRow,
+  Standings,
+} from "@better-judge/contract";
 
-import { useContestApp, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
+import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { StandingsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { PageQueryError } from "../parts/page-query-error.tsx";
-import { useHasSession } from "../parts/session-guard.tsx";
+import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useStandingsQuery, useVariantQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { useStandingsPins } from "./standings-pins.ts";
 import { StandingsHeader, StandingsRowView, type StandingsRowViewProps } from "./standings-row.tsx";
+import { useStandingsScreen } from "./use-standings-screen.ts";
 
 export type StandingsViewProps = {
   readonly contestId?: string;
@@ -184,8 +191,14 @@ const StandingsTable = ({
   );
 };
 
-const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX.Element => {
-  const standingsQuery = useStandingsQuery(contestRef);
+const StandingsBody = ({
+  contestRef,
+  problems,
+}: {
+  readonly contestRef: ContestRef;
+  readonly problems: readonly ProblemSummary[] | undefined;
+}): JSX.Element => {
+  const standingsQuery = useStandingsQuery(contestRef, problems);
   const variantQuery = useVariantQuery(contestRef);
   const variantSet = useMemo<ReadonlySet<ProblemId>>(
     () => (variantQuery.data === undefined ? new Set() : new Set(variantQuery.data)),
@@ -236,37 +249,59 @@ const StandingsBody = ({ contestRef }: { readonly contestRef: ContestRef }): JSX
 };
 
 /** Contest standings table; renders NotFoundView when `session.standings` is absent. */
-export const StandingsView = ({
-  contestId: contestIdProp,
-}: StandingsViewProps): JSX.Element | null => {
-  const router = useRouterAdapter();
-  const app = useContestApp();
+export const StandingsView = ({ contestId: contestIdProp }: StandingsViewProps): JSX.Element => {
   const { contestId, contestRef } = useContestRoute(contestIdProp);
-  const hasSession = useHasSession(contestRef);
-  const safeRef = contestRef ?? { instance: app.instance, contestId: "" };
-  const hasStandingsFeature = useSession(safeRef)?.standings !== undefined;
-
-  useEffect(() => {
-    document.title = hasStandingsFeature
-      ? "Результаты · Better Judge"
-      : "Страница не найдена · Better Judge";
-  }, [hasStandingsFeature]);
-
   if (contestId === undefined || contestRef === undefined) {
     return <NotFoundView title="Контест не найден" />;
   }
-  if (!hasSession) {
-    return null;
+  return (
+    <ContestSessionGate contestRef={contestRef} fallback={<StandingsSkeleton />}>
+      <StandingsWithSession contestRef={contestRef} />
+    </ContestSessionGate>
+  );
+};
+
+const StandingsWithSession = ({ contestRef }: { readonly contestRef: ContestRef }): JSX.Element => {
+  const router = useRouterAdapter();
+  const { availability, status, isPending, hasTable } = useStandingsScreen(contestRef);
+  const isUnavailable = !isPending && !hasTable && !status.isError;
+  useEffect(() => {
+    document.title = isUnavailable
+      ? "Страница не найдена · Better Judge"
+      : "Результаты · Better Judge";
+  }, [isUnavailable]);
+  if (availability.isError) {
+    return (
+      <PageQueryError
+        error={availability.error}
+        onRetry={() => {
+          void availability.refetch();
+        }}
+      />
+    );
   }
-  if (!hasStandingsFeature) {
+  if (status.isError) {
+    return (
+      <PageQueryError
+        error={status.error}
+        onRetry={() => {
+          void status.refetch();
+        }}
+      />
+    );
+  }
+  if (isPending) {
+    return <StandingsSkeleton />;
+  }
+  if (isUnavailable) {
     return (
       <NotFoundView
         actionLabel="К посылкам"
-        actionTo={contestHref.runs(router.basePath, contestId)}
+        actionTo={contestHref.runs(router.basePath, contestRef.contestId)}
         note="В этом контесте таблица результатов недоступна."
         title="Результаты недоступны"
       />
     );
   }
-  return <StandingsBody contestRef={contestRef} />;
+  return <StandingsBody contestRef={contestRef} problems={status.data?.problems} />;
 };

@@ -23,7 +23,7 @@ import { RunCode } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
 import { RunFacts } from "../parts/run-detail/run-facts.tsx";
 import { RunVerdict } from "../parts/run-detail/run-verdict.tsx";
-import { useHasSession } from "../parts/session-guard.tsx";
+import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { findAdjacentRuns, RunNavigationFooter } from "./run-navigation.tsx";
@@ -137,7 +137,7 @@ const RunDetailContent = ({
         className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
       >
         <Link
-          className="quiet flex items-center gap-1 not-disabled:hover:text-ink"
+          className="quiet flex items-center gap-1 text-inherit not-disabled:hover:text-ink"
           to={contestHref.runs(router.basePath, contestId)}
         >
           <ChevronLeft size={14} />
@@ -251,19 +251,20 @@ const RunDetailBody = ({
 export const RunDetailView = ({
   contestId: contestIdProp,
   runId: runIdProp,
-}: RunDetailViewProps): JSX.Element | null => {
+}: RunDetailViewProps): JSX.Element => {
   const { parsedRoute, contestId, contestRef } = useContestRoute(contestIdProp);
   const rawRunId = runIdProp ?? parsedRoute.runId;
-  const hasSession = useHasSession(contestRef);
 
   if (contestId === undefined || contestRef === undefined || rawRunId === undefined) {
     return <NotFoundView title="Посылка не найдена" />;
   }
-  return hasSession ? (
-    <RunDetailBody
-      brandedRunId={brandRunId(rawRunId)}
-      contestId={contestId}
-      contestRef={contestRef}
-    />
-  ) : null;
+  return (
+    <ContestSessionGate contestRef={contestRef} fallback={<RunPageSkeleton />}>
+      <RunDetailBody
+        brandedRunId={brandRunId(rawRunId)}
+        contestId={contestId}
+        contestRef={contestRef}
+      />
+    </ContestSessionGate>
+  );
 };

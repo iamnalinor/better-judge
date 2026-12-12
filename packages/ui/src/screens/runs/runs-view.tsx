@@ -11,7 +11,7 @@ import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { findActiveRun } from "../parts/active-run.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
-import { useHasSession } from "../parts/session-guard.tsx";
+import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { PaginationBar, RUN_TABLE_COLS, RunRow, RUNS_PER_PAGE } from "./runs-table.tsx";
@@ -175,9 +175,8 @@ const RunsScreenBody = ({
 };
 
 /** Contest submissions list with time/memory columns, pagination, and single active-run polling. */
-export const RunsView = ({ contestId: contestIdProp }: RunsViewProps): JSX.Element | null => {
+export const RunsView = ({ contestId: contestIdProp }: RunsViewProps): JSX.Element => {
   const { contestId, contestRef } = useContestRoute(contestIdProp);
-  const hasSession = useHasSession(contestRef);
 
   useEffect(() => {
     document.title =
@@ -187,5 +186,9 @@ export const RunsView = ({ contestId: contestIdProp }: RunsViewProps): JSX.Eleme
   if (contestId === undefined || contestRef === undefined) {
     return <NotFoundView title="Контест не найден" />;
   }
-  return hasSession ? <RunsScreenBody contestId={contestId} contestRef={contestRef} /> : null;
+  return (
+    <ContestSessionGate contestRef={contestRef} fallback={<RunsSkeleton />}>
+      <RunsScreenBody contestId={contestId} contestRef={contestRef} />
+    </ContestSessionGate>
+  );
 };
