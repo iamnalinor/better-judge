@@ -49,7 +49,15 @@ const PY_LANG: Language = {
 const DEFAULT_LANGUAGES: readonly Language[] = [HSE_C, PY_LANG];
 
 const HSE_PUBLISHED = "-std=gnu99 -Werror -O2 -lm";
-const SUPPORTED_FLAGS = new Set(["-std=gnu99", "-std=c11", "-Werror", "-O2", "-Wall", "-lm"]);
+const SUPPORTED_FLAGS = new Set([
+  "-std=gnu99",
+  "-std=c11",
+  "-Werror",
+  "-O2",
+  "-Wall",
+  "-Wswitch-default",
+  "-lm",
+]);
 
 const createTestRunner = () => {
   const run = vi.fn<Runner["run"]>((job: RunJob): Promise<RunReport> => {
@@ -152,8 +160,11 @@ describe("local compilation settings and reload persistence", () => {
 
   it("opens the compiler modal from inside the language menu, lazily loads HSE options, warns on unsupported flags, and discards unsaved edits", async () => {
     const user = userEvent.setup();
+    const unsupported =
+      "-Winit-self -Wno-logical-op -Wold-style-declaration -Wold-style-definition -Wmissing-parameter-type -Wnested-externs";
+    const published = `${HSE_PUBLISHED} -Wswitch-default ${unsupported}`;
     const { dispose, loadPublished, run } = mountWorkspace({
-      published: [{ languageId: HSE_C.id, text: `${HSE_PUBLISHED} -pipe` }],
+      published: [{ languageId: HSE_C.id, text: published }],
     });
 
     expect(await screen.findByRole("button", { name: "Язык: C99" })).toBeVisible();
@@ -168,10 +179,10 @@ describe("local compilation settings and reload persistence", () => {
     const dialog = await screen.findByRole("dialog", { name: "Флаги для локального запуска C99" });
     const input = within(dialog).getByRole("textbox", { name: "Аргументы компилятора" });
     await waitFor(() => {
-      expect(input).toHaveValue(`${HSE_PUBLISHED} -pipe`);
+      expect(input).toHaveValue(published);
     });
     expect(within(dialog).getByText(/Не поддерживаются локальным компилятором/)).toBeVisible();
-    expect(within(dialog).getByText("-pipe")).toBeVisible();
+    expect(within(dialog).getByText(unsupported)).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Сохранить" })).toBeVisible();
     expect(within(dialog).queryByText("Сбросить")).not.toBeInTheDocument();
 
@@ -183,7 +194,7 @@ describe("local compilation settings and reload persistence", () => {
       expect(run).toHaveBeenCalledTimes(1);
     });
     expect(run.mock.calls[0]?.[0].compileOptions).toEqual({
-      published: `${HSE_PUBLISHED} -pipe`,
+      published,
     });
     dispose();
   });

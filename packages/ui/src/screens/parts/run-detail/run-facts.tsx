@@ -46,7 +46,9 @@ const DoneMetrics = ({ run }: { readonly run: RunSummary }): JSX.Element | null 
     <>
       {timeDisplay !== null && <Fact label="Время">{timeDisplay}</Fact>}
       {memoryDisplay !== null && <Fact label="Память">{memoryDisplay}</Fact>}
-      {run.score !== undefined && <Fact label="Баллы">{run.score}</Fact>}
+      {run.showScores !== false && run.score !== undefined && (
+        <Fact label="Баллы">{run.score}</Fact>
+      )}
       {run.passedTests !== undefined && <Fact label="Пройдено тестов">{run.passedTests}</Fact>}
     </>
   );
@@ -73,7 +75,7 @@ export const RunFacts = ({
       {size === "page" && (
         <Fact label="Задача">
           <Link
-            className="flex min-w-0 items-center gap-1.5 not-disabled:hover:text-ink"
+            className="flex min-w-0 items-center gap-1.5 text-inherit not-disabled:hover:text-ink"
             title={problem?.title ?? problemLabel}
             to={contestHref.problem(router.basePath, contestId, run.problemId)}
           >

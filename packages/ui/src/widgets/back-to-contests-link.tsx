@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import { useContestApp, useRouterAdapter } from "../app/contest-app-provider.tsx";
+import { useAccountUser, useRouterAdapter } from "../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../app/use-catalog-query.ts";
 import { ChevronLeft } from "../kit/primitives/icons.tsx";
 import { contestHref } from "../router/paths.ts";
@@ -15,11 +15,11 @@ export const BackToContestsLink = ({
   className = "",
   label = "Контесты",
 }: BackToContestsLinkProps): JSX.Element | null => {
-  const app = useContestApp();
+  const user = useAccountUser();
   const router = useRouterAdapter();
   const catalogQuery = useCatalogQuery();
 
-  if (app.provider.catalog === undefined || catalogQuery.data?.available !== true) {
+  if (user === undefined && catalogQuery.data?.available !== true) {
     return null;
   }
 

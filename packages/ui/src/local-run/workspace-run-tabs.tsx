@@ -15,6 +15,7 @@ import type { TestTone } from "./local-run-tones.ts";
 import { Plus, X } from "../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../kit/primitives/kbd.tsx";
 import { Tabs } from "../kit/primitives/tabs.tsx";
+import { formatTestLabel } from "./local-run-model.ts";
 import { RunShortcuts } from "./run-shortcuts.tsx";
 import { WorkspaceTestFields } from "./workspace-test-fields.tsx";
 import { useWorkspaceTests } from "./workspace-tests.ts";
@@ -51,7 +52,7 @@ const TestPicker = ({
   <div className="flex flex-wrap items-center gap-1.5">
     {tests.map((test, index) => {
       const isSample = index < sampleCount;
-      const label = isSample ? `Пример ${index + 1}` : `Тест ${index - sampleCount + 1}`;
+      const label = formatTestLabel(test.id, index);
       const isSelected = selectedId === test.id;
       return (
         <div
@@ -159,7 +160,7 @@ const useWorkspaceRunControls = ({
         handleAddTest();
         return;
       }
-      setTab("result");
+      showResult();
       onRun(tests);
     },
   }));
@@ -210,7 +211,7 @@ export const WorkspaceRunTabs = ({
   const id = useId();
   const testsRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<RunTab>("result");
+  const [tab, setTab] = useState<RunTab>("tests");
   const testState = useWorkspaceTests(samples, draftKey, () => {
     setTab("tests");
   });

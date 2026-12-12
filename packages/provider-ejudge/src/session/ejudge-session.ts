@@ -1,5 +1,4 @@
 import {
-  type ClarificationSummary,
   type ContestRef,
   type ContestSession,
   type ProtocolDepth,
@@ -14,26 +13,35 @@ import { checkAborted } from "../client/retry-policy.ts";
 import { entryUrl, malformed, numericId } from "../client/validation.ts";
 import { decodeRun } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
+import { AVAILABILITY_TTL_MS, type AvailabilityCache, type Phase } from "../legacy/availability.ts";
+import { clarsFeature, hasClarsPage } from "../legacy/clars.ts";
+import { probeStandings, standingsFeature } from "../legacy/standings.ts";
 import { inlineEvidence, type Observe } from "../profile/instance-profile.ts";
 import { decodeStatement } from "../statement/statement.ts";
 import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
+import { pageDiscovery } from "./page-discovery.ts";
 import { runSource } from "./run-source.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
+  /** Recheck deadlines and problem results immediately, even during a burst of status reads. */
+  readonly refreshProblemCapabilities: ContestSession["status"];
   readonly runMessages: (
     id: RunId,
     signal?: AbortSignal,
-  ) => Promise<readonly ClarificationSummary[]>;
+  ) => Promise<ReturnType<typeof decodeMessages>>;
 };
 type Context = {
   ref: ContestRef;
   user: UserIdentity;
   transport: Transport;
   observe: Observe;
+  available: AvailabilityCache;
   restoring?: boolean;
+  shouldDeferDiscovery?: boolean;
+  skipStandings?: boolean;
 };
 function credentials(initial: SessionPair) {
   let pair: SessionPair | undefined = initial;
@@ -105,6 +113,64 @@ function sessionReads(
   return { run, statement, depth: () => depth };
 }
 
+async function legacyFeatures(
+  parts: {
+    api: ReturnType<typeof client>;
+    auth: ReturnType<typeof credentials>;
+    data: Awaited<ReturnType<typeof contestData>>;
+    ctx: Context;
+  },
+  signal?: AbortSignal,
+) {
+  const { api, auth, data, ctx } = parts;
+  const tablePage = pageDiscovery();
+  const inboxPage = pageDiscovery();
+  const table = {
+    api,
+    credentials: auth.read,
+    ref: ctx.ref,
+    userId: ctx.user.id,
+    selfName: ctx.user.displayName,
+    selfLogin: ctx.user.login,
+    available: ctx.available,
+    contest: data.standingsStatus,
+    beginRead: tablePage.beginRead,
+  };
+  const messages = {
+    api,
+    credentials: auth.read,
+    base: entryUrl(ctx.ref.instance),
+    startedAt: () => data.current().flags.startedAt,
+    beginRead: inboxPage.beginRead,
+  };
+  const standings = ctx.skipStandings === true ? undefined : standingsFeature(table);
+  const clars = clarsFeature(messages);
+  const probeTable = async (phase: Phase, s: AbortSignal) => await probeStandings(table, phase, s);
+  const probeInbox = async (_phase: Phase, s: AbortSignal) => ({
+    visible: await hasClarsPage(messages, s),
+    expiresAt: Date.now() + AVAILABILITY_TTL_MS,
+  });
+  const refresh = async (s?: AbortSignal) => {
+    const phase = data.current().status.phase;
+    await Promise.all([
+      standings === undefined ? undefined : tablePage.refresh(probeTable, phase, s),
+      inboxPage.refresh(probeInbox, phase, s),
+    ]);
+  };
+  if (ctx.shouldDeferDiscovery !== true) {
+    await refresh(signal);
+  }
+  return {
+    standings: () => (tablePage.visible() ? standings : undefined),
+    clars: () => (inboxPage.visible() ? clars : undefined),
+    status: async (s?: AbortSignal) => {
+      await data.status(s);
+      await refresh(s);
+      return data.current().status;
+    },
+  };
+}
+
 export async function openSession(
   ctx: Context,
   pair: SessionPair,
@@ -121,6 +187,7 @@ export async function openSession(
     const data = await contestData(api, ctx, signal);
     const reads = sessionReads(api, ctx, auth);
     const binary = files(api);
+    const legacy = await legacyFeatures({ api, auth, data, ctx }, signal);
     const session: EjudgeSession = {
       runMessages: async (id, s) =>
         await api.json(
@@ -129,9 +196,11 @@ export async function openSession(
           s,
         ),
       ref: ctx.ref,
+      refreshProblemCapabilities: data.refreshProblemCapabilities,
       logout,
       user: ctx.user,
-      status: data.status,
+      status: legacy.status,
+      ...(ctx.shouldDeferDiscovery === true && { catalogStatus: data.catalogStatus }),
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
       ...submissions(api),
@@ -142,16 +211,16 @@ export async function openSession(
         return reads.depth();
       },
     };
-    Object.defineProperties(session, {
-      customRun: { enumerable: true, get: () => data.customRun },
+    checkAborted(signal);
+    return Object.defineProperties(session, {
+      standings: { enumerable: true, get: legacy.standings },
+      clars: { enumerable: true, get: legacy.clars },
       deadlines: { enumerable: true, get: () => data.deadlines },
       runTest: {
         enumerable: true,
         get: () => (reads.depth() === "testData" ? binary.runTest : undefined),
       },
     });
-    checkAborted(signal);
-    return session;
   } catch (error) {
     if (ctx.restoring === true) {
       auth.clear();

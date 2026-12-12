@@ -30,6 +30,7 @@ const targets = [
   { version: "v3.10.3", base: env["EJ_BASE_3_10_3"] },
   { version: "v3.14.0", base: env["EJ_BASE_3_14_0"] },
 ] as const;
+const select = (env["EJ_CONTEST_SELECT"] ?? "no") === "yes" ? "yes" : "no";
 const [full, minimal, closed] = manifest.contests;
 const alice = manifest.users.find((u) => u.login === "bj-alice");
 const observer = manifest.users.find((u) => u.login === "bj-observer");
@@ -125,7 +126,8 @@ for (const { version, base } of targets) {
     const ref = { instance, contestId: full.id };
     const expected = full.expected[version];
     it("probes, authenticates, reads statements, and downloads the seeded PNG", async () => {
-      expect((await provider.probe(instance)).contestList).toBe("no");
+      // The stand is recreated per selection mode; the probe reflects the served page.
+      expect((await provider.probe(instance)).contestList).toBe(select);
       expect((await provider.contestInfo(ref)).title).toBe(full.name);
       const session = await provider.login(ref, alice);
       try {
@@ -153,7 +155,7 @@ for (const { version, base } of targets) {
         await expect(session.attachment(problemId(d.id), "missing.png")).rejects.toThrow(
           "protocol (ERR_OPERATION_FAILED)",
         );
-        expect(session.customRun?.supports?.(problem)).toBe(true);
+        expect(session.customRun).toBeUndefined();
         expect(session.deadlines !== undefined).toBe(expected.deadlines);
         const notes = await session.deadlines?.load();
         expect(notes?.some((note) => note.title === "Мягкий дедлайн") ?? false).toBe(
@@ -173,7 +175,7 @@ for (const { version, base } of targets) {
         expect(ok.verdict.kind).toBe("OK");
         expect(ok.protocolDepth).toBe(expected.protocolDepth);
         expect(provider.profile(instance)).toMatchObject({
-          contestList: "no",
+          contestList: select,
           inlineTests: version === "v3.10.3" ? "no" : "yes",
           softDeadlines: expected.deadlines ? "yes" : "unknown",
           markdownStatements: "unknown",
@@ -207,18 +209,6 @@ for (const { version, base } of targets) {
         expect(
           slow.protocolDepth !== "verdict" && slow.tests.some((t) => t.verdict.kind === "TL"),
         ).toBe(true);
-        expect(session.customRun !== undefined).toBe(expected.customRun);
-        if (session.customRun === undefined) {
-          throw new Error("Missing custom run feature");
-        }
-        const custom = session.customRun;
-        const id = await custom.submit({
-          problemId: problem,
-          languageId: language,
-          source: sum,
-          stdin: "17 25\n",
-        });
-        expect((await finished(async () => await custom.result(id))).stdout?.trim()).toBe("42");
       } finally {
         await session.logout();
       }
@@ -226,7 +216,6 @@ for (const { version, base } of targets) {
     it("respects the minimal and scheduled contest permissions", async () => {
       const session = await provider.login({ instance, contestId: minimal.id }, alice);
       try {
-        expect(session.customRun !== undefined).toBe(minimal.expected[version].customRun);
         expect((await judge(session, sum)).protocolDepth).toBe(
           minimal.expected[version].protocolDepth,
         );

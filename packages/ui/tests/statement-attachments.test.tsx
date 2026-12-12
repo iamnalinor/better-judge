@@ -147,7 +147,14 @@ describe("statement attachments", () => {
   it("extracts attachment filenames from numeric eJudge get-file action URLs", () => {
     const proxy = { origin: globalThis.origin, entryPath: "/ejudge/cgi-bin/new-client" };
     const download = "/cgi-bin/new-client?prob_id=4&action=194&file=diagram.png";
+    const live = { ...proxy, entryPath: "/ejudge/3.14.0/cgi-bin/new-client" };
     expect(extractAttachmentFile(proxy.origin + download, proxy)).toBe("diagram.png");
+    expect(extractAttachmentFile(proxy.origin + download, live)).toBe("diagram.png");
+    expect(extractAttachmentFile(TEST_INSTANCE.origin + download, live)).toBeNull();
+    expect(extractAttachmentFile(`/ejudge/3.10.3${download}`, live)).toBeNull();
+    expect(
+      extractAttachmentFile(download, { ...live, entryPath: "/ejudge/other/cgi-bin/new-client" }),
+    ).toBeNull();
     expect(extractAttachmentFile(TEST_INSTANCE.origin + download, proxy)).toBeNull();
     expect(extractAttachmentFile(TEST_INSTANCE.origin + download, TEST_INSTANCE)).toBe(
       "diagram.png",

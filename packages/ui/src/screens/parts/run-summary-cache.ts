@@ -16,6 +16,7 @@ const toRunSummary = (details: RunDetails): RunSummary => ({
   ...(details.failedTest !== undefined && { failedTest: details.failedTest }),
   ...(details.passedTests !== undefined && { passedTests: details.passedTests }),
   ...(details.score !== undefined && { score: details.score }),
+  ...(details.showScores !== undefined && { showScores: details.showScores }),
 });
 
 export const useRunSummaryCache = (

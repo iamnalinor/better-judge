@@ -42,6 +42,8 @@ jobs:
       - run: bun run lint
       - run: bun run test
       - run: bun run build
+      - run: bun run --cwd packages/runner playwright install --with-deps chromium
+      - run: bun --cwd packages/runner test:browser
 
   ejudge-e2e:
     name: ejudge-e2e (${{ matrix.EJUDGE_TAG }})
@@ -62,6 +64,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
@@ -143,9 +148,21 @@ jobs:
             *.cache-from=type=gha,scope=ejudge-${{ matrix.EJUDGE_TAG }}
             *.cache-to=type=gha,mode=max,scope=ejudge-${{ matrix.EJUDGE_TAG }}
 
-      - name: Test the stand
+      - run: bun run tsc -b
+      - run: bun run --cwd apps/mock assets
+      - run: bun run --cwd e2e playwright install --with-deps chromium
+      - name: Test the stand, provider and participant app
         env:
           IMAGE: ${{ steps.image.outputs.name }}
+          BJ_PROVIDER_LIVE: "1"
+          BJ_APP_LIVE: "1"
         run: |
           bash e2e/ejudge/run-stand.sh "$IMAGE"
           EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.EJUDGE_TAG }}
+          path: e2e/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,5 +1,5 @@
 import type { UserIdentity } from "./models/identity.ts";
-import type { ContestProvider } from "./provider.ts";
+import type { AccountAccess, AccountSession, ContestProvider } from "./provider.ts";
 import type { InstanceRef } from "./refs.ts";
 import type { ContestCatalogFeature, ContestSession } from "./session.ts";
 import type { Transport } from "./transport.ts";
@@ -15,6 +15,92 @@ export type SiteAdapter = {
   readonly matches: (instance: InstanceRef) => boolean;
   readonly catalog?: (context: CatalogContext) => ContestCatalogFeature;
   readonly decorate: (session: ContestSession, context: AdapterContext) => ContestSession;
+};
+
+const decorateSession = async (
+  provider: AdaptableProvider,
+  matching: readonly SiteAdapter[],
+  session: ContestSession,
+): Promise<ContestSession> => {
+  const { instance } = session.ref;
+  try {
+    const context = {
+      transport: provider.transport,
+      instance,
+      get user() {
+        return session.user;
+      },
+    };
+    // eslint-disable-next-line unicorn/no-array-reduce -- Each immutable decorator consumes the session returned by its predecessor.
+    return matching.reduce((current, adapter) => adapter.decorate(current, context), session);
+  } catch (error) {
+    await Promise.allSettled([session.logout()]);
+    // eslint-disable-next-line functional/no-throw-statements -- Callers need the original decoration failure after cleanup.
+    throw error;
+  }
+};
+
+const accountCatalog = (
+  native: ContestCatalogFeature,
+  published: ContestCatalogFeature,
+): ContestCatalogFeature => ({
+  load: async (signal) => {
+    const [accessible, listing] = await Promise.all([native.load(signal), published.load(signal)]);
+    const byId = new Map(accessible.map((contest) => [contest.ref.contestId, contest]));
+    const publishedById = new Map(listing.map((contest) => [contest.ref.contestId, contest]));
+    return [...publishedById.values()]
+      .map((contest) => {
+        const match = byId.get(contest.ref.contestId);
+        return match === undefined ? undefined : { ...match, ...contest, ref: match.ref };
+      })
+      .filter((contest) => contest !== undefined);
+  },
+});
+
+const adaptAccount = (
+  provider: AdaptableProvider,
+  adapters: readonly SiteAdapter[],
+  access: AccountAccess,
+): AccountAccess => {
+  const adapt = (
+    instance: InstanceRef,
+    matching: readonly SiteAdapter[],
+    account: AccountSession,
+  ): AccountSession => {
+    const catalog = matching.find((adapter) => adapter.catalog !== undefined)?.catalog;
+    return {
+      ...account,
+      get user() {
+        return account.user;
+      },
+      catalog:
+        catalog === undefined
+          ? account.catalog
+          : {
+              load: async (signal) =>
+                await accountCatalog(
+                  account.catalog,
+                  catalog({ transport: provider.transport, instance }),
+                ).load(signal),
+            },
+      enter: async (id, signal) =>
+        await decorateSession(provider, matching, await account.enter(id, signal)),
+    };
+  };
+  const restore = access.restore;
+  return {
+    login: async (instance, credentials, signal) => {
+      const matching = adapters.filter((adapter) => adapter.matches(instance));
+      return adapt(instance, matching, await access.login(instance, credentials, signal));
+    },
+    ...(restore !== undefined && {
+      restore: async (instance: InstanceRef, signal?: AbortSignal) => {
+        const matching = adapters.filter((adapter) => adapter.matches(instance));
+        const account = await restore(instance, signal);
+        return account === undefined ? undefined : adapt(instance, matching, account);
+      },
+    }),
+  };
 };
 
 /** The first matching catalog wins. Session decorators compose from left to right. */
@@ -35,17 +121,15 @@ export const withAdapters = (
       );
     },
   }),
+  ...(provider.account !== undefined && {
+    account: adaptAccount(provider, adapters, provider.account),
+  }),
   login: async (ref, credentials, signal) => {
     const matching = adapters.filter((adapter) => adapter.matches(ref.instance));
-    const session = await provider.login(ref, credentials, signal);
-    try {
-      const context = { transport: provider.transport, instance: ref.instance, user: session.user };
-      // eslint-disable-next-line unicorn/no-array-reduce -- Each immutable decorator consumes the session returned by its predecessor.
-      return matching.reduce((current, adapter) => adapter.decorate(current, context), session);
-    } catch (error) {
-      await Promise.allSettled([session.logout()]);
-      // eslint-disable-next-line functional/no-throw-statements -- Callers need the original decoration failure after cleanup.
-      throw error;
-    }
+    return await decorateSession(
+      provider,
+      matching,
+      await provider.login(ref, credentials, signal),
+    );
   },
 });

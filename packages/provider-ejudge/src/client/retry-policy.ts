@@ -29,8 +29,31 @@ export async function transportOperation<T>(read: () => Promise<T>): Promise<T> 
 }
 
 export function isSubmission(action: string): boolean {
-  return action === "submit-run" || action === "submit-run-input";
+  return action === "submit-run";
 }
+
+// Only explicitly known reads may reuse a connection or be retried after a lost response.
+const READS = new Set([
+  "contest-info-json",
+  "contest-status-json",
+  "contests-page",
+  "download-run",
+  "get-file",
+  "list-runs-json",
+  "main-page",
+  "problem-statement-json",
+  "problem-status-json",
+  "run-messages-json",
+  "run-status-json",
+  "run-test-json",
+  "standings",
+  "user-contests-json",
+  "view-clar",
+  "view-clars",
+]);
+export const isReadOnlyAction = (action: string): boolean => READS.has(action);
+
+const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 
 function canRetry(action: string, error: ProviderError): boolean {
   const isLost = error.kind === "offline" || error.kind === "timeout";
@@ -43,7 +66,7 @@ function canRetry(action: string, error: ProviderError): boolean {
     }
     return false;
   }
-  return error.retryable && isLost && !["login-json", "logout", "probe"].includes(action);
+  return error.retryable && isLost && isReadOnlyAction(action);
 }
 
 export async function execute<T>(
@@ -56,7 +79,7 @@ export async function execute<T>(
     try {
       const value = await send();
       // A decoded login owns a server session. Let openSession dispose of it on cancellation.
-      if (action !== "login-json") {
+      if (!OPENS_SESSION.has(action)) {
         checkAborted(signal);
       }
       return value;

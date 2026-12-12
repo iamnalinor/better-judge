@@ -1,5 +1,6 @@
 import type { Credentials } from "./credentials.ts";
 import type { ContestSummary } from "./models/contest.ts";
+import type { UserIdentity } from "./models/identity.ts";
 import type { ContestRef, InstanceRef } from "./refs.ts";
 import type { ContestCatalogFeature, ContestSession } from "./session.ts";
 
@@ -8,8 +9,29 @@ export type InstanceInfo = {
   readonly title?: string;
 };
 
+/** An authenticated instance can open contest sessions without the user's password. */
+export type AccountSession = {
+  readonly user: UserIdentity;
+  readonly catalog: ContestCatalogFeature;
+  readonly enter: (contestId: string, signal?: AbortSignal) => Promise<ContestSession>;
+  readonly logout: (signal?: AbortSignal) => Promise<void>;
+};
+
+export type AccountAccess = {
+  readonly login: (
+    instance: InstanceRef,
+    credentials: Credentials,
+    signal?: AbortSignal,
+  ) => Promise<AccountSession>;
+  readonly restore?: (
+    instance: InstanceRef,
+    signal?: AbortSignal,
+  ) => Promise<AccountSession | undefined>;
+};
+
 export type ContestProvider = {
   readonly kind: string;
+  readonly account?: AccountAccess;
   /** Resolve availability per instance, including before login. Only a present result can load a list. */
   readonly catalog?: (
     instance: InstanceRef,

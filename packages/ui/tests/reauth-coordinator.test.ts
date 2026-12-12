@@ -100,9 +100,9 @@ describe("createReauthCoordinator", () => {
     const pending = coordinator.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
     expect(coordinator.getPrompt()?.ref).toEqual(TEST_CONTEST_REF);
 
-    await coordinator.submit({ login: "alice", password: "secret" });
+    await coordinator.submit({ login: TEST_USER.login, password: "secret" });
     const session = await pending;
-    expect(session.user.login).toBe("alice");
+    expect(session.user.login).toBe(TEST_USER.login);
     expect(coordinator.getPrompt()).toBeNull();
 
     const pendingCancel = coordinator.request({ ref: TEST_CONTEST_REF, error: expired });
@@ -166,18 +166,19 @@ describe("createReauthCoordinator", () => {
     await coordinator.submit({ login: "alice", password: "wrong" });
 
     const settled = await Promise.allSettled([p1, p2, p3]);
+    const safeTimeout = providerError({ kind: "timeout", retryable: true }, undefined);
     expect(settled).toEqual([
-      { status: "rejected", reason: loginFailure },
-      { status: "rejected", reason: loginFailure },
-      { status: "rejected", reason: loginFailure },
+      { status: "rejected", reason: safeTimeout },
+      { status: "rejected", reason: safeTimeout },
+      { status: "rejected", reason: safeTimeout },
     ]);
     expect(coordinator.getPrompt()).toBeNull();
 
     // Flight key is released: a subsequent request opens a fresh prompt and succeeds.
     const p4 = coordinator.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
     expect(coordinator.getPrompt()).not.toBeNull();
-    await coordinator.submit({ login: "alice", password: "ok" });
-    await expect(p4).resolves.toMatchObject({ user: { login: "alice" } });
+    await coordinator.submit({ login: TEST_USER.login, password: "ok" });
+    await expect(p4).resolves.toMatchObject({ user: { login: TEST_USER.login } });
 
     coordinator.dispose();
   });
@@ -219,8 +220,10 @@ describe("createReauthCoordinator", () => {
     expect(capturedSignal?.aborted).toBe(true);
     expect(coordinator.getPrompt()).toBeNull();
 
-    loginDeferred.reject(new DOMException("Aborted", "AbortError"));
+    const logout = vi.fn(() => Promise.resolve());
+    loginDeferred.resolve(createMockSession({ logout }));
     await submitPromise;
+    expect(logout).toHaveBeenCalledExactlyOnceWith();
     coordinator.dispose();
   });
 
@@ -713,6 +716,8 @@ describe("createContestApp", () => {
     await Promise.resolve();
     expect(app.reauth.getPrompt()).not.toBeNull();
     await app.reauth.submit({ login: "bob", password: "secret" });
+    expect(app.reauth.getPrompt()?.sessionMismatch).toBe(true);
+    app.reauth.cancel();
 
     await expect(runAlice).rejects.toBe(expired);
     expect(taskForAlice).toHaveBeenCalledTimes(1);

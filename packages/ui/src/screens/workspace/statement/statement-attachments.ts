@@ -34,11 +34,12 @@ const attachmentEntry = (instance: InstanceRef | undefined, target: string): nul
 
 const isDownloadAction = (url: URL, entry: URL): boolean => {
   const action = url.searchParams.get("action");
-  // The dev proxy strips /ejudge before the CGI builds absolute download links.
+  // The dev proxy strips the stand prefix before the CGI builds absolute download links.
   const isEntry =
     url.pathname === entry.pathname ||
     (entry.origin === globalThis.origin &&
-      entry.pathname === "/ejudge/cgi-bin/new-client" &&
+      (entry.pathname === "/ejudge/cgi-bin/new-client" ||
+        /^\/ejudge\/\d+\.\d+\.\d+\/cgi-bin\/new-client$/u.test(entry.pathname)) &&
       url.pathname === "/cgi-bin/new-client");
   return isEntry && (action === "get-file" || action === "194");
 };

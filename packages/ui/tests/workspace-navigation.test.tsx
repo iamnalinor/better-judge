@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -70,9 +70,9 @@ const contestWithThreeSubmissions = async (): Promise<ContestSession> => {
   };
 };
 
-const mountWorkspace = async (entry: string) => {
+const mountWorkspace = async (entry: string, session?: ContestSession) => {
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
-  app.setSession(await contestWithThreeSubmissions());
+  app.setSession(session ?? (await contestWithThreeSubmissions()));
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={[entry]}>
@@ -213,4 +213,67 @@ describe("submission navigation in the workspace", () => {
     expect(screen.queryByRole("link", { name: "Страница посылки" })).toBeNull();
     app.dispose();
   });
+});
+
+it.each([true, false])(
+  "limits problem navigation while preserving an explicit link (wide: %s)",
+  async (wide) => {
+    const original = globalThis.matchMedia;
+    const media = vi
+      .spyOn(globalThis, "matchMedia")
+      .mockImplementation((query) =>
+        Object.defineProperty(original(query), "matches", { value: wide }),
+      );
+    const base = await contestWithThreeSubmissions();
+    const status = await base.status();
+    const mine = { id: problemId("2"), shortName: "B", title: "Задача варианта" };
+    const session: ContestSession = {
+      ...base,
+      status: () => Promise.resolve({ ...status, problems: [...status.problems, mine] }),
+      variant: { load: () => Promise.resolve([mine.id]) },
+    };
+    const { app } = await mountWorkspace("/ejudge/2401/1", session);
+    try {
+      expect(await screen.findByRole("button", { name: /^B[.\s]*Задача варианта/u })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /^A[.\s]*A\+B/u })).toBeNull();
+      expect(await screen.findByRole("heading", { name: /A\+B/u })).toBeVisible();
+    } finally {
+      media.mockRestore();
+      app.dispose();
+    }
+  },
+);
+
+it("prioritizes the active task and reads the remaining sidebar scores one at a time", async () => {
+  const base = await contestWithThreeSubmissions();
+  const status = await base.status();
+  const problems = Array.from({ length: 22 }, (_, index) => ({
+    ...problem,
+    id: problemId(String(index + 1)),
+    shortName: String(index + 1),
+    title: `Task ${String(index + 1)}`,
+  }));
+  const first = Promise.withResolvers<ProblemDetails>();
+  const second = Promise.withResolvers<ProblemDetails>();
+  const read = vi.fn<ContestSession["problem"]>((id) =>
+    id === problem.id ? first.promise : second.promise,
+  );
+  const { app, container } = await mountWorkspace("/ejudge/2401/1", {
+    ...base,
+    catalogStatus: base.status,
+    status: () => Promise.resolve({ ...status, problems, scoreSystem: "kirov" as const }),
+    problem: read,
+  });
+  await waitFor(() => {
+    expect(read).toHaveBeenCalledOnce();
+  });
+  expect(read.mock.calls[0]?.[0]).toBe("1");
+  expect(container.querySelector(":scope button [aria-busy=true]")).not.toBeNull();
+  first.resolve({ ...problem, bestScore: 34, fullScore: 75 });
+  await waitFor(() => {
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  expect(read.mock.calls[1]?.[0]).toBe("2");
+  expect(await screen.findAllByText("34/75")).not.toHaveLength(0);
+  app.dispose();
 });

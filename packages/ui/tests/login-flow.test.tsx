@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type ContestProvider,
   type ContestSession,
+  type CredentialStore,
+  type Logger,
   problemId,
   providerError,
 } from "@better-judge/contract";
@@ -15,6 +17,7 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { LoginView } from "@better-judge/ui/screens";
 
+import { createMockCredentialStore, createMockLogger } from "./support/mock-credentials.ts";
 import {
   createMockProvider,
   createMockSession,
@@ -47,17 +50,20 @@ const LoginHost = (): JSX.Element => {
   );
 };
 
-const mountLogin = (
-  provider: ContestProvider,
-  entry: string,
-  options?: { readonly canLeave?: boolean },
-) => {
-  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+type MountOptions = {
+  readonly canLeave?: boolean;
+  readonly credentials?: CredentialStore;
+  readonly logger?: Logger;
+};
+
+const mountLogin = (provider: ContestProvider, entry: string, options: MountOptions = {}) => {
+  const { canLeave, ...config } = options;
+  const app = createContestApp({ provider, instance: TEST_INSTANCE, ...config });
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={[entry]}>
         <LocationLine />
-        {options?.canLeave === true ? <LoginHost /> : <LoginView />}
+        {canLeave === true ? <LoginHost /> : <LoginView />}
       </MemoryRouter>
     </ContestAppProvider>,
     { reactStrictMode: true },
@@ -180,6 +186,32 @@ describe("login screen", () => {
     expect(login).toHaveBeenCalledTimes(1);
     expect(login.mock.calls[0]?.[1]).toEqual({ login: "hse26111", password: "s3cret" });
     expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("accepts native autofill without events when the credential request fails", async () => {
+    const credentials = createMockCredentialStore();
+    credentials.get.mockRejectedValue(new Error("private diagnostic"));
+    const logger = createMockLogger();
+    const login = vi.fn<ContestProvider["login"]>((ref) =>
+      Promise.resolve({ ...createMockSession(), ref }),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      credentials,
+      logger,
+    });
+    const submit = screen.getByRole("button", { name: "Войти" });
+    autofill(screen.getByLabelText<HTMLInputElement>("Логин"), "student1");
+    autofill(passwordInput(), "s3cret");
+    await waitFor(() => {
+      expect(submit).toBeEnabled();
+    });
+    await userEvent.setup().click(submit);
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledOnce();
+    });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith("Credential lookup failed");
+    expect(logger.text()).not.toContain("private diagnostic");
     app.dispose();
   });
 
@@ -309,6 +341,197 @@ describe("login screen", () => {
     });
     expect(login.mock.calls.map((call) => call[1].password)).toEqual(["first", "second"]);
     expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("offers the typed password to the password manager after a successful sign-in", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    // The judge confirms the canonical login, which differs in case from what was typed.
+    const login = vi.fn<ContestProvider["login"]>((ref) =>
+      Promise.resolve({ ...createMockSession(), ref }),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      credentials,
+    });
+
+    await user.type(screen.getByLabelText("Логин"), "Student1");
+    await user.type(passwordInput(), "s3cret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    await waitFor(() => {
+      expect(credentials.store).toHaveBeenCalledExactlyOnceWith({
+        login: "student1",
+        password: "s3cret",
+      });
+    });
+    expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
+    expect(credentials.get).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(credentials.preventSilentAccess).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
+  it("does not offer the password after a refused sign-in", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    const login = vi.fn<ContestProvider["login"]>(() =>
+      Promise.reject(providerError({ kind: "invalidCredentials", retryable: false }, null)),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      credentials,
+    });
+
+    await user.type(screen.getByLabelText("Логин"), "student1");
+    await user.type(passwordInput(), "s3cret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    expect(await screen.findByText("Неверный логин или пароль")).toBeVisible();
+    expect(credentials.store).not.toHaveBeenCalled();
+    expect(app.getSessionUser(TEST_CONTEST_REF)).toBeUndefined();
+    expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("stays signed in and logs the refusal without the password when the password manager refuses", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    credentials.store.mockRejectedValue(new Error("manager refused s3cret"));
+    const logger = createMockLogger();
+    const { app } = mountLogin(createMockProvider(), "/ejudge/login?contestId=2401", {
+      credentials,
+      logger,
+    });
+
+    await user.type(screen.getByLabelText("Логин"), "student1");
+    await user.type(passwordInput(), "s3cret");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge\/2401\//u);
+    });
+    expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
+    expect(logger.text()).toContain("Credential store failed");
+    expect(logger.text()).not.toContain("s3cret");
+    app.dispose();
+  });
+
+  it("offers the password of a sign-in that waited for the connection once it really went through", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    const session = await sessionWithFirstProblem();
+    const login = vi.fn<ContestProvider["login"]>((ref) => Promise.resolve({ ...session, ref }));
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      credentials,
+    });
+    onlineManager.setOnline(false);
+    await enterCredentials(user);
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+
+    // Nothing has been sent yet, so nothing is offered.
+    expect(credentials.store).not.toHaveBeenCalled();
+    await act(async () => {
+      onlineManager.setOnline(true);
+      await app.queryClient.resumePausedMutations();
+    });
+    await waitFor(() => {
+      expect(credentials.store).toHaveBeenCalledExactlyOnceWith({
+        login: "student1",
+        password: "s3cret",
+      });
+    });
+    expect(login).toHaveBeenCalledTimes(1);
+    app.dispose();
+  });
+
+  it("does not offer the password of a form that was left while offline", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    const login = vi.fn<ContestProvider["login"]>((ref) =>
+      Promise.resolve({ ...createMockSession(), ref }),
+    );
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      canLeave: true,
+      credentials,
+    });
+    onlineManager.setOnline(false);
+    await enterCredentials(user);
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    await user.click(screen.getByRole("button", { name: "Покинуть вход" }));
+    await act(async () => {
+      onlineManager.setOnline(true);
+      await app.queryClient.resumePausedMutations();
+    });
+
+    expect(login).not.toHaveBeenCalled();
+    expect(credentials.store).not.toHaveBeenCalled();
+    app.dispose();
+  });
+});
+
+const accountProvider = () => {
+  const session = createMockSession();
+  const direct = vi.fn<ContestProvider["login"]>();
+  const login = vi.fn<NonNullable<ContestProvider["account"]>["login"]>(() =>
+    Promise.resolve({
+      user: session.user,
+      catalog: { load: () => Promise.resolve([]) },
+      enter: () => Promise.resolve(session),
+      logout: () => Promise.resolve(),
+    }),
+  );
+  return {
+    direct,
+    login,
+    provider: { ...createMockProvider({ login: direct }), account: { login } },
+  };
+};
+
+describe("account password manager", () => {
+  it("uses saved credentials once for the account without selecting a contest", async () => {
+    const saved = { login: "student1", password: "s3cret" };
+    const credentials = createMockCredentialStore();
+    credentials.get.mockResolvedValueOnce(saved);
+    const { direct, login, provider } = accountProvider();
+    const { app } = mountLogin(provider, "/ejudge/login", { credentials });
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledTimes(1);
+    });
+    expect(credentials.get).toHaveBeenCalledOnce();
+    expect(login).toHaveBeenCalledWith(TEST_INSTANCE, saved, expect.any(AbortSignal));
+    expect(direct).not.toHaveBeenCalled();
+    expect(credentials.store).not.toHaveBeenCalled();
+    expect(hasPasswordInMutationCache(app)).toBe(false);
+    app.dispose();
+  });
+
+  it("offers a manually entered password only after account acceptance", async () => {
+    const user = userEvent.setup();
+    const credentials = createMockCredentialStore();
+    const { provider } = accountProvider();
+    const { app } = mountLogin(provider, "/ejudge/login", { credentials });
+    await enterCredentials(user);
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    await waitFor(() => {
+      expect(credentials.store).toHaveBeenCalledExactlyOnceWith({
+        login: "student1",
+        password: "s3cret",
+      });
+    });
+    app.dispose();
+  });
+
+  it("never resubmits a refused saved password via the contest endpoint", async () => {
+    const credentials = createMockCredentialStore({ login: "student1", password: "s3cret" });
+    const { direct, login, provider } = accountProvider();
+    login.mockRejectedValue(
+      providerError({ kind: "invalidCredentials", retryable: false }, "denied"),
+    );
+    const { app } = mountLogin(provider, "/ejudge/login?contestId=2401", { credentials });
+    await screen.findByRole("alert");
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(passwordInput().value).toBe("");
+    expect(credentials.store).not.toHaveBeenCalled();
+    expect(direct).not.toHaveBeenCalled();
     app.dispose();
   });
 });

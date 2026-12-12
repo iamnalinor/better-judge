@@ -18,7 +18,8 @@ import { decodeRun } from "../src/decode/run-details.ts";
 import { decodeRuns } from "../src/decode/runs.ts";
 import { decodeMessages } from "../src/decode/submission.ts";
 import { createEjudgeProvider, reconcileSubmit } from "../src/index.ts";
-import { customRun, submissions } from "../src/session/submissions.ts";
+import { submissions } from "../src/session/submissions.ts";
+import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/client" };
 const ref = { instance, contestId: "1" };
@@ -129,14 +130,20 @@ describe("participant replies", () => {
     };
     const send = vi
       .fn<Transport["send"]>()
-      .mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }));
+      .mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }))
+      .mockResolvedValueOnce(new Response(disabledStandings))
+      .mockResolvedValueOnce(new Response(disabledClars));
     const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
 
     await expect(provider.restoreSession(saved)).resolves.toMatchObject({ ref, user: saved.user });
     expect(send.mock.calls[0]?.[0].body).toEqual(
       new URLSearchParams({ action: "contest-status-json", json: "1", ...saved.pair }),
     );
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls.map(([req]) => req.body?.get("action"))).toEqual([
+      "contest-status-json",
+      "standings",
+      "view-clars",
+    ]);
   });
 
   it("accepts a legacy numeric rejection", () => {
@@ -262,6 +269,27 @@ describe("participant replies", () => {
     ]);
     expect(decoded[0]).toMatchObject({ timeMs: 3, memoryBytes: 400 });
   });
+  it("decodes the compiler log as UTF-8 bytes from standard Base64", () => {
+    expect(
+      decodeRun({
+        run: { run_id: 0, run_time: 1, prob_id: 1, status: 1 },
+        compiler_output: { content: { method: 1, size: 5, data: "Y2Fmw6k=" } },
+      }),
+    ).toMatchObject({ compilerLog: "café", verdict: { kind: "CE" } });
+  });
+
+  it.each([
+    { method: 1, size: 5, data: "invalid!" },
+    { method: 1, size: 4, data: "Y2Fmw6k=" },
+  ])("rejects malformed or truncated compiler log bytes", (content) => {
+    expect(() =>
+      decodeRun({
+        run: { run_id: 0, run_time: 1, prob_id: 1, status: 1 },
+        compiler_output: { content },
+      }),
+    ).toThrow("protocol");
+  });
+
   it("reads partial inline data and run message metadata", () => {
     expect(
       decodeRun({
@@ -331,74 +359,59 @@ describe("submission transport", () => {
       ).toEqual(["1", "2"]);
     },
   );
-  it.each(
-    [200, 408, 500, 502, 503, 504].flatMap((status) => [
-      { status, action: "submit-run" },
-      { status, action: "submit-run-input" },
-    ]),
-  )("preserves confirmed outcomes of $action on HTTP $status", async ({ status, action }) => {
-    const send = vi.fn<Transport["send"]>();
-    const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
-    const isCustomRun = action === "submit-run-input";
-    const submit = isCustomRun
-      ? async () => await customRun(api, () => true).submit({ ...input, stdin: "" })
-      : async () => await submissions(api).submit(input);
-    for (const body of [
-      "Gateway timeout",
-      "{}",
-      '{"ok":false,"error":{"symbol":"BAD_GATEWAY"}}',
-      '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":502}}',
-      '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":60}}',
-      '{"ok":false,"error":{"symbol":"ERR_UPSTREAM_TIMEOUT"}}',
-      '{"ok":false,"error":{"num":60}}',
-      '{"ok":false,"error":{"num":502}}',
-      '{"ok":false,"error":{"num":503}}',
-      '{"ok":false,"error":{"symbol":"ERR_INV_PROB_ID","num":60}}',
-      '{"ok":false,"server_time":1700000000,"error":{"symbol":"ERR_INV_PROB_ID"}}',
-      '{"ok":false,"server_time":1700000000,"error":{"num":60}}',
-      '{"ok":false,"server_time":1700000000,"error":{"symbol":"ERR_INV_PROB_ID","num":503}}',
-      '{"ok":true,"result":{}}',
-      '{"ok":false,"error":{}}',
-    ]) {
-      send.mockClear();
-      send.mockResolvedValueOnce(new Response(body, { status }));
+  it.each([200, 408, 500, 502, 503, 504])(
+    "preserves confirmed outcomes of submit-run on HTTP %i",
+    async (status) => {
+      const action = "submit-run";
+      const send = vi.fn<Transport["send"]>();
+      const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+      const submit = async () => await submissions(api).submit(input);
+      for (const body of [
+        "Gateway timeout",
+        "{}",
+        '{"ok":false,"error":{"symbol":"BAD_GATEWAY"}}',
+        '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":502}}',
+        '{"ok":false,"error":{"symbol":"BAD_GATEWAY","num":60}}',
+        '{"ok":false,"error":{"symbol":"ERR_UPSTREAM_TIMEOUT"}}',
+        '{"ok":false,"error":{"num":60}}',
+        '{"ok":false,"error":{"num":502}}',
+        '{"ok":false,"error":{"num":503}}',
+        '{"ok":false,"error":{"symbol":"ERR_INV_PROB_ID","num":60}}',
+        '{"ok":false,"server_time":1700000000,"error":{"symbol":"ERR_INV_PROB_ID"}}',
+        '{"ok":false,"server_time":1700000000,"error":{"num":60}}',
+        '{"ok":false,"server_time":1700000000,"error":{"symbol":"ERR_INV_PROB_ID","num":503}}',
+        '{"ok":true,"result":{}}',
+        '{"ok":false,"error":{}}',
+      ]) {
+        send.mockClear();
+        send.mockResolvedValueOnce(new Response(body, { status }));
+        await expect(submit()).rejects.toMatchObject({
+          kind: "submitOutcomeUnknown",
+          retryable: false,
+        });
+        expect(send).toHaveBeenCalledTimes(1);
+      }
+      send.mockResolvedValueOnce(
+        Response.json(
+          {
+            ok: false,
+            action,
+            server_time: 1_700_000_000,
+            error: { num: 60, symbol: "ERR_INV_PROB_ID" },
+          },
+          { status },
+        ),
+      );
       await expect(submit()).rejects.toMatchObject({
-        kind: "submitOutcomeUnknown",
-        retryable: false,
+        kind: "notFound",
+        userMessage: "Неверный идентификатор задачи",
       });
-      expect(send).toHaveBeenCalledTimes(1);
-    }
-    send.mockResolvedValueOnce(
-      Response.json(
-        {
-          ok: false,
-          action,
-          server_time: 1_700_000_000,
-          error: { num: 60, symbol: "ERR_INV_PROB_ID" },
-        },
-        { status },
-      ),
-    );
-    await expect(submit()).rejects.toMatchObject({
-      kind: "notFound",
-      userMessage: "Неверный идентификатор задачи",
-    });
-    const result = isCustomRun ? { submit_id: 5 } : { run_id: 5 };
-    send.mockResolvedValueOnce(Response.json({ ok: true, action, result }, { status }));
-    await expect(submit()).resolves.toEqual(isCustomRun ? "5" : { runId: "5" });
-  });
+      const result = { run_id: 5 };
+      send.mockResolvedValueOnce(Response.json({ ok: true, action, result }, { status }));
+      await expect(submit()).resolves.toEqual({ runId: "5" });
+    },
+  );
 
-  it("never resends a custom run after an interrupted response", async () => {
-    const send = vi.fn<Transport["send"]>().mockRejectedValue(new TypeError("disconnected"));
-    const feature = customRun(
-      client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() }),
-      () => true,
-    );
-    await expect(feature.submit({ ...input, stdin: "" })).rejects.toMatchObject({
-      kind: "submitOutcomeUnknown",
-    });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
   it("retries a lost read once and preserves caller cancellation", async () => {
     const send = vi.fn<Transport["send"]>().mockRejectedValue(new TypeError("disconnected"));
     const api = submissions(

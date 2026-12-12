@@ -8,7 +8,12 @@ import {
   useState,
 } from "react";
 
-import { type Credentials, isProviderError } from "@better-judge/contract";
+import {
+  type Credentials,
+  type CredentialStore,
+  isProviderError,
+  type Logger,
+} from "@better-judge/contract";
 
 import type { LoginAction } from "./use-login-action.ts";
 
@@ -75,14 +80,24 @@ const describeSubmitError = (error: unknown): string => {
   return loginErrorMessage(safe) ?? formatInlineError(error);
 };
 
+const resetPassword = ({
+  passwordRef,
+  setHasPassword,
+}: Pick<LoginFields, "passwordRef" | "setHasPassword">): void => {
+  const input = passwordRef.current;
+  if (input !== null) {
+    input.value = "";
+  }
+  setHasPassword(false);
+};
+
 type LoginSubmitInput = {
   readonly action: LoginAction;
   readonly fields: LoginFields;
-  readonly contestId: string;
+  readonly shouldClearPassword: boolean;
 };
 
-const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
-  const app = useContestApp();
+const useLoginSubmit = ({ action, fields, shouldClearPassword }: LoginSubmitInput) => {
   const { mutation, submit } = action;
   const { loginRef, passwordRef, setHasLogin } = fields;
   const [validationError, setValidationError] = useState<null | string>(null);
@@ -116,7 +131,10 @@ const useLoginSubmit = ({ action, fields, contestId }: LoginSubmitInput) => {
       loginRef.current.value = credentials.login;
     }
     setHasLogin(true);
-    submit({ instance: app.instance, contestId }, credentials);
+    if (shouldClearPassword) {
+      resetPassword(fields);
+    }
+    submit(credentials);
   };
 
   return {
@@ -143,10 +161,96 @@ export type LoginFormState = {
   readonly savedLogin: null | string;
 };
 
+const readSavedCredentials = async (
+  credentials: CredentialStore,
+  signal: AbortSignal,
+  logger: Logger,
+): Promise<Credentials | null> => {
+  try {
+    return await credentials.get(signal);
+  } catch {
+    // StrictMode and leaving the form both cancel an outstanding credential request.
+    if (!signal.aborted) {
+      logger.warn("Credential lookup failed");
+    }
+    return null;
+  }
+};
+
+const useSavedLogin = ({
+  initialLogin,
+  isAccountLogin,
+  loginRef,
+  passwordRef,
+  submitCredentials,
+  syncFields,
+}: {
+  readonly initialLogin: string;
+  readonly isAccountLogin: boolean;
+  readonly loginRef: LoginFields["loginRef"];
+  readonly passwordRef: LoginFields["passwordRef"];
+  readonly submitCredentials: LoginAction["submit"];
+  readonly syncFields: () => void;
+}) => {
+  const { credentials, logger } = useContestApp();
+  const [savedLogin, setSavedLogin] = useState<null | string>(null);
+
+  useEffect(() => {
+    if (credentials === undefined || initialLogin.length > 0) {
+      return;
+    }
+    const controller = new AbortController();
+    const trySaved = async (): Promise<void> => {
+      // Strict Mode immediately cleans up the first effect. Only the surviving form may ask
+      // the browser for a one-time account selection.
+      await Promise.resolve();
+      const isCancelled = () => controller.signal.aborted;
+      if (isCancelled()) {
+        return;
+      }
+      const saved = await readSavedCredentials(credentials, controller.signal, logger);
+      const login = loginRef.current;
+      const password = passwordRef.current;
+      if (
+        saved === null ||
+        login === null ||
+        password === null ||
+        controller.signal.aborted ||
+        login.value !== "" ||
+        password.value !== ""
+      ) {
+        return;
+      }
+      login.value = saved.login;
+      if (!isAccountLogin) {
+        password.value = saved.password;
+      }
+      syncFields();
+      setSavedLogin(saved.login);
+      submitCredentials(saved, true);
+    };
+    void trySaved();
+    return () => {
+      controller.abort();
+    };
+  }, [
+    isAccountLogin,
+    credentials,
+    logger,
+    initialLogin,
+    submitCredentials,
+    syncFields,
+    loginRef,
+    passwordRef,
+  ]);
+
+  return { savedLogin, setSavedLogin };
+};
+
 /** Lifecycle of the sign-in form: field presence, password manager fills, validation and submit. */
 export const useLoginForm = (
   initialLogin: string,
-  contestId: string,
+  isAccountLogin: boolean,
   action: LoginAction,
 ): LoginFormState => {
   const [hasLogin, setHasLogin] = useState(initialLogin.trim().length > 0);
@@ -161,42 +265,15 @@ export const useLoginForm = (
     [loginRef, passwordRef, setHasLogin, setHasPassword],
   );
   const syncFields = useAutofillSync(fields);
-  const submit = useLoginSubmit({ action, fields, contestId });
-  const app = useContestApp();
-  const submitCredentials = action.submit;
-  const [savedLogin, setSavedLogin] = useState<null | string>(null);
-
-  useEffect(() => {
-    const credentials = app.credentials;
-    if (credentials === undefined || initialLogin.length > 0) {
-      return;
-    }
-    const controller = new AbortController();
-    const trySaved = async (): Promise<void> => {
-      const saved = await credentials.get(controller.signal);
-      const login = loginRef.current;
-      const password = passwordRef.current;
-      if (
-        saved === null ||
-        login === null ||
-        password === null ||
-        controller.signal.aborted ||
-        login.value !== "" ||
-        password.value !== ""
-      ) {
-        return;
-      }
-      login.value = saved.login;
-      password.value = saved.password;
-      syncFields();
-      setSavedLogin(saved.login);
-      submitCredentials({ instance: app.instance, contestId }, saved);
-    };
-    void trySaved();
-    return () => {
-      controller.abort();
-    };
-  }, [app.credentials, app.instance, contestId, initialLogin, submitCredentials, syncFields]);
+  const submit = useLoginSubmit({ action, fields, shouldClearPassword: isAccountLogin });
+  const { savedLogin, setSavedLogin } = useSavedLogin({
+    initialLogin,
+    isAccountLogin,
+    loginRef,
+    passwordRef,
+    submitCredentials: action.submit,
+    syncFields,
+  });
 
   const isBusy = action.mutation.isPending;
 

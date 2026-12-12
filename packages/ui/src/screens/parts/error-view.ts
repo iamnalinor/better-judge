@@ -36,6 +36,10 @@ const PROVIDER_ERROR_COPY: Readonly<Record<ProviderErrorKind, KindCopy>> = {
     title: "Не удалось войти",
     description: "Сервер отклонил вход.",
   },
+  accountUnavailable: {
+    title: "Общий вход недоступен",
+    description: "На этом сервере недоступен API общего входа eJudge.",
+  },
   forbidden: {
     title: "Доступ запрещён",
     description: "У этого аккаунта нет прав для просмотра запрошенного ресурса.",

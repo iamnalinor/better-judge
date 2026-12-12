@@ -7,6 +7,7 @@ import type { InstanceProfile } from "./instance-profile.ts";
 import { checkStatus, type Client } from "../client/ejudge-client.ts";
 import { inertHtml } from "../client/inert-html.ts";
 import { decode, entryUrl, malformed, numericId } from "../client/validation.ts";
+import { catalogTable } from "../legacy/contest-catalog.ts";
 
 export async function probe(
   api: Client,
@@ -19,6 +20,9 @@ export async function probe(
       checkStatus(res.status);
       const body = await res.text();
       const doc = inertHtml(body);
+      if (catalogTable(doc) !== undefined) {
+        return "yes";
+      }
       if (/invalid contest/iu.test(doc.textContent)) {
         return "no";
       }

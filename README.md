@@ -1,42 +1,33 @@
 # Better Judge
 
-Провайдер-агностичные библиотеки для тестирующих систем и встраиваемый UI контестов.
+Better Judge — рабочее место для участника контеста в [eJudge](https://ejudge.ru/). Открой контест, прочитай условие и напиши решение на C, C++ или Python в редакторе рядом.
 
-```text
-better-judge/
-├── packages/
-│   ├── contract/         # доменный контракт провайдера, capabilities и модели
-│   ├── provider-ejudge/  # провайдер eJudge (JSON + legacy HTML)
-│   ├── auth/             # сессии и учётные данные
-│   ├── transport-ext/    # транспорт браузерного расширения MV3
-│   ├── adapters/         # детектор и адаптеры сайтов
-│   ├── runner/           # изолированный локальный запуск решений (WASM)
-│   └── ui/               # встраиваемые экраны, виджеты хедера и редактор
-├── apps/
-│   ├── extension/        # браузерное расширение (Chrome + Firefox MV3)
-│   └── mock/             # локальный dev-стенд поверх живого Docker eJudge
-├── e2e/                  # сквозные тесты
-└── .github/workflows/    # CI
-```
+Нажми «Запустить», чтобы проверить код в браузере на примерах из условия или на своем вводе. Версии компилятора и ограничения могут отличаться от серверных. «Отправить» передает решение в eJudge. Его вердикт и баллы появятся в том же окне.
 
-- `bun install` — установка зависимостей и Git-хука (Bun 1.4.3).
-- `bun run lint` — формат, ESLint, `tsc`, Knip, jscpd и dependency-cruiser.
-- `bun run test` — тесты Vitest. Тесты пакета живут в `packages/<пакет>/tests/`, исходники — в `src/`.
-- `bun run build` — сборка всех библиотек через TypeScript project references.
-- `bun run clean` — очистка всех `dist/` и `.cache/tsc`. Перед полной пересборкой удаляйте их вместе: сохранённый `tsBuildInfoFile` может пометить проект актуальным даже после удаления `dist/`.
+Сайт курса может встроить этот интерфейс рядом с учебными материалами. Пакет [`@iamnalinor/better-judge`](https://github.com/users/iamnalinor/packages/npm/package/better-judge) доступен в GitHub Packages. Подключение к сайту конспектов ФКН ВШЭ в работе.
 
 ## Локальный стенд
 
+Для пробного контеста используй учебный eJudge в Docker. Понадобятся [Bun](https://bun.sh/) 1.4.3 и Docker. Выполни команды из корня репозитория.
+
 ```sh
-bun install --frozen-lockfile --ignore-scripts
-bun x tsc -b
-docker compose -f docker/compose.yml up -d ejudge-3-14-0
+bun install --frozen-lockfile
+bun run tsc -b
+docker compose -f docker/compose.yml up -d --wait ejudge-3-14-0
+bun run --cwd apps/mock assets
 bun run --cwd apps/mock dev
 ```
 
-Откройте адрес Vite и войдите под тестовым аккаунтом `bj-alice` с паролем
-`test-only-alice`. После входа откроется каталог. Выберите **BJ Full** или
-откройте задачу по прямой ссылке, например `/contests/1/problem/1`. «Твики» переключают состояние связи, возможности контеста и сценарии
-локального запуска. Посылки работают через Docker eJudge. Таблица результатов скрыта, пока
-провайдер не предоставляет рейтинг контеста. Для проверки экрана включите
-«Демонстрационную таблицу результатов» в «Твиках».
+Открой <http://127.0.0.1:5173/?provider=ejudge&target=3.14.0&contest_id=1> (если порт 5173 занят, Vite выведет другой адрес). Войди под тестовой учетной записью `bj-alice` с паролем `test-only-alice` и открой контест **BJ Full**. Тестовый eJudge слушает только `127.0.0.1:8081`. Учебные посылки уходят туда же.
+
+Без параметров `provider` и `target` откроется демо с готовыми данными и имитацией запусков. Как запустить вторую версию eJudge, сменить порт или проверить сценарий в браузере, описано в [README стенда](apps/mock/README.md).
+
+## Подробнее
+
+- [Тестовые контейнеры eJudge](docker/ejudge/README.md)
+- [Браузерный запуск решений](packages/runner/README.md)
+- [UI-библиотека](packages/ui/README.md)
+- [Авторизация](packages/auth/README.md)
+- [Расширение для браузера](apps/extension/README.md)
+
+Для проверки изменений запусти `bun run lint` и `bun run test`. Команда `bun run build` собирает проект.

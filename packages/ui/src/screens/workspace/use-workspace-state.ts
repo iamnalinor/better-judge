@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   problemId as brandProblemId,
   type ContestRef,
+  type ContestSession,
   type ContestStatus,
   type DeadlineNote,
   type Language,
@@ -18,17 +19,20 @@ import {
   type UserIdentity,
 } from "@better-judge/contract";
 
+import type { ProblemResult } from "../parts/problem-results.ts";
+
 import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { useWorkspaceRunPolling } from "../parts/active-run.ts";
-import { type ProblemResult, problemResults } from "../parts/problem-results.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
   useProblemQuery,
   useRunsQuery,
   useStatementQuery,
+  useVariantQuery,
 } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
+import { variantProblems } from "../parts/variant-problems.ts";
 import {
   buildDraftKey,
   isStarterTemplate,
@@ -36,9 +40,11 @@ import {
   useProblemDraft,
   type WorkspaceDraftState,
 } from "./drafts.ts";
+import { useSidebarResults } from "./use-sidebar-results.ts";
 import { entryProblem } from "./workspace-entry.ts";
 
 export type WorkspaceModel = {
+  readonly isDeferred: boolean;
   readonly activeProblemId: ProblemId | undefined;
   readonly activeProblemSummary: ProblemSummary | undefined;
   readonly adjustedNow: number;
@@ -50,7 +56,7 @@ export type WorkspaceModel = {
   readonly hasDeadlines: boolean;
   readonly problemQuery: UseQueryResult<ProblemDetails>;
   readonly problemRunsQuery: UseQueryResult<readonly RunSummary[]>;
-  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
+  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
   readonly problems: readonly ProblemSummary[];
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
@@ -111,21 +117,22 @@ const useWorkspaceLanguages = (
 const useProblemWorkspaceData = ({
   contestRef,
   rawProblemId,
+  problems,
   runs,
   status,
   userId,
 }: {
   readonly contestRef: ContestRef;
   readonly rawProblemId: string | undefined;
+  readonly problems: readonly ProblemSummary[];
   readonly runs: readonly RunSummary[] | undefined;
   readonly status: ContestStatus | undefined;
   readonly userId: string | undefined;
 }) => {
-  const problems = status?.problems ?? [];
   const activeProblemSummary =
     rawProblemId === undefined
       ? entryProblem({ ref: contestRef, userId, problems, runs })
-      : problems.find((item) => item.id === brandProblemId(rawProblemId));
+      : status?.problems.find((item) => item.id === brandProblemId(rawProblemId));
   const activeProblemId = activeProblemSummary?.id;
 
   const problemQuery = useProblemQuery(contestRef, activeProblemId);
@@ -165,6 +172,20 @@ const useProblemWorkspaceData = ({
   };
 };
 
+const useWorkspaceProblems = (
+  ref: ContestRef,
+  status: ContestStatus | undefined,
+  hasVariant: boolean,
+): readonly ProblemSummary[] => {
+  const variant = useVariantQuery(ref);
+  return hasVariant && variant.isPending
+    ? []
+    : variantProblems(status?.problems ?? [], variant.data);
+};
+
+const hasDeferredResults = (session: ContestSession | undefined) =>
+  session?.catalogStatus !== undefined;
+
 export const useWorkspaceModel = (
   contestRef: ContestRef,
   rawProblemId?: string,
@@ -175,33 +196,40 @@ export const useWorkspaceModel = (
   const statusQuery = useContestStatusQuery(contestRef);
   const allRunsQuery = useRunsQuery(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
+  const problems = useWorkspaceProblems(
+    contestRef,
+    statusQuery.data,
+    session?.variant !== undefined,
+  );
 
   useWorkspaceRunPolling(contestRef, allRunsQuery.data, openRunId);
 
   const problem = useProblemWorkspaceData({
     contestRef,
     rawProblemId,
+    problems,
     runs: allRunsQuery.isPending ? undefined : (allRunsQuery.data ?? []),
     status: statusQuery.data,
     userId: user?.id,
   });
   const problemRunsQuery = useRunsQuery(contestRef, problem.activeProblemId);
 
-  const results = useMemo(() => {
-    if (statusQuery.data === undefined) {
-      return new Map<ProblemId, ProblemResult>();
-    }
-    const runs = [...(allRunsQuery.data ?? []), ...(problemRunsQuery.data ?? [])];
-    return problemResults(statusQuery.data, runs, problem.problemQuery.data);
-  }, [statusQuery.data, allRunsQuery.data, problemRunsQuery.data, problem.problemQuery.data]);
+  const results = useSidebarResults({
+    ref: contestRef,
+    status: statusQuery.data,
+    problems,
+    allRuns: allRunsQuery.data,
+    problemRuns: problemRunsQuery.data,
+    active: problem.problemQuery.data,
+    isWaiting: problem.problemQuery.isPending || problem.statementQuery.isPending,
+  });
 
   const hasDeadlines = session?.deadlines !== undefined;
-  const now = useNow(hasDeadlines, 60_000);
-  const adjustedNow =
-    statusQuery.data?.clockOffsetMs === undefined ? now : now + statusQuery.data.clockOffsetMs;
+  const adjustedNow = useNow(hasDeadlines, 60_000) + (statusQuery.data?.clockOffsetMs ?? 0);
 
   return {
     ...problem,
+    isDeferred: hasDeferredResults(session),
     adjustedNow,
     results,
     allRunsQuery,

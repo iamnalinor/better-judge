@@ -9,6 +9,7 @@ import {
   type DeadlineNote,
   type ProblemDetails,
   type ProblemId,
+  type ProblemSummary,
   type RunDetails,
   type RunId,
   type RunSummary,
@@ -40,9 +41,11 @@ export const useContestStatusQuery = (
 ): UseQueryResult<ContestStatus> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const user = useSessionUser(safeRef);
+  const session = useSession(safeRef);
   const isEnabled = ref !== undefined && user !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.status(safeRef, user?.id ?? ""),
+    ...(session?.catalogStatus !== undefined && { staleTime: 5000 }),
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await session.status(sig), signal),
@@ -59,9 +62,11 @@ const useProblemSessionQuery = <T>(
 ): UseQueryResult<T> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const user = useSessionUser(safeRef);
+  const session = useSession(safeRef);
   const safeProblemId = problemId ?? brandProblemId("");
   return useQuery({
     queryKey: query.key(safeRef, user?.id ?? "", safeProblemId),
+    ...(session?.catalogStatus !== undefined && { staleTime: 5000 }),
     enabled: ref !== undefined && user !== undefined && problemId !== undefined,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await query.load(session, safeProblemId, sig), signal),
@@ -137,19 +142,45 @@ export const useVariantQuery = (
 ): UseQueryResult<readonly ProblemId[]> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const session = useSession(safeRef);
-  const isEnabled = ref !== undefined && session?.variant !== undefined;
+  const user = useSessionUser(safeRef);
+  const hasVariant = session?.variant !== undefined;
+  const status = useContestStatusQuery(hasVariant ? ref : undefined);
+  const isEnabled = ref !== undefined && hasVariant && status.data !== undefined;
   return useQuery({
-    queryKey: contestQueryKeys.variant(safeRef, session?.user.id ?? ""),
+    queryKey: [...contestQueryKeys.variant(safeRef, user?.id ?? ""), user?.displayName ?? ""],
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(
-        async (active, sig) => (active.variant === undefined ? [] : await active.variant.load(sig)),
+        async (active, sig) =>
+          active.variant === undefined ? [] : await active.variant.load(sig, status.data?.problems),
         signal,
       ),
   });
 };
 
-export const useStandingsQuery = (ref: ContestRef | undefined): UseQueryResult<Standings> => {
+export const useStandingsAvailability = (ref: ContestRef | undefined): UseQueryResult<boolean> => {
+  const { safeRef, read } = useSessionQueryContext(ref);
+  const session = useSession(safeRef);
+  const user = useSessionUser(safeRef);
+  return useQuery({
+    queryKey: [
+      ...contestQueryKeys.standingsAvailability(safeRef, user?.id ?? ""),
+      user?.displayName ?? "",
+    ],
+    enabled: ref !== undefined && session?.standings?.isAvailable !== undefined,
+    staleTime: 5000,
+    queryFn: async ({ signal }) =>
+      await read(
+        async (active, sig) => (await active.standings?.isAvailable?.(sig)) ?? false,
+        signal,
+      ),
+  });
+};
+
+export const useStandingsQuery = (
+  ref: ContestRef | undefined,
+  knownProblems?: readonly ProblemSummary[],
+): UseQueryResult<Standings> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const session = useSession(safeRef);
   const isEnabled = ref !== undefined && session?.standings !== undefined;
@@ -161,7 +192,9 @@ export const useStandingsQuery = (ref: ContestRef | undefined): UseQueryResult<S
         if (active.standings === undefined) {
           throw new Error("Standings feature is unavailable");
         }
-        return await active.standings.load(sig);
+        return knownProblems === undefined
+          ? await active.standings.load(sig)
+          : await active.standings.load(sig, knownProblems);
       }, signal),
   });
 };

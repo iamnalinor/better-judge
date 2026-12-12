@@ -51,10 +51,16 @@ export type ContestAppProviderProps = {
   readonly children: ReactNode;
 };
 
+const reauthErrorMessage = (prompt: null | ReauthPromptState): string | undefined => {
+  return prompt?.sessionMismatch === true
+    ? "Судья вернул сессию другого аккаунта или соревнования. Войдите в исходный аккаунт."
+    : loginErrorMessage(prompt?.error);
+};
+
 const DefaultReauthModal = (): JSX.Element => {
   const app = useContestApp();
   const prompt = useReauthPrompt();
-  const error = loginErrorMessage(prompt?.error);
+  const error = reauthErrorMessage(prompt);
   return (
     <ReauthModal
       busy={prompt?.busy ?? false}
@@ -111,6 +117,15 @@ export const useSessionUser = (contestRef: ContestRef): undefined | UserIdentity
   return useSyncExternalStore(
     app.subscribeSessions,
     () => app.getSessionUser(contestRef),
+    () => undefined,
+  );
+};
+
+export const useAccountUser = (): undefined | UserIdentity => {
+  const app = useContestApp();
+  return useSyncExternalStore(
+    app.subscribeSessions,
+    () => app.account?.getUser(),
     () => undefined,
   );
 };

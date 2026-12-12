@@ -10,25 +10,25 @@ import {
   withProblemResult,
 } from "@better-judge/contract";
 
+import type { Client } from "../client/ejudge-client.ts";
 import type { Observe } from "../profile/instance-profile.ts";
 
-import { checkStatus, type Client, jsonReply } from "../client/ejudge-client.ts";
-import { checkLoginPage } from "../client/envelope.ts";
-import { inertHtml } from "../client/inert-html.ts";
+import { checkAborted } from "../client/retry-policy.ts";
 import { malformed, numericId } from "../client/validation.ts";
-import { decodeContest } from "../decode/contest.ts";
+import { type ContestFlags, decodeContest, decodeContestFlags } from "../decode/contest.ts";
 import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
-import { customRun } from "./submissions.ts";
 
 type Data = Pick<ContestSession, "problem" | "status"> & {
+  readonly catalogStatus: ContestSession["status"];
+  readonly current: () => ContestState;
+  readonly standingsStatus: (signal?: AbortSignal) => Promise<ContestState>;
   readonly deadlines: ContestSession["deadlines"];
-  readonly customRun: ContestSession["customRun"];
   readonly languages: () => readonly Language[];
+  readonly refreshProblemCapabilities: ContestSession["status"];
 };
 
-// A problem can be listed before the participant has a variant. Only discovery
-// tolerates local failures; opening that problem still reports the original error.
-function checkDiscoveryError(error: unknown, isTotalFailure: boolean): void {
+// Discovery tolerates local failures. Direct reads still report the judge's error.
+export function checkDiscoveryError(error: unknown, isTotalFailure = false): void {
   if (
     isTotalFailure ||
     !isProviderError(error) ||
@@ -83,18 +83,22 @@ function recordDeadlines(
   notes.set(id, history);
 }
 
-type Snapshot = {
-  contest: ContestStatus;
+type ContestState = { status: ContestStatus; flags: ContestFlags };
+
+type Snapshot = ContestState & {
   notes: Map<ProblemId, DeadlineNote[]>;
-  custom: Set<ProblemId>;
+
+  results: Map<ProblemId, ProblemSummary>;
+  retry: Set<ProblemId>;
+  expiresAt: number;
 };
 
-function visibleNotes({ contest, notes }: Snapshot): DeadlineNote[] {
+function visibleNotes({ status: contest, notes }: Snapshot): DeadlineNote[] {
   return contest.problems.flatMap(({ id }) => notes.get(id) ?? []);
 }
 
 function problemReader(api: Client, observe: Observe) {
-  return async ({ contest, notes }: Snapshot, id: ProblemId, s?: AbortSignal) => {
+  return async ({ status: contest, notes, results }: Snapshot, id: ProblemId, s?: AbortSignal) => {
     const result = await api.json(
       { action: "problem-status-json", params: { problem: numericId(id) } },
       (r) =>
@@ -108,73 +112,88 @@ function problemReader(api: Client, observe: Observe) {
       throw malformed();
     }
     recordDeadlines(notes, result, observe);
+    results.set(id, result.details);
     return result.details;
   };
 }
 
-function isTemporaryFailure(error: unknown): boolean {
+function contestReader(api: Client, ref: ContestRef) {
+  return async (s?: AbortSignal) =>
+    await api.json(
+      { action: "contest-status-json" },
+      (r) => ({ status: decodeContest(ref, r), flags: decodeContestFlags(r) }),
+      s,
+    );
+}
+
+// Only reuse complete observations across a burst of reads. A contest with
+// unknown phase cannot reliably signal a transition.
+const discoveryTtlMs = 5000;
+
+function hasCrossedDeadline(previous: Snapshot, now: number | undefined): boolean {
+  const before = previous.status.serverTime;
   return (
-    isProviderError(error) &&
-    (error.retryable ||
-      error.kind === "rateLimited" ||
-      (error.kind === "protocol" && error.cause === "http response"))
+    before !== undefined &&
+    now !== undefined &&
+    visibleNotes(previous).some(({ at }) => before < at && at <= now)
   );
 }
 
-// Neither submittability nor custom input is part of contest-status-json.
+function canReuse(previous: Snapshot, next: ContestStatus): boolean {
+  const { status: contest, expiresAt } = previous;
+  return (
+    performance.now() < expiresAt &&
+    !hasCrossedDeadline(previous, next.serverTime) &&
+    next.phase !== undefined &&
+    next.phase === contest.phase &&
+    next.startsAt === contest.startsAt &&
+    next.endsAt === contest.endsAt &&
+    next.problems.length === contest.problems.length &&
+    next.problems.every(({ id }, index) => id === contest.problems[index]?.id)
+  );
+}
+
+// Submittability is not part of contest-status-json.
 // Stage each refresh separately so late responses cannot modify the live snapshot.
-function discovery(api: Client, readProblem: ReturnType<typeof problemReader>) {
-  return async (contest: ContestStatus, previous?: Snapshot, signal?: AbortSignal) => {
-    const results = new Map<ProblemId, ProblemSummary>();
-    const snapshot: Snapshot = { contest, notes: new Map(previous?.notes), custom: new Set() };
+function discovery(readProblem: ReturnType<typeof problemReader>) {
+  return async (state: ContestState, previous?: Snapshot, signal?: AbortSignal) => {
+    const { status: contest } = state;
+    const isFresh = previous !== undefined && canReuse(previous, contest);
+    const snapshot: Snapshot = {
+      ...state,
+      notes: new Map(previous?.notes),
+      results: new Map(isFresh ? previous.results : []),
+      retry: new Set(),
+      expiresAt: isFresh ? previous.expiresAt : 0,
+    };
     await forEachProblem(
-      contest.problems.map((p) => p.id),
+      isFresh ? [...previous.retry] : contest.problems.map((p) => p.id),
       async (id) => {
         try {
-          const problem = await readProblem(snapshot, id, signal);
-          results.set(id, problem);
-          if (problem.submittable && (await hasCustomRunForm(api, id, signal))) {
-            snapshot.custom.add(id);
-          }
+          await readProblem(snapshot, id, signal);
         } catch (error) {
-          if (
-            previous !== undefined &&
-            previous.contest.phase === contest.phase &&
-            previous.custom.has(id) &&
-            isTemporaryFailure(error)
-          ) {
-            snapshot.custom.add(id);
-          }
+          snapshot.retry.add(id);
           throw error;
         }
       },
     );
+    if (!isFresh) {
+      snapshot.expiresAt = performance.now() + discoveryTtlMs;
+    }
     // Discovery already read each problem. Reuse those results for the whole sidebar.
     const problems = contest.problems.map((item) => {
-      const result = results.get(item.id);
+      const result = snapshot.results.get(item.id);
       return result === undefined ? item : withProblemResult(item, result);
     });
-    return { ...snapshot, contest: { ...contest, problems } };
+    return { ...snapshot, status: { ...contest, problems } };
   };
 }
 
-export async function contestData(
-  api: Client,
-  context: { ref: ContestRef; observe: Observe },
-  signal?: AbortSignal,
-): Promise<Data> {
-  const fetchStatus = async (s?: AbortSignal) =>
-    await api.json({ action: "contest-status-json" }, (r) => decodeContest(context.ref, r), s);
-  const readProblem = problemReader(api, context.observe);
-  const discover = discovery(api, readProblem);
-  let current = await discover(await fetchStatus(signal), undefined, signal);
-  let requested = 0;
-  let installed = 0;
-  const feature = customRun(api, (id) => current.custom.has(id));
-  const load = async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
-    const snapshot = current;
+const deadlineLoader =
+  (readProblem: ReturnType<typeof problemReader>, snapshot: Snapshot) =>
+  async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
     await forEachProblem(
-      snapshot.contest.problems.map((p) => p.id),
+      snapshot.status.problems.map((p) => p.id),
       async (id) => {
         await readProblem(snapshot, id, s);
       },
@@ -182,49 +201,79 @@ export async function contestData(
     );
     return visibleNotes(snapshot);
   };
-  return {
+
+const readStatus = async (
+  read: Data["standingsStatus"],
+  signal?: AbortSignal,
+): Promise<ContestStatus> => {
+  const { status } = await read(signal);
+  return status;
+};
+
+const updateStatus =
+  (discover: ReturnType<typeof discovery>, isDeferred: boolean) =>
+  async (next: ContestState, previous: Snapshot, signal?: AbortSignal): Promise<Snapshot> =>
+    isDeferred ? { ...previous, ...next } : await discover(next, previous, signal);
+
+export async function contestData(
+  api: Client,
+  context: { ref: ContestRef; observe: Observe; shouldDeferDiscovery?: boolean },
+  signal?: AbortSignal,
+): Promise<Data> {
+  const fetchStatus = contestReader(api, context.ref);
+  const readProblem = problemReader(api, context.observe);
+  const discover = discovery(readProblem);
+  const update = updateStatus(discover, context.shouldDeferDiscovery === true);
+  const initial = await fetchStatus(signal);
+  let current: Snapshot =
+    context.shouldDeferDiscovery === true
+      ? { ...initial, notes: new Map(), results: new Map(), retry: new Set(), expiresAt: 0 }
+      : await discover(initial, undefined, signal);
+  let initialSummary: ContestStatus | undefined = initial.status;
+  let requested = 0;
+  let installed = 0;
+  let refreshRequested = 0;
+
+  const data: Data = {
+    catalogStatus: async (s) => {
+      checkAborted(s);
+      const summary = initialSummary ?? (await readStatus(fetchStatus, s));
+      initialSummary = undefined;
+      return summary;
+    },
+    refreshProblemCapabilities: async (s) => {
+      // Only a discovery started by this request or a newer one can satisfy it.
+      refreshRequested = requested + 1;
+      initialSummary = undefined;
+      return await data.status(s);
+    },
     status: async (s) => {
+      if (initialSummary !== undefined && context.shouldDeferDiscovery === true) {
+        return await data.catalogStatus(s);
+      }
+      initialSummary = undefined;
       const request = ++requested;
       const next = await fetchStatus(s);
       if (request > installed) {
-        const snapshot = await discover(next, current, s);
+        const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
+        const snapshot = await update(next, previous, s);
+        checkAborted(s);
         if (request > installed) {
           installed = request;
           current = snapshot;
         }
       }
-      return current.contest;
+      return current.status;
     },
     problem: async (id, s) => await readProblem(current, id, s),
     get deadlines() {
-      return visibleNotes(current).length > 0 ? { load } : undefined;
+      return visibleNotes(current).length > 0
+        ? { load: deadlineLoader(readProblem, current) }
+        : undefined;
     },
-    get customRun() {
-      return current.custom.size > 0 ? feature : undefined;
-    },
-    languages: () => current.contest.languages,
+    languages: () => current.status.languages,
+    current: () => current,
+    standingsStatus: fetchStatus,
   };
-}
-
-async function hasCustomRunForm(
-  api: Client,
-  id: ProblemId,
-  signal?: AbortSignal,
-): Promise<boolean> {
-  // Both releases expose enable_user_input through the participant submit form.
-  return await api.read(
-    { action: "view-problem-submit", params: { prob_id: id } },
-    async (res) => {
-      const body = await res.text();
-      if (body.trimStart().startsWith("{")) {
-        jsonReply(body, res.status, "view-problem-submit");
-      }
-      checkStatus(res.status, body);
-      checkLoginPage(body);
-      return [...inertHtml(body).querySelectorAll("form")].some(
-        (form) => form.querySelector("[name=file_input],[name=text_form_input]") !== null,
-      );
-    },
-    signal,
-  );
+  return data;
 }

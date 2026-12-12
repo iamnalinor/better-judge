@@ -34,7 +34,7 @@ To test an invalidated session, call the server's `logout` with that session and
 
 ## Seed and stand tests
 
-- **BJ Full** uses ACM scoring and exposes standings, clarifications, custom runs and full test data. Problem B has a soft deadline on 3.14.0. Problem D uses XML on 3.10.3 and uses Markdown as its source on 3.14.0, where eJudge renders it to HTML. Both releases serve its PNG through `get-file` in legacy CGI mode with `SID` and an `EJSID` request cookie.
+- **BJ Full** uses ACM scoring and exposes standings, clarifications, custom runs and full test data. The eJudge provider does not probe or use the server’s custom input forms. Better Judge runs examples and custom input locally in the browser. Problem B has a soft deadline on 3.14.0. Problem D uses XML on 3.10.3 and uses Markdown as its source on 3.14.0, where eJudge renders it to HTML. Both releases serve its PNG through `get-file` in legacy CGI mode with `SID` and an `EJSID` request cookie.
 - **BJ Minimal** uses ACM scoring and exposes only the verdict. Participants have neither standings nor custom runs.
 - **BJ Closed** is scheduled for January 2099. Its dedicated account can log in and receive the contest-not-started business error.
 

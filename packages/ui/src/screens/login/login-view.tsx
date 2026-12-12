@@ -1,8 +1,13 @@
-import { type JSX, useEffect } from "react";
+import { type JSX, type ReactNode, useEffect } from "react";
 
-import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import {
+  useAccountUser,
+  useContestApp,
+  useRouterAdapter,
+} from "../../app/contest-app-provider.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { parseContestRoute, readSearchParams, sanitizeNextPath } from "../parts/route-params.ts";
+import { AccountDestination } from "./account-destination.tsx";
 import { LoginFormBody } from "./login-form.tsx";
 import { useLoginAction } from "./use-login-action.ts";
 import { useLoginForm } from "./use-login-form.ts";
@@ -11,6 +16,39 @@ export type LoginViewProps = {
   readonly contestId?: string;
   readonly initialLogin?: string;
   readonly onSuccess?: (contestId: string) => void;
+  readonly footnote?: ReactNode;
+};
+
+const useLoginRoute = (contestIdProp?: string) => {
+  const app = useContestApp();
+  const router = useRouterAdapter();
+  const navigate = router.useNavigate();
+  const { pathname, search } = router.useLocation();
+  const params = readSearchParams(search);
+  const next = sanitizeNextPath(params.get("next"), router.basePath);
+  const nextId =
+    next === null
+      ? undefined
+      : parseContestRoute(next.split(/[?#]/u, 1)[0] ?? "", router.basePath).contestId;
+  const contestId = [
+    contestIdProp,
+    params.get("contestId"),
+    params.get("contest_id"),
+    nextId,
+    app.defaultContestId,
+  ]
+    .map((value) => value?.trim())
+    .find((value) => value !== undefined && value.length > 0);
+  const isAccountLogin = app.account !== undefined;
+  const shouldShowCatalog = !isAccountLogin && contestId === undefined;
+  useEffect(() => {
+    if (!shouldShowCatalog) {
+      document.title = "Вход в ejudge";
+    } else if (pathname === contestHref.login(router.basePath)) {
+      void navigate(contestHref.list(router.basePath), { replace: true });
+    }
+  }, [navigate, pathname, router.basePath, shouldShowCatalog]);
+  return { contestId, isAccountLogin, next, nextId, shouldShowCatalog };
 };
 
 /** Provider-agnostic login screen; keeps password uncontrolled in DOM and clears it on unmount. */
@@ -18,60 +56,61 @@ export const LoginView = ({
   contestId: contestIdProp,
   initialLogin = "",
   onSuccess,
+  footnote,
 }: LoginViewProps): JSX.Element | null => {
-  const app = useContestApp();
-  const router = useRouterAdapter();
-  const navigate = router.useNavigate();
-  const { pathname, search } = router.useLocation();
-  const searchParams = readSearchParams(search);
-  const nextTarget = sanitizeNextPath(searchParams.get("next"), router.basePath);
-  const contestId = [
-    contestIdProp,
-    searchParams.get("contestId"),
-    searchParams.get("contest_id"),
-    nextTarget === null
-      ? undefined
-      : parseContestRoute(nextTarget.split(/[?#]/, 1)[0] ?? "", router.basePath).contestId,
-    app.defaultContestId,
-  ]
-    .map((value) => value?.trim())
-    .find((value) => value !== undefined && value.length > 0);
-
-  useEffect(() => {
-    if (contestId === undefined && pathname === contestHref.login(router.basePath)) {
-      void navigate(contestHref.list(router.basePath), { replace: true });
-    } else if (contestId !== undefined) {
-      document.title = "Вход в ejudge";
-    }
-  }, [contestId, navigate, pathname, router.basePath]);
-  return contestId === undefined ? null : (
-    <ContestLogin
+  const route = useLoginRoute(contestIdProp);
+  const user = useAccountUser();
+  if (route.shouldShowCatalog) {
+    return null;
+  }
+  if (user !== undefined && route.isAccountLogin) {
+    return (
+      <AccountDestination
+        contestId={route.nextId}
+        key={route.next}
+        nextTarget={route.next}
+        onSuccess={onSuccess}
+      />
+    );
+  }
+  const contestId = route.isAccountLogin ? undefined : route.contestId;
+  const nextTarget = route.nextId === undefined || route.nextId === contestId ? route.next : null;
+  return (
+    <SignInForm
       contestId={contestId}
+      footnote={footnote}
       initialLogin={initialLogin}
-      key={contestId}
+      isAccountLogin={route.isAccountLogin}
+      key={contestId ?? "account"}
       nextTarget={nextTarget}
       onSuccess={onSuccess}
     />
   );
 };
 
-const ContestLogin = ({
+const SignInForm = ({
   contestId,
+  footnote,
   initialLogin,
+  isAccountLogin,
   nextTarget,
   onSuccess,
 }: {
-  readonly contestId: string;
+  readonly contestId: string | undefined;
+  readonly footnote: ReactNode;
   readonly initialLogin: string;
-  readonly nextTarget: ReturnType<typeof sanitizeNextPath>;
+  readonly isAccountLogin: boolean;
+  readonly nextTarget: null | string;
   readonly onSuccess: LoginViewProps["onSuccess"];
 }): JSX.Element => {
-  const form = useLoginForm(initialLogin, contestId, useLoginAction(nextTarget, onSuccess));
+  const action = useLoginAction(contestId, nextTarget, onSuccess);
+  const form = useLoginForm(initialLogin, isAccountLogin, action);
 
   return (
     <main className="flex flex-1 items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32">
       <LoginFormBody
         canSubmit={form.canSubmit}
+        footnote={footnote}
         isBusy={form.isBusy}
         login={initialLogin}
         loginRef={form.loginRef}

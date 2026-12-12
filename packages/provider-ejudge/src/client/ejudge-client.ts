@@ -10,7 +10,7 @@ import {
 import type { Observe } from "../profile/instance-profile.ts";
 
 import { checkPasswordChangePage, type Reply, unwrap } from "./envelope.ts";
-import { execute, isSubmission, transportOperation } from "./retry-policy.ts";
+import { execute, isReadOnlyAction, isSubmission, transportOperation } from "./retry-policy.ts";
 import { entryUrl, mediaType } from "./validation.ts";
 
 export type SessionPair = { readonly SID: string; readonly EJSID: string };
@@ -45,12 +45,19 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
   }
   const body = call.params instanceof FormData ? call.params : new URLSearchParams(call.params);
   body.set("action", call.action);
-  body.set("json", "1");
+  if (call.action !== "contests-page") {
+    body.set("json", "1");
+  }
   if (pair !== undefined) {
     body.set("SID", pair.SID);
     body.set("EJSID", pair.EJSID);
   }
-  return { method: "POST", url: url.href, body };
+  return {
+    method: "POST",
+    url: url.href,
+    body,
+    ...(isReadOnlyAction(call.action) && { isReadOnly: true }),
+  };
 }
 
 export function checkStatus(status: number, body?: string): void {

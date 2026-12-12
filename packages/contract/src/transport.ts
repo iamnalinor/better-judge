@@ -1,4 +1,6 @@
 export type HttpRequest = {
+  /** Explicitly safe to replay on a stale pooled connection. Unmarked POSTs require a fresh connection. */
+  readonly isReadOnly?: boolean;
   readonly method: "GET" | "POST";
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;

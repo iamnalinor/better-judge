@@ -9,6 +9,9 @@
     "packages/*": {
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
+    "packages/provider-ejudge": {
+      "entry": ["src/index.ts", "tests/live/browser-participant.ts"]
+    },
     "packages/ui": {
       "entry": [
         "src/index.ts",
@@ -26,6 +29,8 @@
       "project": ["src/**/*.{ts,tsx,css}", "scripts/*.ts", "tests/**/*.ts"],
       "ignoreDependencies": ["tailwindcss"]
     },
-    "e2e": {}
+    "e2e": {
+      "entry": ["ejudge/browser-smoke.ts"]
+    }
   }
 }

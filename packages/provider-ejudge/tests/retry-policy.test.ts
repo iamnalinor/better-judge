@@ -1,8 +1,11 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
 import { languageId, problemId, providerError, type Transport } from "@better-judge/contract";
 
+import { client } from "../src/client/ejudge-client.ts";
 import { createEjudgeProvider } from "../src/index.ts";
+import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/client" };
 const ref = { instance, contestId: "1" };
@@ -28,6 +31,12 @@ async function opened() {
     }),
   );
   send.mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }));
+  // Session construction probes the standings and clarification pages; this stand has neither.
+  send.mockImplementation(
+    // eslint-disable-next-line @typescript-eslint/require-await -- The stand computes replies synchronously.
+    async ({ body }) =>
+      new Response(body?.get("action") === "standings" ? disabledStandings : disabledClars),
+  );
   const session = await judge.login(ref, credentials);
   send.mockClear();
   return { session, send };
@@ -77,10 +86,15 @@ describe("public provider retry policy", () => {
   it("reports missing DOM support as a provider error", async () => {
     const { judge, send } = provider();
     send.mockResolvedValueOnce(new Response("<p>Participant catalog</p>"));
-    await expect(judge.probe(instance)).rejects.toMatchObject({
-      kind: "protocol",
-      message: "protocol (DOM_UNAVAILABLE)",
-    });
+    vi.stubGlobal("document", undefined);
+    try {
+      await expect(judge.probe(instance)).rejects.toMatchObject({
+        kind: "protocol",
+        message: "protocol (DOM_UNAVAILABLE)",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("never automatically repeats logout", async () => {
@@ -101,4 +115,21 @@ describe("public provider retry policy", () => {
     await expect(result).rejects.toMatchObject({ name: "AbortError" });
     expect(send).toHaveBeenCalledTimes(1);
   });
+});
+
+it.each([
+  "login-json",
+  "enter-contest-json",
+  "logout",
+  "submit-run",
+  "unknown-action",
+  "contest-status-json",
+  "list-runs-json",
+])("isolates writes and retries only known reads for %s", async (action) => {
+  const send = vi.fn<Transport["send"]>().mockRejectedValue(new TypeError("disconnected"));
+  const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+  await expect(api.json({ action }, () => undefined)).rejects.toThrow();
+  const isReadOnly = action === "contest-status-json" || action === "list-runs-json";
+  expect(send).toHaveBeenCalledTimes(isReadOnly ? 2 : 1);
+  expect(send.mock.calls[0]?.[0].isReadOnly === true).toBe(isReadOnly);
 });
