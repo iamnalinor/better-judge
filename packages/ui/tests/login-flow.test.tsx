@@ -536,6 +536,50 @@ describe("account password manager", () => {
     },
   );
 
+  it.each([1, 2, 3])("accepts a browser-confirmed autofill on sign-in %i", async () => {
+    const saved = { login: "student1", password: "s3cret" };
+    const credentials = createMockCredentialStore();
+    const selection = Promise.withResolvers<typeof saved>();
+    credentials.get.mockReturnValueOnce(selection.promise);
+    const { login, provider } = accountProvider();
+    const { app, unmount } = mountLogin(provider, "/ejudge/login", { credentials });
+
+    await waitFor(() => {
+      expect(credentials.get).toHaveBeenCalledOnce();
+    });
+    autofill(screen.getByLabelText<HTMLInputElement>("Логин"), saved.login);
+    autofill(passwordInput(), saved.password);
+    selection.resolve(saved);
+
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledExactlyOnceWith(TEST_INSTANCE, saved, expect.any(AbortSignal));
+    });
+    expect(credentials.store).not.toHaveBeenCalled();
+    unmount();
+    app.dispose();
+  });
+
+  it("leaves different credentials typed during browser selection in the form", async () => {
+    const credentials = createMockCredentialStore();
+    const selection = Promise.withResolvers<{ login: string; password: string }>();
+    credentials.get.mockReturnValueOnce(selection.promise);
+    const { login, provider } = accountProvider();
+    const { app } = mountLogin(provider, "/ejudge/login", { credentials });
+
+    await waitFor(() => {
+      expect(credentials.get).toHaveBeenCalledOnce();
+    });
+    await enterCredentials(userEvent.setup(), "different");
+    await act(async () => {
+      selection.resolve({ login: "student1", password: "s3cret" });
+      await selection.promise;
+    });
+
+    expect(login).not.toHaveBeenCalled();
+    expect(passwordInput()).toHaveValue("different");
+    app.dispose();
+  });
+
   it("offers a manually entered password only after account acceptance", async () => {
     const user = userEvent.setup();
     const credentials = createMockCredentialStore();

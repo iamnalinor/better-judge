@@ -178,6 +178,10 @@ const readSavedCredentials = async (
   }
 };
 
+// The chooser can fill the fields before returning the same selected credential.
+const canFillSavedCredential = (login: string, password: string, saved?: Credentials): boolean =>
+  (login === "" && password === "") || (login === saved?.login && password === saved.password);
+
 const useSavedLogin = ({
   initialLogin,
   isAccountLogin,
@@ -216,16 +220,13 @@ const useSavedLogin = ({
         saved === null ||
         login === null ||
         password === null ||
-        controller.signal.aborted ||
-        login.value !== "" ||
-        password.value !== ""
+        isCancelled() ||
+        !canFillSavedCredential(login.value, password.value, isAccountLogin ? saved : undefined)
       ) {
         return;
       }
       login.value = saved.login;
-      if (!isAccountLogin) {
-        password.value = saved.password;
-      }
+      password.value = isAccountLogin ? "" : saved.password;
       syncFields();
       setSavedLogin(saved.login);
       submitCredentials(saved, true);
