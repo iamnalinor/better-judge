@@ -252,7 +252,7 @@ describe("LocalRunPanel", () => {
       (_job: RunJob): Promise<RunReport> =>
         Promise.resolve({
           kind: "executed",
-          approximate: false,
+          approximate: true,
           tests: [
             {
               id: "sample-1",
@@ -291,7 +291,7 @@ describe("LocalRunPanel", () => {
     app.dispose();
   });
 
-  it("renders compileError summary with compiler log and unknown-toolchain notice when approximate is true", async () => {
+  it("retains the compiler error and hides the default-profile notice for approximate reports", async () => {
     const user = userEvent.setup();
     const runner: Runner = {
       families: ["cpp"],
@@ -315,8 +315,8 @@ describe("LocalRunPanel", () => {
       "main.cpp:3:5: error: expected ';'",
     );
     expect(
-      screen.getByText("Профиль по умолчанию: компилятор контеста не распознан"),
-    ).toBeInTheDocument();
+      screen.queryByText("Профиль по умолчанию: компилятор контеста не распознан"),
+    ).not.toBeInTheDocument();
     app.dispose();
   });
 

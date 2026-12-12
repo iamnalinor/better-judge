@@ -12,7 +12,7 @@ import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx
 import { VerdictText } from "../kit/display/verdict.tsx";
 import { plural } from "../screens/parts/format.ts";
 import { withoutFinalNewline } from "./diff.ts";
-import { formatTestLabel, LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE } from "./local-run-model.ts";
+import { formatTestLabel } from "./local-run-model.ts";
 
 export type LocalRunResultProps = {
   readonly report: RunReport;
@@ -157,11 +157,6 @@ export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps):
         </>
       ) : (
         <SummaryLine summary={summary} />
-      )}
-      {report.approximate && (
-        <p className="m-0 rounded-md border border-rule bg-warn-bg px-3 py-1.5 text-caption text-warn">
-          {LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE}
-        </p>
       )}
       {report.kind === "executed" && (
         <ExecutedBody submittedTests={submittedTests} tests={report.tests} />
