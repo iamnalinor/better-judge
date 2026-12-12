@@ -8,6 +8,7 @@ import {
   type ContestSession,
   type ProblemDetails,
   problemId,
+  providerError,
   type RunDetails,
   runId,
   type RunSummary,
@@ -436,6 +437,31 @@ describe("run polling on screens", () => {
       app.dispose();
     },
   );
+
+  it("polls the listed run after the unlisted open run fails without details", async () => {
+    const clock = createClock();
+    const { askedFor, run, session } = twoJudgingRuns(false);
+    const opened = Promise.withResolvers<RunDetails>();
+    run.mockReturnValueOnce(opened.promise);
+    const { app } = mountScreen(
+      session,
+      <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
+      "/ejudge/2401/1?tab=runs&run=1",
+    );
+
+    await clock.advance(3000);
+    expect(askedFor("1")).toBe(1);
+    expect(askedFor("2")).toBe(0);
+
+    opened.reject(providerError({ kind: "notFound", retryable: false }, null));
+    await clock.settle();
+    expect(askedFor("2")).toBe(1);
+
+    await clock.advance(1600);
+    expect(askedFor("1")).toBe(1);
+    expect(askedFor("2")).toBe(2);
+    app.dispose();
+  });
 
   it("asks for an opened run with a final verdict once while the newer one keeps being polled", async () => {
     const clock = createClock();

@@ -20,11 +20,11 @@ export const findActiveRun = (
   return active;
 };
 
-const hasPriority = (id: null | RunId, verdict: undefined | Verdict): boolean =>
-  id !== null && (verdict === undefined || isPollableVerdict(verdict));
+const hasPriority = (id: null | RunId, verdict: undefined | Verdict, isError: boolean): boolean =>
+  id !== null && (verdict === undefined ? !isError : isPollableVerdict(verdict));
 
 // A receipt can precede both lists. Wait for its own verdict before starting a
-// background poll, even if an older submission is the only one in the list.
+// background poll, unless the details query ends in error with no known verdict.
 export const useWorkspaceRunPolling = (
   ref: ContestRef,
   runs: readonly RunSummary[] | undefined,
@@ -35,7 +35,9 @@ export const useWorkspaceRunPolling = (
     ...(initialVerdict !== undefined && { initialVerdict }),
   });
   const verdict = opened.data?.verdict ?? initialVerdict;
-  const active = hasPriority(openRunId, verdict) ? undefined : findActiveRun(runs, openRunId);
+  const active = hasPriority(openRunId, verdict, opened.isError)
+    ? undefined
+    : findActiveRun(runs, openRunId);
   useRunQuery(ref, active?.id, {
     ...(active !== undefined && { initialVerdict: active.verdict }),
   });
