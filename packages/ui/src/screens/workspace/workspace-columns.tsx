@@ -63,6 +63,7 @@ const EditorCard = ({
     selectedLangId !== undefined &&
     isSubmittable &&
     draft.code.trim().length > 0 &&
+    !submit.isJustSent &&
     !submit.isPending;
 
   return (
