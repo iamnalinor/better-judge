@@ -52,6 +52,7 @@ export const Check: IconComponent = make(<path d="M20 6 9 17l-5-5" />, 2.2);
 export const Play: IconComponent = make(
   <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />,
 );
+export const Stop: IconComponent = make(<rect height="14" rx="1.5" width="14" x="5" y="5" />);
 export const Clip: IconComponent = make(
   <path d="M21 12.5 12.6 21a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.6 8" />,
 );

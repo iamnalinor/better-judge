@@ -162,6 +162,44 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("stops the current local run and starts another without touching submission", async () => {
+    const first = Promise.withResolvers<RunReport>();
+    const second = Promise.withResolvers<RunReport>();
+    const run = vi
+      .fn<Runner["run"]>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const user = userEvent.setup();
+    const runButton = await screen.findByRole("button", { name: "Запустить" });
+    const submit = screen.getByRole("button", { name: "Отправить" });
+    const wasSubmitEnabled = !submit.hasAttribute("disabled");
+    await user.click(runButton);
+    const stop = screen.getByRole("button", { name: "Остановить" });
+    expect(stop).toBeEnabled();
+    expect(!submit.hasAttribute("disabled")).toBe(wasSubmitEnabled);
+
+    await user.click(stop);
+    expect(run.mock.calls[0]?.[1]?.aborted).toBe(true);
+    expect(screen.getByText("Локальный запуск отменён.")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[1]?.[1]?.aborted).toBe(false);
+    await act(async () => {
+      first.resolve({ kind: "executed", approximate: false, tests: [] });
+      await first.promise;
+    });
+    expect(screen.getByRole("button", { name: "Остановить" })).toBeVisible();
+    await act(async () => {
+      second.reject(new Error("fixture error"));
+      await expect(second.promise).rejects.toThrow("fixture error");
+    });
+    expect(screen.getByText("fixture error")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Запустить" })).toBeEnabled();
+    app.dispose();
+  });
+
   it("aborts pending work when the session is replaced for the same user", async () => {
     const deferred = Promise.withResolvers<RunReport>();
     const run = vi.fn<Runner["run"]>(() => deferred.promise);
@@ -203,12 +241,10 @@ describe("workspace shared LocalRunPanel integration", () => {
     const button = await screen.findByRole("button", { name: "Запустить" });
     expect(button.closest("[data-dock]") === null).toBe(wide);
     await user.click(button);
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("aria-busy", "true");
-    expect(button.querySelector(".bj-spin")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Остановить" })).toBe(button);
+    expect(button).toBeEnabled();
+    expect(button.querySelector(":scope svg rect")).not.toBeNull();
     expect(screen.getByText("Запуск")).toBeVisible();
-    expect(screen.queryByText("Остановить")).toBeNull();
-    await user.click(button);
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Редактор кода" }), {
       ctrlKey: true,
       key: "Enter",
@@ -221,6 +257,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     });
     const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
     expect(await within(output).findByText("OK")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Запустить" })).toBe(button);
     expect(button).toBeEnabled();
     expect(output.querySelector(".bj-tone-bad, .bj-tone-bad-text")).toBeNull();
     expect(within(output).getAllByText("5")).toHaveLength(2);

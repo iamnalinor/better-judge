@@ -40,6 +40,7 @@ const EditorCard = ({
   model,
   onAddTest,
   onRun,
+  onStop,
   running,
   onShowLocalOutput,
   onCheckRuns,
@@ -51,6 +52,7 @@ const EditorCard = ({
   readonly submit: ReturnType<typeof useSubmitAction>;
   readonly running: boolean;
   readonly onRun: (() => void) | undefined;
+  readonly onStop: () => void;
   readonly onShowLocalOutput: () => void;
   readonly onAddTest: (() => void) | undefined;
 }): JSX.Element => {
@@ -88,6 +90,7 @@ const EditorCard = ({
       onDismissSubmitError={submit.reset}
       onRun={onRun}
       onSelectLang={model.setLanguageId}
+      onStop={onStop}
       onSubmit={() => {
         if (canSubmit) {
           submit.send({
@@ -253,6 +256,9 @@ export const useWorkspaceEditorColumn = (
         }
         onShowLocalOutput={() => {
           controlsRef.current?.showResult();
+        }}
+        onStop={() => {
+          controlsRef.current?.stop();
         }}
         running={running}
         submit={submit}

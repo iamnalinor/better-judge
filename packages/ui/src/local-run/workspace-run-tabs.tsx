@@ -22,6 +22,7 @@ import { useWorkspaceTests } from "./workspace-tests.ts";
 
 export type WorkspaceRunControls = {
   readonly run: () => void;
+  readonly stop: () => void;
   readonly showResult: () => void;
   readonly addTest: () => void;
 };
@@ -105,6 +106,7 @@ type WorkspaceRunTabsProps = {
   readonly controls: Ref<WorkspaceRunControls>;
   readonly draftKey: string | undefined;
   readonly onRun: (tests: readonly LocalTest[]) => void;
+  readonly onStop: () => void;
   readonly result: ReactNode;
   readonly running: boolean;
   readonly samples: readonly SampleTest[];
@@ -115,13 +117,14 @@ const useWorkspaceRunControls = ({
   canRun,
   controls,
   onRun,
+  onStop,
   running,
   setTab,
   tests,
   testsRef,
   resultRef,
   addTest,
-}: Pick<WorkspaceRunTabsProps, "canRun" | "controls" | "onRun" | "running"> & {
+}: Pick<WorkspaceRunTabsProps, "canRun" | "controls" | "onRun" | "onStop" | "running"> & {
   readonly setTab: (tab: RunTab) => void;
   readonly tests: readonly LocalTest[];
   readonly testsRef: React.RefObject<HTMLDivElement | null>;
@@ -152,6 +155,7 @@ const useWorkspaceRunControls = ({
   useImperativeHandle(controls, () => ({
     addTest: handleAddTest,
     showResult,
+    stop: onStop,
     run: () => {
       if (!canRun || running) {
         return;
@@ -203,6 +207,7 @@ export const WorkspaceRunTabs = ({
   controls,
   draftKey,
   onRun,
+  onStop,
   result,
   running,
   samples,
@@ -219,6 +224,7 @@ export const WorkspaceRunTabs = ({
     canRun,
     controls,
     onRun,
+    onStop,
     running,
     setTab,
     tests: testState.tests,

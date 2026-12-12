@@ -12,7 +12,7 @@ import type {
 import type { ErrorCopy } from "../parts/error-view.ts";
 
 import { CodeEditor } from "../../editor/code-editor.tsx";
-import { Play, Spinner } from "../../kit/primitives/icons.tsx";
+import { Play, Spinner, Stop } from "../../kit/primitives/icons.tsx";
 import { IS_MAC, keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
 import { EditorFileUpload, useLoadedFile } from "./editor-file-upload.tsx";
 import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
@@ -114,10 +114,40 @@ export type WorkspaceEditorCardProps = {
   readonly mobileStatus?: ReactNode;
   readonly onDismissSubmitError: () => void;
   readonly onRun?: (() => void) | undefined;
+  readonly onStop?: (() => void) | undefined;
   readonly onAddTest?: (() => void) | undefined;
   readonly embedded?: boolean;
   readonly renderEditor?: ((props: WorkspaceEditorSlotProps) => ReactNode) | undefined;
   readonly compileOptions?: LangCompileOptionsConfig;
+};
+
+const LocalRunButton = ({
+  embedded,
+  onRun,
+  onStop,
+  running,
+}: Pick<WorkspaceEditorCardProps, "onStop" | "running"> & {
+  readonly embedded: boolean;
+  readonly onRun: () => void;
+}): JSX.Element => {
+  const isStop = running && onStop !== undefined;
+  const label = isStop ? "Остановить" : "Запустить";
+  const Icon = isStop ? Stop : Play;
+  const isWaiting = running && !isStop;
+  return (
+    <button
+      aria-busy={isWaiting}
+      aria-label={label}
+      className={`bj-press flex flex-none items-center gap-1.5 rounded-md border border-rule bg-card px-2.5 whitespace-nowrap hover:bg-wash ${embedded ? "h-11 min-w-11 justify-center text-subhead sm:px-3.5" : "h-8 text-footnote @min-[440px]:px-3"}`}
+      disabled={isWaiting}
+      onClick={isStop ? onStop : onRun}
+      title={isStop ? label : keysText(SHORTCUTS.run)}
+      type="button"
+    >
+      {isWaiting ? <Spinner size={14} /> : <Icon size={14} />}
+      <span className={embedded ? "hidden sm:inline" : undefined}>{label}</span>
+    </button>
+  );
 };
 
 const EditorActions = ({
@@ -126,6 +156,7 @@ const EditorActions = ({
   embedded = false,
   justSent,
   onRun,
+  onStop,
   onSubmit,
   running,
   sending,
@@ -137,6 +168,7 @@ const EditorActions = ({
   | "embedded"
   | "justSent"
   | "onRun"
+  | "onStop"
   | "onSubmit"
   | "running"
   | "sending"
@@ -145,18 +177,7 @@ const EditorActions = ({
   return (
     <>
       {onRun !== undefined && (
-        <button
-          aria-busy={running}
-          aria-label="Запустить"
-          className={`bj-press flex flex-none items-center gap-1.5 rounded-md border border-rule bg-card px-2.5 whitespace-nowrap hover:bg-wash ${embedded ? "h-11 min-w-11 justify-center text-subhead sm:px-3.5" : "h-8 text-footnote @min-[440px]:px-3"}`}
-          disabled={running}
-          onClick={onRun}
-          title={keysText(SHORTCUTS.run)}
-          type="button"
-        >
-          {running ? <Spinner size={14} /> : <Play size={14} />}
-          <span className={embedded ? "hidden sm:inline" : undefined}>Запустить</span>
-        </button>
+        <LocalRunButton embedded={embedded} onRun={onRun} onStop={onStop} running={running} />
       )}
       <SubmitButtonGroup
         blockingNotice={blockingNotice}

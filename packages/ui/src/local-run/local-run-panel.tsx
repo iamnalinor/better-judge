@@ -260,6 +260,7 @@ const ActiveLocalRunPanel = ({
         controls={workspaceControls}
         draftKey={workspaceDraftKey}
         onRun={startTests}
+        onStop={execution.stop}
         result={<WorkspaceRunResult canRun={canRun} state={execution.state} />}
         running={execution.state.running}
         samples={samples}
