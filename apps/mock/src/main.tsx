@@ -22,6 +22,7 @@ import { createFaultTransport } from "./fault-transport.ts";
 import { createFetchTransport } from "./fetch-transport.ts";
 import { createLazyEjudgeProvider } from "./lazy-ejudge-provider.ts";
 import { acceptedSessions } from "./live/accepted-sessions.ts";
+import { createLazyLiveRunner } from "./live/lazy-runner.ts";
 import { seedSession } from "./live/seed-session.ts";
 import { liveTarget } from "./live/target.ts";
 import { createMockRoutes, mockRouterAdapter } from "./mock-routes.tsx";
@@ -64,15 +65,16 @@ const credentials = passwordCredentialStore();
 const devRunner = createDevRunner(tweaksStore);
 const queryClient = createDefaultQueryClient();
 
-const liveRunner = async () => {
-  const { createRunner } = await import("@better-judge/runner");
-  return createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
-};
-
 const baseApp = createContestApp({
   provider,
   instance: contestInstance,
-  runner: liveTarget === undefined ? devRunner : await liveRunner(),
+  runner:
+    liveTarget === undefined
+      ? devRunner
+      : createLazyLiveRunner(async () => {
+          const { createRunner } = await import("@better-judge/runner");
+          return createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
+        }),
   credentials,
   ...(liveTarget !== undefined && {
     onSessionExpired: createSilentReauth({ provider, credentials }),

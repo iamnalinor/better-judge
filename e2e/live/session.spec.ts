@@ -37,7 +37,12 @@ test("rejects a wrong password, restores an accepted login and forgets it on sig
   const field = page.locator("input[type=password]");
   await expect(field).toBeVisible();
   await page.goto(workspace(full));
-  await expect(field).toHaveValue("");
+  await expect
+    .poll(
+      async () =>
+        await field.evaluate((input) => input instanceof HTMLInputElement && input.value === ""),
+    )
+    .toBe(true);
   await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
 });
 

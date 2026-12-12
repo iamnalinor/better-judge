@@ -3,6 +3,9 @@ import { env } from "node:process";
 
 import { manifest } from "./ejudge/stand-manifest";
 
+// Playwright 1.65.1 otherwise attaches a page accessibility snapshot on failure.
+env["PLAYWRIGHT_NO_COPY_PROMPT"] = "1";
+
 const port = Number(env["BJ_APP_PORT"] ?? 19_262);
 const baseURL = `http://127.0.0.1:${port}`;
 const tags = Object.keys(manifest.contests[0]?.expected ?? {});
@@ -25,7 +28,9 @@ export default defineConfig({
     baseURL,
     channel: "chromium",
     viewport: { width: 1440, height: 950 },
+    screenshot: "off",
     trace: "off",
+    video: "off",
     actionTimeout: 12_000,
   },
   webServer: {
