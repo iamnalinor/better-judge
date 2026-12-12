@@ -1,8 +1,8 @@
-name: Publish Better Judge 0.0.2
+name: Publish Better Judge 0.0.3
 
 on:
   push:
-    branches: [release/better-judge-0.0.2]
+    branches: [release/better-judge-0.0.3]
 
 permissions:
   contents: read
@@ -25,28 +25,28 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bunx --no-install playwright install --with-deps chromium
       - run: bun run build
-      - run: bun run verify-pack "$RUNNER_TEMP/better-judge-0.0.2.tgz"
+      - run: bun run verify-pack "$RUNNER_TEMP/better-judge-0.0.3.tgz"
       - name: Publish the verified archive
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
         run: |
-          tar -xOzf "$RUNNER_TEMP/better-judge-0.0.2.tgz" package/package.json |
-            node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if(p.name!=="@iamnalinor/better-judge" || p.version!=="0.0.2") process.exit(1)'
-          npm publish "$RUNNER_TEMP/better-judge-0.0.2.tgz" --tag next --registry https://npm.pkg.github.com
+          tar -xOzf "$RUNNER_TEMP/better-judge-0.0.3.tgz" package/package.json |
+            node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if(p.name!=="@iamnalinor/better-judge" || p.version!=="0.0.3") process.exit(1)'
+          npm publish "$RUNNER_TEMP/better-judge-0.0.3.tgz" --tag next --registry https://npm.pkg.github.com
       - name: Install from the registry in an HSE checkout
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
         run: |
-          npm view @iamnalinor/better-judge@0.0.2 version dist.integrity --registry https://npm.pkg.github.com
+          npm view @iamnalinor/better-judge@0.0.3 version dist.integrity --registry https://npm.pkg.github.com
           git clone --quiet --single-branch --branch bj/S2-09-contests-shell https://github.com/iamnalinor/hse-lecture-notes.git "$RUNNER_TEMP/hse"
-          git -C "$RUNNER_TEMP/hse" checkout --quiet 0f41ef3bf4daa40061cfb713fc3bb3134eb9f951
+          git -C "$RUNNER_TEMP/hse" checkout --quiet 47380ffbd1accf7d829934e025b35469cbd5762a
           cd "$RUNNER_TEMP/hse/web"
-          bun add --exact --ignore-scripts @iamnalinor/better-judge@0.0.2
+          bun add --exact --ignore-scripts @iamnalinor/better-judge@0.0.3
           bun install --frozen-lockfile --ignore-scripts
-          bun -e 'const pkg = await Bun.file("node_modules/@iamnalinor/better-judge/package.json").json(); if (pkg.version !== "0.0.2") process.exit(1)'
+          bun -e 'const pkg = await Bun.file("node_modules/@iamnalinor/better-judge/package.json").json(); if (pkg.version !== "0.0.3") process.exit(1)'
       - uses: actions/upload-artifact@v7
         with:
-          name: hse-better-judge-0.0.2-lockfile
+          name: hse-better-judge-0.0.3-lockfile
           path: |
             ${{ runner.temp }}/hse/web/package.json
             ${{ runner.temp }}/hse/web/bun.lock

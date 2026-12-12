@@ -15,7 +15,7 @@ export const persistCredentials = async (options: {
   readonly logger: Logger;
   readonly login: string;
   readonly password: string;
-  readonly ref: ContestRef;
+  readonly ref?: ContestRef;
 }): Promise<void> => {
   if (options.credentials === undefined) {
     return;
@@ -24,7 +24,7 @@ export const persistCredentials = async (options: {
     await options.credentials.store({ login: options.login, password: options.password });
   } catch (error) {
     options.logger.warn("Credential store failed", {
-      contestId: options.ref.contestId,
+      contestId: options.ref?.contestId,
       error: isProviderError(error) ? error.kind : "CredentialStoreError",
     });
   }

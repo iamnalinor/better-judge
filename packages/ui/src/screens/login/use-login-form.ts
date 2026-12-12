@@ -180,14 +180,14 @@ const readSavedCredentials = async (
 
 const useSavedLogin = ({
   initialLogin,
-  canUseSaved,
+  isAccountLogin,
   loginRef,
   passwordRef,
   submitCredentials,
   syncFields,
 }: {
   readonly initialLogin: string;
-  readonly canUseSaved: boolean;
+  readonly isAccountLogin: boolean;
   readonly loginRef: LoginFields["loginRef"];
   readonly passwordRef: LoginFields["passwordRef"];
   readonly submitCredentials: LoginAction["submit"];
@@ -197,7 +197,7 @@ const useSavedLogin = ({
   const [savedLogin, setSavedLogin] = useState<null | string>(null);
 
   useEffect(() => {
-    if (!canUseSaved || credentials === undefined || initialLogin.length > 0) {
+    if (credentials === undefined || initialLogin.length > 0) {
       return;
     }
     const controller = new AbortController();
@@ -216,17 +216,19 @@ const useSavedLogin = ({
         return;
       }
       login.value = saved.login;
-      password.value = saved.password;
+      if (!isAccountLogin) {
+        password.value = saved.password;
+      }
       syncFields();
       setSavedLogin(saved.login);
-      submitCredentials(saved);
+      submitCredentials(saved, true);
     };
     void trySaved();
     return () => {
       controller.abort();
     };
   }, [
-    canUseSaved,
+    isAccountLogin,
     credentials,
     logger,
     initialLogin,
@@ -242,7 +244,7 @@ const useSavedLogin = ({
 /** Lifecycle of the sign-in form: field presence, password manager fills, validation and submit. */
 export const useLoginForm = (
   initialLogin: string,
-  canUseSaved: boolean,
+  isAccountLogin: boolean,
   action: LoginAction,
 ): LoginFormState => {
   const [hasLogin, setHasLogin] = useState(initialLogin.trim().length > 0);
@@ -257,10 +259,10 @@ export const useLoginForm = (
     [loginRef, passwordRef, setHasLogin, setHasPassword],
   );
   const syncFields = useAutofillSync(fields);
-  const submit = useLoginSubmit({ action, fields, shouldClearPassword: !canUseSaved });
+  const submit = useLoginSubmit({ action, fields, shouldClearPassword: isAccountLogin });
   const { savedLogin, setSavedLogin } = useSavedLogin({
     initialLogin,
-    canUseSaved,
+    isAccountLogin,
     loginRef,
     passwordRef,
     submitCredentials: action.submit,

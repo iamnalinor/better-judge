@@ -104,7 +104,7 @@ const SignInForm = ({
   readonly onSuccess: LoginViewProps["onSuccess"];
 }): JSX.Element => {
   const action = useLoginAction(contestId, nextTarget, onSuccess);
-  const form = useLoginForm(initialLogin, !isAccountLogin, action);
+  const form = useLoginForm(initialLogin, isAccountLogin, action);
 
   return (
     <main className="flex flex-1 items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32">
