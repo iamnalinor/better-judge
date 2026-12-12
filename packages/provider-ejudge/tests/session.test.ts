@@ -15,7 +15,13 @@ const tokens = { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" };
 const login = () =>
   Response.json({
     ok: true,
-    result: { ...tokens, user_id: 1, user_login: credentials.login, contest_id: 1 },
+    result: {
+      ...tokens,
+      user_id: 1,
+      user_login: credentials.login,
+      user_name: "Student Name",
+      contest_id: 1,
+    },
   });
 const a = { id: 1, short_name: "A" };
 const b = { id: 2, short_name: "B" };

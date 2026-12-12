@@ -15,6 +15,7 @@ import { decodeRun } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
 import { AVAILABILITY_TTL_MS, type AvailabilityCache, type Phase } from "../legacy/availability.ts";
 import { clarsFeature, hasClarsPage } from "../legacy/clars.ts";
+import { participantName } from "../legacy/participant-name.ts";
 import { probeStandings, standingsFeature } from "../legacy/standings.ts";
 import { inlineEvidence, type Observe } from "../profile/instance-profile.ts";
 import { decodeStatement } from "../statement/statement.ts";
@@ -41,6 +42,7 @@ type Context = {
   available: AvailabilityCache;
   restoring?: boolean;
   shouldDeferDiscovery?: boolean;
+  shouldResolveDisplayName?: boolean;
   skipStandings?: boolean;
 };
 function credentials(initial: SessionPair) {
@@ -171,11 +173,7 @@ async function legacyFeatures(
   };
 }
 
-export async function openSession(
-  ctx: Context,
-  pair: SessionPair,
-  signal?: AbortSignal,
-): Promise<EjudgeSession> {
+function sessionConnection(ctx: Context, pair: SessionPair) {
   const auth = credentials(pair);
   const api = client({ ...ctx, instance: ctx.ref.instance }, auth.read);
   const logout: ContestSession["logout"] = async (s) => {
@@ -183,11 +181,38 @@ export async function openSession(
     auth.clear();
     await response;
   };
+  return { auth, api, logout };
+}
+
+const sessionUser = async (
+  { user, shouldResolveDisplayName }: Context,
+  {
+    api,
+    pair,
+    contestTitle,
+  }: { api: ReturnType<typeof client>; pair: SessionPair; contestTitle: string },
+  signal?: AbortSignal,
+) =>
+  shouldResolveDisplayName === true
+    ? await participantName(api, { pair, user, contestTitle }, signal)
+    : user;
+
+export async function openSession(
+  ctx: Context,
+  pair: SessionPair,
+  signal?: AbortSignal,
+): Promise<EjudgeSession> {
+  const { auth, api, logout } = sessionConnection(ctx, pair);
   try {
     const data = await contestData(api, ctx, signal);
+    const user = await sessionUser(
+      ctx,
+      { api, pair, contestTitle: data.current().status.title },
+      signal,
+    );
     const reads = sessionReads(api, ctx, auth);
     const binary = files(api);
-    const legacy = await legacyFeatures({ api, auth, data, ctx }, signal);
+    const legacy = await legacyFeatures({ api, auth, data, ctx: { ...ctx, user } }, signal);
     const session: EjudgeSession = {
       runMessages: async (id, s) =>
         await api.json(
@@ -198,7 +223,7 @@ export async function openSession(
       ref: ctx.ref,
       refreshProblemCapabilities: data.refreshProblemCapabilities,
       logout,
-      user: ctx.user,
+      user,
       status: legacy.status,
       ...(ctx.shouldDeferDiscovery === true && { catalogStatus: data.catalogStatus }),
       compilerOptions: compilerOptions(api, data.languages, auth.read),

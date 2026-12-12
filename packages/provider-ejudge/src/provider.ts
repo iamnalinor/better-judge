@@ -72,7 +72,7 @@ function instanceProfiles(transport: Transport) {
 type ProviderOptions = {
   readonly transport: Transport;
   readonly logger?: Logger;
-  /** Read official problem details on demand and defer legacy pages until contest entry. */
+  /** Defer problem details, standings and clarifications until contest entry. */
   readonly shouldDeferAccountDiscovery?: boolean;
   /** Skip legacy standings discovery and reads when the host supplies its own results. */
   readonly shouldSkipStandings?: (instance: InstanceRef) => boolean;
@@ -82,18 +82,46 @@ type ProviderOptions = {
   readonly rememberSession?: (snapshot: EjudgeSessionSnapshot) => void;
 };
 
+const participantLogin = async (
+  api: ReturnType<typeof client>,
+  { contestId, credentials }: { contestId: string; credentials: Credentials },
+  signal?: AbortSignal,
+) =>
+  await api.json(
+    {
+      action: "login-json",
+      params: {
+        contest_id: numericId(contestId),
+        login: credentials.login,
+        password: credentials.password,
+      },
+    },
+    (reply) => decodeLogin(reply.result, contestId),
+    signal,
+  );
+
 const participantSessions = (
   connection: ReturnType<typeof instanceProfiles>["connection"],
   { logger, rememberSession, shouldSkipStandings }: ProviderOptions,
 ) => {
+  type OpenContestOptions = {
+    signal: AbortSignal | undefined;
+    shouldDeferDiscovery?: boolean;
+    shouldResolveDisplayName?: boolean;
+    restoring?: boolean;
+  };
   const available: AvailabilityCache = new Map();
   const standingsOptions = (instance: InstanceRef) => ({
     skipStandings: shouldSkipStandings?.(instance) === true,
   });
   const openContest = async (
     snapshot: EjudgeSessionSnapshot,
-    signal?: AbortSignal,
-    shouldDeferDiscovery = false,
+    {
+      signal,
+      shouldDeferDiscovery = false,
+      shouldResolveDisplayName = true,
+      restoring = false,
+    }: OpenContestOptions,
   ): Promise<EjudgeSession> => {
     const { ref, user, pair } = snapshot;
     const session = await openSession(
@@ -104,41 +132,27 @@ const participantSessions = (
         user,
         available,
         shouldDeferDiscovery,
+        shouldResolveDisplayName,
+        restoring,
       },
       pair,
       signal,
     );
-    rememberSession?.(snapshot);
-    logger?.debug("eJudge participant session opened");
+    if (!restoring) {
+      rememberSession?.({ ...snapshot, user: session.user });
+      logger?.debug("eJudge participant session opened");
+    }
     return session;
   };
-  const restoreSession: EjudgeProvider["restoreSession"] = async ({ ref, user, pair }, signal) =>
-    await openSession(
-      {
-        ...connection(ref.instance),
-        ...standingsOptions(ref.instance),
-        ref,
-        user,
-        available,
-        restoring: true,
-      },
-      pair,
-      signal,
-    );
+  const restoreSession: EjudgeProvider["restoreSession"] = async (snapshot, signal) =>
+    await openContest(snapshot, { signal, restoring: true });
   const login: EjudgeProvider["login"] = async (ref, credentials, signal) => {
-    const { user, pair } = await client(connection(ref.instance)).json(
-      {
-        action: "login-json",
-        params: {
-          contest_id: numericId(ref.contestId),
-          login: credentials.login,
-          password: credentials.password,
-        },
-      },
-      (r) => decodeLogin(r.result, ref.contestId),
+    const { user, pair } = await participantLogin(
+      client(connection(ref.instance)),
+      { contestId: ref.contestId, credentials },
       signal,
     );
-    return await openContest({ ref, user, pair }, signal);
+    return await openContest({ ref, user, pair }, { signal });
   };
   return { openContest, restoreSession, login };
 };
@@ -152,7 +166,11 @@ export function createEjudgeProvider(options: ProviderOptions): EjudgeProvider {
     account: accountAccess({
       connection,
       openContest: async (snapshot, signal) =>
-        await openContest(snapshot, signal, options.shouldDeferAccountDiscovery),
+        await openContest(snapshot, {
+          signal,
+          shouldResolveDisplayName: false,
+          shouldDeferDiscovery: options.shouldDeferAccountDiscovery ?? false,
+        }),
       ...(accountSnapshots !== undefined && { snapshots: accountSnapshots }),
       ...(registrationPath !== undefined && { registrationPath }),
     }),

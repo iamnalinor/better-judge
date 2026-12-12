@@ -25,6 +25,7 @@ const payloads = {
     EJSID,
     user_id: 1,
     user_login: "student",
+    user_name: "Student Name",
     contest_id: 1,
   },
   "contest-status-json": status,

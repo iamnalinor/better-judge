@@ -3,24 +3,24 @@ import { z } from "zod";
 import {
   type AccountAccess,
   type AccountSession,
-  type ContestRef,
-  type ContestSession,
+  type ContestSummary,
   type InstanceRef,
   isProviderError,
   providerError,
-  type UserIdentity,
 } from "@better-judge/contract";
 
-import { client, jsonReply, type SessionPair } from "./client/ejudge-client.ts";
+import {
+  catalogUser,
+  type ChildOptions,
+  type EjudgeAccountSnapshot,
+  openChild,
+} from "./account-child.ts";
+import { client, jsonReply } from "./client/ejudge-client.ts";
 import { checkAborted } from "./client/retry-policy.ts";
-import { decode, entryUrl, malformed, numericId } from "./client/validation.ts";
-import { decodeLogin, decodePair, hasDisplayName } from "./decode/login.ts";
+import { decode, entryUrl, numericId } from "./client/validation.ts";
+import { decodeLogin, hasDisplayName } from "./decode/login.ts";
 
-export type EjudgeAccountSnapshot = {
-  readonly instance: InstanceRef;
-  readonly user: UserIdentity;
-  readonly pair: SessionPair;
-};
+export type { EjudgeAccountSnapshot } from "./account-child.ts";
 
 /** Keep snapshots in the host's session store, outside UI and query caches. */
 export type EjudgeAccountSnapshots = {
@@ -31,14 +31,9 @@ export type EjudgeAccountSnapshots = {
   readonly forget: (snapshot: EjudgeAccountSnapshot) => void;
 };
 
-type AccountOptions = {
-  readonly connection: (instance: InstanceRef) => Parameters<typeof client>[0];
+type AccountOptions = ChildOptions & {
   readonly registrationPath?: (instance: InstanceRef) => string | undefined;
   readonly snapshots?: EjudgeAccountSnapshots;
-  readonly openContest: (
-    snapshot: { readonly ref: ContestRef; readonly user: UserIdentity; readonly pair: SessionPair },
-    signal?: AbortSignal,
-  ) => Promise<ContestSession>;
 };
 
 const entry = z.object({ id: z.int().positive(), name: z.string() });
@@ -92,62 +87,6 @@ const registrationCall = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
-const isSamePair = (left: SessionPair, right: SessionPair): boolean =>
-  left.SID === right.SID && left.EJSID === right.EJSID;
-
-const identifyChild = async (
-  options: AccountOptions,
-  snapshot: EjudgeAccountSnapshot,
-  request: { readonly result: unknown; readonly contestId: string; readonly signal?: AbortSignal },
-): Promise<{
-  readonly ref: ContestRef;
-  readonly user: UserIdentity;
-  readonly pair: SessionPair;
-}> => {
-  const { instance, user, pair } = snapshot;
-  const { result, contestId } = request;
-  const childPair = decodePair(result);
-  if (isSamePair(childPair, pair)) {
-    throw malformed();
-  }
-  try {
-    const childUser = decodeLogin(result, contestId).user;
-    if (childUser.id !== user.id || childUser.login !== user.login) {
-      throw malformed();
-    }
-    return {
-      ref: { instance, contestId },
-      user: hasDisplayName(childUser) ? childUser : user,
-      pair: childPair,
-    };
-  } catch (error) {
-    const child = client(options.connection(instance), () => childPair);
-    await Promise.allSettled([
-      child.json({ action: "logout" }, () => undefined, AbortSignal.timeout(6000)),
-    ]);
-    throw error;
-  }
-};
-
-const openChild = async (
-  options: AccountOptions,
-  snapshot: EjudgeAccountSnapshot,
-  request: Parameters<typeof identifyChild>[2],
-): Promise<ContestSession> => {
-  const child = await identifyChild(options, snapshot, request);
-  try {
-    return await options.openContest(child, request.signal);
-  } catch (error) {
-    if (isProviderError(error) && error.kind === "sessionExpired") {
-      throw providerError(
-        { kind: "forbidden", retryable: false },
-        "contest rejected child session",
-      );
-    }
-    throw error;
-  }
-};
-
 const loadCatalog = async (
   api: ReturnType<typeof client>,
   instance: InstanceRef,
@@ -181,12 +120,11 @@ const loadCatalog = async (
 const makeAccount = (
   options: AccountOptions,
   snapshot: EjudgeAccountSnapshot,
-  registration: InstanceRef,
+  api: ReturnType<typeof client>,
 ): AccountSession => {
-  const { instance, pair } = snapshot;
+  const { instance } = snapshot;
   let user = snapshot.user;
   let isClosed = false;
-  const api = client(options.connection(registration), () => pair);
   const checkOpen = () => {
     if (isClosed) {
       throw providerError({ kind: "sessionExpired", retryable: false }, "account closed");
@@ -218,6 +156,11 @@ const makeAccount = (
           ...(signal !== undefined && { signal }),
         },
       );
+      if (isClosed || signal?.aborted === true) {
+        await Promise.allSettled([session.logout(AbortSignal.timeout(6000))]);
+        checkAborted(signal);
+        checkOpen();
+      }
       const contestant = session.user;
       user = hasDisplayName(user) ? user : contestant;
       if (!hasDisplayName(contestant)) {
@@ -237,13 +180,24 @@ const makeAccount = (
   };
 };
 
-const validateAccount = async (
-  account: AccountSession,
+const initializeAccount = async (
+  options: AccountOptions,
+  { snapshot, registration }: { snapshot: EjudgeAccountSnapshot; registration: InstanceRef },
   signal?: AbortSignal,
 ): Promise<AccountSession> => {
-  let first = await account.catalog.load(signal);
-  let hasInitialCatalog = true;
+  const api = client(options.connection(registration), () => snapshot.pair);
+  const contests = await loadCatalog(api, snapshot.instance, signal);
+  const user = await catalogUser(options, { api, snapshot, contests }, signal);
   checkAborted(signal);
+  return withInitialCatalog(makeAccount(options, { ...snapshot, user }, api), contests);
+};
+
+const withInitialCatalog = (
+  account: AccountSession,
+  initial: readonly ContestSummary[],
+): AccountSession => {
+  let first = initial;
+  let hasInitialCatalog = true;
   return {
     ...account,
     get user() {
@@ -287,13 +241,15 @@ export const accountAccess = (options: AccountOptions): AccountAccess => ({
         ),
     );
     const snapshot = { instance, user, pair };
-    const account = makeAccount(options, snapshot, registration);
     try {
-      const validated = await validateAccount(account, signal);
-      options.snapshots?.stage(snapshot);
+      const validated = await initializeAccount(options, { snapshot, registration }, signal);
+      options.snapshots?.stage({ ...snapshot, user: validated.user });
       return validated;
     } catch (error) {
-      await Promise.allSettled([account.logout(AbortSignal.timeout(6000))]);
+      const unaccepted = client(options.connection(registration), () => pair);
+      await Promise.allSettled([
+        unaccepted.json({ action: "logout" }, () => undefined, AbortSignal.timeout(6000)),
+      ]);
       throw error;
     }
   },
@@ -305,10 +261,15 @@ export const accountAccess = (options: AccountOptions): AccountAccess => ({
       }
       try {
         const registration = registerEntry(instance, options.registrationPath);
-        return await validateAccount(
-          makeAccount(options, { ...snapshot, instance }, registration),
+        const account = await initializeAccount(
+          options,
+          { snapshot: { ...snapshot, instance }, registration },
           signal,
         );
+        if (account.user !== snapshot.user) {
+          options.snapshots?.stage({ ...snapshot, instance, user: account.user });
+        }
+        return account;
       } catch (error) {
         if (
           isProviderError(error) &&

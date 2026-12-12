@@ -31,12 +31,13 @@ export function decodeLogin(
   if (contestId !== undefined && String(decode(contestLogin, value).contest_id) !== contestId) {
     throw malformed();
   }
+  const name = result.user_name ?? "";
   return {
     pair: { SID: result.SID, EJSID: result.EJSID },
     user: {
       id: String(result.user_id),
       login: result.user_login,
-      displayName: result.user_name ?? result.user_login,
+      displayName: name.trim() === "" ? result.user_login : name,
     },
   };
 }

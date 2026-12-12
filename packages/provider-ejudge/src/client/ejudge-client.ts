@@ -14,7 +14,11 @@ import { execute, isReadOnlyAction, isSubmission, transportOperation } from "./r
 import { entryUrl, mediaType } from "./validation.ts";
 
 export type SessionPair = { readonly SID: string; readonly EJSID: string };
-export type Call = { readonly action: string; readonly params?: FormData | Record<string, string> };
+export type Call = {
+  readonly action: string;
+  readonly params?: FormData | Record<string, string>;
+  readonly shouldRetryRead?: false;
+};
 export type Client = {
   readonly read: <T>(
     call: Call,
@@ -118,7 +122,7 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
   const url = entryUrl(connection.instance);
   const read: Client["read"] = async (call, consume, signal) =>
     await execute(
-      call.action,
+      { action: call.action, signal, shouldRetryRead: call.shouldRetryRead },
       async () => {
         const req = request(url, call, session?.());
         const res = await transportOperation(
@@ -132,7 +136,6 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
           bytes: async () => await transportOperation(res.bytes.bind(res)),
         });
       },
-      signal,
     );
   let requested = 0;
   let observed = 0;

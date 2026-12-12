@@ -55,7 +55,7 @@ export const isReadOnlyAction = (action: string): boolean => READS.has(action);
 
 const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 
-function canRetry(action: string, error: ProviderError): boolean {
+function canRetry(action: string, error: ProviderError, shouldRetryRead: boolean): boolean {
   const isLost = error.kind === "offline" || error.kind === "timeout";
   if (isSubmission(action)) {
     if (isLost || error.cause === "invalid reply") {
@@ -66,13 +66,20 @@ function canRetry(action: string, error: ProviderError): boolean {
     }
     return false;
   }
-  return error.retryable && isLost && isReadOnlyAction(action);
+  return shouldRetryRead && error.retryable && isLost && isReadOnlyAction(action);
 }
 
 export async function execute<T>(
-  action: string,
+  {
+    action,
+    signal,
+    shouldRetryRead = true,
+  }: {
+    action: string;
+    signal: AbortSignal | undefined;
+    shouldRetryRead: boolean | undefined;
+  },
   send: () => Promise<T>,
-  signal?: AbortSignal,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     checkAborted(signal);
@@ -85,7 +92,7 @@ export async function execute<T>(
       return value;
     } catch (error) {
       checkAborted(signal);
-      if (attempt !== 0 || !isProviderError(error) || !canRetry(action, error)) {
+      if (attempt !== 0 || !isProviderError(error) || !canRetry(action, error, shouldRetryRead)) {
         throw error;
       }
     }
