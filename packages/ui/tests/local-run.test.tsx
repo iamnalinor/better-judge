@@ -8,6 +8,7 @@ import {
   languageId,
   type ProblemId,
   problemId,
+  providerError,
   type ResourceLimits,
   type RunJob,
   type Runner,
@@ -487,6 +488,26 @@ describe("LocalRunPanel", () => {
       expect(screen.getByText("Ошибка локального запуска")).toBeInTheDocument();
     });
     expect(screen.getByText("WASM OOM (64 MiB)")).toBeInTheDocument();
+    app.dispose();
+  });
+
+  it("uses the runner asset failure copy without exposing the transport reason", async () => {
+    const runner: Runner = {
+      families: ["cpp"],
+      run: () =>
+        Promise.reject(
+          providerError({ kind: "offline", retryable: true }, new Error("unexpected redirect"), {
+            reason: "runner-asset-transport",
+            userMessage: "Не удалось загрузить среду запуска. Попробуй ещё раз",
+          }),
+        ),
+    };
+    const { app } = renderPanel({ runner });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Запустить" }));
+    expect(
+      await screen.findByText("Не удалось загрузить среду запуска. Попробуй ещё раз"),
+    ).toBeVisible();
+    expect(screen.queryByText(/runner-asset-transport|unexpected redirect/u)).toBeNull();
     app.dispose();
   });
 

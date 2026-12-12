@@ -40,6 +40,7 @@ function transportFailure(error: unknown, signal: AbortSignal) {
   signal.throwIfAborted();
   return providerError({ kind: "offline", retryable: true }, error, {
     reason: "runner-asset-transport",
+    userMessage: "Не удалось загрузить среду запуска. Попробуй ещё раз",
   });
 }
 function invalidAsset(reason: string, cause: unknown) {

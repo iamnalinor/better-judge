@@ -26,8 +26,12 @@ const INITIAL_RUN_STATE: LocalRunState = {
   cancelled: false,
 };
 
-const formatRunError = (error: unknown): string =>
-  error instanceof Error && error.message.length > 0 ? error.message : String(error);
+const formatRunError = (error: unknown): string => {
+  if (isProviderError(error) && error.userMessage !== undefined) {
+    return error.userMessage;
+  }
+  return error instanceof Error && error.message.length > 0 ? error.message : String(error);
+};
 
 const buildFailureState = (
   submittedTests: readonly LocalTest[],
