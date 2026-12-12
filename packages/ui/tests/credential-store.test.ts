@@ -242,14 +242,121 @@ describe("createContestApp with a password manager", () => {
     app.dispose();
   });
 
+  it("keeps the login failure classification but no provider secrets in the query cache", async () => {
+    const marker = "SECRET_LOGIN_CAUSE_123";
+    const failure = providerError(
+      { kind: "offline", retryable: true },
+      { request: { password: marker } },
+      { reason: marker },
+    );
+    const app = createContestApp({
+      provider: createMockProvider({ login: () => Promise.reject(failure) }),
+      instance: TEST_INSTANCE,
+    });
+    app.setSession(createMockSession());
+    const prompts = trackPrompts(app.reauth);
+    const queryKey = contestQueryKeys.status(TEST_CONTEST_REF, TEST_USER.id);
+    const result = app.queryClient.query({
+      queryKey,
+      queryFn: () =>
+        app.runWithSession(TEST_CONTEST_REF, () => Promise.reject(expired()), {
+          retryOnSessionExpired: true,
+        }),
+      retry: false,
+    });
+    await prompts.opened;
+    await app.reauth.submit({ login: TEST_USER.login, password: marker });
+
+    await expect(result).rejects.toMatchObject({ kind: "offline", retryable: true });
+    const cached = app.queryClient.getQueryState(queryKey)?.error;
+    expect(isProviderError(cached)).toBe(true);
+    expect(cached?.cause).toBeUndefined();
+    expect(cached?.message).not.toContain(marker);
+    expect(cached?.stack).not.toContain(marker);
+    expect(app.connection.getSnapshot()).toBe("reconnecting");
+    app.dispose();
+  });
+
+  it("discards a login resolved immediately after the last read aborts", async () => {
+    const credentials = createMockCredentialStore();
+    const answering = Promise.withResolvers<ContestSession>();
+    const app = createContestApp({
+      provider: createMockProvider({ login: () => answering.promise }),
+      instance: TEST_INSTANCE,
+      credentials,
+    });
+    const initial = createMockSession();
+    app.setSession(initial);
+    const prompts = trackPrompts(app.reauth);
+    const controller = new AbortController();
+    const read = vi.fn(() => Promise.reject(expired()));
+    const run = app.runWithSession(TEST_CONTEST_REF, read, {
+      retryOnSessionExpired: true,
+      signal: controller.signal,
+    });
+    await prompts.opened;
+    const submitting = app.reauth.submit({ login: TEST_USER.login, password: PASSWORD });
+    const logout = vi.fn(() => Promise.resolve());
+
+    controller.abort();
+    answering.resolve(createMockSession({ logout }));
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
+    await submitting;
+
+    expect(read).toHaveBeenCalledOnce();
+    expect.soft(app.getSession(TEST_CONTEST_REF)).toBe(initial);
+    expect.soft(credentials.store).not.toHaveBeenCalled();
+    expect(logout).toHaveBeenCalledExactlyOnceWith();
+    expect(app.reauth.getPrompt()).toBeNull();
+    app.dispose();
+  });
+
+  it("keeps the shared login alive when only one of two reads aborts", async () => {
+    const credentials = createMockCredentialStore();
+    const answering = Promise.withResolvers<ContestSession>();
+    const login = vi.fn<ContestProvider["login"]>(() => answering.promise);
+    const app = createContestApp({
+      provider: createMockProvider({ login }),
+      instance: TEST_INSTANCE,
+      credentials,
+    });
+    const initial = createMockSession();
+    app.setSession(initial);
+    const prompts = trackPrompts(app.reauth);
+    const controller = new AbortController();
+    const read = (session: ContestSession) =>
+      session === initial ? Promise.reject(expired()) : Promise.resolve("ok");
+    const first = app.runWithSession(TEST_CONTEST_REF, read, {
+      retryOnSessionExpired: true,
+      signal: controller.signal,
+    });
+    const second = app.runWithSession(TEST_CONTEST_REF, read, { retryOnSessionExpired: true });
+    await prompts.opened;
+    const submitting = app.reauth.submit({ login: TEST_USER.login, password: PASSWORD });
+
+    controller.abort();
+    await expect(first).rejects.toMatchObject({ name: "AbortError" });
+    const fresh = createMockSession();
+    answering.resolve(fresh);
+    await submitting;
+
+    await expect(second).resolves.toBe("ok");
+    expect(login).toHaveBeenCalledOnce();
+    expect(app.getSession(TEST_CONTEST_REF)).toBe(fresh);
+    expect(credentials.store).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
   it.each([
     { user: { ...TEST_USER, id: "another-user", login: "another-login" } },
     { ref: { ...TEST_CONTEST_REF, contestId: "another-contest" } },
   ])(
-    "closes a rejected session, keeps the prompt open and saves only after adoption",
+    "allows another login while the mismatched session logs out and saves only after adoption",
     async (overrides) => {
       const credentials = createMockCredentialStore();
-      const logout = vi.fn(() => Promise.resolve());
+      const logger = createMockLogger();
+      const closing = Promise.withResolvers<undefined>();
+      const logout = vi.fn(() => closing.promise);
       const rejected = createMockSession({ ...overrides, logout });
       const accepted = createMockSession();
       const login = vi
@@ -260,6 +367,7 @@ describe("createContestApp with a password manager", () => {
         provider: createMockProvider({ login }),
         instance: TEST_INSTANCE,
         credentials,
+        logger,
       });
       const initial = createMockSession();
       app.setSession(initial);
@@ -288,6 +396,12 @@ describe("createContestApp with a password manager", () => {
       });
       await app.reauth.submit({ login: TEST_USER.login, password: PASSWORD });
       await expect(run).resolves.toBe("ok");
+      closing.reject(new Error(PASSWORD));
+      await vi.waitFor(() => {
+        expect(logger.warn).toHaveBeenCalledOnce();
+      });
+      expect(logger.text()).not.toContain(PASSWORD);
+      expect(app.getSession(TEST_CONTEST_REF)).toBe(accepted);
       expect(sessionsAtStore).toEqual([accepted]);
       expect(credentials.store).toHaveBeenCalledExactlyOnceWith({
         login: TEST_USER.login,
