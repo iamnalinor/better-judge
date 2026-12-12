@@ -1,7 +1,16 @@
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadAssets } from "../src/pool/assets.ts";
 import { manifest, MAX_ASSET, requiredAssets } from "../src/protocol.ts";
+
+vi.mock(import("../src/protocol.ts"), async (original) => ({
+  ...(await original()),
+  MAX_COMPRESSED_BUNDLE: 25 * 1024 * 1024,
+  MAX_EXPANDED_ASSET: 1024,
+  MAX_EXPANDED_BUNDLE: 2048,
+}));
 
 describe("runner asset downloads", () => {
   afterEach(() => {
@@ -45,6 +54,50 @@ describe("runner asset downloads", () => {
     });
     expect(reads).toBe(hasLength ? 0 : 26);
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [1025, 1],
+    [1024, 3],
+  ])("stops oversized gzip output (%i bytes per asset)", async (size, downloads) => {
+    const packed = gzipSync(Buffer.alloc(size));
+    const hash = createHash("sha256").update(packed).digest("hex").slice(0, 16);
+    const files = Object.fromEntries(
+      requiredAssets.native.map((name) => [name, [`native.${name}.${hash}.gz`]]),
+    );
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(files))
+      .mockImplementation(() => new Response(packed));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(
+      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+    ).rejects.toMatchObject({
+      kind: "protocol",
+      retryable: false,
+      message: "protocol (runner-asset-size)",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1 + downloads);
+  });
+
+  it("counts already downloaded parts against the compressed bundle limit", async () => {
+    const first = new Uint8Array([31, 139]);
+    const hash = createHash("sha256").update(first).digest("hex").slice(0, 16);
+    const files = Object.fromEntries(
+      requiredAssets.native.map((name) => [name, [`native.${name}.${hash}.gz`, "next.gz"]]),
+    );
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(files))
+      .mockResolvedValueOnce(new Response(first))
+      .mockResolvedValueOnce(
+        new Response(null, { headers: { "Content-Length": String(MAX_ASSET) } }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    await expect(
+      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+    ).rejects.toThrow("protocol (runner-asset-size)");
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it("rejects an empty manifest before attempting to load the engine", async () => {

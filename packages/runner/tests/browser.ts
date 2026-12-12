@@ -8,7 +8,7 @@ import { chromium, type Page } from "playwright";
 
 import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
-import { brokenAssets, manifestRecovery } from "./support/assets.ts";
+import { brokenAssets, manifestRecovery, sandboxPolicy } from "./support/assets.ts";
 import { checkCompilerOptions } from "./support/compiler-options.ts";
 import { checkCppExceptions } from "./support/cpp-exceptions.ts";
 import { checkNativeLimits, checkStackLimits } from "./support/native-limits.ts";
@@ -31,6 +31,7 @@ execFileSync(process.execPath, [
   "--outfile",
   path.join(directory, "host.js"),
 ]);
+const hostPolicy = sandboxPolicy(await readFile(path.join(assets, "sandbox.html"), "utf8"));
 const probe = { requests: 0 };
 function serve(pathname: string, response: ServerResponse): void {
   if (pathname === "/probe") {
@@ -39,6 +40,7 @@ function serve(pathname: string, response: ServerResponse): void {
     return;
   }
   if (pathname === "/") {
+    response.setHeader("Content-Security-Policy", hostPolicy);
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.end('<script src="/host.js" defer></script>');
     return;
@@ -289,6 +291,7 @@ try {
   });
   assert.equal(await page.locator("iframe").count(), 0);
   await brokenAssets(page);
+  assert.equal(probe.requests, 0);
   assert.equal(
     executed(await run({ family: "c", source: sum.c, tests: sample }))[0]?.verdict,
     "OK",

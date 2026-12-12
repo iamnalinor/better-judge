@@ -114,6 +114,38 @@ describe("cached release archive", () => {
     same(await cachedArchive(pinned, directory, fetcher));
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+  it.each([true, false])(
+    "stops oversized release streams (Content-Length: %s)",
+    async (hasLength) => {
+      const directory = await cache();
+      const block = new Uint8Array(1024 * 1024);
+      const cancel = vi.fn();
+      let reads = 0;
+      const stream = new ReadableStream(
+        {
+          pull(controller) {
+            reads++;
+            if (reads <= 161) {
+              controller.enqueue(block);
+            } else {
+              controller.close();
+            }
+          },
+          cancel,
+        },
+        { highWaterMark: 0 },
+      );
+      const headers = hasLength ? { "Content-Length": String(161 * block.length) } : {};
+      const fetcher = vi.fn<Fetch>().mockResolvedValue(new Response(stream, { headers }));
+      await expect(cachedArchive(WASI_SDK_33, directory, fetcher)).rejects.toThrow(
+        "exceeds 160 MiB",
+      );
+      expect(reads).toBe(hasLength ? 0 : 161);
+      expect(cancel).toHaveBeenCalledOnce();
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- The directory was created by the test.
+      expect(await readdir(directory)).toEqual([]);
+    },
+  );
   it("downloads again when the cached archive is damaged", async () => {
     const directory = await cache();
     const bytes = new Uint8Array(Buffer.alloc(2048, 7));

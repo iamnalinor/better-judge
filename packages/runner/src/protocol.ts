@@ -2,6 +2,11 @@ import { z } from "zod";
 
 export const MAX_OUTPUT: number = 64 * 1024;
 export const MAX_ASSET: number = 25 * 1024 * 1024;
+// The native bundle is ~30 MiB compressed and ~97 MiB expanded (Clang alone is ~41 MiB).
+export const MAX_COMPRESSED_BUNDLE: number = 64 * 1024 * 1024;
+export const MAX_EXPANDED_ASSET: number = 64 * 1024 * 1024;
+export const MAX_EXPANDED_BUNDLE: number = 128 * 1024 * 1024;
+export const MAX_MANIFEST: number = 64 * 1024;
 const bytes = z.instanceof(ArrayBuffer);
 const bundle = z.record(z.string(), bytes);
 const assetName = z.string().regex(/^\w[\w.+-]*$/u);
