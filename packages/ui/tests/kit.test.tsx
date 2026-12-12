@@ -735,9 +735,14 @@ describe("Kit components smoke tests", () => {
       </>,
     );
     const contests = screen.getByRole("status", { name: "Загрузка контестов" });
-    expect(contests.querySelectorAll(":scope > div.border-b")).toHaveLength(6);
+    const section = contests.querySelector(":scope > section");
+    expect(section).toHaveAttribute("aria-hidden", "true");
+    expect(section?.querySelectorAll(":scope > div.border-b")).toHaveLength(5);
+    expect(section?.querySelectorAll(":scope > div.bj-row.pointer-events-none")).toHaveLength(4);
+    expect(section?.querySelector(":scope > div.hidden")?.children).toHaveLength(5);
+    expect(contests.textContent).toBe("");
     const taskBars = [...contests.querySelectorAll("[data-bj-task-skeleton]")];
-    expect(taskBars).toHaveLength(5);
+    expect(taskBars).toHaveLength(4);
     for (const tasks of taskBars) {
       expect(tasks.childElementCount).toBe(1);
       expect(tasks.nextElementSibling).toHaveAttribute("data-bj-result-skeleton");

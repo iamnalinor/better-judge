@@ -32,13 +32,17 @@ export const ContestProgressSkeleton = ({
 );
 
 const ContestSkeletonRow = ({ titleWidth }: { readonly titleWidth: string }): JSX.Element => (
-  <div className={`${CONTEST_ROW_COLS} items-center border-b border-rule py-3 md:py-3.5`}>
+  <div
+    className={`bj-row pointer-events-none ${CONTEST_ROW_COLS} items-center border-b border-rule py-3 md:py-3.5`}
+  >
     <span className={`ml-3 h-4 w-6 ${BAR}`} />
     <span className="min-w-0 px-3">
       <span className={`block h-5 max-w-full ${titleWidth} ${BAR}`} />
     </span>
     <ContestProgressSkeleton announce={false} />
-    <span className={`mr-3 hidden h-4 w-24 justify-self-end md:block ${BAR}`} />
+    <span className="hidden justify-self-end px-3 md:block">
+      <span className={`block h-3 w-16 ${BAR}`} />
+    </span>
   </div>
 );
 
@@ -49,17 +53,22 @@ export const ContestsSkeleton = (): JSX.Element => (
     className={`${PAGE} pt-10 pb-24 sm:pt-14`}
     role="status"
   >
-    <div className={`mb-8 h-8 w-44 ${BAR}`} />
-    <div className={`mb-3 h-6 w-20 ${BAR}`} />
-    <div className="border-b border-rule pb-2.5">
-      <div className={`h-3.5 w-full max-w-[640px] ${BAR}`} />
-    </div>
-    <ContestSkeletonRow titleWidth="w-64" />
-    <ContestSkeletonRow titleWidth="w-52" />
-    <div className={`mt-12 mb-3 h-6 w-24 ${BAR}`} />
-    <ContestSkeletonRow titleWidth="w-56" />
-    <ContestSkeletonRow titleWidth="w-72" />
-    <ContestSkeletonRow titleWidth="w-56" />
+    <div aria-hidden="true" className={`mb-8 h-8 w-32 ${BAR}`} />
+    <section aria-hidden="true">
+      <div className={`mb-2 h-6 w-12 ${BAR}`} />
+      <div
+        className={`${CONTEST_ROW_COLS} hidden items-center border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] md:grid`}
+      >
+        {["w-3.5", "w-12", "w-10", "ml-auto w-14", "ml-auto w-12"].map((width, index) => (
+          <span className="px-3 py-2.5" key={index}>
+            <span className={`block h-3 ${width} ${BAR}`} />
+          </span>
+        ))}
+      </div>
+      {["w-40", "w-56", "w-24", "w-20"].map((width) => (
+        <ContestSkeletonRow key={width} titleWidth={width} />
+      ))}
+    </section>
   </main>
 );
 
