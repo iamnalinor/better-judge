@@ -3,6 +3,7 @@ import type { JSX } from "react";
 import type { LocalRunState } from "./use-local-run.ts";
 
 import { ErrorPanel } from "../kit/feedback/error-panel.tsx";
+import { Spinner } from "../kit/primitives/icons.tsx";
 import { LocalRunResult } from "./local-run-result.tsx";
 
 export const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => (
@@ -27,7 +28,12 @@ export const WorkspaceRunResult = ({
   readonly state: LocalRunState;
 }): JSX.Element => {
   if (state.running) {
-    return <span className="sr-only">Выполняется локальный запуск</span>;
+    return (
+      <div className="m-auto flex items-center gap-2 text-muted" role="status">
+        <Spinner />
+        Запуск
+      </div>
+    );
   }
   if (state.report === null && state.error === null && !state.cancelled) {
     return (

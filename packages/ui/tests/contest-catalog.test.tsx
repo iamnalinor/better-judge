@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { type ContestSummary, problemId, runId } from "@better-judge/contract";
@@ -55,12 +55,16 @@ it("loads an account row immediately and counts only problems in the confirmed v
   const mine = { id: problemId("1"), shortName: "A", title: "Своя" };
   const other = { id: problemId("2"), shortName: "B", title: "Чужая" };
   const base = createMockSession();
+  const ready = Promise.withResolvers<boolean>();
+  const slow = { ...ref, contestId: "999" };
   const session = {
     ...base,
     status: () =>
       Promise.resolve({ ref, title: "На судье", problems: [mine, other], languages: [] }),
     runs: () =>
       Promise.resolve([
+        { id: runId("7"), problemId: mine.id, submittedAt: 1, verdict: { kind: "OK" as const } },
+        { id: runId("8"), problemId: mine.id, submittedAt: 2, verdict: { kind: "WA" as const } },
         {
           id: runId("9"),
           problemId: other.id,
@@ -79,8 +83,20 @@ it("loads an account row immediately and counts only problems in the confirmed v
       login: () =>
         Promise.resolve({
           user: TEST_USER,
-          catalog: { load: () => Promise.resolve([{ ref, title: "На сайте" }]) },
-          enter: () => Promise.resolve(session),
+          catalog: {
+            load: () =>
+              Promise.resolve([
+                { ref: slow, title: "Медленный" },
+                { ref, title: "На сайте" },
+              ]),
+          },
+          enter: async (id: string) => {
+            if (id === slow.contestId) {
+              await ready.promise;
+              throw new Error("unavailable");
+            }
+            return session;
+          },
           logout: () => Promise.resolve(),
         }),
     },
@@ -93,11 +109,23 @@ it("loads an account row immediately and counts only problems in the confirmed v
     </ContestAppProvider>,
   );
 
-  const group = within(await screen.findByRole("region", { name: "Без расписания" }));
-  expect(await group.findByText("0 / 1")).toBeVisible();
-  expect(group.getByRole("link", { name: "На сайте" })).toBeVisible();
-  expect(group.getByRole("link", { name: /Задача A\. Своя/u })).toBeVisible();
-  expect(group.queryByRole("link", { name: /Задача B/u })).toBeNull();
-  expect(group.getByTitle("Срок контеста")).toBeVisible();
+  expect(await screen.findByRole("link", { name: "На сайте" })).toBeVisible();
+  await waitFor(() => {
+    expect(app.queryClient.isFetching()).toBe(1);
+  });
+  expect(screen.getAllByRole("status", { name: "Загрузка задач" })).toHaveLength(2);
+  expect(screen.queryByText("0 / 1")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
+  ready.resolve(true);
+  expect(await screen.findByText("Прогресс недоступен")).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Загрузка задач" })).toBeNull();
+  expect(screen.queryByText("Без расписания")).toBeNull();
+  expect(screen.getByRole("link", { name: "На сайте" })).not.toHaveAttribute("title");
+  expect(screen.getByRole("link", { name: /Задача A\. Своя/u })).toHaveTextContent("WA");
+  expect(await screen.findByText("0 / 1")).toBeVisible();
+  expect(screen.getByRole("link", { name: "На сайте" })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Задача A\. Своя/u })).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Задача B/u })).toBeNull();
+  expect(screen.getByTitle("Срок контеста")).toBeVisible();
   app.dispose();
 });

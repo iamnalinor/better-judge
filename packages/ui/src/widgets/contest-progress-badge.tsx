@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import { summarizeProgress } from "../screens/parts/contest-progress.ts";
+import { countAccepted } from "../screens/parts/contest-progress.ts";
 import { plural } from "../screens/parts/format.ts";
 import {
   useContestStatusQuery,
@@ -27,8 +27,7 @@ export const ContestProgressBadge = ({
   const total = problems.length;
   const ids = new Set(problems.map(({ id }) => id));
   const visibleRuns = runs.filter((run) => ids.has(run.problemId));
-  const { solved } = summarizeProgress(visibleRuns, problems);
-  const accepted = solved.size;
+  const accepted = countAccepted(visibleRuns, problems);
   return (
     <span
       className="hidden flex-none pl-2 text-footnote whitespace-nowrap text-muted xl:inline"

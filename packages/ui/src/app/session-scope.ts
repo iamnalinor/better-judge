@@ -15,7 +15,7 @@ export type ScopeDeps = {
 
 export const finishLogout = async (
   sessions: readonly ContestSession[],
-  deps: { readonly credentials?: CredentialStore; readonly logger: Logger },
+  deps: { readonly logger: Logger },
   signal?: AbortSignal,
 ): Promise<void> => {
   for (const session of sessions) {
@@ -28,6 +28,12 @@ export const finishLogout = async (
       });
     }
   }
+};
+
+export const preventSilentLogin = async (
+  deps: { readonly credentials?: CredentialStore; readonly logger: Logger },
+  signal?: AbortSignal,
+): Promise<void> => {
   if (deps.credentials === undefined) {
     return;
   }

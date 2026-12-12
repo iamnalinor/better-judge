@@ -131,10 +131,25 @@ export const passwordCredentialStore = (
   options: PasswordCredentialStoreOptions = {},
 ): CredentialStore => {
   const logger = options.logger ?? noopLogger;
+  let prevention: Promise<void> | undefined;
   return {
-    get: async (signal) => await requestCredential(logger, signal),
+    get: async (signal) => {
+      if (prevention !== undefined) {
+        await prevention;
+        signal?.throwIfAborted();
+      }
+      return await requestCredential(logger, signal);
+    },
     preventSilentAccess: async (signal) => {
-      await preventSilentSignIn(logger, signal);
+      const pending = preventSilentSignIn(logger, signal);
+      prevention = pending;
+      try {
+        await pending;
+      } finally {
+        if (prevention === pending) {
+          prevention = undefined;
+        }
+      }
     },
     store: async (credentials, signal) => {
       await saveCredential(logger, credentials, signal);

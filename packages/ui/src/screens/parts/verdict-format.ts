@@ -23,10 +23,10 @@ export const nextRunPollDelayMs = (verdict: Verdict, pollStep: number): RunPollD
   return isWaitingVerdict(verdict) ? SLOW_POLL_INTERVAL_MS : null;
 };
 
-type RunVerdictSlice = Pick<RunSummary, "failedTest" | "score" | "verdict">;
+type RunVerdictSlice = Pick<RunSummary, "failedTest" | "score" | "showScores" | "verdict">;
 
 export const verdictDetailText = (run: RunVerdictSlice): null | string => {
-  if (run.verdict.kind === "PT" && run.score !== undefined) {
+  if (run.showScores !== false && run.verdict.kind === "PT" && run.score !== undefined) {
     return String(run.score);
   }
   if (hasFailedTest(run.verdict) && run.failedTest !== undefined && run.failedTest > 0) {
@@ -37,6 +37,9 @@ export const verdictDetailText = (run: RunVerdictSlice): null | string => {
 
 export const verdictShortLabel = (run: RunVerdictSlice): string => {
   const meta = verdictInfo(run.verdict);
+  if (run.showScores === false) {
+    return meta.code;
+  }
   if (run.verdict.kind === "PT" && run.score !== undefined) {
     return String(run.score);
   }

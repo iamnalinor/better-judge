@@ -5,6 +5,7 @@ import { problemId } from "@better-judge/contract";
 
 import { clarTime, parseClar, parseClars } from "../src/legacy/clars.ts";
 import { parseContestCatalog } from "../src/legacy/contest-catalog.ts";
+import { standingsPage } from "../src/legacy/standings-page.ts";
 import { parseStandings as parseTable } from "../src/legacy/standings.ts";
 
 const base = new URL("https://judge.invalid/cgi-bin/new-client");
@@ -104,6 +105,42 @@ describe("legacy standings markup", () => {
     expect(standings.rows[1]?.isCurrentUser).toBe(false);
     expect(standings.frozen).toBe(false);
   });
+  it.each([
+    { marker: "cell_attr_rj", value: "0", kind: "RJ", score: 0 },
+    { marker: "cell_attr_dq", value: "&nbsp;", kind: "DQ", score: undefined },
+    { marker: "cell_attr_pr", value: "0", kind: "PR", score: 0 },
+    { marker: "cell_attr_sm", value: "&nbsp;", kind: "SM", score: undefined },
+    { marker: "cell_attr_cf", value: "&nbsp;", kind: "CF", score: undefined },
+    { marker: "cell_attr_tr", value: "0", kind: "PENDING", score: 0 },
+    { marker: "cell_attr_tr", value: "<b>1</b>", kind: "PENDING", score: 1 },
+    { marker: "", value: "0", kind: "WA", score: 0 },
+    { marker: "cell_attr_first", value: "<b>1</b>", kind: "OK", score: 1 },
+  ])("reads Kirov class $marker and visible markup $value", ({ marker, value, kind, score }) => {
+    const markup = kirov.replace(
+      '<td class="st_prob">50<div>0:15:00</div></td>',
+      () => `<td class="st_prob ${marker}">${value}<div>0:15:00</div></td>`,
+    );
+    const standings = parseStandings({ ...self, markup, scoreSystem: "kirov" });
+    expect(standings.rows[0]?.cells[1]).toEqual({
+      problemId: "2",
+      verdict: { kind },
+      ...(score !== undefined && { score }),
+    });
+  });
+
+  it("leaves blank and frozen-hidden Kirov cells without a verdict and keeps ACM decoding", () => {
+    const markup = kirov.replace(
+      '<td class="st_prob"><b>100</b><div>0:10:00</div></td><td class="st_prob">50<div>0:15:00</div></td>',
+      '<td class="st_prob">&nbsp;</td><td class="st_prob cell_attr_rj">?7</td>',
+    );
+    expect(
+      parseStandings({ ...self, markup, scoreSystem: "kirov", frozen: true }).rows[0]?.cells,
+    ).toEqual([]);
+    expect(parseStandings({ ...self, markup: acm, scoreSystem: "acm" }).rows[0]?.cells).toEqual([
+      { problemId: "1", verdict: { kind: "OK" } },
+    ]);
+  });
+
   it("marks the self row only when the display name is unique", () => {
     const standings = parseStandings({
       markup: kirov.replace("bob", "alice"),
@@ -234,11 +271,9 @@ function parseStandings({
 }: Omit<Parameters<typeof parseTable>[0], "table"> & {
   markup: string;
 }) {
-  const page = document.createElement("template");
-  page.innerHTML = markup;
-  const table = page.content.querySelector("table.standings");
-  if (table === null) {
+  const page = standingsPage(markup, "running");
+  if (page.kind !== "available") {
     throw new Error("Missing standings table");
   }
-  return parseTable({ ...input, table });
+  return parseTable({ ...input, table: page.table });
 }

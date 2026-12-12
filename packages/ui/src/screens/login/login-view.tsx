@@ -108,34 +108,27 @@ const SignInForm = ({
 
   return (
     <main className="flex flex-1 items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32">
-      <div className="mx-auto w-full max-w-[380px] space-y-5">
-        <LoginFormBody
-          canSubmit={form.canSubmit}
-          isBusy={form.isBusy}
-          login={initialLogin}
-          loginRef={form.loginRef}
-          nudgeKey={form.nudgeKey}
-          onLoginChange={(value) => {
-            form.setLogin(value);
-            form.resetErrors();
-          }}
-          onPasswordPresenceChange={(hasValue) => {
-            form.setHasPassword(hasValue);
-            form.resetErrors();
-          }}
-          onSubmit={form.handleSubmit}
-          onSyncFields={form.syncFields}
-          passwordRef={form.passwordRef}
-          savedLogin={form.savedLogin}
-          {...(form.errorText !== undefined && { errorText: form.errorText })}
-        />
-        {form.isBusy && isAccountLogin && (
-          <button className="text-subhead text-ink underline" onClick={form.cancel} type="button">
-            Отменить вход
-          </button>
-        )}
-        {footnote}
-      </div>
+      <LoginFormBody
+        canSubmit={form.canSubmit}
+        footnote={footnote}
+        isBusy={form.isBusy}
+        login={initialLogin}
+        loginRef={form.loginRef}
+        nudgeKey={form.nudgeKey}
+        onLoginChange={(value) => {
+          form.setLogin(value);
+          form.resetErrors();
+        }}
+        onPasswordPresenceChange={(hasValue) => {
+          form.setHasPassword(hasValue);
+          form.resetErrors();
+        }}
+        onSubmit={form.handleSubmit}
+        onSyncFields={form.syncFields}
+        passwordRef={form.passwordRef}
+        savedLogin={form.savedLogin}
+        {...(form.errorText !== undefined && { errorText: form.errorText })}
+      />
     </main>
   );
 };

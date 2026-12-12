@@ -19,7 +19,7 @@ import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
 export type WorkspaceDesktopLayoutProps = {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
+  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
   readonly onPickProblem: (id: ProblemId) => void;
   readonly renderStatement: (width: number) => ReactNode;
   readonly editorCard: ReactNode;
@@ -264,7 +264,7 @@ export const WorkspaceMobileLayout = ({
 }: {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly results: ReadonlyMap<ProblemId, ProblemResult>;
+  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
   readonly onPickProblem: (id: ProblemId) => void;
   readonly statementPane: ReactNode;
   readonly editorCard: ReactNode;

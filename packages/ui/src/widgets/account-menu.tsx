@@ -1,5 +1,8 @@
 import { type JSX, useState } from "react";
 
+import type { UserIdentity } from "@better-judge/contract";
+
+import { isAccountUser } from "../app/account-store.ts";
 import {
   useAccountUser,
   useActiveUser,
@@ -26,6 +29,16 @@ const resolveLogoutTarget = (basePath: string, contestId: string | undefined): s
     : buildQueryHref(contestHref.login(basePath), new URLSearchParams({ contestId }));
 };
 
+const hasNamedContest = (
+  account: undefined | UserIdentity,
+  contestant: undefined | UserIdentity,
+): boolean =>
+  account !== undefined &&
+  contestant !== undefined &&
+  isAccountUser(account, contestant) &&
+  contestant.displayName !== contestant.login &&
+  contestant.displayName.trim() !== "";
+
 const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () => void) => {
   const app = useContestApp();
   const router = useRouterAdapter();
@@ -34,7 +47,11 @@ const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () =>
   const contestUser = useSessionUser(contestRef ?? { instance: EMPTY_INSTANCE, contestId: "" });
   const fallbackUser = useActiveUser();
   const accountUser = useAccountUser();
-  const user = accountUser ?? (contestRef === undefined ? fallbackUser : contestUser);
+  const scopedUser = contestRef === undefined ? fallbackUser : contestUser;
+  const accountDisplay = hasNamedContest(accountUser, contestUser)
+    ? contestUser
+    : (fallbackUser ?? accountUser);
+  const user = accountUser === undefined ? scopedUser : accountDisplay;
   const [isBusy, setIsBusy] = useState(false);
 
   const targetHref =
@@ -51,6 +68,10 @@ const useAccountLogout = (contestIdProp: string | undefined, onLoggedOut?: () =>
       await (accountUser !== undefined || contestRef === undefined
         ? app.logoutAll()
         : app.logout(contestRef));
+      // A new account can already be signed in while the old network logout is finishing.
+      if (accountUser !== undefined && app.account?.getUser() !== undefined) {
+        return;
+      }
       if (onLoggedOut === undefined) {
         void navigate(targetHref);
       } else {

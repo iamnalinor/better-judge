@@ -12,7 +12,7 @@ import {
   type UserIdentity,
 } from "@better-judge/contract";
 
-import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 
@@ -20,6 +20,11 @@ type Preview = {
   readonly status: ContestStatus;
   readonly runs: readonly RunSummary[] | undefined;
   readonly deadlines: readonly DeadlineNote[];
+};
+
+type UnfilteredPreview = Preview & {
+  readonly variant: readonly ProblemId[] | undefined;
+  readonly requiresName: boolean;
 };
 
 export type ContestPreview = {
@@ -45,12 +50,11 @@ const previewQueue = () => {
   };
 };
 
-const visibleRuns = (
+const settledRuns = (
   runs: PromiseSettledResult<readonly RunSummary[]>,
-  visible: ReadonlySet<ProblemId>,
 ): readonly RunSummary[] | undefined => {
   if (runs.status === "fulfilled") {
-    return runs.value.filter((run) => visible.has(run.problemId));
+    return runs.value;
   }
   if (isProviderError(runs.reason) && runs.reason.kind === "sessionExpired") {
     throw runs.reason;
@@ -58,30 +62,46 @@ const visibleRuns = (
   return undefined;
 };
 
-const loadPreview = async (session: ContestSession, signal?: AbortSignal): Promise<Preview> => {
+const hasName = (user: undefined | UserIdentity): boolean =>
+  user !== undefined && user.displayName.trim() !== "" && user.displayName !== user.login;
+
+const loadPreview = async (
+  session: ContestSession,
+  signal?: AbortSignal,
+): Promise<UnfilteredPreview> => {
+  const requiresName = session.variant !== undefined && !hasName(session.user);
+  const summary = (session.catalogStatus ?? session.status)(signal);
+  const loadVariant = async () => {
+    const { problems } = await summary;
+    return await session.variant?.load(signal, problems);
+  };
   const [status, runs, variant, deadlines] = await Promise.allSettled([
-    session.status(signal),
+    summary,
     session.runs({}, signal),
-    session.variant?.load(signal),
+    loadVariant(),
     session.deadlines?.load(signal),
   ]);
   if (status.status === "rejected") {
     throw status.reason;
   }
-  const problems = variantProblems(
-    status.value.problems,
-    variant.status === "fulfilled" ? variant.value : undefined,
-  );
+  return {
+    status: status.value,
+    runs: settledRuns(runs),
+    variant: variant.status === "fulfilled" ? variant.value : undefined,
+    deadlines: deadlines.status === "fulfilled" ? (deadlines.value ?? []) : [],
+    requiresName,
+  };
+};
+
+const selectVariant = (data: UnfilteredPreview, namedVariant?: readonly ProblemId[]): Preview => {
+  const problems = variantProblems(data.status.problems, namedVariant ?? data.variant);
   const visible = new Set(problems.map(({ id }) => id));
   return {
-    status: { ...status.value, problems },
-    runs: visibleRuns(runs, visible),
-    deadlines:
-      deadlines.status === "fulfilled"
-        ? (deadlines.value ?? []).filter(
-            (note) => note.problemId === undefined || visible.has(note.problemId),
-          )
-        : [],
+    status: { ...data.status, problems },
+    runs: data.runs?.filter((run) => visible.has(run.problemId)),
+    deadlines: data.deadlines.filter(
+      (note) => note.problemId === undefined || visible.has(note.problemId),
+    ),
   };
 };
 
@@ -90,6 +110,7 @@ export const useAccountPreviews = (
   user: undefined | UserIdentity,
 ): ReadonlyMap<string, ContestPreview> => {
   const app = useContestApp();
+  const name = useActiveUser();
   const schedule = useMemo(() => previewQueue(), []);
   const queries = useQueries({
     queries:
@@ -99,7 +120,7 @@ export const useAccountPreviews = (
             queryKey: [...contestQueryKeys.contestScope(ref), user.id, "catalogPreview"],
             retry: false,
             staleTime: PREVIEW_FRESH_MS,
-            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Preview> =>
+            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> =>
               await schedule(async () => {
                 signal.throwIfAborted();
                 await app.account?.enter(ref);
@@ -114,10 +135,44 @@ export const useAccountPreviews = (
               }),
           })),
   });
+  // Earlier rows can finish before another contest supplies the same account's name.
+  // Reapply just the variant, using the initially loaded problems and runs.
+  const refinements = useQueries({
+    queries: contests.map(({ ref }, index) => {
+      const data = queries[index]?.data;
+      return {
+        queryKey: [
+          ...contestQueryKeys.contestScope(ref),
+          user?.id ?? "",
+          "catalogVariant",
+          name?.displayName ?? "",
+        ],
+        enabled: user !== undefined && hasName(name) && data?.requiresName === true,
+        staleTime: PREVIEW_FRESH_MS,
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+          const variant = await app.runWithSession(
+            ref,
+            async (session, sig) => await session.variant?.load(sig, data?.status.problems),
+            { signal },
+          );
+          return variant ?? null;
+        },
+      };
+    }),
+  });
   return new Map(
     contests.flatMap(({ ref }, index) => {
       const query = queries[index];
-      return query === undefined ? [] : [[ref.contestId, query]];
+      if (query === undefined) {
+        return [];
+      }
+      const variant = refinements[index];
+      const data =
+        query.data === undefined ||
+        (query.data.requiresName && hasName(name) && variant?.isPending === true)
+          ? undefined
+          : selectVariant(query.data, variant?.data ?? undefined);
+      return [[ref.contestId, { data, isError: query.isError }]];
     }),
   );
 };

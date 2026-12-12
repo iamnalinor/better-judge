@@ -26,7 +26,7 @@ import { runSource } from "./run-source.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
-  /** Recheck deadlines and custom input immediately, even during a burst of status reads. */
+  /** Recheck deadlines and problem results immediately, even during a burst of status reads. */
   readonly refreshProblemCapabilities: ContestSession["status"];
   readonly runMessages: (
     id: RunId,
@@ -40,6 +40,8 @@ type Context = {
   observe: Observe;
   available: AvailabilityCache;
   restoring?: boolean;
+  shouldDeferDiscovery?: boolean;
+  skipStandings?: boolean;
 };
 function credentials(initial: SessionPair) {
   let pair: SessionPair | undefined = initial;
@@ -141,7 +143,7 @@ async function legacyFeatures(
     startedAt: () => data.current().flags.startedAt,
     beginRead: inboxPage.beginRead,
   };
-  const standings = standingsFeature(table);
+  const standings = ctx.skipStandings === true ? undefined : standingsFeature(table);
   const clars = clarsFeature(messages);
   const probeTable = async (phase: Phase, s: AbortSignal) => await probeStandings(table, phase, s);
   const probeInbox = async (_phase: Phase, s: AbortSignal) => ({
@@ -151,11 +153,13 @@ async function legacyFeatures(
   const refresh = async (s?: AbortSignal) => {
     const phase = data.current().status.phase;
     await Promise.all([
-      tablePage.refresh(probeTable, phase, s),
+      standings === undefined ? undefined : tablePage.refresh(probeTable, phase, s),
       inboxPage.refresh(probeInbox, phase, s),
     ]);
   };
-  await refresh(signal);
+  if (ctx.shouldDeferDiscovery !== true) {
+    await refresh(signal);
+  }
   return {
     standings: () => (tablePage.visible() ? standings : undefined),
     clars: () => (inboxPage.visible() ? clars : undefined),
@@ -196,6 +200,7 @@ export async function openSession(
       logout,
       user: ctx.user,
       status: legacy.status,
+      ...(ctx.shouldDeferDiscovery === true && { catalogStatus: data.catalogStatus }),
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
       ...submissions(api),
@@ -210,7 +215,6 @@ export async function openSession(
     return Object.defineProperties(session, {
       standings: { enumerable: true, get: legacy.standings },
       clars: { enumerable: true, get: legacy.clars },
-      customRun: { enumerable: true, get: () => data.customRun },
       deadlines: { enumerable: true, get: () => data.deadlines },
       runTest: {
         enumerable: true,

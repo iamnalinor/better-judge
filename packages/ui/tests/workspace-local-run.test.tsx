@@ -17,7 +17,7 @@ import {
 
 const adapter = reactRouterAdapter("/ejudge");
 
-const mountWorkspace = async (runner?: Runner, hasSamples = true) => {
+const mountWorkspace = async (runner?: Runner, sampleCount = 1) => {
   const app = createContestApp({
     provider: createMockProvider(),
     instance: TEST_INSTANCE,
@@ -33,7 +33,7 @@ const mountWorkspace = async (runner?: Runner, hasSamples = true) => {
     submittable: true,
     limits: { timeMs: 1000, memoryBytes: 64 * 1024 * 1024 },
     languages: [languageId("1")],
-    samples: hasSamples ? [{ input: "2 3\n", expected: "5\n" }] : [],
+    samples: Array.from({ length: sampleCount }, () => ({ input: "2 3\n", expected: "5\n" })),
   };
   app.setSession({
     ...base,
@@ -78,8 +78,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     const user = userEvent.setup();
     const { app } = await mountWorkspace();
 
-    expect(await screen.findByRole("tab", { name: "Вывод запуска", selected: true })).toBeVisible();
-    await user.click(await screen.findByRole("tab", { name: "Тесты 1" }));
+    expect(await screen.findByRole("tab", { name: "Тесты 1", selected: true })).toBeVisible();
     const localRunRegion = screen.getByRole("region", { name: "Локальный запуск" });
     expect(within(localRunRegion).getByRole("textbox", { name: "Ввод" })).toHaveValue("2 3\n");
     expect(within(localRunRegion).getByRole("textbox", { name: "Ожидаемый вывод" })).toHaveValue(
@@ -94,10 +93,10 @@ describe("workspace shared LocalRunPanel integration", () => {
     const customInput = screen.getByRole("textbox", { name: "Ввод" });
     await user.type(customInput, "10 20");
     expect(customInput).toHaveValue("10 20");
-    await user.click(screen.getByRole("button", { name: "Удалить Тест 1" }));
-    expect(screen.queryByRole("button", { name: "Тест 1" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Удалить Тест 2" }));
+    expect(screen.queryByRole("button", { name: "Тест 2" })).toBeNull();
     fireEvent.keyDown(document.body, { code: "KeyZ", key: "z", ctrlKey: true });
-    expect(screen.getByRole("button", { name: "Тест 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Тест 2" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("textbox", { name: "Ввод" })).toHaveValue("10 20");
     app.dispose();
   });
@@ -107,7 +106,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     const run = vi.fn<Runner["run"]>(() =>
       Promise.resolve({ kind: "executed", approximate: false, tests: [] }),
     );
-    const { app } = await mountWorkspace({ families: ["c"], run }, false);
+    const { app } = await mountWorkspace({ families: ["c"], run }, 0);
 
     const runButton = await screen.findByRole("button", { name: "Запустить" });
     await user.click(runButton);
@@ -178,7 +177,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(button.querySelector(".bj-spin")).not.toBeNull();
-    expect(screen.queryByText("Запуск")).toBeNull();
+    expect(screen.getByText("Запуск")).toBeVisible();
     expect(screen.queryByText("Остановить")).toBeNull();
     await user.click(button);
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Редактор кода" }), {
@@ -206,4 +205,34 @@ describe("workspace shared LocalRunPanel integration", () => {
     expect(within(output).getByText("4").parentElement).toHaveClass("bj-tone-bad-text");
     app.dispose();
   });
+});
+
+it.each([0, 3])("numbers custom tests consistently after %i examples", async (count) => {
+  localStorage.clear();
+  const user = userEvent.setup();
+  const { app } = await mountWorkspace(
+    {
+      families: ["c"],
+      run: ({ tests }) =>
+        Promise.resolve({
+          kind: "executed",
+          approximate: false,
+          tests: tests.map(({ id }) => ({
+            id,
+            verdict: "OK" as const,
+            expected: "5",
+            stdout: "5",
+            stderr: "",
+          })),
+        }),
+    },
+    count,
+  );
+  await user.click(await screen.findByRole("button", { name: "Добавить тест" }));
+  const name = `Тест ${String(count + 1)}`;
+  expect(screen.getByRole("button", { name })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Запустить" }));
+  const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+  expect(await within(output).findByText(name)).toBeVisible();
+  app.dispose();
 });

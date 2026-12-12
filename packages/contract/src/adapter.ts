@@ -24,7 +24,13 @@ const decorateSession = async (
 ): Promise<ContestSession> => {
   const { instance } = session.ref;
   try {
-    const context = { transport: provider.transport, instance, user: session.user };
+    const context = {
+      transport: provider.transport,
+      instance,
+      get user() {
+        return session.user;
+      },
+    };
     // eslint-disable-next-line unicorn/no-array-reduce -- Each immutable decorator consumes the session returned by its predecessor.
     return matching.reduce((current, adapter) => adapter.decorate(current, context), session);
   } catch (error) {
@@ -64,6 +70,9 @@ const adaptAccount = (
     const catalog = matching.find((adapter) => adapter.catalog !== undefined)?.catalog;
     return {
       ...account,
+      get user() {
+        return account.user;
+      },
       catalog:
         catalog === undefined
           ? account.catalog

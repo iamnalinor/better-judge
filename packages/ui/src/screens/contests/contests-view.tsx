@@ -1,6 +1,6 @@
 import { type JSX, useEffect } from "react";
 
-import type { ContestRef, ContestStatus, ContestSummary, RunSummary } from "@better-judge/contract";
+import type { ContestRef, ContestSummary } from "@better-judge/contract";
 
 import {
   useAccountUser,
@@ -14,13 +14,11 @@ import { Empty } from "../../kit/feedback/empty.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
-import { summarizeProgress } from "../parts/contest-progress.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
-import { problemResults } from "../parts/problem-results.ts";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
-import { ProblemChip } from "./contest-problem-chip.tsx";
+import { ContestProgress } from "./contest-problem-chip.tsx";
 import {
   CONTEST_GROUP_LABELS,
   type ContestGroup,
@@ -35,40 +33,6 @@ export type ContestsViewProps = {
 
 const ROW_COLS =
   "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
-
-const ContestProgress = ({
-  contestRef,
-  status,
-  runs,
-}: {
-  readonly contestRef: ContestRef;
-  readonly status: ContestStatus | undefined;
-  readonly runs: readonly RunSummary[] | undefined;
-}): JSX.Element => {
-  const problems = status?.problems;
-  const { solved } = summarizeProgress(runs ?? [], problems);
-  const results = status === undefined ? undefined : problemResults(status, runs ?? []);
-  return (
-    <>
-      <span
-        className={`px-3 text-right whitespace-nowrap md:col-start-4 md:row-start-1 ${solved.size === 0 ? "text-faint" : "text-muted"}`}
-      >
-        {problems === undefined || runs === undefined ? "—" : `${solved.size} / ${problems.length}`}
-      </span>
-      <span className="relative z-1 col-span-2 col-start-2 row-start-2 mt-2 flex flex-wrap gap-x-0.5 gap-y-[3px] justify-self-start px-3 sm:gap-x-[3px] md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
-        {problems?.map((problem) => (
-          <ProblemChip
-            contestRef={contestRef}
-            isResultKnown={runs !== undefined}
-            key={problem.id}
-            problem={problem}
-            run={results?.get(problem.id)}
-          />
-        ))}
-      </span>
-    </>
-  );
-};
 
 const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined) => {
   const router = useRouterAdapter();
@@ -88,12 +52,14 @@ const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined)
 };
 
 const ContestRow = ({
+  isLoading,
   contest,
   group,
   now,
   preview,
 }: {
   readonly contest: ContestSummary;
+  readonly isLoading: boolean;
   readonly group: ContestGroup;
   readonly now: number;
   readonly preview: ContestPreview | undefined;
@@ -101,7 +67,6 @@ const ContestRow = ({
   const router = useRouterAdapter();
   const Link = router.Link;
   const { href, status, runs } = useContestRowData(contest.ref, preview);
-  const entry = status?.problems[0];
 
   return (
     <div
@@ -114,17 +79,23 @@ const ContestRow = ({
         className={`min-w-0 px-3 after:absolute after:inset-0 ${group === "closed" ? "text-muted" : "text-ink"}`}
         onFocus={preloadMonaco}
         onMouseEnter={preloadMonaco}
-        {...(entry !== undefined && { title: `Открыть задачу ${entry.shortName}` })}
         to={href}
       >
         {contest.title}
       </Link>
+
       {preview?.isError === true ? (
         <span className="col-span-2 col-start-2 row-start-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
           Прогресс недоступен
         </span>
       ) : (
-        <ContestProgress contestRef={contest.ref} runs={runs} status={status} />
+        <ContestProgress
+          contestRef={contest.ref}
+          group={group}
+          isLoading={isLoading}
+          runs={runs}
+          status={status}
+        />
       )}
       <ContestTime
         contest={contest}
@@ -160,12 +131,16 @@ const ContestsSections = ({
   if (contests.length === 0) {
     return <Empty title="Контестов пока нет" />;
   }
+  // Keep the published order until every initial preview has either data or an error.
+  const isLoading = [...previews.values()].some((row) => row.data === undefined && !row.isError);
+  const pending = { data: undefined, isError: false };
   const summaries = contests.map((contest) => {
-    const status = previews.get(contest.ref.contestId)?.data?.status;
+    const status = isLoading ? undefined : previews.get(contest.ref.contestId)?.data?.status;
     return { ...contest, ...status, title: contest.title };
   });
+  const defaultGroup = previews.size === 0 ? "open" : "unknown";
   const byGroup = Map.groupBy(summaries, (contest) =>
-    contestGroup(contest, now, previews.size === 0 ? "open" : "unknown"),
+    isLoading ? "unknown" : contestGroup(contest, now, defaultGroup),
   );
   const groups = [
     { type: "open", items: byGroup.get("open") ?? [] },
@@ -188,17 +163,20 @@ const ContestsSections = ({
         .filter(({ items }) => items.length > 0)
         .map(({ type, items }) => (
           <section aria-label={CONTEST_GROUP_LABELS[type]} key={type}>
-            <h2 className="m-0 mb-2 text-title3 font-semibold text-ink">
-              {CONTEST_GROUP_LABELS[type]}
-            </h2>
+            {type !== "unknown" && (
+              <h2 className="m-0 mb-2 text-title3 font-semibold text-ink">
+                {CONTEST_GROUP_LABELS[type]}
+              </h2>
+            )}
             <TableHeader group={type} />
             {items.map((contest) => (
               <ContestRow
                 contest={contest}
                 group={type}
+                isLoading={isLoading}
                 key={contest.ref.contestId}
                 now={now}
-                preview={previews.get(contest.ref.contestId)}
+                preview={isLoading ? pending : previews.get(contest.ref.contestId)}
               />
             ))}
           </section>

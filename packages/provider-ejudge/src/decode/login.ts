@@ -16,6 +16,9 @@ const identity = z.object({
 const login = pair.extend(identity.shape);
 const contestLogin = login.extend({ contest_id: z.int().positive() });
 
+export const hasDisplayName = (user: UserIdentity): boolean =>
+  user.displayName.trim() !== "" && user.displayName !== user.login;
+
 export function decodePair(value: unknown): SessionPair {
   return decode(pair, value);
 }

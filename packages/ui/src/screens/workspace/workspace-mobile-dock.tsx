@@ -87,7 +87,9 @@ export const WorkspaceDockStatus = ({
   readonly sending: boolean;
 }): JSX.Element | null => {
   const result =
-    model.activeProblemId === undefined ? undefined : model.results.get(model.activeProblemId);
+    model.activeProblemId === undefined
+      ? undefined
+      : (model.results.get(model.activeProblemId) ?? undefined);
   if (!sending && result === undefined) {
     return null;
   }

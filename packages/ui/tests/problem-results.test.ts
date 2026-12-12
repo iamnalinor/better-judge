@@ -8,6 +8,7 @@ import {
   type RunSummary,
 } from "@better-judge/contract";
 
+import { countAccepted } from "../src/screens/parts/contest-progress.ts";
 import { problemResults, resultLabel } from "../src/screens/parts/problem-results.ts";
 import { TEST_CONTEST_REF } from "./support/mock-provider.ts";
 
@@ -73,4 +74,16 @@ it("replaces a stale Kirov score when the new snapshot omits zero", () => {
     fullScore: 60,
   });
   expect(results.get(problem.id)).toMatchObject({ points: "0/60", verdict: { kind: "PT" } });
+});
+
+it("counts OK and AC once per visible task without converting AC to a judge score", () => {
+  const ac = { ...best, verdict: { kind: "AC" as const } };
+  const other = { id: problemId("2"), shortName: "B" };
+  const ok = { ...newer, problemId: other.id, verdict: { kind: "OK" as const } };
+  expect(countAccepted([ok, ac], [{ ...problem, solved: false }, other])).toBe(2);
+  expect(countAccepted([ok, ac, ac], [problem])).toBe(1);
+  expect(countAccepted([newer, ac], [problem])).toBe(0);
+  expect(countAccepted([{ ...newer, verdict: { kind: "PR" } }], [problem])).toBe(0);
+  expect(countAccepted([ac, { ...newer, verdict: { kind: "RUN" } }], [problem])).toBe(1);
+  expect(countAccepted([], [{ ...problem, solved: true }])).toBe(1);
 });

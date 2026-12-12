@@ -1,5 +1,6 @@
 import {
   type JSX,
+  type ReactNode,
   type RefObject,
   type SyntheticEvent,
   useId,
@@ -11,6 +12,7 @@ import { Field, PasswordInput, TextInput } from "../../kit/primitives/field.tsx"
 import { Spinner } from "../../kit/primitives/icons.tsx";
 
 type LoginFormBodyProps = {
+  readonly footnote?: ReactNode;
   readonly canSubmit: boolean;
   readonly errorText?: string;
   readonly isBusy: boolean;
@@ -99,7 +101,9 @@ const LoginButton = ({
   isBusy,
   savedLogin,
 }: Pick<LoginFormBodyProps, "canSubmit" | "isBusy" | "savedLogin">): JSX.Element => {
-  const active = canSubmit ? "prim bg-ink text-paper" : "bg-wash text-muted";
+  const active = canSubmit
+    ? "prim bg-ink text-paper hover:bg-[color-mix(in_srgb,var(--ink)_85%,var(--paper))]"
+    : "bg-wash text-muted";
   const busyLabel = savedLogin === null ? "Входим" : `Входим как ${savedLogin}`;
   return (
     <button
@@ -116,6 +120,7 @@ const LoginButton = ({
 export const LoginFormBody = ({
   canSubmit,
   errorText,
+  footnote,
   isBusy,
   login,
   loginRef,
@@ -133,7 +138,7 @@ export const LoginFormBody = ({
   return (
     <form
       autoComplete="on"
-      className="mx-auto flex w-full max-w-[380px] flex-col gap-5"
+      className="mx-auto flex w-full max-w-[380px] flex-col gap-5 text-subhead"
       onAnimationStart={(event) => {
         if (AUTOFILL_ANIMATIONS.has(event.animationName)) {
           onSyncFields();
@@ -172,6 +177,7 @@ export const LoginFormBody = ({
         </div>
       )}
       <LoginButton canSubmit={canSubmit} isBusy={isBusy} savedLogin={savedLogin} />
+      {footnote}
     </form>
   );
 };

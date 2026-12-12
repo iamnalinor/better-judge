@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -243,3 +243,37 @@ it.each([true, false])(
     }
   },
 );
+
+it("prioritizes the active task and reads the remaining sidebar scores one at a time", async () => {
+  const base = await contestWithThreeSubmissions();
+  const status = await base.status();
+  const problems = Array.from({ length: 22 }, (_, index) => ({
+    ...problem,
+    id: problemId(String(index + 1)),
+    shortName: String(index + 1),
+    title: `Task ${String(index + 1)}`,
+  }));
+  const first = Promise.withResolvers<ProblemDetails>();
+  const second = Promise.withResolvers<ProblemDetails>();
+  const read = vi.fn<ContestSession["problem"]>((id) =>
+    id === problem.id ? first.promise : second.promise,
+  );
+  const { app, container } = await mountWorkspace("/ejudge/2401/1", {
+    ...base,
+    catalogStatus: base.status,
+    status: () => Promise.resolve({ ...status, problems, scoreSystem: "kirov" as const }),
+    problem: read,
+  });
+  await waitFor(() => {
+    expect(read).toHaveBeenCalledOnce();
+  });
+  expect(read.mock.calls[0]?.[0]).toBe("1");
+  expect(container.querySelector(":scope button [aria-busy=true]")).not.toBeNull();
+  first.resolve({ ...problem, bestScore: 34, fullScore: 75 });
+  await waitFor(() => {
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  expect(read.mock.calls[1]?.[0]).toBe("2");
+  expect(await screen.findAllByText("34/75")).not.toHaveLength(0);
+  app.dispose();
+});

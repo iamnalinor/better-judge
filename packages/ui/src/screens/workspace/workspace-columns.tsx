@@ -189,11 +189,20 @@ const buildLocalRunSlotProps = (params: {
   };
 };
 
+const LoadingCard = (): JSX.Element => (
+  <div
+    aria-busy="true"
+    className="min-h-0 flex-1 overflow-hidden rounded-lg border border-rule bg-card p-5"
+  >
+    <div className="h-5 w-24 rounded-md bg-wash motion-safe:animate-pulse" />
+  </div>
+);
+
 export const useWorkspaceEditorColumn = (
   props: WorkspaceEditorColumnProps,
 ): { readonly editorCard: ReactNode; readonly bottomCard: ReactNode } => {
   const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
-  const { activeProblemId, selectedLangId, user } = model;
+  const { activeProblemId, selectedLangId, user, isDeferred } = model;
   const { runner } = useContestApp();
   const [running, setRunning] = useState(false);
   const controlsRef = useRef<WorkspaceRunControls>(null);
@@ -207,8 +216,8 @@ export const useWorkspaceEditorColumn = (
     draftKey: model.draftKey,
     userId: user?.id,
   });
-  if (activeProblemId === undefined) {
-    return { editorCard: null, bottomCard: null };
+  if (activeProblemId === undefined || (isDeferred && model.problemQuery.isPending)) {
+    return { editorCard: <LoadingCard />, bottomCard: <LoadingCard /> };
   }
   const slotProps = buildLocalRunSlotProps({
     activeProblemId,

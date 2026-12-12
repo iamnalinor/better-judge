@@ -32,7 +32,7 @@ import {
 import { projectErrorForLog } from "./safe-error.ts";
 import { createSessionRegistry, type SessionRegistry } from "./session-registry.ts";
 import { createSessionRunner, type RunWithSessionOptions } from "./session-runner.ts";
-import { finishLogout, type ScopeDeps, sessionScope } from "./session-scope.ts";
+import { finishLogout, preventSilentLogin, type ScopeDeps, sessionScope } from "./session-scope.ts";
 import { createToastStore, type ToastStore } from "./toast-store.ts";
 
 export type { RunWithSessionOptions } from "./session-runner.ts";
@@ -195,16 +195,22 @@ const sessionActions = (config: ContestAppConfig, deps: SessionActions) => {
       reauth.invalidate(session.ref);
     },
     logout: async (ref: ContestRef, signal?: AbortSignal) => {
+      const prevention = preventSilentLogin(logoutDeps, signal);
       const removed = registry.remove(ref);
       reauth.invalidate(ref);
       await scope.clearQueries(contestQueryKeys.contestScope(ref));
-      await finishLogout(removed === undefined ? [] : [removed], logoutDeps, signal);
+      await Promise.all([
+        prevention,
+        finishLogout(removed === undefined ? [] : [removed], deps, signal),
+      ]);
     },
     logoutAll: async (signal?: AbortSignal) => {
+      // Detaching the account can mount the login form before any network logout finishes.
+      const prevention = preventSilentLogin(logoutDeps, signal);
       const closing = Promise.allSettled([account?.signOut(signal)]);
       const removed = scope.removeAll();
       await scope.clearQueries(contestQueryKeys.all);
-      await finishLogout(removed, logoutDeps, signal);
+      await Promise.all([prevention, finishLogout(removed, deps, signal)]);
       const [closed] = await closing;
       if (closed.status === "rejected") {
         logger.warn("Account logout failed", { error: projectErrorForLog(closed.reason) });
@@ -212,7 +218,7 @@ const sessionActions = (config: ContestAppConfig, deps: SessionActions) => {
     },
     getSession: registry.get,
     getSessionUser: (ref: ContestRef) => registry.get(ref)?.user,
-    getActiveUser: () => account?.getUser() ?? registry.first()?.user,
+    getActiveUser: () => account?.getDisplayUser() ?? registry.first()?.user,
     getCapabilities: registry.capabilities,
     getSessionVersion: registry.version,
     subscribeSessions: (listener: () => void) => {

@@ -149,7 +149,6 @@ export type LoginFormState = {
   /** Changes on every refused sign-in so the form can nudge again. */
   readonly nudgeKey: number;
   readonly canSubmit: boolean;
-  readonly cancel: () => void;
   readonly errorText: string | undefined;
   readonly handleSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly isBusy: boolean;
@@ -202,6 +201,13 @@ const useSavedLogin = ({
     }
     const controller = new AbortController();
     const trySaved = async (): Promise<void> => {
+      // Strict Mode immediately cleans up the first effect. Only the surviving form may ask
+      // the browser for a one-time account selection.
+      await Promise.resolve();
+      const isCancelled = () => controller.signal.aborted;
+      if (isCancelled()) {
+        return;
+      }
       const saved = await readSavedCredentials(credentials, controller.signal, logger);
       const login = loginRef.current;
       const password = passwordRef.current;
@@ -281,10 +287,6 @@ export const useLoginForm = (
   return {
     nudgeKey: refusedAt,
     canSubmit: !isBusy && hasLogin && hasPassword,
-    cancel: () => {
-      action.cancel();
-      resetPassword(fields);
-    },
     isBusy,
     loginRef,
     passwordRef,

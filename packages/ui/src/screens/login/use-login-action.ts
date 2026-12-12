@@ -56,7 +56,6 @@ export type LoginAction = {
   readonly mutation: UseMutationResult<unknown, Error, number>;
   /** Credentials are handed off once and never passed through the mutation cache. */
   readonly submit: (credentials: Credentials, isSaved?: boolean) => void;
-  readonly cancel: () => void;
 };
 
 const useContestSignIn = (
@@ -142,7 +141,7 @@ export const useLoginAction = (
       await signIn({ credentials, isSaved, signal: controller.signal });
     },
   });
-  const { mutate, reset } = mutation;
+  const { mutate } = mutation;
   const submit = useCallback(
     (credentials: Credentials, isSaved = false): void => {
       cancel();
@@ -156,9 +155,5 @@ export const useLoginAction = (
   return {
     mutation,
     submit,
-    cancel: () => {
-      cancel();
-      reset();
-    },
   };
 };

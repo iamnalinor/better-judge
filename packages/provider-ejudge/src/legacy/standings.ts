@@ -22,6 +22,7 @@ import {
 } from "./availability.ts";
 import { cellText } from "./html-document.ts";
 import { legacyPage } from "./page.ts";
+import { standingCell } from "./standings-cell.ts";
 import { standingsPage } from "./standings-page.ts";
 
 /** Standings availability is a fact about served content, tied to one participant, so the cache
@@ -104,34 +105,6 @@ function columnIndex(columns: readonly Column[], kind: ColumnKind): number {
   return column.index;
 }
 
-function directCellText(cell: Element): string {
-  return [...cell.childNodes]
-    .filter((node) => node.nodeType === node.TEXT_NODE)
-    .map((node) => node.textContent)
-    .join("")
-    .trim();
-}
-
-/** A cell carries only what the markup states. "+" and a bold score mean solved; "-" counts
-failed attempts and "?" hides a frozen result — neither yields a verdict. */
-function standingCell(cell: Element, problem: ProblemSummary): StandingCell | undefined {
-  const bold = cell.querySelector(":scope > b");
-  // Upstream renders the attempt/time details in a sibling div.
-  const text = bold === null ? directCellText(cell) : cellText(bold);
-  if (text === "" || text.startsWith("-") || text.startsWith("?")) {
-    return undefined;
-  }
-  const score = /^\d+/u.exec(text)?.[0];
-  if (bold !== null || text.startsWith("+")) {
-    return {
-      problemId: problem.id,
-      verdict: { kind: "OK" },
-      ...(score !== undefined && { score: Number(score) }),
-    };
-  }
-  return score === undefined ? undefined : { problemId: problem.id, score: Number(score) };
-}
-
 function totalOf(row: Element, columns: readonly Column[], kind: ColumnKind): number | undefined {
   const column = columns.find((candidate) => candidate.kind === kind);
   if (column === undefined) {
@@ -148,7 +121,7 @@ function totalOf(row: Element, columns: readonly Column[], kind: ColumnKind): nu
 function participantRow(
   row: Element,
   columns: readonly Column[],
-  problems: readonly ProblemSummary[],
+  { problems, scoreSystem }: StandingsInput,
 ): ParsedRow | undefined {
   const marks = row.querySelectorAll("td");
   const place = cellText(marks.item(columnIndex(columns, "place")));
@@ -163,7 +136,11 @@ function participantRow(
     if (column.kind !== "problem") {
       return [];
     }
-    const cell = standingCell(marks.item(column.index), columnProblem(column.shortName, problems));
+    const cell = standingCell(
+      marks.item(column.index),
+      columnProblem(column.shortName, problems),
+      scoreSystem === "kirov",
+    );
     return cell === undefined ? [] : [cell];
   });
   return {
@@ -180,6 +157,7 @@ export type StandingsInput = {
   readonly table: Element;
   readonly problems: readonly ProblemSummary[];
   readonly selfName: string;
+  readonly scoreSystem?: ContestStatus["scoreSystem"];
   readonly selfLogin?: string;
   readonly frozen: boolean;
   readonly virtual: boolean;
@@ -191,7 +169,7 @@ export function parseStandings(input: StandingsInput): Standings {
   columnIndex(columns, "place");
   columnIndex(columns, "team");
   const people = rows.slice(1).flatMap((row) => {
-    const person = participantRow(row, columns, input.problems);
+    const person = participantRow(row, columns, input);
     return person === undefined ? [] : [person];
   });
   const isSelfName = (name: string) => name === input.selfName || name === input.selfLogin;
@@ -275,6 +253,7 @@ export function standingsFeature(context: StandingsContext): StandingsFeature {
       return parseStandings({
         table: page.table,
         problems: status.problems,
+        scoreSystem: status.scoreSystem,
         selfName,
         selfLogin: context.selfLogin,
         frozen: flags.frozen ?? page.frozen,

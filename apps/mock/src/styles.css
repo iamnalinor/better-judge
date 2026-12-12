@@ -174,11 +174,13 @@
     color: inherit;
     text-decoration: none;
   }
-  button {
+  :where(a[href], button, summary, [role="button"], [role="tab"], [role="option"]):not(
+    :where(.monaco-editor *, .monaco-menu-container *, [contenteditable="true"] *)
+  ) {
     cursor: pointer;
-  }
-  button:disabled {
-    cursor: default;
+    &:is(:disabled, [aria-disabled="true"]) {
+      cursor: default;
+    }
   }
   h1,
   h2 {

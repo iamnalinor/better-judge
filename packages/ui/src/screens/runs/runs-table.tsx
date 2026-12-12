@@ -101,7 +101,7 @@ export const RunRow = ({
           <span className="text-subhead whitespace-pre" title={verdictTooltip(run)}>
             <span className="hidden md:inline">
               <VerdictText variant="plain" verdict={run.verdict}>
-                {meta.en}
+                {run.showScores === false ? meta.code : meta.en}
               </VerdictText>
               {detail !== null && <span className="verdict-detail text-ink"> · {detail}</span>}
             </span>
