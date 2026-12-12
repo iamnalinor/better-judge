@@ -61,7 +61,7 @@ describe("workspace storage", () => {
     const original = keys("/ejudge/cgi-bin/new-client");
     const other = keys("/other/cgi-bin/new-client");
     const scope = `${encodeURIComponent(globalThis.origin)}:2401`;
-    const oldDraft = `bj:draft:${scope}:1:user-1`;
+    const oldDraft = `bj:draft:${scope}:1:${encodeURIComponent(TEST_USER.id)}`;
     const oldFlags = `bj:local-compile:${scope}:2`;
     localStorage.setItem(oldDraft, JSON.stringify(draft));
     localStorage.setItem(oldFlags, "-O2");
