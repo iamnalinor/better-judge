@@ -728,6 +728,15 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     display: block;
   }
 
+  /* A regular face with a fixed shear, independent of the host font's italic faces. */
+  [data-bj-statement] :is(i, em, var) .bj-statement-italic-word {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    font-style: normal;
+    transform: skewX(-10deg);
+  }
+
   /* KaTeX math blocks. */
   .math-display {
     display: block;

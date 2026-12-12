@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { providerError, type SanitizedHtml } from "@better-judge/contract";
+import { providerError, type SanitizedHtml, type Statement } from "@better-judge/contract";
 
 import { MarkdownStatementBody } from "../src/screens/workspace/statement/markdown-view.tsx";
 import {
@@ -236,4 +236,32 @@ describe("statement rendering", () => {
     expect(container.querySelector("code")?.textContent).toBe("$x$");
     expect(container.lastElementChild?.textContent).toBe("5$");
   });
+});
+
+it.each(["html", "markdown"] as const)("styles only ordinary %s statement emphasis", (format) => {
+  const ordinary = "Italic words";
+  const code = "binary";
+  const statement: Statement =
+    format === "html"
+      ? {
+          format,
+          body: "<p>Outside <i>Italic <em>words</em> <code>binary</code> $x$</i> <var>n</var></p>" as SanitizedHtml,
+        }
+      : { format, body: "Outside *Italic **words** `binary` $x$*" };
+  const { container } = render(<StatementBody statement={statement} />);
+  const emphasis = container.querySelector("i, em");
+  expect(emphasis).toHaveTextContent(ordinary);
+  expect(
+    [...container.querySelectorAll(".bj-statement-italic-word")].map((span) => span.textContent),
+  ).toEqual(format === "html" ? ["Italic", "words", "n"] : ["Italic", "words"]);
+  expect(
+    container.querySelector(":scope .bj-statement-italic-word .bj-statement-italic-word"),
+  ).toBeNull();
+  expect(container.querySelector("code")).toHaveTextContent(code);
+  expect(
+    container.querySelector(
+      ":scope code .bj-statement-italic-word, :scope .katex .bj-statement-italic-word",
+    ),
+  ).toBeNull();
+  expect(container.querySelector(".katex")).toBeInTheDocument();
 });

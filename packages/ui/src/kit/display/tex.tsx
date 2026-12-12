@@ -1,5 +1,5 @@
 import { renderToString } from "katex";
-import { Fragment, type JSX, useEffect } from "react";
+import { Fragment, type JSX, type ReactNode, useEffect } from "react";
 
 const MAX_CACHE_ENTRIES = 2000;
 const renderedCache = new Map<string, string>();
@@ -149,12 +149,15 @@ export const useLatexCopyHandler = (): void => {
 
 const TOKEN_SPLIT_RE = /(\$\$[\s\S]+?\$\$|\$[^$]+\$|`[^`]+`)/;
 
+const plainText = (text: string): string => text;
+
 export type TexProps = {
   readonly children: string;
+  readonly renderText?: ((text: string) => ReactNode) | undefined;
 };
 
 /** Renders text containing inline `$...$`, display `$$...$$` KaTeX math, and inline `` `code` ``. */
-export const Tex = ({ children }: TexProps): JSX.Element => {
+export const Tex = ({ children, renderText = plainText }: TexProps): JSX.Element => {
   useLatexCopyHandler();
   const parts = children.split(TOKEN_SPLIT_RE);
   return (
@@ -198,7 +201,7 @@ export const Tex = ({ children }: TexProps): JSX.Element => {
           );
         }
         // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed tokens split from one string
-        return <Fragment key={index}>{part}</Fragment>;
+        return <Fragment key={index}>{renderText(part)}</Fragment>;
       })}
     </>
   );

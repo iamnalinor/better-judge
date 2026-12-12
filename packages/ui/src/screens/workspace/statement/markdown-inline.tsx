@@ -10,6 +10,9 @@ import {
   isSafeExternalHref,
   useAttachmentBlobUrl,
 } from "./statement-attachments.ts";
+import { renderEmphasizedText } from "./statement-emphasis.tsx";
+
+type InlineOptions = AttachmentOptions & { readonly isEmphasized?: boolean };
 
 type AttachmentProps = ({ readonly alt: string } | { readonly children: ReactNode }) & {
   readonly file: string;
@@ -61,7 +64,7 @@ const Attachment = (props: AttachmentProps): JSX.Element => {
 
 const renderLinkToken = (
   token: Tokens.Link,
-  attachments: AttachmentOptions,
+  attachments: InlineOptions,
   key: string,
 ): JSX.Element => {
   const children = renderInlineTokens(token.tokens, attachments, key);
@@ -96,7 +99,7 @@ const renderLinkToken = (
   );
 };
 
-const renderImageToken = (token: Tokens.Image, attachments: AttachmentOptions): JSX.Element => {
+const renderImageToken = (token: Tokens.Image, attachments: InlineOptions): JSX.Element => {
   const file = extractAttachmentFile(token.href, attachments.instance);
   if (file !== null) {
     return (
@@ -128,7 +131,7 @@ const childTokensOf = (token: Token): readonly Token[] | undefined =>
 
 const renderEmphasisToken = (
   token: Token,
-  attachments: AttachmentOptions,
+  attachments: InlineOptions,
   key: string,
 ): JSX.Element | null => {
   const children = childTokensOf(token);
@@ -139,21 +142,25 @@ const renderEmphasisToken = (
     return <strong>{renderInlineTokens(children, attachments, key)}</strong>;
   }
   if (token.type === "em") {
-    return <em>{renderInlineTokens(children, attachments, key)}</em>;
+    return <em>{renderInlineTokens(children, { ...attachments, isEmphasized: true }, key)}</em>;
   }
   return token.type === "del" ? <del>{renderInlineTokens(children, attachments, key)}</del> : null;
 };
 
-const renderLeafInline = (token: Token): JSX.Element | null => {
+const emphasizedRenderer = ({ isEmphasized }: InlineOptions) =>
+  isEmphasized === true ? renderEmphasizedText : undefined;
+
+const renderLeafInline = (token: Token, attachments: InlineOptions): JSX.Element | null => {
+  const renderText = emphasizedRenderer(attachments) ?? ((text: string) => text);
   if (token.type === "html") {
     // Raw HTML is disabled: render as inert text so tags and event handlers never become DOM nodes.
-    return <Fragment>{token.raw}</Fragment>;
+    return <Fragment>{renderText(token.raw)}</Fragment>;
   }
   if (token.type === "br") {
     return <br />;
   }
   if (token.type === "escape" && "text" in token && typeof token.text === "string") {
-    return <Fragment>{token.text}</Fragment>;
+    return <Fragment>{renderText(token.text)}</Fragment>;
   }
   if (token.type === "codespan" && "text" in token && typeof token.text === "string") {
     return (
@@ -171,10 +178,10 @@ const isImageToken = (token: Token): token is Tokens.Image =>
 
 export const renderInlineToken = (
   token: Token,
-  attachments: AttachmentOptions,
+  attachments: InlineOptions,
   key: string,
 ): JSX.Element => {
-  const leaf = renderLeafInline(token);
+  const leaf = renderLeafInline(token, attachments);
   if (leaf !== null) {
     return leaf;
   }
@@ -193,12 +200,12 @@ export const renderInlineToken = (
     return <Fragment>{renderInlineTokens(children, attachments, key)}</Fragment>;
   }
   const text = "text" in token && typeof token.text === "string" ? token.text : token.raw;
-  return <Tex>{text}</Tex>;
+  return <Tex renderText={emphasizedRenderer(attachments)}>{text}</Tex>;
 };
 
 export const renderInlineTokens = (
   tokens: readonly Token[] | undefined,
-  attachments: AttachmentOptions,
+  attachments: InlineOptions,
   prefix: string,
 ): JSX.Element => (
   <>

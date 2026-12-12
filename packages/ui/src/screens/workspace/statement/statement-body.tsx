@@ -7,6 +7,7 @@ import { useLatexCopyHandler } from "../../../kit/display/tex.tsx";
 import { CopyIcon } from "../../parts/copy-icon.tsx";
 import { MarkdownStatementBody } from "./markdown-view.tsx";
 import { type AttachmentOptions, bindHtmlContainerAttachments } from "./statement-attachments.ts";
+import { renderHtmlEmphasis } from "./statement-emphasis.tsx";
 
 export type HtmlStatementViewProps = AttachmentOptions & {
   readonly html: SanitizedHtml;
@@ -92,6 +93,7 @@ export const HtmlStatementView = ({
     const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment, instance);
     container.replaceChildren(template.content);
     renderMathInHtmlContainer(container);
+    renderHtmlEmphasis(container);
     return () => {
       cleanup();
       container.replaceChildren();
@@ -101,6 +103,7 @@ export const HtmlStatementView = ({
   return (
     <div
       className="flex flex-col gap-3 leading-[1.6] text-ink [&_code]:rounded-sm [&_code]:bg-wash [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.86em] [&_h2]:text-subhead [&_h2]:font-bold [&_h3]:text-subhead [&_h3]:font-bold [&_h4]:text-footnote [&_h4]:font-semibold [&_img]:my-2 [&_img]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-wash2 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-footnote"
+      data-bj-statement=""
       ref={containerRef}
     />
   );

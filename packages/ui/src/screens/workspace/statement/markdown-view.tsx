@@ -187,7 +187,7 @@ export const MarkdownStatementBody = ({
 }: MarkdownStatementBodyProps): JSX.Element => {
   const tokens = useMemo(() => marked.lexer(body), [body]);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" data-bj-statement="">
       {tokens.map((token, idx) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- immutable top-level AST tokens
         <Fragment key={idx}>{renderBlockToken(token, attachments, `b-${idx}`)}</Fragment>
