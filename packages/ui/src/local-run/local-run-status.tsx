@@ -31,13 +31,26 @@ const WorkspaceRunProgress = ({
   const label =
     test === undefined ? starting : `Тест ${String(test.index)} из ${String(test.total)}`;
   return (
-    <div className="m-auto flex w-48 max-w-full flex-col items-center gap-2 text-muted">
-      <span role="status">{label}</span>
+    <div className="m-auto flex w-full flex-col items-center gap-3">
+      <span className="bj-workspace-run-label" role="status">
+        {label}
+      </span>
       <progress
         aria-label="Ход локального запуска"
-        className="h-2 w-full accent-current"
+        className="sr-only"
         {...(test !== undefined && { max: test.total, value: test.index - 1 })}
       />
+      <div aria-hidden="true" className="bj-workspace-run-track">
+        {test === undefined ? (
+          <div className="bj-workspace-run-fill bj-workspace-run-fill-moving" />
+        ) : (
+          <div
+            className="bj-workspace-run-fill"
+            key="tests"
+            style={{ width: `${String(((test.index - 1) / test.total) * 100)}%` }}
+          />
+        )}
+      </div>
     </div>
   );
 };

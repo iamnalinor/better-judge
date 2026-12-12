@@ -136,22 +136,26 @@ describe("workspace shared LocalRunPanel integration", () => {
   it("shows actual compilation and test progress for the submitted test count", async () => {
     const deferred = Promise.withResolvers<RunReport>();
     const run = vi.fn<Runner["run"]>(() => deferred.promise);
-    const { app } = await mountWorkspace({ families: ["c"], run }, 2);
+    const { app } = await mountWorkspace({ families: ["c"], run }, 3);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Запустить" }));
     const notify = run.mock.calls[0]?.[0].onProgress;
+    const progress = screen.getByRole("progressbar", { name: "Ход локального запуска" });
+    expect(screen.getByText("Запуск")).toBeVisible();
+    expect(progress).not.toHaveAttribute("value");
 
     act(() => {
       notify?.({ phase: "compile" });
     });
     expect(screen.getByText("Компиляция")).toBeVisible();
+    expect(progress).not.toHaveAttribute("value");
 
-    for (const index of [1, 2]) {
+    for (const index of [1, 2, 3]) {
       act(() => {
-        notify?.({ phase: "test", index, total: 2 });
+        notify?.({ phase: "test", index, total: 3 });
       });
-      expect(screen.getByText(`Тест ${String(index)} из 2`)).toBeVisible();
-      expect(screen.getByRole("progressbar")).toHaveAttribute("max", "2");
-      expect(screen.getByRole("progressbar")).toHaveAttribute("value", String(index - 1));
+      expect(screen.getByText(`Тест ${String(index)} из 3`)).toBeVisible();
+      expect(progress).toHaveAttribute("max", "3");
+      expect(progress).toHaveAttribute("value", String(index - 1));
     }
 
     await act(async () => {

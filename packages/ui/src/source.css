@@ -83,6 +83,47 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 }
 
 @layer components {
+  .bj-workspace-run-label {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .bj-workspace-run-track {
+    width: min(78%, 240px);
+    height: 6px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: light-dark(#eaeef4, #363b44);
+  }
+
+  .bj-workspace-run-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: light-dark(#193f85, #91b6ff);
+  }
+
+  .bj-workspace-run-fill-moving {
+    width: calc(100% / 3);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bj-workspace-run-fill {
+      transition: width 200ms ease-in-out;
+    }
+
+    .bj-workspace-run-fill-moving {
+      animation: bj-workspace-run-slide 1.6s ease-in-out infinite alternate;
+    }
+  }
+
+  @keyframes bj-workspace-run-slide {
+    to {
+      transform: translateX(200%);
+    }
+  }
+
   .bj-press {
     transition:
       transform 160ms var(--ease-out),
