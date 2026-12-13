@@ -3,7 +3,9 @@ import type { z } from "zod";
 import { providerError, type ProviderError } from "@better-judge/contract";
 
 export const malformed = (): ProviderError =>
-  providerError({ kind: "protocol", retryable: false }, "invalid reply");
+  providerError({ kind: "protocol", retryable: false }, "invalid reply", {
+    uiDiagnostic: "invalid reply",
+  });
 export function decode<T>(schema: z.ZodType<T>, value: unknown): T {
   const match = schema.safeParse(value);
   if (!match.success) {
@@ -19,7 +21,9 @@ export function numericId(value: string, canBeZero = false): string {
     (!canBeZero && value === "0") ||
     !Number.isSafeInteger(Number(value))
   ) {
-    throw providerError({ kind: "protocol", retryable: false }, "invalid numeric identifier");
+    throw providerError({ kind: "protocol", retryable: false }, "invalid numeric identifier", {
+      uiDiagnostic: "invalid numeric identifier",
+    });
   }
   return value;
 }

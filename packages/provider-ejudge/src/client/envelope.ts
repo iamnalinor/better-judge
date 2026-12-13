@@ -62,8 +62,18 @@ const reasons: readonly (readonly [
   [157, "ERR_RATE_EXCEEDED", "rateLimited", "Превышена частота запросов"],
   [158, "ERR_INV_SUBMIT_ID", "notFound", "Неверный идентификатор отправки"],
 ];
-const failure = z.object({ symbol: z.string().optional(), num: z.int().optional() }).loose();
-function rejectUnmapped(error: z.infer<typeof failure>, requiresJudgeRejection: boolean): never {
+const failure = z
+  .object({
+    symbol: z.string().optional(),
+    num: z.int().optional(),
+    message: z.unknown().optional(),
+  })
+  .loose();
+function rejectUnmapped(
+  error: z.infer<typeof failure>,
+  requiresJudgeRejection: boolean,
+  diagnostic: string | undefined,
+): never {
   // During an ambiguous submission, an unmapped number could be a gateway's error code.
   if (
     (requiresJudgeRejection || error.num === undefined) &&
@@ -72,7 +82,13 @@ function rejectUnmapped(error: z.infer<typeof failure>, requiresJudgeRejection: 
     throw malformed();
   }
   // A server-controlled symbol can contain request data. Only publish known symbols or a numeric code.
-  const detail = error.num === undefined ? undefined : { reason: String(error.num) };
+  const detail =
+    diagnostic === undefined && error.num === undefined
+      ? undefined
+      : {
+          ...(error.num !== undefined && { reason: String(error.num) }),
+          ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
+        };
   throw providerError({ kind: "protocol", retryable: false }, "judge rejected request", detail);
 }
 
@@ -84,16 +100,22 @@ function assertJudgeRejection(error: z.infer<typeof failure>, expectedNum?: numb
   }
 }
 
+// A rejection's message is separate from the body. Submission messages can echo source.
+function judgeDiagnostic(action: string, message: unknown): string | undefined {
+  return typeof message === "string" && action !== "submit-run" ? message : undefined;
+}
+
 function reject(value: unknown, action: string, requiresJudgeRejection = false): never {
   const error = decode(failure, value);
   if (requiresJudgeRejection) {
     assertJudgeRejection(error);
   }
+  const diagnostic = judgeDiagnostic(action, error.message);
   const row = reasons.find(([num, symbol]) =>
     error.symbol === undefined ? num === error.num : symbol === error.symbol,
   );
   if (row === undefined) {
-    rejectUnmapped(error, requiresJudgeRejection);
+    rejectUnmapped(error, requiresJudgeRejection, diagnostic);
   }
   if (requiresJudgeRejection) {
     assertJudgeRejection(error, row[0]);
@@ -102,7 +124,11 @@ function reject(value: unknown, action: string, requiresJudgeRejection = false):
   throw providerError(
     { kind: isDeniedLogin ? "invalidCredentials" : row[2], retryable: false },
     "judge rejected request",
-    { reason: row[1], userMessage: isDeniedLogin ? "Сервер отказал во входе" : row[3] },
+    {
+      reason: row[1],
+      userMessage: isDeniedLogin ? "Сервер отказал во входе" : row[3],
+      ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
+    },
   );
 }
 const envelope = z

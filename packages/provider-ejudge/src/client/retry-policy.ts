@@ -1,4 +1,9 @@
-import { isProviderError, providerError, type ProviderError } from "@better-judge/contract";
+import {
+  diagnosticErrorText,
+  isProviderError,
+  providerError,
+  type ProviderError,
+} from "@better-judge/contract";
 
 export function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted === true) {
@@ -33,26 +38,38 @@ function browserTransportDetail(error: unknown): undefined | { readonly reason: 
     : undefined;
 }
 
+function withTransportDiagnostic(failure: ProviderError, diagnostic: string | undefined) {
+  return diagnostic === undefined ? failure : Object.assign(failure, { uiDiagnostic: diagnostic });
+}
+
+function transportProviderFailure(error: ProviderError): ProviderError {
+  const diagnostic =
+    error.uiDiagnostic ??
+    (error.cause instanceof Error ? diagnosticErrorText(error.cause) : undefined);
+  const reason = safeTransportReason(error);
+  const detail = reason === undefined ? undefined : { reason };
+  const failure =
+    error.kind === "submitOutcomeUnknown"
+      ? providerError({ kind: error.kind, retryable: false }, "transport failure")
+      : providerError(
+          { kind: error.kind, retryable: error.retryable },
+          "transport failure",
+          detail,
+        );
+  return withTransportDiagnostic(failure, diagnostic);
+}
+
 function transportFailure(error: unknown): never {
   if (error instanceof Error && error.name === "AbortError") {
     throw new DOMException("Request aborted", "AbortError");
   }
   if (isProviderError(error)) {
-    if (error.kind === "submitOutcomeUnknown") {
-      throw providerError({ kind: error.kind, retryable: false }, "transport failure");
-    }
-    const reason = safeTransportReason(error);
-    throw providerError(
-      { kind: error.kind, retryable: error.retryable },
-      "transport failure",
-      reason === undefined ? undefined : { reason },
-    );
+    throw transportProviderFailure(error);
   }
   const kind = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "offline";
-  throw providerError(
-    { kind, retryable: true },
-    "transport failure",
-    browserTransportDetail(error),
+  throw withTransportDiagnostic(
+    providerError({ kind, retryable: true }, "transport failure", browserTransportDetail(error)),
+    diagnosticErrorText(error),
   );
 }
 
@@ -95,10 +112,16 @@ function canRetry(action: string, error: ProviderError, shouldRetryRead: boolean
   const isLost = error.kind === "offline" || error.kind === "timeout";
   if (isSubmission(action)) {
     if (isLost || error.cause === "invalid reply") {
-      throw providerError(
+      const failure = providerError(
         { kind: "submitOutcomeUnknown", retryable: false },
         "missing submission receipt",
       );
+      throw Object.assign(failure, {
+        uiDiagnostic: error.uiDiagnostic ?? error.message,
+        ...(error.requestDiagnostic !== undefined && {
+          requestDiagnostic: error.requestDiagnostic,
+        }),
+      });
     }
     return false;
   }

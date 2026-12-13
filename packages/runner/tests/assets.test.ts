@@ -135,9 +135,9 @@ describe("runner asset downloads", () => {
     ["unexpected redirect", `"native.json" — сбой запроса файла (unexpected redirect)`],
     [
       "Failed to fetch https://host/native.json?secret=hidden",
-      `"native.json" — сбой запроса файла`,
+      `"native.json" — сбой запроса файла (Failed to fetch https://host/native.json?secret=[скрыто])`,
     ],
-  ])("limits the displayed fetch diagnostic for %s", async (message, userMessage) => {
+  ])("keeps and redacts the reported fetch diagnostic for %s", async (message, userMessage) => {
     const fetch = vi.fn().mockRejectedValue(new TypeError(message));
     vi.stubGlobal("fetch", fetch);
     await expect(

@@ -4,6 +4,8 @@ import {
   type InstanceRef,
   isProviderError,
   providerError,
+  type ProviderError,
+  redactDiagnosticSecrets,
   type Transport,
 } from "@better-judge/contract";
 
@@ -153,9 +155,55 @@ type Connection = {
   readonly transport: Transport;
   readonly observe: Observe;
 };
-export function client(connection: Connection, session?: () => SessionPair): Client {
-  const url = entryUrl(connection.instance);
-  const read: Client["read"] = async (call, consume, signal) =>
+function diagnosticWithoutCredentials(
+  diagnostic: string,
+  requestBody: HttpRequest["body"],
+  pair?: SessionPair,
+): string {
+  let text = diagnostic;
+  for (const secret of [requestBody?.get("password"), pair?.SID, pair?.EJSID]) {
+    if (typeof secret === "string" && secret !== "") {
+      text = text.replaceAll(secret, "[скрыто]");
+    }
+  }
+  return redactDiagnosticSecrets(text);
+}
+
+function requestFailure(
+  error: ProviderError,
+  {
+    call,
+    req,
+    pair,
+    url,
+    status,
+  }: {
+    readonly call: Call;
+    readonly req: HttpRequest;
+    readonly pair: SessionPair | undefined;
+    readonly url: URL;
+    readonly status: number | undefined;
+  },
+): ProviderError {
+  const diagnostic = error.uiDiagnostic;
+  return Object.assign(error, {
+    requestDiagnostic: {
+      operation: call.action,
+      resource: `${url.origin}${url.pathname}`,
+      ...(status !== undefined && status > 0 && { status }),
+    },
+    ...(diagnostic !== undefined && {
+      uiDiagnostic: diagnosticWithoutCredentials(diagnostic, req.body, pair),
+    }),
+  });
+}
+
+function readWithClient(
+  { instance, transport }: Connection,
+  session: (() => SessionPair) | undefined,
+): Client["read"] {
+  const url = entryUrl(instance);
+  return async (call, consume, signal) =>
     await execute(
       {
         action: call.action,
@@ -163,19 +211,30 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
         shouldRetryRead: call.shouldUseSingleAttempt === true ? false : call.shouldRetryRead,
       },
       async () => {
-        const req = request(url, call, session?.());
-        const res = await transportOperation(
-          async () => await connection.transport.send(req, signal),
-        );
-        return await consume({
-          status: res.status,
-          headers: res.headers,
-          url: res.url,
-          text: async () => await transportOperation(res.text.bind(res)),
-          bytes: async () => await transportOperation(res.bytes.bind(res)),
-        });
+        const pair = session?.();
+        const req = request(url, call, pair);
+        let status: number | undefined;
+        try {
+          const res = await transportOperation(async () => await transport.send(req, signal));
+          status = res.status;
+          return await consume({
+            status: res.status,
+            headers: res.headers,
+            url: res.url,
+            text: async () => await transportOperation(res.text.bind(res)),
+            bytes: async () => await transportOperation(res.bytes.bind(res)),
+          });
+        } catch (error) {
+          throw isProviderError(error)
+            ? requestFailure(error, { call, req, pair, url, status })
+            : error;
+        }
       },
     );
+}
+
+export function client(connection: Connection, session?: () => SessionPair): Client {
+  const read = readWithClient(connection, session);
   let requested = 0;
   let observed = 0;
   return {

@@ -1,4 +1,9 @@
-import { isProviderError, providerError } from "@better-judge/contract";
+import {
+  diagnosticErrorText,
+  isProviderError,
+  providerError,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
 
 import { readBody } from "../limits/read-body.ts";
 import {
@@ -36,24 +41,15 @@ function httpFailure(status: number) {
     }
   }
 }
-const browserDiagnostics = new Set([
-  "Failed to fetch",
-  "Load failed",
-  "NetworkError when attempting to fetch resource.",
-  "network error",
-  "Connection interrupted",
-  "unexpected redirect",
-]);
-
 function transportFailure(
   error: unknown,
   signal: AbortSignal,
   { file, status }: { file: string; status?: number },
 ) {
   signal.throwIfAborted();
-  // Only surface known, self-contained diagnostics. Exceptions can embed URLs or response data.
-  const diagnostic =
-    error instanceof Error && browserDiagnostics.has(error.message) ? ` (${error.message})` : "";
+  const reason =
+    error instanceof Error && error.message !== "" ? error.message : diagnosticErrorText(error);
+  const diagnostic = reason === undefined ? "" : ` (${redactDiagnosticSecrets(reason)})`;
   const detail =
     status === undefined ? "сбой запроса файла" : `сбой чтения ответа (HTTP ${String(status)})`;
   return providerError({ kind: "offline", retryable: true }, error, {

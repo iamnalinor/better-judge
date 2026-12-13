@@ -78,6 +78,54 @@ describe("public provider retry policy", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves an unfamiliar browser failure in the UI diagnostic after retry", async () => {
+    const { session, send } = await opened();
+    send.mockRejectedValue(new TypeError("Stream closed while reading status; SID=fixture-sid"));
+    await expect(session.status()).rejects.toMatchObject({
+      kind: "offline",
+      retryable: true,
+      message: "offline",
+      cause: "transport failure",
+      uiDiagnostic: "TypeError: Stream closed while reading status; SID=[скрыто]",
+      requestDiagnostic: {
+        operation: "contest-status-json",
+        resource: "https://judge.example/cgi-bin/client",
+      },
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves an unrecognized judge message without exposing credentials or the response", async () => {
+    const { judge, send } = provider();
+    send.mockResolvedValueOnce(
+      Response.json(
+        {
+          ok: false,
+          error: {
+            num: 987,
+            symbol: "ERR_FIXTURE",
+            message: "Unexpected key example; token=fixture-token",
+          },
+          other: "raw response fixture",
+        },
+        { status: 403 },
+      ),
+    );
+    await expect(judge.login(ref, credentials)).rejects.toMatchObject({
+      kind: "protocol",
+      retryable: false,
+      message: "protocol (987)",
+      cause: "judge rejected request",
+      uiDiagnostic: "Unexpected key [скрыто]; token=[скрыто]",
+      requestDiagnostic: {
+        operation: "login-json",
+        resource: "https://judge.example/cgi-bin/client",
+        status: 403,
+      },
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("returns the result of the one successful retry", async () => {
     const { session, send } = await opened();
     send.mockRejectedValueOnce(providerError({ kind: "timeout", retryable: true }, undefined));
