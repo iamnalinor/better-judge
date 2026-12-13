@@ -143,7 +143,7 @@ const StandingsTable = ({
         onScroll={syncX}
         ref={tableRef}
       >
-        <div className="w-max min-w-full">
+        <div className={isScrollX ? "w-max min-w-full" : "w-full"}>
           <div
             className={`flex items-stretch ${HEAD_BORDER} bg-paper text-footnote font-semibold text-muted ${isScrollX ? "" : "sticky z-20"}`}
             ref={headRef}
