@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import type { ContestStatus, ContestSummary, DeadlineNote } from "@better-judge/contract";
 
+import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
 import { formatShortDate, formatTimeLeft } from "../parts/format.ts";
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
@@ -73,11 +74,21 @@ export const compareContestIds = (a: string, b: string): number => {
   return a < b ? -1 : Number(a > b);
 };
 
-export const ContestTime = ({
+const ContestTimeSkeleton = (): JSX.Element => (
+  <span
+    aria-hidden="true"
+    className="col-span-2 col-start-2 row-start-3 mt-1.5 flex h-lh items-center px-3 text-footnote md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:justify-self-end md:text-body"
+    data-bj-deadline-skeleton=""
+  >
+    <SkeletonBar className="hidden h-3 w-20 md:block" />
+  </span>
+);
+
+const ContestTimeValue = ({
   deadline,
   endsAt,
-  phase,
   now,
+  phase,
 }: {
   readonly deadline: DeadlineNote | undefined;
   readonly endsAt: number | undefined;
@@ -102,3 +113,14 @@ export const ContestTime = ({
     </span>
   );
 };
+
+export const ContestTime = ({
+  isLoading,
+  ...props
+}: {
+  readonly deadline: DeadlineNote | undefined;
+  readonly endsAt: number | undefined;
+  readonly isLoading?: boolean;
+  readonly phase: ContestPhase;
+  readonly now: number;
+}): JSX.Element => (isLoading === true ? <ContestTimeSkeleton /> : <ContestTimeValue {...props} />);

@@ -45,7 +45,7 @@ const ContestSkeletonRow = ({ titleWidth }: { readonly titleWidth: string }): JS
     </span>
     <ContestProgressSkeleton announce={false} />
     <span className="col-span-2 col-start-2 row-start-3 mt-1.5 flex h-lh items-center px-3 text-footnote md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:justify-self-end md:text-body">
-      <span className={`hidden h-3 w-16 md:block ${BAR}`} />
+      <span className={`hidden h-3 w-20 md:block ${BAR}`} />
     </span>
   </div>
 );
