@@ -69,7 +69,8 @@ export const contestQueryKeys: {
   readonly standings: (
     ref: ContestRef,
     userId: string,
-  ) => readonly [...ContestUserScope, "standings"];
+    sessionVersion?: number,
+  ) => readonly [...ContestUserScope, "standings", ...([] | [number])];
   readonly deadlines: (
     ref: ContestRef,
     userId: string,
@@ -108,7 +109,10 @@ export const contestQueryKeys: {
     ...userScope(ref, userId),
     "standingsAvailability",
   ],
-  standings: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "standings"] as const,
+  standings: (ref: ContestRef, userId: string, sessionVersion?: number) =>
+    sessionVersion === undefined
+      ? [...userScope(ref, userId), "standings"]
+      : [...userScope(ref, userId), "standings", sessionVersion],
   deadlines: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "deadlines"] as const,
   variant: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "variant"] as const,
   clars: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "clars"] as const,

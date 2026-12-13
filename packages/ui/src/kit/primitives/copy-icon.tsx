@@ -1,51 +1,82 @@
 import { type JSX, useEffect, useRef, useState } from "react";
 
-import { Check, Copy, X } from "./icons.tsx";
+import { diagnosticErrorText, redactDiagnosticSecrets } from "@better-judge/contract";
+
+import { Modal } from "../overlays/modal.tsx";
+import { Check, Copy } from "./icons.tsx";
 
 type CopyIconProps = {
   readonly text: string;
   readonly title?: string;
   readonly compact?: boolean;
+  readonly variant?: "error-panel";
 };
 
-const resolveCopyError = (error: unknown): string =>
-  error instanceof DOMException && error.name === "NotAllowedError"
-    ? "Доступ к буферу запрещён"
-    : "Не удалось скопировать";
-
-const copyGlyphKey = (state: "copied" | null | { readonly error: string }): string => {
-  if (state === null) {
-    return "idle";
-  }
-  return state === "copied" ? "copied" : "failed";
-};
-
-const CopyGlyph = ({
-  errorText,
-  iconSize,
-  isCopied,
-}: {
-  readonly isCopied: boolean;
-  readonly errorText: null | string;
-  readonly iconSize: number;
-}): JSX.Element => {
-  if (isCopied) {
-    return <Check className="bj-icon-swap text-ok" size={iconSize} />;
-  }
-  if (errorText !== null) {
-    return <X className="bj-icon-swap text-bad" size={iconSize} />;
-  }
-  return <Copy className="bj-icon-swap" size={iconSize} />;
-};
-
-/** Icon-only copy button with temporary visual feedback. */
-export const CopyIcon = ({
-  compact = false,
+const CopyFailure = ({
+  error,
+  onClose,
   text,
-  title = "Скопировать код",
-}: CopyIconProps): JSX.Element => {
-  type CopyState = "copied" | null | { readonly error: string };
-  const [status, setStatus] = useState<CopyState>(null);
+}: {
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly text: string;
+}): JSX.Element => {
+  const textRef = useRef<HTMLPreElement>(null);
+
+  const selectText = (): void => {
+    const node = textRef.current;
+    const selection = document.getSelection();
+    if (node === null || selection === null) {
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  return (
+    <Modal onClose={onClose} open title="Не удалось скопировать">
+      <p className="mt-0 mb-3 text-subhead wrap-break-word text-bad">{error}</p>
+      <p className="mt-0 mb-2 text-subhead text-muted">Выделите текст и скопируйте его вручную.</p>
+      <pre
+        className="m-0 max-h-56 overflow-auto rounded-md border border-rule bg-wash px-3 py-2 font-mono text-footnote whitespace-pre-wrap text-ink select-text"
+        ref={textRef}
+      >
+        {text}
+      </pre>
+      <button
+        className="bj-press mt-3 min-h-11 rounded-md border border-rule bg-card px-3 text-subhead font-semibold text-ink hover:bg-wash"
+        onClick={selectText}
+        type="button"
+      >
+        Выделить текст
+      </button>
+    </Modal>
+  );
+};
+
+const writeClipboard = async (text: string): Promise<string | undefined> => {
+  try {
+    const browser: Partial<Navigator> = navigator;
+    const clipboard = browser.clipboard;
+    if (typeof clipboard?.writeText !== "function") {
+      return "API буфера обмена недоступен";
+    }
+    await clipboard.writeText(text);
+    return undefined;
+  } catch (error) {
+    const reason =
+      error instanceof DOMException
+        ? [error.name, error.message].filter(Boolean).join(": ")
+        : diagnosticErrorText(error);
+    return redactDiagnosticSecrets(reason ?? "Браузер не сообщил причину");
+  }
+};
+
+const useCopyStatus = (text: string) => {
+  type CopyStatus = "copied" | null | { readonly error: string };
+  const [status, setStatus] = useState<CopyStatus>(null);
   const timerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
   const attemptRef = useRef(0);
 
@@ -58,59 +89,81 @@ export const CopyIcon = ({
     };
   }, []);
 
-  const errorText = typeof status === "object" && status !== null ? status.error : null;
-  const label = status === "copied" ? "Скопировано" : (errorText ?? title);
-  const iconSize = compact ? 13 : 15;
-
   const handleCopy = async (): Promise<void> => {
-    const id = attemptRef.current + 1;
-    attemptRef.current = id;
-    let failure: null | string = null;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch (error) {
-      failure = resolveCopyError(error);
-    }
-    if (id !== attemptRef.current) {
-      return;
-    }
-    setStatus(failure === null ? "copied" : { error: failure });
+    const attempt = ++attemptRef.current;
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
-    timerRef.current = setTimeout(
-      () => {
+    setStatus(null);
+    const failure = await writeClipboard(text);
+    if (attempt !== attemptRef.current) {
+      return;
+    }
+    setStatus(failure === undefined ? "copied" : { error: failure });
+    if (failure === undefined) {
+      timerRef.current = setTimeout(() => {
         setStatus(null);
         timerRef.current = null;
-      },
-      failure === null ? 1600 : 4000,
-    );
+      }, 1600);
+    }
   };
 
+  return {
+    status,
+    handleCopy,
+    close: () => {
+      setStatus(null);
+    },
+  };
+};
+
+const copyAppearance = {
+  compact: { icon: 13, button: "size-6", copy: "bj-icon-swap", check: "bj-icon-swap text-ok" },
+  regular: { icon: 15, button: "size-8", copy: "bj-icon-swap", check: "bj-icon-swap text-ok" },
+  "error-panel": { icon: 14, button: "size-7 hover:text-ink", copy: undefined, check: undefined },
+} as const;
+
+const CopyButton = ({
+  compact,
+  text,
+  title = "Скопировать код",
+  variant,
+}: CopyIconProps): JSX.Element => {
+  const { close, handleCopy, status } = useCopyStatus(text);
+  const isCopied = status === "copied";
+  const label = isCopied ? "Скопировано" : title;
+  const appearance = copyAppearance[variant ?? (compact === true ? "compact" : "regular")];
   return (
-    <span className="relative flex">
+    <span className="relative flex shrink-0">
       <button
         aria-label={label}
-        className={`bj-press hit-44 relative flex items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash ${compact ? "size-6" : "size-8"}`}
+        className={`bj-press hit-44 relative flex items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash ${appearance.button}`}
         onClick={() => {
           void handleCopy();
         }}
         title={label}
         type="button"
       >
-        <span className="flex" key={copyGlyphKey(status)}>
-          <CopyGlyph errorText={errorText} iconSize={iconSize} isCopied={status === "copied"} />
-        </span>
+        {isCopied ? (
+          <Check className={appearance.check} size={appearance.icon} />
+        ) : (
+          <Copy className={appearance.copy} size={appearance.icon} />
+        )}
       </button>
-      {errorText !== null && (
-        <span
-          className="bj-pop pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-[200px] rounded-md border border-rule bg-card px-2 py-1 text-caption text-bad shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
-          data-open=""
-          role="status"
-        >
-          {errorText}
+      {variant === "error-panel" && (
+        <span className="sr-only" role="status">
+          {isCopied ? "Скопировано" : ""}
         </span>
+      )}
+      {typeof status === "object" && status !== null && (
+        <CopyFailure error={status.error} onClose={close} text={text} />
       )}
     </span>
   );
 };
+
+/** Keeps feedback tied to the text used in that clipboard attempt. */
+export const CopyIcon = (props: CopyIconProps): JSX.Element => (
+  <CopyButton key={props.text} {...props} />
+);

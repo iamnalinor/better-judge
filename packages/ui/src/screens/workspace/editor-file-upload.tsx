@@ -88,7 +88,7 @@ export const EditorFileUpload = ({
   };
 
   return (
-    <div className="flex flex-none items-center gap-2">
+    <div className={`flex items-center gap-2 ${readError === null ? "flex-none" : "min-w-0"}`}>
       <label
         className={`hov relative flex flex-none cursor-pointer items-center gap-1.5 rounded-md not-disabled:hover:bg-wash ${tall ? "h-11 min-w-11 justify-center border border-rule bg-card px-2.5 text-subhead text-ink sm:px-3.5" : "h-8 px-2 text-footnote text-muted @min-[440px]:px-2.5"}`}
         title="Загрузить файл"
@@ -105,7 +105,12 @@ export const EditorFileUpload = ({
       </label>
       {readError !== null && (
         <div className="flex min-w-0 items-center gap-1 text-caption text-bad" role="alert">
-          <span className="min-w-0 wrap-break-word">{readError}</span>
+          <span
+            className={`min-w-0 overflow-y-auto wrap-break-word whitespace-pre-wrap ${tall ? "max-h-11" : "max-h-8"}`}
+            tabIndex={0}
+          >
+            {readError}
+          </span>
           <CopyIcon compact text={readError} title="Скопировать ошибку" />
         </div>
       )}

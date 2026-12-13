@@ -9,7 +9,7 @@ import type {
 } from "@better-judge/contract";
 
 import { FadingText } from "../../kit/display/fading-text.tsx";
-import { VerdictChip, verdictInfo } from "../../kit/display/verdict.tsx";
+import { VerdictChip, type VerdictChipTone, verdictInfo } from "../../kit/display/verdict.tsx";
 
 type StandingsLayout = {
   readonly cellWidth: number;
@@ -78,7 +78,7 @@ export const StandingsHeader = ({
         const isMine = variantSet.has(problem.id);
         return (
           <span
-            className={`flex flex-none items-center justify-center leading-[38px] ${hasVariant && !isMine ? "font-normal text-faint opacity-50" : ""}`}
+            className={`relative flex flex-none items-center justify-center leading-[38px] ${hasVariant && !isMine ? "font-normal text-faint opacity-50" : ""}`}
             key={problem.id}
             style={{ width: cellWidth + 3 }}
             title={problemHeaderTitle(problem.shortName, hasVariant, isMine)}
@@ -121,24 +121,30 @@ export const StandingsHeader = ({
 const resolvePointsTone = (
   verdict: StandingCell["verdict"],
   score: number,
-): "OK" | "partial" | "zero" => {
-  if (verdict?.kind === "OK") {
-    return "OK";
+  fullScore: number | undefined,
+): VerdictChipTone => {
+  if (score <= 0) {
+    return "zero";
   }
-  return score > 0 ? "partial" : "zero";
+  if (fullScore !== undefined && fullScore > 0) {
+    return score >= fullScore ? "OK" : "partial";
+  }
+  return verdict?.kind === "OK" ? "OK" : "none";
 };
 
 const PointsCell = ({
   cell,
   cellWidth,
+  fullScore,
   score,
 }: {
   readonly cell: StandingCell;
   readonly score: number;
+  readonly fullScore: number | undefined;
   readonly cellWidth: number;
 }): JSX.Element => {
   const verdictMeta = cell.verdict === undefined ? undefined : verdictInfo(cell.verdict);
-  const tone = resolvePointsTone(cell.verdict, score);
+  const tone = resolvePointsTone(cell.verdict, score, fullScore);
   const title = verdictMeta === undefined ? String(score) : `${verdictMeta.ru} · ${score}`;
   return (
     <VerdictChip className="min-w-0 px-0" style={{ width: cellWidth }} title={title} tone={tone}>
@@ -149,14 +155,16 @@ const PointsCell = ({
 
 const renderStandingCell = (
   cell: StandingCell | undefined,
-  isByPoints: boolean,
-  cellWidth: number,
+  { cellWidth, isByPoints }: Pick<StandingsLayout, "cellWidth" | "isByPoints">,
+  fullScore: number | undefined,
 ): JSX.Element => {
   if (cell === undefined) {
     return <span className="h-6 flex-none" style={{ width: cellWidth }} />;
   }
   if (isByPoints && cell.score !== undefined) {
-    return <PointsCell cell={cell} cellWidth={cellWidth} score={cell.score} />;
+    return (
+      <PointsCell cell={cell} cellWidth={cellWidth} fullScore={fullScore} score={cell.score} />
+    );
   }
   if (cell.verdict === undefined) {
     return <span className="h-6 flex-none" style={{ width: cellWidth }} />;
@@ -257,7 +265,11 @@ export const StandingsRowView = ({
             key={problem.id}
             style={{ width: cellWidth + 3 }}
           >
-            {renderStandingCell(cellMap.get(problem.id), isByPoints, cellWidth)}
+            {renderStandingCell(
+              cellMap.get(problem.id),
+              { cellWidth, isByPoints },
+              problem.fullScore,
+            )}
           </div>
         ))}
       </div>

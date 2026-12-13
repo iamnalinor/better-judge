@@ -690,7 +690,11 @@ describe("Kit components smoke tests", () => {
   it("announces both successful and failed error copying", async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    writeText.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+    writeText
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(
+        new DOMException("System denied clipboard write. SID=test-session", "NotAllowedError"),
+      );
     render(<ErrorPanel detail="details" summary="summary" title="Ошибка" />);
 
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
@@ -698,8 +702,35 @@ describe("Kit components smoke tests", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Скопировано");
 
     await user.click(screen.getByRole("button", { name: "Скопировано" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Не удалось скопировать ошибку");
-    expect(screen.getByRole("button", { name: "Скопировать ошибку" })).toBeVisible();
+    const dialog = screen.getByRole("dialog", { name: "Не удалось скопировать" });
+    expect(dialog).toHaveTextContent(
+      "NotAllowedError: System denied clipboard write. SID=[скрыто]",
+    );
+    expect(dialog).not.toHaveTextContent("test-session");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    await user.click(screen.getByRole("button", { name: "Выделить текст" }));
+    expect(document.getSelection()?.toString()).toBe("summary\n\ndetails");
+    await user.keyboard("{Escape}");
+    expect(dialog).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Скопировать ошибку" })).toHaveFocus();
+  });
+
+  it("closes a clipboard failure inside the sign-in dialog without dismissing sign-in", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
+      "Clipboard locked by another app",
+    );
+    render(<ReauthModal error="Запрос прерван" onClose={onClose} onSubmit={vi.fn()} open />);
+
+    const copy = screen.getByRole("button", { name: "Скопировать ошибку" });
+    await user.click(copy);
+    expect(screen.getByRole("dialog", { name: "Не удалось скопировать" })).toHaveTextContent(
+      "Clipboard locked by another app",
+    );
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(copy).toHaveFocus();
   });
 
   it("uses distinct React keys when a shortcut repeats a label", () => {

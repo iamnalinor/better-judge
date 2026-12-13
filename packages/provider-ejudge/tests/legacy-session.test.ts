@@ -105,6 +105,7 @@ function standWith(
   pages: { standings: string; clars: number | string; clar: string },
   options: {
     names?: string[];
+    problem?: () => unknown;
     contest?: {
       id: number;
       is_virtual: boolean;
@@ -144,7 +145,7 @@ function standWith(
       return jsonReply({ ok: true, result: { ...status, contest } });
     }
     if (action === "problem-status-json") {
-      return jsonReply(problemStatus);
+      return jsonReply(options.problem?.() ?? problemStatus);
     }
     if (action === "logout") {
       return jsonReply({ ok: true });
@@ -554,6 +555,41 @@ describe("legacy feature wiring", () => {
     await expect((await judge.login(ref, credentials)).standings?.load()).rejects.toMatchObject({
       kind: "protocol",
     });
+  });
+
+  it("uses the latest problem maximum from the session without loading problem details", async () => {
+    let maximum: number | undefined = 9;
+    const { judge, send } = standWith(
+      { standings: standingsPage, clars: "", clar: "" },
+      {
+        problem: () => ({
+          ...problemStatus,
+          result: {
+            ...problemStatus.result,
+            problem: { ...problemStatus.result.problem, full_score: maximum },
+          },
+        }),
+      },
+    );
+    const session = await judge.login(ref, credentials);
+    send.mockClear();
+    await expect(session.standings?.load()).resolves.toMatchObject({
+      problems: [{ id: "1", shortName: "A", fullScore: 9 }],
+      rows: [{ score: 2, cells: [{ score: 2, verdict: { kind: "OK" } }] }],
+    });
+    expect(send.mock.calls.map(([request]) => actionOf(request))).toEqual([
+      "contest-status-json",
+      "standings",
+    ]);
+    maximum = undefined;
+    await session.problem(problemId("1"));
+    expect((await session.standings?.load())?.problems[0]).not.toHaveProperty("fullScore");
+    maximum = 20;
+    await session.problem(problemId("1"));
+    expect((await session.standings?.load())?.problems[0]?.fullScore).toBe(20);
+    maximum = 0;
+    const nextSession = await judge.login(ref, credentials);
+    expect((await nextSession.standings?.load())?.problems[0]).not.toHaveProperty("fullScore");
   });
 
   it("opens standings when the team column uses custom attributes", async () => {

@@ -246,6 +246,24 @@ const updateStatus =
   async (next: ContestState, previous: Snapshot, signal?: AbortSignal): Promise<Snapshot> =>
     isDeferred ? { ...previous, ...next } : await discover(next, previous, signal);
 
+const standingsReader =
+  (
+    fetchStatus: ReturnType<typeof contestReader>,
+    readResults: () => ReadonlyMap<ProblemId, ProblemSummary>,
+  ): Data["standingsStatus"] =>
+  async (signal) => {
+    const { status, flags } = await fetchStatus(signal);
+    const results = readResults();
+    const problems = status.problems.map((problem) => {
+      const result = results.get(problem.id);
+      const maximum = result?.fullScore;
+      return maximum !== undefined && maximum > 0 && result?.shortName === problem.shortName
+        ? { ...problem, fullScore: maximum }
+        : problem;
+    });
+    return { status: { ...status, problems }, flags };
+  };
+
 type Context = {
   ref: ContestRef;
   observe: Observe;
@@ -310,7 +328,7 @@ export async function contestData(
     },
     languages: () => current.status.languages,
     current: () => current,
-    standingsStatus: fetchStatus,
+    standingsStatus: standingsReader(fetchStatus, () => current.results),
   };
   return data;
 }
