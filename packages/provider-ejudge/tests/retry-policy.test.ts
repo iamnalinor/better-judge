@@ -58,6 +58,26 @@ describe("public provider retry policy", () => {
     },
   );
 
+  it.each([
+    { reason: "curl_60", expected: "offline (curl_60)" },
+    { reason: "5000 ms", expected: "offline (5000 ms)" },
+    { reason: "fixture-private-body", expected: "offline" },
+    { reason: "fixture-private-body", status: 503, expected: "offline (transport HTTP 503)" },
+  ])("retains only the safe transport detail ($expected)", async ({ reason, status, expected }) => {
+    const { session, send } = await opened();
+    const failure = providerError({ kind: "offline", retryable: false }, "fixture-private-body", {
+      reason,
+    });
+    send.mockRejectedValue(Object.assign(failure, { httpStatus: status }));
+    await expect(session.status()).rejects.toMatchObject({
+      kind: "offline",
+      retryable: false,
+      message: expected,
+      cause: "transport failure",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("returns the result of the one successful retry", async () => {
     const { session, send } = await opened();
     send.mockRejectedValueOnce(providerError({ kind: "timeout", retryable: true }, undefined));
