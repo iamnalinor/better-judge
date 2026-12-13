@@ -116,7 +116,7 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
 
   .bj-workspace-run-track {
     width: min(78%, 240px);
-    height: 6px;
+    height: 4px;
     overflow: hidden;
     border-radius: 9999px;
     background: light-dark(#eaeef4, #363b44);
