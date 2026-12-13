@@ -54,6 +54,7 @@ jobs:
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
           bash .github/scripts/release-source.test.sh
           bash .github/scripts/release-archive.test.sh
+          bash .github/scripts/release-registry.test.sh
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bunx --no-install playwright install --with-deps chromium
       - run: bun run test --maxWorkers=1
@@ -112,38 +113,31 @@ jobs:
           actual="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/pack/better-judge.tgz" | openssl base64 -A)"
           [[ "$actual" == "$INTEGRITY" ]] ||
             { echo "::error::Pack job archive SHA-512 mismatch"; exit 1; }
+      - name: Check whether this version already exists
+        id: registry
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          published="$(bash .github/scripts/release-registry.sh status)"
+          printf 'published=%s\n' "$published" >> "$GITHUB_OUTPUT"
       - name: Produce the public checksum subject
+        if: steps.registry.outputs.published == 'false'
         run: |
           cd "$RUNNER_TEMP/pack"
           sha256sum better-judge.tgz > SHA256SUMS
       - name: Attest the verified archive
+        if: steps.registry.outputs.published == 'false'
         uses: actions/attest@v4
         with:
           subject-path: |
             ${{ runner.temp }}/pack/better-judge.tgz
             ${{ runner.temp }}/pack/SHA256SUMS
-      - name: Verify the attestation, publish and fetch the same archive
+      - name: Verify the attestation and finish registry readback
         env:
           GH_TOKEN: ${{ github.token }}
           NODE_AUTH_TOKEN: ${{ github.token }}
           INTEGRITY: ${{ needs.pack.outputs.integrity }}
           VERSION: ${{ needs.pack.outputs.version }}
-        run: |
-          archive="$RUNNER_TEMP/pack/better-judge.tgz"
-          bash .github/scripts/verify-release-archive.sh "$archive" "$INTEGRITY" "$GITHUB_SHA"
-          before="$(npm view "$PACKAGE" dist-tags --json --prefer-online --registry "$REGISTRY")"
-          npm publish "$archive" --ignore-scripts --tag next --registry "$REGISTRY"
-          after="$(npm view "$PACKAGE" dist-tags --json --prefer-online --registry "$REGISTRY")"
-          BEFORE="$before" AFTER="$after" node -e '
-            const before=JSON.parse(process.env.BEFORE);
-            const after=JSON.parse(process.env.AFTER);
-            if (before.latest!==after.latest || after.next!==process.env.VERSION)
-              throw new Error("Registry dist-tags do not match the release policy");
-          '
-          actual="$(npm view "$PACKAGE@$VERSION" dist.integrity --prefer-online --registry "$REGISTRY")"
-          [[ "$actual" == "$INTEGRITY" ]] ||
-            { echo "::error::Registry dist.integrity SHA-512 mismatch"; exit 1; }
-          mkdir "$RUNNER_TEMP/registry"
-          name="$(npm pack "$PACKAGE@$VERSION" --ignore-scripts --prefer-online --cache "$RUNNER_TEMP/fresh-npm-cache" --pack-destination "$RUNNER_TEMP/registry" --registry "$REGISTRY")"
-          bash .github/scripts/verify-release-archive.sh "$RUNNER_TEMP/registry/$name" "$INTEGRITY" "$GITHUB_SHA"
-          cmp "$archive" "$RUNNER_TEMP/registry/$name"
+          PUBLISHED: ${{ steps.registry.outputs.published }}
+        run: bash .github/scripts/release-registry.sh finish "$RUNNER_TEMP/pack/better-judge.tgz" "$INTEGRITY" "$GITHUB_SHA" "$PUBLISHED"
