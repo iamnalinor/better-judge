@@ -101,10 +101,11 @@ export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =
     [operation, copy.summary ?? copy.diagnostic ?? copy.description].filter(Boolean).join(". "),
   );
 
-/** Formats one copyable diagnostic for compact forms and inline panels. */
+/** Formats one copyable diagnostic for compact forms and inline panels, after a label and a colon. */
 export const formatInlineError = (error: unknown, title?: string): string => {
   const copy = describeUiError(error);
-  const label = title ?? copy.userMessage ?? copy.title;
+  // A sentence of one ends before the colon without its period, as it does in a panel's description.
+  const label = omitTerminalPeriod(title ?? copy.userMessage ?? copy.title);
   const diagnostic = copy.summary === "invalidCredentials" ? undefined : copy.summary;
   return diagnostic === undefined ? label : redactDiagnosticSecrets(`${label}: ${diagnostic}`);
 };

@@ -7,7 +7,11 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { LoginView } from "@better-judge/ui/screens";
 
 import { projectErrorForLog } from "../src/app/safe-error.ts";
-import { describePageError, describeUiError } from "../src/screens/parts/error-view.ts";
+import {
+  describePageError,
+  describeUiError,
+  formatInlineError,
+} from "../src/screens/parts/error-view.ts";
 import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
@@ -334,6 +338,8 @@ describe("screen errors", () => {
         userMessage,
         summary: "Synthetic diagnostic.",
       });
+      // The same copy leads an inline error, before a colon.
+      expect(formatInlineError(error)).toBe(`${description}: Synthetic diagnostic.`);
     },
   );
 
