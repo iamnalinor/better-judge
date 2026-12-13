@@ -312,6 +312,30 @@ describe("local compilation settings and reload persistence", () => {
     dispose();
   });
 
+  it("shows a skeleton for published options while keeping the input editable", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<readonly PublishedCompilerOptions[]>();
+    const { dispose } = mountWorkspace({ loadPublished: () => pending.promise });
+    try {
+      const dialog = within(await openCompilerModal(user));
+      const input = dialog.getByRole("textbox", { name: "Аргументы компилятора" });
+      const skeleton = dialog.getByRole("status", { name: "Загрузка аргументов компилятора" });
+      expect(input).not.toHaveAttribute("placeholder");
+      expect(input).toBeEnabled();
+      expect(skeleton.querySelector("[aria-hidden=true]")).toBeVisible();
+      await user.type(input, "-O2");
+      expect(skeleton.querySelector("[aria-hidden=true]")).toBeNull();
+      pending.resolve([{ languageId: HSE_C.id, text: HSE_PUBLISHED }]);
+      await waitFor(() => {
+        expect(skeleton).not.toBeInTheDocument();
+      });
+      expect(input).toHaveValue("-O2");
+    } finally {
+      pending.resolve([]);
+      dispose();
+    }
+  });
+
   it("does not save an untouched field as an override when published options fail to load", async () => {
     const user = userEvent.setup();
     const storageKey = buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id);

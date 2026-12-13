@@ -99,16 +99,21 @@ describe("createSilentReauth", () => {
     expect(harness.provider.login).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["offline", "timeout", "rateLimited"] as const)(
-    "keeps the %s classification and drops provider diagnostics",
-    async (kind) => {
+  it.each([
+    ["offline", "curl_60"],
+    ["timeout", "4000 ms"],
+    ["protocol", "HTTP 503"],
+  ] as const)(
+    "keeps the %s diagnostic without the original failure cause",
+    async (kind, reason) => {
       const harness = createReauthHarness();
-      const failure = providerError({ kind, retryable: true }, null);
+      const failure = providerError({ kind, retryable: true }, "raw upstream reply", { reason });
       harness.provider.login.mockRejectedValue(failure);
 
       expect(await harness.run(expiryOf())).toMatchObject({
         kind,
         retryable: true,
+        message: `${kind} (${reason})`,
         cause: undefined,
       });
       expect(harness.provider.login).toHaveBeenCalledTimes(1);

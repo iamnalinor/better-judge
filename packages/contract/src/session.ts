@@ -81,6 +81,11 @@ export type ContestSession = {
   readonly protocolDepth: ProtocolDepth;
   /** A catalog-only summary without per-problem scores or capability discovery. */
   readonly catalogStatus?: LoadStatus;
+  /** Applies a catalog budget only to actual reads, so a cached opening status costs no extra attempt. */
+  readonly readCatalogStatus?: (
+    retry: RetryCatalogStatus,
+    signal?: AbortSignal,
+  ) => Promise<ContestStatus>;
   readonly status: LoadStatus;
   readonly problem: (id: ProblemId, signal?: AbortSignal) => Promise<ProblemDetails>;
   readonly statement: (id: ProblemId, signal?: AbortSignal) => Promise<Statement>;

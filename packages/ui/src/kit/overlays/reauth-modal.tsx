@@ -11,6 +11,7 @@ import {
 import type { Credentials } from "@better-judge/contract";
 
 import { Button } from "../primitives/button.tsx";
+import { CopyIcon } from "../primitives/copy-icon.tsx";
 import { Field, PasswordInput, TextInput } from "../primitives/field.tsx";
 import { Modal } from "./modal.tsx";
 
@@ -47,7 +48,6 @@ const ReauthForm = ({
   const passwordId = `${formId}-password`;
   const errorId = `${formId}-error`;
   const hasError = error !== undefined && error.length > 0;
-  const canSubmit = login.trim().length > 0 && hasPassword && !busy;
 
   useLayoutEffect(() => {
     const input = passwordRef.current;
@@ -83,7 +83,7 @@ const ReauthForm = ({
           value={login}
         />
       </Field>
-      <Field errorId={errorId} id={passwordId} label="Пароль" {...(hasError && { error })}>
+      <Field id={passwordId} label="Пароль">
         <PasswordInput
           aria-describedby={hasError ? errorId : undefined}
           autoComplete="current-password"
@@ -96,10 +96,16 @@ const ReauthForm = ({
           }}
           ref={passwordRef}
         />
+        {hasError && (
+          <div className="flex items-start gap-2 text-footnote text-bad" id={errorId} role="alert">
+            <span className="min-w-0 wrap-break-word whitespace-pre-wrap">{error}</span>
+            <CopyIcon compact text={error} title="Скопировать ошибку" />
+          </div>
+        )}
       </Field>
       <Button
         className="mt-1 w-full"
-        disabled={!canSubmit}
+        disabled={login.trim().length === 0 || !hasPassword || busy}
         loading={busy}
         size="lg"
         type="submit"

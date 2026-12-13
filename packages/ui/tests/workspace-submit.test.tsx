@@ -94,7 +94,7 @@ describe("workspace submission", () => {
     app.dispose();
   });
 
-  it("opens a receipt in the same workspace", async () => {
+  it("opens the receipt and invalidates only the submitted contest's preview", async () => {
     const { app } = mountWorkspace(
       await contestWithDraft(
         () => Promise.resolve({ runId: runId("17") }),
@@ -102,10 +102,19 @@ describe("workspace submission", () => {
       ),
     );
     await settle();
+    const preview = contestQueryKeys.catalogPreview(TEST_CONTEST_REF, TEST_USER.id);
+    const otherPreview = contestQueryKeys.catalogPreview(
+      { ...TEST_CONTEST_REF, contestId: "999" },
+      TEST_USER.id,
+    );
+    app.queryClient.setQueryData(preview, { runs: [] });
+    app.queryClient.setQueryData(otherPreview, { runs: [] });
     const scroll = trackStatementScroll();
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     await settle();
     expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=17");
+    expect(app.queryClient.getQueryState(preview)?.isInvalidated).toBe(true);
+    expect(app.queryClient.getQueryState(otherPreview)?.isInvalidated).toBe(false);
     expect(scroll).toHaveBeenCalledOnce();
     app.dispose();
   });
@@ -326,9 +335,8 @@ describe("workspace submission", () => {
     await settle();
     expect(screen.getByText("a + b")).toBeVisible();
     expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Не удалось загрузить данные задачи. Сервер не ответил вовремя",
-    );
+    expect(screen.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить данные задачи");
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     await settle();
     expect(screen.getByText("a + b")).toBeVisible();

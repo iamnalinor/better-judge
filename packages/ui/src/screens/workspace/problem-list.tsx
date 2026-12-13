@@ -14,10 +14,31 @@ export type ProblemItemProps = {
   readonly result?: null | ProblemResult;
   readonly onPick: (id: ProblemId) => void;
   readonly dense?: boolean;
+  readonly isPlaceholder?: boolean;
+  readonly isResultUnavailable?: boolean;
 };
 
 const problemDisplayTitle = (problem: ProblemSummary): string =>
   problem.title !== undefined && problem.title.length > 0 ? problem.title : problem.shortName;
+
+const ResultUnavailable = (): JSX.Element => (
+  <span
+    aria-label="Результат недоступен"
+    className="shrink-0 text-muted"
+    role="img"
+    title="Результат недоступен"
+  >
+    —
+  </span>
+);
+
+const ProblemRowPlaceholder = (): JSX.Element => (
+  <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-3">
+    <span className="h-6 w-[26px] shrink-0 rounded-md bg-wash motion-safe:animate-pulse" />
+    <span className="h-3.5 max-w-36 min-w-0 flex-1 rounded-md bg-wash motion-safe:animate-pulse" />
+    <span className="ml-auto h-5 w-8 shrink-0 rounded-md bg-wash motion-safe:animate-pulse" />
+  </span>
+);
 
 const RowVerdictBadge = ({
   result,
@@ -54,9 +75,37 @@ const RowVerdictBadge = ({
   );
 };
 
+const ProblemRowContent = ({
+  isResultUnavailable,
+  problem,
+  result,
+  titleText,
+}: {
+  readonly isResultUnavailable: boolean;
+  readonly problem: ProblemSummary;
+  readonly result: null | ProblemResult | undefined;
+  readonly titleText: string;
+}): JSX.Element => (
+  <>
+    <span className="pno inline-flex h-6 min-w-[26px] flex-none items-center justify-center rounded-[5px] border border-rule2 px-1.5 text-caption font-semibold text-ink">
+      {problem.shortName}
+    </span>
+    <FadingText className="min-w-0 flex-1 text-ink" lines={2} title={titleText}>
+      {nonBreakingHyphen(titleText)}
+    </FadingText>
+    {isResultUnavailable ? (
+      <ResultUnavailable />
+    ) : (
+      <RowVerdictBadge {...(result !== undefined && { result })} />
+    )}
+  </>
+);
+
 export const ProblemRow = ({
   dense = true,
   isCurrent,
+  isPlaceholder = false,
+  isResultUnavailable = false,
   result,
   onPick,
   problem,
@@ -64,7 +113,11 @@ export const ProblemRow = ({
   const titleText = problemDisplayTitle(problem);
   return (
     <button
+      aria-busy={isPlaceholder || undefined}
       aria-current={isCurrent ? "true" : undefined}
+      aria-label={
+        isPlaceholder ? `${problem.shortName} ${nonBreakingHyphen(titleText)}` : undefined
+      }
       className="hov bj-press flex w-full items-center gap-3 border-0 border-b border-rule pr-4 pl-5 text-left text-subhead not-disabled:hover:bg-wash"
       onClick={() => {
         onPick(problem.id);
@@ -72,13 +125,11 @@ export const ProblemRow = ({
       style={{ minHeight: dense ? 48 : 56, background: isCurrent ? "var(--wash)" : "transparent" }}
       type="button"
     >
-      <span className="pno inline-flex h-6 min-w-[26px] flex-none items-center justify-center rounded-[5px] border border-rule2 px-1.5 text-caption font-semibold text-ink">
-        {problem.shortName}
-      </span>
-      <FadingText className="min-w-0 flex-1 text-ink" lines={2} title={titleText}>
-        {nonBreakingHyphen(titleText)}
-      </FadingText>
-      <RowVerdictBadge {...(result !== undefined && { result })} />
+      {isPlaceholder ? (
+        <ProblemRowPlaceholder />
+      ) : (
+        <ProblemRowContent {...{ isResultUnavailable, problem, result, titleText }} />
+      )}
     </button>
   );
 };
@@ -121,8 +172,11 @@ const RailGlyph = ({
   );
 };
 
-const railStateText = (result: null | ProblemResult | undefined): string => {
-  if (result === null) {
+const railStateText = ({ isPlaceholder, isResultUnavailable, result }: RailItemProps): string => {
+  if (isResultUnavailable === true && isPlaceholder !== true) {
+    return "Результат недоступен";
+  }
+  if (isPlaceholder === true || result === null) {
     return "Загрузка";
   }
   if (result === undefined) {
@@ -137,20 +191,53 @@ export type RailItemProps = {
   readonly result?: null | ProblemResult;
   readonly onPick: (id: ProblemId) => void;
   readonly horizontal?: boolean;
+  readonly isPlaceholder?: boolean;
+  readonly isResultUnavailable?: boolean;
 };
 
-export const RailItem = ({
-  horizontal = false,
-  isCurrent,
+const RailItemGlyph = ({
+  isPlaceholder,
+  isResultUnavailable,
   result,
-  onPick,
-  problem,
-}: RailItemProps): JSX.Element => {
+  shortName,
+}: {
+  readonly isPlaceholder: boolean;
+  readonly isResultUnavailable: boolean;
+  readonly result: null | ProblemResult | undefined;
+  readonly shortName: string;
+}): JSX.Element => {
+  if (isPlaceholder) {
+    return (
+      <span aria-hidden="true" className="size-7 rounded-md bg-wash motion-safe:animate-pulse" />
+    );
+  }
+  if (isResultUnavailable) {
+    return (
+      <VerdictChip className="size-7 min-w-0 px-0 font-semibold" tone="empty">
+        {shortName}
+      </VerdictChip>
+    );
+  }
+  return <RailGlyph shortName={shortName} {...(result !== undefined && { result })} />;
+};
+
+export const RailItem = (props: RailItemProps): JSX.Element => {
+  const {
+    horizontal = false,
+    isCurrent,
+    isPlaceholder = false,
+    isResultUnavailable = false,
+    result,
+    onPick,
+    problem,
+  } = props;
   const titleText = problemDisplayTitle(problem);
+  const state = railStateText(props);
   return (
     <button
+      aria-busy={isPlaceholder || undefined}
       aria-current={isCurrent ? "true" : undefined}
-      aria-label={`${problem.shortName}. ${titleText}: ${railStateText(result)}`}
+      aria-label={`${problem.shortName}. ${titleText}: ${state}`}
       className={`bj-press flex flex-none items-center justify-center border-0 ${horizontal ? "size-11 rounded-md" : "h-12 w-full border-b border-rule"} ${isCurrent ? "bg-wash" : "bg-transparent not-disabled:hover:bg-wash"}`}
       onClick={() => {
         onPick(problem.id);
@@ -158,7 +245,10 @@ export const RailItem = ({
       title={`${problem.shortName}. ${titleText}`}
       type="button"
     >
-      <RailGlyph shortName={problem.shortName} {...(result !== undefined && { result })} />
+      <RailItemGlyph
+        {...{ isPlaceholder, isResultUnavailable, result }}
+        shortName={problem.shortName}
+      />
     </button>
   );
 };

@@ -18,6 +18,8 @@ import {
   contestQueryKeys,
   createContestApp,
   createDefaultQueryClient,
+  describeUiError,
+  type ErrorCopy,
 } from "@better-judge/ui";
 
 import { AppShellError, createMockAppShell } from "./app-shell.tsx";
@@ -217,16 +219,17 @@ if (rootEl === null) {
 const restoreAccount = async (
   account: NonNullable<typeof baseApp.account>,
   signal: AbortSignal,
-) => {
+): Promise<ErrorCopy | null> => {
   try {
     await account.restore(signal);
   } catch (error) {
     baseApp.connection.reportNetworkError(error);
-    return;
+    return describeUiError(error);
   }
   if (account.getUser() === undefined) {
     savedSessions.clear();
   }
+  return null;
 };
 
 const restoreChild = async (snapshot: EjudgeSessionSnapshot, signal: AbortSignal) => {
@@ -243,30 +246,25 @@ const restoreChild = async (snapshot: EjudgeSessionSnapshot, signal: AbortSignal
 };
 
 const hasSavedAccount = baseApp.account !== undefined && savedAccount.load() !== undefined;
-const restoreSavedSessions = async (): Promise<void> => {
+const restoreSavedSessions = async (): Promise<ErrorCopy | null> => {
   const signal = AbortSignal.timeout(6000);
   if (baseApp.account !== undefined) {
     // Account routes reuse the child prepared during restore and open other contests on demand.
-    if (hasSavedAccount) {
-      await restoreAccount(baseApp.account, signal);
-    }
-    return;
+    return hasSavedAccount ? await restoreAccount(baseApp.account, signal) : null;
   }
   for (const snapshot of savedSessions.load()) {
     await restoreChild(snapshot, signal);
   }
+  return null;
 };
 
 const savedSessionRestore = restoreSavedSessions();
 const router = createBrowserRouter(
-  createMockRoutes(createMockAppShell(tweaksStore), {
+  createMockRoutes(createMockAppShell(tweaksStore, false, restoreSavedSessions), {
     ErrorBoundary: AppShellError,
     ...(hasSavedAccount && {
       HydrateFallback: createMockAppShell(tweaksStore, true),
-      loader: async () => {
-        await savedSessionRestore;
-        return null;
-      },
+      loader: async () => await savedSessionRestore,
       shouldRevalidate: () => false,
     }),
   }),

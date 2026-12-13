@@ -1,12 +1,11 @@
-import type { JSX } from "react";
+import { type JSX, useLayoutEffect, useRef } from "react";
 
 import type { ContestRef, ContestStatus, ProblemSummary, RunSummary } from "@better-judge/contract";
 
-import type { ContestGroup } from "./contest-timing.tsx";
+import type { ContestPhase } from "./contest-timing.tsx";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
-import { FadingText } from "../../kit/display/fading-text.tsx";
 import {
   isTransitionalVerdict,
   VerdictChip,
@@ -18,6 +17,45 @@ import { Spinner } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { countAccepted, summarizeProgress } from "../parts/contest-progress.ts";
 
+const ProblemNumber = ({ value }: { readonly value: string }): JSX.Element => {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const label = ref.current;
+    if (label === null) {
+      return;
+    }
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const update = () => {
+      const isOverflowing =
+        typeof text.getBoundingClientRect === "function"
+          ? text.getBoundingClientRect().width > label.getBoundingClientRect().width
+          : label.scrollWidth > label.clientWidth;
+      label.toggleAttribute("data-overflow", isOverflowing);
+    };
+    update();
+
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    observer?.observe(label);
+    const fonts = "fonts" in document ? document.fonts : null;
+    fonts?.addEventListener("loadingdone", update);
+    return () => {
+      observer?.disconnect();
+      fonts?.removeEventListener("loadingdone", update);
+    };
+  }, [value]);
+
+  return (
+    <span
+      className="block max-w-7 overflow-hidden font-normal whitespace-nowrap text-faint [-webkit-text-stroke:0] data-overflow:invisible lg:max-w-8"
+      ref={ref}
+    >
+      {value}
+    </span>
+  );
+};
+
 const chipForRun = (
   run: RunSummary | undefined,
   unsubmittedName: string | undefined,
@@ -26,11 +64,7 @@ const chipForRun = (
     return {
       tone: "empty",
       children:
-        unsubmittedName === undefined ? undefined : (
-          <FadingText className="max-w-7 font-normal text-faint [-webkit-text-stroke:0] lg:max-w-8">
-            {unsubmittedName}
-          </FadingText>
-        ),
+        unsubmittedName === undefined ? undefined : <ProblemNumber value={unsubmittedName} />,
     };
   }
   if (isTransitionalVerdict(run.verdict)) {
@@ -77,14 +111,14 @@ const ProblemChip = ({
 const ProgressCount = ({
   problems,
   runs,
-  group,
+  phase,
 }: {
   readonly problems: readonly ProblemSummary[] | undefined;
   readonly runs: readonly RunSummary[] | undefined;
-  readonly group: ContestGroup;
+  readonly phase: ContestPhase;
 }): JSX.Element => {
   const accepted = countAccepted(runs ?? [], problems ?? []);
-  const tone = group === "closed" ? "text-muted" : "text-ink";
+  const tone = phase === "closed" ? "text-muted" : "text-ink";
   const isEmpty = accepted === 0 && (runs?.length ?? 0) === 0;
   return (
     <span
@@ -96,12 +130,12 @@ const ProgressCount = ({
 };
 export const ContestProgress = ({
   isLoading,
-  group,
+  phase,
   contestRef,
   status,
   runs,
 }: {
-  readonly group: ContestGroup;
+  readonly phase: ContestPhase;
   readonly isLoading: boolean;
   readonly contestRef: ContestRef;
   readonly status: ContestStatus | undefined;
@@ -114,7 +148,7 @@ export const ContestProgress = ({
   const { latest } = summarizeProgress(runs ?? []);
   return (
     <>
-      <ProgressCount group={group} problems={problems} runs={runs} />
+      <ProgressCount phase={phase} problems={problems} runs={runs} />
       <span className="relative z-1 col-span-2 col-start-2 row-start-2 mt-2 flex flex-wrap gap-x-0.5 gap-y-[3px] justify-self-start px-3 sm:gap-x-[3px] md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
         {problems?.map((problem) => (
           <ProblemChip

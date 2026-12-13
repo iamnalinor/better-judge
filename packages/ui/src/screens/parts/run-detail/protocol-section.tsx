@@ -2,6 +2,7 @@ import { type JSX, useState } from "react";
 
 import type { ContestRef, RunDetails } from "@better-judge/contract";
 
+import { FadingText } from "../../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../../kit/display/verdict.tsx";
 import { ChevronDown } from "../../../kit/primitives/icons.tsx";
 import { formatMemoryBytes, formatTimeMs } from "../format.ts";
@@ -43,7 +44,7 @@ const ProtocolRowCells = ({
   return (
     <>
       <span className="font-semibold text-muted tabular-nums">{test.number}</span>
-      <span className="min-w-0 truncate">
+      <FadingText className="min-w-0">
         <VerdictText title={meta.ru} variant="plain" verdict={test.verdict}>
           {isPage ? (
             <>
@@ -54,11 +55,13 @@ const ProtocolRowCells = ({
             meta.code
           )}
         </VerdictText>
+      </FadingText>
+      <span className="min-w-0 text-right text-muted tabular-nums">
+        <FadingText className="min-w-0">{formatTimeMs(test.timeMs)}</FadingText>
       </span>
-      <span className="text-right text-muted tabular-nums">{formatTimeMs(test.timeMs)}</span>
       {isPage && (
-        <span className="text-right text-muted tabular-nums">
-          {formatMemoryBytes(test.memoryBytes)}
+        <span className="min-w-0 text-right text-muted tabular-nums">
+          <FadingText className="min-w-0">{formatMemoryBytes(test.memoryBytes)}</FadingText>
         </span>
       )}
       {hasAnyExpandable && (

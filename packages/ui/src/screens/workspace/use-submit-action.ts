@@ -51,6 +51,10 @@ const recordSuccess = (
   }
   client.setQueryData<Feedback>(submitKey(ref, draftKey, version), "sent");
   client.setQueryData(receiptKey({ ref, userId, version }, receipt.runId), true);
+  void client.invalidateQueries({
+    queryKey: contestQueryKeys.catalogPreview(ref, userId),
+    exact: true,
+  });
   for (const id of [undefined, input.problemId]) {
     void client.invalidateQueries({ queryKey: contestQueryKeys.runs(ref, userId, id) });
   }

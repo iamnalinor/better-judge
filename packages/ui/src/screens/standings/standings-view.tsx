@@ -1,44 +1,34 @@
 import { type CSSProperties, type JSX, type ReactNode, type Ref, useEffect, useMemo } from "react";
 
-import type {
-  ContestRef,
-  ProblemId,
-  ProblemSummary,
-  StandingRow,
-  Standings,
-} from "@better-judge/contract";
+import type { ContestRef, ProblemId, StandingRow, Standings } from "@better-judge/contract";
 
-import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import {
+  useAccountUser,
+  useContestApp,
+  useRouterAdapter,
+  useSessionUser,
+} from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { StandingsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { ContestSessionGate } from "../parts/session-guard.tsx";
-import { useStandingsQuery, useVariantQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { useStandingsPins } from "./standings-pins.ts";
-import { StandingsHeader, StandingsRowView, type StandingsRowViewProps } from "./standings-row.tsx";
+import {
+  StandingsHeader,
+  standingsLayout,
+  StandingsRowView,
+  type StandingsRowViewProps,
+} from "./standings-row.tsx";
+import { useStandingsLoading } from "./use-standings-loading.ts";
 import { useStandingsScreen } from "./use-standings-screen.ts";
 
 export type StandingsViewProps = {
   readonly contestId?: string;
-};
-
-const standingsLayout = ({ problems, rows }: Standings) => {
-  const isByPoints = rows.some((row) => row.score !== undefined);
-  const hasPenalty = rows.some((row) => row.penalty !== undefined);
-  const cellWidth = isByPoints ? 36 : 32;
-  let placeLength = 2;
-  for (const row of rows) {
-    placeLength = Math.max(placeLength, row.place?.length ?? 0);
-  }
-  const placeWidth = placeLength * 10 + 28;
-  // Same columns and desktop gutters as the prototype.
-  const tableWidth = placeWidth + 176 + 24 + problems.length * (cellWidth + 3) + 68;
-  const minWidth = tableWidth + (hasPenalty ? 72 : 0);
-  const maxWidth = Math.max(1088, minWidth + 48);
-  return { cellWidth, hasPenalty, isByPoints, maxWidth, minWidth, placeWidth };
+  /** A host may retain the source screen during the first 200 ms of a navigation. */
+  readonly previousScreen?: ReactNode;
 };
 
 type StandingsPinState = ReturnType<typeof useStandingsPins>;
@@ -153,7 +143,7 @@ const StandingsTable = ({
         onScroll={syncX}
         ref={tableRef}
       >
-        <div className="w-max min-w-full">
+        <div className={isScrollX ? "w-max min-w-full" : "w-full"}>
           <div
             className={`flex items-stretch ${HEAD_BORDER} bg-paper text-footnote font-semibold text-muted ${isScrollX ? "" : "sticky z-20"}`}
             ref={headRef}
@@ -192,34 +182,15 @@ const StandingsTable = ({
 };
 
 const StandingsBody = ({
-  contestRef,
-  problems,
+  error,
+  standings,
+  variant,
 }: {
-  readonly contestRef: ContestRef;
-  readonly problems: readonly ProblemSummary[] | undefined;
+  readonly error?: ReactNode;
+  readonly standings: Standings;
+  readonly variant: readonly ProblemId[] | undefined;
 }): JSX.Element => {
-  const standingsQuery = useStandingsQuery(contestRef, problems);
-  const variantQuery = useVariantQuery(contestRef);
-  const variantSet = useMemo<ReadonlySet<ProblemId>>(
-    () => (variantQuery.data === undefined ? new Set() : new Set(variantQuery.data)),
-    [variantQuery.data],
-  );
-
-  if (standingsQuery.isPending) {
-    return <StandingsSkeleton />;
-  }
-  if (standingsQuery.isError) {
-    return (
-      <PageQueryError
-        error={standingsQuery.error}
-        onRetry={() => {
-          void standingsQuery.refetch();
-        }}
-      />
-    );
-  }
-
-  const standings = standingsQuery.data;
+  const variantSet = useMemo<ReadonlySet<ProblemId>>(() => new Set(variant), [variant]);
   const layout = standingsLayout(standings);
   return (
     <main
@@ -239,6 +210,7 @@ const StandingsBody = ({
           </div>
         )}
       </div>
+      {error}
       {standings.rows.length === 0 ? (
         <Empty title="Результатов пока нет" />
       ) : (
@@ -248,60 +220,97 @@ const StandingsBody = ({
   );
 };
 
-/** Contest standings table; renders NotFoundView when `session.standings` is absent. */
-export const StandingsView = ({ contestId: contestIdProp }: StandingsViewProps): JSX.Element => {
-  const { contestId, contestRef } = useContestRoute(contestIdProp);
-  if (contestId === undefined || contestRef === undefined) {
-    return <NotFoundView title="Контест не найден" />;
+const StandingsContent = ({
+  fallback,
+  holdSkeleton,
+  runsHref,
+  screen,
+}: {
+  readonly fallback: ReactNode;
+  readonly holdSkeleton: boolean;
+  readonly runsHref: string;
+  readonly screen: ReturnType<typeof useStandingsScreen>;
+}): JSX.Element => {
+  const { failedQuery, isUnavailable, table, variant } = screen;
+  const error =
+    failedQuery === undefined ? undefined : (
+      <PageQueryError
+        as={table === undefined ? "main" : "div"}
+        error={failedQuery.error}
+        onRetry={() => {
+          void failedQuery.refetch();
+        }}
+      />
+    );
+  if (table !== undefined && (!holdSkeleton || error !== undefined)) {
+    return <StandingsBody error={error} standings={table} variant={variant} />;
   }
+  if (error !== undefined) {
+    return error;
+  }
+  return isUnavailable && !holdSkeleton ? (
+    <NotFoundView
+      actionLabel="К посылкам"
+      actionTo={runsHref}
+      note="В этом контесте таблица результатов недоступна."
+      title="Результаты недоступны"
+    />
+  ) : (
+    <>{fallback}</>
+  );
+};
+
+const StandingsPage = ({
+  contestRef,
+  previousScreen,
+}: {
+  readonly contestRef: ContestRef;
+  readonly previousScreen: ReactNode;
+}): JSX.Element => {
+  const { basePath } = useRouterAdapter();
+  const screen = useStandingsScreen(contestRef);
+  const { hasSession, isPending, isUnavailable } = screen;
+  const { keepPreviousScreen, holdSkeleton } = useStandingsLoading(
+    isPending,
+    previousScreen !== undefined,
+  );
+  const fallback = keepPreviousScreen ? previousScreen : <StandingsSkeleton />;
+  useEffect(() => {
+    if (hasSession && !keepPreviousScreen) {
+      document.title = isUnavailable
+        ? "Страница не найдена · Better Judge"
+        : "Результаты · Better Judge";
+    }
+  }, [hasSession, isUnavailable, keepPreviousScreen]);
   return (
-    <ContestSessionGate contestRef={contestRef} fallback={<StandingsSkeleton />}>
-      <StandingsWithSession contestRef={contestRef} />
+    <ContestSessionGate contestRef={contestRef} fallback={fallback}>
+      <StandingsContent
+        fallback={fallback}
+        holdSkeleton={holdSkeleton}
+        runsHref={contestHref.runs(basePath, contestRef.contestId)}
+        screen={screen}
+      />
     </ContestSessionGate>
   );
 };
 
-const StandingsWithSession = ({ contestRef }: { readonly contestRef: ContestRef }): JSX.Element => {
-  const router = useRouterAdapter();
-  const { availability, status, isPending, hasTable } = useStandingsScreen(contestRef);
-  const isUnavailable = !isPending && !hasTable && !status.isError;
-  useEffect(() => {
-    document.title = isUnavailable
-      ? "Страница не найдена · Better Judge"
-      : "Результаты · Better Judge";
-  }, [isUnavailable]);
-  if (availability.isError) {
-    return (
-      <PageQueryError
-        error={availability.error}
-        onRetry={() => {
-          void availability.refetch();
-        }}
-      />
-    );
+/** Contest standings table; renders NotFoundView when `session.standings` is absent. */
+export const StandingsView = ({
+  contestId: contestIdProp,
+  previousScreen,
+}: StandingsViewProps): JSX.Element => {
+  const { contestId, contestRef } = useContestRoute(contestIdProp);
+  const { instance } = useContestApp();
+  const sessionUser = useSessionUser(contestRef ?? { instance, contestId: "" });
+  const accountUser = useAccountUser();
+  if (contestId === undefined || contestRef === undefined) {
+    return <NotFoundView title="Контест не найден" />;
   }
-  if (status.isError) {
-    return (
-      <PageQueryError
-        error={status.error}
-        onRetry={() => {
-          void status.refetch();
-        }}
-      />
-    );
-  }
-  if (isPending) {
-    return <StandingsSkeleton />;
-  }
-  if (isUnavailable) {
-    return (
-      <NotFoundView
-        actionLabel="К посылкам"
-        actionTo={contestHref.runs(router.basePath, contestRef.contestId)}
-        note="В этом контесте таблица результатов недоступна."
-        title="Результаты недоступны"
-      />
-    );
-  }
-  return <StandingsBody contestRef={contestRef} problems={status.data?.problems} />;
+  return (
+    <StandingsPage
+      contestRef={contestRef}
+      key={JSON.stringify([contestRef, accountUser?.id ?? sessionUser?.id])}
+      previousScreen={previousScreen}
+    />
+  );
 };

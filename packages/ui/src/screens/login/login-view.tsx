@@ -109,6 +109,7 @@ const SignInForm = ({
   return (
     <main className="flex flex-1 items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32">
       <LoginFormBody
+        canCopyError={form.canCopyError}
         canSubmit={form.canSubmit}
         footnote={footnote}
         isBusy={form.isBusy}

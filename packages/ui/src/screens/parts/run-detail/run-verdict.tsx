@@ -78,7 +78,7 @@ export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
         <span
           className={`font-semibold text-muted ${isPage ? "text-title3 sm:text-headline" : "text-title3"}`}
         >
-          {meta.ru}
+          {meta.en}
         </span>
         <span className="text-footnote text-faint">
           Проверка займёт больше времени — статус обновится автоматически.
@@ -98,7 +98,7 @@ export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
         {run.verdict.kind === "OK" && <OkBadge isFresh={isFresh} isPage={isPage} />}
         <span className={textClass} title={verdictTooltip(run)}>
           <VerdictText variant="head" verdict={run.verdict}>
-            {run.showScores === false ? meta.code : meta.en}
+            {meta.en}
           </VerdictText>
           {detail !== null && (
             <span className="verdict-detail font-normal text-ink"> · {detail}</span>

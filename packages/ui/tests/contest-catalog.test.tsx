@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -7,13 +7,15 @@ import {
   type ContestSummary,
   problemId,
   providerError,
+  type RetryCatalogStatus,
   runId,
   type UserIdentity,
 } from "@better-judge/contract";
-import { ContestAppProvider, createContestApp } from "@better-judge/ui";
+import { ContestAppProvider, contestQueryKeys, createContestApp } from "@better-judge/ui";
 import { ContestsView } from "@better-judge/ui/screens";
 
 import { formatShortDate } from "../src/screens/parts/format.ts";
+import { receiptKey, refreshProblemResult } from "../src/screens/parts/refresh-problem-result.ts";
 import {
   createMockProvider,
   createMockRouter,
@@ -23,15 +25,17 @@ import {
   TEST_USER,
 } from "./support/mock-provider.ts";
 
-it("groups future, active and closed contests, keeping links with and without a session", async () => {
+it("orders one catalog by deadline and keeps links with and without a session", async () => {
   const ref = (contestId: string) => ({ instance: TEST_INSTANCE, contestId });
-  const startsAt = Date.now() + 86_400_000;
-  const earlier = startsAt - 120_000;
+  const now = Date.now();
+  const day = 86_400_000;
   const contests: readonly ContestSummary[] = [
     { ref: ref("1"), title: "Без даты" },
-    { ref: ref("2"), title: "Начнётся позже", startsAt },
-    { ref: ref("3"), title: "Закрытый", endsAt: Date.now() - 10_000 },
-    { ref: ref("4"), title: "Скорее начнётся", startsAt: earlier },
+    { ref: ref("2"), title: "Дальний дедлайн", endsAt: now + 4 * day },
+    { ref: ref("3"), title: "Давно закрытый", endsAt: now - 4 * day },
+    { ref: ref("4"), title: "Ближний дедлайн", startsAt: now + day, endsAt: now + 2 * day },
+    { ref: ref("5"), title: "Скоро начнётся", startsAt: now + day },
+    { ref: ref("6"), title: "Недавно закрытый", endsAt: now - day },
   ];
   const provider = createMockProvider({
     catalog: () => Promise.resolve({ load: () => Promise.resolve(contests) }),
@@ -43,18 +47,43 @@ it("groups future, active and closed contests, keeping links with and without a 
       <ContestsView />
     </ContestAppProvider>,
   );
-  const upcoming = within(await screen.findByRole("region", { name: "Предстоящие" }));
-  const links = upcoming.getAllByRole("link");
-  expect(links.map((link) => link.textContent)).toEqual(["Скорее начнётся", "Начнётся позже"]);
-  expect(upcoming.getByText(formatShortDate(startsAt))).toBeInTheDocument();
+  expect(await screen.findByText("Дедлайн")).toBeInTheDocument();
+  const links = screen.getAllByRole("link");
+  expect(links.map((link) => link.textContent)).toEqual([
+    "Ближний дедлайн",
+    "Дальний дедлайн",
+    "Без даты",
+    "Скоро начнётся",
+    "Недавно закрытый",
+    "Давно закрытый",
+  ]);
+  expect(screen.getByText(formatShortDate(now + 2 * day))).toBeInTheDocument();
+  expect(screen.queryByText(formatShortDate(now + day))).not.toBeInTheDocument();
   expect(links[0]).toHaveAttribute("href", "/ejudge/4");
   expect(links[1]).toHaveAttribute("href", "/ejudge/login?contestId=2&next=%2Fejudge%2F2");
-  expect(within(screen.getByRole("region", { name: "Идут" })).getByRole("link")).toHaveTextContent(
-    "Без даты",
+  expect(screen.getAllByRole("heading")).toHaveLength(1);
+  app.dispose();
+});
+
+it("shows the empty caption only after a successful catalog response", async () => {
+  const catalog = Promise.withResolvers<readonly ContestSummary[]>();
+  const provider = createMockProvider({
+    catalog: () => Promise.resolve({ load: () => catalog.promise }),
+  });
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
   );
-  expect(
-    within(screen.getByRole("region", { name: "Закрыты" })).getByRole("link"),
-  ).toHaveTextContent("Закрытый");
+  expect(screen.getByRole("status", { name: "Загрузка контестов" })).toBeVisible();
+  expect(screen.queryByText("Пока нет :(")).not.toBeInTheDocument();
+  catalog.resolve([]);
+  expect(await screen.findByText("Пока нет :(")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Контесты" }).nextElementSibling).toBe(
+    screen.getByText("Пока нет :("),
+  );
+  expect(screen.queryByText("Дедлайн")).not.toBeInTheDocument();
   app.dispose();
 });
 
@@ -138,9 +167,14 @@ it("loads an account row immediately and counts only problems in the confirmed v
     expect(placeholder.nextElementSibling).toHaveAttribute("data-bj-result-skeleton");
   }
   expect(screen.queryByText("0 / 4")).toBeNull();
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Медленный",
+    "На сайте",
+  ]);
   expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
   ready.resolve(true);
-  expect(await screen.findByText("Прогресс недоступен")).toBeVisible();
+  expect(await screen.findByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("На сайте");
   expect(screen.queryByRole("status", { name: "Загрузка задач" })).toBeNull();
   expect(screen.queryByText("Без расписания")).toBeNull();
   expect(screen.getByRole("link", { name: "На сайте" })).not.toHaveAttribute("title");
@@ -157,6 +191,144 @@ it("loads an account row immediately and counts only problems in the confirmed v
   expect(screen.queryByRole("link", { name: /Задача B/u })).toBeNull();
   expect(screen.getByTitle("Срок контеста")).toBeVisible();
   app.dispose();
+});
+
+const contestTitles = () => screen.getAllByRole("link").map((link) => link.textContent);
+
+it("updates the judged contest on return while the other catalog row is still fresh", async () => {
+  const ref = TEST_CONTEST_REF;
+  const otherRef = { ...ref, contestId: "999" };
+  const problem = { id: problemId("1"), shortName: "A", title: "Своя" };
+  const run = {
+    id: runId("7"),
+    problemId: problem.id,
+    submittedAt: 1,
+    verdict: { kind: "OK" as const },
+  };
+  const loadRuns = vi
+    .fn<ContestSession["runs"]>()
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([run]);
+  const otherRuns = vi.fn<ContestSession["runs"]>().mockResolvedValue([]);
+  const makeSession = (ref: ContestSummary["ref"], runs: ContestSession["runs"]) => ({
+    ...createMockSession({
+      ref,
+      status: () =>
+        Promise.resolve({ ref, title: ref.contestId, problems: [problem], languages: [] }),
+    }),
+    runs,
+  });
+  const first = makeSession(ref, loadRuns);
+  const other = makeSession(otherRef, otherRuns);
+  const provider = {
+    ...createMockProvider(),
+    account: {
+      login: (): ReturnType<AccountAccess["login"]> =>
+        Promise.resolve({
+          user: TEST_USER,
+          catalog: {
+            load: () =>
+              Promise.resolve([
+                { ref, title: "Первый" },
+                { ref: otherRef, title: "Другой" },
+              ]),
+          },
+          enter: (id) => Promise.resolve(id === ref.contestId ? first : other),
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  const catalog = () =>
+    render(
+      <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+        <ContestsView />
+      </ContestAppProvider>,
+    );
+  try {
+    await app.account?.login({ login: TEST_USER.login, password: "fixture" });
+    const mounted = catalog();
+    await waitFor(() => {
+      expect(screen.getAllByText("0 / 1")).toHaveLength(2);
+    });
+    mounted.unmount();
+    const owner = { ref, userId: TEST_USER.id, version: app.getSessionVersion(ref) };
+    app.queryClient.setQueryData(receiptKey(owner, run.id), true);
+    await refreshProblemResult(app, owner, run);
+    expect(
+      app.queryClient.getQueryState(contestQueryKeys.catalogPreview(ref, TEST_USER.id))
+        ?.isInvalidated,
+    ).toBe(true);
+    catalog();
+    expect(await screen.findByText("1 / 1")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Задача A.*Полное решение/u })).toBeVisible();
+    expect(loadRuns).toHaveBeenCalledTimes(2);
+    expect(otherRuns).toHaveBeenCalledOnce();
+  } finally {
+    app.dispose();
+  }
+});
+
+it("keeps the settled order while cached account previews refresh at different speeds", async () => {
+  const first = { ref: TEST_CONTEST_REF, title: "Первый" };
+  const second = { ref: { ...TEST_CONTEST_REF, contestId: "999" }, title: "Второй" };
+  const now = Date.now();
+  const day = 86_400_000;
+  const secondRead = Promise.withResolvers<number>();
+  let isRefreshing = false;
+  const makeSession = ({ ref, title }: ContestSummary, days: number) =>
+    createMockSession({
+      ref,
+      status: async () => {
+        let offset = days;
+        if (isRefreshing) {
+          offset = days === 2 ? 10 : await secondRead.promise;
+        }
+        return { ref, title, endsAt: now + offset * day, problems: [], languages: [] };
+      },
+    });
+  const firstSession = makeSession(first, 2);
+  const secondSession = makeSession(second, 4);
+  const provider = {
+    ...createMockProvider(),
+    account: {
+      login: () =>
+        Promise.resolve({
+          user: TEST_USER,
+          catalog: { load: () => Promise.resolve([first, second]) },
+          enter: (id: string) =>
+            Promise.resolve(id === first.ref.contestId ? firstSession : secondSession),
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  await app.account?.login({ login: TEST_USER.login, password: "fixture" });
+  render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
+  );
+
+  try {
+    expect(await screen.findByText(formatShortDate(now + 4 * day))).toBeVisible();
+    expect(contestTitles()).toEqual([first.title, second.title]);
+    isRefreshing = true;
+    const refresh = app.queryClient.invalidateQueries({
+      predicate: (query) => query.queryKey.includes("catalogPreview"),
+    });
+    try {
+      expect(await screen.findByText(formatShortDate(now + 10 * day))).toBeVisible();
+      expect(contestTitles()).toEqual([first.title, second.title]);
+    } finally {
+      secondRead.resolve(6);
+      await refresh;
+    }
+    expect(await screen.findByText(formatShortDate(now + 6 * day))).toBeVisible();
+    expect(contestTitles()).toEqual([second.title, first.title]);
+  } finally {
+    app.dispose();
+  }
 });
 
 const advance = async (ms: number) => {
@@ -177,22 +349,30 @@ describe("catalog row retries", () => {
   const fixture = async (
     status: ContestSession["status"],
     catalog: readonly ContestSummary[] = contests,
+    shouldReadDuringRenewal = false,
   ) => {
     const secondUser = { id: "another-user", login: "other", displayName: "Другой участник" };
     const runs = vi.fn(() => Promise.resolve([]));
-    const enter = vi.fn((id: string, user: UserIdentity) =>
-      Promise.resolve({
+    let openings = 0;
+    const enter = vi.fn(async (id: string, user: UserIdentity, retry?: RetryCatalogStatus) => {
+      openings += 1;
+      const session = {
         ...createMockSession({ ref: { ...ref, contestId: id }, user }),
         catalogStatus: user === TEST_USER ? status : () => Promise.resolve(successfulStatus),
         runs,
-      }),
-    );
+      };
+      if (shouldReadDuringRenewal && retry !== undefined && openings > 1) {
+        const initial = await retry(async () => await status());
+        return { ...session, readCatalogStatus: () => Promise.resolve(initial) };
+      }
+      return session;
+    });
     const login = vi.fn<AccountAccess["login"]>((_instance, input) => {
       const user = input.login === credentials.login ? TEST_USER : secondUser;
       return Promise.resolve({
         user,
         catalog: { load: () => Promise.resolve(catalog) },
-        enter: (id) => enter(id, user),
+        enter: (id, _signal, retry) => enter(id, user, retry),
         logout: () => Promise.resolve(),
       });
     });
@@ -246,7 +426,9 @@ describe("catalog row retries", () => {
   });
 
   it("stops after three failed reads and retains the final cause in the query", async () => {
-    const final = providerError({ kind: "timeout", retryable: true }, null, { timeoutMs: 4000 });
+    const final = providerError({ kind: "timeout", retryable: true }, "private fixture body", {
+      timeoutMs: 4000,
+    });
     const status = vi
       .fn<ContestSession["status"]>()
       .mockRejectedValueOnce(timeout())
@@ -256,7 +438,22 @@ describe("catalog row retries", () => {
     await advance(60_000);
     expect(status).toHaveBeenCalledTimes(3);
     expect(runs).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    const diagnostic = screen.getByText(/^Не удалось загрузить прогресс контеста/u);
+    expect(diagnostic).toBeVisible();
+    expect(diagnostic).toHaveTextContent("4000 ms");
+    expect(diagnostic).not.toHaveTextContent("private fixture body");
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+    vi.stubGlobal(
+      "navigator",
+      Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText } }),
+    );
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      await advance(0);
+      expect(writeText).toHaveBeenCalledWith(diagnostic.textContent);
+    } finally {
+      vi.unstubAllGlobals();
+    }
     expect(
       app.queryClient
         .getQueryCache()
@@ -274,7 +471,7 @@ describe("catalog row retries", () => {
     const status = vi.fn<ContestSession["status"]>().mockRejectedValue(failure);
     const { app } = await fixture(status);
     await advance(60_000);
-    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    expect(screen.getByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
     expect(status).toHaveBeenCalledTimes(1);
     app.dispose();
   });
@@ -288,10 +485,48 @@ describe("catalog row retries", () => {
       .mockRejectedValue(timeout());
     const { app, enter, login } = await fixture(status);
     await advance(60_000);
-    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    expect(screen.getByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
     expect(status).toHaveBeenCalledTimes(3);
     expect(enter).toHaveBeenCalledTimes(2);
     expect(login).toHaveBeenCalledTimes(1);
+    app.dispose();
+  });
+
+  it("honors Retry-After inside renewal and reuses the successful third status", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const unavailable = Object.assign(
+      providerError({ kind: "protocol", retryable: true }, null, { httpStatus: 503 }),
+      { httpStatus: 503, retryAfterMs: 3000 },
+    );
+    const status = vi
+      .fn<ContestSession["status"]>()
+      .mockRejectedValueOnce(expired)
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue(successfulStatus);
+    const { app, enter, login } = await fixture(status, contests, true);
+    await advance(2999);
+    expect(status).toHaveBeenCalledTimes(2);
+    await advance(10);
+    expect(screen.getByRole("link", { name: /Задача A/u })).toBeVisible();
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
+  it("does not renew after the third actual status request expires", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const status = vi
+      .fn<ContestSession["status"]>()
+      .mockRejectedValueOnce(timeout())
+      .mockRejectedValueOnce(timeout())
+      .mockRejectedValue(expired);
+    const { app, enter, login } = await fixture(status, contests, true);
+    await advance(60_000);
+    expect(screen.getByRole("alert")).toHaveTextContent("Сессия истекла");
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(enter).toHaveBeenCalledOnce();
+    expect(login).toHaveBeenCalledOnce();
     app.dispose();
   });
 

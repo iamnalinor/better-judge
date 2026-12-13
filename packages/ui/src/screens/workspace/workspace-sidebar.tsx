@@ -3,15 +3,17 @@ import { type JSX, useLayoutEffect, useRef } from "react";
 import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 
 import type { ProblemResult } from "../parts/problem-results.ts";
+import type { SidebarResults } from "./use-sidebar-results.ts";
 
 import { PanelClose, PanelOpen } from "../../kit/primitives/icons.tsx";
+import { CopyIcon } from "../parts/copy-icon.tsx";
 import { useProblemListGutter } from "./problem-list-gutter.ts";
 import { ProblemRow, RailItem } from "./problem-list.tsx";
 
 export type WorkspaceSidebarProps = {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
+  readonly sidebar: SidebarResults;
   readonly isOpen: boolean;
   readonly isResizing: boolean;
   readonly width: number;
@@ -44,7 +46,13 @@ const scrollHorizontal = (list: HTMLElement, item: DOMRect, bounds: DOMRect): vo
 const useKeepProblemVisible = (
   activeProblemId: ProblemId | undefined,
   isHorizontal: boolean,
-  isListOpen = true,
+  {
+    activeIndex,
+    isListOpen = true,
+  }: {
+    readonly activeIndex?: number;
+    readonly isListOpen?: boolean;
+  } = {},
 ) => {
   const listRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -52,7 +60,10 @@ const useKeepProblemVisible = (
     if (list === null) {
       return;
     }
-    const active = list.querySelector('[aria-current="true"]');
+    const active =
+      activeIndex === undefined
+        ? list.querySelector('[aria-current="true"]')
+        : list.children.item(activeIndex);
     if (active === null) {
       return;
     }
@@ -60,7 +71,7 @@ const useKeepProblemVisible = (
     const item = active.getBoundingClientRect();
     const scroll = isHorizontal ? scrollHorizontal : scrollVertical;
     scroll(list, item, bounds);
-  }, [activeProblemId, isHorizontal, isListOpen]);
+  }, [activeProblemId, isHorizontal, isListOpen, activeIndex]);
   return listRef;
 };
 
@@ -68,13 +79,17 @@ export const WorkspaceSidebar = ({
   activeProblemId,
   isOpen,
   isResizing,
-  results,
+  sidebar,
   onPick,
   onToggleOpen,
   problems,
   width,
 }: WorkspaceSidebarProps): JSX.Element => {
-  const listRef = useKeepProblemVisible(activeProblemId, false, isOpen);
+  const activeIndex = problems.findIndex(({ id }) => id === activeProblemId);
+  const listRef = useKeepProblemVisible(activeProblemId, false, {
+    activeIndex,
+    isListOpen: isOpen,
+  });
   useProblemListGutter(listRef, { problems, active: activeProblemId, isOpen });
   return (
     <aside
@@ -101,7 +116,10 @@ export const WorkspaceSidebar = ({
           data-bj-problem-scroll=""
           ref={isOpen ? listRef : undefined}
         >
-          <ProblemEntries {...{ activeProblemId, results, onPick, problems }} />
+          <ProblemEntries {...{ activeProblemId, sidebar, onPick, problems }} />
+          {!sidebar.isPending && sidebar.diagnostics.length > 0 && (
+            <SidebarDiagnostics messages={sidebar.diagnostics} />
+          )}
         </section>
       </div>
       <div
@@ -118,7 +136,7 @@ export const WorkspaceSidebar = ({
           data-bj-problem-scroll=""
           ref={isOpen ? undefined : listRef}
         >
-          <ProblemEntries {...{ activeProblemId, results, onPick, problems }} rail />
+          <ProblemEntries {...{ activeProblemId, sidebar, onPick, problems }} rail />
         </section>
       </div>
     </aside>
@@ -144,23 +162,28 @@ const SidebarToggle = ({
 
 const ProblemEntries = ({
   activeProblemId,
-  results,
+  sidebar,
   onPick,
   problems,
   rail = false,
 }: {
   readonly activeProblemId: ProblemId | undefined;
-  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
+  readonly sidebar: SidebarResults;
   readonly onPick: (id: ProblemId) => void;
   readonly problems: readonly ProblemSummary[];
   readonly rail?: boolean;
 }): JSX.Element => (
   <>
     {problems.map((problem) => {
-      const result = results.get(problem.id);
+      const result = sidebar.results.get(problem.id) ?? undefined;
+      const isCurrent = problem.id === activeProblemId;
       const props = {
         problem,
-        isCurrent: problem.id === activeProblemId,
+        isCurrent,
+        isPlaceholder: isCurrent ? sidebar.isActivePending : sidebar.isPending,
+        isResultUnavailable:
+          sidebar.unavailable.has(problem.id) ||
+          (sidebar.areRunsUnavailable && result === undefined),
         onPick,
         ...(result !== undefined && { result }),
       };
@@ -171,6 +194,25 @@ const ProblemEntries = ({
       );
     })}
   </>
+);
+
+const SidebarDiagnostics = ({
+  messages,
+}: {
+  readonly messages: SidebarResults["diagnostics"];
+}): JSX.Element => (
+  <div className="flex items-start gap-1 px-3 py-2 text-caption text-bad" role="alert">
+    <ul className="m-0 min-w-0 flex-1 list-none space-y-1 p-0 wrap-break-word whitespace-pre-wrap">
+      {messages.map(({ key, message }) => (
+        <li key={key}>{message}</li>
+      ))}
+    </ul>
+    <CopyIcon
+      compact
+      text={messages.map(({ message }) => message).join("\n")}
+      title="Скопировать ошибку"
+    />
+  </div>
 );
 
 export const MobileProblemStrip = ({

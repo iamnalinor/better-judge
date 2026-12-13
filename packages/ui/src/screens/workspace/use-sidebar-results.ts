@@ -13,21 +13,30 @@ import {
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { formatInlineError } from "../parts/error-view.ts";
 import { type ProblemResult, problemResults } from "../parts/problem-results.ts";
 
 type Options = {
   readonly ref: ContestRef;
   readonly status: ContestStatus | undefined;
   readonly problems: readonly ProblemSummary[];
-  readonly allRuns: readonly RunSummary[] | undefined;
+  readonly allRuns: UseQueryResult<readonly RunSummary[]>;
   readonly problemRuns: readonly RunSummary[] | undefined;
   readonly active: ProblemDetails | undefined;
+  readonly activeProblemId: ProblemId | undefined;
   readonly isWaiting: boolean;
 };
 
-export const useSidebarResults = (
-  options: Options,
-): ReadonlyMap<ProblemId, null | ProblemResult> => {
+export type SidebarResults = {
+  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
+  readonly isPending: boolean;
+  readonly isActivePending: boolean;
+  readonly unavailable: ReadonlySet<ProblemId>;
+  readonly areRunsUnavailable: boolean;
+  readonly diagnostics: readonly { readonly key: string; readonly message: string }[];
+};
+
+export const useSidebarResults = (options: Options): SidebarResults => {
   const { ref, problems, isWaiting } = options;
   const app = useContestApp();
   const session = useSession(ref);
@@ -56,14 +65,65 @@ export const useSidebarResults = (
     }
   }, [next]);
 
-  return collectResults(options, queries);
+  return collectSidebarResults(options, queries);
+};
+
+const collectDiagnostics = (
+  { allRuns, problems, ref }: Options,
+  queries: readonly UseQueryResult<ProblemDetails>[],
+) => {
+  const unavailable = new Set<ProblemId>();
+  const diagnostics = [];
+  if (allRuns.isError) {
+    diagnostics.push({
+      key: "runs",
+      message: `Не удалось загрузить посылки контеста ${ref.contestId}. ${formatInlineError(allRuns.error)}`,
+    });
+  }
+  for (const [index, problem] of problems.entries()) {
+    const query = queries[index];
+    if (query?.isError !== true) {
+      continue;
+    }
+    unavailable.add(problem.id);
+    diagnostics.push({
+      key: `problem:${problem.id}`,
+      message: `Не удалось загрузить результат задачи ${problem.shortName}. ${formatInlineError(query.error)}`,
+    });
+  }
+  return { unavailable, diagnostics };
+};
+
+const collectSidebarResults = (
+  options: Options,
+  queries: readonly UseQueryResult<ProblemDetails>[],
+): SidebarResults => {
+  const { activeProblemId, allRuns, problemRuns } = options;
+  const results = collectResults(options, queries);
+  const errors = collectDiagnostics(options, queries);
+  const activeResult = activeProblemId === undefined ? undefined : results.get(activeProblemId);
+  const areActiveRunsPending = allRuns.isPending && problemRuns === undefined;
+  return {
+    ...errors,
+    results,
+    isPending:
+      allRuns.isPending ||
+      (activeProblemId !== undefined && queries.some((query) => query.isPending)),
+    isActivePending:
+      activeResult === null ||
+      (activeProblemId !== undefined &&
+        activeResult === undefined &&
+        areActiveRunsPending &&
+        !errors.unavailable.has(activeProblemId)),
+    areRunsUnavailable: allRuns.isError && allRuns.data === undefined,
+  };
 };
 
 const collectResults = (
   { problems, status, active, allRuns, problemRuns }: Options,
   queries: readonly UseQueryResult<ProblemDetails>[],
 ) => {
-  const runs = [...(allRuns ?? []), ...(problemRuns ?? [])];
+  const runs = [...(allRuns.data ?? []), ...(problemRuns ?? [])];
   const result = new Map<ProblemId, null | ProblemResult>();
   if (status === undefined) {
     return result;

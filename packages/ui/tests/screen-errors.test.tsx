@@ -6,11 +6,77 @@ import { providerError } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { LoginView } from "@better-judge/ui/screens";
 
+import { projectErrorForLog } from "../src/app/safe-error.ts";
 import { describeUiError } from "../src/screens/parts/error-view.ts";
+import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
 describe("screen errors", () => {
+  it("keeps localized read errors copyable with the safe provider detail", async () => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "forbidden", retryable: false }, "fixture raw reply", {
+      reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
+      userMessage: "Эта задача недоступна.",
+    });
+    render(
+      <PageQueryError error={error} onRetry={vi.fn()} operation="Не удалось открыть задачу" />,
+    );
+    const panel = screen.getByRole("alert");
+    const diagnostic = "Не удалось открыть задачу. forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
+    expect(panel).toHaveTextContent("Эта задача недоступна.");
+    expect(panel).toHaveTextContent(diagnostic);
+    expect(panel).not.toHaveTextContent("fixture raw reply");
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
+  });
+  it.each([401, 403, 429, 502, 503])(
+    "keeps the HTTP %i diagnostic visible and copyable",
+    async (status) => {
+      const user = userEvent.setup();
+      const retry = vi.fn();
+      const error = providerError(
+        { kind: status === 403 ? "forbidden" : "protocol", retryable: false },
+        "raw reply",
+        {
+          httpStatus: status,
+          uiDiagnostic:
+            "Unexpected gateway response\nAuthorization: Bearer fixture-secret\nRequest trace 42",
+          requestDiagnostic: {
+            operation: "contest-status-json",
+            resource: "https://judge.example/cgi-bin/client",
+            status,
+          },
+        },
+      );
+      render(<PageQueryError error={error} onRetry={retry} />);
+      const panel = screen.getByRole("alert");
+      const diagnostic = panel.querySelector("code")?.textContent;
+      expect(diagnostic).toBe(
+        `contest-status-json · https://judge.example/cgi-bin/client · HTTP ${status} · Unexpected gateway response\nAuthorization: [скрыто]\nRequest trace 42`,
+      );
+      expect(panel).not.toHaveTextContent(
+        /fixture-secret|raw reply|повреждённом формате|нет прав/u,
+      );
+      await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      expect(await navigator.clipboard.readText()).toBe(diagnostic);
+      await user.click(screen.getByRole("button", { name: "Повторить" }));
+      expect(retry).toHaveBeenCalledOnce();
+      expect(projectErrorForLog(error)).not.toHaveProperty("uiDiagnostic");
+    },
+  );
+
+  it("copies the browser's unfamiliar error text without substituting a generic log label", async () => {
+    const user = userEvent.setup();
+    const error = new TypeError("Stream reset for fixture.txt");
+    render(<PageQueryError error={error} onRetry={vi.fn()} />);
+    const diagnostic = "TypeError: Stream reset for fixture.txt";
+    expect(screen.getByText(diagnostic)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
+    expect(projectErrorForLog(error)).toMatchObject({ message: "Unexpected error" });
+  });
+
   it.each([
     [undefined, "Неверный логин или пароль"],
     ["  ", "Неверный логин или пароль"],
@@ -36,7 +102,10 @@ describe("screen errors", () => {
     await user.type(screen.getByLabelText("Пароль", { selector: "input" }), "example");
     await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    expect(await screen.findByText(expected)).toBeVisible();
+    const diagnostic = `${expected}: invalidCredentials: ERR_PERMISSION_DENIED`;
+    expect(await screen.findByText(diagnostic)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(`Вход в eJudge · ${diagnostic}`);
     expect(screen.queryByText(/sensitive server reply/u)).toBeNull();
     const password = screen.getByLabelText("Пароль", { selector: "input" });
     expect(password).toHaveValue("example");
@@ -47,7 +116,8 @@ describe("screen errors", () => {
     app.dispose();
   });
 
-  it("shows provider copy as plain text and omits technical diagnostics when localized", async () => {
+  it("shows and copies the diagnostic alongside the submission warning", async () => {
+    const user = userEvent.setup();
     const onCheckRuns = vi.fn();
     const error = providerError(
       { kind: "submitOutcomeUnknown", retryable: false },
@@ -64,10 +134,13 @@ describe("screen errors", () => {
         onDismiss={vi.fn()}
       />,
     );
-    expect(screen.getByText("Проверь посылку в разделе <Посылки>.")).toBeVisible();
-    expect(screen.queryByText("submitOutcomeUnknown: MISSING_RECEIPT")).toBeNull();
+    expect(screen.getByText(/^Проверь посылку в разделе <Посылки>\./u)).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("посылка могла дойти");
+    const diagnostic = "submitOutcomeUnknown: MISSING_RECEIPT";
+    expect(screen.getByText(diagnostic)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
     expect(screen.queryByText("sensitive reply")).toBeNull();
-    expect(describeUiError(error).summary).toBeUndefined();
     await userEvent.click(screen.getByRole("button", { name: "Проверить посылки" }));
     expect(onCheckRuns).toHaveBeenCalledOnce();
   });

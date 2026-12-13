@@ -69,7 +69,7 @@
   --flash: #e8c65e;
 }
 
-/* ejudge additions: the workspace ground, a stronger rule for inputs, and verdict tones. */
+/* eJudge additions for the workspace and form borders. */
 :root {
   --ground: #eeeeeb;
   --rule2: #b9b9b5;
@@ -80,29 +80,6 @@
   --ce-bg: #efecf7;
   --def-bg: #eaf0fa;
   --ok-bg: #e6f1ea;
-
-  /* OK: solid dark green. AC: light green tint. RJ: solid red. DQ: black. */
-  --v-ok-fg: #fff;
-  --v-ok-bg: #22603f;
-  --v-ok-ring: transparent;
-  --v-ok-text: #1d5436;
-  --v-ac-fg: #1c6640;
-  --v-ac-bg: #cbe8d6;
-  --v-ac-text: #2b7049;
-  --v-rj-fg: #fff;
-  --v-rj-bg: #b03a2e;
-  --v-rj-ring: transparent;
-  --v-dq-fg: #fff;
-  --v-dq-bg: #111112;
-  --v-dq-ring: transparent;
-  /* Tinted chips: dense enough to read against paper and the wash of my row. */
-  --v-bad-fg: #a3291d;
-  --v-bad-bg: #f6d8d2;
-  --v-ce-fg: #4f3a90;
-  --v-ce-bg: #e3ddf4;
-  --v-warn-fg: #7a4c00;
-  --v-warn-bg: #f6e1b5;
-  --v-empty: #e6e6e2;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
@@ -119,29 +96,6 @@
   --ce-bg: #272236;
   --def-bg: #1c2638;
   --ok-bg: #1c2b23;
-
-  /* Final / heavy verdicts (OK, RJ, DQ): deepest dark fills with subtle ring. */
-  --v-ok-fg: #e6f7ed;
-  --v-ok-bg: #143824;
-  --v-ok-ring: rgb(124 199 156 / 0.35);
-  --v-ok-text: #7cc79c;
-  --v-rj-fg: #fde8e6;
-  --v-rj-bg: #4f1713;
-  --v-rj-ring: rgb(236 138 125 / 0.38);
-  --v-dq-fg: #ececee;
-  --v-dq-bg: #050506;
-  --v-dq-ring: rgb(255 255 255 / 0.28);
-  /* Non-final / intermediate verdicts (AC, WA/RT, CE/PE, TL/ML/PT): lighter, brighter tones. */
-  --v-ac-fg: #effaf3;
-  --v-ac-bg: #2e6f4c;
-  --v-ac-text: #a9e3c0;
-  --v-bad-fg: #fff0ee;
-  --v-bad-bg: #82312a;
-  --v-ce-fg: #f0ebfc;
-  --v-ce-bg: #4c3c78;
-  --v-warn-fg: #fdf3e3;
-  --v-warn-bg: #6e4d1c;
-  --v-empty: #2a2a2d;
 }
 
 @layer base {
@@ -246,15 +200,6 @@
 }
 
 /* ---------- Verdict chips: the code is always text, colour only helps to scan. ---------- */
-.vchip[data-v="partial"] {
-  color: var(--v-ok-text);
-  background: color-mix(in srgb, var(--v-ok-bg) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-bg) 52%, transparent);
-}
-:root[data-theme="dark"] .vchip[data-v="partial"] {
-  background: color-mix(in srgb, var(--v-ok-text) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-text) 48%, transparent);
-}
 .vchip[data-v="none"] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--rule2);

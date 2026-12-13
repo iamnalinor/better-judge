@@ -1,110 +1,80 @@
-import { isProviderError, type ProviderErrorKind } from "@better-judge/contract";
-
 import {
-  projectErrorForLog,
-  projectProviderError,
-  type SafeLogError,
-} from "../../app/safe-error.ts";
+  diagnosticErrorText,
+  isProviderError,
+  type ProviderErrorKind,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
+
+import { projectProviderError } from "../../app/safe-error.ts";
 
 export type ErrorCopy = {
   readonly title: string;
   readonly description: string;
   readonly summary?: string;
+  readonly diagnostic?: string;
   readonly kind?: ProviderErrorKind;
   readonly userMessage?: string;
 };
 
-type KindCopy = {
-  readonly title: string;
-  readonly description: string;
+const TITLES: Readonly<Record<ProviderErrorKind, string>> = {
+  offline: "Нет связи с сервером",
+  timeout: "Таймаут запроса к серверу",
+  sessionExpired: "Сессия истекла",
+  invalidCredentials: "Не удалось войти",
+  accountUnavailable: "Общий вход недоступен",
+  forbidden: "Доступ запрещён",
+  notFound: "Не найдено",
+  contestNotRunning: "Контест недоступен",
+  rateLimited: "Слишком много запросов",
+  protocol: "Неожиданный ответ сервера",
+  submitOutcomeUnknown: "Результат отправки неизвестен",
 };
 
-const PROVIDER_ERROR_COPY: Readonly<Record<ProviderErrorKind, KindCopy>> = {
-  offline: {
-    title: "Нет связи с сервером",
-    description: "Не удалось установить соединение. Проверь подключение и попробуй снова.",
-  },
-  timeout: {
-    title: "Сервер не ответил вовремя",
-    description: "Превышено время ожидания ответа от сервера.",
-  },
-  sessionExpired: {
-    title: "Сессия истекла",
-    description: "Требуется повторный вход, чтобы продолжить работу.",
-  },
-  invalidCredentials: {
-    title: "Не удалось войти",
-    description: "Сервер отклонил вход.",
-  },
-  accountUnavailable: {
-    title: "Общий вход недоступен",
-    description: "На этом сервере недоступен API общего входа eJudge.",
-  },
-  forbidden: {
-    title: "Доступ запрещён",
-    description: "У этого аккаунта нет прав для просмотра запрошенного ресурса.",
-  },
-  notFound: {
-    title: "Не найдено",
-    description: "Запрошенный контест, задача или посылка не найдены.",
-  },
-  contestNotRunning: {
-    title: "Контест недоступен",
-    description: "Контест ещё не начался или уже завершён.",
-  },
-  rateLimited: {
-    title: "Слишком много запросов",
-    description: "Сервер временно ограничил частоту обращений. Подожди немного и повтори.",
-  },
-  protocol: {
-    title: "Неожиданный ответ сервера",
-    description: "Провайдер получил ответ в неподдерживаемом или повреждённом формате.",
-  },
-  submitOutcomeUnknown: {
-    title: "Результат отправки неизвестен",
-    description:
-      "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
-  },
+const DEFAULT_TITLE = "Не удалось выполнить запрос";
+const DESCRIPTIONS: Readonly<Partial<Record<ProviderErrorKind, string>>> = {
+  sessionExpired: "Требуется повторный вход, чтобы продолжить работу.",
+  accountUnavailable: "На этом сервере недоступен API общего входа eJudge.",
+  contestNotRunning: "Контест ещё не начался или уже завершён.",
+  rateLimited: "Подожди немного и повтори.",
+  submitOutcomeUnknown:
+    "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
 };
 
-const formatSafeSummary = (safe: SafeLogError): string => {
-  if ("name" in safe) {
-    return `${safe.name}: ${safe.message}`;
-  }
-  return safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}`;
-};
-
-/** Maps any thrown error into safe Russian UI copy paired with concrete technical detail (no secrets). */
+/** Projects a failure for local display and clipboard use. */
 export const describeUiError = (error: unknown): ErrorCopy => {
-  if (isProviderError(error)) {
-    const safe = projectProviderError(error);
-    const copy = PROVIDER_ERROR_COPY[safe.kind];
-    const { userMessage } = safe;
+  if (!isProviderError(error)) {
     return {
-      title: copy.title,
-      description: userMessage ?? copy.description,
-      ...(userMessage === undefined
-        ? { summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}` }
-        : { userMessage }),
-      kind: safe.kind,
+      title: DEFAULT_TITLE,
+      description: "",
+      summary: redactDiagnosticSecrets(diagnosticErrorText(error) ?? "Браузер не сообщил причину"),
     };
   }
+  const { kind, diagnostic, userMessage } = projectProviderError(error);
+  const title = TITLES[kind];
+  const description = DESCRIPTIONS[kind] ?? "";
+  const explanation =
+    userMessage === undefined || userMessage === title ? description : userMessage;
   return {
-    title: "Не удалось выполнить запрос",
-    description: "Подробности ошибки указаны ниже.",
-    summary: formatSafeSummary(projectErrorForLog(error)),
+    title,
+    description:
+      kind === "submitOutcomeUnknown" && explanation !== description
+        ? [explanation, description].join(" ")
+        : explanation,
+    summary: diagnostic,
+    ...(userMessage !== undefined && { userMessage }),
+    kind,
   };
 };
 
-/** Formats a single-line inline error message with concrete technical detail for forms. */
-export const formatInlineError = (error: unknown): string => {
+export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =>
+  redactDiagnosticSecrets(
+    [operation, copy.summary ?? copy.diagnostic ?? copy.description].filter(Boolean).join(". "),
+  );
+
+/** Formats one copyable diagnostic for compact forms and inline panels. */
+export const formatInlineError = (error: unknown, title?: string): string => {
   const copy = describeUiError(error);
-  if (copy.userMessage !== undefined) {
-    return copy.userMessage;
-  }
-  if (copy.kind === "invalidCredentials") {
-    const detail = isProviderError(error) ? projectProviderError(error).detail : undefined;
-    return detail === undefined ? copy.title : `${copy.title} (${detail})`;
-  }
-  return copy.summary === undefined ? copy.title : `${copy.title}: ${copy.summary}`;
+  const label = title ?? copy.userMessage ?? copy.title;
+  const diagnostic = copy.summary === "invalidCredentials" ? undefined : copy.summary;
+  return diagnostic === undefined ? label : redactDiagnosticSecrets(`${label}: ${diagnostic}`);
 };

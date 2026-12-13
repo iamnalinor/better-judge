@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   type ContestSession,
   type ProblemDetails,
   problemId,
+  providerError,
   type RunDetails,
   runId,
   type RunSummary,
@@ -70,14 +71,21 @@ const contestWithThreeSubmissions = async (): Promise<ContestSession> => {
   };
 };
 
-const mountWorkspace = async (entry: string, session?: ContestSession) => {
+const mountWorkspace = async (
+  entry: string,
+  session?: ContestSession,
+  explicitProblemId: null | string = "1",
+) => {
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
   app.setSession(session ?? (await contestWithThreeSubmissions()));
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={[entry]}>
         <LocationLine />
-        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
+        <ProblemWorkspace
+          contestId={TEST_CONTEST_REF.contestId}
+          {...(explicitProblemId !== null && { problemId: explicitProblemId })}
+        />
       </MemoryRouter>
     </ContestAppProvider>,
   );
@@ -87,6 +95,32 @@ const mountWorkspace = async (entry: string, session?: ContestSession) => {
 const showsPage = (page: string): void => {
   expect(screen.getByTestId("location")).toHaveTextContent(page);
 };
+
+it.each([
+  { problems: [problem], expectedPath: "/ejudge/2401/1" },
+  { problems: [], expectedPath: "/ejudge/2401" },
+])("returns from a missing task to $expectedPath", async ({ problems, expectedPath }) => {
+  const user = userEvent.setup();
+  const base = await contestWithThreeSubmissions();
+  const status = await base.status();
+  const { app } = await mountWorkspace(
+    "/ejudge/2401/404?tab=runs&run=2",
+    { ...base, status: () => Promise.resolve({ ...status, problems }) },
+    null,
+  );
+  try {
+    expect(await screen.findByRole("heading", { name: "Задача не найдена" })).toBeVisible();
+    const back = screen.getByRole("link", { name: "К задачам контеста" });
+    expect(back).toHaveAttribute("href", "/ejudge/2401");
+    await user.click(back);
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe(expectedPath);
+      expect(screen.queryByRole("heading", { name: "Задача не найдена" })).toBeNull();
+    });
+  } finally {
+    app.dispose();
+  }
+});
 
 const openRunHref = (): null | string =>
   screen.getByRole("link", { name: "Страница посылки" }).getAttribute("href");
@@ -319,36 +353,125 @@ it("opens the previously selected task while contest-wide submissions are still 
   }
 });
 
-it("prioritizes the active task and reads the remaining sidebar scores one at a time", async () => {
+it("keeps the active task in its variant slot and reveals every remaining row together", async () => {
+  const original = globalThis.matchMedia;
+  const media = vi
+    .spyOn(globalThis, "matchMedia")
+    .mockImplementation((query) =>
+      Object.defineProperty(original(query), "matches", { value: true }),
+    );
+  const user = userEvent.setup();
   const base = await contestWithThreeSubmissions();
   const status = await base.status();
-  const problems = Array.from({ length: 22 }, (_, index) => ({
+  const problems = [4, 5, 6, 7, 8, 10, 13, 15].map((number) => ({
     ...problem,
-    id: problemId(String(index + 1)),
-    shortName: String(index + 1),
-    title: `Task ${String(index + 1)}`,
+    id: problemId(String(number)),
+    shortName: String(number),
+    title: `Task ${String(number)}`,
+    bestScore: number,
+    fullScore: 75,
   }));
-  const first = Promise.withResolvers<ProblemDetails>();
-  const second = Promise.withResolvers<ProblemDetails>();
-  const read = vi.fn<ContestSession["problem"]>((id) =>
-    id === problem.id ? first.promise : second.promise,
+  const variant = problems.filter(({ id }) => id !== "6");
+  const pending = new Map(variant.map(({ id }) => [id, Promise.withResolvers<ProblemDetails>()]));
+  const read = vi.fn<ContestSession["problem"]>(
+    (id) => pending.get(id)?.promise ?? Promise.reject(new Error("Unexpected problem")),
   );
-  const { app, container } = await mountWorkspace("/ejudge/2401/1", {
-    ...base,
-    catalogStatus: base.status,
-    status: () => Promise.resolve({ ...status, problems, scoreSystem: "kirov" as const }),
-    problem: read,
-  });
-  await waitFor(() => {
-    expect(read).toHaveBeenCalledOnce();
-  });
-  expect(read.mock.calls[0]?.[0]).toBe("1");
-  expect(container.querySelector(":scope button [aria-busy=true]")).not.toBeNull();
-  first.resolve({ ...problem, bestScore: 34, fullScore: 75 });
-  await waitFor(() => {
-    expect(read).toHaveBeenCalledTimes(2);
-  });
-  expect(read.mock.calls[1]?.[0]).toBe("2");
-  expect(await screen.findAllByText("34/75")).not.toHaveLength(0);
-  app.dispose();
+  const { app, unmount } = await mountWorkspace(
+    "/ejudge/2401/10",
+    {
+      ...base,
+      catalogStatus: base.status,
+      status: () => Promise.resolve({ ...status, problems, scoreSystem: "kirov" }),
+      problem: read,
+      statement: (id) => Promise.resolve({ format: "text", body: `Statement ${id}` }),
+      variant: { load: () => Promise.resolve(variant.map(({ id }) => id)) },
+    },
+    null,
+  );
+  const list = within(screen.getByRole("complementary", { name: "Задачи" }));
+  const placeholders = () => list.queryAllByRole("button", { busy: true });
+  const task = (id: string) => {
+    const index = variant.findIndex((entry) => entry.id === id);
+    const button = list.getAllByRole("button")[index + 1];
+    if (button === undefined) {
+      throw new Error(`Missing row for task ${id}`);
+    }
+    return button;
+  };
+  const answer = (id: string) => {
+    const details = problems.find((item) => item.id === id);
+    if (details === undefined) {
+      throw new Error("Missing problem fixture");
+    }
+    pending.get(problemId(id))?.resolve(details);
+  };
+
+  try {
+    expect(await screen.findByText("Statement 10")).toBeVisible();
+    expect(read.mock.calls.map(([id]) => id)).toEqual(["10"]);
+    expect(placeholders()).toHaveLength(7);
+    expect(placeholders()[4]).toHaveAttribute("aria-current", "true");
+    answer("10");
+    await waitFor(() => {
+      expect(task("10")).toHaveTextContent("10/75");
+      expect(task("4")).not.toHaveTextContent("Task 4");
+      expect(placeholders()).toHaveLength(6);
+      expect(read.mock.calls.map(([id]) => id)).toEqual(["10", "4"]);
+    });
+
+    await user.click(task("15"));
+    expect(await screen.findByText("Statement 15")).toBeVisible();
+    expect(read.mock.calls.map(([id]) => id)).toEqual(["10", "4", "15"]);
+    answer("15");
+    await waitFor(() => {
+      expect(task("15")).toHaveTextContent("15/75");
+      expect(placeholders()).toHaveLength(6);
+    });
+    await user.click(task("10"));
+    await waitFor(() => {
+      expect(task("10")).toHaveTextContent("10/75");
+    });
+
+    const failed = providerError({ kind: "forbidden", retryable: false }, "unsafe raw body", {
+      httpStatus: 403,
+    });
+    pending.get(problemId("4"))?.reject(failed);
+    await waitFor(() => {
+      expect(read.mock.calls.some(([id]) => id === "5")).toBe(true);
+    });
+    const invalid = providerError({ kind: "protocol", retryable: false }, "private session token");
+    pending.get(problemId("5"))?.reject(invalid);
+    for (const id of ["7", "8", "13"]) {
+      await waitFor(() => {
+        expect(read.mock.calls.some(([called]) => called === id)).toBe(true);
+      });
+      expect(placeholders()).toHaveLength(6);
+      answer(id);
+    }
+    await waitFor(() => {
+      expect(placeholders()).toHaveLength(0);
+    });
+    expect(task("10")).toHaveAttribute("aria-current", "true");
+    expect(task("13")).toHaveTextContent("13/75");
+    expect(within(task("4")).getByRole("img", { name: "Результат недоступен" })).toBeVisible();
+    const diagnostic = list.getByRole("alert");
+    expect(diagnostic).toHaveTextContent(/задачи 4.*HTTP 403/u);
+    expect(diagnostic).toHaveTextContent(/задачи 5.*protocol/u);
+    await user.click(within(diagnostic).getByRole("button", { name: "Скопировать ошибку" }));
+    const copied = await navigator.clipboard.readText();
+    expect(copied).toContain("HTTP 403");
+    expect(copied).toContain("protocol");
+    expect(copied).not.toMatch(/raw body|session token/u);
+    await user.click(task("13"));
+    expect(await screen.findByText("Statement 13")).toBeVisible();
+    expect(placeholders()).toHaveLength(0);
+    expect(read.mock.calls.filter(([id]) => id === "13")).toHaveLength(1);
+  } finally {
+    for (const { resolve } of pending.values()) {
+      resolve(problem);
+    }
+    unmount();
+    media.mockRestore();
+    app.dispose();
+  }
 });

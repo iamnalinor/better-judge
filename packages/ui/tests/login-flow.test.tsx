@@ -108,6 +108,33 @@ describe("login screen", () => {
     onlineManager.setOnline(true);
   });
 
+  it.each([
+    {
+      kind: "forbidden",
+      detail: { httpStatus: 403 },
+      text: "Доступ запрещён: forbidden: HTTP 403",
+    },
+    {
+      kind: "offline",
+      detail: { reason: "curl_60" },
+      text: "Нет связи с сервером: offline: curl_60",
+    },
+  ] as const)("copies the safe login diagnostic after $kind", async ({ kind, detail, text }) => {
+    const user = userEvent.setup();
+    const login = vi
+      .fn<ContestProvider["login"]>()
+      .mockRejectedValue(providerError({ kind, retryable: false }, "fixture-private-body", detail));
+    mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401");
+    await enterCredentials(user);
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(screen.getByRole("alert")).not.toHaveTextContent(
+      /fixture-private-body|s3cret|hse26111/u,
+    );
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(`Вход в eJudge · ${text}`);
+  });
+
   it("opens the contest catalog if sign-in was opened without a contest link", async () => {
     const { app } = mountLogin(createMockProvider(), "/ejudge/login");
     await waitFor(() => {

@@ -21,9 +21,17 @@ type Failure =
       readonly retryable: boolean;
     };
 
+type RequestDiagnostic = {
+  readonly operation: string;
+  readonly resource: string;
+  readonly status?: number;
+};
+
 /** UI actions use kind/retryable. Providers may supply trusted display copy separately from diagnostics. */
 export type ProviderError = Error & {
   readonly userMessage?: string;
+  readonly uiDiagnostic?: string;
+  readonly requestDiagnostic?: RequestDiagnostic;
   readonly retryAfterMs?: number;
   readonly httpStatus?: number;
   readonly kind: ProviderErrorKind;
@@ -33,20 +41,25 @@ export type ProviderError = Error & {
 /** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
 type FailureDetail = (
   | { readonly httpStatus: number }
-  | { readonly reason: string }
+  | { readonly reason?: string }
   | { readonly timeoutMs: number }
-) & { readonly userMessage?: string };
+) & {
+  readonly userMessage?: string;
+  readonly uiDiagnostic?: string;
+  readonly requestDiagnostic?: RequestDiagnostic;
+};
 
 const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string => {
   if (detail === undefined) {
     return kind;
   }
-  if ("reason" in detail) {
-    return `${kind} (${detail.reason})`;
+  if ("httpStatus" in detail) {
+    return `${kind} (HTTP ${detail.httpStatus})`;
   }
-  return "httpStatus" in detail
-    ? `${kind} (HTTP ${detail.httpStatus})`
-    : `${kind} (${detail.timeoutMs} ms)`;
+  if ("timeoutMs" in detail) {
+    return `${kind} (${detail.timeoutMs} ms)`;
+  }
+  return detail.reason === undefined ? kind : `${kind} (${detail.reason})`;
 };
 
 /** Only numeric details and safe judge codes belong in the message. Keep raw transport text in cause. */
@@ -59,6 +72,10 @@ export const providerError = (
     kind,
     retryable,
     ...(detail?.userMessage !== undefined && { userMessage: detail.userMessage }),
+    ...(detail?.requestDiagnostic !== undefined && { requestDiagnostic: detail.requestDiagnostic }),
+    ...(detail?.uiDiagnostic !== undefined && {
+      uiDiagnostic: redactDiagnosticSecrets(detail.uiDiagnostic),
+    }),
   });
 
 const isErrorKind = (value: unknown): value is ProviderErrorKind =>
@@ -73,3 +90,88 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   "retryable" in error &&
   typeof error.retryable === "boolean" &&
   (error.kind !== "submitOutcomeUnknown" || !error.retryable);
+
+const QUOTED_VALUE = /"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*'/u.source;
+const HEADER_LABEL =
+  /(\b(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*:[ \t]*)/u.source;
+const URL_CREDENTIALS = /(\bhttps?:\/\/)[^\s/@]+@/giu;
+const SECRET_LABEL =
+  /(\b(?:password|passwd|secret|sid|ejsid|(?:access[-_]|refresh[-_])?token)["']?[ \t]*[=:][ \t]*)/u
+    .source;
+// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
+const SECRET_HEADER = new RegExp(String.raw`${HEADER_LABEL}(?:${QUOTED_VALUE}|[^\r\n]*)`, "giu");
+// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
+const SECRET_VALUE = new RegExp(String.raw`${SECRET_LABEL}(?:${QUOTED_VALUE}|[^\s,;&"']+)`, "giu");
+
+/** Redacts labelled credentials from text presented locally, preserving ordinary details. */
+export const redactDiagnosticSecrets = (text: string): string =>
+  text
+    .replaceAll(URL_CREDENTIALS, "$1[скрыто]@")
+    .replaceAll(SECRET_HEADER, "$1[скрыто]")
+    .replaceAll(/(\bbearer[ \t]+)[^\s,;"']+/giu, "$1[скрыто]")
+    .replaceAll(SECRET_VALUE, "$1[скрыто]");
+
+/** Reads a reported reason without serializing an arbitrary object or its cause. */
+export const diagnosticErrorText = (error: unknown): string | undefined => {
+  if (error instanceof Error) {
+    const reason = [error.name, error.message].filter(Boolean).join(": ");
+    return reason === "" ? undefined : reason;
+  }
+  return typeof error === "string" && error.trim() !== "" ? error : undefined;
+};
+
+const redactedRequest = (
+  requestDiagnostic: RequestDiagnostic | undefined,
+  redact: (text: string) => string,
+): { readonly requestDiagnostic?: RequestDiagnostic } =>
+  requestDiagnostic === undefined
+    ? {}
+    : {
+        requestDiagnostic: {
+          ...requestDiagnostic,
+          operation: redact(requestDiagnostic.operation),
+          resource: redact(requestDiagnostic.resource),
+        },
+      };
+
+const extractReason = (kind: ProviderErrorKind, message: string): string | undefined => {
+  const prefix = `${kind} (`;
+  if (message.startsWith(prefix) && message.endsWith(")")) {
+    return message.slice(prefix.length, -1);
+  }
+  return message === kind ? undefined : message;
+};
+
+const recoveredFailureDetails = (
+  error: ProviderError,
+  redact: (text: string) => string,
+): FailureDetail => {
+  const { kind, message, userMessage, uiDiagnostic, requestDiagnostic } = error;
+  const reason = extractReason(kind, message);
+  return {
+    ...(reason !== undefined && { reason: redact(reason) }),
+    ...(userMessage !== undefined && { userMessage: redact(userMessage) }),
+    ...(uiDiagnostic !== undefined && { uiDiagnostic: redact(uiDiagnostic) }),
+    ...redactedRequest(requestDiagnostic, redact),
+  };
+};
+
+/** A new error for recovery UI, without the original cause or response. */
+export const providerFailureForUi = (error: unknown, password?: string): ProviderError => {
+  const redact = (text: string) =>
+    redactDiagnosticSecrets(
+      password === undefined || password === "" ? text : text.replaceAll(password, "[скрыто]"),
+    );
+  if (!isProviderError(error)) {
+    const reason = diagnosticErrorText(error);
+    return providerError(
+      { kind: "protocol", retryable: false },
+      undefined,
+      reason === undefined ? undefined : { uiDiagnostic: redact(reason) },
+    );
+  }
+  const { kind, retryable } = error;
+  const failure: Failure =
+    kind === "submitOutcomeUnknown" ? { kind, retryable: false } : { kind, retryable };
+  return providerError(failure, undefined, recoveredFailureDetails(error, redact));
+};

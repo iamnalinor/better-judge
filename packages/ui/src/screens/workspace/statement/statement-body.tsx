@@ -1,5 +1,6 @@
 import { renderToString } from "katex";
 import { type JSX, useLayoutEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 
 import type { SampleTest, SanitizedHtml, Statement } from "@better-judge/contract";
 
@@ -74,6 +75,57 @@ export const renderMathInHtmlContainer = (container: HTMLElement): void => {
   }
 };
 
+const statementTemplate = (html: SanitizedHtml): HTMLTemplateElement => {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  return template;
+};
+
+const hasLabel = (label: Element, pattern: RegExp): boolean =>
+  pattern.test(label.textContent.trim());
+
+const readInlineSample = (label: HTMLHeadingElement) => {
+  const input = label.nextElementSibling;
+  if (input?.localName !== "pre" || !hasLabel(label, /^(?:input|входные данные)$/iu)) {
+    return;
+  }
+  const outputLabel = input.nextElementSibling;
+  const output = outputLabel?.nextElementSibling;
+  if (
+    outputLabel === null ||
+    output?.localName !== "pre" ||
+    !hasLabel(outputLabel, /^(?:output|выходные данные)$/iu)
+  ) {
+    return;
+  }
+  return {
+    label,
+    blocks: [input, outputLabel, output],
+    value: { input: input.textContent, expected: output.textContent },
+  };
+};
+
+const findInlineSamples = (content: DocumentFragment) =>
+  [...content.querySelectorAll("h4")]
+    .map((label) => readInlineSample(label))
+    .filter((sample) => sample !== undefined);
+
+const mountInlineSamples = (
+  content: DocumentFragment,
+  inlineSamples: readonly { readonly mount: HTMLDivElement }[],
+): void => {
+  for (const [index, { label, blocks }] of findInlineSamples(content).entries()) {
+    const entry = inlineSamples[index];
+    if (entry === undefined) {
+      continue;
+    }
+    label.replaceWith(entry.mount);
+    for (const block of blocks) {
+      block.remove();
+    }
+  }
+};
+
 /** Strictly requires the SanitizedHtml brand from the contract; never accepts raw strings. */
 export const HtmlStatementView = ({
   html,
@@ -82,14 +134,25 @@ export const HtmlStatementView = ({
 }: HtmlStatementViewProps): JSX.Element => {
   const containerRef = useRef<HTMLDivElement>(null);
   useLatexCopyHandler();
+  const inlineSamples = useMemo(
+    () =>
+      typeof document === "undefined"
+        ? []
+        : findInlineSamples(statementTemplate(html).content).map(({ value }, index) => ({
+            mount: document.createElement("div"),
+            key: String(index),
+            value,
+          })),
+    [html],
+  );
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (container === null) {
       return;
     }
-    const template = document.createElement("template");
-    template.innerHTML = html;
+    const template = statementTemplate(html);
+    mountInlineSamples(template.content, inlineSamples);
     const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment, instance);
     container.replaceChildren(template.content);
     renderMathInHtmlContainer(container);
@@ -98,14 +161,19 @@ export const HtmlStatementView = ({
       cleanup();
       container.replaceChildren();
     };
-  }, [html, instance, loadAttachment]);
+  }, [html, inlineSamples, instance, loadAttachment]);
 
   return (
-    <div
-      className="flex flex-col gap-3 leading-[1.6] text-ink [&_code]:rounded-sm [&_code]:bg-wash [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.86em] [&_h2]:text-subhead [&_h2]:font-bold [&_h3]:text-subhead [&_h3]:font-bold [&_h4]:text-footnote [&_h4]:font-semibold [&_img]:my-2 [&_img]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-wash2 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-footnote"
-      data-bj-statement=""
-      ref={containerRef}
-    />
+    <>
+      <div
+        className="flex flex-col gap-3 leading-[1.6] text-ink [&_code:not([data-bj-sample-code])]:rounded-sm [&_code:not([data-bj-sample-code])]:bg-wash [&_code:not([data-bj-sample-code])]:px-1 [&_code:not([data-bj-sample-code])]:font-mono [&_code:not([data-bj-sample-code])]:text-[0.86em] [&_h2]:text-subhead [&_h2]:font-bold [&_h3]:text-subhead [&_h3]:font-bold [&_h4]:text-footnote [&_h4]:font-semibold [&_img]:my-2 [&_img]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-wash2 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-footnote"
+        data-bj-statement=""
+        ref={containerRef}
+      />
+      {inlineSamples.map(({ mount, value, key }) =>
+        createPortal(<SampleFields sample={value} />, mount, key),
+      )}
+    </>
   );
 };
 
@@ -116,12 +184,24 @@ const SampleBox = ({
   readonly label: string;
   readonly value: string;
 }): JSX.Element => (
-  <div className="min-w-0 rounded-md bg-wash2 px-3 py-2.5">
+  <div className="bj-statement-sample min-w-0 rounded-md px-3 py-2.5">
     <div className="mb-1 flex items-center justify-between gap-2">
       <span className="text-caption text-faint">{label}</span>
       <CopyIcon compact text={value} title={`Скопировать ${label.toLowerCase()}`} />
     </div>
-    <code className="block overflow-x-auto font-mono text-footnote whitespace-pre">{value}</code>
+    <code
+      className="block overflow-x-auto font-mono text-footnote whitespace-pre"
+      data-bj-sample-code=""
+    >
+      {value}
+    </code>
+  </div>
+);
+
+const SampleFields = ({ sample }: { readonly sample: SampleTest }): JSX.Element => (
+  <div className="grid grid-cols-1 gap-2">
+    <SampleBox label="Ввод" value={sample.input} />
+    {sample.expected !== undefined && <SampleBox label="Вывод" value={sample.expected} />}
   </div>
 );
 
@@ -139,10 +219,7 @@ const SamplesList = ({
         // eslint-disable-next-line @eslint-react/no-array-index-key -- positional problem samples
         <div className="flex flex-col gap-2" key={idx}>
           <h2 className="m-0 mt-1 text-subhead font-semibold">{`Пример ${idx + 1}`}</h2>
-          <div className="grid grid-cols-1 gap-2">
-            <SampleBox label="Ввод" value={sample.input} />
-            {sample.expected !== undefined && <SampleBox label="Вывод" value={sample.expected} />}
-          </div>
+          <SampleFields sample={sample} />
         </div>
       ))}
     </div>
@@ -166,21 +243,6 @@ const StatementFormatBody = ({
   );
 };
 
-const hasLabel = (label: Element | null | undefined, pattern: RegExp): boolean =>
-  pattern.test(label?.textContent.trim() ?? "");
-
-const readInlineSample = (label: Element): SampleTest | undefined => {
-  const input = label.nextElementSibling;
-  const outputLabel = input?.nextElementSibling;
-  const output = outputLabel?.nextElementSibling;
-  return input?.localName === "pre" &&
-    output?.localName === "pre" &&
-    hasLabel(label, /^(?:input|входные данные)$/iu) &&
-    hasLabel(outputLabel, /^(?:output|выходные данные)$/iu)
-    ? { input: input.textContent, expected: output.textContent }
-    : undefined;
-};
-
 const findSeparateSamples = (
   html: SanitizedHtml,
   samples: readonly SampleTest[],
@@ -188,14 +250,10 @@ const findSeparateSamples = (
   if (typeof document === "undefined" || samples.length === 0) {
     return samples;
   }
-  const template = document.createElement("template");
-  template.innerHTML = html;
-  const inlineSamples = [...template.content.querySelectorAll("h4")]
-    .map((label) => readInlineSample(label))
-    .filter((inline) => inline !== undefined);
+  const inlineSamples = findInlineSamples(statementTemplate(html).content);
   return samples.filter((sample) =>
     inlineSamples.every(
-      (inline) => inline.input !== sample.input || inline.expected !== sample.expected,
+      ({ value }) => value.input !== sample.input || value.expected !== sample.expected,
     ),
   );
 };

@@ -58,6 +58,7 @@ export {
   type DataCellsProps,
   type TestDataCellInput,
 } from "./kit/display/data-cells.tsx";
+export { FadingText } from "./kit/display/fading-text.tsx";
 export { Splitter, type SplitterProps } from "./kit/display/splitter.tsx";
 export { Tex, type TexProps } from "./kit/display/tex.tsx";
 export {
@@ -73,7 +74,11 @@ export {
   type VerdictTextProps,
 } from "./kit/display/verdict.tsx";
 export { Empty, type EmptyProps } from "./kit/feedback/empty.tsx";
-export { ErrorPanel, type ErrorPanelProps } from "./kit/feedback/error-panel.tsx";
+export {
+  ERROR_PAGE_LAYOUT,
+  ErrorPanel,
+  type ErrorPanelProps,
+} from "./kit/feedback/error-panel.tsx";
 export { NotFound, type NotFoundProps } from "./kit/feedback/not-found.tsx";
 export {
   ContestsSkeleton,
@@ -200,6 +205,7 @@ export {
   type WorkspaceEditorSlotProps,
   type WorkspaceLocalRunSlotProps,
 } from "./screens.ts";
+export { describeUiError, type ErrorCopy, errorPanelSummary } from "./screens/parts/error-view.ts";
 export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
 
 export {

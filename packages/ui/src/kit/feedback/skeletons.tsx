@@ -5,14 +5,12 @@ import { LAYOUT_PAGE as PAGE } from "../primitives/brand.tsx";
 
 const BAR = "rounded-md bg-wash motion-safe:animate-pulse";
 
+export const SkeletonBar = ({ className }: { readonly className: string }): JSX.Element => (
+  <span aria-hidden="true" className={`block ${BAR} ${className}`} />
+);
+
 export const CONTEST_ROW_COLS =
   "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
-
-export const ContestGroupSkeleton = (): JSX.Element => (
-  <div aria-hidden="true" className="mb-2 flex h-lh items-center text-title3">
-    <span className={`h-6 w-12 ${BAR}`} />
-  </div>
-);
 
 export const ContestProgressSkeleton = ({
   announce = true,
@@ -63,7 +61,6 @@ export const ContestsSkeleton = (): JSX.Element => (
       <span className={`h-8 w-32 ${BAR}`} />
     </div>
     <section aria-hidden="true">
-      <ContestGroupSkeleton />
       <div
         className={`${CONTEST_ROW_COLS} hidden items-center border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote md:grid`}
       >

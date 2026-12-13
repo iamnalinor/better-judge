@@ -28,7 +28,10 @@ async function sysroot(browsercc: Uint8Array): Promise<Uint8Array> {
   const archive = await cachedArchive(WASI_SDK_33, cacheDirectory());
   return writeTar(mergeSysroot(readTar(browsercc), cppRuntime(archive)));
 }
-function build(entry: URL): Buffer {
+// Every engine runs in a separate worker global, before Zod can probe Function().
+const engineBanner = "globalThis.__zod_globalConfig = { jitless: true };";
+
+function build(entry: URL, banner?: string): Buffer {
   return execFileSync(
     process.execPath,
     [
@@ -42,6 +45,7 @@ function build(entry: URL): Buffer {
       "--external=fs",
       "--external=path",
       "--external=url",
+      ...(banner === undefined ? [] : [`--banner=${banner}`]),
     ],
     { maxBuffer: 10 * 1024 * 1024 },
   );
@@ -123,7 +127,7 @@ async function nativeAssets(): Promise<Record<string, Uint8Array>> {
     ...native,
     "sysroot.tar": await sysroot(browsercc),
     "memory.o": await memoryObject(),
-    "engine.js": build(new URL("../src/engine/native.ts", import.meta.url)),
+    "engine.js": build(new URL("../src/engine/native.ts", import.meta.url), engineBanner),
   };
 }
 async function writeFrame(dir: string): Promise<void> {
@@ -152,7 +156,7 @@ async function copyAssets(dir: string): Promise<void> {
     Buffer.from("\n"),
     glue["pyodide.js"] ?? Buffer.alloc(0),
     Buffer.from(`\n${adapter}\n`),
-    build(new URL("../src/engine/python.ts", import.meta.url)),
+    build(new URL("../src/engine/python.ts", import.meta.url), engineBanner),
   ]);
   await packGroup(dir, "python", { ...python, "engine.js": script });
   for (const name of ["sandbox.html", "native.json", "python.json"]) {

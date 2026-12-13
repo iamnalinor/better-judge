@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { languageId, problemId, providerError, type Transport } from "@better-judge/contract";
+import {
+  isProviderError,
+  languageId,
+  problemId,
+  providerError,
+  type Transport,
+} from "@better-judge/contract";
 
 import { client } from "../src/client/ejudge-client.ts";
 import { createEjudgeProvider } from "../src/index.ts";
@@ -16,7 +22,7 @@ function provider() {
   return { send, judge: createEjudgeProvider({ transport: { kind: "fetch", send } }) };
 }
 
-async function opened() {
+async function opened(loginCredentials = credentials) {
   const { judge, send } = provider();
   send.mockResolvedValueOnce(
     Response.json({
@@ -37,7 +43,7 @@ async function opened() {
     async ({ body }) =>
       new Response(body?.get("action") === "standings" ? disabledStandings : disabledClars),
   );
-  const session = await judge.login(ref, credentials);
+  const session = await judge.login(ref, loginCredentials);
   send.mockClear();
   return { session, send };
 }
@@ -57,6 +63,74 @@ describe("public provider retry policy", () => {
       expect(send).toHaveBeenCalledTimes(calls);
     },
   );
+
+  it.each([
+    { reason: "curl_60", expected: "offline (curl_60)" },
+    { reason: "5000 ms", expected: "offline (5000 ms)" },
+    { reason: "fixture-private-body", expected: "offline" },
+    { reason: "fixture-private-body", status: 503, expected: "offline (transport HTTP 503)" },
+  ])("retains only the safe transport detail ($expected)", async ({ reason, status, expected }) => {
+    const { session, send } = await opened();
+    const failure = providerError({ kind: "offline", retryable: false }, "fixture-private-body", {
+      reason,
+    });
+    send.mockRejectedValue(Object.assign(failure, { httpStatus: status }));
+    await expect(session.status()).rejects.toMatchObject({
+      kind: "offline",
+      retryable: false,
+      message: expected,
+      cause: "transport failure",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves an unfamiliar browser failure in the UI diagnostic after retry", async () => {
+    const { session, send } = await opened();
+    send.mockRejectedValue(new TypeError("Stream closed while reading status; SID=fixture-sid"));
+    await expect(session.status()).rejects.toMatchObject({
+      kind: "offline",
+      retryable: true,
+      message: "offline",
+      cause: "transport failure",
+      uiDiagnostic: "TypeError: Stream closed while reading status; SID=[скрыто]",
+      requestDiagnostic: {
+        operation: "contest-status-json",
+        resource: "https://judge.example/cgi-bin/client",
+      },
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves an unrecognized judge message without exposing credentials or the response", async () => {
+    const { judge, send } = provider();
+    send.mockResolvedValueOnce(
+      Response.json(
+        {
+          ok: false,
+          error: {
+            num: 987,
+            symbol: "ERR_FIXTURE",
+            message: "Unexpected key example; token=fixture-token; code=fixture-code",
+          },
+          other: "raw response fixture",
+        },
+        { status: 403 },
+      ),
+    );
+    await expect(judge.login(ref, credentials)).rejects.toMatchObject({
+      kind: "protocol",
+      retryable: false,
+      message: "protocol (987)",
+      cause: "judge rejected request",
+      uiDiagnostic: "Unexpected key [скрыто]; token=[скрыто]; code=[скрыто]",
+      requestDiagnostic: {
+        operation: "login-json",
+        resource: "https://judge.example/cgi-bin/client",
+        status: 403,
+      },
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 
   it("returns the result of the one successful retry", async () => {
     const { session, send } = await opened();
@@ -97,10 +171,29 @@ describe("public provider retry policy", () => {
     }
   });
 
-  it("never automatically repeats logout", async () => {
-    const { session, send } = await opened();
-    send.mockRejectedValue(providerError({ kind: "timeout", retryable: true }, undefined));
-    await expect(session.logout()).rejects.toMatchObject({ kind: "timeout" });
+  it("never repeats logout or exposes earlier credentials in the failure", async () => {
+    const previousLogin = { ...credentials, password: "fixture-previous-login-password" };
+    const { session, send } = await opened(previousLogin);
+    const secrets = [previousLogin.password];
+    send.mockImplementationOnce(({ body }) => {
+      for (const name of ["SID", "EJSID"]) {
+        const value = body?.get(name);
+        if (typeof value !== "string") {
+          throw new TypeError("Missing session credentials in fixture");
+        }
+        secrets.push(value);
+      }
+      throw new TypeError(secrets.join("/"));
+    });
+    let failure: unknown;
+    try {
+      await session.logout();
+    } catch (error) {
+      failure = error;
+    }
+    expect(isProviderError(failure) && failure.kind === "offline").toBe(true);
+    expect(isProviderError(failure) && "uiDiagnostic" in failure).toBe(false);
+    expect(secrets.some((secret) => JSON.stringify(failure).includes(secret))).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
   });
 

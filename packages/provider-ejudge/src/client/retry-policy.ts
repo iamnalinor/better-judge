@@ -1,4 +1,9 @@
-import { isProviderError, providerError, type ProviderError } from "@better-judge/contract";
+import {
+  diagnosticErrorText,
+  isProviderError,
+  providerError,
+  type ProviderError,
+} from "@better-judge/contract";
 
 export function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted === true) {
@@ -6,25 +11,84 @@ export function checkAborted(signal?: AbortSignal): void {
   }
 }
 
-function transportFailure(error: unknown): never {
+const TRANSPORT_DETAIL = /^(?:curl_[1-9]\d{0,2}|[1-9]\d{0,5} ms)$/u;
+const BROWSER_MESSAGE = new Set([
+  "Failed to fetch",
+  "Load failed",
+  "NetworkError when attempting to fetch resource.",
+]);
+
+function safeTransportReason(error: ProviderError): string | undefined {
+  const { httpStatus, kind, message } = error;
+  if (
+    httpStatus !== undefined &&
+    Number.isSafeInteger(httpStatus) &&
+    httpStatus >= 100 &&
+    httpStatus <= 599
+  ) {
+    return `transport HTTP ${String(httpStatus)}`;
+  }
+  const detail = message.slice(kind.length + 2, -1);
+  return message === `${kind} (${detail})` && TRANSPORT_DETAIL.test(detail) ? detail : undefined;
+}
+
+function browserTransportDetail(error: unknown): undefined | { readonly reason: string } {
+  return error instanceof TypeError && BROWSER_MESSAGE.has(error.message)
+    ? { reason: error.message }
+    : undefined;
+}
+
+function withTransportDiagnostic(failure: ProviderError, diagnostic: string | undefined) {
+  return diagnostic === undefined ? failure : Object.assign(failure, { uiDiagnostic: diagnostic });
+}
+
+function transportProviderFailure(error: ProviderError): ProviderError {
+  const reason = safeTransportReason(error);
+  if (error.kind === "submitOutcomeUnknown") {
+    return providerError({ kind: error.kind, retryable: false }, "transport failure");
+  }
+  return providerError(
+    { kind: error.kind, retryable: error.retryable },
+    "transport failure",
+    reason === undefined ? undefined : { reason },
+  );
+}
+
+function transportDiagnostic(error: unknown): string | undefined {
+  if (!isProviderError(error)) {
+    return diagnosticErrorText(error);
+  }
+  return (
+    error.uiDiagnostic ??
+    (error.cause instanceof Error ? diagnosticErrorText(error.cause) : undefined)
+  );
+}
+
+function transportFailure(error: unknown): ProviderError {
   if (error instanceof Error && error.name === "AbortError") {
     throw new DOMException("Request aborted", "AbortError");
   }
   if (isProviderError(error)) {
-    if (error.kind === "submitOutcomeUnknown") {
-      throw providerError({ kind: error.kind, retryable: false }, "transport failure");
-    }
-    throw providerError({ kind: error.kind, retryable: error.retryable }, "transport failure");
+    return transportProviderFailure(error);
   }
   const kind = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "offline";
-  throw providerError({ kind, retryable: true }, "transport failure");
+  return providerError(
+    { kind, retryable: true },
+    "transport failure",
+    browserTransportDetail(error),
+  );
 }
 
-export async function transportOperation<T>(read: () => Promise<T>): Promise<T> {
+export async function transportOperation<T>(
+  read: () => Promise<T>,
+  shouldExposeDiagnostic: boolean,
+): Promise<T> {
   try {
     return await read();
   } catch (error) {
-    return transportFailure(error);
+    const failure = transportFailure(error);
+    const diagnostic = shouldExposeDiagnostic ? transportDiagnostic(error) : undefined;
+    throw withTransportDiagnostic(failure, diagnostic);
   }
 }
 
@@ -59,10 +123,16 @@ function canRetry(action: string, error: ProviderError, shouldRetryRead: boolean
   const isLost = error.kind === "offline" || error.kind === "timeout";
   if (isSubmission(action)) {
     if (isLost || error.cause === "invalid reply") {
-      throw providerError(
+      const failure = providerError(
         { kind: "submitOutcomeUnknown", retryable: false },
         "missing submission receipt",
       );
+      throw Object.assign(failure, {
+        uiDiagnostic: error.uiDiagnostic ?? error.message,
+        ...(error.requestDiagnostic !== undefined && {
+          requestDiagnostic: error.requestDiagnostic,
+        }),
+      });
     }
     return false;
   }

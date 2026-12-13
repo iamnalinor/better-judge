@@ -168,12 +168,13 @@ describe("statement attachments", () => {
   });
 });
 
-it("renders separate HTML statement samples without repeating an inline example", () => {
+it("renders inline and separate samples as copyable cards without duplicates", () => {
   render(
     <StatementBody
       statement={{
         format: "html",
-        body: "<h4>Input</h4><pre>1 2</pre><h4>Output</h4><pre>3</pre>" as SanitizedHtml,
+        body: ("<h4>Input</h4><pre>1 2</pre><h4>Output</h4><pre>3</pre>" +
+          "<p>Пояснение к примеру.</p><pre>Обычный блок кода</pre>") as SanitizedHtml,
         samples: [
           { input: "1 2", expected: "3" },
           { input: "31 19", expected: "50" },
@@ -181,7 +182,15 @@ it("renders separate HTML statement samples without repeating an inline example"
       }}
     />,
   );
-  expect(screen.getByText("1 2")).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Скопировать ввод" })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "Скопировать вывод" })).toHaveLength(2);
+  const inlineInput = screen.getByText("1 2");
+  const inlineOutput = screen.getByText("3");
+  const note = screen.getByText("Пояснение к примеру.");
+  expect(inlineInput).toBeVisible();
+  expect(inlineOutput).toBeVisible();
+  expect(inlineOutput.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(screen.getByText("Обычный блок кода").localName).toBe("pre");
   expect(screen.getByText("31 19")).toBeVisible();
   expect(screen.getByText("50")).toBeVisible();
 });

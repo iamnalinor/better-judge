@@ -18,11 +18,11 @@ import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Tabs } from "../../kit/primitives/tabs.tsx";
-import { describeUiError } from "../parts/error-view.ts";
+import { describeUiError, errorPanelSummary } from "../parts/error-view.ts";
 import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
 import { DeadlineStrip } from "./deadline-helpers.tsx";
 import { StatementBody } from "./statement/statement-body.tsx";
-import { SubmissionsPanel } from "./submissions-panel.tsx";
+import { SubmissionsPanel, SubmissionsPanelSkeleton } from "./submissions-panel.tsx";
 
 const PHASE_LABELS: Readonly<Record<NonNullable<ContestStatus["phase"]>, string>> = {
   notStarted: "Контест не начался",
@@ -90,7 +90,7 @@ const PaneQueryError = ({
   error,
   onRetry,
 }: {
-  readonly context?: string;
+  readonly context: string;
   readonly error: unknown;
   readonly onRetry: () => void;
 }): JSX.Element => {
@@ -103,9 +103,10 @@ const PaneQueryError = ({
             Повторить
           </Button>
         }
+        compact
         description={copy.description}
-        title={context === undefined ? copy.title : `${context}. ${copy.title}`}
-        {...(copy.summary !== undefined && { summary: copy.summary })}
+        summary={errorPanelSummary(copy, context)}
+        title={copy.kind === "timeout" ? copy.title : context}
       />
     </div>
   );
@@ -147,7 +148,13 @@ const StatementDescriptionTab = ({
     return <StatementSkeleton />;
   }
   if (statementError !== null && statementError !== undefined) {
-    return <PaneQueryError error={statementError} onRetry={onRetryStatement} />;
+    return (
+      <PaneQueryError
+        context="Не удалось загрузить условие"
+        error={statementError}
+        onRetry={onRetryStatement}
+      />
+    );
   }
 
   return (
@@ -194,14 +201,16 @@ const WorkspaceTabPanel = ({
 
 const WorkspaceSubmissionsTab = (props: WorkspaceStatementPaneProps): JSX.Element => {
   if (props.openRunId === null && props.areRunsPending) {
-    return (
-      <span className="p-5 text-subhead text-muted" role="status">
-        Загружаем посылки…
-      </span>
-    );
+    return <SubmissionsPanelSkeleton />;
   }
   if (props.openRunId === null && props.runsError !== undefined) {
-    return <PaneQueryError error={props.runsError.error} onRetry={props.runsError.retry} />;
+    return (
+      <PaneQueryError
+        context="Не удалось загрузить посылки"
+        error={props.runsError.error}
+        onRetry={props.runsError.retry}
+      />
+    );
   }
   return (
     <SubmissionsPanel

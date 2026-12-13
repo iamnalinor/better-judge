@@ -347,7 +347,13 @@ describe("LocalRunPanel", () => {
             tests: [
               { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
               { id: "sample-2", expected: "2", verdict: "WA", stdout: "99", stderr: "" },
-              { id: "sample-3", expected: "3", verdict: "RT", stdout: "", stderr: "SIGFPE" },
+              {
+                id: "sample-3",
+                expected: "3",
+                verdict: "RT",
+                stdout: "",
+                stderr: "Runtime error follows\nValueError: review fixture\nEJSID=fixture-secret\n",
+              },
               { id: "sample-4", expected: "4", verdict: "TL", stdout: "", stderr: "" },
               { id: "sample-5", expected: "5", verdict: "ML", stdout: "", stderr: "" },
             ],
@@ -368,6 +374,11 @@ describe("LocalRunPanel", () => {
     // First failed test (WA) is selected by default: expected and received sit side by side.
     expect(screen.getByText("Ожидается")).toBeInTheDocument();
     expect(screen.getByText("Получено")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Пример 3· RT" }));
+    const text = "Runtime error follows\nValueError: review fixture\nEJSID=[скрыто]\n";
+    expect(screen.getByRole("region", { name: "stderr" }).textContent).toBe(text);
+    await user.click(screen.getByRole("button", { name: "Скопировать stderr" }));
+    expect(await navigator.clipboard.readText()).toBe(text);
     app.dispose();
   });
 

@@ -4,6 +4,7 @@ import type { Verdict } from "@better-judge/contract";
 
 import type { WorkspaceModel } from "./use-workspace-state.ts";
 
+import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, VerdictChip, verdictInfo } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { type ProblemResult, resultLabel, resultTooltip } from "../parts/problem-results.ts";
@@ -50,7 +51,7 @@ const DockVerdict = ({
     return (
       <>
         <Spinner size={14} />
-        <span className="truncate">Отправляем</span>
+        <FadingText className="min-w-0">Отправляем</FadingText>
       </>
     );
   }
@@ -59,7 +60,7 @@ const DockVerdict = ({
     return (
       <>
         <Spinner size={14} />
-        <span className="truncate">{formatDockProgress(run)}</span>
+        <FadingText className="min-w-0">{formatDockProgress(run)}</FadingText>
       </>
     );
   }
@@ -89,13 +90,13 @@ export const WorkspaceDockStatus = ({
   const result =
     model.activeProblemId === undefined
       ? undefined
-      : (model.results.get(model.activeProblemId) ?? undefined);
+      : (model.sidebar.results.get(model.activeProblemId) ?? undefined);
   if (!sending && result === undefined) {
     return null;
   }
   return (
     <button
-      className="flex min-h-11 min-w-11 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-footnote text-muted"
+      className="flex min-h-11 min-w-11 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-footnote text-muted [&>svg]:shrink-0"
       onClick={onClick}
       type="button"
     >

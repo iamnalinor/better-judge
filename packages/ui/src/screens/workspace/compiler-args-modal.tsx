@@ -2,9 +2,9 @@ import { type JSX, type SyntheticEvent, useEffect, useState } from "react";
 
 import type { Language, LanguageId } from "@better-judge/contract";
 
+import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
 import { Modal } from "../../kit/overlays/modal.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
-import { Spinner } from "../../kit/primitives/icons.tsx";
 import { formatInlineError } from "../parts/error-view.ts";
 import { findUnsupportedLocalFlags, formatLangDisplay } from "./compiler-settings.ts";
 
@@ -146,6 +146,16 @@ export type CompilerArgsModalProps = {
   readonly onClose: () => void;
 };
 
+const CompilerOptionsLoading = ({ showBar }: { readonly showBar: boolean }): JSX.Element => (
+  <span
+    aria-label="Загрузка аргументов компилятора"
+    className="pointer-events-none absolute top-3.5 left-3.5 w-28"
+    role="status"
+  >
+    {showBar && <SkeletonBar className="h-3.5 w-full" />}
+  </span>
+);
+
 const CompilerArgsModalBody = ({
   config,
   language,
@@ -178,21 +188,18 @@ const CompilerArgsModalBody = ({
       <div className="flex flex-col gap-1.5">
         <div className="relative">
           <textarea
+            aria-busy={isLoadingDefault || undefined}
             aria-label="Аргументы компилятора"
             className="block w-full resize-none rounded-lg border border-rule2 bg-paper px-3 py-2.5 font-mono text-footnote leading-[20px] text-ink outline-none focus:border-ink"
             onChange={(event) => {
               setDraft(event.target.value);
             }}
-            placeholder={isLoadingDefault ? "Загружаем…" : "Аргументы компилятора"}
+            placeholder={isLoadingDefault ? undefined : "Аргументы компилятора"}
             rows={3}
             spellCheck={false}
             value={inputValue}
           />
-          {isLoadingDefault && (
-            <span className="pointer-events-none absolute top-3 right-3 text-faint">
-              <Spinner size={14} />
-            </span>
-          )}
+          {isLoadingDefault && <CompilerOptionsLoading showBar={draft === null} />}
         </div>
         {unsupported.length > 0 && (
           <p className="m-0 text-caption/snug text-warn">

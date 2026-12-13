@@ -8,6 +8,7 @@ import {
   type DeadlineNote,
   isProviderError,
   type ProblemId,
+  providerError,
   type ProviderError,
   type RetryCatalogStatus,
   type RunSummary,
@@ -32,11 +33,13 @@ type UnfilteredPreview = Preview & {
 
 export type ContestPreview = {
   readonly data: Preview | undefined;
+  readonly error: unknown;
   readonly isError: boolean;
+  readonly isFetching: boolean;
 };
 
 const PREVIEW_FRESH_MS = 15_000;
-const STATUS_RETRY_LIMIT = 2;
+const STATUS_ATTEMPT_LIMIT = 3;
 const STATUS_BACKOFF = {
   initialDelayMs: 1000,
   maxDelayMs: 2000,
@@ -76,9 +79,8 @@ const serverRetryDelay = ({ retryAfterMs }: ProviderError): number =>
   retryAfterMs !== undefined && Number.isSafeInteger(retryAfterMs) ? retryAfterMs : 0;
 
 const catalogStatusRetry = (querySignal: AbortSignal, checkAccount: () => void) => {
-  let retries = 0;
-  const hasRemaining = () => retries < STATUS_RETRY_LIMIT;
-  const reserveRetry = () => retries++;
+  let attempts = 0;
+  const hasRemaining = () => attempts < STATUS_ATTEMPT_LIMIT;
   const readStatus: RetryCatalogStatus = async (read, parentSignal) => {
     const signal =
       parentSignal === undefined || parentSignal === querySignal
@@ -87,6 +89,13 @@ const catalogStatusRetry = (querySignal: AbortSignal, checkAccount: () => void) 
     for (;;) {
       signal.throwIfAborted();
       checkAccount();
+      if (!hasRemaining()) {
+        throw providerError({ kind: "protocol", retryable: false }, undefined, {
+          reason: "CATALOG_STATUS_ATTEMPT_LIMIT",
+          userMessage: "Исчерпан лимит попыток чтения статуса контеста.",
+        });
+      }
+      attempts += 1;
       try {
         return await read();
       } catch (error) {
@@ -94,12 +103,12 @@ const catalogStatusRetry = (querySignal: AbortSignal, checkAccount: () => void) 
         if (!hasRemaining() || !isTemporaryReadFailure(error)) {
           throw error;
         }
-        const backoff = computeBackoffDelay(reserveRetry(), STATUS_BACKOFF);
+        const backoff = computeBackoffDelay(attempts - 1, STATUS_BACKOFF);
         await waitForRetry(Math.max(backoff, serverRetryDelay(error)), signal);
       }
     }
   };
-  return { hasRemaining, readStatus, reserveRetry };
+  return { hasRemaining, readStatus };
 };
 
 /** Two rows at a time, including their status, runs and optional adapter reads. */
@@ -139,10 +148,9 @@ const loadPreview = async (
   signal?: AbortSignal,
 ): Promise<UnfilteredPreview> => {
   const requiresName = session.variant !== undefined && !hasName(session.user);
-  const summary = retryStatus(
-    async () => await (session.catalogStatus ?? session.status)(signal, true),
-    signal,
-  );
+  const summary =
+    session.readCatalogStatus?.(retryStatus, signal) ??
+    retryStatus(async () => await (session.catalogStatus ?? session.status)(signal, true), signal);
   const loadVariant = async () => {
     const { problems } = await summary;
     return await session.variant?.load(signal, problems);
@@ -193,19 +201,12 @@ const loadAccountPreview = async (
   await app.account?.enter(ref, retry.readStatus);
   signal.throwIfAborted();
   checkAccount();
-  let hasLoadedSession = false;
   return await app.runWithSession(
     ref,
-    async (session, sig) => {
-      // The existing session recovery also replays the status read.
-      if (hasLoadedSession) {
-        retry.reserveRetry();
-      }
-      hasLoadedSession = true;
-      return await loadPreview(session, retry.readStatus, sig);
-    },
+    async (session, sig) => await loadPreview(session, retry.readStatus, sig),
     {
       signal,
+      retryCatalogStatus: retry.readStatus,
       get retryOnSessionExpired() {
         return retry.hasRemaining();
       },
@@ -225,7 +226,7 @@ export const useAccountPreviews = (
       user === undefined
         ? []
         : contests.map(({ ref }) => ({
-            queryKey: [...contestQueryKeys.contestScope(ref), user.id, "catalogPreview"],
+            queryKey: contestQueryKeys.catalogPreview(ref, user.id),
             retry: false,
             staleTime: PREVIEW_FRESH_MS,
             queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> =>
@@ -269,7 +270,17 @@ export const useAccountPreviews = (
         (query.data.requiresName && hasName(name) && variant?.isPending === true)
           ? undefined
           : selectVariant(query.data, variant?.data ?? undefined);
-      return [[ref.contestId, { data, isError: query.isError }]];
+      return [
+        [
+          ref.contestId,
+          {
+            data,
+            error: query.error,
+            isError: query.isError,
+            isFetching: [query, variant].some((result) => result?.isFetching === true),
+          },
+        ],
+      ];
     }),
   );
 };

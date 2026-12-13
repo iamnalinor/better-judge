@@ -9,16 +9,13 @@ import {
   contestHref,
   ContestNavTabs,
   ContestProgressBadge,
-  ContestsSkeleton,
   DeadlineBadge,
   Empty,
+  type ErrorCopy,
+  FadingText,
   LAYOUT_EDGE,
   LAYOUT_PAGE,
   preloadMonaco,
-  RunPageSkeleton,
-  RunsSkeleton,
-  StandingsSkeleton,
-  StatementSkeleton,
   Toaster,
   useActiveUser,
   useContestApp,
@@ -30,6 +27,7 @@ import type { DevTweaksStore } from "./dev-tweaks.ts";
 
 import { DevPanel } from "./dev-panel.tsx";
 import { liveTarget } from "./live/target.ts";
+import { AccountRestoration, useAccountRestore } from "./restore-account-error.tsx";
 import { RouteError } from "./route-error.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 
@@ -184,7 +182,7 @@ const HeaderBar = ({ contestId }: HeaderBarProps) => {
                   }
                 >
                   <span className="hidden font-semibold text-muted lg:inline">{contestId}</span>
-                  <span className="truncate text-ink">{status.title}</span>
+                  <FadingText className="min-w-0 text-ink">{status.title}</FadingText>
                 </Link>
                 <ContestProgressBadge contestId={contestId} />
               </span>
@@ -236,23 +234,8 @@ const LiveContest = ({ contestId }: { readonly contestId: string }) => {
 
 type AppShellViewProps = {
   readonly isRestoring?: boolean;
+  readonly retryRestore?: () => Promise<ErrorCopy | null>;
   readonly store: DevTweaksStore;
-};
-
-const restoreSkeleton = (pathname: string, contestId: string | undefined) => {
-  if (contestId === undefined) {
-    return <ContestsSkeleton />;
-  }
-  const segments = pathname.split("/", 5);
-  const screen = segments[3];
-  if (screen === "standings") {
-    return <StandingsSkeleton />;
-  }
-  if (screen === "runs") {
-    const runId = segments[4];
-    return runId === undefined || runId === "" ? <RunsSkeleton /> : <RunPageSkeleton />;
-  }
-  return <StatementSkeleton />;
 };
 
 const MockOutlet = ({
@@ -273,12 +256,14 @@ const MockOutlet = ({
   );
 };
 
-const AppShellView = ({ store, isRestoring = false }: AppShellViewProps) => {
+const AppShellView = ({ store, isRestoring = false, retryRestore }: AppShellViewProps) => {
   const { pathname } = useLocation();
   const { contestId } = useParams<{ contestId?: string }>();
   const mainRef = useRef<HTMLDivElement | null>(null);
   const isStandingsPage = useMatch("/contests/:contestId/standings") !== null;
   const { features } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const restore = useAccountRestore(retryRestore);
+  const isPending = isRestoring || restore.isPending;
 
   useRouteScrollAndFocus(pathname, mainRef);
 
@@ -293,7 +278,7 @@ const AppShellView = ({ store, isRestoring = false }: AppShellViewProps) => {
       {pathname === contestHref.login() ? (
         <LoginHeader />
       ) : (
-        <HeaderBar contestId={isRestoring ? undefined : contestId} />
+        <HeaderBar contestId={isPending || restore.error !== null ? undefined : contestId} />
       )}
       <div
         className="flex min-w-0 flex-1 flex-col outline-none"
@@ -306,11 +291,14 @@ const AppShellView = ({ store, isRestoring = false }: AppShellViewProps) => {
             Демонстрационные результаты · вымышленные участники и места
           </p>
         )}
-        {isRestoring ? (
-          restoreSkeleton(pathname, contestId)
-        ) : (
+        <AccountRestoration
+          contestId={contestId}
+          isPending={isPending}
+          pathname={pathname}
+          restore={restore}
+        >
           <MockOutlet contestId={contestId} pathname={pathname} />
-        )}
+        </AccountRestoration>
       </div>
       <Toaster />
       {liveTarget === undefined && <DevPanel store={store} />}
@@ -319,7 +307,17 @@ const AppShellView = ({ store, isRestoring = false }: AppShellViewProps) => {
 };
 
 /** Builds the router layout component wired to the local dev-workbench store. */
-export const createMockAppShell = (store: DevTweaksStore, isRestoring = false): ComponentType => {
-  const MockAppShell = () => <AppShellView isRestoring={isRestoring} store={store} />;
+export const createMockAppShell = (
+  store: DevTweaksStore,
+  isRestoring = false,
+  retryRestore?: () => Promise<ErrorCopy | null>,
+): ComponentType => {
+  const MockAppShell = () => (
+    <AppShellView
+      isRestoring={isRestoring}
+      store={store}
+      {...(retryRestore !== undefined && { retryRestore })}
+    />
+  );
   return MockAppShell;
 };

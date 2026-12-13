@@ -119,12 +119,14 @@ describe("submission queries", () => {
         <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
       </ContestAppProvider>,
     );
-    expect(await screen.findByText("Загружаем посылки…")).toBeVisible();
+    expect(await screen.findByRole("status", { name: "Загрузка посылок" })).toBeVisible();
+    expect(screen.queryByText("Загружаем посылки…")).toBeNull();
     expect(screen.queryByText("Посылок пока нет")).toBeNull();
     act(() => {
       pending.resolve(undefined);
     });
     expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByRole("status", { name: "Загрузка посылок" })).toBeNull();
     expect(screen.queryByText("Посылок пока нет")).toBeNull();
     runs.mockResolvedValue([]);
     await userEvent.click(screen.getByRole("button", { name: "Повторить" }));

@@ -1,4 +1,4 @@
-import { type JSX, useLayoutEffect, useRef } from "react";
+import { type JSX, type ReactNode, useLayoutEffect, useRef } from "react";
 
 type Fade = {
   readonly end: number;
@@ -46,10 +46,10 @@ export const FadingText = ({
   lines = 1,
   title,
 }: {
-  readonly children: string;
+  readonly children: ReactNode;
   readonly className: string;
   readonly lines?: 1 | 2;
-  readonly title?: string;
+  readonly title?: string | undefined;
 }): JSX.Element => {
   const ref = useRef<HTMLSpanElement>(null);
 
