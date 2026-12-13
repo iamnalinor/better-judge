@@ -4,7 +4,7 @@ import {
   type LocalRunSummary,
   type LocalTest,
   type LocalTestResult,
-  redactDiagnosticSecrets,
+  redactStderrSecrets,
   type RunReport,
   summarizeLocalRun,
 } from "@better-judge/contract";
@@ -51,7 +51,7 @@ const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => 
 };
 
 const LocalStderr = ({ value }: { readonly value: string }): JSX.Element => {
-  const text = redactDiagnosticSecrets(value);
+  const text = redactStderrSecrets(value);
   const textRef = useRef<HTMLPreElement>(null);
   return (
     <div className="min-w-0 rounded-md bg-wash2 p-2.5 text-caption">

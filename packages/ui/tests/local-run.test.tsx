@@ -352,7 +352,15 @@ describe("LocalRunPanel", () => {
                 expected: "3",
                 verdict: "RT",
                 stdout: "",
-                stderr: "Runtime error follows\nValueError: review fixture\nEJSID=fixture-secret\n",
+                stderr: [
+                  "unexpected token: '+' at line 8",
+                  "token=PLUS line=8",
+                  "EJSID=fixture-secret password=fixture-pass access_token=fixture-access",
+                  "Authorization: Bearer fixture-bearer",
+                  "Cookie: session=fixture-cookie",
+                  "https://fixture.invalid/?token=fixture-url&line=8",
+                  "",
+                ].join("\n"),
               },
               { id: "sample-4", expected: "4", verdict: "TL", stdout: "", stderr: "" },
               { id: "sample-5", expected: "5", verdict: "ML", stdout: "", stderr: "" },
@@ -375,7 +383,15 @@ describe("LocalRunPanel", () => {
     expect(screen.getByText("Ожидается")).toBeInTheDocument();
     expect(screen.getByText("Получено")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Пример 3· RT" }));
-    const text = "Runtime error follows\nValueError: review fixture\nEJSID=[скрыто]\n";
+    const text = [
+      "unexpected token: '+' at line 8",
+      "token=PLUS line=8",
+      "EJSID=[скрыто] password=[скрыто] access_token=[скрыто]",
+      "Authorization: [скрыто]",
+      "Cookie: [скрыто]",
+      "https://fixture.invalid/?token=[скрыто]&line=8",
+      "",
+    ].join("\n");
     expect(screen.getByRole("region", { name: "stderr" }).textContent).toBe(text);
     await user.click(screen.getByRole("button", { name: "Скопировать stderr" }));
     expect(await navigator.clipboard.readText()).toBe(text);
