@@ -11,6 +11,7 @@ import {
 
 import type { Language, LanguageId } from "@better-judge/contract";
 
+import { FadingText } from "../../kit/display/fading-text.tsx";
 import { Check, ChevronDown } from "../../kit/primitives/icons.tsx";
 import {
   CompilerArgsModal,
@@ -93,7 +94,7 @@ const LangOptionRow = ({
     <div className="bj-lang-option flex items-center gap-0.5 rounded-md">
       <button
         aria-selected={isSelected}
-        className="bj-press grid h-9 min-w-0 flex-1 grid-cols-[16px_auto_1fr] items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-footnote"
+        className="bj-press grid h-9 min-w-0 flex-1 grid-cols-[16px_auto_minmax(0,1fr)] items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-footnote"
         onClick={() => {
           onPick(item.id);
         }}
@@ -103,7 +104,11 @@ const LangOptionRow = ({
       >
         <Check className={isSelected ? "text-ink" : "opacity-0"} size={14} />
         <span className="font-semibold whitespace-nowrap text-ink">{display.label}</span>
-        <span className="truncate text-right text-muted">{display.detail ?? ""}</span>
+        <span className="min-w-0 text-right text-muted">
+          <FadingText className="min-w-0" title={display.detail}>
+            {display.detail ?? ""}
+          </FadingText>
+        </span>
       </button>
       {canConfigure && (
         <button

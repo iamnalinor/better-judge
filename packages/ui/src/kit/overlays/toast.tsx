@@ -7,6 +7,7 @@ import {
   useOptionalRouterAdapter,
   useToasts,
 } from "../../app/contest-app-provider.tsx";
+import { FadingText } from "../display/fading-text.tsx";
 import { X } from "../primitives/icons.tsx";
 
 const LEAVE_DELAY_MS = 200;
@@ -107,9 +108,13 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
         className={`h-6 w-1 flex-none rounded-full ${TONE_INDICATOR[item.tone]}`}
       />
       <div className="min-w-0 flex-1">
-        <span className="block truncate text-subhead font-semibold text-ink">{item.title}</span>
+        <FadingText className="text-subhead font-semibold text-ink" title={item.title}>
+          {item.title}
+        </FadingText>
         {item.detail !== undefined && item.detail.length > 0 && (
-          <span className="block truncate text-footnote text-muted">{item.detail}</span>
+          <FadingText className="text-footnote text-muted" title={item.detail}>
+            {item.detail}
+          </FadingText>
         )}
       </div>
       {item.action !== undefined && <ToastActionControl action={item.action} onClose={close} />}

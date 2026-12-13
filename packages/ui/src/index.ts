@@ -58,6 +58,7 @@ export {
   type DataCellsProps,
   type TestDataCellInput,
 } from "./kit/display/data-cells.tsx";
+export { FadingText } from "./kit/display/fading-text.tsx";
 export { Splitter, type SplitterProps } from "./kit/display/splitter.tsx";
 export { Tex, type TexProps } from "./kit/display/tex.tsx";
 export {

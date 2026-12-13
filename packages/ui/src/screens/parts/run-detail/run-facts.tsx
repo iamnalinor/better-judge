@@ -27,13 +27,23 @@ export type RunFactsProps = {
 const Fact = ({
   children,
   label,
+  title,
 }: {
   readonly label: string;
   readonly children: ReactNode;
+  readonly title?: string;
 }): JSX.Element => (
   <div className="flex min-w-0 flex-col gap-0.5">
     <dt className="text-caption text-faint">{label}</dt>
-    <dd className="m-0 truncate text-subhead text-ink">{children}</dd>
+    <dd className="m-0 text-subhead text-ink">
+      {typeof children === "string" || typeof children === "number" ? (
+        <FadingText className="min-w-0" title={title ?? String(children)}>
+          {children}
+        </FadingText>
+      ) : (
+        children
+      )}
+    </dd>
   </div>
 );
 
@@ -80,19 +90,13 @@ export const RunFacts = ({
             title={problem?.title ?? problemLabel}
             to={contestHref.problem(router.basePath, contestId, run.problemId)}
           >
-            {problem === undefined ? (
-              <span className="truncate">{problemLabel}</span>
-            ) : (
-              <FadingText className="min-w-0">{problemLabel}</FadingText>
-            )}
+            <FadingText className="min-w-0">{problemLabel}</FadingText>
             <External className="flex-none text-muted" size={13} />
           </Link>
         </Fact>
       )}
-      <Fact label="Отправлена">
-        <span title={formatFullDate(run.submittedAt)}>
-          {size === "page" ? formatFullDate(run.submittedAt) : formatShortDate(run.submittedAt)}
-        </span>
+      <Fact label="Отправлена" title={formatFullDate(run.submittedAt)}>
+        {size === "page" ? formatFullDate(run.submittedAt) : formatShortDate(run.submittedAt)}
       </Fact>
       {language !== undefined && <Fact label="Язык">{displayLanguageName(language)}</Fact>}
       <DoneMetrics run={run} />

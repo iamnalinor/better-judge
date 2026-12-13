@@ -172,11 +172,12 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
   }
 
   .bj-fading-text[data-faded] {
+    text-align: start;
     mask:
       linear-gradient(black, black) left top / 100% var(--bj-unfaded-height) no-repeat,
       linear-gradient(
         to right,
-        black calc(var(--bj-fade-end) - 12px),
+        black max(calc(var(--bj-fade-end) / 2), calc(var(--bj-fade-end) - 12px)),
         transparent var(--bj-fade-end)
       );
   }

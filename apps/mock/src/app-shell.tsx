@@ -12,6 +12,7 @@ import {
   DeadlineBadge,
   Empty,
   type ErrorCopy,
+  FadingText,
   LAYOUT_EDGE,
   LAYOUT_PAGE,
   preloadMonaco,
@@ -181,7 +182,7 @@ const HeaderBar = ({ contestId }: HeaderBarProps) => {
                   }
                 >
                   <span className="hidden font-semibold text-muted lg:inline">{contestId}</span>
-                  <span className="truncate text-ink">{status.title}</span>
+                  <FadingText className="min-w-0 text-ink">{status.title}</FadingText>
                 </Link>
                 <ContestProgressBadge contestId={contestId} />
               </span>

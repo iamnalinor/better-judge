@@ -18,7 +18,7 @@ import { verdictDetailText, verdictShortLabel, verdictTooltip } from "../parts/v
 
 export const RUNS_PER_PAGE = 20;
 export const RUN_TABLE_COLS =
-  "grid grid-cols-[4.75rem_minmax(0,1fr)_auto] md:grid-cols-[6.5rem_148px_minmax(0,1fr)_minmax(132px,1fr)_72px_84px] lg:grid-cols-[6.5rem_176px_minmax(0,1fr)_248px_72px_84px]";
+  "grid grid-cols-[4.75rem_minmax(0,1fr)_fit-content(45%)] md:grid-cols-[6.5rem_148px_minmax(0,1fr)_minmax(132px,1fr)_72px_84px] lg:grid-cols-[6.5rem_176px_minmax(0,1fr)_248px_72px_84px]";
 
 const isPageVisible = (index: number, pageCount: number, current: number): boolean =>
   pageCount <= 7 ||
@@ -47,11 +47,11 @@ const JudgingRun = ({
   readonly run: RunSummary;
   readonly label: string;
 }): JSX.Element => (
-  <span className="flex items-center gap-2 text-subhead text-muted">
+  <span className="flex min-w-0 items-center gap-2 text-subhead text-muted">
     <Spinner size={13} />
-    <span>{label}</span>
+    <FadingText className="min-w-0">{label}</FadingText>
     {run.verdict.kind === "RUN" && run.passedTests !== undefined && (
-      <span className="tabular-nums">· {run.passedTests + 1}</span>
+      <span className="flex-none tabular-nums">· {run.passedTests + 1}</span>
     )}
   </span>
 );
@@ -66,14 +66,10 @@ const RunProblemName = ({
   const problemText = formatProblemLabel(problem, problemId);
   return (
     <span
-      className="col-start-2 row-start-1 min-w-0 truncate px-1 text-ink md:col-start-3 md:px-3 md:py-3.5"
+      className="col-start-2 row-start-1 min-w-0 px-1 text-ink md:col-start-3 md:px-3 md:py-3.5"
       title={problem?.title ?? problemText}
     >
-      {problem === undefined ? (
-        problemText
-      ) : (
-        <FadingText className="min-w-0">{problemText}</FadingText>
-      )}
+      <FadingText className="min-w-0">{problemText}</FadingText>
     </span>
   );
 };
@@ -95,46 +91,54 @@ export const RunRow = ({
   const isTransitional = isTransitionalVerdict(run.verdict);
   const meta = verdictInfo(run.verdict);
   const detail = verdictDetailText(run);
+  const time = formatRunTime(run) ?? "—";
+  const memory = formatRunMemory(run) ?? "—";
 
   return (
     <Link
       className={`row bj-row ${RUN_TABLE_COLS} items-center border-b border-rule py-2.5 text-subhead md:py-0 md:text-body ${isFlashing ? "bj-flash" : ""}`}
       to={contestHref.run(router.basePath, contestId, run.id)}
     >
-      <span className="row-span-2 self-start px-1 wrap-anywhere text-muted tabular-nums md:row-span-1 md:self-center md:px-2 md:py-3.5">
-        {run.id}
+      <span className="row-span-2 min-w-0 self-start px-1 text-muted tabular-nums md:row-span-1 md:self-center md:px-2 md:py-3.5">
+        <FadingText className="min-w-0" title={run.id}>
+          {run.id}
+        </FadingText>
       </span>
       <span
         className="col-start-2 row-start-2 px-1 text-footnote whitespace-nowrap text-muted md:col-start-2 md:row-start-1 md:px-3 md:py-3.5 md:text-body"
         title={formatFullDate(run.submittedAt)}
       >
-        {formatShortDate(run.submittedAt)}
+        <FadingText className="min-w-0">{formatShortDate(run.submittedAt)}</FadingText>
       </span>
       <RunProblemName problem={problem} problemId={run.problemId} />
-      <span className="col-start-3 row-span-2 row-start-1 flex items-center justify-end px-1 md:col-start-4 md:row-span-1 md:justify-start md:px-3">
+      <span className="col-start-3 row-span-2 row-start-1 flex min-w-0 items-center justify-end px-1 md:col-start-4 md:row-span-1 md:justify-start md:px-3">
         {isTransitional ? (
           <JudgingRun label={meta.ru} run={run} />
         ) : (
-          <span className="text-subhead whitespace-pre" title={verdictTooltip(run)}>
-            <span className="hidden md:inline">
+          <span className="min-w-0 text-subhead" title={verdictTooltip(run)}>
+            <FadingText className="hidden whitespace-pre md:block">
               <VerdictText variant="plain" verdict={run.verdict}>
                 {meta.en}
               </VerdictText>
               {detail !== null && <span className="verdict-detail text-ink"> · {detail}</span>}
-            </span>
-            <span className="md:hidden">
+            </FadingText>
+            <FadingText className="md:hidden">
               <VerdictText variant="plain" verdict={run.verdict}>
                 {verdictShortLabel(run)}
               </VerdictText>
-            </span>
+            </FadingText>
           </span>
         )}
       </span>
       <span className="hidden px-3 py-3.5 text-right whitespace-nowrap text-muted tabular-nums md:block">
-        {formatRunTime(run) ?? "—"}
+        <FadingText className="min-w-0" title={time}>
+          {time}
+        </FadingText>
       </span>
       <span className="hidden px-3 py-3.5 text-right whitespace-nowrap text-muted tabular-nums md:block">
-        {formatRunMemory(run) ?? "—"}
+        <FadingText className="min-w-0" title={memory}>
+          {memory}
+        </FadingText>
       </span>
     </Link>
   );

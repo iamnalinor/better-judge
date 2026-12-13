@@ -8,6 +8,7 @@ import type {
   Standings,
 } from "@better-judge/contract";
 
+import { FadingText } from "../../kit/display/fading-text.tsx";
 import { VerdictChip, verdictInfo } from "../../kit/display/verdict.tsx";
 
 type StandingsLayout = {
@@ -247,7 +248,7 @@ export const StandingsRowView = ({
         {row.place ?? ""}
       </span>
       <span className={`${nameColumnClass(isScrollX)} py-3.5`} title={row.displayName}>
-        <span className="min-w-0 truncate">{row.displayName}</span>
+        <FadingText className="min-w-0">{row.displayName}</FadingText>
       </span>
       <div className="flex flex-none items-stretch px-3">
         {problems.map((problem) => (

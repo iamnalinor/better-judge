@@ -8,6 +8,7 @@ import type {
   RunSummary,
 } from "@better-judge/contract";
 
+import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../kit/display/verdict.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
@@ -28,7 +29,7 @@ export type SubmissionsPanelProps = {
   readonly editorCode: string;
 };
 
-const SUBMISSION_COLUMNS = "grid grid-cols-[56px_1fr_auto] gap-2 px-5";
+const SUBMISSION_COLUMNS = "grid grid-cols-[56px_minmax(0,1fr)_auto] gap-2 px-5";
 
 const SubmissionsListHeader = (): JSX.Element => (
   <div
@@ -82,22 +83,26 @@ const RunRowButton = ({
       }}
       type="button"
     >
-      <span className="truncate font-semibold text-muted">{run.id}</span>
+      <FadingText className="min-w-0 font-semibold text-muted" title={run.id}>
+        {run.id}
+      </FadingText>
       {isTransitional ? (
-        <span className="flex items-center gap-2 text-muted">
+        <span className="flex min-w-0 items-center gap-2 text-muted">
           <Spinner size={13} />
-          <span>{meta.ru}</span>
+          <FadingText className="min-w-0">{meta.ru}</FadingText>
         </span>
       ) : (
-        <span className="truncate" title={verdictTooltip(run)}>
+        <FadingText className="min-w-0" title={verdictTooltip(run)}>
           <VerdictText variant="plain" verdict={run.verdict}>
             {meta.en}
           </VerdictText>
           {detail !== null && <span className="text-ink"> · {detail}</span>}
-        </span>
+        </FadingText>
       )}
-      <span className="text-right text-muted" title={formatFullDate(run.submittedAt)}>
-        {formatShortDate(run.submittedAt)}
+      <span className="min-w-0 text-right text-muted">
+        <FadingText className="min-w-0" title={formatFullDate(run.submittedAt)}>
+          {formatShortDate(run.submittedAt)}
+        </FadingText>
       </span>
     </button>
   );
