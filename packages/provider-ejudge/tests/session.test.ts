@@ -116,19 +116,15 @@ describe("participant session", () => {
     expect(session.deadlines).toBeUndefined();
   });
 
-  it("keeps all observed soft deadlines once even after the last tier", async () => {
+  it("ignores soft deadlines and keeps only the hard deadline on reload", async () => {
     const { send, provider } = fixture();
     send
       .mockResolvedValueOnce(running(a))
       .mockResolvedValueOnce(details(a, 20))
-      .mockResolvedValueOnce(details(a, 20))
-      .mockResolvedValueOnce(details(a, 40))
-      .mockResolvedValueOnce(details(a));
+      .mockResolvedValueOnce(details(a, 40));
     const session = await provider.login(ref, credentials);
-    await session.deadlines?.load();
-    await session.deadlines?.load();
     const notes = await session.deadlines?.load();
-    expect(notes?.map((n) => n.at).toSorted((x, y) => x - y)).toEqual([20_000, 40_000, 100_000]);
+    expect(notes?.map((n) => n.at)).toEqual([100_000]);
   });
 
   it("propagates an expired session from the discovery requests", async () => {
@@ -410,7 +406,7 @@ it("returns deadlines from the loaded snapshot if the problem list changes meanw
   send.mockResolvedValueOnce(running(b)).mockResolvedValueOnce(details(b));
   await session.status();
   pending.resolve(details(a, 30));
-  expect((await old)?.map((n) => n.problemId)).toEqual([first, first]);
+  expect((await old)?.map((n) => n.problemId)).toEqual([first]);
   send.mockResolvedValueOnce(details(b));
   await expect(session.deadlines?.load()).resolves.toMatchObject([{ problemId: second }]);
 });

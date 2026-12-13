@@ -233,7 +233,7 @@ describe("participant replies", () => {
       undefined,
     ]);
   });
-  it("reports deadlines independently from the applied penalty", () => {
+  it("reports only hard deadlines and ignores soft deadlines", () => {
     const r = decodeProblem(
       {
         problem: { id: 1, short_name: "A" },
@@ -249,12 +249,6 @@ describe("participant replies", () => {
     );
     expect(r.notes).toEqual([
       { at: 500_000, problemId: "1", title: "Дедлайн", blocksSubmission: true },
-      {
-        at: 40_000,
-        problemId: "1",
-        title: "Мягкий дедлайн",
-        note: "После этого срока за сдачу начисляется штраф.",
-      },
     ]);
   });
   it("preserves unfamiliar verdicts and resources while dropping virtual records", () => {

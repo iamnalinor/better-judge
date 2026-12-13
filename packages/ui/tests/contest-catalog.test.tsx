@@ -25,17 +25,17 @@ import {
   TEST_USER,
 } from "./support/mock-provider.ts";
 
-it("orders one catalog by deadline and keeps links with and without a session", async () => {
+it("orders one catalog strictly by contest ID ascending and keeps links with and without a session", async () => {
   const ref = (contestId: string) => ({ instance: TEST_INSTANCE, contestId });
   const now = Date.now();
   const day = 86_400_000;
   const contests: readonly ContestSummary[] = [
-    { ref: ref("1"), title: "Без даты" },
+    { ref: ref("6"), title: "Недавно закрытый", endsAt: now - day },
     { ref: ref("2"), title: "Дальний дедлайн", endsAt: now + 4 * day },
     { ref: ref("3"), title: "Давно закрытый", endsAt: now - 4 * day },
     { ref: ref("4"), title: "Ближний дедлайн", startsAt: now + day, endsAt: now + 2 * day },
     { ref: ref("5"), title: "Скоро начнётся", startsAt: now + day },
-    { ref: ref("6"), title: "Недавно закрытый", endsAt: now - day },
+    { ref: ref("1"), title: "Без даты" },
   ];
   const provider = createMockProvider({
     catalog: () => Promise.resolve({ load: () => Promise.resolve(contests) }),
@@ -50,16 +50,16 @@ it("orders one catalog by deadline and keeps links with and without a session", 
   expect(await screen.findByText("Дедлайн")).toBeInTheDocument();
   const links = screen.getAllByRole("link");
   expect(links.map((link) => link.textContent)).toEqual([
-    "Ближний дедлайн",
-    "Дальний дедлайн",
     "Без даты",
+    "Дальний дедлайн",
+    "Давно закрытый",
+    "Ближний дедлайн",
     "Скоро начнётся",
     "Недавно закрытый",
-    "Давно закрытый",
   ]);
   expect(screen.getByText(formatShortDate(now + 2 * day))).toBeInTheDocument();
   expect(screen.queryByText(formatShortDate(now + day))).not.toBeInTheDocument();
-  expect(links[0]).toHaveAttribute("href", "/ejudge/4");
+  expect(links[3]).toHaveAttribute("href", "/ejudge/4");
   expect(links[1]).toHaveAttribute("href", "/ejudge/login?contestId=2&next=%2Fejudge%2F2");
   expect(screen.getAllByRole("heading")).toHaveLength(1);
   app.dispose();
@@ -203,7 +203,7 @@ it("loads an account row immediately and counts only problems in the confirmed v
   expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
   ready.resolve(true);
   expect(await screen.findByText("Не удалось выполнить запрос: Error: unavailable")).toBeVisible();
-  expect(screen.getAllByRole("link")[0]).toHaveTextContent("На сайте");
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Медленный");
   expect(screen.queryByRole("status", { name: "Загрузка задач" })).toBeNull();
   expect(screen.queryByText("Без расписания")).toBeNull();
   expect(screen.getByRole("link", { name: "На сайте" })).not.toHaveAttribute("title");
@@ -298,7 +298,7 @@ it("updates the judged contest on return while the other catalog row is still fr
   }
 });
 
-it("keeps the settled order while cached account previews refresh at different speeds", async () => {
+it("keeps contest ID order while cached account previews refresh with different deadlines", async () => {
   const first = { ref: TEST_CONTEST_REF, title: "Первый" };
   const second = { ref: { ...TEST_CONTEST_REF, contestId: "999" }, title: "Второй" };
   const now = Date.now();
@@ -324,7 +324,7 @@ it("keeps the settled order while cached account previews refresh at different s
       login: () =>
         Promise.resolve({
           user: TEST_USER,
-          catalog: { load: () => Promise.resolve([first, second]) },
+          catalog: { load: () => Promise.resolve([second, first]) },
           enter: (id: string) =>
             Promise.resolve(id === first.ref.contestId ? firstSession : secondSession),
           logout: () => Promise.resolve(),
@@ -341,14 +341,14 @@ it("keeps the settled order while cached account previews refresh at different s
 
   try {
     expect(await screen.findByText(formatShortDate(now + 4 * day))).toBeVisible();
-    expect(contestTitles()).toEqual([first.title, second.title]);
+    expect(contestTitles()).toEqual([second.title, first.title]);
     isRefreshing = true;
     const refresh = app.queryClient.invalidateQueries({
       predicate: (query) => query.queryKey.includes("catalogPreview"),
     });
     try {
       expect(await screen.findByText(formatShortDate(now + 10 * day))).toBeVisible();
-      expect(contestTitles()).toEqual([first.title, second.title]);
+      expect(contestTitles()).toEqual([second.title, first.title]);
     } finally {
       secondRead.resolve(6);
       await refresh;

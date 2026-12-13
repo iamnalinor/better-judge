@@ -52,32 +52,12 @@ export const displayDeadline = (
   return deadlines.find(({ at }) => at > now) ?? deadlines.at(-1);
 };
 
-// Future deadlines first, then undated rows, then elapsed deadlines.
-const deadlineOrder = (at: number | undefined, now: number): number => {
-  if (at === undefined) {
-    return 1;
-  }
-  return at > now ? 0 : 2;
-};
-
-export const compareContestDeadlines = (
-  a: number | undefined,
-  b: number | undefined,
-  now: number,
-): number => {
-  const order = deadlineOrder(a, now) - deadlineOrder(b, now);
-  if (order !== 0 || a === undefined || b === undefined) {
-    return order;
-  }
-  return a > now ? a - b : b - a;
-};
-
 const CONTEST_ID_DIGITS = /^\d{1,15}$/u;
 
 const contestNumber = (contestId: string): number | undefined =>
   CONTEST_ID_DIGITS.test(contestId) ? Number(contestId) : undefined;
 
-/** Rows with equal dates keep one order whatever order the provider used: numbered contests by number, the rest by text. */
+/** Orders contests strictly by ID ascending: numbered contests by number, the rest by text. */
 export const compareContestIds = (a: string, b: string): number => {
   const aNumber = contestNumber(a);
   const bNumber = contestNumber(b);

@@ -156,11 +156,7 @@ for (const { version, base } of targets) {
           "protocol (ERR_OPERATION_FAILED)",
         );
         expect(session.customRun).toBeUndefined();
-        expect(session.deadlines !== undefined).toBe(expected.deadlines);
-        const notes = await session.deadlines?.load();
-        expect(notes?.some((note) => note.title === "Мягкий дедлайн") ?? false).toBe(
-          expected.deadlines,
-        );
+        expect(session.deadlines).toBeUndefined();
       } finally {
         await session.logout();
       }
@@ -177,7 +173,6 @@ for (const { version, base } of targets) {
         expect(provider.profile(instance)).toMatchObject({
           contestList: select,
           inlineTests: version === "v3.10.3" ? "no" : "yes",
-          softDeadlines: expected.deadlines ? "yes" : "unknown",
           markdownStatements: "unknown",
           contentType: version === "v3.10.3" ? "no" : "yes",
         });

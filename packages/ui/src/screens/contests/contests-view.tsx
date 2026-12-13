@@ -1,4 +1,4 @@
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useEffect, useRef } from "react";
 
 import type { ContestRef, ContestSummary, DeadlineNote } from "@better-judge/contract";
 
@@ -22,7 +22,6 @@ import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts
 import { useNow } from "../parts/use-now.ts";
 import { ContestProgress } from "./contest-problem-chip.tsx";
 import {
-  compareContestDeadlines,
   compareContestIds,
   type ContestPhase,
   contestPhase,
@@ -141,11 +140,9 @@ const ContestsTable = ({
   readonly contests: readonly ContestSummary[];
   readonly now: number;
 }): JSX.Element => {
-  const [settledOrder, setSettledOrder] = useState<ReadonlyMap<string, number>>(() => new Map());
   const previewStates = [...previews.values()];
-  // Keep the published order until every initial preview has either data or an error.
+  // Keep placeholders until every initial preview has either data or an error.
   const isLoading = previewStates.some((row) => row.data === undefined && !row.isError);
-  const isRefreshing = previewStates.some((row) => row.isFetching);
   const pending = { data: undefined, error: null, isError: false, isFetching: true };
   const rows = contests.map((contest) => {
     const preview = isLoading ? pending : previews.get(contest.ref.contestId);
@@ -156,27 +153,9 @@ const ContestsTable = ({
     const phase = contestPhase(summary, now, previews.size === 0 ? "open" : "unknown");
     return { contest, deadline, endsAt, phase, preview };
   });
-  const positionOf = (contest: ContestSummary) =>
-    settledOrder.get(contest.ref.contestId) ?? settledOrder.size;
-  const ordered = isLoading
-    ? rows
-    : rows.toSorted((a, b) => {
-        if (isRefreshing && settledOrder.size > 0) {
-          return positionOf(a.contest) - positionOf(b.contest);
-        }
-        const byDeadline = compareContestDeadlines(a.endsAt, b.endsAt, now);
-        // Rows with one date keep a fixed order: by contest number.
-        return byDeadline === 0
-          ? compareContestIds(a.contest.ref.contestId, b.contest.ref.contestId)
-          : byDeadline;
-      });
-  // Cached rows can refresh independently. Keep their order until the refresh settles.
-  const hasReordered =
-    ordered.length !== settledOrder.size ||
-    ordered.some(({ contest }, index) => positionOf(contest) !== index);
-  if (!isLoading && !isRefreshing && hasReordered) {
-    setSettledOrder(new Map(ordered.map(({ contest }, index) => [contest.ref.contestId, index])));
-  }
+  const ordered = rows.toSorted((a, b) =>
+    compareContestIds(a.contest.ref.contestId, b.contest.ref.contestId),
+  );
 
   return (
     <section>

@@ -42,29 +42,21 @@ const progress = z
     best_run: z.int().nonnegative().optional(),
     best_score: z.number().optional(),
     deadline: z.int().positive().optional(),
-    next_soft_deadline: z.int().positive().optional(),
   })
   .loose();
 export type ProblemResult = { details: ProblemDetails; notes: DeadlineNote[] };
 function notes(id: ProblemDetails["id"], row: z.infer<typeof progress>): DeadlineNote[] {
-  const result: DeadlineNote[] = [];
-  if (row.deadline !== undefined) {
-    result.push({
+  if (row.deadline === undefined) {
+    return [];
+  }
+  return [
+    {
       at: row.deadline * 1000,
       problemId: id,
       title: "Дедлайн",
       blocksSubmission: true,
-    });
-  }
-  if (row.next_soft_deadline !== undefined) {
-    result.push({
-      at: row.next_soft_deadline * 1000,
-      problemId: id,
-      title: "Мягкий дедлайн",
-      note: "После этого срока за сдачу начисляется штраф.",
-    });
-  }
-  return result;
+    },
+  ];
 }
 
 export function decodeProblem(value: unknown, languages: readonly LanguageId[]): ProblemResult {

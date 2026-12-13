@@ -12,7 +12,6 @@ import {
 } from "@better-judge/contract";
 
 import type { Client } from "../client/ejudge-client.ts";
-import type { Observe } from "../profile/instance-profile.ts";
 
 import { malformed, numericId } from "../client/validation.ts";
 import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
@@ -63,31 +62,15 @@ async function forEachProblem(
   }
 }
 
-function recordDeadlines(
-  notes: Map<ProblemId, DeadlineNote[]>,
-  result: ProblemResult,
-  observe: Observe,
-) {
-  const id = result.details.id;
-  // eJudge only publishes the next soft deadline, never the previous tiers.
-  const history = (notes.get(id) ?? []).filter((n) => n.blocksSubmission !== true);
-  for (const note of result.notes) {
-    if (note.blocksSubmission !== true) {
-      observe("softDeadlines", "yes");
-      if (history.some((old) => old.at === note.at && old.blocksSubmission !== true)) {
-        continue;
-      }
-    }
-    history.push(note);
-  }
-  notes.set(id, history);
+function recordDeadlines(notes: Map<ProblemId, DeadlineNote[]>, result: ProblemResult) {
+  notes.set(result.details.id, result.notes);
 }
 
 function visibleNotes({ status: contest, notes }: Snapshot): DeadlineNote[] {
   return contest.problems.flatMap(({ id }) => notes.get(id) ?? []);
 }
 
-function problemReader(api: Client, observe: Observe) {
+function problemReader(api: Client) {
   return async ({ status: contest, notes, results }: Snapshot, id: ProblemId, s?: AbortSignal) => {
     const result = await api.json(
       { action: "problem-status-json", params: { problem: numericId(id) } },
@@ -101,7 +84,7 @@ function problemReader(api: Client, observe: Observe) {
     if (result.details.id !== id) {
       throw malformed();
     }
-    recordDeadlines(notes, result, observe);
+    recordDeadlines(notes, result);
     results.set(id, result.details);
     return result.details;
   };
@@ -203,7 +186,6 @@ const standingsReader =
 
 type Context = {
   ref: ContestRef;
-  observe: Observe;
   shouldDeferDiscovery?: boolean;
   retryCatalogStatus?: RetryCatalogStatus;
 };
@@ -214,7 +196,7 @@ export async function contestData(
   signal?: AbortSignal,
 ): Promise<Data> {
   const read = contestReader(api, context.ref);
-  const readProblem = problemReader(api, context.observe);
+  const readProblem = problemReader(api);
   const statuses = await openStatus(
     {
       read,

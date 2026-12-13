@@ -3,7 +3,6 @@ import type { InstanceInfo, RunDetails } from "@better-judge/contract";
 type Evidence = "no" | "unknown" | "yes";
 export type InstanceProfile = InstanceInfo & {
   readonly contestList: Evidence;
-  readonly softDeadlines: Evidence;
   readonly inlineTests: Evidence;
   readonly markdownStatements: Evidence;
   /** Whether the judge uses the standard application/json media type. */
@@ -17,7 +16,6 @@ export function initialProfile(instance: InstanceInfo["instance"]): InstanceProf
   return {
     instance,
     contestList: "unknown",
-    softDeadlines: "unknown",
     inlineTests: "unknown",
     markdownStatements: "unknown",
     contentType: "unknown",
