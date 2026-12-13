@@ -44,6 +44,7 @@ jobs:
       - run: bun run build
       - run: bun run --cwd packages/runner playwright install --with-deps chromium
       - run: bun --cwd packages/runner test:browser
+      - run: bun --cwd e2e test:fixtures
 
   ejudge-e2e:
     name: ejudge-e2e (${{ matrix.EJUDGE_TAG }})

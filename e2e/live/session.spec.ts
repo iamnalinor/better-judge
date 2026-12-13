@@ -141,39 +141,3 @@ test("renews an expired contest session without asking for the account password"
   await expect(page.getByRole("heading", { name: next.name, exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
-
-test("shows the full submission number at desktop and mobile widths", async ({ page }) => {
-  const id = 2_147_483_647;
-  await page.route("**/cgi-bin/new-client", async (route) => {
-    if (action(route.request()) !== "list-runs-json") {
-      await route.continue();
-      return;
-    }
-    await route.fulfill({
-      json: {
-        ok: true,
-        result: {
-          runs: [{ run_id: id, prob_id: Number(full.problems[0]?.id), status: 0, run_time: 1 }],
-        },
-      },
-    });
-  });
-  await page.goto(link(`/contests/${full.id}/runs`));
-  await signIn(page);
-  const number = page.getByText(String(id), { exact: true });
-  await expect(number).toBeVisible();
-  for (const width of [1440, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(
-      await number.evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        const cell = element.getBoundingClientRect();
-        return (
-          [...range.getClientRects()].every((rect) => rect.right <= cell.right + 1) &&
-          getComputedStyle(element).textOverflow !== "ellipsis"
-        );
-      }),
-    ).toBe(true);
-  }
-});

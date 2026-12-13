@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -10,10 +10,11 @@ import {
   runId,
   type UserIdentity,
 } from "@better-judge/contract";
-import { ContestAppProvider, createContestApp } from "@better-judge/ui";
+import { ContestAppProvider, contestQueryKeys, createContestApp } from "@better-judge/ui";
 import { ContestsView } from "@better-judge/ui/screens";
 
 import { formatShortDate } from "../src/screens/parts/format.ts";
+import { receiptKey, refreshProblemResult } from "../src/screens/parts/refresh-problem-result.ts";
 import {
   createMockProvider,
   createMockRouter,
@@ -171,7 +172,7 @@ it("loads an account row immediately and counts only problems in the confirmed v
   ]);
   expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
   ready.resolve(true);
-  expect(await screen.findByText("Прогресс недоступен")).toBeVisible();
+  expect(await screen.findByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("На сайте");
   expect(screen.queryByRole("status", { name: "Загрузка задач" })).toBeNull();
   expect(screen.queryByText("Без расписания")).toBeNull();
@@ -192,6 +193,80 @@ it("loads an account row immediately and counts only problems in the confirmed v
 });
 
 const contestTitles = () => screen.getAllByRole("link").map((link) => link.textContent);
+
+it("updates the judged contest on return while the other catalog row is still fresh", async () => {
+  const ref = TEST_CONTEST_REF;
+  const otherRef = { ...ref, contestId: "999" };
+  const problem = { id: problemId("1"), shortName: "A", title: "Своя" };
+  const run = {
+    id: runId("7"),
+    problemId: problem.id,
+    submittedAt: 1,
+    verdict: { kind: "OK" as const },
+  };
+  const loadRuns = vi
+    .fn<ContestSession["runs"]>()
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([run]);
+  const otherRuns = vi.fn<ContestSession["runs"]>().mockResolvedValue([]);
+  const makeSession = (ref: ContestSummary["ref"], runs: ContestSession["runs"]) => ({
+    ...createMockSession({
+      ref,
+      status: () =>
+        Promise.resolve({ ref, title: ref.contestId, problems: [problem], languages: [] }),
+    }),
+    runs,
+  });
+  const first = makeSession(ref, loadRuns);
+  const other = makeSession(otherRef, otherRuns);
+  const provider = {
+    ...createMockProvider(),
+    account: {
+      login: (): ReturnType<AccountAccess["login"]> =>
+        Promise.resolve({
+          user: TEST_USER,
+          catalog: {
+            load: () =>
+              Promise.resolve([
+                { ref, title: "Первый" },
+                { ref: otherRef, title: "Другой" },
+              ]),
+          },
+          enter: (id) => Promise.resolve(id === ref.contestId ? first : other),
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  const catalog = () =>
+    render(
+      <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+        <ContestsView />
+      </ContestAppProvider>,
+    );
+  try {
+    await app.account?.login({ login: TEST_USER.login, password: "fixture" });
+    const mounted = catalog();
+    await waitFor(() => {
+      expect(screen.getAllByText("0 / 1")).toHaveLength(2);
+    });
+    mounted.unmount();
+    const owner = { ref, userId: TEST_USER.id, version: app.getSessionVersion(ref) };
+    app.queryClient.setQueryData(receiptKey(owner, run.id), true);
+    await refreshProblemResult(app, owner, run);
+    expect(
+      app.queryClient.getQueryState(contestQueryKeys.catalogPreview(ref, TEST_USER.id))
+        ?.isInvalidated,
+    ).toBe(true);
+    catalog();
+    expect(await screen.findByText("1 / 1")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Задача A.*Полное решение/u })).toBeVisible();
+    expect(loadRuns).toHaveBeenCalledTimes(2);
+    expect(otherRuns).toHaveBeenCalledOnce();
+  } finally {
+    app.dispose();
+  }
+});
 
 it("keeps the settled order while cached account previews refresh at different speeds", async () => {
   const first = { ref: TEST_CONTEST_REF, title: "Первый" };
@@ -342,7 +417,9 @@ describe("catalog row retries", () => {
   });
 
   it("stops after three failed reads and retains the final cause in the query", async () => {
-    const final = providerError({ kind: "timeout", retryable: true }, null, { timeoutMs: 4000 });
+    const final = providerError({ kind: "timeout", retryable: true }, "private fixture body", {
+      timeoutMs: 4000,
+    });
     const status = vi
       .fn<ContestSession["status"]>()
       .mockRejectedValueOnce(timeout())
@@ -352,7 +429,22 @@ describe("catalog row retries", () => {
     await advance(60_000);
     expect(status).toHaveBeenCalledTimes(3);
     expect(runs).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    const diagnostic = screen.getByText(/^Не удалось загрузить прогресс контеста/u);
+    expect(diagnostic).toBeVisible();
+    expect(diagnostic).toHaveTextContent("4000 ms");
+    expect(diagnostic).not.toHaveTextContent("private fixture body");
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+    vi.stubGlobal(
+      "navigator",
+      Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText } }),
+    );
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      await advance(0);
+      expect(writeText).toHaveBeenCalledWith(diagnostic.textContent);
+    } finally {
+      vi.unstubAllGlobals();
+    }
     expect(
       app.queryClient
         .getQueryCache()
@@ -370,7 +462,7 @@ describe("catalog row retries", () => {
     const status = vi.fn<ContestSession["status"]>().mockRejectedValue(failure);
     const { app } = await fixture(status);
     await advance(60_000);
-    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    expect(screen.getByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
     expect(status).toHaveBeenCalledTimes(1);
     app.dispose();
   });
@@ -384,7 +476,7 @@ describe("catalog row retries", () => {
       .mockRejectedValue(timeout());
     const { app, enter, login } = await fixture(status);
     await advance(60_000);
-    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    expect(screen.getByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
     expect(status).toHaveBeenCalledTimes(3);
     expect(enter).toHaveBeenCalledTimes(2);
     expect(login).toHaveBeenCalledTimes(1);

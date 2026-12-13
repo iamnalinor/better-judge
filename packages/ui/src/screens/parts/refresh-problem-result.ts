@@ -34,23 +34,26 @@ const shouldRefresh = (
   const client = app.queryClient;
   const receipt = receiptKey({ ref, userId, version }, run.id);
   const pending = client.getQueryData<boolean>(receipt);
-  if (pending === true) {
-    // Both run lists and the details can return the final receipt concurrently.
-    client.setQueryData(receipt, false);
-    return true;
-  }
-  if (pending === false || !("protocolDepth" in run)) {
+  if (pending === false) {
     return false;
   }
   // Opening a historical verdict is not a change to the problem.
   const previous = client.getQueryData<RunDetails>(contestQueryKeys.run(ref, userId, run.id));
-  const runs = client.getQueryData<readonly RunSummary[]>(contestQueryKeys.runs(ref, userId));
-  const known = previous ?? runs?.find((item) => item.id === run.id);
-  return known !== undefined && isPollableVerdict(known.verdict);
+  const known =
+    previous ??
+    client
+      .getQueryData<readonly RunSummary[]>(contestQueryKeys.runs(ref, userId))
+      ?.find((item) => item.id === run.id);
+  const isFinalChange =
+    pending === true || (known !== undefined && isPollableVerdict(known.verdict));
+  // Both run lists and the details can return the final receipt concurrently.
+  if (isFinalChange) {
+    client.setQueryData(receipt, false);
+  }
+  return isFinalChange;
 };
 
-// Run once per shared query. Either a list or the details can first see the final receipt.
-export const refreshProblemResult = async (
+const refreshJudgedScore = async (
   app: ContestApp,
   owner: Owner,
   run: RunSummary,
@@ -58,11 +61,7 @@ export const refreshProblemResult = async (
   const { ref, userId } = owner;
   const client = app.queryClient;
   const statusKey = contestQueryKeys.status(ref, userId);
-  if (
-    !isCurrentOwner(app, owner) ||
-    client.getQueryData<ContestStatus>(statusKey)?.scoreSystem === undefined ||
-    !shouldRefresh(app, owner, run)
-  ) {
+  if (client.getQueryData<ContestStatus>(statusKey)?.scoreSystem === undefined) {
     return;
   }
   const queryKey = contestQueryKeys.problem(ref, userId, run.problemId);
@@ -103,4 +102,20 @@ export const refreshProblemResult = async (
   } catch {
     // The problem query reports its own error. The final run is still valid.
   }
+};
+
+// Run once per shared query. Either a list or the details can first see the final receipt.
+export const refreshProblemResult = async (
+  app: ContestApp,
+  owner: Owner,
+  run: RunSummary,
+): Promise<void> => {
+  if (!isCurrentOwner(app, owner) || !shouldRefresh(app, owner, run)) {
+    return;
+  }
+  void app.queryClient.invalidateQueries({
+    queryKey: contestQueryKeys.catalogPreview(owner.ref, owner.userId),
+    exact: true,
+  });
+  await refreshJudgedScore(app, owner, run);
 };

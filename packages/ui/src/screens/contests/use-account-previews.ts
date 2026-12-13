@@ -32,6 +32,7 @@ type UnfilteredPreview = Preview & {
 
 export type ContestPreview = {
   readonly data: Preview | undefined;
+  readonly error: unknown;
   readonly isError: boolean;
   readonly isFetching: boolean;
 };
@@ -226,7 +227,7 @@ export const useAccountPreviews = (
       user === undefined
         ? []
         : contests.map(({ ref }) => ({
-            queryKey: [...contestQueryKeys.contestScope(ref), user.id, "catalogPreview"],
+            queryKey: contestQueryKeys.catalogPreview(ref, user.id),
             retry: false,
             staleTime: PREVIEW_FRESH_MS,
             queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> =>
@@ -275,6 +276,7 @@ export const useAccountPreviews = (
           ref.contestId,
           {
             data,
+            error: query.error,
             isError: query.isError,
             isFetching: [query, variant].some((result) => result?.isFetching === true),
           },

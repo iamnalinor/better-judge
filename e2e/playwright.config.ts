@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { env } from "node:process";
+import { fileURLToPath } from "node:url";
 
 import { manifest } from "./ejudge/stand-manifest";
 
@@ -35,6 +36,7 @@ export default defineConfig({
   },
   webServer: {
     command: `bun run --cwd ../apps/mock preview --host 127.0.0.1 --port ${port} --strictPort`,
+    cwd: fileURLToPath(new URL(".", import.meta.url)),
     url: baseURL,
     timeout: 120_000,
   },

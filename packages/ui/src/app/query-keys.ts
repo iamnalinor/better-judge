@@ -41,6 +41,10 @@ export const contestQueryKeys: {
     ref: ContestRef,
   ) => readonly [typeof BJ_QUERY_PREFIX, "contestInfo", string, string, string];
   readonly contestScope: (ref: ContestRef) => ContestScope;
+  readonly catalogPreview: (
+    ref: ContestRef,
+    userId: string,
+  ) => readonly [...ContestUserScope, "catalogPreview"];
   readonly status: (ref: ContestRef, userId: string) => readonly [...ContestUserScope, "status"];
   readonly problem: (
     ref: ContestRef,
@@ -85,6 +89,10 @@ export const contestQueryKeys: {
       ref.contestId,
     ] as const,
   contestScope,
+  catalogPreview: (ref: ContestRef, userId: string) => [
+    ...userScope(ref, userId),
+    "catalogPreview",
+  ],
   status: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "status"] as const,
   problem: (ref: ContestRef, userId: string, problemId: ProblemId) =>
     [...userScope(ref, userId), "problem", problemId] as const,

@@ -13,6 +13,8 @@ import { preloadMonaco } from "../../editor/monaco-loader.ts";
 import { CONTEST_ROW_COLS, ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
+import { CopyIcon } from "../parts/copy-icon.tsx";
+import { formatInlineError } from "../parts/error-view.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts";
@@ -46,6 +48,29 @@ const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined)
   const status = useContestStatusQuery(legacyRef).data;
   const runs = useRunsQuery(legacyRef).data;
   return { href, status: preview?.data?.status ?? status, runs: preview?.data?.runs ?? runs };
+};
+
+const ContestProgressError = ({
+  contestId,
+  error,
+}: {
+  readonly contestId: string;
+  readonly error: unknown;
+}): JSX.Element => {
+  const reason = formatInlineError(error);
+  const operation = /^\d{1,15}$/u.test(contestId)
+    ? `Не удалось загрузить прогресс контеста №${contestId}`
+    : "Не удалось загрузить прогресс контеста";
+  return (
+    <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
+      <span className="min-w-0 wrap-break-word" role="alert">
+        {operation}. {reason}
+      </span>
+      <span className="relative z-10 shrink-0">
+        <CopyIcon compact text={`${operation}. ${reason}`} title="Скопировать ошибку" />
+      </span>
+    </div>
+  );
 };
 
 const ContestRow = ({
@@ -86,9 +111,7 @@ const ContestRow = ({
       </Link>
 
       {preview?.isError === true ? (
-        <span className="col-span-2 col-start-2 row-start-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
-          Прогресс недоступен
-        </span>
+        <ContestProgressError contestId={contest.ref.contestId} error={preview.error} />
       ) : (
         <ContestProgress
           contestRef={contest.ref}
@@ -129,7 +152,7 @@ const ContestsTable = ({
   // Keep the published order until every initial preview has either data or an error.
   const isLoading = previewStates.some((row) => row.data === undefined && !row.isError);
   const isRefreshing = previewStates.some((row) => row.isFetching);
-  const pending = { data: undefined, isError: false, isFetching: true };
+  const pending = { data: undefined, error: null, isError: false, isFetching: true };
   const rows = contests.map((contest) => {
     const preview = isLoading ? pending : previews.get(contest.ref.contestId);
     const status = preview?.data?.status;
@@ -263,6 +286,7 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
         onRetry={() => {
           void catalogQuery.refetch();
         }}
+        operation="Не удалось загрузить каталог контестов"
       />
     );
   }
