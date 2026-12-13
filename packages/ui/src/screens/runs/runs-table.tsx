@@ -29,16 +29,56 @@ const isPageVisible = (index: number, pageCount: number, current: number): boole
   (current < 3 && index < 4) ||
   (current > pageCount - 4 && index > pageCount - 5);
 
-const buildPagination = (pageCount: number, current: number): readonly ("gap" | number)[] => {
-  const pages: ("gap" | number)[] = [];
+// A phone has less width for this bar than seven numbered buttons need. There it shows the current page
+// with both neighbours and, when they are further away, the first and the last page.
+const isPageCompact = (index: number, pageCount: number, current: number): boolean =>
+  pageCount <= 5 || index === 0 || index === pageCount - 1 || Math.abs(index - current) <= 1;
+
+/** Widths an ellipsis is shown at: both, or one of them. */
+type GapScope = "all" | "phone" | "wide";
+type PaginationEntry =
+  | { readonly gap: GapScope }
+  | { readonly index: number; readonly isOnPhone: boolean };
+
+const hasGapAfter = (pages: readonly number[], index: number): boolean => {
+  const position = pages.indexOf(index);
+  return position !== -1 && position < pages.length - 1 && (pages[position + 1] ?? 0) - index > 1;
+};
+
+const gapScope = (hasWideGap: boolean, hasPhoneGap: boolean): GapScope => {
+  if (hasWideGap && hasPhoneGap) {
+    return "all";
+  }
+  return hasWideGap ? "wide" : "phone";
+};
+
+const buildPagination = (pageCount: number, current: number): readonly PaginationEntry[] => {
+  const wide: number[] = [];
+  const phone: number[] = [];
   for (let i = 0; i < pageCount; i += 1) {
     if (isPageVisible(i, pageCount, current)) {
-      pages.push(i);
-    } else if (pages.at(-1) !== "gap") {
-      pages.push("gap");
+      wide.push(i);
+    }
+    if (isPageCompact(i, pageCount, current)) {
+      phone.push(i);
     }
   }
-  return pages;
+  // The wide list has every page the phone shows, so each entry is placed after its page from that list.
+  return wide.flatMap((index) => {
+    const entries: PaginationEntry[] = [{ index, isOnPhone: phone.includes(index) }];
+    const hasWideGap = hasGapAfter(wide, index);
+    const hasPhoneGap = hasGapAfter(phone, index);
+    if (hasWideGap || hasPhoneGap) {
+      entries.push({ gap: gapScope(hasWideGap, hasPhoneGap) });
+    }
+    return entries;
+  });
+};
+
+const GAP_SCOPE_CLASS: Readonly<Record<GapScope, string>> = {
+  all: "",
+  phone: "sm:hidden",
+  wide: "max-sm:hidden",
 };
 
 const JudgingRun = ({
@@ -145,6 +185,14 @@ export const RunRow = ({
   );
 };
 
+// On a phone every control is 32 px wide and 44 px tall. The arrows' larger hit area would overlap the
+// neighbouring page button there, so it matches the button.
+const ARROW_CLASS =
+  "bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash disabled:opacity-35";
+const ARROW_PHONE_CLASS = "max-sm:h-11 max-sm:w-8 max-sm:after:w-full max-sm:after:min-w-0";
+const PAGE_CLASS =
+  "bj-press h-10 min-w-10 rounded-md border-0 px-1.5 text-subhead max-sm:h-11 max-sm:min-w-8 max-sm:px-0";
+
 export const PaginationBar = ({
   onSelectPage,
   page,
@@ -158,10 +206,10 @@ export const PaginationBar = ({
 }): JSX.Element => {
   const pages = buildPagination(pageCount, page);
   return (
-    <nav aria-label="Страницы" className="mt-5 flex items-center gap-1">
+    <nav aria-label="Страницы" className="mt-5 flex items-center gap-1 max-sm:gap-0.5">
       <button
         aria-label="Предыдущая страница"
-        className="bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash disabled:opacity-35"
+        className={`${ARROW_CLASS} ${ARROW_PHONE_CLASS}`}
         disabled={page === 0}
         onClick={() => {
           onSelectPage(page - 1);
@@ -170,33 +218,32 @@ export const PaginationBar = ({
       >
         <ChevronLeft />
       </button>
-      {pages.map((entry, idx) =>
-        entry === "gap" ? (
+      {pages.map((entry) =>
+        "gap" in entry ? (
           <span
             aria-hidden="true"
-            className="min-w-7 text-center text-faint"
-            // eslint-disable-next-line @eslint-react/no-array-index-key -- pagination ellipsis slot
-            key={`gap-${idx}`}
+            className={`min-w-7 text-center text-faint max-sm:min-w-4 ${GAP_SCOPE_CLASS[entry.gap]}`}
+            key={`gap-${entry.gap}-${pages.indexOf(entry)}`}
           >
             …
           </span>
         ) : (
           <button
-            aria-current={entry === page ? "page" : undefined}
-            className={`bj-press h-10 min-w-10 rounded-md border-0 px-1.5 text-subhead ${entry === page ? "bg-wash font-semibold text-ink" : "bg-transparent text-muted not-disabled:hover:bg-wash"}`}
-            key={entry}
+            aria-current={entry.index === page ? "page" : undefined}
+            className={`${PAGE_CLASS} ${entry.isOnPhone ? "" : "max-sm:hidden"} ${entry.index === page ? "bg-wash font-semibold text-ink" : "bg-transparent text-muted not-disabled:hover:bg-wash"}`}
+            key={entry.index}
             onClick={() => {
-              onSelectPage(entry);
+              onSelectPage(entry.index);
             }}
             type="button"
           >
-            {entry + 1}
+            {entry.index + 1}
           </button>
         ),
       )}
       <button
         aria-label="Следующая страница"
-        className="bj-press hit-44 relative flex size-10 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash disabled:opacity-35"
+        className={`${ARROW_CLASS} ${ARROW_PHONE_CLASS}`}
         disabled={page >= pageCount - 1}
         onClick={() => {
           onSelectPage(page + 1);
