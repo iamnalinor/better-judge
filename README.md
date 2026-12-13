@@ -22,6 +22,18 @@ bun run --cwd apps/mock dev
 
 Без параметров `provider` и `target` откроется демо с готовыми данными и имитацией запусков. Как запустить вторую версию eJudge, сменить порт или проверить сценарий в браузере, описано в [README стенда](apps/mock/README.md).
 
+## Проверяемый выпуск пакета
+
+[Publish verified Better Judge](.github/workflows/publish-verified.yml) готовит аттестованные выпуски из `main` исходного репозитория. Workflow сверяет первый родительский коммит с `source_sha`, проверяет, что release-коммит меняет только версии пакетов, и тестирует собранный архив. Пробный запуск по умолчанию заканчивается на проверке архива. Для выпуска нужны [упаковщик из #10](https://github.com/iamnalinor/better-judge/pull/10), явный параметр `publish` и переменная `ATTESTED_RELEASE_ENABLED=true`.
+
+При выпуске GitHub аттестует один архив и файл `SHA256SUMS` в одном заявлении. Workflow публикует проверенный архив с тегом `next`, сверяет тег `latest` с его значением до выпуска, затем скачивает пакет заново и сравнивает контрольную сумму и байты.
+
+Чтобы проверить скачанный архив, передай доверенное значение `integrity` из lockfile в формате `sha512-…` и полный SHA release-коммита. Скрипту нужны OpenSSL и [GitHub CLI с поддержкой проверки аттестаций](https://cli.github.com/manual/gh_attestation_verify).
+
+```sh
+bash .github/scripts/verify-release-archive.sh ./better-judge.tgz SHA512_SRI RELEASE_SHA
+```
+
 ## Подробнее
 
 - [Тестовые контейнеры eJudge](docker/ejudge/README.md)
