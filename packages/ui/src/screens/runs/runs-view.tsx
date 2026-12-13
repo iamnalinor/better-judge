@@ -149,7 +149,6 @@ const RunsScreenBody = ({
         onRetry={() => {
           void runsQuery.refetch();
         }}
-        operation={`Не удалось загрузить посылки контеста №${contestId}`}
       />
     );
   }

@@ -79,7 +79,7 @@ export const AccountDestination = ({
           </>
         }
         description={failure.description}
-        summary={errorPanelSummary(failure, operation)}
+        summary={errorPanelSummary(failure)}
         title={failure.kind === "timeout" ? failure.title : operation}
       />
     </main>

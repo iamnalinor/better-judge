@@ -21,12 +21,9 @@ describe("screen errors", () => {
         reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
         userMessage,
       });
-      render(
-        <PageQueryError error={error} onRetry={vi.fn()} operation="Не удалось открыть задачу" />,
-      );
+      render(<PageQueryError error={error} onRetry={vi.fn()} />);
       const panel = screen.getByRole("alert");
-      const diagnostic =
-        "Не удалось открыть задачу. forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
+      const diagnostic = "forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
       expect(screen.getByRole("heading", { name: "Нет доступа к ресурсу" })).toBeVisible();
       expect(screen.queryByText(userMessage, { exact: true })).not.toBeInTheDocument();
       expect(panel).toHaveTextContent(diagnostic);
@@ -125,7 +122,7 @@ describe("screen errors", () => {
     const diagnostic = `${expected}: invalidCredentials: ERR_PERMISSION_DENIED`;
     expect(await screen.findByText(diagnostic)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-    expect(await navigator.clipboard.readText()).toBe(`Вход в eJudge · ${diagnostic}`);
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
     expect(screen.queryByText(/sensitive server reply/u)).toBeNull();
     const password = screen.getByLabelText("Пароль", { selector: "input" });
     expect(password).toHaveValue("example");

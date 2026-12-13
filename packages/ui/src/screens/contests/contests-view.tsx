@@ -51,30 +51,16 @@ const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined)
   return { href, status: preview?.data?.status ?? status, runs: preview?.data?.runs ?? runs };
 };
 
-const ContestProgressError = ({
-  contestId,
-  error,
-}: {
-  readonly contestId: string;
-  readonly error: unknown;
-}): JSX.Element => {
+const ContestProgressError = ({ error }: { readonly error: unknown }): JSX.Element => {
   const reason = formatInlineError(error);
   const errorRef = useRef<HTMLSpanElement>(null);
-  const operation = /^\d{1,15}$/u.test(contestId)
-    ? `Не удалось загрузить прогресс контеста №${contestId}`
-    : "Не удалось загрузить прогресс контеста";
   return (
     <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
       <span className="min-w-0 wrap-break-word" ref={errorRef} role="alert">
-        {operation}. {reason}
+        {reason}
       </span>
       <span className="relative z-10 shrink-0">
-        <CopyIcon
-          compact
-          copySource={errorRef}
-          text={`${operation}. ${reason}`}
-          title="Скопировать ошибку"
-        />
+        <CopyIcon compact copySource={errorRef} text={reason} title="Скопировать ошибку" />
       </span>
     </div>
   );
@@ -118,7 +104,7 @@ const ContestRow = ({
       </Link>
 
       {preview?.isError === true ? (
-        <ContestProgressError contestId={contest.ref.contestId} error={preview.error} />
+        <ContestProgressError error={preview.error} />
       ) : (
         <ContestProgress
           contestRef={contest.ref}
@@ -292,7 +278,6 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
         onRetry={() => {
           void catalogQuery.refetch();
         }}
-        operation="Не удалось загрузить каталог контестов"
       />
     );
   }

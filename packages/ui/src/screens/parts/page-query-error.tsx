@@ -8,12 +8,10 @@ import { describePageError, errorPanelSummary } from "./error-view.ts";
 export const PageQueryError = ({
   as: Container = "main",
   error,
-  operation,
   onRetry,
 }: {
   readonly as?: "div" | "main";
   readonly error: unknown;
-  readonly operation?: string;
   readonly onRetry: () => void;
 }): JSX.Element => {
   const copy = describePageError(error);
@@ -27,7 +25,7 @@ export const PageQueryError = ({
         }
         compact={Container === "div"}
         description={copy.description}
-        summary={errorPanelSummary(copy, operation)}
+        summary={errorPanelSummary(copy)}
         title={copy.title}
       />
     </Container>

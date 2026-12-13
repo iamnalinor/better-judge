@@ -107,7 +107,7 @@ const PaneQueryError = ({
         }
         compact
         description={copy.description}
-        summary={errorPanelSummary(copy, context)}
+        summary={errorPanelSummary(copy)}
         title={copy.kind === "timeout" || copy.kind === "forbidden" ? copy.title : context}
       />
     </div>

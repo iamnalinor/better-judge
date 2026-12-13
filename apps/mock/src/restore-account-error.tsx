@@ -84,7 +84,7 @@ const RestoreAccountError = ({
           </>
         }
         description={error.description}
-        summary={errorPanelSummary(error, RESTORE_OPERATION)}
+        summary={errorPanelSummary(error)}
         title={error.kind === "timeout" ? error.title : RESTORE_OPERATION}
       />
     </main>

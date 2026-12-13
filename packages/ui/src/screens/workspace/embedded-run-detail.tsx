@@ -149,7 +149,7 @@ export const EmbeddedRunDetail = ({
           }
           compact
           description={copy.description}
-          summary={errorPanelSummary(copy, operation)}
+          summary={errorPanelSummary(copy)}
           title={copy.kind === "timeout" ? copy.title : operation}
         />
       </div>
