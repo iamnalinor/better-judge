@@ -136,6 +136,27 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     transform: scale(0.97);
   }
 
+  .bj-fading-text {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .bj-fading-text[data-lines="2"] {
+    max-height: 2lh;
+    white-space: normal;
+  }
+
+  .bj-fading-text[data-faded] {
+    mask:
+      linear-gradient(black, black) left top / 100% var(--bj-unfaded-height) no-repeat,
+      linear-gradient(
+        to right,
+        black calc(var(--bj-fade-end) - 12px),
+        transparent var(--bj-fade-end)
+      );
+  }
+
   /* Verdict chips: the code is always text, colour only helps to scan. */
   .bj-vchip {
     display: inline-flex;

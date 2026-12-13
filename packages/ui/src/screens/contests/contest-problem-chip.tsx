@@ -6,6 +6,7 @@ import type { ContestGroup } from "./contest-timing.tsx";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
+import { FadingText } from "../../kit/display/fading-text.tsx";
 import {
   isTransitionalVerdict,
   VerdictChip,
@@ -26,9 +27,9 @@ const chipForRun = (
       tone: "empty",
       children:
         unsubmittedName === undefined ? undefined : (
-          <span className="max-w-7 truncate font-normal text-faint [-webkit-text-stroke:0] lg:max-w-8">
+          <FadingText className="max-w-7 font-normal text-faint [-webkit-text-stroke:0] lg:max-w-8">
             {unsubmittedName}
-          </span>
+          </FadingText>
         ),
     };
   }

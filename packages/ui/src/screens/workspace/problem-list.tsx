@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 
+import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, VerdictChip } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { nonBreakingHyphen } from "../parts/format.ts";
@@ -74,9 +75,9 @@ export const ProblemRow = ({
       <span className="pno inline-flex h-6 min-w-[26px] flex-none items-center justify-center rounded-[5px] border border-rule2 px-1.5 text-caption font-semibold text-ink">
         {problem.shortName}
       </span>
-      <span className="line-clamp-2 min-w-0 flex-1 text-ink" title={titleText}>
+      <FadingText className="min-w-0 flex-1 text-ink" lines={2} title={titleText}>
         {nonBreakingHyphen(titleText)}
-      </span>
+      </FadingText>
       <RowVerdictBadge {...(result !== undefined && { result })} />
     </button>
   );

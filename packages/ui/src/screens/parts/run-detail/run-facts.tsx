@@ -3,6 +3,7 @@ import type { JSX, ReactNode } from "react";
 import type { Language, ProblemSummary, RunSummary } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../../app/contest-app-provider.tsx";
+import { FadingText } from "../../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict } from "../../../kit/display/verdict.tsx";
 import { External } from "../../../kit/primitives/icons.tsx";
 import { contestHref } from "../../../router/paths.ts";
@@ -79,7 +80,11 @@ export const RunFacts = ({
             title={problem?.title ?? problemLabel}
             to={contestHref.problem(router.basePath, contestId, run.problemId)}
           >
-            <span className="truncate">{problemLabel}</span>
+            {problem === undefined ? (
+              <span className="truncate">{problemLabel}</span>
+            ) : (
+              <FadingText className="min-w-0">{problemLabel}</FadingText>
+            )}
             <External className="flex-none text-muted" size={13} />
           </Link>
         </Fact>

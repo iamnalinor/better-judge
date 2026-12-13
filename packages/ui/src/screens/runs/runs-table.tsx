@@ -3,6 +3,7 @@ import { type JSX, useState } from "react";
 import type { ProblemSummary, RunSummary } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../kit/display/verdict.tsx";
 import { ChevronLeft, ChevronRight, Spinner } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
@@ -55,6 +56,28 @@ const JudgingRun = ({
   </span>
 );
 
+const RunProblemName = ({
+  problem,
+  problemId,
+}: {
+  readonly problem: ProblemSummary | undefined;
+  readonly problemId: string;
+}): JSX.Element => {
+  const problemText = formatProblemLabel(problem, problemId);
+  return (
+    <span
+      className="col-start-2 row-start-1 min-w-0 truncate px-1 text-ink md:col-start-3 md:px-3 md:py-3.5"
+      title={problem?.title ?? problemText}
+    >
+      {problem === undefined ? (
+        problemText
+      ) : (
+        <FadingText className="min-w-0">{problemText}</FadingText>
+      )}
+    </span>
+  );
+};
+
 export const RunRow = ({
   contestId,
   isNew = false,
@@ -72,7 +95,6 @@ export const RunRow = ({
   const isTransitional = isTransitionalVerdict(run.verdict);
   const meta = verdictInfo(run.verdict);
   const detail = verdictDetailText(run);
-  const problemText = formatProblemLabel(problem, run.problemId);
 
   return (
     <Link
@@ -88,12 +110,7 @@ export const RunRow = ({
       >
         {formatShortDate(run.submittedAt)}
       </span>
-      <span
-        className="col-start-2 row-start-1 min-w-0 truncate px-1 text-ink md:col-start-3 md:px-3 md:py-3.5"
-        title={problem?.title ?? problemText}
-      >
-        {problemText}
-      </span>
+      <RunProblemName problem={problem} problemId={run.problemId} />
       <span className="col-start-3 row-span-2 row-start-1 flex items-center justify-end px-1 md:col-start-4 md:row-span-1 md:justify-start md:px-3">
         {isTransitional ? (
           <JudgingRun label={meta.ru} run={run} />
