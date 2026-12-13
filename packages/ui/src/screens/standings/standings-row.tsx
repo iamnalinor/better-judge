@@ -78,7 +78,7 @@ export const StandingsHeader = ({
         const isMine = variantSet.has(problem.id);
         return (
           <span
-            className={`flex flex-none items-center justify-center leading-[38px] ${hasVariant && !isMine ? "font-normal text-faint opacity-50" : ""}`}
+            className={`relative flex flex-none items-center justify-center leading-[38px] ${hasVariant && !isMine ? "font-normal text-faint opacity-50" : ""}`}
             key={problem.id}
             style={{ width: cellWidth + 3 }}
             title={problemHeaderTitle(problem.shortName, hasVariant, isMine)}
