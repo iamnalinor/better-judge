@@ -328,7 +328,7 @@ it("does not publish a cancelled refresh or defer its retry", async () => {
       return await pending.promise;
     });
   const session = await provider.login(ref, credentials);
-  const refresh = session.refreshProblemCapabilities(controller.signal);
+  const refresh = session.refreshProblemCapabilities({ signal: controller.signal });
   await started.promise;
   controller.abort();
   pending.resolve(details(a));

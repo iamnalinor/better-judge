@@ -35,7 +35,7 @@ const resolvePostLoginHref = async ({
     try {
       const status = await app.runWithSession(
         ref,
-        async (session, sig) => await session.status(sig),
+        async (session, sig) => await session.status({ signal: sig }),
         { retryOnSessionExpired: true },
       );
       app.queryClient.setQueryData(contestQueryKeys.status(ref, user.id), status);

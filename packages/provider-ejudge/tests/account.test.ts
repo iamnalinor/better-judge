@@ -13,6 +13,8 @@ const login = {
 };
 
 const ok = (result: unknown) => Response.json({ ok: true, result });
+// The catalog's rule: one request per attempt, no delay.
+const once: RetryCatalogStatus = async (read) => await read();
 
 it("accepts the exact malformed empty registration catalog without another request", async () => {
   const send = vi
@@ -66,7 +68,7 @@ it("opens a catalog row without probing tasks or legacy pages, then reads offici
   await account.catalog.load();
   const session = await account.enter("2");
   expect(session.user.displayName).toBe("Student Name");
-  await expect(session.catalogStatus?.()).resolves.toMatchObject({
+  await expect(session.status({ summary: { retry: once } })).resolves.toMatchObject({
     problems: [{ shortName: "02-4" }],
   });
   await session.runs({});
@@ -151,7 +153,7 @@ it.each(["account", "login", "restore"] as const)(
       restore: async () => await provider.restoreSession({ ref, user, pair: login.result }),
     };
     const session = await enter[entry]();
-    await session.catalogStatus?.();
+    await session.status({ summary: { retry: once } });
     await session.status();
     await session.status();
     const actions = send.mock.calls.map(
@@ -448,6 +450,38 @@ it("preserves the password-change error from main-page", async () => {
   expect(actions("enter-contest-json")).toHaveLength(1);
 });
 
+it("reads the catalog summary of an eagerly opened session with one request", async () => {
+  const problem = { id: 4, short_name: "4" };
+  const status = { contest: { id: 2, is_started: true }, problems: [problem] };
+  const send = vi.fn<Transport["send"]>(async (request) => {
+    await Promise.resolve();
+    const action = request.body?.get("action");
+    const results = {
+      "login-json": { ...login.result, contest_id: 2 },
+      "contest-status-json": status,
+      "problem-status-json": {
+        problem,
+        problem_status: { is_viewable: true, is_submittable: true },
+      },
+    };
+    return typeof action === "string" && Object.hasOwn(results, action)
+      ? Response.json({ ok: true, result: results[action as keyof typeof results] })
+      : new Response("", { status: 403 });
+  });
+  const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
+  const session = await provider.login({ instance, contestId: "2" }, credentials);
+  const actions = () => send.mock.calls.map(([r]) => r.body?.get("action"));
+  // Opening without deferred discovery reads every problem and the legacy pages.
+  expect(session.hasDeferredDiscovery).toBeUndefined();
+  expect(actions()).toContain("problem-status-json");
+  const before = actions().length;
+
+  await expect(session.status({ summary: { retry: once } })).resolves.toMatchObject({
+    problems: [{ shortName: "4" }],
+  });
+  expect(actions().slice(before)).toEqual(["contest-status-json"]);
+});
+
 it("delegates the catalog's initial status retry without entering again or retrying below it", async () => {
   const send = vi
     .fn<Transport["send"]>()
@@ -480,11 +514,11 @@ it("delegates the catalog's initial status retry without entering again or retry
     recordRead();
     return await read();
   };
-  await expect(session.readCatalogStatus?.(readWithBudget)).resolves.toMatchObject({
+  await expect(session.status({ summary: { retry: readWithBudget } })).resolves.toMatchObject({
     ref: { contestId: "2" },
   });
   expect(recordRead).not.toHaveBeenCalled();
-  await expect(session.readCatalogStatus?.(readWithBudget)).resolves.toMatchObject({
+  await expect(session.status({ summary: { retry: readWithBudget } })).resolves.toMatchObject({
     ref: { contestId: "2" },
   });
   expect(recordRead).toHaveBeenCalledOnce();

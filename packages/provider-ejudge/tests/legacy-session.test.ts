@@ -450,7 +450,9 @@ describe("legacy feature wiring", () => {
     const session = await judge.login(ref, credentials);
     contest.is_started = true;
     pages.clars = clarsPage("");
-    await expect(session.status(cancelAtInbox(send))).rejects.toMatchObject({ name: "AbortError" });
+    await expect(session.status({ signal: cancelAtInbox(send) })).rejects.toMatchObject({
+      name: "AbortError",
+    });
     await session.status();
     expect(session.clars).toBeDefined();
   });

@@ -203,7 +203,7 @@ describe("public provider retry policy", () => {
     const controller = new AbortController();
     const pending = Promise.withResolvers<Response>();
     send.mockReturnValue(pending.promise);
-    const result = session.status(controller.signal);
+    const result = session.status({ signal: controller.signal });
     controller.abort();
     pending.reject(providerError({ kind: "offline", retryable: true }, undefined));
     await expect(result).rejects.toMatchObject({ name: "AbortError" });

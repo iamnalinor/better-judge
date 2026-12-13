@@ -16,8 +16,8 @@ const useStandingsAvailabilityState = (contestRef: ContestRef) => {
   const standings = session?.standings;
   const hasPublishedTable = standings?.isAvailable !== undefined;
   const availability = useStandingsAvailability(hasPublishedTable ? contestRef : undefined);
-  const isNeedsCatalogStatus = session?.catalogStatus !== undefined && standings === undefined;
-  const shouldReadStatus = hasPublishedTable ? availability.data === true : isNeedsCatalogStatus;
+  const isStatusNeeded = session?.hasDeferredDiscovery === true && standings === undefined;
+  const shouldReadStatus = hasPublishedTable ? availability.data === true : isStatusNeeded;
   const status = useContestStatusQuery(shouldReadStatus ? contestRef : undefined);
   const isPending =
     isWaiting(availability, hasPublishedTable) || isWaiting(status, shouldReadStatus);

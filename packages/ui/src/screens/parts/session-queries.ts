@@ -45,10 +45,10 @@ export const useContestStatusQuery = (
   const isEnabled = ref !== undefined && user !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.status(safeRef, user?.id ?? ""),
-    ...(session?.catalogStatus !== undefined && { staleTime: 5000 }),
+    ...(session?.hasDeferredDiscovery === true && { staleTime: 5000 }),
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
-      await read(async (session, sig) => await session.status(sig), signal),
+      await read(async (session, sig) => await session.status({ signal: sig }), signal),
   });
 };
 
@@ -66,7 +66,7 @@ const useProblemSessionQuery = <T>(
   const safeProblemId = problemId ?? brandProblemId("");
   return useQuery({
     queryKey: query.key(safeRef, user?.id ?? "", safeProblemId),
-    ...(session?.catalogStatus !== undefined && { staleTime: 5000 }),
+    ...(session?.hasDeferredDiscovery === true && { staleTime: 5000 }),
     enabled: ref !== undefined && user !== undefined && problemId !== undefined,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await query.load(session, safeProblemId, sig), signal),
