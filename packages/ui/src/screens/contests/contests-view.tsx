@@ -1,4 +1,4 @@
-import { type JSX, useEffect } from "react";
+import { type JSX, useEffect, useState } from "react";
 
 import type { ContestRef, ContestSummary, DeadlineNote } from "@better-judge/contract";
 
@@ -124,9 +124,12 @@ const ContestsTable = ({
   readonly contests: readonly ContestSummary[];
   readonly now: number;
 }): JSX.Element => {
+  const [settledOrder, setSettledOrder] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const previewStates = [...previews.values()];
   // Keep the published order until every initial preview has either data or an error.
-  const isLoading = [...previews.values()].some((row) => row.data === undefined && !row.isError);
-  const pending = { data: undefined, isError: false };
+  const isLoading = previewStates.some((row) => row.data === undefined && !row.isError);
+  const isRefreshing = previewStates.some((row) => row.isFetching);
+  const pending = { data: undefined, isError: false, isFetching: true };
   const rows = contests.map((contest) => {
     const preview = isLoading ? pending : previews.get(contest.ref.contestId);
     const status = preview?.data?.status;
@@ -136,9 +139,22 @@ const ContestsTable = ({
     const phase = contestPhase(summary, now, previews.size === 0 ? "open" : "unknown");
     return { contest, deadline, endsAt, phase, preview };
   });
+  const positionOf = (contest: ContestSummary) =>
+    settledOrder.get(contest.ref.contestId) ?? settledOrder.size;
   const ordered = isLoading
     ? rows
-    : rows.toSorted((a, b) => compareContestDeadlines(a.endsAt, b.endsAt, now));
+    : rows.toSorted((a, b) =>
+        isRefreshing && settledOrder.size > 0
+          ? positionOf(a.contest) - positionOf(b.contest)
+          : compareContestDeadlines(a.endsAt, b.endsAt, now),
+      );
+  // Cached rows can refresh independently. Keep their order until the refresh settles.
+  const hasReordered =
+    ordered.length !== settledOrder.size ||
+    ordered.some(({ contest }, index) => positionOf(contest) !== index);
+  if (!isLoading && !isRefreshing && hasReordered) {
+    setSettledOrder(new Map(ordered.map(({ contest }, index) => [contest.ref.contestId, index])));
+  }
 
   return (
     <section>

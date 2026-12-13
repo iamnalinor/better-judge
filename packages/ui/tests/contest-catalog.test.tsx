@@ -191,6 +191,70 @@ it("loads an account row immediately and counts only problems in the confirmed v
   app.dispose();
 });
 
+const contestTitles = () => screen.getAllByRole("link").map((link) => link.textContent);
+
+it("keeps the settled order while cached account previews refresh at different speeds", async () => {
+  const first = { ref: TEST_CONTEST_REF, title: "Первый" };
+  const second = { ref: { ...TEST_CONTEST_REF, contestId: "999" }, title: "Второй" };
+  const now = Date.now();
+  const day = 86_400_000;
+  const secondRead = Promise.withResolvers<number>();
+  let isRefreshing = false;
+  const makeSession = ({ ref, title }: ContestSummary, days: number) =>
+    createMockSession({
+      ref,
+      status: async () => {
+        let offset = days;
+        if (isRefreshing) {
+          offset = days === 2 ? 10 : await secondRead.promise;
+        }
+        return { ref, title, endsAt: now + offset * day, problems: [], languages: [] };
+      },
+    });
+  const firstSession = makeSession(first, 2);
+  const secondSession = makeSession(second, 4);
+  const provider = {
+    ...createMockProvider(),
+    account: {
+      login: () =>
+        Promise.resolve({
+          user: TEST_USER,
+          catalog: { load: () => Promise.resolve([first, second]) },
+          enter: (id: string) =>
+            Promise.resolve(id === first.ref.contestId ? firstSession : secondSession),
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  await app.account?.login({ login: TEST_USER.login, password: "fixture" });
+  render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
+  );
+
+  try {
+    expect(await screen.findByText(formatShortDate(now + 4 * day))).toBeVisible();
+    expect(contestTitles()).toEqual([first.title, second.title]);
+    isRefreshing = true;
+    const refresh = app.queryClient.invalidateQueries({
+      predicate: (query) => query.queryKey.includes("catalogPreview"),
+    });
+    try {
+      expect(await screen.findByText(formatShortDate(now + 10 * day))).toBeVisible();
+      expect(contestTitles()).toEqual([first.title, second.title]);
+    } finally {
+      secondRead.resolve(6);
+      await refresh;
+    }
+    expect(await screen.findByText(formatShortDate(now + 6 * day))).toBeVisible();
+    expect(contestTitles()).toEqual([second.title, first.title]);
+  } finally {
+    app.dispose();
+  }
+});
+
 const advance = async (ms: number) => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);

@@ -33,6 +33,7 @@ type UnfilteredPreview = Preview & {
 export type ContestPreview = {
   readonly data: Preview | undefined;
   readonly isError: boolean;
+  readonly isFetching: boolean;
 };
 
 const PREVIEW_FRESH_MS = 15_000;
@@ -269,7 +270,16 @@ export const useAccountPreviews = (
         (query.data.requiresName && hasName(name) && variant?.isPending === true)
           ? undefined
           : selectVariant(query.data, variant?.data ?? undefined);
-      return [[ref.contestId, { data, isError: query.isError }]];
+      return [
+        [
+          ref.contestId,
+          {
+            data,
+            isError: query.isError,
+            isFetching: [query, variant].some((result) => result?.isFetching === true),
+          },
+        ],
+      ];
     }),
   );
 };
