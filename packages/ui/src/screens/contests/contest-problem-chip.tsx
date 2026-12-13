@@ -17,9 +17,20 @@ import { Spinner } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { countAccepted, summarizeProgress } from "../parts/contest-progress.ts";
 
-const chipForRun = (run: RunSummary | undefined): VerdictChipProps => {
+const chipForRun = (
+  run: RunSummary | undefined,
+  unsubmittedName: string | undefined,
+): VerdictChipProps => {
   if (run === undefined) {
-    return { tone: "empty" };
+    return {
+      tone: "empty",
+      children:
+        unsubmittedName === undefined ? undefined : (
+          <span className="max-w-7 truncate font-normal text-faint [-webkit-text-stroke:0] lg:max-w-8">
+            {unsubmittedName}
+          </span>
+        ),
+    };
   }
   if (isTransitionalVerdict(run.verdict)) {
     return { tone: "empty", children: <Spinner size={12} /> };
@@ -54,7 +65,10 @@ const ProblemChip = ({
       title={`${title}: ${state}`}
       to={contestHref.problem(router.basePath, contestRef.contestId, problem.id)}
     >
-      <VerdictChip className="min-w-7! px-0! lg:min-w-8!" {...chipForRun(run)} />
+      <VerdictChip
+        className="min-w-7! px-0! lg:min-w-8!"
+        {...chipForRun(run, isResultKnown ? problem.shortName : undefined)}
+      />
     </Link>
   );
 };

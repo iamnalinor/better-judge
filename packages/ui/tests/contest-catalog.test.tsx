@@ -54,13 +54,23 @@ it("loads an account row immediately and counts only problems in the confirmed v
   const ref = TEST_CONTEST_REF;
   const mine = { id: problemId("1"), shortName: "A", title: "Своя" };
   const other = { id: problemId("2"), shortName: "B", title: "Чужая" };
+  const unsent = [
+    { id: problemId("3"), shortName: "2" },
+    { id: problemId("4"), shortName: "7", title: "Без посылок" },
+    { id: problemId("5"), shortName: "C" },
+  ];
   const base = createMockSession();
   const ready = Promise.withResolvers<boolean>();
   const slow = { ...ref, contestId: "999" };
   const session = {
     ...base,
     status: () =>
-      Promise.resolve({ ref, title: "На судье", problems: [mine, other], languages: [] }),
+      Promise.resolve({
+        ref,
+        title: "На судье",
+        problems: [mine, other, ...unsent],
+        languages: [],
+      }),
     runs: () =>
       Promise.resolve([
         { id: runId("7"), problemId: mine.id, submittedAt: 1, verdict: { kind: "OK" as const } },
@@ -72,7 +82,7 @@ it("loads an account row immediately and counts only problems in the confirmed v
           verdict: { kind: "OK" as const },
         },
       ]),
-    variant: { load: () => Promise.resolve([mine.id]) },
+    variant: { load: () => Promise.resolve([mine.id, ...unsent.map((problem) => problem.id)]) },
     deadlines: {
       load: () => Promise.resolve([{ at: Date.now() + 86_400_000, title: "Срок контеста" }]),
     },
@@ -119,7 +129,7 @@ it("loads an account row immediately and counts only problems in the confirmed v
     expect(placeholder.childElementCount).toBe(1);
     expect(placeholder.nextElementSibling).toHaveAttribute("data-bj-result-skeleton");
   }
-  expect(screen.queryByText("0 / 1")).toBeNull();
+  expect(screen.queryByText("0 / 4")).toBeNull();
   expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
   ready.resolve(true);
   expect(await screen.findByText("Прогресс недоступен")).toBeVisible();
@@ -127,7 +137,13 @@ it("loads an account row immediately and counts only problems in the confirmed v
   expect(screen.queryByText("Без расписания")).toBeNull();
   expect(screen.getByRole("link", { name: "На сайте" })).not.toHaveAttribute("title");
   expect(screen.getByRole("link", { name: /Задача A\. Своя/u })).toHaveTextContent("WA");
-  expect(await screen.findByText("0 / 1")).toBeVisible();
+  expect(await screen.findByText("0 / 4")).toBeVisible();
+  const noRuns = screen.getAllByRole("link", { name: /: Нет посылок$/u });
+  expect(noRuns.map((link) => link.textContent)).toEqual(["2", "7", "C"]);
+  expect(screen.getByRole("link", { name: "Задача 7. Без посылок: Нет посылок" })).toHaveAttribute(
+    "title",
+    "7. Без посылок: Нет посылок",
+  );
   expect(screen.getByRole("link", { name: "На сайте" })).toBeVisible();
   expect(screen.getByRole("link", { name: /Задача A\. Своя/u })).toBeVisible();
   expect(screen.queryByRole("link", { name: /Задача B/u })).toBeNull();
