@@ -1,8 +1,7 @@
 @source "../dist";
 
 /*
-Fallback UI-specific tokens derived from host semantic variables so hosts that only define
-the core surface/ink/accent tokens get working verdict chips, borders and surfaces out of the box.
+Surface tokens derive from the host palette. Verdict colors use the Better Judge defaults.
 */
 :where(:root) {
   --ground: color-mix(in oklch, var(--wash) 80%, var(--rule));
@@ -16,26 +15,27 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --ce-bg: color-mix(in oklch, var(--prob) 12%, var(--paper));
   --ok-bg: color-mix(in oklch, var(--ex) 14%, var(--paper));
 
-  --v-ok-fg: var(--paper);
-  --v-ok-bg: var(--ex);
+  --v-ok-fg: #fff;
+  --v-ok-bg: #22603f;
   --v-ok-ring: transparent;
-  --v-ok-text: var(--ex);
-  --v-ac-fg: var(--ex);
-  --v-ac-bg: color-mix(in oklch, var(--ex) 20%, var(--paper));
-  --v-ac-text: var(--ex);
-  --v-rj-fg: var(--paper);
-  --v-rj-bg: var(--red);
+  --v-ok-text: #1d5436;
+  --v-ac-fg: #1c6640;
+  --v-ac-bg: #cbe8d6;
+  --v-ac-text: #2b7049;
+  --v-rj-fg: #fff;
+  --v-rj-bg: #b03a2e;
   --v-rj-ring: transparent;
-  --v-dq-fg: var(--paper);
-  --v-dq-bg: var(--ink);
+  --v-dq-fg: #fff;
+  --v-dq-bg: #111112;
   --v-dq-ring: transparent;
-  --v-bad-fg: var(--red);
-  --v-bad-bg: color-mix(in oklch, var(--red) 18%, var(--paper));
-  --v-ce-fg: var(--prob);
-  --v-ce-bg: color-mix(in oklch, var(--prob) 18%, var(--paper));
-  --v-warn-fg: var(--warn);
-  --v-warn-bg: color-mix(in oklch, var(--org) 22%, var(--paper));
-  --v-empty: color-mix(in oklch, var(--rule) 80%, var(--wash));
+  --v-bad-fg: #a3291d;
+  --v-bad-bg: #f6d8d2;
+  --v-ce-fg: #4f3a90;
+  --v-ce-bg: #e3ddf4;
+  --v-warn-fg: #7a4c00;
+  --v-warn-bg: #f6e1b5;
+  --v-empty: #e6e6e2;
+  --v-outline: #b9b9b5;
 
   --modal-backdrop: rgb(0 0 0 / 0.32);
   --modal-shadow-sm: rgb(0 0 0 / 0.06);
@@ -43,6 +43,30 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:where(:root[data-theme="dark"]) {
+  --v-ok-fg: #e6f7ed;
+  --v-ok-bg: #143824;
+  --v-ok-ring: rgb(124 199 156 / 0.35);
+  --v-ok-text: #7cc79c;
+  --v-rj-fg: #fde8e6;
+  --v-rj-bg: #4f1713;
+  --v-rj-ring: rgb(236 138 125 / 0.38);
+  --v-dq-fg: #ececee;
+  --v-dq-bg: #050506;
+  --v-dq-ring: rgb(255 255 255 / 0.28);
+  --v-ac-fg: #effaf3;
+  --v-ac-bg: #2e6f4c;
+  --v-ac-text: #a9e3c0;
+  --v-bad-fg: #fff0ee;
+  --v-bad-bg: #82312a;
+  --v-ce-fg: #f0ebfc;
+  --v-ce-bg: #4c3c78;
+  --v-warn-fg: #fdf3e3;
+  --v-warn-bg: #6e4d1c;
+  --v-empty: #2a2a2d;
+  --v-outline: #48484b;
 }
 
 @theme inline {
@@ -159,6 +183,8 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 
   /* Verdict chips: the code is always text, colour only helps to scan. */
   .bj-vchip {
+    /* Match the contour on score chips and on unsubmitted catalog tasks. */
+    --rule2: var(--v-outline);
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -224,8 +250,12 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   }
   .bj-vchip[data-v="partial"] {
     color: var(--v-ok-text);
-    background: color-mix(in oklch, var(--v-ok-bg) 10%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--v-ok-bg) 50%, transparent);
+    background: color-mix(in srgb, var(--v-ok-bg) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-bg) 52%, transparent);
+  }
+  :where(:root[data-theme="dark"]) .bj-vchip[data-v="partial"] {
+    background: color-mix(in srgb, var(--v-ok-text) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-text) 48%, transparent);
   }
   .bj-vchip[data-v="zero"],
   .bj-vchip[data-v="none"] {
