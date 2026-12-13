@@ -91,7 +91,7 @@ const RunRowButton = ({
       ) : (
         <span className="truncate" title={verdictTooltip(run)}>
           <VerdictText variant="plain" verdict={run.verdict}>
-            {run.showScores === false ? meta.code : meta.en}
+            {meta.en}
           </VerdictText>
           {detail !== null && <span className="text-ink"> · {detail}</span>}
         </span>
