@@ -7,6 +7,7 @@ import {
   type InstanceRef,
   isProviderError,
   providerError,
+  type RetryCatalogStatus,
   type UserIdentity,
 } from "@better-judge/contract";
 
@@ -36,7 +37,7 @@ type AccountStore = {
   readonly getDisplayUser: () => undefined | UserIdentity;
   readonly subscribe: (listener: () => void) => () => void;
   readonly catalog: AccountSession["catalog"]["load"];
-  readonly enter: (ref: ContestRef) => Promise<void>;
+  readonly enter: (ref: ContestRef, retryCatalogStatus?: RetryCatalogStatus) => Promise<void>;
   readonly renew: (ref: ContestRef, signal?: AbortSignal) => Promise<ContestSession>;
   readonly signOut: (signal?: AbortSignal) => Promise<void>;
   readonly dispose: () => void;
@@ -169,14 +170,18 @@ const accountOperations = (
     }
   };
 
-  const open = async (state: AccountState, ref: ContestRef, parent?: AbortSignal) => {
+  const open = async (
+    state: AccountState,
+    ref: ContestRef,
+    options?: { readonly signal?: AbortSignal; readonly retryCatalogStatus?: RetryCatalogStatus },
+  ) => {
     if (!isSameContestRef(ref, { instance, contestId: ref.contestId })) {
       throw providerError({ kind: "forbidden", retryable: false }, "account instance mismatch");
     }
-    const signal = withLifetime(state.lifetime, parent);
+    const signal = withLifetime(state.lifetime, options?.signal);
     return await whenActive(state, async () => {
       signal.throwIfAborted();
-      const session = await state.session.enter(ref.contestId, signal);
+      const session = await state.session.enter(ref.contestId, signal, options?.retryCatalogStatus);
       const isMatch =
         isAccountUser(state.session.user, session.user) && isSameContestRef(ref, session.ref);
       if (!isMatch || signal.aborted) {
@@ -191,12 +196,16 @@ const accountOperations = (
     });
   };
 
-  const register = async (state: AccountState, ref: ContestRef, epoch: number) => {
+  const register = async (
+    state: AccountState,
+    ref: ContestRef,
+    options: { readonly epoch: number; readonly retryCatalogStatus?: RetryCatalogStatus },
+  ) => {
     try {
-      const session = await open(state, ref);
+      const session = await open(state, ref, options);
       if (
         auth.isActive(state) &&
-        registry.logoutEpoch(ref) === epoch &&
+        registry.logoutEpoch(ref) === options.epoch &&
         registry.get(ref) === undefined
       ) {
         registry.set(session);
@@ -232,7 +241,7 @@ export const createAccountStore = (deps: AccountDeps): AccountStore => {
       const signal = withLifetime(state.lifetime, parent);
       return await whenActive(state, async () => await state.session.catalog.load(signal));
     },
-    enter: async (ref) => {
+    enter: async (ref, retryCatalogStatus) => {
       const state = auth.requireAccount();
       const current = registry.get(ref);
       if (current !== undefined && isAccountUser(state.session.user, current.user)) {
@@ -243,11 +252,15 @@ export const createAccountStore = (deps: AccountDeps): AccountStore => {
         await existing;
         return;
       }
-      const pending = register(state, ref, registry.logoutEpoch(ref));
+      const pending = register(state, ref, {
+        epoch: registry.logoutEpoch(ref),
+        ...(retryCatalogStatus !== undefined && { retryCatalogStatus }),
+      });
       state.openings.set(ref.contestId, pending);
       await pending;
     },
-    renew: async (ref, signal) => await open(auth.requireAccount(), ref, signal),
+    renew: async (ref, signal) =>
+      await open(auth.requireAccount(), ref, signal === undefined ? undefined : { signal }),
     signOut: auth.signOut,
     dispose: auth.dispose,
   };

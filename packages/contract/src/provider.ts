@@ -2,7 +2,7 @@ import type { Credentials } from "./credentials.ts";
 import type { ContestSummary } from "./models/contest.ts";
 import type { UserIdentity } from "./models/identity.ts";
 import type { ContestRef, InstanceRef } from "./refs.ts";
-import type { ContestCatalogFeature, ContestSession } from "./session.ts";
+import type { ContestCatalogFeature, ContestSession, RetryCatalogStatus } from "./session.ts";
 
 export type InstanceInfo = {
   readonly instance: InstanceRef;
@@ -13,7 +13,11 @@ export type InstanceInfo = {
 export type AccountSession = {
   readonly user: UserIdentity;
   readonly catalog: ContestCatalogFeature;
-  readonly enter: (contestId: string, signal?: AbortSignal) => Promise<ContestSession>;
+  readonly enter: (
+    contestId: string,
+    signal?: AbortSignal,
+    retryCatalogStatus?: RetryCatalogStatus,
+  ) => Promise<ContestSession>;
   readonly logout: (signal?: AbortSignal) => Promise<void>;
 };
 

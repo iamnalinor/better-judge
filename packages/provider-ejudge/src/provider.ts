@@ -111,16 +111,11 @@ const participantSessions = (
     resolveUser?: NonNullable<Parameters<typeof openSession>[0]["resolveUser"]>;
     accountContestTitle?: string;
     restoring?: boolean;
+    retryCatalogStatus?: NonNullable<Parameters<typeof openSession>[0]["retryCatalogStatus"]>;
   };
   const openContest = async (
     snapshot: EjudgeSessionSnapshot,
-    {
-      signal,
-      shouldDeferDiscovery = false,
-      resolveUser,
-      accountContestTitle,
-      restoring = false,
-    }: OpenContestOptions,
+    { signal, restoring = false, ...options }: OpenContestOptions,
   ): Promise<EjudgeSession> => {
     const { ref, user, pair } = snapshot;
     const session = await openSession(
@@ -130,9 +125,7 @@ const participantSessions = (
         ref,
         user,
         available,
-        shouldDeferDiscovery,
-        ...(resolveUser !== undefined && { resolveUser }),
-        ...(accountContestTitle !== undefined && { accountContestTitle }),
+        ...options,
         restoring,
       },
       pair,
@@ -168,10 +161,11 @@ export function createEjudgeProvider(options: ProviderOptions): EjudgeProvider {
     kind: "ejudge",
     account: accountAccess({
       connection,
-      openContest: async (snapshot, { signal, resolveUser, contestTitle }) =>
+      openContest: async (snapshot, { signal, resolveUser, contestTitle, retryCatalogStatus }) =>
         await openContest(snapshot, {
           signal,
           resolveUser,
+          ...(retryCatalogStatus !== undefined && { retryCatalogStatus }),
           ...(contestTitle !== undefined && { accountContestTitle: contestTitle }),
           shouldDeferDiscovery: options.shouldDeferAccountDiscovery ?? false,
         }),

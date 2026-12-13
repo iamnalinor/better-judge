@@ -3,6 +3,7 @@ import {
   type ContestSession,
   type ProtocolDepth,
   providerError,
+  type RetryCatalogStatus,
   type RunId,
   type Transport,
   type UserIdentity,
@@ -42,6 +43,7 @@ type Context = {
   available: AvailabilityCache;
   restoring?: boolean;
   shouldDeferDiscovery?: boolean;
+  retryCatalogStatus?: RetryCatalogStatus;
   resolveUser?: (
     fallback: UserIdentity,
     readName: () => Promise<UserIdentity>,
@@ -169,8 +171,8 @@ async function legacyFeatures(
   return {
     standings: () => (tablePage.visible() ? standings : undefined),
     clars: () => (inboxPage.visible() ? clars : undefined),
-    status: async (s?: AbortSignal) => {
-      await data.status(s);
+    status: async (s?: AbortSignal, shouldUseSingleAttempt?: true) => {
+      await data.status(s, shouldUseSingleAttempt);
       await refresh(s);
       return data.current().status;
     },

@@ -133,3 +133,44 @@ it.each([
   expect(send).toHaveBeenCalledTimes(isReadOnly ? 2 : 1);
   expect(send.mock.calls[0]?.[0].isReadOnly === true).toBe(isReadOnly);
 });
+
+it.each([
+  ["3", 3000],
+  ["Thu, 01 Jan 1970 00:00:05 GMT", 5000],
+  ["invalid", undefined],
+  [undefined, undefined],
+] as const)("exposes scoped Retry-After metadata for %s", async (header, expectedDelay) => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    const send = vi
+      .fn<Transport["send"]>()
+      .mockResolvedValueOnce(
+        new Response("private response", {
+          status: 503,
+          ...(header !== undefined && { headers: { "Retry-After": header } }),
+        }),
+      )
+      .mockResolvedValueOnce(new Response("private response", { status: 503 }));
+    const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+    const read = api.json(
+      { action: "contest-status-json", shouldUseSingleAttempt: true },
+      () => undefined,
+    );
+    await expect(read).rejects.toMatchObject({
+      kind: "protocol",
+      message: "protocol (HTTP 503)",
+      retryable: true,
+      httpStatus: 503,
+      ...(expectedDelay !== undefined && { retryAfterMs: expectedDelay }),
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    await expect(
+      api.json({ action: "contest-status-json" }, () => undefined),
+    ).rejects.toMatchObject({
+      kind: "protocol",
+      retryable: false,
+    });
+  } finally {
+    now.mockRestore();
+  }
+});

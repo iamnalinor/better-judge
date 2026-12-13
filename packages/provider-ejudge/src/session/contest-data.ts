@@ -7,6 +7,7 @@ import {
   type Language,
   type ProblemId,
   type ProblemSummary,
+  type RetryCatalogStatus,
   withProblemResult,
 } from "@better-judge/contract";
 
@@ -118,9 +119,12 @@ function problemReader(api: Client, observe: Observe) {
 }
 
 function contestReader(api: Client, ref: ContestRef) {
-  return async (s?: AbortSignal) =>
+  return async (s?: AbortSignal, shouldUseSingleAttempt?: true) =>
     await api.json(
-      { action: "contest-status-json" },
+      {
+        action: "contest-status-json",
+        ...(shouldUseSingleAttempt === true && { shouldUseSingleAttempt }),
+      },
       (r) => ({ status: decodeContest(ref, r), flags: decodeContestFlags(r) }),
       s,
     );
@@ -202,29 +206,46 @@ const deadlineLoader =
     return visibleNotes(snapshot);
   };
 
-const readStatus = async (
-  read: Data["standingsStatus"],
+const readSummary = async (
+  read: ReturnType<typeof contestReader>,
   signal?: AbortSignal,
+  shouldUseSingleAttempt?: true,
 ): Promise<ContestStatus> => {
-  const { status } = await read(signal);
+  const { status } = await read(signal, shouldUseSingleAttempt);
   return status;
 };
+
+const readInitialStatus = async (
+  read: ReturnType<typeof contestReader>,
+  retry: RetryCatalogStatus | undefined,
+  signal?: AbortSignal,
+) =>
+  retry === undefined
+    ? await read(signal)
+    : await retry(async () => await read(signal, true), signal);
 
 const updateStatus =
   (discover: ReturnType<typeof discovery>, isDeferred: boolean) =>
   async (next: ContestState, previous: Snapshot, signal?: AbortSignal): Promise<Snapshot> =>
     isDeferred ? { ...previous, ...next } : await discover(next, previous, signal);
 
+type Context = {
+  ref: ContestRef;
+  observe: Observe;
+  shouldDeferDiscovery?: boolean;
+  retryCatalogStatus?: RetryCatalogStatus;
+};
+
 export async function contestData(
   api: Client,
-  context: { ref: ContestRef; observe: Observe; shouldDeferDiscovery?: boolean },
+  context: Context,
   signal?: AbortSignal,
 ): Promise<Data> {
   const fetchStatus = contestReader(api, context.ref);
   const readProblem = problemReader(api, context.observe);
   const discover = discovery(readProblem);
   const update = updateStatus(discover, context.shouldDeferDiscovery === true);
-  const initial = await fetchStatus(signal);
+  const initial = await readInitialStatus(fetchStatus, context.retryCatalogStatus, signal);
   let current: Snapshot =
     context.shouldDeferDiscovery === true
       ? { ...initial, notes: new Map(), results: new Map(), retry: new Set(), expiresAt: 0 }
@@ -235,9 +256,9 @@ export async function contestData(
   let refreshRequested = 0;
 
   const data: Data = {
-    catalogStatus: async (s) => {
+    catalogStatus: async (s, isSingleRead) => {
       checkAborted(s);
-      const summary = initialSummary ?? (await readStatus(fetchStatus, s));
+      const summary = initialSummary ?? (await readSummary(fetchStatus, s, isSingleRead));
       initialSummary = undefined;
       return summary;
     },
@@ -247,13 +268,13 @@ export async function contestData(
       initialSummary = undefined;
       return await data.status(s);
     },
-    status: async (s) => {
+    status: async (s, shouldUseSingleAttempt) => {
       if (initialSummary !== undefined && context.shouldDeferDiscovery === true) {
-        return await data.catalogStatus(s);
+        return await data.catalogStatus(s, shouldUseSingleAttempt);
       }
       initialSummary = undefined;
       const request = ++requested;
-      const next = await fetchStatus(s);
+      const next = await fetchStatus(s, shouldUseSingleAttempt);
       if (request > installed) {
         const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
         const snapshot = await update(next, previous, s);

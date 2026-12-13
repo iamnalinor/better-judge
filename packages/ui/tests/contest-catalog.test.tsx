@@ -1,7 +1,15 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ContestSummary, problemId, runId } from "@better-judge/contract";
+import {
+  type AccountAccess,
+  type ContestSession,
+  type ContestSummary,
+  problemId,
+  providerError,
+  runId,
+  type UserIdentity,
+} from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { ContestsView } from "@better-judge/ui/screens";
 
@@ -149,4 +157,173 @@ it("loads an account row immediately and counts only problems in the confirmed v
   expect(screen.queryByRole("link", { name: /Задача B/u })).toBeNull();
   expect(screen.getByTitle("Срок контеста")).toBeVisible();
   app.dispose();
+});
+
+const advance = async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+
+describe("catalog row retries", () => {
+  const ref = TEST_CONTEST_REF;
+  const title = "Контест с прогрессом";
+  const contests = [{ ref, title }];
+  const credentials = { login: TEST_USER.login, password: "fixture" };
+  const problem = { id: problemId("1"), shortName: "A", title: "Тестовая задача" };
+  const successfulStatus = { ref, title, problems: [problem], languages: [] };
+  const timeout = () => providerError({ kind: "timeout", retryable: true }, null);
+
+  const fixture = async (
+    status: ContestSession["status"],
+    catalog: readonly ContestSummary[] = contests,
+  ) => {
+    const secondUser = { id: "another-user", login: "other", displayName: "Другой участник" };
+    const runs = vi.fn(() => Promise.resolve([]));
+    const enter = vi.fn((id: string, user: UserIdentity) =>
+      Promise.resolve({
+        ...createMockSession({ ref: { ...ref, contestId: id }, user }),
+        catalogStatus: user === TEST_USER ? status : () => Promise.resolve(successfulStatus),
+        runs,
+      }),
+    );
+    const login = vi.fn<AccountAccess["login"]>((_instance, input) => {
+      const user = input.login === credentials.login ? TEST_USER : secondUser;
+      return Promise.resolve({
+        user,
+        catalog: { load: () => Promise.resolve(catalog) },
+        enter: (id) => enter(id, user),
+        logout: () => Promise.resolve(),
+      });
+    });
+    const app = createContestApp({
+      provider: { ...createMockProvider(), account: { login } },
+      instance: TEST_INSTANCE,
+    });
+    await app.account?.login(credentials);
+    const mounted = render(
+      <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+        <ContestsView />
+      </ContestAppProvider>,
+    );
+    return { app, enter, login, mounted, runs, secondUser };
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("recovers on the third attempt after honoring Retry-After and increasing the backoff", async () => {
+    const limited = Object.assign(
+      providerError({ kind: "rateLimited", retryable: true }, null, { httpStatus: 429 }),
+      { retryAfterMs: 1500 },
+    );
+    const status = vi
+      .fn<ContestSession["status"]>()
+      .mockRejectedValueOnce(limited)
+      .mockRejectedValueOnce(timeout())
+      .mockResolvedValue(successfulStatus);
+    const { app, enter, login, runs } = await fixture(status);
+    await advance(5);
+    expect(screen.getByRole("status", { name: "Загрузка задач" })).toBeVisible();
+    await advance(1494);
+    expect(status).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(status).toHaveBeenCalledTimes(2);
+    await advance(1999);
+    expect(status).toHaveBeenCalledTimes(2);
+    await advance(5);
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("link", { name: /Задача A/u })).toBeVisible();
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(runs).toHaveBeenCalledTimes(1);
+    app.dispose();
+  });
+
+  it("stops after three failed reads and retains the final cause in the query", async () => {
+    const final = providerError({ kind: "timeout", retryable: true }, null, { timeoutMs: 4000 });
+    const status = vi
+      .fn<ContestSession["status"]>()
+      .mockRejectedValueOnce(timeout())
+      .mockRejectedValueOnce(timeout())
+      .mockRejectedValue(final);
+    const { app, runs } = await fixture(status);
+    await advance(60_000);
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(runs).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    expect(
+      app.queryClient
+        .getQueryCache()
+        .findAll()
+        .find(({ queryKey }) => queryKey.includes("catalogPreview"))?.state.error,
+    ).toBe(final);
+    app.dispose();
+  });
+
+  it.each([
+    providerError({ kind: "forbidden", retryable: false }, null, { httpStatus: 403 }),
+    providerError({ kind: "protocol", retryable: false }, "invalid reply"),
+    providerError({ kind: "offline", retryable: false }, null),
+  ])("does not retry the permanent failure %s", async (failure) => {
+    const status = vi.fn<ContestSession["status"]>().mockRejectedValue(failure);
+    const { app } = await fixture(status);
+    await advance(60_000);
+    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    expect(status).toHaveBeenCalledTimes(1);
+    app.dispose();
+  });
+
+  it("shares the status attempt budget with the existing session recovery", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const status = vi
+      .fn<ContestSession["status"]>()
+      .mockRejectedValueOnce(timeout())
+      .mockRejectedValueOnce(expired)
+      .mockRejectedValue(timeout());
+    const { app, enter, login } = await fixture(status);
+    await advance(60_000);
+    expect(screen.getByText("Прогресс недоступен")).toBeVisible();
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenCalledTimes(1);
+    app.dispose();
+  });
+
+  it("cancels the delay and never opens rows queued after unmounting", async () => {
+    const status = vi.fn<ContestSession["status"]>().mockRejectedValue(timeout());
+    const catalog = Array.from({ length: 4 }, (_, i) => ({
+      ref: { ...ref, contestId: String(i + 1) },
+      title: String(i + 1),
+    }));
+    const { app, enter, mounted } = await fixture(status, catalog);
+    await advance(10);
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(status).toHaveBeenCalledTimes(2);
+    mounted.unmount();
+    await advance(60_000);
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(status).toHaveBeenCalledTimes(2);
+    app.dispose();
+  });
+
+  it("does not retry a row belonging to the former account", async () => {
+    const status = vi.fn<ContestSession["status"]>().mockRejectedValue(timeout());
+    const { app, enter, secondUser } = await fixture(status);
+    await advance(10);
+    expect(status).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await app.account?.login({ ...credentials, login: secondUser.login });
+    });
+    await advance(60_000);
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(enter.mock.calls.map(([, user]) => user)).toEqual([TEST_USER, secondUser]);
+    expect(screen.getByRole("link", { name: /Задача A/u })).toBeVisible();
+    app.dispose();
+  });
 });

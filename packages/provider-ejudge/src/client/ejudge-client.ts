@@ -18,6 +18,7 @@ export type Call = {
   readonly action: string;
   readonly params?: FormData | Record<string, string>;
   readonly shouldRetryRead?: false;
+  readonly shouldUseSingleAttempt?: true;
 };
 export type Client = {
   readonly read: <T>(
@@ -60,7 +61,8 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
     method: "POST",
     url: url.href,
     body,
-    ...(isReadOnlyAction(call.action) && { isReadOnly: true }),
+    ...(call.shouldUseSingleAttempt !== true &&
+      isReadOnlyAction(call.action) && { isReadOnly: true }),
   };
 }
 
@@ -113,6 +115,39 @@ export function jsonReply(text: string, status: number, action: string): Reply {
   return reply;
 }
 
+const TEMPORARY_READ_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+function retryAfterMs(value: null | string): number | undefined {
+  if (value === null) {
+    return undefined;
+  }
+  const header = value.trim();
+  const delay = /^\d+$/u.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
+}
+
+function readJsonReply(res: HttpResponse, text: string, call: Call): Reply {
+  try {
+    return jsonReply(text, res.status, call.action);
+  } catch (error) {
+    if (
+      call.shouldUseSingleAttempt !== true ||
+      !isProviderError(error) ||
+      (error.cause !== "http response" && !(res.status === 429 && error.kind === "rateLimited")) ||
+      !TEMPORARY_READ_STATUSES.has(res.status)
+    ) {
+      throw error;
+    }
+    const httpStatus = res.status;
+    const delay = retryAfterMs(res.headers.get("retry-after"));
+    throw Object.assign(error, {
+      retryable: true,
+      httpStatus,
+      ...(delay !== undefined && { retryAfterMs: delay }),
+    });
+  }
+}
+
 type Connection = {
   readonly instance: InstanceRef;
   readonly transport: Transport;
@@ -122,7 +157,11 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
   const url = entryUrl(connection.instance);
   const read: Client["read"] = async (call, consume, signal) =>
     await execute(
-      { action: call.action, signal, shouldRetryRead: call.shouldRetryRead },
+      {
+        action: call.action,
+        signal,
+        shouldRetryRead: call.shouldUseSingleAttempt === true ? false : call.shouldRetryRead,
+      },
       async () => {
         const req = request(url, call, session?.());
         const res = await transportOperation(
@@ -147,7 +186,7 @@ export function client(connection: Connection, session?: () => SessionPair): Cli
         call,
         async (res) => {
           const text = await res.text();
-          const reply = jsonReply(text, res.status, call.action);
+          const reply = readJsonReply(res, text, call);
           return { mime: mediaType(res.headers.get("content-type")), result: parse(reply) };
         },
         signal,

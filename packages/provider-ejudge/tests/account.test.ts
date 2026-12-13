@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
 
-import { problemId, type Transport } from "@better-judge/contract";
+import { problemId, type RetryCatalogStatus, type Transport } from "@better-judge/contract";
 
 import { createEjudgeProvider } from "../src/index.ts";
 
@@ -446,4 +446,36 @@ it("preserves the password-change error from main-page", async () => {
   });
   expect(actions("main-page")).toHaveLength(1);
   expect(actions("enter-contest-json")).toHaveLength(1);
+});
+
+it("delegates the catalog's initial status retry without entering again or retrying below it", async () => {
+  const send = vi
+    .fn<Transport["send"]>()
+    .mockResolvedValueOnce(Response.json(login))
+    .mockResolvedValueOnce(ok({ contests: [] }))
+    .mockResolvedValueOnce(ok({ ...login.result, contest_id: 2, SID: "cccccccccccccccc" }))
+    .mockRejectedValueOnce(new TypeError("disconnected"))
+    .mockResolvedValueOnce(ok({ contest: { id: 2 } }))
+    .mockResolvedValueOnce(new Response("<div class=main_phrase></div>"));
+  const provider = createEjudgeProvider({
+    transport: { kind: "fetch", send },
+    shouldDeferAccountDiscovery: true,
+  });
+  const account = await provider.account.login(instance, credentials);
+  const retryStatus: RetryCatalogStatus = async (read) => {
+    await expect(read()).rejects.toMatchObject({ kind: "offline", retryable: true });
+    return await read();
+  };
+  const session = await account.enter("2", undefined, retryStatus);
+  await expect(session.catalogStatus?.()).resolves.toMatchObject({ ref: { contestId: "2" } });
+  expect(send.mock.calls.map(([r]) => r.body?.get("action"))).toEqual([
+    "login-json",
+    "user-contests-json",
+    "enter-contest-json",
+    "contest-status-json",
+    "contest-status-json",
+    "main-page",
+  ]);
+  expect(send.mock.calls[3]?.[0].isReadOnly).toBeUndefined();
+  expect(send.mock.calls[4]?.[0].isReadOnly).toBeUndefined();
 });

@@ -8,10 +8,13 @@ import {
   type DeadlineNote,
   isProviderError,
   type ProblemId,
+  type ProviderError,
+  type RetryCatalogStatus,
   type RunSummary,
   type UserIdentity,
 } from "@better-judge/contract";
 
+import { computeBackoffDelay } from "../../app/connection-backoff.ts";
 import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
@@ -33,6 +36,71 @@ export type ContestPreview = {
 };
 
 const PREVIEW_FRESH_MS = 15_000;
+const STATUS_RETRY_LIMIT = 2;
+const STATUS_BACKOFF = {
+  initialDelayMs: 1000,
+  maxDelayMs: 2000,
+  jitterRatio: 0,
+  random: Math.random,
+};
+const MAX_TIMER_MS = 2_147_483_647;
+
+const waitForRetry = async (ms: number, signal: AbortSignal): Promise<void> => {
+  signal.throwIfAborted();
+  const delay = Math.min(ms, MAX_TIMER_MS);
+  await new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Contest load cancelled", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }, delay);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  if (ms > delay) {
+    await waitForRetry(ms - delay, signal);
+  }
+};
+
+const isTemporaryReadFailure = (error: unknown): error is ProviderError =>
+  isProviderError(error) &&
+  error.retryable &&
+  (error.kind === "offline" ||
+    error.kind === "timeout" ||
+    error.kind === "rateLimited" ||
+    (error.kind === "protocol" && error.httpStatus !== undefined));
+
+const serverRetryDelay = ({ retryAfterMs }: ProviderError): number =>
+  retryAfterMs !== undefined && Number.isSafeInteger(retryAfterMs) ? retryAfterMs : 0;
+
+const catalogStatusRetry = (querySignal: AbortSignal, checkAccount: () => void) => {
+  let retries = 0;
+  const hasRemaining = () => retries < STATUS_RETRY_LIMIT;
+  const reserveRetry = () => retries++;
+  const readStatus: RetryCatalogStatus = async (read, parentSignal) => {
+    const signal =
+      parentSignal === undefined || parentSignal === querySignal
+        ? querySignal
+        : AbortSignal.any([querySignal, parentSignal]);
+    for (;;) {
+      signal.throwIfAborted();
+      checkAccount();
+      try {
+        return await read();
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!hasRemaining() || !isTemporaryReadFailure(error)) {
+          throw error;
+        }
+        const backoff = computeBackoffDelay(reserveRetry(), STATUS_BACKOFF);
+        await waitForRetry(Math.max(backoff, serverRetryDelay(error)), signal);
+      }
+    }
+  };
+  return { hasRemaining, readStatus, reserveRetry };
+};
 
 /** Two rows at a time, including their status, runs and optional adapter reads. */
 const previewQueue = () => {
@@ -67,10 +135,14 @@ const hasName = (user: undefined | UserIdentity): boolean =>
 
 const loadPreview = async (
   session: ContestSession,
+  retryStatus: RetryCatalogStatus,
   signal?: AbortSignal,
 ): Promise<UnfilteredPreview> => {
   const requiresName = session.variant !== undefined && !hasName(session.user);
-  const summary = (session.catalogStatus ?? session.status)(signal);
+  const summary = retryStatus(
+    async () => await (session.catalogStatus ?? session.status)(signal, true),
+    signal,
+  );
   const loadVariant = async () => {
     const { problems } = await summary;
     return await session.variant?.load(signal, problems);
@@ -105,6 +177,42 @@ const selectVariant = (data: UnfilteredPreview, namedVariant?: readonly ProblemI
   };
 };
 
+const loadAccountPreview = async (
+  app: ReturnType<typeof useContestApp>,
+  { ref, user }: { ref: ContestSummary["ref"]; user: UserIdentity },
+  signal: AbortSignal,
+): Promise<UnfilteredPreview> => {
+  const checkAccount = () => {
+    if (app.account?.getUser() !== user) {
+      throw new DOMException("Contest load cancelled", "AbortError");
+    }
+  };
+  signal.throwIfAborted();
+  checkAccount();
+  const retry = catalogStatusRetry(signal, checkAccount);
+  await app.account?.enter(ref, retry.readStatus);
+  signal.throwIfAborted();
+  checkAccount();
+  let hasLoadedSession = false;
+  return await app.runWithSession(
+    ref,
+    async (session, sig) => {
+      // The existing session recovery also replays the status read.
+      if (hasLoadedSession) {
+        retry.reserveRetry();
+      }
+      hasLoadedSession = true;
+      return await loadPreview(session, retry.readStatus, sig);
+    },
+    {
+      signal,
+      get retryOnSessionExpired() {
+        return retry.hasRemaining();
+      },
+    },
+  );
+};
+
 export const useAccountPreviews = (
   contests: readonly ContestSummary[],
   user: undefined | UserIdentity,
@@ -121,18 +229,7 @@ export const useAccountPreviews = (
             retry: false,
             staleTime: PREVIEW_FRESH_MS,
             queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> =>
-              await schedule(async () => {
-                signal.throwIfAborted();
-                await app.account?.enter(ref);
-                signal.throwIfAborted();
-                if (app.account?.getUser() !== user) {
-                  throw new DOMException("Contest load cancelled", "AbortError");
-                }
-                return await app.runWithSession(ref, loadPreview, {
-                  signal,
-                  retryOnSessionExpired: true,
-                });
-              }),
+              await schedule(async () => await loadAccountPreview(app, { ref, user }, signal)),
           })),
   });
   // Earlier rows can finish before another contest supplies the same account's name.

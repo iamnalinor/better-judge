@@ -19,6 +19,10 @@ import type { ContestRef, ProblemId, RunId } from "./refs.ts";
 
 type Load<T> = (signal?: AbortSignal) => Promise<T>;
 
+/** Lets the catalog own retries for its required status read. */
+export type RetryCatalogStatus = <T>(read: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
+type LoadStatus = (signal?: AbortSignal, shouldUseSingleAttempt?: true) => Promise<ContestStatus>;
+
 export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
 export type StandingsFeature = {
   readonly load: (
@@ -76,8 +80,8 @@ export type ContestSession = {
   readonly user: UserIdentity;
   readonly protocolDepth: ProtocolDepth;
   /** A catalog-only summary without per-problem scores or capability discovery. */
-  readonly catalogStatus?: Load<ContestStatus>;
-  readonly status: Load<ContestStatus>;
+  readonly catalogStatus?: LoadStatus;
+  readonly status: LoadStatus;
   readonly problem: (id: ProblemId, signal?: AbortSignal) => Promise<ProblemDetails>;
   readonly statement: (id: ProblemId, signal?: AbortSignal) => Promise<Statement>;
   readonly attachment: (id: ProblemId, file: string, signal?: AbortSignal) => Promise<Blob>;

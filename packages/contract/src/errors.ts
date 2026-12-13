@@ -24,6 +24,8 @@ type Failure =
 /** UI actions use kind/retryable. Providers may supply trusted display copy separately from diagnostics. */
 export type ProviderError = Error & {
   readonly userMessage?: string;
+  readonly retryAfterMs?: number;
+  readonly httpStatus?: number;
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
 };

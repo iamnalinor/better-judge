@@ -1,10 +1,12 @@
 import {
+  type AccountSession,
   type ContestRef,
   type ContestSession,
   type ContestSummary,
   type InstanceRef,
   isProviderError,
   providerError,
+  type RetryCatalogStatus,
   type UserIdentity,
 } from "@better-judge/contract";
 
@@ -30,6 +32,7 @@ type ChildRequest = {
   readonly contestTitle?: string;
   readonly signal?: AbortSignal;
   readonly resolveUser: ResolveUser;
+  readonly retryCatalogStatus?: RetryCatalogStatus;
 };
 
 export type ChildOptions = {
@@ -132,7 +135,13 @@ function childOpening(
   { snapshot, api }: { snapshot: EjudgeAccountSnapshot; api: ReturnType<typeof client> },
   { checkOpen, resolveUser }: { checkOpen: () => void; resolveUser: ResolveUser },
 ) {
-  return async (contestId: string, signal?: AbortSignal, contestTitle?: string) => {
+  return async (
+    contestId: string,
+    {
+      signal,
+      ...catalog
+    }: Pick<ChildRequest, "contestTitle" | "retryCatalogStatus" | "signal"> = {},
+  ) => {
     const result = await api.json(
       { action: "enter-contest-json", params: { contest_id: numericId(contestId) } },
       (reply) => reply.result,
@@ -142,7 +151,7 @@ function childOpening(
       result,
       contestId,
       resolveUser,
-      ...(contestTitle !== undefined && { contestTitle }),
+      ...catalog,
       ...(signal !== undefined && { signal }),
     });
     try {
@@ -157,13 +166,16 @@ function childOpening(
 }
 
 async function prepareChild(
-  open: (contestId: string, signal?: AbortSignal, title?: string) => Promise<ContestSession>,
+  open: ReturnType<typeof childOpening>,
   contests: readonly ContestSummary[],
   signal?: AbortSignal,
 ): Promise<ContestSession | undefined> {
   for (const { ref, title } of contests) {
     try {
-      return await open(ref.contestId, signal, title);
+      return await open(ref.contestId, {
+        contestTitle: title,
+        ...(signal !== undefined && { signal }),
+      });
     } catch (error) {
       if (!isUnavailableContest(error)) {
         throw error;
@@ -179,7 +191,7 @@ type AccountChildren = {
   readonly user: UserIdentity;
   readonly checkOpen: () => void;
   readonly prepare: (contests: readonly ContestSummary[], signal?: AbortSignal) => Promise<void>;
-  readonly enter: (contestId: string, signal?: AbortSignal) => Promise<ContestSession>;
+  readonly enter: AccountSession["enter"];
   readonly close: () => Promise<void>;
 };
 
@@ -213,7 +225,7 @@ export function accountChildren(
       }
       checkAborted(signal);
     },
-    enter: async (contestId: string, signal?: AbortSignal) => {
+    enter: async (contestId, signal, retryCatalogStatus) => {
       checkOpen();
       checkAborted(signal);
       if (prepared?.ref.contestId === contestId) {
@@ -221,7 +233,10 @@ export function accountChildren(
         prepared = undefined;
         return session;
       }
-      return await open(contestId, signal);
+      return await open(contestId, {
+        ...(signal !== undefined && { signal }),
+        ...(retryCatalogStatus !== undefined && { retryCatalogStatus }),
+      });
     },
     close: async () => {
       isClosed = true;
