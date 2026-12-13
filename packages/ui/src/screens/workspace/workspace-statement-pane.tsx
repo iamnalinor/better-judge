@@ -261,6 +261,7 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
           context="Не удалось загрузить данные задачи"
           error={props.problemError}
           onRetry={props.onRetryProblem}
+          resource="problem"
         />
       )}
       <WorkspaceTabPanel id="desc" prefix={leftTabsId} selected={props.leftTab === "desc"}>

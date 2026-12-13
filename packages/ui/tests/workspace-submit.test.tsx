@@ -329,14 +329,26 @@ describe("workspace submission", () => {
     const details = Promise.withResolvers<ProblemDetails>();
     const load = vi
       .fn<ContestSession["problem"]>(() => details.promise)
-      .mockRejectedValueOnce(providerError({ kind: "timeout", retryable: false }, null));
+      .mockRejectedValueOnce(
+        providerError({ kind: "timeout", retryable: false }, null, {
+          timeoutMs: 1200,
+          requestDiagnostic: {
+            operation: "problem-status-json",
+            resource: "https://judge.example/cgi-bin/client",
+          },
+        }),
+      );
     const statement = vi.fn(session.statement);
     const { app } = mountWorkspace({ ...session, statement, problem: load });
     await settle();
     expect(screen.getByText("a + b")).toBeVisible();
     expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
     expect(screen.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить данные задачи");
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
+      "problem-status-json · https://judge.example/cgi-bin/client · 1200 ms",
+    );
+    expect(alert).not.toHaveTextContent("Не удалось загрузить данные задачи");
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     await settle();
     expect(screen.getByText("a + b")).toBeVisible();
