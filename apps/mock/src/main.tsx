@@ -141,10 +141,6 @@ const app = {
   },
 };
 
-const router = createBrowserRouter(
-  createMockRoutes(createMockAppShell(tweaksStore), AppShellError),
-);
-
 const Workbench = () => {
   const tweaks = useSyncExternalStore(tweaksStore.subscribe, tweaksStore.getSnapshot);
 
@@ -222,9 +218,6 @@ const restoreAccount = async (
   account: NonNullable<typeof baseApp.account>,
   signal: AbortSignal,
 ) => {
-  if (savedAccount.load() === undefined) {
-    return;
-  }
   try {
     await account.restore(signal);
   } catch (error) {
@@ -249,11 +242,14 @@ const restoreChild = async (snapshot: EjudgeSessionSnapshot, signal: AbortSignal
   }
 };
 
+const hasSavedAccount = baseApp.account !== undefined && savedAccount.load() !== undefined;
 const restoreSavedSessions = async (): Promise<void> => {
   const signal = AbortSignal.timeout(6000);
   if (baseApp.account !== undefined) {
     // Account routes reuse the child prepared during restore and open other contests on demand.
-    await restoreAccount(baseApp.account, signal);
+    if (hasSavedAccount) {
+      await restoreAccount(baseApp.account, signal);
+    }
     return;
   }
   for (const snapshot of savedSessions.load()) {
@@ -261,11 +257,34 @@ const restoreSavedSessions = async (): Promise<void> => {
   }
 };
 
+const savedSessionRestore = restoreSavedSessions();
+const router = createBrowserRouter(
+  createMockRoutes(createMockAppShell(tweaksStore), {
+    ErrorBoundary: AppShellError,
+    ...(hasSavedAccount && {
+      HydrateFallback: createMockAppShell(tweaksStore, true),
+      loader: async () => {
+        await savedSessionRestore;
+        return null;
+      },
+      shouldRevalidate: () => false,
+    }),
+  }),
+);
 const root = createRoot(rootEl);
-void restoreSavedSessions().then(() => {
+const render = () => {
   root.render(
     <StrictMode>
       <MockAppRoot />
     </StrictMode>,
   );
-});
+};
+if (hasSavedAccount) {
+  render();
+} else {
+  const renderAfterRestore = async (): Promise<void> => {
+    await savedSessionRestore;
+    render();
+  };
+  void renderAfterRestore();
+}

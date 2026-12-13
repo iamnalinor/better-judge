@@ -9,11 +9,16 @@ import {
   contestHref,
   ContestNavTabs,
   ContestProgressBadge,
+  ContestsSkeleton,
   DeadlineBadge,
   Empty,
   LAYOUT_EDGE,
   LAYOUT_PAGE,
   preloadMonaco,
+  RunPageSkeleton,
+  RunsSkeleton,
+  StandingsSkeleton,
+  StatementSkeleton,
   Toaster,
   useActiveUser,
   useContestApp,
@@ -230,29 +235,52 @@ const LiveContest = ({ contestId }: { readonly contestId: string }) => {
 };
 
 type AppShellViewProps = {
+  readonly isRestoring?: boolean;
   readonly store: DevTweaksStore;
 };
 
-const AppShellView = ({ store }: AppShellViewProps) => {
-  const location = useLocation();
-  const params = useParams<{ contestId?: string }>();
-  const mainRef = useRef<HTMLDivElement | null>(null);
-  const contestId = params.contestId;
+const restoreSkeleton = (pathname: string, contestId: string | undefined) => {
+  if (contestId === undefined) {
+    return <ContestsSkeleton />;
+  }
+  const segments = pathname.split("/", 5);
+  const screen = segments[3];
+  if (screen === "standings") {
+    return <StandingsSkeleton />;
+  }
+  if (screen === "runs") {
+    const runId = segments[4];
+    return runId === undefined || runId === "" ? <RunsSkeleton /> : <RunPageSkeleton />;
+  }
+  return <StatementSkeleton />;
+};
+
+const MockOutlet = ({
+  contestId,
+  pathname,
+}: {
+  readonly contestId: string | undefined;
+  readonly pathname: string;
+}) => {
   const activeUser = useActiveUser();
-  const shouldRedirectToLogin =
-    liveTarget === undefined &&
-    location.pathname === contestHref.list() &&
-    activeUser === undefined;
-  const content =
-    liveTarget === undefined || contestId === undefined ? (
-      <Outlet />
-    ) : (
-      <LiveContest contestId={contestId} />
-    );
+  if (liveTarget === undefined && activeUser === undefined && pathname === contestHref.list()) {
+    return <Navigate replace to={contestHref.login()} />;
+  }
+  return liveTarget === undefined || contestId === undefined ? (
+    <Outlet />
+  ) : (
+    <LiveContest contestId={contestId} />
+  );
+};
+
+const AppShellView = ({ store, isRestoring = false }: AppShellViewProps) => {
+  const { pathname } = useLocation();
+  const { contestId } = useParams<{ contestId?: string }>();
+  const mainRef = useRef<HTMLDivElement | null>(null);
   const isStandingsPage = useMatch("/contests/:contestId/standings") !== null;
   const { features } = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
-  useRouteScrollAndFocus(location.pathname, mainRef);
+  useRouteScrollAndFocus(pathname, mainRef);
 
   return (
     <div className="flex min-h-dvh flex-col bg-paper text-ink">
@@ -262,10 +290,10 @@ const AppShellView = ({ store }: AppShellViewProps) => {
       >
         Перейти к содержимому
       </a>
-      {location.pathname === contestHref.login() ? (
+      {pathname === contestHref.login() ? (
         <LoginHeader />
       ) : (
-        <HeaderBar contestId={contestId} />
+        <HeaderBar contestId={isRestoring ? undefined : contestId} />
       )}
       <div
         className="flex min-w-0 flex-1 flex-col outline-none"
@@ -278,7 +306,11 @@ const AppShellView = ({ store }: AppShellViewProps) => {
             Демонстрационные результаты · вымышленные участники и места
           </p>
         )}
-        {shouldRedirectToLogin ? <Navigate replace to={contestHref.login()} /> : content}
+        {isRestoring ? (
+          restoreSkeleton(pathname, contestId)
+        ) : (
+          <MockOutlet contestId={contestId} pathname={pathname} />
+        )}
       </div>
       <Toaster />
       {liveTarget === undefined && <DevPanel store={store} />}
@@ -287,7 +319,7 @@ const AppShellView = ({ store }: AppShellViewProps) => {
 };
 
 /** Builds the router layout component wired to the local dev-workbench store. */
-export const createMockAppShell = (store: DevTweaksStore): ComponentType => {
-  const MockAppShell = () => <AppShellView store={store} />;
+export const createMockAppShell = (store: DevTweaksStore, isRestoring = false): ComponentType => {
+  const MockAppShell = () => <AppShellView isRestoring={isRestoring} store={store} />;
   return MockAppShell;
 };

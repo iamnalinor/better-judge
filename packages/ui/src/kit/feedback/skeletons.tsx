@@ -8,6 +8,12 @@ const BAR = "rounded-md bg-wash motion-safe:animate-pulse";
 export const CONTEST_ROW_COLS =
   "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
 
+export const ContestGroupSkeleton = (): JSX.Element => (
+  <div aria-hidden="true" className="mb-2 flex h-lh items-center text-title3">
+    <span className={`h-6 w-12 ${BAR}`} />
+  </div>
+);
+
 export const ContestProgressSkeleton = ({
   announce = true,
 }: {
@@ -33,15 +39,15 @@ export const ContestProgressSkeleton = ({
 
 const ContestSkeletonRow = ({ titleWidth }: { readonly titleWidth: string }): JSX.Element => (
   <div
-    className={`bj-row pointer-events-none ${CONTEST_ROW_COLS} items-center border-b border-rule py-3 md:py-3.5`}
+    className={`bj-row pointer-events-none ${CONTEST_ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
   >
     <span className={`ml-3 h-4 w-6 ${BAR}`} />
-    <span className="min-w-0 px-3">
+    <span className="flex h-lh min-w-0 items-center px-3">
       <span className={`block h-5 max-w-full ${titleWidth} ${BAR}`} />
     </span>
     <ContestProgressSkeleton announce={false} />
-    <span className="hidden justify-self-end px-3 md:block">
-      <span className={`block h-3 w-16 ${BAR}`} />
+    <span className="col-span-2 col-start-2 row-start-3 mt-1.5 flex h-lh items-center px-3 text-footnote md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:justify-self-end md:text-body">
+      <span className={`hidden h-3 w-16 md:block ${BAR}`} />
     </span>
   </div>
 );
@@ -53,14 +59,16 @@ export const ContestsSkeleton = (): JSX.Element => (
     className={`${PAGE} pt-10 pb-24 sm:pt-14`}
     role="status"
   >
-    <div aria-hidden="true" className={`mb-8 h-8 w-32 ${BAR}`} />
+    <div aria-hidden="true" className="mb-8 flex h-lh items-center text-headline">
+      <span className={`h-8 w-32 ${BAR}`} />
+    </div>
     <section aria-hidden="true">
-      <div className={`mb-2 h-6 w-12 ${BAR}`} />
+      <ContestGroupSkeleton />
       <div
-        className={`${CONTEST_ROW_COLS} hidden items-center border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] md:grid`}
+        className={`${CONTEST_ROW_COLS} hidden items-center border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote md:grid`}
       >
         {["w-3.5", "w-12", "w-10", "ml-auto w-14", "ml-auto w-12"].map((width, index) => (
-          <span className="px-3 py-2.5" key={index}>
+          <span className="flex h-[calc(1lh+1.25rem)] items-center px-3" key={index}>
             <span className={`block h-3 ${width} ${BAR}`} />
           </span>
         ))}

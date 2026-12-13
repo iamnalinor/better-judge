@@ -143,8 +143,9 @@ const mapRoutes = (routes: readonly RouteObject[]): RouteObject[] => {
 
 export const createMockRoutes = (
   layout: ComponentType,
-  ErrorBoundary?: ComponentType,
+  options?: Pick<RouteObject, "ErrorBoundary" | "HydrateFallback" | "loader" | "shouldRevalidate">,
 ): RouteObject[] =>
-  mapRoutes(createContestRoutes({ layout })).map((route) =>
-    ErrorBoundary === undefined ? route : { ...route, ErrorBoundary },
-  );
+  mapRoutes(createContestRoutes({ layout })).map((route) => ({
+    ...route,
+    ...options,
+  }));

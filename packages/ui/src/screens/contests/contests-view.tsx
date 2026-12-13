@@ -11,7 +11,11 @@ import {
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
-import { CONTEST_ROW_COLS, ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
+import {
+  CONTEST_ROW_COLS,
+  ContestGroupSkeleton,
+  ContestsSkeleton,
+} from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
@@ -160,6 +164,7 @@ const ContestsSections = ({
         .filter(({ items }) => items.length > 0)
         .map(({ type, items }) => (
           <section aria-label={CONTEST_GROUP_LABELS[type]} key={type}>
+            {isLoading && <ContestGroupSkeleton />}
             {type !== "unknown" && (
               <h2 className="m-0 mb-2 text-title3 font-semibold text-ink">
                 {CONTEST_GROUP_LABELS[type]}
