@@ -124,8 +124,15 @@ function retryAfterMs(value: null | string): number | undefined {
     return undefined;
   }
   const header = value.trim();
-  const delay = /^\d+$/u.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-  return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
+  if (/^\d+$/u.test(header)) {
+    const delay = Number(header) * 1000;
+    return Number.isSafeInteger(delay) ? delay : undefined;
+  }
+  const date = new Date(header);
+  const timestamp = date.getTime();
+  return Number.isFinite(timestamp) && date.toUTCString() === header
+    ? Math.max(0, timestamp - Date.now())
+    : undefined;
 }
 
 function readJsonReply(res: HttpResponse, text: string, call: Call): Reply {
@@ -179,17 +186,21 @@ function requestFailure(
     req,
     pair,
     url,
-    status,
+    response,
   }: {
     readonly call: Call;
     readonly req: HttpRequest;
     readonly pair: SessionPair | undefined;
     readonly url: URL;
-    readonly status: number | undefined;
+    readonly response: HttpResponse | undefined;
   },
 ): ProviderError {
   const diagnostic = error.uiDiagnostic;
+  const status = response?.status;
+  const delay =
+    response?.status === 429 ? retryAfterMs(response.headers.get("retry-after")) : undefined;
   return Object.assign(error, {
+    ...(delay !== undefined && { retryAfterMs: delay }),
     requestDiagnostic: {
       operation: call.action,
       resource: `${url.origin}${url.pathname}`,
@@ -222,7 +233,7 @@ function readWithClient(
       async () => {
         const pair = session?.();
         const req = request(url, call, pair);
-        let status: number | undefined;
+        let response: HttpResponse | undefined;
         // A logout exception can echo credentials from an earlier request. Only the safe
         // transport classification and status are needed for session cleanup.
         const shouldExposeDiagnostic = call.action !== "logout";
@@ -231,7 +242,7 @@ function readWithClient(
             async () => await transport.send(req, signal),
             shouldExposeDiagnostic,
           );
-          status = res.status;
+          response = res;
           return await consume({
             status: res.status,
             headers: res.headers,
@@ -242,7 +253,7 @@ function readWithClient(
           });
         } catch (error) {
           throw isProviderError(error)
-            ? requestFailure(error, { call, req, pair, url, status })
+            ? requestFailure(error, { call, req, pair, url, response })
             : error;
         }
       },

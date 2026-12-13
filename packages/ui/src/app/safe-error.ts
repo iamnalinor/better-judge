@@ -58,6 +58,18 @@ const diagnosticStatus = (error: ProviderError): string | undefined => {
   return status === undefined ? undefined : `HTTP ${status}`;
 };
 
+const retryAfterHint = (
+  status: string | undefined,
+  delay: number | undefined,
+): string | undefined => {
+  if (status !== "HTTP 429" || delay === undefined || !Number.isSafeInteger(delay) || delay < 0) {
+    return undefined;
+  }
+  return delay === 0
+    ? "Можно повторить сейчас"
+    : `Можно повторить через ${Math.ceil(delay / 1000)} с`;
+};
+
 const providerSummary = (error: ProviderError, detail: string | undefined): string => {
   const request = error.requestDiagnostic;
   const http = diagnosticStatus(error);
@@ -68,6 +80,7 @@ const providerSummary = (error: ProviderError, detail: string | undefined): stri
     http,
     reason === http || reason === `transport ${http ?? ""}` ? undefined : reason,
     error.uiDiagnostic === reason ? undefined : error.uiDiagnostic,
+    retryAfterHint(http, error.retryAfterMs),
   ]
     .filter(Boolean)
     .join(" · ");

@@ -170,8 +170,11 @@ export const providerFailureForUi = (error: unknown, password?: string): Provide
       reason === undefined ? undefined : { uiDiagnostic: redact(reason) },
     );
   }
-  const { kind, retryable } = error;
+  const { kind, retryable, retryAfterMs } = error;
   const failure: Failure =
     kind === "submitOutcomeUnknown" ? { kind, retryable: false } : { kind, retryable };
-  return providerError(failure, undefined, recoveredFailureDetails(error, redact));
+  return Object.assign(
+    providerError(failure, undefined, recoveredFailureDetails(error, redact)),
+    retryAfterMs === undefined ? {} : { retryAfterMs },
+  );
 };

@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { providerError } from "@better-judge/contract";
+import { providerError, providerFailureForUi } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { LoginView } from "@better-judge/ui/screens";
 
@@ -80,6 +80,31 @@ describe("screen errors", () => {
       await user.click(screen.getByRole("button", { name: "Повторить" }));
       expect(retry).toHaveBeenCalledOnce();
       expect(projectErrorForLog(error)).not.toHaveProperty("uiDiagnostic");
+    },
+  );
+
+  it.each([
+    [3000, " · Можно повторить через 3 с"],
+    [0, " · Можно повторить сейчас"],
+    [undefined, ""],
+    [NaN, ""],
+  ] as const)(
+    "shows and copies available HTTP 429 retry information (%s)",
+    async (retryAfterMs, hint) => {
+      const user = userEvent.setup();
+      const error = providerError({ kind: "rateLimited", retryable: false }, null, {
+        requestDiagnostic: {
+          operation: "standings",
+          resource: "https://judge.example/cgi-bin/client",
+          status: 429,
+        },
+      });
+      const failure = providerFailureForUi(Object.assign(error, { retryAfterMs }));
+      render(<PageQueryError error={failure} onRetry={vi.fn()} />);
+      const text = `standings · https://judge.example/cgi-bin/client · HTTP 429${hint}`;
+      expect(screen.getByText(text, { exact: true })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      expect(await navigator.clipboard.readText()).toBe(text);
     },
   );
 
