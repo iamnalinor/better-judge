@@ -1,4 +1,12 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -491,23 +499,28 @@ describe("LocalRunPanel", () => {
     app.dispose();
   });
 
-  it("shows a safe asset diagnostic in the existing error panel", async () => {
+  it("displays and copies only the safe runner asset diagnostic", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    const diagnostic = `"native.json" — сбой запроса файла (unexpected redirect)`;
     const runner: Runner = {
       families: ["cpp"],
       run: () =>
         Promise.reject(
-          providerError({ kind: "offline", retryable: true }, new Error("unexpected redirect"), {
+          providerError({ kind: "offline", retryable: true }, new Error("private response"), {
             reason: "runner-asset-transport",
-            userMessage: "«native.json» — сбой запроса файла (unexpected redirect)",
+            userMessage: diagnostic,
           }),
         ),
     };
     const { app } = renderPanel({ runner });
-    await userEvent.setup().click(screen.getByRole("button", { name: "Запустить" }));
-    expect(
-      await screen.findByText("«native.json» — сбой запроса файла (unexpected redirect)"),
-    ).toBeVisible();
-    expect(screen.queryByText(/runner-asset-transport/u)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(diagnostic);
+    expect(alert).not.toHaveTextContent(/private response|runner-asset-transport/u);
+
+    await user.click(within(alert).getByRole("button", { name: "Скопировать ошибку" }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(diagnostic);
     app.dispose();
   });
 

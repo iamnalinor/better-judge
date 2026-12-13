@@ -58,7 +58,7 @@ function transportFailure(
     status === undefined ? "сбой запроса файла" : `сбой чтения ответа (HTTP ${String(status)})`;
   return providerError({ kind: "offline", retryable: true }, error, {
     reason: "runner-asset-transport",
-    userMessage: `«${file}» — ${detail}${diagnostic}`,
+    userMessage: `"${file}" — ${detail}${diagnostic}`,
   });
 }
 function invalidAsset(
@@ -68,7 +68,7 @@ function invalidAsset(
 ) {
   return providerError({ kind: "protocol", retryable: false }, cause, {
     reason,
-    userMessage: `«${file}» — ${detail}`,
+    userMessage: `"${file}" — ${detail}`,
   });
 }
 type Source = { base: URL; signal: AbortSignal };
@@ -96,7 +96,7 @@ async function download(source: Source, file: string, limit: number): Promise<Ar
     }
     throw providerError(httpFailure(response.status), file, {
       httpStatus: response.status,
-      userMessage: `«${file}» — запрос файла завершился с HTTP ${String(response.status)}`,
+      userMessage: `"${file}" — запрос файла завершился с HTTP ${String(response.status)}`,
     });
   }
   try {

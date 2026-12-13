@@ -51,8 +51,7 @@ describe("runner asset downloads", () => {
       kind: "protocol",
       retryable: false,
       message: "protocol (runner-asset-size)",
-      userMessage:
-        "«native.engine.js.1234.gz» — при чтении превышен допустимый размер файла (HTTP 200)",
+      userMessage: `"native.engine.js.1234.gz" — при чтении превышен допустимый размер файла (HTTP 200)`,
     });
     expect(reads).toBe(hasLength ? 0 : 26);
     expect(cancel).toHaveBeenCalledOnce();
@@ -110,7 +109,7 @@ describe("runner asset downloads", () => {
       kind: "protocol",
       retryable: false,
       message: "protocol (runner-asset-manifest)",
-      userMessage: `«native.json» — в списке отсутствуют обязательные файлы (${requiredAssets.native.join(", ")})`,
+      userMessage: `"native.json" — в списке отсутствуют обязательные файлы (${requiredAssets.native.join(", ")})`,
     });
   });
 
@@ -127,16 +126,16 @@ describe("runner asset downloads", () => {
       kind: "offline",
       retryable: true,
       message: "offline (runner-asset-transport)",
-      userMessage: "«native.json» — сбой чтения ответа (HTTP 200) (Connection interrupted)",
+      userMessage: `"native.json" — сбой чтения ответа (HTTP 200) (Connection interrupted)`,
     });
   });
 
   it.each([
-    ["Failed to fetch", "«native.json» — сбой запроса файла (Failed to fetch)"],
-    ["unexpected redirect", "«native.json» — сбой запроса файла (unexpected redirect)"],
+    ["Failed to fetch", `"native.json" — сбой запроса файла (Failed to fetch)`],
+    ["unexpected redirect", `"native.json" — сбой запроса файла (unexpected redirect)`],
     [
       "Failed to fetch https://host/native.json?secret=hidden",
-      "«native.json» — сбой запроса файла",
+      `"native.json" — сбой запроса файла`,
     ],
   ])("limits the displayed fetch diagnostic for %s", async (message, userMessage) => {
     const fetch = vi.fn().mockRejectedValue(new TypeError(message));
@@ -157,7 +156,7 @@ describe("runner asset downloads", () => {
     ).rejects.toMatchObject({
       kind: "forbidden",
       message: "forbidden (HTTP 403)",
-      userMessage: "«sandbox.html» — запрос файла завершился с HTTP 403",
+      userMessage: `"sandbox.html" — запрос файла завершился с HTTP 403`,
     });
   });
 
@@ -167,7 +166,7 @@ describe("runner asset downloads", () => {
       loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
     ).rejects.toMatchObject({
       kind: "protocol",
-      userMessage: "«native.json» — некорректный JSON при чтении списка файлов",
+      userMessage: `"native.json" — некорректный JSON при чтении списка файлов`,
     });
   });
 });
