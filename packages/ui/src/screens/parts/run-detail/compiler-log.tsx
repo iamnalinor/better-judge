@@ -104,7 +104,7 @@ export const CompilerLog = ({ isPage, log, onJumpLine }: CompilerLogProps): JSX.
   return (
     <pre
       aria-label="Вывод компилятора"
-      className={`m-0 overflow-auto rounded-md border border-rule bg-card font-mono whitespace-pre-wrap ${isPage ? "px-3.5 py-3 text-[14px] leading-[22px]" : "px-3 py-2.5 text-caption leading-[19px]"}`}
+      className={`m-0 overflow-auto rounded-md border border-rule font-mono whitespace-pre-wrap ${isPage ? "bg-card px-3.5 py-3 text-[14px] leading-[22px]" : "bg-card px-3 py-2.5 text-caption leading-[19px] dark:bg-wash2"}`}
       data-run-scroll=""
       role="region"
       tabIndex={0}

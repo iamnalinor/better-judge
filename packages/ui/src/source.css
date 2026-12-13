@@ -46,6 +46,7 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
 }
 
 :where(:root[data-theme="dark"]) {
+  --wash2: color-mix(in oklch, var(--wash) 60%, var(--card));
   --v-ok-fg: #e6f7ed;
   --v-ok-bg: #143824;
   --v-ok-ring: rgb(124 199 156 / 0.35);
