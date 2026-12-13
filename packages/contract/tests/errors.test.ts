@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 
-import { isProviderError, providerError } from "@better-judge/contract";
+import {
+  isProviderError,
+  providerError,
+  redactStderrSecrets,
+} from "@better-judge/contract";
 
 it("keeps request secrets out of the visible message and serialized metadata", () => {
   const cause = new Error("sensitive URL and password");
@@ -60,3 +64,28 @@ it.each([42, null, { code: "accessDenied" }])(
     expect(isProviderError(error)).toBe(false);
   },
 );
+
+it("keeps a lexer's token in local output and hides a long or labelled one", () => {
+  const stderr = [
+    "unexpected token: '+' at line 8",
+    "token=PLUS line=8",
+    "token=T_IDENTIFIER",
+    "token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc",
+    `token="0123456789abcdef0123456789abcdef"`,
+    "access_token=fixture-access",
+    "SID=fixture-session",
+    "https://fixture.invalid/?token=fixture-url&line=8",
+  ].join("\n");
+  expect(redactStderrSecrets(stderr)).toBe(
+    [
+      "unexpected token: '+' at line 8",
+      "token=PLUS line=8",
+      "token=T_IDENTIFIER",
+      "token=[скрыто]",
+      "token=[скрыто]",
+      "access_token=[скрыто]",
+      "SID=[скрыто]",
+      "https://fixture.invalid/?token=[скрыто]&line=8",
+    ].join("\n"),
+  );
+});

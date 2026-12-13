@@ -117,11 +117,22 @@ const redactCredentials = (text: string, values: RegExp): string =>
 export const redactDiagnosticSecrets = (text: string): string =>
   redactCredentials(text, SECRET_VALUE);
 
+// A bare `token=` in program output is usually a lexer's word, as in `token=PLUS`. A long value is more
+// likely a credential; sixteen characters is above any token name and below any session id or signed token.
+const LONG_BARE_TOKEN =
+  /(\btoken["']?[ \t]*[=:][ \t]*)(?:"[^"\r\n]{16,}"|'[^'\r\n]{16,}'|[^\s,;&"']{16,})/giu;
+
+/** Redacts labelled credentials from text presented locally, preserving ordinary details. */
+export const redactDiagnosticSecrets = (text: string): string =>
+  redactCredentials(text, SECRET_VALUE);
+
 /** A bare token label in program output can refer to a lexer token. */
 export const redactStderrSecrets = (text: string): string =>
-  redactCredentials(text, STDERR_SECRET_VALUE).replaceAll(/\bhttps?:\/\/[^\s"'<>]+/giu, (url) =>
-    url.replaceAll(/([?&#]token=)[^&#]+/giu, "$1[скрыто]"),
-  );
+  redactCredentials(text, STDERR_SECRET_VALUE)
+    .replaceAll(LONG_BARE_TOKEN, "$1[скрыто]")
+    .replaceAll(/\bhttps?:\/\/[^\s"'<>]+/giu, (url) =>
+      url.replaceAll(/([?&#]token=)[^&#]+/giu, "$1[скрыто]"),
+    );
 
 /** Reads a reported reason without serializing an arbitrary object or its cause. */
 export const diagnosticErrorText = (error: unknown): string | undefined => {
