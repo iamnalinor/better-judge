@@ -79,7 +79,6 @@ const WorkspaceLayout = ({
   const shared = {
     bottomCard,
     editorCard,
-    results: model.results,
     onPickProblem: handlePickProblem,
     problems: model.problems,
     ...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId }),
@@ -91,10 +90,12 @@ const WorkspaceLayout = ({
       renderStatement={(width) => (
         <WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} width={width} />
       )}
+      sidebar={model.sidebar}
     />
   ) : (
     <WorkspaceMobileLayout
       {...shared}
+      results={model.sidebar.results}
       statementPane={<WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} />}
     />
   );

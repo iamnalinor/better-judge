@@ -89,7 +89,7 @@ export const WorkspaceDockStatus = ({
   const result =
     model.activeProblemId === undefined
       ? undefined
-      : (model.results.get(model.activeProblemId) ?? undefined);
+      : (model.sidebar.results.get(model.activeProblemId) ?? undefined);
   if (!sending && result === undefined) {
     return null;
   }

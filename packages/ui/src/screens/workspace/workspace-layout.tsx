@@ -3,6 +3,7 @@ import { type JSX, type ReactNode, useRef, useState } from "react";
 import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 
 import type { ProblemResult } from "../parts/problem-results.ts";
+import type { SidebarResults } from "./use-sidebar-results.ts";
 
 import { Splitter } from "../../kit/display/splitter.tsx";
 import {
@@ -19,7 +20,7 @@ import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
 export type WorkspaceDesktopLayoutProps = {
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
-  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
+  readonly sidebar: SidebarResults;
   readonly onPickProblem: (id: ProblemId) => void;
   readonly renderStatement: (width: number) => ReactNode;
   readonly editorCard: ReactNode;
@@ -86,7 +87,7 @@ const BoundSplitter = ({
 const ResizableSidebar = ({
   activeProblemId,
   isListOpen,
-  results,
+  sidebar,
   onChange,
   onCommit,
   onPickProblem,
@@ -96,7 +97,7 @@ const ResizableSidebar = ({
   width,
 }: Pick<
   WorkspaceDesktopLayoutProps,
-  "activeProblemId" | "onPickProblem" | "problems" | "results"
+  "activeProblemId" | "onPickProblem" | "problems" | "sidebar"
 > & {
   readonly isListOpen: boolean;
   readonly onChange: (value: number) => void;
@@ -114,7 +115,7 @@ const ResizableSidebar = ({
         onPick={onPickProblem}
         onToggleOpen={onToggle}
         problems={problems}
-        results={results}
+        sidebar={sidebar}
         width={width}
         {...(activeProblemId !== undefined && { activeProblemId })}
       />
@@ -176,7 +177,7 @@ export const WorkspaceDesktopLayout = ({
   activeProblemId,
   bottomCard,
   editorCard,
-  results,
+  sidebar,
   onPickProblem,
   problems,
   renderStatement,
@@ -213,7 +214,7 @@ export const WorkspaceDesktopLayout = ({
           setIsListOpen((prev) => !prev);
         }}
         problems={problems}
-        results={results}
+        sidebar={sidebar}
         width={split.listW}
         {...(activeProblemId !== undefined && { activeProblemId })}
       />

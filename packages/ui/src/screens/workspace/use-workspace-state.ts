@@ -19,8 +19,6 @@ import {
   type UserIdentity,
 } from "@better-judge/contract";
 
-import type { ProblemResult } from "../parts/problem-results.ts";
-
 import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { useWorkspaceRunPolling } from "../parts/active-run.ts";
 import {
@@ -40,7 +38,7 @@ import {
   useProblemDraft,
   type WorkspaceDraftState,
 } from "./drafts.ts";
-import { useSidebarResults } from "./use-sidebar-results.ts";
+import { type SidebarResults, useSidebarResults } from "./use-sidebar-results.ts";
 import { entryProblem } from "./workspace-entry.ts";
 
 export type WorkspaceModel = {
@@ -56,7 +54,7 @@ export type WorkspaceModel = {
   readonly hasDeadlines: boolean;
   readonly problemQuery: UseQueryResult<ProblemDetails>;
   readonly problemRunsQuery: UseQueryResult<readonly RunSummary[]>;
-  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
+  readonly sidebar: SidebarResults;
   readonly problems: readonly ProblemSummary[];
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
@@ -218,13 +216,14 @@ export const useWorkspaceModel = (
   });
   const problemRunsQuery = useRunsQuery(contestRef, problem.activeProblemId);
 
-  const results = useSidebarResults({
+  const sidebar = useSidebarResults({
     ref: contestRef,
     status: statusQuery.data,
     problems,
-    allRuns: allRunsQuery.data,
+    allRuns: allRunsQuery,
     problemRuns: problemRunsQuery.data,
     active: problem.problemQuery.data,
+    activeProblemId: problem.activeProblemId,
     isWaiting: problem.problemQuery.isPending || problem.statementQuery.isPending,
   });
 
@@ -235,7 +234,7 @@ export const useWorkspaceModel = (
     ...problem,
     isDeferred,
     adjustedNow,
-    results,
+    sidebar,
     allRunsQuery,
     deadlinesQuery,
     hasDeadlines,
