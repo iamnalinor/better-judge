@@ -30,8 +30,6 @@ export type LangPickerProps = {
   readonly compileOptions?: LangCompileOptionsConfig;
 };
 
-const EMPTY_LANGUAGE = { shortName: "Язык не задан", name: "", id: undefined };
-
 const useDropdownDismiss = (
   isOpen: boolean,
   boxRef: RefObject<HTMLDivElement | null>,
@@ -234,7 +232,7 @@ export const LangPicker = ({
   languages,
   onChange,
   value,
-}: LangPickerProps): JSX.Element => {
+}: LangPickerProps): JSX.Element | null => {
   const {
     boxRef,
     closeAndFocus,
@@ -246,10 +244,15 @@ export const LangPicker = ({
     setIsOpen,
     triggerRef,
   } = useLangMenu(disabled, languages.length);
-  const current = languages.find((item) => item.id === value) ?? languages[0] ?? EMPTY_LANGUAGE;
-  const currentDisplay = formatLangDisplay(current);
   const listId = useId();
   const [modalLangId, setModalLangId] = useState<LanguageId | null>(null);
+  // A chooser without a single option picks nothing. Hosts should not have to hide it.
+  const [first] = languages;
+  if (first === undefined) {
+    return null;
+  }
+  const current = languages.find((item) => item.id === value) ?? first;
+  const currentDisplay = formatLangDisplay(current);
 
   return (
     <div className="relative" onBlur={dismissOnBlur} onKeyDown={dismissWithKeyboard} ref={boxRef}>
