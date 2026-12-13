@@ -1,7 +1,8 @@
-import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
+import { type JSX, type ReactNode, useState } from "react";
 
 import { LAYOUT_PAGE } from "../primitives/brand.tsx";
-import { Check, ChevronDown, Copy } from "../primitives/icons.tsx";
+import { CopyIcon } from "../primitives/copy-icon.tsx";
+import { ChevronDown } from "../primitives/icons.tsx";
 
 export const ERROR_PAGE_LAYOUT: string = [
   LAYOUT_PAGE,
@@ -17,12 +18,6 @@ export type ErrorPanelProps = {
   readonly actions?: ReactNode;
   readonly compact?: boolean;
 };
-
-const COPY_RESET_MS = 1600;
-const COPY_STATUS_TEXT = {
-  copied: "Скопировано",
-  failed: "Не удалось скопировать ошибку",
-} as const;
 
 const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element => {
   const [open, setOpen] = useState(false);
@@ -52,39 +47,6 @@ const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element =
   );
 };
 
-const useCopyError = (summary?: string, detail?: string) => {
-  const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
-  const timerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopy = async (): Promise<void> => {
-    const base = summary ?? "";
-    const text = detail === undefined ? base : `${base}\n\n${detail}`;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("failed");
-    }
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-    }
-    timerRef.current = setTimeout(() => {
-      setCopyStatus(null);
-      timerRef.current = null;
-    }, COPY_RESET_MS);
-  };
-
-  return { copyStatus, handleCopy };
-};
-
 const ErrorSummaryBox = ({
   copyText,
   detail,
@@ -94,37 +56,18 @@ const ErrorSummaryBox = ({
   readonly detail?: string;
   readonly summary?: string;
 }): JSX.Element => {
-  const { copyStatus, handleCopy } = useCopyError(copyText ?? summary, detail);
-  const isCopied = copyStatus === "copied";
-  const copyLabel = isCopied ? COPY_STATUS_TEXT.copied : "Скопировать ошибку";
+  const base = copyText ?? summary ?? "";
+  const text = detail === undefined ? base : `${base}\n\n${detail}`;
 
   return (
     <div className="mt-5 w-full max-w-[560px] overflow-hidden rounded-lg border border-rule bg-card text-left">
       {summary !== undefined && summary.length > 0 && (
-        <>
-          <div className="flex items-start justify-between gap-2 px-3.5 py-2.5">
-            <code className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word whitespace-pre-wrap text-bad">
-              {summary}
-            </code>
-            <button
-              aria-label={copyLabel}
-              className="bj-press hit-44 relative flex size-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-wash hover:text-ink"
-              onClick={async () => {
-                await handleCopy();
-              }}
-              title={copyLabel}
-              type="button"
-            >
-              {isCopied ? <Check size={14} /> : <Copy size={14} />}
-            </button>
-          </div>
-          <div
-            className={copyStatus === "failed" ? "px-3.5 pb-2.5 text-footnote text-bad" : "sr-only"}
-            role="status"
-          >
-            {copyStatus === null ? "" : COPY_STATUS_TEXT[copyStatus]}
-          </div>
-        </>
+        <div className="flex items-start justify-between gap-2 px-3.5 py-2.5">
+          <code className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word whitespace-pre-wrap text-bad">
+            {summary}
+          </code>
+          <CopyIcon text={text} title="Скопировать ошибку" variant="error-panel" />
+        </div>
       )}
       {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}
     </div>

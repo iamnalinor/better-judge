@@ -170,13 +170,16 @@ export const Modal = ({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>): void => {
     if (event.key === "Escape") {
+      event.stopPropagation();
       event.preventDefault();
       requestClose();
       return;
     }
-    if (event.key === "Tab" && cardRef.current !== null) {
-      trapTabKey(event, cardRef.current);
+    if (event.key !== "Tab" || cardRef.current === null) {
+      return;
     }
+    event.stopPropagation();
+    trapTabKey(event, cardRef.current);
   };
 
   return createPortal(
@@ -186,6 +189,7 @@ export const Modal = ({
       className="bj-modal-dialog"
       data-state={state}
       onCancel={(event) => {
+        event.stopPropagation();
         event.preventDefault();
         requestClose();
       }}
