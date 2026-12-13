@@ -67,7 +67,7 @@ const ProblemChip = ({
       to={contestHref.problem(router.basePath, contestRef.contestId, problem.id)}
     >
       <VerdictChip
-        className="min-w-7! px-0! lg:min-w-8!"
+        className={`min-w-7! px-0! lg:min-w-8! ${isResultKnown && run === undefined ? "bg-transparent inset-ring inset-ring-rule2" : ""}`}
         {...chipForRun(run, isResultKnown ? problem.shortName : undefined)}
       />
     </Link>
