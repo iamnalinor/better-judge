@@ -133,20 +133,24 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
-  it("shows actual compilation and test progress for the submitted test count", async () => {
+  it("keeps one moving indicator until the first test and shows actual test progress", async () => {
     const deferred = Promise.withResolvers<RunReport>();
     const run = vi.fn<Runner["run"]>(() => deferred.promise);
     const { app } = await mountWorkspace({ families: ["c"], run }, 3);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Запустить" }));
     const notify = run.mock.calls[0]?.[0].onProgress;
     const progress = screen.getByRole("progressbar", { name: "Ход локального запуска" });
+    const movingFill = document.querySelector(".bj-workspace-run-fill-moving");
+    expect(movingFill).toBeVisible();
     expect(screen.getByText("Запуск")).toBeVisible();
     expect(progress).not.toHaveAttribute("value");
 
     act(() => {
       notify?.({ phase: "compile" });
     });
-    expect(screen.getByText("Компиляция")).toBeVisible();
+    expect(screen.getByText("Запуск")).toBeVisible();
+    expect(screen.queryByText("Компиляция")).not.toBeInTheDocument();
+    expect(document.querySelector(".bj-workspace-run-fill-moving")).toBe(movingFill);
     expect(progress).not.toHaveAttribute("value");
 
     for (const index of [1, 2, 3]) {

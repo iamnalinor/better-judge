@@ -27,9 +27,8 @@ const WorkspaceRunProgress = ({
   readonly progress: RunProgress | undefined;
 }): JSX.Element => {
   const test = progress?.phase === "test" ? progress : undefined;
-  const starting = progress === undefined ? "Запуск" : "Компиляция";
   const label =
-    test === undefined ? starting : `Тест ${String(test.index)} из ${String(test.total)}`;
+    test === undefined ? "Запуск" : `Тест ${String(test.index)} из ${String(test.total)}`;
   return (
     <div className="m-auto flex w-full flex-col items-center gap-3">
       <span className="bj-workspace-run-label" role="status">
