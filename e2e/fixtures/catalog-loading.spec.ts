@@ -39,6 +39,13 @@ const mockContestResponses = async (
     const id = Number(form.get("contest_id") ?? 77);
     const result = {
       "user-contests-json": { contests },
+      "login-json": {
+        SID: "aaaaaaaaaaaaaaaa",
+        EJSID: "bbbbbbbbbbbbbbbb",
+        user_id: 1,
+        user_login: "test-account",
+        user_name: "Test Account",
+      },
       "enter-contest-json": {
         contest_id: id,
         SID: "cccccccccccccccc",
@@ -56,6 +63,7 @@ const mockContestResponses = async (
         problem_status: { is_viewable: true, is_submittable: true },
       },
       "list-runs-json": { runs: runRows },
+      "run-status-json": { run: runRows[0] },
     };
     if (action === "user-contests-json") {
       await restore;
@@ -186,4 +194,25 @@ test("shows a copyable restore failure and retries the same direct link", async 
   await retry.click();
   await expect(page.getByRole("heading", { name: "Мои посылки" })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/contests/77/runs");
+});
+
+test("manual sign-in returns to the same submission and anchor after restore failure", async ({
+  page,
+}) => {
+  const id = 2_147_483_647;
+  await mockContestResponses(page, {
+    firstCatalogFailure: 503,
+    runRows: [{ run_id: id, prob_id: 1, status: 0, run_time: 1 }],
+  });
+  const path = `/contests/77/problem/1?provider=ejudge&target=${FIXTURE_TARGET}&tab=runs&run=${id}#fixture-anchor`;
+  await page.goto(path);
+  const signIn = page.getByRole("link", { name: "Войти заново", exact: true });
+  const href = await signIn.getAttribute("href");
+  expect(href === null ? null : new URL(href, page.url()).searchParams.get("next")).toBe(path);
+  await signIn.click();
+  await page.getByLabel("Логин", { exact: true }).fill("test-account");
+  await page.getByLabel("Пароль", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(new URL(path, page.url()).href);
+  await expect(page.getByRole("link", { name: "Страница посылки" })).toBeVisible();
 });

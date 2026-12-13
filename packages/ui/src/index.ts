@@ -207,6 +207,7 @@ export {
   type WorkspaceLocalRunSlotProps,
 } from "./screens.ts";
 export { describeUiError, type ErrorCopy, errorPanelSummary } from "./screens/parts/error-view.ts";
+export { buildQueryHref, sanitizeNextPath } from "./screens/parts/route-params.ts";
 export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
 
 export {
