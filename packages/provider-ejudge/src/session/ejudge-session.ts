@@ -36,20 +36,29 @@ export type EjudgeSession = ContestSession & {
     signal?: AbortSignal,
   ) => Promise<ReturnType<typeof decodeMessages>>;
 };
-type Context = {
+/** What the caller adds to a session's connection. */
+export type SessionOptions = {
+  /** Opened from a saved pair: a failed opening forgets the pair instead of logging out. */
+  readonly restoring?: boolean;
+  /** Defer problem details, standings and clarifications until the first full status read. */
+  readonly shouldDeferDiscovery?: boolean;
+  /** The catalog's rule for the status read that opening performs. */
+  readonly retryCatalogStatus?: RetryCatalogStatus;
+  /** Name the participant under the caller's rule instead of the judge's form. */
+  readonly resolveUser?: (
+    fallback: UserIdentity,
+    readName: () => Promise<UserIdentity>,
+  ) => Promise<UserIdentity>;
+  /** The contest's title as the account's catalog names it, when the judge names it by number. */
+  readonly accountContestTitle?: string;
+};
+type Context = SessionOptions & {
   ref: ContestRef;
   user: UserIdentity;
   transport: Transport;
   observe: Observe;
   available: AvailabilityCache;
-  restoring?: boolean;
-  shouldDeferDiscovery?: boolean;
-  retryCatalogStatus?: RetryCatalogStatus;
-  resolveUser?: (
-    fallback: UserIdentity,
-    readName: () => Promise<UserIdentity>,
-  ) => Promise<UserIdentity>;
-  accountContestTitle?: string;
+  /** Skip legacy standings discovery and reads when the host supplies its own results. */
   skipStandings?: boolean;
 };
 function credentials(initial: SessionPair) {
@@ -242,6 +251,9 @@ export async function openSession(
       },
     };
     checkAborted(signal);
+    // Standings, clarifications, deadlines and test data are known only once discovery or a run read has
+    // happened, so they are read when asked. They stay outside the literal: its optional properties cannot
+    // hold `undefined`, which is what such a getter returns while the feature is unknown.
     return Object.defineProperties(session, {
       standings: { enumerable: true, get: legacy.standings },
       clars: { enumerable: true, get: legacy.clars },

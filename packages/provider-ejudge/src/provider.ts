@@ -17,7 +17,7 @@ import { decodeLogin, useLoginAsDisplayName } from "./decode/login.ts";
 import { contestCatalog } from "./legacy/contest-catalog.ts";
 import { initialProfile, type InstanceProfile, type Observe } from "./profile/instance-profile.ts";
 import { contestInfo, probe } from "./profile/probe.ts";
-import { type EjudgeSession, openSession } from "./session/ejudge-session.ts";
+import { type EjudgeSession, openSession, type SessionOptions } from "./session/ejudge-session.ts";
 
 export type EjudgeSessionSnapshot = {
   readonly ref: ContestRef;
@@ -105,14 +105,7 @@ const participantSessions = (
   { logger, rememberSession, shouldSkipStandings }: ProviderOptions,
 ) => {
   const available: AvailabilityCache = new Map();
-  type OpenContestOptions = {
-    signal: AbortSignal | undefined;
-    shouldDeferDiscovery?: boolean;
-    resolveUser?: NonNullable<Parameters<typeof openSession>[0]["resolveUser"]>;
-    accountContestTitle?: string;
-    restoring?: boolean;
-    retryCatalogStatus?: NonNullable<Parameters<typeof openSession>[0]["retryCatalogStatus"]>;
-  };
+  type OpenContestOptions = SessionOptions & { readonly signal: AbortSignal | undefined };
   const openContest = async (
     snapshot: EjudgeSessionSnapshot,
     { signal, restoring = false, ...options }: OpenContestOptions,
