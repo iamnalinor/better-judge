@@ -18,7 +18,7 @@ import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Tabs } from "../../kit/primitives/tabs.tsx";
-import { describeUiError, errorPanelSummary } from "../parts/error-view.ts";
+import { describePageError, errorPanelSummary } from "../parts/error-view.ts";
 import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
 import { DeadlineStrip } from "./deadline-helpers.tsx";
 import { StatementBody } from "./statement/statement-body.tsx";
@@ -89,12 +89,14 @@ const PaneQueryError = ({
   context,
   error,
   onRetry,
+  resource,
 }: {
   readonly context: string;
   readonly error: unknown;
   readonly onRetry: () => void;
+  readonly resource?: "problem";
 }): JSX.Element => {
-  const copy = describeUiError(error);
+  const copy = describePageError(error, resource);
   return (
     <div className="p-4">
       <ErrorPanel
@@ -106,7 +108,7 @@ const PaneQueryError = ({
         compact
         description={copy.description}
         summary={errorPanelSummary(copy, context)}
-        title={copy.kind === "timeout" ? copy.title : context}
+        title={copy.kind === "timeout" || copy.kind === "forbidden" ? copy.title : context}
       />
     </div>
   );
@@ -153,6 +155,7 @@ const StatementDescriptionTab = ({
         context="Не удалось загрузить условие"
         error={statementError}
         onRetry={onRetryStatement}
+        resource="problem"
       />
     );
   }

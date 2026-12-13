@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useState } from "react";
+import { type JSX, type ReactNode, useRef, useState } from "react";
 
 import { LAYOUT_PAGE } from "../primitives/brand.tsx";
 import { CopyIcon } from "../primitives/copy-icon.tsx";
@@ -56,6 +56,7 @@ const ErrorSummaryBox = ({
   readonly detail?: string;
   readonly summary?: string;
 }): JSX.Element => {
+  const summaryRef = useRef<HTMLElement>(null);
   const base = copyText ?? summary ?? "";
   const text = detail === undefined ? base : `${base}\n\n${detail}`;
 
@@ -63,10 +64,18 @@ const ErrorSummaryBox = ({
     <div className="mt-5 w-full max-w-[560px] overflow-hidden rounded-lg border border-rule bg-card text-left">
       {summary !== undefined && summary.length > 0 && (
         <div className="flex items-start justify-between gap-2 px-3.5 py-2.5">
-          <code className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word whitespace-pre-wrap text-bad">
+          <code
+            className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word whitespace-pre-wrap text-bad"
+            ref={summaryRef}
+          >
             {summary}
           </code>
-          <CopyIcon text={text} title="Скопировать ошибку" variant="error-panel" />
+          <CopyIcon
+            copySource={summaryRef}
+            text={text}
+            title="Скопировать ошибку"
+            variant="error-panel"
+          />
         </div>
       )}
       {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}

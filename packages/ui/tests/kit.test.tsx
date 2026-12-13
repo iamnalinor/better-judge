@@ -687,8 +687,9 @@ describe("Kit components smoke tests", () => {
     expect(container.querySelector(":scope .bj-tind")).toHaveStyle({ width: "0px" });
   });
 
-  it("announces both successful and failed error copying", async () => {
+  it("keeps copy success and alerts with the actual redacted rejection", async () => {
     const user = userEvent.setup();
+    const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
     writeText
       .mockResolvedValueOnce(undefined)
@@ -702,21 +703,17 @@ describe("Kit components smoke tests", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Скопировано");
 
     await user.click(screen.getByRole("button", { name: "Скопировано" }));
-    const dialog = screen.getByRole("dialog", { name: "Не удалось скопировать" });
-    expect(dialog).toHaveTextContent(
-      "NotAllowedError: System denied clipboard write. SID=[скрыто]",
+    expect(alert).toHaveBeenCalledExactlyOnceWith(
+      "Не удалось скопировать\n\nNotAllowedError: System denied clipboard write. SID=[скрыто]",
     );
-    expect(dialog).not.toHaveTextContent("test-session");
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
-    await user.click(screen.getByRole("button", { name: "Выделить текст" }));
-    expect(document.getSelection()?.toString()).toBe("summary\n\ndetails");
-    await user.keyboard("{Escape}");
-    expect(dialog).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Скопировать ошибку" })).toHaveFocus();
   });
 
-  it("closes a clipboard failure inside the sign-in dialog without dismissing sign-in", async () => {
+  it("selects the exact existing error text after the alert in the sign-in dialog", async () => {
     const user = userEvent.setup();
+    const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
     const onClose = vi.fn();
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
       "Clipboard locked by another app",
@@ -725,10 +722,10 @@ describe("Kit components smoke tests", () => {
 
     const copy = screen.getByRole("button", { name: "Скопировать ошибку" });
     await user.click(copy);
-    expect(screen.getByRole("dialog", { name: "Не удалось скопировать" })).toHaveTextContent(
-      "Clipboard locked by another app",
+    expect(alert).toHaveBeenCalledExactlyOnceWith(
+      "Не удалось скопировать\n\nClipboard locked by another app",
     );
-    await user.keyboard("{Escape}");
+    expect(document.getSelection()?.toString()).toBe("Запрос прерван");
     expect(onClose).not.toHaveBeenCalled();
     expect(copy).toHaveFocus();
   });

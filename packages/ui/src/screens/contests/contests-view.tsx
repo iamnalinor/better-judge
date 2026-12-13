@@ -1,4 +1,4 @@
-import { type JSX, useEffect, useState } from "react";
+import { type JSX, useEffect, useRef, useState } from "react";
 
 import type { ContestRef, ContestSummary, DeadlineNote } from "@better-judge/contract";
 
@@ -59,16 +59,22 @@ const ContestProgressError = ({
   readonly error: unknown;
 }): JSX.Element => {
   const reason = formatInlineError(error);
+  const errorRef = useRef<HTMLSpanElement>(null);
   const operation = /^\d{1,15}$/u.test(contestId)
     ? `Не удалось загрузить прогресс контеста №${contestId}`
     : "Не удалось загрузить прогресс контеста";
   return (
     <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
-      <span className="min-w-0 wrap-break-word" role="alert">
+      <span className="min-w-0 wrap-break-word" ref={errorRef} role="alert">
         {operation}. {reason}
       </span>
       <span className="relative z-10 shrink-0">
-        <CopyIcon compact text={`${operation}. ${reason}`} title="Скопировать ошибку" />
+        <CopyIcon
+          compact
+          copySource={errorRef}
+          text={`${operation}. ${reason}`}
+          title="Скопировать ошибку"
+        />
       </span>
     </div>
   );

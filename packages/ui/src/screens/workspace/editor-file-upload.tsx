@@ -51,6 +51,7 @@ export const EditorFileUpload = ({
   readonly tall?: boolean;
 }): JSX.Element => {
   const generationRef = useRef(0);
+  const readErrorRef = useRef<HTMLSpanElement>(null);
   const [readError, setReadError] = useState<null | string>(null);
 
   useLayoutEffect(
@@ -107,11 +108,12 @@ export const EditorFileUpload = ({
         <div className="flex min-w-0 items-center gap-1 text-caption text-bad" role="alert">
           <span
             className={`min-w-0 overflow-y-auto wrap-break-word whitespace-pre-wrap ${tall ? "max-h-11" : "max-h-8"}`}
+            ref={readErrorRef}
             tabIndex={0}
           >
             {readError}
           </span>
-          <CopyIcon compact text={readError} title="Скопировать ошибку" />
+          <CopyIcon compact copySource={readErrorRef} text={readError} title="Скопировать ошибку" />
         </div>
       )}
     </div>

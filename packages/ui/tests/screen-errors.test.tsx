@@ -7,28 +7,48 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { LoginView } from "@better-judge/ui/screens";
 
 import { projectErrorForLog } from "../src/app/safe-error.ts";
-import { describeUiError } from "../src/screens/parts/error-view.ts";
+import { describePageError, describeUiError } from "../src/screens/parts/error-view.ts";
 import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
 describe("screen errors", () => {
-  it("keeps localized read errors copyable with the safe provider detail", async () => {
-    const user = userEvent.setup();
+  it.each(["Доступ запрещён", "Эта задача недоступна."])(
+    "uses the forbidden title alone while preserving the concrete copyable cause (%s)",
+    async (userMessage) => {
+      const user = userEvent.setup();
+      const error = providerError({ kind: "forbidden", retryable: false }, "fixture raw reply", {
+        reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
+        userMessage,
+      });
+      render(
+        <PageQueryError error={error} onRetry={vi.fn()} operation="Не удалось открыть задачу" />,
+      );
+      const panel = screen.getByRole("alert");
+      const diagnostic =
+        "Не удалось открыть задачу. forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
+      expect(screen.getByRole("heading", { name: "Нет доступа к ресурсу" })).toBeVisible();
+      expect(screen.queryByText(userMessage, { exact: true })).not.toBeInTheDocument();
+      expect(panel).toHaveTextContent(diagnostic);
+      expect(panel).not.toHaveTextContent("fixture raw reply");
+      await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      expect(await navigator.clipboard.readText()).toBe(diagnostic);
+    },
+  );
+  it("uses structured problem context for forbidden titles and preserves the exact cause", () => {
     const error = providerError({ kind: "forbidden", retryable: false }, "fixture raw reply", {
       reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
       userMessage: "Эта задача недоступна.",
     });
-    render(
-      <PageQueryError error={error} onRetry={vi.fn()} operation="Не удалось открыть задачу" />,
-    );
-    const panel = screen.getByRole("alert");
-    const diagnostic = "Не удалось открыть задачу. forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
-    expect(panel).toHaveTextContent("Эта задача недоступна.");
-    expect(panel).toHaveTextContent(diagnostic);
-    expect(panel).not.toHaveTextContent("fixture raw reply");
-    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-    expect(await navigator.clipboard.readText()).toBe(diagnostic);
+    expect(describePageError(error, "problem")).toMatchObject({
+      title: "Эта задача недоступна",
+      description: "",
+      summary: "forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]",
+    });
+    expect(describePageError(error)).toMatchObject({
+      title: "Нет доступа к ресурсу",
+      description: "",
+    });
   });
   it.each([401, 403, 429, 502, 503])(
     "keeps the HTTP %i diagnostic visible and copyable",

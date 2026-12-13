@@ -147,6 +147,7 @@ export const LoginFormBody = ({
 }: LoginFormBodyProps): JSX.Element => {
   const formId = useId();
   const formRef = useNudge(nudgeKey);
+  const errorRef = useRef<HTMLSpanElement>(null);
 
   return (
     <form
@@ -187,12 +188,17 @@ export const LoginFormBody = ({
           id={`${formId}-error`}
           role="alert"
         >
-          <span className="min-w-0 wrap-break-word whitespace-pre-wrap">
+          <span className="min-w-0 wrap-break-word whitespace-pre-wrap" ref={errorRef}>
             {canCopyError && "Вход в eJudge · "}
             <span>{errorText}</span>
           </span>
           {canCopyError && (
-            <CopyIcon compact text={`Вход в eJudge · ${errorText}`} title="Скопировать ошибку" />
+            <CopyIcon
+              compact
+              copySource={errorRef}
+              text={`Вход в eJudge · ${errorText}`}
+              title="Скопировать ошибку"
+            />
           )}
         </div>
       )}

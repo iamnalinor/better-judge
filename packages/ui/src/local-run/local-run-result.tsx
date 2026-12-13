@@ -1,4 +1,4 @@
-import { type JSX, useState } from "react";
+import { type JSX, useRef, useState } from "react";
 
 import {
   type LocalRunSummary,
@@ -52,15 +52,17 @@ const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => 
 
 const LocalStderr = ({ value }: { readonly value: string }): JSX.Element => {
   const text = redactDiagnosticSecrets(value);
+  const textRef = useRef<HTMLPreElement>(null);
   return (
     <div className="min-w-0 rounded-md bg-wash2 p-2.5 text-caption">
       <div className="flex items-center justify-between gap-2 text-muted">
         <span>stderr</span>
-        <CopyIcon compact text={text} title="Скопировать stderr" />
+        <CopyIcon compact copySource={textRef} text={text} title="Скопировать stderr" />
       </div>
       <pre
         aria-label="stderr"
         className="m-0 max-h-56 overflow-auto font-mono wrap-break-word whitespace-pre-wrap"
+        ref={textRef}
         role="region"
       >
         {text}
