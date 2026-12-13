@@ -124,24 +124,26 @@ test("shows the full submission number at desktop and mobile widths", async ({ p
   await mockContestResponses(page, {
     runRows: [{ run_id: id, prob_id: 1, status: 0, run_time: 1 }],
   });
-  await page.goto(`/contests/77/runs?provider=ejudge&target=${FIXTURE_TARGET}`);
-  const number = page.getByText(String(id), { exact: true });
-  await expect(number).toBeVisible();
-  for (const width of [1440, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(
-      await number.evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        const cell = element.getBoundingClientRect();
-        const style = getComputedStyle(element);
-        return (
-          [...range.getClientRects()].every((rect) => rect.right <= cell.right + 1) &&
-          style.textOverflow !== "ellipsis" &&
-          style.maskImage === "none"
-        );
-      }),
-    ).toBe(true);
+  for (const path of ["/contests/77/runs?", "/contests/77/problem/1?tab=runs&"]) {
+    await page.goto(`${path}provider=ejudge&target=${FIXTURE_TARGET}`);
+    const number = page.getByText(String(id), { exact: true });
+    await expect(number).toBeVisible();
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await number.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const cell = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return (
+            [...range.getClientRects()].every((rect) => rect.right <= cell.right + 1) &&
+            style.textOverflow !== "ellipsis" &&
+            style.maskImage === "none"
+          );
+        }),
+      ).toBe(true);
+    }
   }
 });
 
