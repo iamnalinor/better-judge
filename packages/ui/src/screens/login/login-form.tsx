@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 
+import { useRetryCountdown } from "../../kit/primitives/button.tsx";
 import { Field, PasswordInput, TextInput } from "../../kit/primitives/field.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { CopyIcon } from "../parts/copy-icon.tsx";
@@ -29,6 +30,8 @@ type LoginFormBodyProps = {
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly passwordMask: string | undefined;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
+  /** When the server allows another sign-in, after it refused one for too many requests. */
+  readonly retryAt: number | undefined;
 };
 
 const LoginCredentials = ({
@@ -107,23 +110,31 @@ const AUTOFILL_ANIMATIONS = new Set([
   "ej-autofill-cancel",
 ]);
 
+const waitLabel = (seconds: number): string =>
+  seconds > 0 ? `Войти через ${String(seconds)} с` : "Войти";
+
 const LoginButton = ({
   canSubmit,
   isBusy,
+  retryAt,
   savedLogin,
-}: Pick<LoginFormBodyProps, "canSubmit" | "isBusy" | "savedLogin">): JSX.Element => {
-  const active = canSubmit
-    ? "prim bg-ink text-paper hover:bg-[color-mix(in_srgb,var(--ink)_85%,var(--paper))]"
-    : "bg-wash text-muted";
+}: Pick<LoginFormBodyProps, "canSubmit" | "isBusy" | "retryAt" | "savedLogin">): JSX.Element => {
+  const seconds = useRetryCountdown(retryAt);
+  const isWaiting = seconds > 0;
+  const active =
+    canSubmit && !isWaiting
+      ? "prim bg-ink text-paper hover:bg-[color-mix(in_srgb,var(--ink)_85%,var(--paper))]"
+      : "bg-wash text-muted";
   const busyLabel = savedLogin === null ? "Входим" : `Входим как ${savedLogin}`;
+  const label = isBusy ? busyLabel : waitLabel(seconds);
   return (
     <button
       className={`press bj-press mt-1 flex h-[46px] items-center justify-center gap-2.5 rounded-md border-0 font-semibold ${isBusy ? "cursor-progress bg-wash text-muted" : active}`}
-      disabled={!canSubmit}
+      disabled={!canSubmit || isWaiting}
       type="submit"
     >
       {isBusy && <Spinner />}
-      {isBusy ? busyLabel : "Войти"}
+      {label}
     </button>
   );
 };
@@ -143,6 +154,7 @@ export const LoginFormBody = ({
   onSubmit,
   passwordMask,
   passwordRef,
+  retryAt,
   savedLogin,
 }: LoginFormBodyProps): JSX.Element => {
   const formId = useId();
@@ -196,7 +208,14 @@ export const LoginFormBody = ({
           )}
         </div>
       )}
-      <LoginButton canSubmit={canSubmit} isBusy={isBusy} savedLogin={savedLogin} />
+      {/* A new moment mounts a new countdown, so the clock never mixes two waits. */}
+      <LoginButton
+        canSubmit={canSubmit}
+        isBusy={isBusy}
+        key={retryAt ?? "ready"}
+        retryAt={retryAt}
+        savedLogin={savedLogin}
+      />
       {footnote}
     </form>
   );

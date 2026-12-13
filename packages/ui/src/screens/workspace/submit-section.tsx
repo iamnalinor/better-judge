@@ -24,7 +24,8 @@ export const SubmitErrorBanner = ({
     return null;
   }
   const isOutcomeUnknown = copy.kind === "submitOutcomeUnknown";
-  const diagnostic = errorPanelSummary(copy);
+  // For a lost receipt this line is always the same request and a server failure. It says nothing new.
+  const diagnostic = isOutcomeUnknown ? "" : errorPanelSummary(copy);
 
   return (
     <div

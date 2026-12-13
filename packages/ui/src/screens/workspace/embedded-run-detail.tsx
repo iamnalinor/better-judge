@@ -142,6 +142,7 @@ export const EmbeddedRunDetail = ({
                 void runQuery.refetch();
               }}
               size="sm"
+              {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
             />
           }
           compact

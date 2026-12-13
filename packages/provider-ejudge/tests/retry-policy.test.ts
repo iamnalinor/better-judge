@@ -92,7 +92,7 @@ describe("public provider retry policy", () => {
       retryable: true,
       message: "offline",
       cause: "transport failure",
-      uiDiagnostic: "TypeError: Stream closed while reading status; SID=[скрыто]",
+      uiDiagnostic: "TypeError: Stream closed while reading status",
       requestDiagnostic: {
         operation: "contest-status-json",
         resource: "https://judge.example/cgi-bin/client",
@@ -122,7 +122,8 @@ describe("public provider retry policy", () => {
       retryable: false,
       message: "protocol (987)",
       cause: "judge rejected request",
-      uiDiagnostic: "Unexpected key [скрыто]; token=[скрыто]; code=[скрыто]",
+      // The credentials leave the browser's text entirely; the password that was echoed without a label stays hidden in place.
+      uiDiagnostic: "Unexpected key [скрыто]",
       requestDiagnostic: {
         operation: "login-json",
         resource: "https://judge.example/cgi-bin/client",

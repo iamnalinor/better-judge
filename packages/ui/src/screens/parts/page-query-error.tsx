@@ -18,7 +18,12 @@ export const PageQueryError = ({
   return (
     <Container className={Container === "main" ? ERROR_PAGE_LAYOUT : `${LAYOUT_PAGE} pt-8 pb-24`}>
       <ErrorPanel
-        actions={<RetryButton onClick={onRetry} />}
+        actions={
+          <RetryButton
+            onClick={onRetry}
+            {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
+          />
+        }
         compact={Container === "div"}
         description={copy.description}
         summary={errorPanelSummary(copy)}

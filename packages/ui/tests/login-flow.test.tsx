@@ -6,12 +6,14 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  type AccountSession,
   type ContestProvider,
   type ContestSession,
   type CredentialStore,
   type Logger,
   problemId,
   providerError,
+  providerFailureForUi,
 } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
@@ -23,6 +25,7 @@ import {
   createMockSession,
   TEST_CONTEST_REF,
   TEST_INSTANCE,
+  TEST_USER,
 } from "./support/mock-provider.ts";
 
 const adapter = reactRouterAdapter("/ejudge");
@@ -119,12 +122,12 @@ describe("login screen", () => {
           status: 403,
         },
       },
-      text: "Доступ запрещён: login-json · https://judge.example/cgi-bin/new-register · HTTP 403",
+      text: "Доступ запрещён: HTTP 403 on https://judge.example/cgi-bin/new-register by login-json",
     },
     {
       kind: "offline",
       detail: { reason: "curl_60" },
-      text: "Нет связи с сервером: offline: curl_60",
+      text: "Нет связи с сервером: offline curl_60",
     },
   ] as const)("copies the safe login diagnostic after $kind", async ({ kind, detail, text }) => {
     const user = userEvent.setup();
@@ -643,6 +646,150 @@ describe("account password manager", () => {
     expect(passwordInput().value).toBe("");
     expect(credentials.store).not.toHaveBeenCalled();
     expect(direct).not.toHaveBeenCalled();
+    app.dispose();
+  });
+});
+
+/** The address sign-in returns to: contest 2401 with the account already signed in. */
+const ACCOUNT_DESTINATION = "/ejudge/login?next=/ejudge/2401";
+
+/** A signed-in account at the address a sign-in returns to. */
+const mountAccountAt = async (provider: ContestProvider) => {
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  await app.account?.login({ login: TEST_USER.login, password: "example" });
+  const view = render(
+    <ContestAppProvider app={app} router={adapter}>
+      <MemoryRouter initialEntries={[ACCOUNT_DESTINATION]}>
+        <LoginView />
+      </MemoryRouter>
+    </ContestAppProvider>,
+    { reactStrictMode: true },
+  );
+  return { ...view, app };
+};
+
+describe("sign-in refused for too many requests", () => {
+  it("counts the server's wait down in the sign-in button and keeps it out of the line", async () => {
+    // Only the clock and the counter are frozen; the form and the test keep their own timers.
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const user = userEvent.setup();
+      const login = vi.fn<ContestProvider["login"]>(() =>
+        Promise.reject(
+          Object.assign(
+            providerError({ kind: "rateLimited", retryable: false }, null, {
+              requestDiagnostic: {
+                operation: "login-json",
+                resource: "https://judge.example/cgi-bin/new-register",
+                status: 429,
+              },
+            }),
+            { retryAfterMs: 3000, retryAt: Date.now() + 3000 },
+          ),
+        ),
+      );
+      const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401");
+      await enterCredentials(user);
+      await user.click(screen.getByRole("button", { name: "Войти" }));
+      const waiting = await screen.findByRole("button", { name: "Войти через 3 с" });
+      expect(waiting).toBeDisabled();
+      const line =
+        "Слишком много запросов: HTTP 429 on https://judge.example/cgi-bin/new-register by login-json";
+      expect(screen.getByRole("alert")).toHaveTextContent(line);
+      expect(screen.getByRole("alert")).not.toHaveTextContent("повторить через");
+
+      act(() => {
+        vi.advanceTimersByTime(2100);
+      });
+      expect(screen.getByRole("button", { name: "Войти через 1 с" })).toBeDisabled();
+      act(() => {
+        vi.advanceTimersByTime(1100);
+      });
+      const ready = screen.getByRole("button", { name: "Войти" });
+      expect(ready).toBeEnabled();
+      await user.click(ready);
+      expect(login).toHaveBeenCalledTimes(2);
+      app.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+/** The judge's refusal to enter contest 2401, at the given HTTP status. */
+const enterRequest = (status: number) => ({
+  requestDiagnostic: {
+    operation: "enter-contest-json",
+    resource: "https://judge.example.test/cgi-bin/new-register",
+    status,
+  },
+});
+
+const ENTER_REFUSAL_LINE = (status: number): string =>
+  `HTTP ${String(status)} on https://judge.example.test/cgi-bin/new-register by enter-contest-json`;
+
+/** An account whose every attempt to enter a contest the judge refuses. */
+const accountRefusingEnter = (enter: AccountSession["enter"]): ContestProvider => {
+  const session = createMockSession();
+  return {
+    ...createMockProvider(),
+    account: {
+      login: () =>
+        Promise.resolve({
+          user: session.user,
+          catalog: { load: () => Promise.resolve([]) },
+          enter,
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+};
+
+describe("contest that could not be opened", () => {
+  it("shows the way out as a secondary button to the left of the main retry", async () => {
+    const user = userEvent.setup();
+    const enter = vi.fn<AccountSession["enter"]>(() =>
+      Promise.reject(
+        providerError(
+          { kind: "forbidden", retryable: false },
+          "fixture raw reply",
+          enterRequest(403),
+        ),
+      ),
+    );
+    const { app } = await mountAccountAt(accountRefusingEnter(enter));
+    expect(
+      await screen.findByRole("heading", { name: "Не удалось открыть контест №2401" }),
+    ).toBeVisible();
+    expect(screen.getByText(ENTER_REFUSAL_LINE(403))).toBeVisible();
+    expect(screen.queryByText("fixture raw reply")).not.toBeInTheDocument();
+
+    const out = screen.getByRole("link", { name: "Все контесты" });
+    const retry = screen.getByRole("button", { name: "Повторить" });
+    expect(out).toHaveAttribute("href", "/ejudge");
+    // Styled as a secondary button of the same height as the main one, not as a text link.
+    expect(out).toHaveClass("h-10", "border", "border-rule", "bg-card", "no-underline");
+    expect(retry).toHaveClass("h-10", "border-0", "bg-ink");
+    expect(out.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+    await user.click(retry);
+    expect(enter).toHaveBeenCalledTimes(2);
+    app.dispose();
+  });
+
+  it("counts the server's wait down in the retry button", async () => {
+    const retryAt = Date.now() + 60_000;
+    const refusal = Object.assign(
+      providerError({ kind: "rateLimited", retryable: false }, null, enterRequest(429)),
+      { retryAfterMs: 60_000, retryAt },
+    );
+    const enter = vi.fn<AccountSession["enter"]>(() =>
+      Promise.reject(providerFailureForUi(refusal)),
+    );
+    const { app } = await mountAccountAt(accountRefusingEnter(enter));
+    const retry = await screen.findByRole("button", { name: /^Повторить через \d+ с$/u });
+    expect(retry).toBeDisabled();
+    expect(screen.getByText(ENTER_REFUSAL_LINE(429))).toBeVisible();
     app.dispose();
   });
 });

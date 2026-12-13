@@ -346,7 +346,7 @@ describe("workspace submission", () => {
     expect(screen.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(
-      "problem-status-json · https://judge.example/cgi-bin/client · 1200 ms",
+      "Timeout after 1200 ms on https://judge.example/cgi-bin/client by problem-status-json",
     );
     expect(alert).not.toHaveTextContent("Не удалось загрузить данные задачи");
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));

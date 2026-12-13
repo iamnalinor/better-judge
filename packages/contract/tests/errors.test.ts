@@ -1,8 +1,11 @@
 import { expect, it } from "vitest";
 
 import {
+  formatFailureLine,
   isProviderError,
   providerError,
+  providerFailureForUi,
+  redactDiagnosticSecrets,
   redactStderrSecrets,
 } from "@better-judge/contract";
 
@@ -65,6 +68,21 @@ it.each([42, null, { code: "accessDenied" }])(
   },
 );
 
+it("reads the technical line as one sentence and drops empty specifics", () => {
+  expect(formatFailureLine({ head: "HTTP 403" })).toBe("HTTP 403");
+  expect(
+    formatFailureLine({
+      head: "HTTP 403",
+      request: "https://judge.example/cgi-bin/new-register",
+      operation: "login-json",
+      details: [undefined, "", "curl_28"],
+    }),
+  ).toBe("HTTP 403 on https://judge.example/cgi-bin/new-register by login-json, curl_28");
+  expect(formatFailureLine({ head: "TypeError: Failed to fetch", request: "GET HSE /hse/" })).toBe(
+    "TypeError: Failed to fetch on GET HSE /hse/",
+  );
+});
+
 it("keeps a lexer's token in local output and hides a long or labelled one", () => {
   const stderr = [
     "unexpected token: '+' at line 8",
@@ -88,4 +106,53 @@ it("keeps a lexer's token in local output and hides a long or labelled one", () 
       "https://fixture.invalid/?token=[скрыто]&line=8",
     ].join("\n"),
   );
+});
+
+it("takes a hidden credential out of the text together with its separator", () => {
+  // The separator before a credential goes with it, as does the line it filled alone.
+  expect(redactDiagnosticSecrets("TypeError: Gateway reset; password=s3cret; SID=abc")).toBe(
+    "TypeError: Gateway reset",
+  );
+  expect(
+    redactDiagnosticSecrets(
+      "Unexpected gateway response\nAuthorization: Bearer abc\nRequest trace 42",
+    ),
+  ).toBe("Unexpected gateway response\nRequest trace 42");
+  expect(redactDiagnosticSecrets("SID=abc")).toBe("");
+  // A credential that starts the text takes the separator after it.
+  expect(redactDiagnosticSecrets("password=s3cret; retry=5")).toBe("retry=5");
+  expect(redactDiagnosticSecrets("password=s3cret; token=abc")).toBe("");
+  // An ordinary code is not a credential: it stays unless sign-in already hid it.
+  expect(redactDiagnosticSecrets("password=s3cret; code=5")).toBe("code=5");
+  expect(redactDiagnosticSecrets("token=abc; code=[скрыто]")).toBe("");
+  // A URL keeps its address; only the credential in it is hidden.
+  expect(redactDiagnosticSecrets("GET https://user:s3cret@judge.example/x?a=1&token=abc")).toBe(
+    "GET https://[скрыто]@judge.example/x?a=1",
+  );
+  // What is not a labelled credential is not touched.
+  expect(redactDiagnosticSecrets("Пароль s3cret не подошёл")).toBe("Пароль s3cret не подошёл");
+  expect(redactDiagnosticSecrets("x password=s3cret y")).toBe("x password=[скрыто] y");
+});
+
+it("carries the server's retry moment into the error shown for recovery", () => {
+  const retryAt = Date.now() + 30_000;
+  const error = Object.assign(
+    providerError({ kind: "rateLimited", retryable: false }, null, {
+      requestDiagnostic: {
+        operation: "standings",
+        resource: "https://judge.example/cgi-bin/client",
+        status: 429,
+      },
+    }),
+    { httpStatus: 429, retryAfterMs: 30_000, retryAt },
+  );
+  const shown = providerFailureForUi(error);
+  expect(shown).not.toBe(error);
+  expect(shown).toMatchObject({
+    kind: "rateLimited",
+    httpStatus: 429,
+    requestDiagnostic: { status: 429 },
+    retryAfterMs: 30_000,
+    retryAt,
+  });
 });

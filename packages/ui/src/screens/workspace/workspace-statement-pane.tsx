@@ -100,7 +100,13 @@ const PaneQueryError = ({
   return (
     <div className="p-4">
       <ErrorPanel
-        actions={<RetryButton onClick={onRetry} size="sm" />}
+        actions={
+          <RetryButton
+            onClick={onRetry}
+            size="sm"
+            {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
+          />
+        }
         compact
         description={copy.description}
         summary={errorPanelSummary(copy)}

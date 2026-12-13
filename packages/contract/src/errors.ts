@@ -32,10 +32,41 @@ export type ProviderError = Error & {
   readonly userMessage?: string;
   readonly uiDiagnostic?: string;
   readonly requestDiagnostic?: RequestDiagnostic;
+  /** Wait the server asked for before another attempt, in milliseconds. */
   readonly retryAfterMs?: number;
+  /** Unix millisecond when another attempt is allowed. Unlike the delay, it stays true while the error is shown later. */
+  readonly retryAt?: number;
   readonly httpStatus?: number;
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
+};
+
+export type FailureLine = {
+  /** What failed, for example `HTTP 403`, `Timeout after 1000 ms` or `invalidCredentials 18`. */
+  readonly head: string;
+  /** The request it failed on: a URL, or a method with a path when the host names requests that way. */
+  readonly request?: string;
+  /** The name of the operation, when the request alone does not identify it. */
+  readonly operation?: string;
+  /** Remaining specifics. Empty ones are dropped. */
+  readonly details?: readonly (string | undefined)[];
+};
+
+// One technical line for the screen and the clipboard, read as a sentence:
+// `HTTP 403 on https://judge.example/cgi-bin/new-register by login-json, curl_28`.
+export const formatFailureLine = ({
+  head,
+  request,
+  operation,
+  details = [],
+}: FailureLine): string => {
+  const specifics = details.filter((part) => part !== undefined && part !== "");
+  return (
+    head +
+    (request === undefined ? "" : ` on ${request}`) +
+    (operation === undefined ? "" : ` by ${operation}`) +
+    (specifics.length > 0 ? `, ${specifics.join(", ")}` : "")
+  );
 };
 
 /** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
@@ -92,20 +123,27 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   (error.kind !== "submitOutcomeUnknown" || !error.retryable);
 
 const QUOTED_VALUE = /"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*'/u.source;
-const HEADER_LABEL =
-  /(\b(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*:[ \t]*)/u.source;
 const URL_CREDENTIALS = /(\bhttps?:\/\/)[^\s/@]+@/giu;
 const CREDENTIAL_LABEL = /password|passwd|secret|sid|ejsid/u.source;
-const SECRET_LABEL = String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access[-_]|refresh[-_])?token)["']?[ \t]*[=:][ \t]*)`;
-const STDERR_SECRET_LABEL = String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access|refresh|api|auth|csrf|id)[-_]token)["']?[ \t]*[=:][ \t]*)`;
-const CREDENTIAL_VALUE = String.raw`(?:${QUOTED_VALUE}|[^\s,;&"']+)`;
+const TOKEN_LABEL = `(?:${CREDENTIAL_LABEL}|(?:access[-_]|refresh[-_])?token)`;
+const HEADER_NAME = /(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*:[ \t]*/u
+  .source;
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
-const SECRET_HEADER = new RegExp(String.raw`${HEADER_LABEL}(?:${QUOTED_VALUE}|[^\r\n]*)`, "giu");
+const SECRET_VALUE = new RegExp(
+  String.raw`(\b${TOKEN_LABEL}["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
+  "giu",
+);
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
-const SECRET_VALUE = new RegExp(`${SECRET_LABEL}${CREDENTIAL_VALUE}`, "giu");
+const STDERR_SECRET_VALUE = new RegExp(
+  String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access|refresh|api|auth|csrf|id)[-_]token)["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
+  "giu",
+);
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
-const STDERR_SECRET_VALUE = new RegExp(`${STDERR_SECRET_LABEL}${CREDENTIAL_VALUE}`, "giu");
+const SECRET_HEADER = new RegExp(String.raw`(${HEADER_NAME})(?:${QUOTED_VALUE}|[^\r\n]*)`, "giu");
 
+const HIDDEN = String.raw`\[скрыто\]`;
+
+/** Replaces every credential of one kind with the placeholder, keeping its label. */
 const redactCredentials = (text: string, values: RegExp): string =>
   text
     .replaceAll(URL_CREDENTIALS, "$1[скрыто]@")
@@ -113,18 +151,44 @@ const redactCredentials = (text: string, values: RegExp): string =>
     .replaceAll(/(\bbearer[ \t]+)[^\s,;"']+/giu, "$1[скрыто]")
     .replaceAll(values, "$1[скрыто]");
 
-/** Redacts labelled credentials from text presented locally, preserving ordinary details. */
-export const redactDiagnosticSecrets = (text: string): string =>
-  redactCredentials(text, SECRET_VALUE);
-
 // A bare `token=` in program output is usually a lexer's word, as in `token=PLUS`. A long value is more
 // likely a credential; sixteen characters is above any token name and below any session id or signed token.
 const LONG_BARE_TOKEN =
   /(\btoken["']?[ \t]*[=:][ \t]*)(?:"[^"\r\n]{16,}"|'[^'\r\n]{16,}'|[^\s,;&"']{16,})/giu;
 
-/** Redacts labelled credentials from text presented locally, preserving ordinary details. */
+// A credential that is already hidden, in each form the masks above leave it. `code=` is masked only during
+// sign-in, where an unqualified code is the authorization code.
+const HIDDEN_CREDENTIAL = [
+  `(?:${TOKEN_LABEL}|code)["']?[ \t]*[=:][ \t]*${HIDDEN}`,
+  `${HEADER_NAME}${HIDDEN}`,
+  `bearer[ \t]+${HIDDEN}`,
+].join("|");
+const JOINED = String.raw`[^\S\r\n]*[;,&][^\S\r\n]*`;
+
+const hiddenAfterSeparator = (): string => `${JOINED}(?:${HIDDEN_CREDENTIAL})`;
+const leadingHiddenWithSeparator = (): string => `^(?:${HIDDEN_CREDENTIAL})${JOINED}`;
+const hiddenAloneOnLine = (): string => `^[ \t]*(?:${HIDDEN_CREDENTIAL})[ \t]*$`;
+
+// The three patterns are built from the fixed fragments above.
+// eslint-disable-next-line security/detect-non-literal-regexp -- see the line above
+const HIDDEN_AFTER_SEPARATOR = new RegExp(hiddenAfterSeparator(), "giu");
+// eslint-disable-next-line security/detect-non-literal-regexp -- built from the fixed fragments above
+const LEADING_HIDDEN_WITH_SEPARATOR = new RegExp(leadingHiddenWithSeparator(), "iu");
+// eslint-disable-next-line security/detect-non-literal-regexp -- built from the fixed fragments above
+const LINE_OF_HIDDEN_CREDENTIAL = new RegExp(hiddenAloneOnLine(), "iu");
+
+/** One line without its hidden credentials: each leaves with the separator before it, a leading one with the one after. */
+const withoutHiddenCredentials = (line: string): string =>
+  line.replaceAll(HIDDEN_AFTER_SEPARATOR, "").replace(LEADING_HIDDEN_WITH_SEPARATOR, "");
+
+/** Redacts credentials from text presented locally: a hidden one is taken out, ordinary details stay. */
 export const redactDiagnosticSecrets = (text: string): string =>
-  redactCredentials(text, SECRET_VALUE);
+  text
+    .split("\n")
+    .map((line) => redactCredentials(line, SECRET_VALUE))
+    .map((line) => withoutHiddenCredentials(line))
+    .filter((line) => !LINE_OF_HIDDEN_CREDENTIAL.test(line))
+    .join("\n");
 
 /** A bare token label in program output can refer to a lexer token. */
 export const redactStderrSecrets = (text: string): string =>
@@ -193,11 +257,14 @@ export const providerFailureForUi = (error: unknown, password?: string): Provide
       reason === undefined ? undefined : { uiDiagnostic: redact(reason) },
     );
   }
-  const { kind, retryable, retryAfterMs } = error;
+  const { kind, retryable, retryAfterMs, retryAt, httpStatus } = error;
   const failure: Failure =
     kind === "submitOutcomeUnknown" ? { kind, retryable: false } : { kind, retryable };
+  // The status, the wait and its moment are numbers the judge published: they name the failure and carry no request data.
   return Object.assign(
     providerError(failure, undefined, recoveredFailureDetails(error, redact)),
+    httpStatus === undefined ? {} : { httpStatus },
     retryAfterMs === undefined ? {} : { retryAfterMs },
+    retryAt === undefined ? {} : { retryAt },
   );
 };

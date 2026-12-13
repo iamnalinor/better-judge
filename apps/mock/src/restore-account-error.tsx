@@ -3,6 +3,7 @@ import { useLoaderData } from "react-router";
 
 import {
   buildQueryHref,
+  buttonClassName,
   contestHref,
   ContestsSkeleton,
   ERROR_PAGE_LAYOUT,
@@ -76,9 +77,11 @@ const RestoreAccountError = ({
               onClick={() => {
                 void onRetry();
               }}
+              variant="secondary"
+              {...(error.retryAt !== undefined && { retryAt: error.retryAt })}
             />
             <Link
-              className="text-ink underline"
+              className={buttonClassName("primary")}
               onClick={onSignIn}
               to={buildQueryHref(contestHref.login(router.basePath), params)}
             >

@@ -96,10 +96,12 @@ export { Tip, type TipProps } from "./kit/overlays/tooltip.tsx";
 export { BrandMark, BrandWordmark, LAYOUT_EDGE, LAYOUT_PAGE } from "./kit/primitives/brand.tsx";
 export {
   Button,
+  buttonClassName,
   type ButtonProps,
   type ButtonSize,
   type ButtonVariant,
   RetryButton,
+  type RetryButtonProps,
 } from "./kit/primitives/button.tsx";
 export {
   Field,
@@ -206,7 +208,13 @@ export {
   type WorkspaceEditorSlotProps,
   type WorkspaceLocalRunSlotProps,
 } from "./screens.ts";
-export { describeUiError, type ErrorCopy, errorPanelSummary } from "./screens/parts/error-view.ts";
+export {
+  describePageError,
+  describeUiError,
+  type ErrorCopy,
+  errorPanelSummary,
+  omitTerminalPeriod,
+} from "./screens/parts/error-view.ts";
 export { buildQueryHref, sanitizeNextPath } from "./screens/parts/route-params.ts";
 export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
 

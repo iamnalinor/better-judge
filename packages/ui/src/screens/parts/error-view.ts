@@ -14,6 +14,8 @@ export type ErrorCopy = {
   readonly diagnostic?: string;
   readonly kind?: ProviderErrorKind;
   readonly userMessage?: string;
+  /** Unix millisecond when the server allows another attempt. */
+  readonly retryAt?: number;
 };
 
 const TITLES: Readonly<Record<ProviderErrorKind, string>> = {
@@ -40,16 +42,18 @@ const DESCRIPTIONS: Readonly<Partial<Record<ProviderErrorKind, string>>> = {
     "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
 };
 
-// These messages also appear inline as part of the copyable diagnostic. Only
-// the separate description on the error panel drops their final period.
-const STATIC_PROVIDER_DESCRIPTIONS = new Set([
-  "На этом сервере недоступен API общего входа eJudge.",
-  "eJudge вернул некорректный ответ API общего входа.",
-  "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
-  "Для чтения страницы eJudge нужен браузер с поддержкой DOM.",
-  "Войдите в аккаунт eJudge, чтобы открыть контест.",
-  "Исчерпан лимит попыток чтения статуса контеста.",
-]);
+// The sentence ends at a period, question mark, exclamation mark or ellipsis followed by a space or the end.
+// A decimal point or a cut word like "т.е." does not end one.
+const SENTENCE_END = /(?<=[.!?…])(?=\s|$)/gu;
+
+/** A description of one sentence has no final period; two or more sentences keep their punctuation. */
+export const omitTerminalPeriod = (text: string): string => {
+  if (!text.endsWith(".")) {
+    return text;
+  }
+  const marks = text.match(SENTENCE_END);
+  return marks !== null && marks.length === 1 ? text.slice(0, -1) : text;
+};
 
 /** Projects a failure for local display and clipboard use. */
 export const describeUiError = (error: unknown): ErrorCopy => {
@@ -60,14 +64,13 @@ export const describeUiError = (error: unknown): ErrorCopy => {
       summary: redactDiagnosticSecrets(diagnosticErrorText(error) ?? "Браузер не сообщил причину"),
     };
   }
-  const { kind, diagnostic, userMessage } = projectProviderError(error);
+  const { diagnostic, kind, retryAt, userMessage } = projectProviderError(error);
   const title = TITLES[kind];
   const description = DESCRIPTIONS[kind] ?? "";
   const explanation =
     userMessage === undefined || userMessage === title ? description : userMessage;
-  const panelDescription = STATIC_PROVIDER_DESCRIPTIONS.has(explanation)
-    ? explanation.slice(0, -1)
-    : explanation;
+  // The provider's copy also appears inline with its punctuation; only the panel's description drops it.
+  const panelDescription = omitTerminalPeriod(explanation);
   return {
     title,
     description:
@@ -76,6 +79,7 @@ export const describeUiError = (error: unknown): ErrorCopy => {
         : panelDescription,
     summary: diagnostic,
     ...(userMessage !== undefined && { userMessage }),
+    ...(retryAt !== undefined && { retryAt }),
     kind,
   };
 };
