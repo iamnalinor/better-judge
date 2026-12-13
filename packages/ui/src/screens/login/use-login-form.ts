@@ -142,6 +142,8 @@ const useLoginSubmit = ({ action, fields, shouldClearPassword }: LoginSubmitInpu
     errorText:
       validationError ?? (submitError === undefined ? undefined : describeSubmitError(submitError)),
     handleSubmit,
+    // The server's wait before the form may ask again. It is counted down by the button, not spelled out in the line.
+    retryAt: isProviderError(submitError) ? submitError.retryAt : undefined,
     resetErrors,
   };
 };
@@ -155,6 +157,8 @@ export type LoginFormState = {
   readonly handleSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly isBusy: boolean;
   readonly loginRef: RefObject<HTMLInputElement | null>;
+  /** When the server allows another sign-in, after it refused one for too many requests. */
+  readonly retryAt: number | undefined;
   readonly passwordMask: string | undefined;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
   readonly resetErrors: () => void;

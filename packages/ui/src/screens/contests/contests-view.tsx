@@ -23,6 +23,7 @@ import { useNow } from "../parts/use-now.ts";
 import { ContestProgress } from "./contest-problem-chip.tsx";
 import {
   compareContestDeadlines,
+  compareContestIds,
   type ContestPhase,
   contestPhase,
   ContestTime,
@@ -159,11 +160,16 @@ const ContestsTable = ({
     settledOrder.get(contest.ref.contestId) ?? settledOrder.size;
   const ordered = isLoading
     ? rows
-    : rows.toSorted((a, b) =>
-        isRefreshing && settledOrder.size > 0
-          ? positionOf(a.contest) - positionOf(b.contest)
-          : compareContestDeadlines(a.endsAt, b.endsAt, now),
-      );
+    : rows.toSorted((a, b) => {
+        if (isRefreshing && settledOrder.size > 0) {
+          return positionOf(a.contest) - positionOf(b.contest);
+        }
+        const byDeadline = compareContestDeadlines(a.endsAt, b.endsAt, now);
+        // Rows with one date keep a fixed order: by contest number.
+        return byDeadline === 0
+          ? compareContestIds(a.contest.ref.contestId, b.contest.ref.contestId)
+          : byDeadline;
+      });
   // Cached rows can refresh independently. Keep their order until the refresh settles.
   const hasReordered =
     ordered.length !== settledOrder.size ||

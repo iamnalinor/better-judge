@@ -126,10 +126,10 @@ const resolvePointsTone = (
   if (score <= 0) {
     return "zero";
   }
-  if (fullScore !== undefined && fullScore > 0) {
-    return score >= fullScore ? "OK" : "partial";
-  }
-  return verdict?.kind === "OK" ? "OK" : "none";
+  // Without the maximum only the judge knows whether the score is complete: an accepted solution is, the rest is partial.
+  const isComplete =
+    fullScore !== undefined && fullScore > 0 ? score >= fullScore : verdict?.kind === "OK";
+  return isComplete ? "OK" : "partial";
 };
 
 const PointsCell = ({

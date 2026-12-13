@@ -72,7 +72,11 @@ describe("standings availability", () => {
       { maximum: 100, score: 30, verdict: { kind: "OK" }, tone: "partial" },
       { maximum: 100, score: 0, verdict: { kind: "OK" }, tone: "zero" },
       { maximum: undefined, score: 9, verdict: { kind: "OK" }, tone: "OK" },
-      { maximum: 0, score: 7, verdict: { kind: "PT" }, tone: "none" },
+      // Without the maximum a positive score that the judge did not accept is partial, as it is with one.
+      { maximum: 0, score: 7, verdict: { kind: "PT" }, tone: "partial" },
+      { maximum: undefined, score: 5, verdict: { kind: "WA" }, tone: "partial" },
+      { maximum: undefined, score: 4, verdict: undefined, tone: "partial" },
+      { maximum: undefined, score: 0, verdict: { kind: "PT" }, tone: "zero" },
     ] as const;
     const problems = marks.map(({ maximum }, index) => ({
       id: problemId(String(index + 1)),

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,26 @@ import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
+const RATE_LIMITED_LINE = "HTTP 429 on https://judge.example/cgi-bin/client by standings";
+
+/** The judge's refusal of a standings page, with the wait it asked for, when it named one. */
+const rateLimited = (waitMs: number | undefined): ReturnType<typeof providerFailureForUi> => {
+  const error = providerError({ kind: "rateLimited", retryable: false }, null, {
+    requestDiagnostic: {
+      operation: "standings",
+      resource: "https://judge.example/cgi-bin/client",
+      status: 429,
+    },
+  });
+  const isKnownWait = Number.isSafeInteger(waitMs);
+  return providerFailureForUi(
+    Object.assign(error, {
+      retryAfterMs: waitMs,
+      ...(isKnownWait && { retryAt: Date.now() + (waitMs ?? 0) }),
+    }),
+  );
+};
+
 describe("screen errors", () => {
   it.each(["Доступ запрещён", "Эта задача недоступна."])(
     "uses the forbidden title alone while preserving the concrete copyable cause (%s)",
@@ -23,7 +43,8 @@ describe("screen errors", () => {
       });
       render(<PageQueryError error={error} onRetry={vi.fn()} />);
       const panel = screen.getByRole("alert");
-      const diagnostic = "forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
+      // The judge's code stays; the token it named leaves the line with its separator.
+      const diagnostic = "forbidden ERR_PROB_UNAVAILABLE";
       expect(screen.getByRole("heading", { name: "Нет доступа к ресурсу" })).toBeVisible();
       expect(screen.queryByText(userMessage, { exact: true })).not.toBeInTheDocument();
       expect(panel).toHaveTextContent(diagnostic);
@@ -40,7 +61,7 @@ describe("screen errors", () => {
     expect(describePageError(error, "problem")).toMatchObject({
       title: "Эта задача недоступна",
       description: "",
-      summary: "forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]",
+      summary: "forbidden ERR_PROB_UNAVAILABLE",
     });
     expect(describePageError(error)).toMatchObject({
       title: "Нет доступа к ресурсу",
@@ -70,10 +91,10 @@ describe("screen errors", () => {
       const panel = screen.getByRole("alert");
       const diagnostic = panel.querySelector("code")?.textContent;
       expect(diagnostic).toBe(
-        `contest-status-json · https://judge.example/cgi-bin/client · HTTP ${status} · Unexpected gateway response\nAuthorization: [скрыто]\nRequest trace 42`,
+        `HTTP ${status} on https://judge.example/cgi-bin/client by contest-status-json, Unexpected gateway response\nRequest trace 42`,
       );
       expect(panel).not.toHaveTextContent(
-        /fixture-secret|raw reply|повреждённом формате|нет прав/u,
+        /fixture-secret|Authorization|raw reply|повреждённом формате|нет прав/u,
       );
       await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
       expect(await navigator.clipboard.readText()).toBe(diagnostic);
@@ -86,30 +107,86 @@ describe("screen errors", () => {
     },
   );
 
-  it.each([
-    [3000, " · Можно повторить через 3 с"],
-    [0, " · Можно повторить сейчас"],
-    [undefined, ""],
-    [NaN, ""],
-  ] as const)(
-    "shows and copies available HTTP 429 retry information (%s)",
-    async (retryAfterMs, hint) => {
+  it.each([undefined, NaN, 0])(
+    "shows and copies the line alone and offers a ready retry when no wait is due (%s)",
+    async (waitMs) => {
       const user = userEvent.setup();
-      const error = providerError({ kind: "rateLimited", retryable: false }, null, {
-        requestDiagnostic: {
-          operation: "standings",
-          resource: "https://judge.example/cgi-bin/client",
-          status: 429,
-        },
-      });
-      const failure = providerFailureForUi(Object.assign(error, { retryAfterMs }));
-      render(<PageQueryError error={failure} onRetry={vi.fn()} />);
-      const text = `standings · https://judge.example/cgi-bin/client · HTTP 429${hint}`;
-      expect(screen.getByText(text, { exact: true })).toBeVisible();
+      const retry = vi.fn();
+      render(<PageQueryError error={rateLimited(waitMs)} onRetry={retry} />);
+      expect(screen.getByText(RATE_LIMITED_LINE, { exact: true })).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-      expect(await navigator.clipboard.readText()).toBe(text);
+      expect(await navigator.clipboard.readText()).toBe(RATE_LIMITED_LINE);
+      const retryButton = screen.getByRole("button", { name: "Повторить" });
+      expect(retryButton).toBeEnabled();
+      await user.click(retryButton);
+      expect(retry).toHaveBeenCalledOnce();
     },
   );
+
+  it("keeps the server's wait out of the line and counts it down in the retry button", () => {
+    vi.useFakeTimers();
+    try {
+      const retry = vi.fn();
+      render(<PageQueryError error={rateLimited(3000)} onRetry={retry} />);
+      expect(screen.getByText(RATE_LIMITED_LINE, { exact: true })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Повторить через 3 с" })).toBeDisabled();
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.getByRole("button", { name: "Повторить через 2 с" })).toBeDisabled();
+      act(() => {
+        vi.advanceTimersByTime(1600);
+      });
+      const ready = screen.getByRole("button", { name: "Повторить" });
+      expect(ready).toBeEnabled();
+      fireEvent.click(ready);
+      expect(retry).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts down from the server's moment, not from the time the panel was opened", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+      const retryAt = Date.now() + 30_000;
+      vi.setSystemTime(new Date("2026-12-13T12:00:27Z"));
+      render(<PageQueryError error={rateLimited(30_000)} onRetry={vi.fn()} />);
+      render(
+        <PageQueryError
+          error={Object.assign(rateLimited(30_000), { retryAt })}
+          onRetry={vi.fn()}
+        />,
+      );
+      // The first panel started its wait now, the second shows an error that happened 27 seconds ago.
+      const buttons = screen.getAllByRole("button", { name: /Повторить/u });
+      expect(buttons[1]).toHaveTextContent("Повторить через 3 с");
+      act(() => {
+        vi.advanceTimersByTime(3200);
+      });
+      expect(buttons[1]).toBeEnabled();
+      expect(buttons[1]).toHaveTextContent("Повторить");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts the new wait as soon as the panel shows a refusal with a later moment", () => {
+    vi.useFakeTimers();
+    try {
+      const view = render(<PageQueryError error={rateLimited(1000)} onRetry={vi.fn()} />);
+      act(() => {
+        vi.advanceTimersByTime(1200);
+      });
+      expect(screen.getByRole("button", { name: "Повторить" })).toBeEnabled();
+      // The retry was refused again, with a longer wait.
+      view.rerender(<PageQueryError error={rateLimited(5000)} onRetry={vi.fn()} />);
+      expect(screen.getByRole("button", { name: "Повторить через 5 с" })).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("copies the browser's unfamiliar error text without substituting a generic log label", async () => {
     const user = userEvent.setup();
@@ -147,7 +224,7 @@ describe("screen errors", () => {
     await user.type(screen.getByLabelText("Пароль", { selector: "input" }), "example");
     await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    const diagnostic = `${expected}: invalidCredentials: ERR_PERMISSION_DENIED`;
+    const diagnostic = `${expected}: invalidCredentials ERR_PERMISSION_DENIED`;
     expect(await screen.findByText(diagnostic)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(diagnostic);
@@ -161,13 +238,17 @@ describe("screen errors", () => {
     app.dispose();
   });
 
-  it("shows and copies the diagnostic alongside the submission warning", async () => {
-    const user = userEvent.setup();
-    const onCheckRuns = vi.fn();
+  it("explains an unknown submission result without a line that would repeat the same request", () => {
     const error = providerError(
       { kind: "submitOutcomeUnknown", retryable: false },
       "sensitive reply",
       {
+        httpStatus: 502,
+        requestDiagnostic: {
+          operation: "submit-run",
+          resource: "https://judge.example/cgi-bin/new-client",
+          status: 502,
+        },
         reason: "MISSING_RECEIPT",
         userMessage: "Проверь посылку в разделе <Посылки>.",
       },
@@ -175,19 +256,42 @@ describe("screen errors", () => {
     render(
       <SubmitErrorBanner
         error={describeUiError(error)}
+        onCheckRuns={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Результат отправки неизвестен");
+    expect(screen.getByText(/^Проверь посылку в разделе <Посылки>\./u)).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("посылка могла дойти");
+    expect(screen.queryByText(/submit-run|MISSING_RECEIPT|judge\.example/u)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Скопировать ошибку" })).toBeNull();
+  });
+
+  it("shows and copies the line beside a submission the judge refused", async () => {
+    const user = userEvent.setup();
+    const onCheckRuns = vi.fn();
+    const error = providerError({ kind: "forbidden", retryable: false }, "sensitive reply", {
+      requestDiagnostic: {
+        operation: "submit-run",
+        resource: "https://judge.example/cgi-bin/new-client",
+        status: 403,
+      },
+      userMessage: "Срок сдачи задачи истёк.",
+    });
+    render(
+      <SubmitErrorBanner
+        error={describeUiError(error)}
         onCheckRuns={onCheckRuns}
         onDismiss={vi.fn()}
       />,
     );
-    expect(screen.getByText(/^Проверь посылку в разделе <Посылки>\./u)).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("посылка могла дойти");
-    const diagnostic = "submitOutcomeUnknown: MISSING_RECEIPT";
+    expect(screen.getByText("Срок сдачи задачи истёк")).toBeVisible();
+    const diagnostic = "HTTP 403 on https://judge.example/cgi-bin/new-client by submit-run";
     expect(screen.getByText(diagnostic)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(diagnostic);
     expect(screen.queryByText("sensitive reply")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Проверить посылки" }));
-    expect(onCheckRuns).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Проверить посылки" })).toBeNull();
   });
 
   it("falls back to the error kind without a user message", () => {
@@ -197,7 +301,7 @@ describe("screen errors", () => {
     expect(describeUiError(error)).toMatchObject({
       title: "Контест недоступен",
       description: "Контест ещё не начался или уже завершён",
-      summary: "contestNotRunning: CONTEST_STATE",
+      summary: "contestNotRunning CONTEST_STATE",
     });
   });
 
@@ -214,7 +318,10 @@ describe("screen errors", () => {
       "Повторите запрос. Если ошибка повторится, сообщите о ней.",
       "Повторите запрос. Если ошибка повторится, сообщите о ней.",
     ],
-    ["Причина от внешнего провайдера.", "Причина от внешнего провайдера."],
+    // One sentence loses its final period wherever the provider's copy came from.
+    ["Причина от внешнего провайдера.", "Причина от внешнего провайдера"],
+    ["Соединение потеряно. Повторите попытку.", "Соединение потеряно. Повторите попытку."],
+    ["Подождите 1.5 с.", "Подождите 1.5 с"],
   ])(
     "formats the panel description while keeping its diagnostic: %s",
     (userMessage, description) => {

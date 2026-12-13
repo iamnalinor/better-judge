@@ -200,7 +200,7 @@ function requestFailure(
   const delay =
     response?.status === 429 ? retryAfterMs(response.headers.get("retry-after")) : undefined;
   return Object.assign(error, {
-    ...(delay !== undefined && { retryAfterMs: delay }),
+    ...(delay !== undefined && { retryAfterMs: delay, retryAt: Date.now() + delay }),
     requestDiagnostic: {
       operation: call.action,
       resource: `${url.origin}${url.pathname}`,

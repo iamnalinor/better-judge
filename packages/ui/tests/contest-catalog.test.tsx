@@ -65,6 +65,35 @@ it("orders one catalog by deadline and keeps links with and without a session", 
   app.dispose();
 });
 
+it("orders contests with one deadline by contest number, whatever order the provider used", async () => {
+  const ref = (contestId: string) => ({ instance: TEST_INSTANCE, contestId });
+  const endsAt = Date.now() + 2 * 86_400_000;
+  const contests: readonly ContestSummary[] = [
+    { ref: ref("104"), title: "Сто четвёртый", endsAt },
+    { ref: ref("final"), title: "Без номера", endsAt },
+    { ref: ref("12"), title: "Двенадцатый", endsAt },
+    { ref: ref("77"), title: "Семьдесят седьмой", endsAt },
+  ];
+  const provider = createMockProvider({
+    catalog: () => Promise.resolve({ load: () => Promise.resolve(contests) }),
+  });
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
+  );
+  expect(await screen.findByText("Дедлайн")).toBeInTheDocument();
+  // Numbered contests by number, a contest without a number after them by text.
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Двенадцатый",
+    "Семьдесят седьмой",
+    "Сто четвёртый",
+    "Без номера",
+  ]);
+  app.dispose();
+});
+
 it("shows the empty caption only after a successful catalog response", async () => {
   const catalog = Promise.withResolvers<readonly ContestSummary[]>();
   const provider = createMockProvider({

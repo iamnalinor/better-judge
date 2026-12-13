@@ -1,4 +1,5 @@
 import {
+  formatFailureLine,
   isProviderError,
   type ProviderError,
   type ProviderErrorKind,
@@ -15,6 +16,7 @@ type ProviderDiagnostics = {
 export type SafeProviderError = ProviderDiagnostics & {
   readonly diagnostic: string;
   readonly userMessage?: string;
+  readonly retryAt?: number;
 };
 
 export type SafeLogError =
@@ -43,48 +45,88 @@ const diagnostics = (error: ProviderError): ProviderDiagnostics => {
   };
 };
 
-const failureReason = (error: ProviderError, detail: string | undefined): string | undefined => {
-  if (detail === undefined) {
-    return error.message === error.kind ? undefined : error.message;
-  }
-  if (error.uiDiagnostic?.endsWith(`: ${detail}`) === true) {
-    return undefined;
-  }
-  return error.requestDiagnostic === undefined ? `${error.kind}: ${detail}` : detail;
-};
+const TIMEOUT_MS = /^(\d+) ms$/u;
 
-const diagnosticStatus = (error: ProviderError): string | undefined => {
+const httpLabel = (status: number | undefined): string | undefined =>
+  status === undefined ? undefined : `HTTP ${String(status)}`;
+
+/** The status of a refused request. A successful transport is not why a judge's reply failed. */
+const failureStatus = (error: ProviderError): number | undefined => {
   const status = error.requestDiagnostic?.status ?? error.httpStatus;
-  return status === undefined ? undefined : `HTTP ${status}`;
+  return status !== undefined && status >= 400 ? status : undefined;
 };
 
-const retryAfterHint = (
-  status: string | undefined,
-  delay: number | undefined,
-): string | undefined => {
-  if (status !== "HTTP 429" || delay === undefined || !Number.isSafeInteger(delay) || delay < 0) {
-    return undefined;
+const timeoutHead = (detail = ""): string => {
+  const ms = TIMEOUT_MS.exec(detail)?.[1];
+  return ms === undefined ? "Timeout" : `Timeout after ${ms} ms`;
+};
+
+/** What failed, first in the line: the refused request, the wait that ran out, or what the judge or the browser said. */
+const failureHead = (
+  error: ProviderError,
+  detail: string | undefined,
+  status: number | undefined,
+): string => {
+  const http = httpLabel(status);
+  if (http !== undefined) {
+    return http;
   }
-  return delay === 0
-    ? "Можно повторить сейчас"
-    : `Можно повторить через ${Math.ceil(delay / 1000)} с`;
+  if (error.kind === "timeout") {
+    return timeoutHead(detail);
+  }
+  if (detail === undefined) {
+    return error.uiDiagnostic ?? error.kind;
+  }
+  // The browser's own text already names the failure; the kind would only repeat it.
+  const { uiDiagnostic } = error;
+  return uiDiagnostic !== undefined && uiDiagnostic !== detail && uiDiagnostic.endsWith(detail)
+    ? uiDiagnostic
+    : `${error.kind} ${detail}`;
+};
+
+/** The head of the line says a part that repeats it, ends with it, or restates its status. */
+const isSaidByHead = (
+  head: string,
+  restatedStatus: readonly string[],
+  part: string | undefined,
+): boolean =>
+  part === undefined || part === head || restatedStatus.includes(part) || head.endsWith(part);
+
+/** The judge's code and the browser's text, without what the head of the line already says. */
+const failureDetails = (
+  error: ProviderError,
+  parts: {
+    readonly head: string;
+    readonly reason: string | undefined;
+    readonly restated: readonly string[];
+  },
+): readonly (string | undefined)[] => {
+  const { uiDiagnostic } = error;
+  const isSaid = (part: string | undefined): boolean =>
+    isSaidByHead(parts.head, parts.restated, part);
+  return [
+    isSaid(parts.reason) ? undefined : parts.reason,
+    isSaid(uiDiagnostic) || uiDiagnostic === parts.reason ? undefined : uiDiagnostic,
+  ];
 };
 
 const providerSummary = (error: ProviderError, detail: string | undefined): string => {
   const request = error.requestDiagnostic;
-  const http = diagnosticStatus(error);
-  const reason = failureReason(error, detail);
-  const diagnostic = [
-    request?.operation,
-    request?.resource,
-    http,
-    reason === http || reason === `transport ${http ?? ""}` ? undefined : reason,
-    error.uiDiagnostic === reason ? undefined : error.uiDiagnostic,
-    retryAfterHint(http, error.retryAfterMs),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return redactDiagnosticSecrets(diagnostic === "" ? error.kind : diagnostic);
+  const status = failureStatus(error);
+  const head = failureHead(error, detail, status);
+  const http = httpLabel(status);
+  const diagnostic = formatFailureLine({
+    head,
+    ...(request?.resource !== undefined && { request: request.resource }),
+    ...(request?.operation !== undefined && { operation: request.operation }),
+    details: failureDetails(error, {
+      head,
+      reason: detail ?? (error.message === error.kind ? undefined : error.message),
+      // The provider spells a transport's refusal `transport HTTP 503` in its own code.
+      restated: http === undefined ? [] : [http, `transport ${http}`],
+    }),
+  });
+  return redactDiagnosticSecrets(diagnostic);
 };
 
 export const projectProviderError = (error: ProviderError): SafeProviderError => {
@@ -93,6 +135,7 @@ export const projectProviderError = (error: ProviderError): SafeProviderError =>
   return {
     ...metadata,
     diagnostic: providerSummary(error, metadata.detail),
+    ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
     ...(userMessage !== undefined &&
       userMessage !== "" && { userMessage: redactDiagnosticSecrets(userMessage) }),
   };

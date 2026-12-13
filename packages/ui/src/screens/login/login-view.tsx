@@ -128,6 +128,7 @@ const SignInForm = ({
         onSyncFields={form.syncFields}
         passwordMask={form.passwordMask}
         passwordRef={form.passwordRef}
+        retryAt={form.retryAt}
         savedLogin={form.savedLogin}
         {...(form.errorText !== undefined && { errorText: form.errorText })}
       />
