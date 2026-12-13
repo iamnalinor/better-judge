@@ -1,8 +1,39 @@
 import type { CSSProperties, JSX, Ref } from "react";
 
-import type { ProblemId, ProblemSummary, StandingCell, StandingRow } from "@better-judge/contract";
+import type {
+  ProblemId,
+  ProblemSummary,
+  StandingCell,
+  StandingRow,
+  Standings,
+} from "@better-judge/contract";
 
 import { VerdictChip, verdictInfo } from "../../kit/display/verdict.tsx";
+
+type StandingsLayout = {
+  readonly cellWidth: number;
+  readonly hasPenalty: boolean;
+  readonly isByPoints: boolean;
+  readonly maxWidth: number;
+  readonly minWidth: number;
+  readonly placeWidth: number;
+};
+
+export const standingsLayout = ({ problems, rows }: Standings): StandingsLayout => {
+  const isByPoints = rows.some((row) => row.score !== undefined);
+  const hasPenalty = rows.some((row) => row.penalty !== undefined);
+  const cellWidth = isByPoints ? 36 : 32;
+  let placeLength = 2;
+  for (const row of rows) {
+    placeLength = Math.max(placeLength, row.place?.length ?? 0);
+  }
+  const placeWidth = placeLength * 10 + 28;
+  // Same columns and desktop gutters as the prototype.
+  const tableWidth = placeWidth + 176 + 24 + problems.length * (cellWidth + 3) + 68;
+  const minWidth = tableWidth + (hasPenalty ? 72 : 0);
+  const maxWidth = Math.max(1088, minWidth + 48);
+  return { cellWidth, hasPenalty, isByPoints, maxWidth, minWidth, placeWidth };
+};
 
 export type StandingsHeaderProps = {
   readonly problems: readonly ProblemSummary[];

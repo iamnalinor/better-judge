@@ -6,15 +6,17 @@ import { Button } from "../../kit/primitives/button.tsx";
 import { describeUiError } from "./error-view.ts";
 
 export const PageQueryError = ({
+  as: Container = "main",
   error,
   onRetry,
 }: {
+  readonly as?: "div" | "main";
   readonly error: unknown;
   readonly onRetry: () => void;
 }): JSX.Element => {
   const copy = describeUiError(error);
   return (
-    <main className={`${LAYOUT_PAGE} pt-8 pb-24`}>
+    <Container className={`${LAYOUT_PAGE} pt-8 pb-24`}>
       <ErrorPanel
         actions={
           <Button onClick={onRetry} variant="primary">
@@ -25,6 +27,6 @@ export const PageQueryError = ({
         title={copy.title}
         {...(copy.summary !== undefined && { summary: copy.summary })}
       />
-    </main>
+    </Container>
   );
 };
