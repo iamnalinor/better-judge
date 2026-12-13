@@ -78,10 +78,11 @@ export type KbdProps = {
   readonly keys: readonly string[];
 };
 
+/** A key cap is a hint for a physical keyboard. Below the desktop width there is usually none to press. */
 export const Kbd = ({ keys }: KbdProps): JSX.Element => {
   const keyboard = useKeyboardShortcuts();
   return (
-    <span aria-label={keyboard.keysText(keys)} className="inline-flex gap-1">
+    <span aria-label={keyboard.keysText(keys)} className="hidden gap-1 lg:inline-flex">
       {keys.map((keyLabel, index) => {
         const { content, isSquare } = keyCapContent(keyLabel);
         return (
