@@ -138,19 +138,31 @@ test("shows the full submission number at desktop and mobile widths", async ({ p
     await expect(number).toBeVisible();
     for (const width of [1440, 320]) {
       await page.setViewportSize({ width, height: 900 });
-      expect(
-        await number.evaluate((element) => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const cell = element.getBoundingClientRect();
-          const style = getComputedStyle(element);
-          return (
-            [...range.getClientRects()].every((rect) => rect.right <= cell.right + 1) &&
-            style.textOverflow !== "ellipsis" &&
-            style.maskImage === "none"
-          );
-        }),
-      ).toBe(true);
+      await number.evaluate(async (element) => {
+        await element.ownerDocument.fonts.ready;
+      });
+      // Media queries and FadingText's resize observer settle after the viewport changes.
+      await expect
+        .poll(
+          async () =>
+            await number.evaluate((element) => {
+              const range = document.createRange();
+              range.selectNodeContents(element);
+              const rects = [...range.getClientRects()];
+              const cell = element.getBoundingClientRect();
+              const style = getComputedStyle(element);
+              return {
+                cellWidth: cell.width,
+                digitsWidth: range.getBoundingClientRect().width,
+                fits: rects.length > 0 && rects.every((rect) => rect.right <= cell.right + 1),
+                font: style.font,
+                mask: style.maskImage,
+                textOverflow: style.textOverflow,
+              };
+            }),
+          { message: `The full ID should fit at ${path} (${width}px)` },
+        )
+        .toMatchObject({ fits: true, mask: "none", textOverflow: "clip" });
     }
   }
 });
