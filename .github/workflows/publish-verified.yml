@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       publish:
-        description: Attest and publish 0.1.0 to next
+        description: Attest and publish the selected release to next
         type: boolean
         default: false
 
@@ -20,7 +20,6 @@ concurrency:
   queue: max
 
 env:
-  VERSION: "0.1.0"
   REGISTRY: https://npm.pkg.github.com
   PACKAGE: "@iamnalinor/better-judge"
 
@@ -31,6 +30,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       integrity: ${{ steps.pack.outputs.integrity }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -43,12 +43,15 @@ jobs:
         with:
           node-version: "24"
       - name: Validate release source and packager
+        id: release
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           test -f packages/better-judge/scripts/verify-pack.ts ||
             { echo "::error::Better Judge packaging from PR #10 is required"; exit 1; }
-          bash .github/scripts/check-release-source.sh "$SOURCE_SHA" "$GITHUB_SHA" "$VERSION"
+          version="$(bash .github/scripts/check-release-source.sh "$SOURCE_SHA" "$GITHUB_SHA")"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          bash .github/scripts/release-source.test.sh
           bash .github/scripts/release-archive.test.sh
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bunx --no-install playwright install --with-deps chromium
@@ -56,6 +59,8 @@ jobs:
       - run: bun run build
       - name: Pack and test the archive once
         id: pack
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           archive="$RUNNER_TEMP/better-judge.tgz"
           bun run verify-pack "$archive"
@@ -120,6 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NODE_AUTH_TOKEN: ${{ github.token }}
           INTEGRITY: ${{ needs.pack.outputs.integrity }}
+          VERSION: ${{ needs.pack.outputs.version }}
         run: |
           archive="$RUNNER_TEMP/pack/better-judge.tgz"
           bash .github/scripts/verify-release-archive.sh "$archive" "$INTEGRITY" "$GITHUB_SHA"
