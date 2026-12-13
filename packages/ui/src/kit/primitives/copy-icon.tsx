@@ -125,7 +125,7 @@ const copyAppearance = {
 } as const;
 
 const CopyButton = ({
-  compact = false,
+  compact,
   text,
   title = "Скопировать код",
   variant,
@@ -133,7 +133,7 @@ const CopyButton = ({
   const { close, handleCopy, status } = useCopyStatus(text);
   const isCopied = status === "copied";
   const label = isCopied ? "Скопировано" : title;
-  const appearance = copyAppearance[variant ?? (compact ? "compact" : "regular")];
+  const appearance = copyAppearance[variant ?? (compact === true ? "compact" : "regular")];
   return (
     <span className="relative flex shrink-0">
       <button
@@ -151,9 +151,11 @@ const CopyButton = ({
           <Copy className={appearance.copy} size={appearance.icon} />
         )}
       </button>
-      <span className="sr-only" role="status">
-        {isCopied ? "Скопировано" : ""}
-      </span>
+      {variant === "error-panel" && (
+        <span className="sr-only" role="status">
+          {isCopied ? "Скопировано" : ""}
+        </span>
+      )}
       {typeof status === "object" && status !== null && (
         <CopyFailure error={status.error} onClose={close} text={text} />
       )}
