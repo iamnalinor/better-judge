@@ -4,9 +4,10 @@ import { useLoaderData } from "react-router";
 import {
   contestHref,
   ContestsSkeleton,
+  ERROR_PAGE_LAYOUT,
   type ErrorCopy,
   ErrorPanel,
-  LAYOUT_PAGE,
+  errorPanelSummary,
   RunPageSkeleton,
   RunsSkeleton,
   StandingsSkeleton,
@@ -56,12 +57,11 @@ const RestoreAccountError = ({
   const { pathname } = router.useLocation();
   const Link = router.Link;
   const params = new URLSearchParams({ next: pathname });
-  const diagnostic = error.summary ?? error.diagnostic ?? error.description;
   if (contestId !== undefined) {
     params.set("contestId", contestId);
   }
   return (
-    <main className={`${LAYOUT_PAGE} flex flex-1 items-center justify-center py-8`}>
+    <main className={ERROR_PAGE_LAYOUT}>
       <ErrorPanel
         actions={
           <>
@@ -83,10 +83,9 @@ const RestoreAccountError = ({
             </Link>
           </>
         }
-        copyText={`${RESTORE_OPERATION}. ${diagnostic}`}
-        description={error.userMessage ?? error.title}
-        summary={diagnostic}
-        title={RESTORE_OPERATION}
+        description={error.description}
+        summary={errorPanelSummary(error, RESTORE_OPERATION)}
+        title={error.kind === "timeout" ? error.title : RESTORE_OPERATION}
       />
     </main>
   );

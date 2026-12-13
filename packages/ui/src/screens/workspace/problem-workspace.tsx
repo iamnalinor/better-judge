@@ -175,6 +175,7 @@ const WorkspaceContent = ({
         onRetry={() => {
           void model.statusQuery.refetch();
         }}
+        operation={`Не удалось загрузить данные контеста №${contestId}`}
       />
     );
   }

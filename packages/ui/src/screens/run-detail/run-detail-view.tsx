@@ -56,7 +56,13 @@ const RunErrorState = ({
       />
     );
   }
-  return <PageQueryError error={error} onRetry={onRetry} />;
+  return (
+    <PageQueryError
+      error={error}
+      onRetry={onRetry}
+      operation={`Не удалось загрузить посылку №${rawRunId} в контесте №${contestId}`}
+    />
+  );
 };
 
 const useRunDocument = (run: RunDetails | undefined) => {

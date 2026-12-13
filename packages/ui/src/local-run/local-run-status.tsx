@@ -14,7 +14,9 @@ export const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JS
         Локальный запуск отменён.
       </div>
     )}
-    {state.error !== null && <ErrorPanel summary={state.error} title="Ошибка локального запуска" />}
+    {state.error !== null && (
+      <ErrorPanel compact summary={state.error} title="Ошибка локального запуска" />
+    )}
     {state.report !== null && (
       <LocalRunResult report={state.report} submittedTests={state.submittedTests} />
     )}

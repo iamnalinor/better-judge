@@ -335,10 +335,8 @@ describe("workspace submission", () => {
     await settle();
     expect(screen.getByText("a + b")).toBeVisible();
     expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
-    expect(
-      screen.getByRole("heading", { name: "Не удалось загрузить данные задачи" }),
-    ).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Сервер не ответил вовремя");
+    expect(screen.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить данные задачи");
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     await settle();
     expect(screen.getByText("a + b")).toBeVisible();

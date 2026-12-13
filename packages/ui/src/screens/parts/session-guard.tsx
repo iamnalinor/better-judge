@@ -65,6 +65,7 @@ const OpenContest = ({
         setFailure(null);
         setAttempt((value) => value + 1);
       }}
+      operation={`Не удалось открыть контест №${contestRef.contestId}`}
     />
   );
 };

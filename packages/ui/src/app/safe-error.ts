@@ -2,6 +2,7 @@ import {
   isProviderError,
   type ProviderError,
   type ProviderErrorKind,
+  redactDiagnosticSecrets,
 } from "@better-judge/contract";
 
 type ProviderDiagnostics = {
@@ -11,7 +12,10 @@ type ProviderDiagnostics = {
   readonly detail?: string;
 };
 
-export type SafeProviderError = ProviderDiagnostics & { readonly userMessage?: string };
+export type SafeProviderError = ProviderDiagnostics & {
+  readonly diagnostic: string;
+  readonly userMessage?: string;
+};
 
 export type SafeLogError =
   | ProviderDiagnostics
@@ -39,11 +43,45 @@ const diagnostics = (error: ProviderError): ProviderDiagnostics => {
   };
 };
 
+const failureReason = (error: ProviderError, detail: string | undefined): string | undefined => {
+  if (detail === undefined) {
+    return error.message === error.kind ? undefined : error.message;
+  }
+  if (error.uiDiagnostic?.endsWith(`: ${detail}`) === true) {
+    return undefined;
+  }
+  return error.requestDiagnostic === undefined ? `${error.kind}: ${detail}` : detail;
+};
+
+const diagnosticStatus = (error: ProviderError): string | undefined => {
+  const status = error.requestDiagnostic?.status ?? error.httpStatus;
+  return status === undefined ? undefined : `HTTP ${status}`;
+};
+
+const providerSummary = (error: ProviderError, detail: string | undefined): string => {
+  const request = error.requestDiagnostic;
+  const http = diagnosticStatus(error);
+  const reason = failureReason(error, detail);
+  const diagnostic = [
+    request?.operation,
+    request?.resource,
+    http,
+    reason === http || reason === `transport ${http ?? ""}` ? undefined : reason,
+    error.uiDiagnostic === reason ? undefined : error.uiDiagnostic,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return redactDiagnosticSecrets(diagnostic === "" ? error.kind : diagnostic);
+};
+
 export const projectProviderError = (error: ProviderError): SafeProviderError => {
   const userMessage = error.userMessage?.trim();
+  const metadata = diagnostics(error);
   return {
-    ...diagnostics(error),
-    ...(userMessage !== undefined && userMessage !== "" && { userMessage }),
+    ...metadata,
+    diagnostic: providerSummary(error, metadata.detail),
+    ...(userMessage !== undefined &&
+      userMessage !== "" && { userMessage: redactDiagnosticSecrets(userMessage) }),
   };
 };
 

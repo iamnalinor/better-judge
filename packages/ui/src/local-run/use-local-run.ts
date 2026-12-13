@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  diagnosticErrorText,
   isProviderError,
   type LocalTest,
+  redactDiagnosticSecrets,
   type RunJob,
   type Runner,
   type RunProgress,
@@ -29,10 +31,11 @@ const INITIAL_RUN_STATE: LocalRunState = {
 };
 
 const formatRunError = (error: unknown): string => {
-  if (isProviderError(error) && error.userMessage !== undefined) {
-    return error.userMessage;
-  }
-  return error instanceof Error && error.message.length > 0 ? error.message : String(error);
+  const message =
+    error instanceof Error && error.message !== "" ? error.message : diagnosticErrorText(error);
+  const reason =
+    isProviderError(error) && error.userMessage !== undefined ? error.userMessage : message;
+  return redactDiagnosticSecrets(reason ?? "Браузер не сообщил причину");
 };
 
 const buildFailureState = (

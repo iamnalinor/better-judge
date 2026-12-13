@@ -10,6 +10,7 @@ import {
 } from "../../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
+import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { CONTEST_ROW_COLS, ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
@@ -270,9 +271,8 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
   }
   if (isCatalogUnavailable) {
     return (
-      <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
-        <h1 className="m-0 mb-2 text-headline font-bold">Каталог недоступен</h1>
-        <p className="text-muted">Открой контест по ссылке.</p>
+      <main className={ERROR_PAGE_LAYOUT}>
+        <ErrorPanel description="Открой контест по ссылке." title="Каталог недоступен" />
       </main>
     );
   }

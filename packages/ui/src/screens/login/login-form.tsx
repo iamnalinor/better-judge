@@ -187,7 +187,10 @@ export const LoginFormBody = ({
           id={`${formId}-error`}
           role="alert"
         >
-          <span>{errorText}</span>
+          <span className="min-w-0 wrap-break-word whitespace-pre-wrap">
+            {canCopyError && "Вход в eJudge · "}
+            <span>{errorText}</span>
+          </span>
           {canCopyError && (
             <CopyIcon compact text={`Вход в eJudge · ${errorText}`} title="Скопировать ошибку" />
           )}

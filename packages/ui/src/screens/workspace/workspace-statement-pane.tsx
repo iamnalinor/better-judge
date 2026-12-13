@@ -18,7 +18,7 @@ import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Tabs } from "../../kit/primitives/tabs.tsx";
-import { describeUiError } from "../parts/error-view.ts";
+import { describeUiError, errorPanelSummary } from "../parts/error-view.ts";
 import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
 import { DeadlineStrip } from "./deadline-helpers.tsx";
 import { StatementBody } from "./statement/statement-body.tsx";
@@ -95,7 +95,6 @@ const PaneQueryError = ({
   readonly onRetry: () => void;
 }): JSX.Element => {
   const copy = describeUiError(error);
-  const diagnostic = copy.summary ?? copy.diagnostic ?? copy.description;
   return (
     <div className="p-4">
       <ErrorPanel
@@ -105,10 +104,9 @@ const PaneQueryError = ({
           </Button>
         }
         compact
-        copyText={`${context}. ${diagnostic}`}
-        description={copy.userMessage ?? copy.title}
-        summary={diagnostic}
-        title={context}
+        description={copy.description}
+        summary={errorPanelSummary(copy, context)}
+        title={copy.kind === "timeout" ? copy.title : context}
       />
     </div>
   );

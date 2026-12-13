@@ -15,7 +15,7 @@ import { RunPanelSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { ChevronLeft, External } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
-import { describeUiError } from "../parts/error-view.ts";
+import { describeUiError, errorPanelSummary } from "../parts/error-view.ts";
 import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
 import { RunCode, type RunCodeHandle } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
@@ -130,7 +130,6 @@ export const EmbeddedRunDetail = ({
   }
   if (runQuery.isError) {
     const copy = describeUiError(runQuery.error);
-    const diagnostic = copy.summary ?? copy.diagnostic ?? copy.description;
     const operation = /^\d{1,15}$/u.test(runId)
       ? `Не удалось загрузить посылку №${runId}`
       : "Не удалось загрузить посылку";
@@ -149,10 +148,9 @@ export const EmbeddedRunDetail = ({
             </Button>
           }
           compact
-          copyText={`${operation}. ${diagnostic}`}
-          description={copy.userMessage ?? copy.title}
-          summary={diagnostic}
-          title={operation}
+          description={copy.description}
+          summary={errorPanelSummary(copy, operation)}
+          title={copy.kind === "timeout" ? copy.title : operation}
         />
       </div>
     );

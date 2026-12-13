@@ -202,7 +202,7 @@ const SidebarDiagnostics = ({
   readonly messages: SidebarResults["diagnostics"];
 }): JSX.Element => (
   <div className="flex items-start gap-1 px-3 py-2 text-caption text-bad" role="alert">
-    <ul className="m-0 min-w-0 flex-1 list-none space-y-1 p-0 wrap-break-word">
+    <ul className="m-0 min-w-0 flex-1 list-none space-y-1 p-0 wrap-break-word whitespace-pre-wrap">
       {messages.map(({ key, message }) => (
         <li key={key}>{message}</li>
       ))}

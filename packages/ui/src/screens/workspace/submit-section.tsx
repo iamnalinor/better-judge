@@ -1,11 +1,11 @@
 import type { JSX } from "react";
 
-import type { ErrorCopy } from "../parts/error-view.ts";
-
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Check, Spinner, Upload } from "../../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
+import { CopyIcon } from "../parts/copy-icon.tsx";
+import { type ErrorCopy, errorPanelSummary } from "../parts/error-view.ts";
 
 export type SubmitNoticeProps = {
   readonly error: ErrorCopy | null;
@@ -23,6 +23,7 @@ export const SubmitErrorBanner = ({
     return null;
   }
   const isOutcomeUnknown = copy.kind === "submitOutcomeUnknown";
+  const diagnostic = errorPanelSummary(copy);
 
   return (
     <div
@@ -31,9 +32,14 @@ export const SubmitErrorBanner = ({
     >
       <div className="flex flex-col gap-0.5">
         <span className="font-semibold text-ink">{copy.title}</span>
-        <span className="text-muted">{copy.description}</span>
-        {copy.summary !== undefined && (
-          <code className="mt-1 font-mono text-caption text-muted">{copy.summary}</code>
+        {copy.description !== "" && <span className="text-muted">{copy.description}</span>}
+        {diagnostic !== "" && (
+          <div className="flex items-start gap-1">
+            <code className="min-w-0 font-mono text-caption wrap-break-word whitespace-pre-wrap text-muted">
+              {diagnostic}
+            </code>
+            <CopyIcon compact text={diagnostic} title="Скопировать ошибку" />
+          </div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">

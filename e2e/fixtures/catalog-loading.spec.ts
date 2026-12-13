@@ -157,13 +157,15 @@ test("shows a copyable restore failure and retries the same direct link", async 
     page.getByRole("heading", { name: "Не удалось восстановить вход в eJudge" }),
   ).toBeVisible();
   const diagnostic = page.locator("code").filter({ hasText: /HTTP 503/u });
+  await expect(diagnostic).toContainText("Не удалось восстановить вход в eJudge");
+  await expect(diagnostic).toContainText("user-contests-json");
   await expect(diagnostic).not.toContainText("private fixture reply");
   await page.getByRole("button", { name: "Скопировать ошибку" }).click();
   await expect
     .poll(
       async () => await page.evaluate(async () => await globalThis.navigator.clipboard.readText()),
     )
-    .toBe(`Не удалось восстановить вход в eJudge. ${await diagnostic.textContent()}`);
+    .toBe(await diagnostic.textContent());
   await expect(page).toHaveURL(/\/contests\/77\/runs\?/u);
   await page.getByRole("button", { name: "Повторить", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Мои посылки" })).toBeVisible();
