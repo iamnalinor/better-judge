@@ -167,7 +167,21 @@ test("shows a copyable restore failure and retries the same direct link", async 
     )
     .toBe(await diagnostic.textContent());
   await expect(page).toHaveURL(/\/contests\/77\/runs\?/u);
-  await page.getByRole("button", { name: "Повторить", exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const retry = page.getByRole("button", { name: "Повторить", exact: true });
+  const signIn = page.getByRole("link", { name: "Войти заново", exact: true });
+  const icon = retry.locator("svg");
+  await expect(icon).toHaveAttribute("aria-hidden", "true");
+  await expect(icon).toHaveAttribute("width", "16");
+  const button = await retry.boundingBox();
+  const next = await signIn.boundingBox();
+  if (button === null || next === null) {
+    throw new Error("Restore actions must remain visible on a narrow screen");
+  }
+  expect(button.x).toBeGreaterThanOrEqual(0);
+  expect(button.x + button.width).toBeLessThanOrEqual(next.x);
+  expect(next.x + next.width).toBeLessThanOrEqual(320);
+  await retry.click();
   await expect(page.getByRole("heading", { name: "Мои посылки" })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/contests/77/runs");
 });

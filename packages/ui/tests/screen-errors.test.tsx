@@ -77,7 +77,10 @@ describe("screen errors", () => {
       );
       await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
       expect(await navigator.clipboard.readText()).toBe(diagnostic);
-      await user.click(screen.getByRole("button", { name: "Повторить" }));
+      const retryButton = screen.getByRole("button", { name: /^Повторить$/u });
+      expect(retryButton.firstElementChild).toHaveAttribute("aria-hidden", "true");
+      expect(retryButton.firstElementChild).toHaveAttribute("stroke", "currentColor");
+      await user.click(retryButton);
       expect(retry).toHaveBeenCalledOnce();
       expect(projectErrorForLog(error)).not.toHaveProperty("uiDiagnostic");
     },

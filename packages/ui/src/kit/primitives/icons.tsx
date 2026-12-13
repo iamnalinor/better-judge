@@ -64,6 +64,12 @@ export const Copy: IconComponent = make(
     <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
   </>,
 );
+export const RotateCw: IconComponent = make(
+  <>
+    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+    <path d="M21 3v5h-5" />
+  </>,
+);
 export const External: IconComponent = make(
   <>
     <path d="M15 3h6v6M10 14 21 3" />

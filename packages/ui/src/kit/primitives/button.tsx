@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, JSX, ReactNode } from "react";
 
-import { Spinner } from "./icons.tsx";
+import { RotateCw, Spinner } from "./icons.tsx";
 
 export type ButtonVariant = "danger" | "ghost" | "primary" | "secondary";
 export type ButtonSize = "icon" | "lg" | "md" | "sm";
@@ -66,4 +66,11 @@ export const Button = ({
     {loading && <Spinner />}
     {children}
   </button>
+);
+
+export const RetryButton = (props: Pick<ButtonProps, "onClick" | "size">): JSX.Element => (
+  <Button {...props} variant="primary">
+    <RotateCw className="shrink-0" />
+    Повторить
+  </Button>
 );

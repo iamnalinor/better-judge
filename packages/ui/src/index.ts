@@ -99,6 +99,7 @@ export {
   type ButtonProps,
   type ButtonSize,
   type ButtonVariant,
+  RetryButton,
 } from "./kit/primitives/button.tsx";
 export {
   Field,

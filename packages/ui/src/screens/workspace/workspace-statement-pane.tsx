@@ -16,7 +16,7 @@ import type { AttachmentLoader } from "./statement/statement-attachments.ts";
 
 import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
-import { Button } from "../../kit/primitives/button.tsx";
+import { RetryButton } from "../../kit/primitives/button.tsx";
 import { Tabs } from "../../kit/primitives/tabs.tsx";
 import { describePageError, errorPanelSummary } from "../parts/error-view.ts";
 import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
@@ -100,11 +100,7 @@ const PaneQueryError = ({
   return (
     <div className="p-4">
       <ErrorPanel
-        actions={
-          <Button onClick={onRetry} size="sm" variant="primary">
-            Повторить
-          </Button>
-        }
+        actions={<RetryButton onClick={onRetry} size="sm" />}
         compact
         description={copy.description}
         summary={errorPanelSummary(copy)}
