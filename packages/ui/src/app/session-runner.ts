@@ -12,8 +12,11 @@ import type { ReauthCoordinator } from "./reauth-coordinator.ts";
 import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
 
 export type RunWithSessionOptions = {
-  /** Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never auto-retry. */
-  readonly retryOnSessionExpired?: boolean;
+  /**
+  Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never
+  auto-retry. A function is asked once the session has expired.
+  */
+  readonly retryOnSessionExpired?: (() => boolean) | boolean;
   readonly retryCatalogStatus?: RetryCatalogStatus;
   readonly signal?: AbortSignal;
 };
@@ -93,6 +96,11 @@ const obtainRefreshedSession = async (
   }
 };
 
+const isRetryOptedIn = (options: RunWithSessionOptions | undefined): boolean => {
+  const optIn = options?.retryOnSessionExpired;
+  return typeof optIn === "function" ? optIn() : optIn === true;
+};
+
 const recoverSession = async (
   deps: RunnerDeps,
   failure: {
@@ -106,8 +114,9 @@ const recoverSession = async (
     throw error;
   }
   deps.connection.reportSuccess();
-  const { retryCatalogStatus, retryOnSessionExpired } = options ?? {};
-  if (retryOnSessionExpired !== true && retryCatalogStatus !== undefined) {
+  const { retryCatalogStatus } = options ?? {};
+  const isOptedIn = isRetryOptedIn(options);
+  if (!isOptedIn && retryCatalogStatus !== undefined) {
     throw error;
   }
   const latest = readUnloggedSession(deps.registry, started);
@@ -120,7 +129,7 @@ const recoverSession = async (
     error,
     options,
   });
-  if (refreshed === null || retryOnSessionExpired !== true) {
+  if (refreshed === null || !isOptedIn) {
     throw error;
   }
 };

@@ -253,7 +253,11 @@ const setupSessions = (config: ContestAppConfig, deps: SessionDeps) => {
       if (account.getUser() === undefined) {
         throw accountRequired();
       }
-      return await account.renew(context.ref, signal, context.retryCatalogStatus);
+      const { retryCatalogStatus } = context;
+      return await account.renew(context.ref, {
+        ...(signal !== undefined && { signal }),
+        ...(retryCatalogStatus !== undefined && { retryCatalogStatus }),
+      });
     }
     if (config.onSessionExpired !== undefined) {
       return await config.onSessionExpired(context, signal);

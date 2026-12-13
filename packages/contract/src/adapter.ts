@@ -83,12 +83,8 @@ const adaptAccount = (
                   catalog({ transport: provider.transport, instance }),
                 ).load(signal),
             },
-      enter: async (id, signal, retryCatalogStatus) =>
-        await decorateSession(
-          provider,
-          matching,
-          await account.enter(id, signal, retryCatalogStatus),
-        ),
+      enter: async (id, options) =>
+        await decorateSession(provider, matching, await account.enter(id, options)),
     };
   };
   const restore = access.restore;

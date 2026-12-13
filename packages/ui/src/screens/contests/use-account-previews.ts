@@ -196,7 +196,7 @@ const loadAccountPreview = async (
   signal.throwIfAborted();
   checkAccount();
   const retry = catalogStatusRetry(signal, checkAccount);
-  await app.account?.enter(ref, retry.readStatus);
+  await app.account?.enter(ref, { retryCatalogStatus: retry.readStatus });
   signal.throwIfAborted();
   checkAccount();
   return await app.runWithSession(
@@ -205,9 +205,8 @@ const loadAccountPreview = async (
     {
       signal,
       retryCatalogStatus: retry.readStatus,
-      get retryOnSessionExpired() {
-        return retry.hasRemaining();
-      },
+      // Asked when the session expires: the attempts spent meanwhile count.
+      retryOnSessionExpired: () => retry.hasRemaining(),
     },
   );
 };
