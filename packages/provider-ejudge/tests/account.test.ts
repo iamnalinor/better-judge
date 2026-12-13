@@ -475,16 +475,19 @@ it("delegates the catalog's initial status retry without entering again or retry
     return await read();
   };
   const session = await account.enter("2", undefined, retryStatus);
-  const cachedBudget = vi.fn<RetryCatalogStatus>();
-  await expect(session.readCatalogStatus?.(cachedBudget)).resolves.toMatchObject({
+  const recordRead = vi.fn();
+  const readWithBudget: RetryCatalogStatus = async (read) => {
+    recordRead();
+    return await read();
+  };
+  await expect(session.readCatalogStatus?.(readWithBudget)).resolves.toMatchObject({
     ref: { contestId: "2" },
   });
-  expect(cachedBudget).not.toHaveBeenCalled();
-  const freshBudget = vi.fn<RetryCatalogStatus>(async (read) => await read());
-  await expect(session.readCatalogStatus?.(freshBudget)).resolves.toMatchObject({
+  expect(recordRead).not.toHaveBeenCalled();
+  await expect(session.readCatalogStatus?.(readWithBudget)).resolves.toMatchObject({
     ref: { contestId: "2" },
   });
-  expect(freshBudget).toHaveBeenCalledOnce();
+  expect(recordRead).toHaveBeenCalledOnce();
   expect(send.mock.calls.map(([r]) => r.body?.get("action"))).toEqual([
     "login-json",
     "user-contests-json",
