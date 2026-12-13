@@ -83,6 +83,14 @@ const formatDeadlineDisplay = (
   const remainingMs = note.at - nowMs;
   const tooltip = buildTooltip(note);
 
+  if (note.headerLabel !== undefined) {
+    return {
+      isUrgent: false,
+      label: note.headerLabel,
+      tooltip,
+    };
+  }
+
   if (note.title === "Дедлайн" && note.problemId === undefined) {
     return {
       isUrgent: isUpcoming && remainingMs < ONE_DAY_MS,

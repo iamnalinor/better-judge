@@ -366,4 +366,33 @@ describe("header widgets", () => {
     );
     app.dispose();
   });
+
+  it("renders a site adapter's custom headerLabel directly", async () => {
+    const now = Date.now();
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    app.setSession({
+      ...createMockSession(),
+      deadlines: {
+        load: () =>
+          Promise.resolve([
+            {
+              at: now - 3_600_000,
+              title: "Дедлайн",
+              headerLabel: "Загрузка со штрафом 0.5x",
+            },
+          ]),
+      },
+    });
+
+    render(
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={["/ejudge/2401/1"]}>
+          <DeadlineBadge />
+        </MemoryRouter>
+      </ContestAppProvider>,
+    );
+
+    expect(await screen.findByText("Загрузка со штрафом 0.5x")).toBeVisible();
+    app.dispose();
+  });
 });

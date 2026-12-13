@@ -61,6 +61,8 @@ export type DeadlineNote = {
   readonly title: string;
   /** Provider wording that explains the consequence for the participant. */
   readonly note?: string;
+  /** Ready-to-render header text supplied by a site adapter; keeps `at` for the catalog. */
+  readonly headerLabel?: string;
   /** After this moment submissions close, so the UI can explain a disabled submit action. */
   readonly blocksSubmission?: boolean;
 };
