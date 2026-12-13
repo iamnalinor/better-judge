@@ -72,7 +72,7 @@ describe("standings availability", () => {
       { maximum: 100, score: 30, verdict: { kind: "OK" }, tone: "partial" },
       { maximum: 100, score: 0, verdict: { kind: "OK" }, tone: "zero" },
       { maximum: undefined, score: 9, verdict: { kind: "OK" }, tone: "OK" },
-      { maximum: 0, score: 7, verdict: { kind: "WA" }, tone: "none" },
+      { maximum: 0, score: 7, verdict: { kind: "PT" }, tone: "none" },
     ] as const;
     const problems = marks.map(({ maximum }, index) => ({
       id: problemId(String(index + 1)),

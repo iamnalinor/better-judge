@@ -1,8 +1,7 @@
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, type RefObject, useEffect, useRef, useState } from "react";
 
 import { diagnosticErrorText, redactDiagnosticSecrets } from "@better-judge/contract";
 
-import { Modal } from "../overlays/modal.tsx";
 import { Check, Copy } from "./icons.tsx";
 
 type CopyIconProps = {
@@ -10,50 +9,21 @@ type CopyIconProps = {
   readonly title?: string;
   readonly compact?: boolean;
   readonly variant?: "error-panel";
+  readonly copySource?: RefObject<HTMLElement | null>;
 };
 
-const CopyFailure = ({
-  error,
-  onClose,
-  text,
-}: {
-  readonly error: string;
-  readonly onClose: () => void;
-  readonly text: string;
-}): JSX.Element => {
-  const textRef = useRef<HTMLPreElement>(null);
-
-  const selectText = (): void => {
-    const node = textRef.current;
-    const selection = document.getSelection();
-    if (node === null || selection === null) {
-      return;
-    }
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  };
-
-  return (
-    <Modal onClose={onClose} open title="Не удалось скопировать">
-      <p className="mt-0 mb-3 text-subhead wrap-break-word text-bad">{error}</p>
-      <p className="mt-0 mb-2 text-subhead text-muted">Выделите текст и скопируйте его вручную.</p>
-      <pre
-        className="m-0 max-h-56 overflow-auto rounded-md border border-rule bg-wash px-3 py-2 font-mono text-footnote whitespace-pre-wrap text-ink select-text"
-        ref={textRef}
-      >
-        {text}
-      </pre>
-      <button
-        className="bj-press mt-3 min-h-11 rounded-md border border-rule bg-card px-3 text-subhead font-semibold text-ink hover:bg-wash"
-        onClick={selectText}
-        type="button"
-      >
-        Выделить текст
-      </button>
-    </Modal>
-  );
+const selectCopyText = (node: HTMLElement | null | undefined, text: string): void => {
+  if (node?.textContent !== text || !node.isConnected) {
+    return;
+  }
+  const selection = document.getSelection();
+  if (selection === null) {
+    return;
+  }
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  selection.removeAllRanges();
+  selection.addRange(range);
 };
 
 const writeClipboard = async (text: string): Promise<string | undefined> => {
@@ -74,9 +44,8 @@ const writeClipboard = async (text: string): Promise<string | undefined> => {
   }
 };
 
-const useCopyStatus = (text: string) => {
-  type CopyStatus = "copied" | null | { readonly error: string };
-  const [status, setStatus] = useState<CopyStatus>(null);
+const useCopyStatus = (text: string, copySource: CopyIconProps["copySource"]) => {
+  const [isCopied, setIsCopied] = useState(false);
   const timerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
   const attemptRef = useRef(0);
 
@@ -95,27 +64,24 @@ const useCopyStatus = (text: string) => {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    setStatus(null);
+    setIsCopied(false);
     const failure = await writeClipboard(text);
     if (attempt !== attemptRef.current) {
       return;
     }
-    setStatus(failure === undefined ? "copied" : { error: failure });
-    if (failure === undefined) {
-      timerRef.current = setTimeout(() => {
-        setStatus(null);
-        timerRef.current = null;
-      }, 1600);
+    if (failure !== undefined) {
+      globalThis.alert(`Не удалось скопировать\n\n${failure}`);
+      selectCopyText(copySource?.current, text);
+      return;
     }
+    setIsCopied(true);
+    timerRef.current = setTimeout(() => {
+      setIsCopied(false);
+      timerRef.current = null;
+    }, 1600);
   };
 
-  return {
-    status,
-    handleCopy,
-    close: () => {
-      setStatus(null);
-    },
-  };
+  return { handleCopy, isCopied };
 };
 
 const copyAppearance = {
@@ -126,12 +92,12 @@ const copyAppearance = {
 
 const CopyButton = ({
   compact,
+  copySource,
   text,
   title = "Скопировать код",
   variant,
 }: CopyIconProps): JSX.Element => {
-  const { close, handleCopy, status } = useCopyStatus(text);
-  const isCopied = status === "copied";
+  const { handleCopy, isCopied } = useCopyStatus(text, copySource);
   const label = isCopied ? "Скопировано" : title;
   const appearance = copyAppearance[variant ?? (compact === true ? "compact" : "regular")];
   return (
@@ -155,9 +121,6 @@ const CopyButton = ({
         <span className="sr-only" role="status">
           {isCopied ? "Скопировано" : ""}
         </span>
-      )}
-      {typeof status === "object" && status !== null && (
-        <CopyFailure error={status.error} onClose={close} text={text} />
       )}
     </span>
   );

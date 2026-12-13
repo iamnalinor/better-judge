@@ -183,20 +183,29 @@ const SampleBox = ({
 }: {
   readonly label: string;
   readonly value: string;
-}): JSX.Element => (
-  <div className="bj-statement-sample min-w-0 rounded-md px-3 py-2.5">
-    <div className="mb-1 flex items-center justify-between gap-2">
-      <span className="text-caption text-faint">{label}</span>
-      <CopyIcon compact text={value} title={`Скопировать ${label.toLowerCase()}`} />
+}): JSX.Element => {
+  const sampleRef = useRef<HTMLElement>(null);
+  return (
+    <div className="bj-statement-sample min-w-0 rounded-md px-3 py-2.5">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="text-caption text-faint">{label}</span>
+        <CopyIcon
+          compact
+          copySource={sampleRef}
+          text={value}
+          title={`Скопировать ${label.toLowerCase()}`}
+        />
+      </div>
+      <code
+        className="block overflow-x-auto font-mono text-footnote whitespace-pre"
+        data-bj-sample-code=""
+        ref={sampleRef}
+      >
+        {value}
+      </code>
     </div>
-    <code
-      className="block overflow-x-auto font-mono text-footnote whitespace-pre"
-      data-bj-sample-code=""
-    >
-      {value}
-    </code>
-  </div>
-);
+  );
+};
 
 const SampleFields = ({ sample }: { readonly sample: SampleTest }): JSX.Element => (
   <div className="grid grid-cols-1 gap-2">

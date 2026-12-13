@@ -34,6 +34,24 @@ type ReauthFormProps = {
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
 };
 
+const ReauthError = ({
+  error,
+  id,
+}: {
+  readonly error: string;
+  readonly id: string;
+}): JSX.Element => {
+  const errorRef = useRef<HTMLSpanElement>(null);
+  return (
+    <div className="flex items-start gap-2 text-footnote text-bad" id={id} role="alert">
+      <span className="min-w-0 wrap-break-word whitespace-pre-wrap" ref={errorRef}>
+        {error}
+      </span>
+      <CopyIcon compact copySource={errorRef} text={error} title="Скопировать ошибку" />
+    </div>
+  );
+};
+
 const ReauthForm = ({
   busy,
   error,
@@ -96,12 +114,7 @@ const ReauthForm = ({
           }}
           ref={passwordRef}
         />
-        {hasError && (
-          <div className="flex items-start gap-2 text-footnote text-bad" id={errorId} role="alert">
-            <span className="min-w-0 wrap-break-word whitespace-pre-wrap">{error}</span>
-            <CopyIcon compact text={error} title="Скопировать ошибку" />
-          </div>
-        )}
+        {hasError && <ReauthError error={error} id={errorId} />}
       </Field>
       <Button
         className="mt-1 w-full"

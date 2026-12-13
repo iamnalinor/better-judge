@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, useRef } from "react";
 
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
@@ -19,6 +19,7 @@ export const SubmitErrorBanner = ({
   onCheckRuns,
   onDismiss,
 }: SubmitNoticeProps): JSX.Element | null => {
+  const errorRef = useRef<HTMLElement>(null);
   if (copy === null) {
     return null;
   }
@@ -35,10 +36,13 @@ export const SubmitErrorBanner = ({
         {copy.description !== "" && <span className="text-muted">{copy.description}</span>}
         {diagnostic !== "" && (
           <div className="flex items-start gap-1">
-            <code className="min-w-0 font-mono text-caption wrap-break-word whitespace-pre-wrap text-muted">
+            <code
+              className="min-w-0 font-mono text-caption wrap-break-word whitespace-pre-wrap text-muted"
+              ref={errorRef}
+            >
               {diagnostic}
             </code>
-            <CopyIcon compact text={diagnostic} title="Скопировать ошибку" />
+            <CopyIcon compact copySource={errorRef} text={diagnostic} title="Скопировать ошибку" />
           </div>
         )}
       </div>
