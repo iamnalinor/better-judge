@@ -29,7 +29,7 @@ export type SubmissionsPanelProps = {
   readonly editorCode: string;
 };
 
-const SUBMISSION_COLUMNS = "grid grid-cols-[56px_minmax(0,1fr)_auto] gap-2 px-5";
+const SUBMISSION_COLUMNS = "grid grid-cols-[5.75rem_minmax(0,1fr)_auto] gap-2 px-5";
 
 const SubmissionsListHeader = (): JSX.Element => (
   <div
@@ -83,9 +83,7 @@ const RunRowButton = ({
       }}
       type="button"
     >
-      <FadingText className="min-w-0 font-semibold text-muted" title={run.id}>
-        {run.id}
-      </FadingText>
+      <span className="font-semibold whitespace-nowrap text-muted tabular-nums">{run.id}</span>
       {isTransitional ? (
         <span className="flex min-w-0 items-center gap-2 text-muted">
           <Spinner size={13} />

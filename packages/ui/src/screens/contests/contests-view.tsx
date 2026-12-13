@@ -264,7 +264,7 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
   if (isCatalogUnavailable) {
     return (
       <main className={ERROR_PAGE_LAYOUT}>
-        <ErrorPanel description="Открой контест по ссылке." title="Каталог недоступен" />
+        <ErrorPanel description="Открой контест по ссылке" title="Каталог недоступен" />
       </main>
     );
   }

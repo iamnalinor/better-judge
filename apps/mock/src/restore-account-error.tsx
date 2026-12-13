@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { useLoaderData } from "react-router";
 
 import {
+  buildQueryHref,
   contestHref,
   ContestsSkeleton,
   ERROR_PAGE_LAYOUT,
@@ -11,6 +12,7 @@ import {
   RetryButton,
   RunPageSkeleton,
   RunsSkeleton,
+  sanitizeNextPath,
   StandingsSkeleton,
   StatementSkeleton,
   useRouterAdapter,
@@ -55,9 +57,13 @@ const RestoreAccountError = ({
   readonly onSignIn: () => void;
 }) => {
   const router = useRouterAdapter();
-  const { pathname } = router.useLocation();
+  const { pathname, search, hash } = router.useLocation();
   const Link = router.Link;
-  const params = new URLSearchParams({ next: pathname });
+  const params = new URLSearchParams();
+  const next = sanitizeNextPath(`${pathname}${search}${hash}`, router.basePath);
+  if (next !== null) {
+    params.set("next", next);
+  }
   if (contestId !== undefined) {
     params.set("contestId", contestId);
   }
@@ -74,7 +80,7 @@ const RestoreAccountError = ({
             <Link
               className="text-ink underline"
               onClick={onSignIn}
-              to={`${contestHref.login(router.basePath)}?${params}`}
+              to={buildQueryHref(contestHref.login(router.basePath), params)}
             >
               Войти заново
             </Link>

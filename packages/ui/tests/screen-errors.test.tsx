@@ -196,10 +196,39 @@ describe("screen errors", () => {
     });
     expect(describeUiError(error)).toMatchObject({
       title: "Контест недоступен",
-      description: "Контест ещё не начался или уже завершён.",
+      description: "Контест ещё не начался или уже завершён",
       summary: "contestNotRunning: CONTEST_STATE",
     });
   });
+
+  it.each([
+    [
+      "На этом сервере недоступен API общего входа eJudge.",
+      "На этом сервере недоступен API общего входа eJudge",
+    ],
+    [
+      "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
+      "Смените пароль на сайте eJudge, затем вернитесь в Better Judge",
+    ],
+    [
+      "Повторите запрос. Если ошибка повторится, сообщите о ней.",
+      "Повторите запрос. Если ошибка повторится, сообщите о ней.",
+    ],
+    ["Причина от внешнего провайдера.", "Причина от внешнего провайдера."],
+  ])(
+    "formats the panel description while keeping its diagnostic: %s",
+    (userMessage, description) => {
+      const error = providerError({ kind: "protocol", retryable: false }, null, {
+        userMessage,
+        uiDiagnostic: "Synthetic diagnostic.",
+      });
+      expect(describeUiError(error)).toMatchObject({
+        description,
+        userMessage,
+        summary: "Synthetic diagnostic.",
+      });
+    },
+  );
 
   it("keeps a neutral title when the provider gives no precise login reason", () => {
     expect(

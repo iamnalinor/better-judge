@@ -95,21 +95,33 @@ const QUOTED_VALUE = /"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*'/u.
 const HEADER_LABEL =
   /(\b(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*:[ \t]*)/u.source;
 const URL_CREDENTIALS = /(\bhttps?:\/\/)[^\s/@]+@/giu;
-const SECRET_LABEL =
-  /(\b(?:password|passwd|secret|sid|ejsid|(?:access[-_]|refresh[-_])?token)["']?[ \t]*[=:][ \t]*)/u
-    .source;
+const CREDENTIAL_LABEL = /password|passwd|secret|sid|ejsid/u.source;
+const SECRET_LABEL = String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access[-_]|refresh[-_])?token)["']?[ \t]*[=:][ \t]*)`;
+const STDERR_SECRET_LABEL = String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access|refresh|api|auth|csrf|id)[-_]token)["']?[ \t]*[=:][ \t]*)`;
+const CREDENTIAL_VALUE = String.raw`(?:${QUOTED_VALUE}|[^\s,;&"']+)`;
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
 const SECRET_HEADER = new RegExp(String.raw`${HEADER_LABEL}(?:${QUOTED_VALUE}|[^\r\n]*)`, "giu");
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
-const SECRET_VALUE = new RegExp(String.raw`${SECRET_LABEL}(?:${QUOTED_VALUE}|[^\s,;&"']+)`, "giu");
+const SECRET_VALUE = new RegExp(`${SECRET_LABEL}${CREDENTIAL_VALUE}`, "giu");
+// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
+const STDERR_SECRET_VALUE = new RegExp(`${STDERR_SECRET_LABEL}${CREDENTIAL_VALUE}`, "giu");
 
-/** Redacts labelled credentials from text presented locally, preserving ordinary details. */
-export const redactDiagnosticSecrets = (text: string): string =>
+const redactCredentials = (text: string, values: RegExp): string =>
   text
     .replaceAll(URL_CREDENTIALS, "$1[скрыто]@")
     .replaceAll(SECRET_HEADER, "$1[скрыто]")
     .replaceAll(/(\bbearer[ \t]+)[^\s,;"']+/giu, "$1[скрыто]")
-    .replaceAll(SECRET_VALUE, "$1[скрыто]");
+    .replaceAll(values, "$1[скрыто]");
+
+/** Redacts labelled credentials from text presented locally, preserving ordinary details. */
+export const redactDiagnosticSecrets = (text: string): string =>
+  redactCredentials(text, SECRET_VALUE);
+
+/** A bare token label in program output can refer to a lexer token. */
+export const redactStderrSecrets = (text: string): string =>
+  redactCredentials(text, STDERR_SECRET_VALUE).replaceAll(/\bhttps?:\/\/[^\s"'<>]+/giu, (url) =>
+    url.replaceAll(/([?&#]token=)[^&#]+/giu, "$1[скрыто]"),
+  );
 
 /** Reads a reported reason without serializing an arbitrary object or its cause. */
 export const diagnosticErrorText = (error: unknown): string | undefined => {
