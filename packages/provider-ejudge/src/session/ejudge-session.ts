@@ -225,7 +225,10 @@ export async function openSession(
       logout,
       user,
       status: legacy.status,
-      ...(ctx.shouldDeferDiscovery === true && { catalogStatus: data.catalogStatus }),
+      ...(ctx.shouldDeferDiscovery === true && {
+        catalogStatus: data.catalogStatus,
+        readCatalogStatus: data.readCatalogStatus,
+      }),
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
       ...submissions(api),

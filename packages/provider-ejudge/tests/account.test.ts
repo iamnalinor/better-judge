@@ -454,20 +454,37 @@ it("delegates the catalog's initial status retry without entering again or retry
     .mockResolvedValueOnce(Response.json(login))
     .mockResolvedValueOnce(ok({ contests: [] }))
     .mockResolvedValueOnce(ok({ ...login.result, contest_id: 2, SID: "cccccccccccccccc" }))
-    .mockRejectedValueOnce(new TypeError("disconnected"))
+    .mockResolvedValueOnce(
+      new Response("fixture reply", { status: 503, headers: { "Retry-After": "3" } }),
+    )
     .mockResolvedValueOnce(ok({ contest: { id: 2 } }))
-    .mockResolvedValueOnce(new Response("<div class=main_phrase></div>"));
+    .mockResolvedValueOnce(new Response("<div class=main_phrase></div>"))
+    .mockResolvedValueOnce(ok({ contest: { id: 2 } }));
   const provider = createEjudgeProvider({
     transport: { kind: "fetch", send },
     shouldDeferAccountDiscovery: true,
   });
   const account = await provider.account.login(instance, credentials);
   const retryStatus: RetryCatalogStatus = async (read) => {
-    await expect(read()).rejects.toMatchObject({ kind: "offline", retryable: true });
+    await expect(read()).rejects.toMatchObject({
+      kind: "protocol",
+      retryable: true,
+      httpStatus: 503,
+      retryAfterMs: 3000,
+    });
     return await read();
   };
   const session = await account.enter("2", undefined, retryStatus);
-  await expect(session.catalogStatus?.()).resolves.toMatchObject({ ref: { contestId: "2" } });
+  const cachedBudget = vi.fn<RetryCatalogStatus>();
+  await expect(session.readCatalogStatus?.(cachedBudget)).resolves.toMatchObject({
+    ref: { contestId: "2" },
+  });
+  expect(cachedBudget).not.toHaveBeenCalled();
+  const freshBudget = vi.fn<RetryCatalogStatus>(async (read) => await read());
+  await expect(session.readCatalogStatus?.(freshBudget)).resolves.toMatchObject({
+    ref: { contestId: "2" },
+  });
+  expect(freshBudget).toHaveBeenCalledOnce();
   expect(send.mock.calls.map(([r]) => r.body?.get("action"))).toEqual([
     "login-json",
     "user-contests-json",
@@ -475,6 +492,7 @@ it("delegates the catalog's initial status retry without entering again or retry
     "contest-status-json",
     "contest-status-json",
     "main-page",
+    "contest-status-json",
   ]);
   expect(send.mock.calls[3]?.[0].isReadOnly).toBeUndefined();
   expect(send.mock.calls[4]?.[0].isReadOnly).toBeUndefined();

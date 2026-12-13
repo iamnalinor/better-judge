@@ -50,9 +50,16 @@ describe("workspace source upload", () => {
     expect(editor).toHaveValue("new\n");
 
     const broken = new File(["old"], "broken.c");
-    vi.spyOn(broken, "text").mockRejectedValue(new Error("Cannot read data"));
+    vi.spyOn(broken, "text").mockRejectedValue(
+      new DOMException("Cannot read data SID=fixture-secret", "NotReadableError"),
+    );
     await user.upload(input, broken);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось прочитать файл");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      'Не удалось прочитать файл "broken.c". NotReadableError: Cannot read data SID=[скрыто]',
+    );
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(alert.textContent);
     expect(editor).toHaveValue("new\n");
     app.dispose();
   });

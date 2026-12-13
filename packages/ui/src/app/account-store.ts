@@ -38,7 +38,11 @@ type AccountStore = {
   readonly subscribe: (listener: () => void) => () => void;
   readonly catalog: AccountSession["catalog"]["load"];
   readonly enter: (ref: ContestRef, retryCatalogStatus?: RetryCatalogStatus) => Promise<void>;
-  readonly renew: (ref: ContestRef, signal?: AbortSignal) => Promise<ContestSession>;
+  readonly renew: (
+    ref: ContestRef,
+    signal?: AbortSignal,
+    retryCatalogStatus?: RetryCatalogStatus,
+  ) => Promise<ContestSession>;
   readonly signOut: (signal?: AbortSignal) => Promise<void>;
   readonly dispose: () => void;
 };
@@ -259,8 +263,11 @@ export const createAccountStore = (deps: AccountDeps): AccountStore => {
       state.openings.set(ref.contestId, pending);
       await pending;
     },
-    renew: async (ref, signal) =>
-      await open(auth.requireAccount(), ref, signal === undefined ? undefined : { signal }),
+    renew: async (ref, signal, retryCatalogStatus) =>
+      await open(auth.requireAccount(), ref, {
+        ...(signal !== undefined && { signal }),
+        ...(retryCatalogStatus !== undefined && { retryCatalogStatus }),
+      }),
     signOut: auth.signOut,
     dispose: auth.dispose,
   };

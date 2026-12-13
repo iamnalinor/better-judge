@@ -4,11 +4,11 @@ import {
   type ContestSession,
   type Credentials,
   type CredentialStore,
-  isProviderError,
   type Logger,
   noopLogger,
   type ProviderError,
-  providerError,
+  providerFailureForUi,
+  type RetryCatalogStatus,
   type UserIdentity,
 } from "@better-judge/contract";
 
@@ -22,6 +22,7 @@ export type SessionExpiredContext = {
   readonly user?: UserIdentity;
   readonly sessionVersion?: number;
   readonly error: ProviderError;
+  readonly retryCatalogStatus?: RetryCatalogStatus;
 };
 
 export type OnSessionExpired = (
@@ -103,39 +104,28 @@ const cancelActivePending = (store: ModalStore): void => {
   }
 };
 
-/** Query state retains this rejection, so omit provider diagnostics and the original cause. */
-const safeLoginFailure = (error: unknown): ProviderError => {
-  if (!isProviderError(error)) {
-    return providerError({ kind: "protocol", retryable: false }, undefined);
-  }
-  if (error.kind === "submitOutcomeUnknown") {
-    return providerError({ kind: error.kind, retryable: false }, undefined);
-  }
-  return providerError({ kind: error.kind, retryable: error.retryable }, undefined);
-};
-
 const handleLoginFailure = (
   store: ModalStore,
   attempt: { readonly pending: PendingModal; readonly prompt: ReauthPromptState },
-  error: unknown,
+  { error, password }: { readonly error: unknown; readonly password: string },
 ): void => {
   if (store.getPending() !== attempt.pending) {
     return;
   }
+  const failure = providerFailureForUi(error, password);
   if (
-    isProviderError(error) &&
-    (error.kind === "invalidCredentials" ||
-      (error.kind === "forbidden" && (error.userMessage?.trim() ?? "") !== ""))
+    failure.kind === "invalidCredentials" ||
+    (failure.kind === "forbidden" && (failure.userMessage?.trim() ?? "") !== "")
   ) {
     store.setPrompt({
       ...attempt.prompt,
       busy: false,
-      error: projectProviderError(error),
+      error: projectProviderError(failure),
       sessionMismatch: false,
     });
     return;
   }
-  store.rejectPending(safeLoginFailure(error));
+  store.rejectPending(failure);
 };
 
 type SubmitDeps = ModalChannelOptions & {
@@ -236,7 +226,7 @@ const createSubmit =
       const session = await provider.login(pending.ref, credentials, pending.signal);
       await completeLogin(deps, attempt, { session, password: credentials.password });
     } catch (error) {
-      handleLoginFailure(store, attempt, error);
+      handleLoginFailure(store, attempt, { error, password: credentials.password });
     }
   };
 

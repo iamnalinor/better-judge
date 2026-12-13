@@ -3,6 +3,7 @@ import {
   type ContestSession,
   isProviderError,
   type ProviderError,
+  type RetryCatalogStatus,
 } from "@better-judge/contract";
 
 import type { ConnectionMonitor } from "./connection-monitor.ts";
@@ -13,6 +14,7 @@ import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
 export type RunWithSessionOptions = {
   /** Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never auto-retry. */
   readonly retryOnSessionExpired?: boolean;
+  readonly retryCatalogStatus?: RetryCatalogStatus;
   readonly signal?: AbortSignal;
 };
 
@@ -64,10 +66,10 @@ const obtainRefreshedSession = async (
     readonly started: SessionSnapshot;
     readonly latest: ContestSession;
     readonly error: ProviderError;
-    readonly signal?: AbortSignal;
+    readonly options: RunWithSessionOptions | undefined;
   },
 ): Promise<ContestSession | null> => {
-  const { error, latest, signal, started } = context;
+  const { error, latest, options, started } = context;
   if (latest !== started.session) {
     return isMatchingSessionIdentity(latest, started.session) ? latest : null;
   }
@@ -78,8 +80,11 @@ const obtainRefreshedSession = async (
         user: started.session.user,
         sessionVersion: started.version,
         error,
+        ...(options?.retryCatalogStatus !== undefined && {
+          retryCatalogStatus: options.retryCatalogStatus,
+        }),
       },
-      signal,
+      options?.signal,
     );
     return resolveAfterRefresh(deps.registry, started, candidate);
   } catch (error_) {
@@ -101,6 +106,10 @@ const recoverSession = async (
     throw error;
   }
   deps.connection.reportSuccess();
+  const { retryCatalogStatus, retryOnSessionExpired } = options ?? {};
+  if (retryOnSessionExpired !== true && retryCatalogStatus !== undefined) {
+    throw error;
+  }
   const latest = readUnloggedSession(deps.registry, started);
   if (latest === null) {
     throw error;
@@ -109,9 +118,9 @@ const recoverSession = async (
     started,
     latest,
     error,
-    ...(options?.signal !== undefined && { signal: options.signal }),
+    options,
   });
-  if (refreshed === null || options?.retryOnSessionExpired !== true) {
+  if (refreshed === null || retryOnSessionExpired !== true) {
     throw error;
   }
 };

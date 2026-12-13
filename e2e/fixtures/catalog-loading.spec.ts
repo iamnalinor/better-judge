@@ -7,9 +7,11 @@ const mockContestResponses = async (
     restore,
     runs,
     runRows = [],
+    firstCatalogFailure,
   }: {
     readonly restore?: Promise<boolean>;
     readonly runs?: Promise<boolean>;
+    readonly firstCatalogFailure?: number;
     readonly runRows?: readonly {
       readonly run_id: number;
       readonly prob_id: number;
@@ -30,6 +32,7 @@ const mockContestResponses = async (
     );
   }, FIXTURE_TARGET);
   const contests = [77, 102, 103, 104].map((id) => ({ id, name: `Fixture contest ${id}` }));
+  let hasReadCatalog = false;
   await page.route("**/cgi-bin/**", async (route) => {
     const form = new URLSearchParams(route.request().postData() ?? "");
     const action = form.get("action") ?? new URL(route.request().url()).searchParams.get("action");
@@ -56,6 +59,11 @@ const mockContestResponses = async (
     };
     if (action === "user-contests-json") {
       await restore;
+      if (!hasReadCatalog && firstCatalogFailure !== undefined) {
+        hasReadCatalog = true;
+        await route.fulfill({ status: firstCatalogFailure, body: "private fixture reply" });
+        return;
+      }
     } else if (action === "list-runs-json") {
       await runs;
     }
@@ -133,4 +141,29 @@ test("shows the full submission number at desktop and mobile widths", async ({ p
       }),
     ).toBe(true);
   }
+});
+
+test("shows a copyable restore failure and retries the same direct link", async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockContestResponses(page, { firstCatalogFailure: 503 });
+  const path = `/contests/77/runs?provider=ejudge&target=${FIXTURE_TARGET}`;
+  await page.goto(path);
+  await expect(
+    page.getByRole("heading", { name: "Не удалось восстановить вход в eJudge" }),
+  ).toBeVisible();
+  const diagnostic = page.locator("code").filter({ hasText: /HTTP 503/u });
+  await expect(diagnostic).not.toContainText("private fixture reply");
+  await page.getByRole("button", { name: "Скопировать ошибку" }).click();
+  await expect
+    .poll(
+      async () => await page.evaluate(async () => await globalThis.navigator.clipboard.readText()),
+    )
+    .toBe(`Не удалось восстановить вход в eJudge. ${await diagnostic.textContent()}`);
+  await expect(page).toHaveURL(/\/contests\/77\/runs\?/u);
+  await page.getByRole("button", { name: "Повторить", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Мои посылки" })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/contests/77/runs");
 });

@@ -4,12 +4,14 @@ import {
   type LocalRunSummary,
   type LocalTest,
   type LocalTestResult,
+  redactDiagnosticSecrets,
   type RunReport,
   summarizeLocalRun,
 } from "@better-judge/contract";
 
 import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx";
 import { VerdictText } from "../kit/display/verdict.tsx";
+import { CopyIcon } from "../screens/parts/copy-icon.tsx";
 import { plural } from "../screens/parts/format.ts";
 import { withoutFinalNewline } from "./diff.ts";
 import { formatTestLabel } from "./local-run-model.ts";
@@ -33,13 +35,11 @@ const failureOf = (test: LocalTestResult): FailureVerdict | undefined =>
 /** What the data boxes show: a crash or a timeout has no output to compare, only the reason. */
 const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => {
   const failure = failureOf(test);
-  const stderrLine = test.stderr.split("\n", 1)[0] ?? "";
   if (failure === "RT" || failure === "TL" || failure === "ML") {
-    const reason = failure === "RT" && stderrLine.length > 0 ? `, ${stderrLine}` : "";
     return {
       input,
       got: null,
-      signal: `${FAILURE_RU[failure]}${reason}`,
+      signal: FAILURE_RU[failure],
       ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
     };
   }
@@ -48,6 +48,25 @@ const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => 
     got: withoutFinalNewline(test.stdout),
     ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
   };
+};
+
+const LocalStderr = ({ value }: { readonly value: string }): JSX.Element => {
+  const text = redactDiagnosticSecrets(value);
+  return (
+    <div className="min-w-0 rounded-md bg-wash2 p-2.5 text-caption">
+      <div className="flex items-center justify-between gap-2 text-muted">
+        <span>stderr</span>
+        <CopyIcon compact text={text} title="Скопировать stderr" />
+      </div>
+      <pre
+        aria-label="stderr"
+        className="m-0 max-h-56 overflow-auto font-mono wrap-break-word whitespace-pre-wrap"
+        role="region"
+      >
+        {text}
+      </pre>
+    </div>
+  );
 };
 
 const SummaryLine = ({ summary }: { readonly summary: LocalRunSummary }): JSX.Element | null => {
@@ -133,6 +152,9 @@ const ExecutedBody = ({
         })}
       </div>
       <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} key={current.id} />
+      {current.stderr.length > 0 && (
+        <LocalStderr key={`${current.id}:stderr`} value={current.stderr} />
+      )}
     </>
   );
 };

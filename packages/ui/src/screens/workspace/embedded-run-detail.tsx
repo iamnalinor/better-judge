@@ -130,6 +130,10 @@ export const EmbeddedRunDetail = ({
   }
   if (runQuery.isError) {
     const copy = describeUiError(runQuery.error);
+    const diagnostic = copy.summary ?? copy.diagnostic ?? copy.description;
+    const operation = /^\d{1,15}$/u.test(runId)
+      ? `Не удалось загрузить посылку №${runId}`
+      : "Не удалось загрузить посылку";
     return (
       <div className="p-4">
         <ErrorPanel
@@ -144,9 +148,11 @@ export const EmbeddedRunDetail = ({
               Повторить
             </Button>
           }
-          description={copy.description}
-          title={copy.title}
-          {...(copy.summary !== undefined && { summary: copy.summary })}
+          compact
+          copyText={`${operation}. ${diagnostic}`}
+          description={copy.userMessage ?? copy.title}
+          summary={diagnostic}
+          title={operation}
         />
       </div>
     );

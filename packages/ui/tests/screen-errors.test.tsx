@@ -7,10 +7,28 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { LoginView } from "@better-judge/ui/screens";
 
 import { describeUiError } from "../src/screens/parts/error-view.ts";
+import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
 
 describe("screen errors", () => {
+  it("keeps localized read errors copyable with the safe provider detail", async () => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "forbidden", retryable: false }, "fixture raw reply", {
+      reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
+      userMessage: "Эта задача недоступна.",
+    });
+    render(
+      <PageQueryError error={error} onRetry={vi.fn()} operation="Не удалось открыть задачу" />,
+    );
+    const panel = screen.getByRole("alert");
+    const diagnostic = "Не удалось открыть задачу. forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
+    expect(panel).toHaveTextContent("Эта задача недоступна.");
+    expect(panel).toHaveTextContent(diagnostic);
+    expect(panel).not.toHaveTextContent("fixture raw reply");
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
+  });
   it.each([
     [undefined, "Неверный логин или пароль"],
     ["  ", "Неверный логин или пароль"],

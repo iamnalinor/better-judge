@@ -7,6 +7,7 @@ import {
   type ContestSummary,
   problemId,
   providerError,
+  type RetryCatalogStatus,
   runId,
   type UserIdentity,
 } from "@better-judge/contract";
@@ -348,22 +349,30 @@ describe("catalog row retries", () => {
   const fixture = async (
     status: ContestSession["status"],
     catalog: readonly ContestSummary[] = contests,
+    shouldReadDuringRenewal = false,
   ) => {
     const secondUser = { id: "another-user", login: "other", displayName: "Другой участник" };
     const runs = vi.fn(() => Promise.resolve([]));
-    const enter = vi.fn((id: string, user: UserIdentity) =>
-      Promise.resolve({
+    let openings = 0;
+    const enter = vi.fn(async (id: string, user: UserIdentity, retry?: RetryCatalogStatus) => {
+      openings += 1;
+      const session = {
         ...createMockSession({ ref: { ...ref, contestId: id }, user }),
         catalogStatus: user === TEST_USER ? status : () => Promise.resolve(successfulStatus),
         runs,
-      }),
-    );
+      };
+      if (shouldReadDuringRenewal && retry !== undefined && openings > 1) {
+        const initial = await retry(async () => await status());
+        return { ...session, readCatalogStatus: () => Promise.resolve(initial) };
+      }
+      return session;
+    });
     const login = vi.fn<AccountAccess["login"]>((_instance, input) => {
       const user = input.login === credentials.login ? TEST_USER : secondUser;
       return Promise.resolve({
         user,
         catalog: { load: () => Promise.resolve(catalog) },
-        enter: (id) => enter(id, user),
+        enter: (id, _signal, retry) => enter(id, user, retry),
         logout: () => Promise.resolve(),
       });
     });
@@ -480,6 +489,44 @@ describe("catalog row retries", () => {
     expect(status).toHaveBeenCalledTimes(3);
     expect(enter).toHaveBeenCalledTimes(2);
     expect(login).toHaveBeenCalledTimes(1);
+    app.dispose();
+  });
+
+  it("honors Retry-After inside renewal and reuses the successful third status", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const unavailable = Object.assign(
+      providerError({ kind: "protocol", retryable: true }, null, { httpStatus: 503 }),
+      { httpStatus: 503, retryAfterMs: 3000 },
+    );
+    const status = vi
+      .fn<ContestSession["status"]>()
+      .mockRejectedValueOnce(expired)
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue(successfulStatus);
+    const { app, enter, login } = await fixture(status, contests, true);
+    await advance(2999);
+    expect(status).toHaveBeenCalledTimes(2);
+    await advance(10);
+    expect(screen.getByRole("link", { name: /Задача A/u })).toBeVisible();
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
+  it("does not renew after the third actual status request expires", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const status = vi
+      .fn<ContestSession["status"]>()
+      .mockRejectedValueOnce(timeout())
+      .mockRejectedValueOnce(timeout())
+      .mockRejectedValue(expired);
+    const { app, enter, login } = await fixture(status, contests, true);
+    await advance(60_000);
+    expect(screen.getByRole("alert")).toHaveTextContent("Сессия истекла");
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(enter).toHaveBeenCalledOnce();
+    expect(login).toHaveBeenCalledOnce();
     app.dispose();
   });
 

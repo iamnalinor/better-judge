@@ -90,11 +90,12 @@ const PaneQueryError = ({
   error,
   onRetry,
 }: {
-  readonly context?: string;
+  readonly context: string;
   readonly error: unknown;
   readonly onRetry: () => void;
 }): JSX.Element => {
   const copy = describeUiError(error);
+  const diagnostic = copy.summary ?? copy.diagnostic ?? copy.description;
   return (
     <div className="p-4">
       <ErrorPanel
@@ -103,9 +104,11 @@ const PaneQueryError = ({
             Повторить
           </Button>
         }
-        description={copy.description}
-        title={context === undefined ? copy.title : `${context}. ${copy.title}`}
-        {...(copy.summary !== undefined && { summary: copy.summary })}
+        compact
+        copyText={`${context}. ${diagnostic}`}
+        description={copy.userMessage ?? copy.title}
+        summary={diagnostic}
+        title={context}
       />
     </div>
   );
@@ -147,7 +150,13 @@ const StatementDescriptionTab = ({
     return <StatementSkeleton />;
   }
   if (statementError !== null && statementError !== undefined) {
-    return <PaneQueryError error={statementError} onRetry={onRetryStatement} />;
+    return (
+      <PaneQueryError
+        context="Не удалось загрузить условие"
+        error={statementError}
+        onRetry={onRetryStatement}
+      />
+    );
   }
 
   return (
@@ -197,7 +206,13 @@ const WorkspaceSubmissionsTab = (props: WorkspaceStatementPaneProps): JSX.Elemen
     return <SubmissionsPanelSkeleton />;
   }
   if (props.openRunId === null && props.runsError !== undefined) {
-    return <PaneQueryError error={props.runsError.error} onRetry={props.runsError.retry} />;
+    return (
+      <PaneQueryError
+        context="Не удалось загрузить посылки"
+        error={props.runsError.error}
+        onRetry={props.runsError.retry}
+      />
+    );
   }
   return (
     <SubmissionsPanel

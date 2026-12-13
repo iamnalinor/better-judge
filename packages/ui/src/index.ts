@@ -200,6 +200,7 @@ export {
   type WorkspaceEditorSlotProps,
   type WorkspaceLocalRunSlotProps,
 } from "./screens.ts";
+export { describeUiError, type ErrorCopy } from "./screens/parts/error-view.ts";
 export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
 
 export {

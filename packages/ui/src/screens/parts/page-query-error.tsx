@@ -17,12 +17,13 @@ export const PageQueryError = ({
   readonly onRetry: () => void;
 }): JSX.Element => {
   const copy = describeUiError(error);
+  const reason = copy.summary ?? copy.diagnostic;
   const summary =
-    operation === undefined
-      ? copy.summary
-      : [operation, copy.summary ?? copy.description].join(". ");
+    operation === undefined ? reason : [operation, reason ?? copy.description].join(". ");
   return (
-    <Container className={`${LAYOUT_PAGE} pt-8 pb-24`}>
+    <Container
+      className={`${LAYOUT_PAGE} ${Container === "main" ? "flex flex-1 items-center justify-center py-8" : "pt-8 pb-24"}`}
+    >
       <ErrorPanel
         actions={
           <Button onClick={onRetry} variant="primary">

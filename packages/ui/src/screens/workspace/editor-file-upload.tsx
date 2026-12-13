@@ -1,9 +1,10 @@
 import { type ChangeEvent, type JSX, useLayoutEffect, useRef, useState } from "react";
 
-import type { Language, LanguageId } from "@better-judge/contract";
+import { type Language, type LanguageId, redactDiagnosticSecrets } from "@better-judge/contract";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { Clip } from "../../kit/primitives/icons.tsx";
+import { CopyIcon } from "../parts/copy-icon.tsx";
 import { detectLanguageFamily, languageForFile } from "./language-detect.ts";
 
 /** A loaded file replaces the code and, when its language differs, switches the picker with a note. */
@@ -35,6 +36,13 @@ export const useLoadedFile = ({
   };
 };
 
+const fileReadReason = (error: unknown): string => {
+  if (error instanceof DOMException || error instanceof Error) {
+    return [error.name, error.message].filter(Boolean).join(": ");
+  }
+  return typeof error === "string" && error !== "" ? error : "Браузер не сообщил причину";
+};
+
 export const EditorFileUpload = ({
   onLoaded,
   tall = false,
@@ -43,7 +51,7 @@ export const EditorFileUpload = ({
   readonly tall?: boolean;
 }): JSX.Element => {
   const generationRef = useRef(0);
-  const [hasReadError, setHasReadError] = useState(false);
+  const [readError, setReadError] = useState<null | string>(null);
 
   useLayoutEffect(
     () => () => {
@@ -60,13 +68,17 @@ export const EditorFileUpload = ({
       return;
     }
     const generation = ++generationRef.current;
-    setHasReadError(false);
+    setReadError(null);
     let content: string;
     try {
       content = await file.text();
-    } catch {
+    } catch (error) {
       if (generation === generationRef.current) {
-        setHasReadError(true);
+        setReadError(
+          redactDiagnosticSecrets(
+            `Не удалось прочитать файл ${JSON.stringify(file.name)}. ${fileReadReason(error)}`,
+          ),
+        );
       }
       return;
     }
@@ -91,10 +103,11 @@ export const EditorFileUpload = ({
           type="file"
         />
       </label>
-      {hasReadError && (
-        <span className="text-caption text-bad" role="alert">
-          Не удалось прочитать файл
-        </span>
+      {readError !== null && (
+        <div className="flex min-w-0 items-center gap-1 text-caption text-bad" role="alert">
+          <span className="min-w-0 wrap-break-word">{readError}</span>
+          <CopyIcon compact text={readError} title="Скопировать ошибку" />
+        </div>
       )}
     </div>
   );

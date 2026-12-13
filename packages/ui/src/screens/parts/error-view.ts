@@ -1,4 +1,8 @@
-import { isProviderError, type ProviderErrorKind } from "@better-judge/contract";
+import {
+  isProviderError,
+  type ProviderErrorKind,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
 
 import {
   projectErrorForLog,
@@ -10,6 +14,7 @@ export type ErrorCopy = {
   readonly title: string;
   readonly description: string;
   readonly summary?: string;
+  readonly diagnostic?: string;
   readonly kind?: ProviderErrorKind;
   readonly userMessage?: string;
 };
@@ -79,13 +84,15 @@ export const describeUiError = (error: unknown): ErrorCopy => {
   if (isProviderError(error)) {
     const safe = projectProviderError(error);
     const copy = PROVIDER_ERROR_COPY[safe.kind];
-    const { userMessage } = safe;
+    const userMessage =
+      safe.userMessage === undefined ? undefined : redactDiagnosticSecrets(safe.userMessage);
+    const summary = safe.detail === undefined ? safe.message : `${safe.kind}: ${safe.detail}`;
     return {
       title: copy.title,
       description: userMessage ?? copy.description,
       ...(userMessage === undefined
-        ? { summary: safe.detail === undefined ? safe.kind : `${safe.kind}: ${safe.detail}` }
-        : { userMessage }),
+        ? { summary: redactDiagnosticSecrets(summary) }
+        : { diagnostic: redactDiagnosticSecrets(summary), userMessage }),
       kind: safe.kind,
     };
   }
@@ -104,7 +111,7 @@ export const formatInlineError = (error: unknown): string => {
   }
   if (copy.kind === "invalidCredentials") {
     const detail = isProviderError(error) ? projectProviderError(error).detail : undefined;
-    return detail === undefined ? copy.title : `${copy.title} (${detail})`;
+    return detail === undefined ? copy.title : `${copy.title} (${redactDiagnosticSecrets(detail)})`;
   }
   return copy.summary === undefined ? copy.title : `${copy.title}: ${copy.summary}`;
 };

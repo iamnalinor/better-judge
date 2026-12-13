@@ -4,11 +4,11 @@ import {
   type ContestSession,
   type Credentials,
   type CredentialStore,
-  isProviderError,
   type Logger,
   noopLogger,
   providerError,
   type ProviderError,
+  providerFailureForUi,
   type UserIdentity,
 } from "@better-judge/contract";
 
@@ -59,18 +59,6 @@ type Attempt = {
   readonly user: UserIdentity;
 };
 
-/** Keep the classification only. Provider diagnostics can contain request data. */
-const safeFailure = (error: unknown): ProviderError => {
-  if (!isProviderError(error)) {
-    return providerError({ kind: "protocol", retryable: false }, undefined);
-  }
-  const { kind, retryable } = error;
-  return providerError(
-    kind === "submitOutcomeUnknown" ? { kind, retryable: false } : { kind, retryable },
-    undefined,
-  );
-};
-
 /** The request stays expired for the caller: the UI has to ask the user instead of retrying. */
 const decline = (
   context: LogContext,
@@ -116,7 +104,7 @@ const readStoredPassword = async (
     return await store.get(signal);
   } catch (error) {
     signal?.throwIfAborted();
-    throw safeFailure(error);
+    throw providerFailureForUi(error);
   }
 };
 
@@ -129,7 +117,7 @@ const signIn = async (
   try {
     return await state.provider.login(attempt.ref, credentials, signal);
   } catch (error) {
-    const failure = safeFailure(error);
+    const failure = providerFailureForUi(error, credentials.password);
     if (failure.kind === "invalidCredentials") {
       state.lastAttemptAt.set(attempt.key, Date.now());
       signal?.throwIfAborted();
@@ -184,7 +172,7 @@ const restore = async (
 /**
 Signs in with a stored password for the expired account. Missing or rejected credentials,
 a cooldown, and a mismatched session reject with `sessionExpired`. Other provider failures
-retain their kind and retryability without upstream diagnostics. No failed request is retried
+retain the provider's diagnostic message without the original cause. No failed request is retried
 here. Cancellation discards a session if the provider returned it to this handler.
 */
 export const createSilentReauth = (options: SilentReauthOptions): SilentReauth => {

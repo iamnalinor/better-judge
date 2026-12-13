@@ -21,6 +21,7 @@ import { decodeProblem, type ProblemResult } from "../decode/problem.ts";
 
 type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly catalogStatus: ContestSession["status"];
+  readonly readCatalogStatus: NonNullable<ContestSession["readCatalogStatus"]>;
   readonly current: () => ContestState;
   readonly standingsStatus: (signal?: AbortSignal) => Promise<ContestState>;
   readonly deadlines: ContestSession["deadlines"];
@@ -215,6 +216,22 @@ const readSummary = async (
   return status;
 };
 
+const catalogStatusReads = (
+  read: ReturnType<typeof contestReader>,
+  takeInitial: () => ContestStatus | undefined,
+): Pick<Data, "catalogStatus" | "readCatalogStatus"> => ({
+  catalogStatus: async (signal, singleAttempt) => {
+    checkAborted(signal);
+    return takeInitial() ?? (await readSummary(read, signal, singleAttempt));
+  },
+  readCatalogStatus: async (retry, signal) => {
+    checkAborted(signal);
+    return (
+      takeInitial() ?? (await retry(async () => await readSummary(read, signal, true), signal))
+    );
+  },
+});
+
 const readInitialStatus = async (
   read: ReturnType<typeof contestReader>,
   retry: RetryCatalogStatus | undefined,
@@ -256,12 +273,11 @@ export async function contestData(
   let refreshRequested = 0;
 
   const data: Data = {
-    catalogStatus: async (s, isSingleRead) => {
-      checkAborted(s);
-      const summary = initialSummary ?? (await readSummary(fetchStatus, s, isSingleRead));
+    ...catalogStatusReads(fetchStatus, () => {
+      const summary = initialSummary;
       initialSummary = undefined;
       return summary;
-    },
+    }),
     refreshProblemCapabilities: async (s) => {
       // Only a discovery started by this request or a newer one can satisfy it.
       refreshRequested = requested + 1;

@@ -13,6 +13,7 @@ import {
   type CredentialStore,
   isProviderError,
   type Logger,
+  redactDiagnosticSecrets,
 } from "@better-judge/contract";
 
 import type { LoginAction } from "./use-login-action.ts";
@@ -77,7 +78,7 @@ const useAutofillSync = (fields: LoginFields): (() => void) => {
 
 const describeSubmitError = (error: unknown): string => {
   const safe = isProviderError(error) ? projectProviderError(error) : undefined;
-  return loginErrorMessage(safe) ?? formatInlineError(error);
+  return redactDiagnosticSecrets(loginErrorMessage(safe) ?? formatInlineError(error));
 };
 
 const resetPassword = ({
