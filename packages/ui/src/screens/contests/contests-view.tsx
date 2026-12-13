@@ -1,6 +1,6 @@
 import { type JSX, useEffect } from "react";
 
-import type { ContestRef, ContestSummary } from "@better-judge/contract";
+import type { ContestRef, ContestSummary, DeadlineNote } from "@better-judge/contract";
 
 import {
   useAccountUser,
@@ -10,12 +10,7 @@ import {
 } from "../../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
-import { Empty } from "../../kit/feedback/empty.tsx";
-import {
-  CONTEST_ROW_COLS,
-  ContestGroupSkeleton,
-  ContestsSkeleton,
-} from "../../kit/feedback/skeletons.tsx";
+import { CONTEST_ROW_COLS, ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
@@ -24,10 +19,11 @@ import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts
 import { useNow } from "../parts/use-now.ts";
 import { ContestProgress } from "./contest-problem-chip.tsx";
 import {
-  CONTEST_GROUP_LABELS,
-  type ContestGroup,
-  contestGroup,
+  compareContestDeadlines,
+  type ContestPhase,
+  contestPhase,
   ContestTime,
+  displayDeadline,
 } from "./contest-timing.tsx";
 import { type ContestPreview, useAccountPreviews } from "./use-account-previews.ts";
 
@@ -55,13 +51,17 @@ const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined)
 const ContestRow = ({
   isLoading,
   contest,
-  group,
+  deadline,
+  endsAt,
   now,
+  phase,
   preview,
 }: {
   readonly contest: ContestSummary;
   readonly isLoading: boolean;
-  readonly group: ContestGroup;
+  readonly deadline: DeadlineNote | undefined;
+  readonly endsAt: number | undefined;
+  readonly phase: ContestPhase;
   readonly now: number;
   readonly preview: ContestPreview | undefined;
 }): JSX.Element => {
@@ -77,7 +77,7 @@ const ContestRow = ({
         {contest.ref.contestId}
       </span>
       <Link
-        className={`min-w-0 px-3 after:absolute after:inset-0 ${group === "closed" ? "text-muted" : "text-ink"}`}
+        className={`min-w-0 px-3 after:absolute after:inset-0 ${phase === "closed" ? "text-muted" : "text-ink"}`}
         onFocus={preloadMonaco}
         onMouseEnter={preloadMonaco}
         to={href}
@@ -92,23 +92,18 @@ const ContestRow = ({
       ) : (
         <ContestProgress
           contestRef={contest.ref}
-          group={group}
           isLoading={isLoading}
+          phase={phase}
           runs={runs}
           status={status}
         />
       )}
-      <ContestTime
-        contest={contest}
-        group={group}
-        notes={preview?.data?.deadlines ?? []}
-        now={now}
-      />
+      <ContestTime deadline={deadline} endsAt={endsAt} now={now} phase={phase} />
     </div>
   );
 };
 
-const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element => (
+const TableHeader = (): JSX.Element => (
   <div
     className={`${CONTEST_ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
   >
@@ -116,11 +111,11 @@ const TableHeader = ({ group }: { readonly group: ContestGroup }): JSX.Element =
     <span className="px-3 py-2.5">Контест</span>
     <span className="px-3 py-2.5 md:col-start-3">Задачи</span>
     <span className="px-3 py-2.5 text-right md:col-start-4 md:row-start-1">Результат</span>
-    <span className="px-3 py-2.5 text-right">{group === "upcoming" ? "Начало" : "Дедлайн"}</span>
+    <span className="px-3 py-2.5 text-right">Дедлайн</span>
   </div>
 );
 
-const ContestsSections = ({
+const ContestsTable = ({
   contests,
   now,
   previews,
@@ -129,61 +124,38 @@ const ContestsSections = ({
   readonly contests: readonly ContestSummary[];
   readonly now: number;
 }): JSX.Element => {
-  if (contests.length === 0) {
-    return <Empty title="Контестов пока нет" />;
-  }
   // Keep the published order until every initial preview has either data or an error.
   const isLoading = [...previews.values()].some((row) => row.data === undefined && !row.isError);
   const pending = { data: undefined, isError: false };
-  const summaries = contests.map((contest) => {
-    const status = isLoading ? undefined : previews.get(contest.ref.contestId)?.data?.status;
-    return { ...contest, ...status, title: contest.title };
+  const rows = contests.map((contest) => {
+    const preview = isLoading ? pending : previews.get(contest.ref.contestId);
+    const status = preview?.data?.status;
+    const summary = { ...contest, ...status };
+    const deadline = displayDeadline(preview?.data?.deadlines ?? [], now);
+    const endsAt = deadline?.at ?? summary.endsAt;
+    const phase = contestPhase(summary, now, previews.size === 0 ? "open" : "unknown");
+    return { contest, deadline, endsAt, phase, preview };
   });
-  const defaultGroup = previews.size === 0 ? "open" : "unknown";
-  const byGroup = Map.groupBy(summaries, (contest) =>
-    isLoading ? "unknown" : contestGroup(contest, now, defaultGroup),
-  );
-  const groups = [
-    { type: "open", items: byGroup.get("open") ?? [] },
-    { type: "unknown", items: byGroup.get("unknown") ?? [] },
-    {
-      type: "upcoming",
-      items: (byGroup.get("upcoming") ?? []).toSorted(
-        (a, b) => (a.startsAt ?? 0) - (b.startsAt ?? 0),
-      ),
-    },
-    {
-      type: "closed",
-      items: (byGroup.get("closed") ?? []).toSorted((a, b) => (b.endsAt ?? 0) - (a.endsAt ?? 0)),
-    },
-  ] as const;
+  const ordered = isLoading
+    ? rows
+    : rows.toSorted((a, b) => compareContestDeadlines(a.endsAt, b.endsAt, now));
 
   return (
-    <div className="flex flex-col gap-12">
-      {groups
-        .filter(({ items }) => items.length > 0)
-        .map(({ type, items }) => (
-          <section aria-label={CONTEST_GROUP_LABELS[type]} key={type}>
-            {isLoading && <ContestGroupSkeleton />}
-            {type !== "unknown" && (
-              <h2 className="m-0 mb-2 text-title3 font-semibold text-ink">
-                {CONTEST_GROUP_LABELS[type]}
-              </h2>
-            )}
-            <TableHeader group={type} />
-            {items.map((contest) => (
-              <ContestRow
-                contest={contest}
-                group={type}
-                isLoading={isLoading}
-                key={contest.ref.contestId}
-                now={now}
-                preview={isLoading ? pending : previews.get(contest.ref.contestId)}
-              />
-            ))}
-          </section>
-        ))}
-    </div>
+    <section>
+      <TableHeader />
+      {ordered.map(({ contest, deadline, endsAt, phase, preview }) => (
+        <ContestRow
+          contest={contest}
+          deadline={deadline}
+          endsAt={endsAt}
+          isLoading={isLoading}
+          key={contest.ref.contestId}
+          now={now}
+          phase={phase}
+          preview={preview}
+        />
+      ))}
+    </section>
   );
 };
 
@@ -279,10 +251,19 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
     );
   }
 
+  const isEmpty = contests.length === 0;
   return (
     <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
-      <h1 className="m-0 mb-8 text-headline font-bold tracking-[-0.01em] text-ink">Контесты</h1>
-      <ContestsSections contests={contests} now={now} previews={previews} />
+      <h1
+        className={`m-0 ${isEmpty ? "mb-2" : "mb-8"} text-headline font-bold tracking-[-0.01em] text-ink`}
+      >
+        Контесты
+      </h1>
+      {isEmpty ? (
+        <p className="m-0 text-footnote text-muted">Пока нет :(</p>
+      ) : (
+        <ContestsTable contests={contests} now={now} previews={previews} />
+      )}
     </main>
   );
 };

@@ -18,22 +18,22 @@ const formatContestEndLabel = (
     : formatShortDate(endsAt);
 };
 
-export type ContestGroup = "closed" | "open" | "unknown" | "upcoming";
+export type ContestPhase = "closed" | "open" | "unknown" | "upcoming";
 type PhaseSummary = ContestSummary & Pick<ContestStatus, "phase">;
-const PHASE_GROUPS: Readonly<Record<NonNullable<ContestStatus["phase"]>, ContestGroup>> = {
+const STATUS_PHASES: Readonly<Record<NonNullable<ContestStatus["phase"]>, ContestPhase>> = {
   finished: "closed",
   frozen: "open",
   notStarted: "upcoming",
   running: "open",
 };
 
-export const contestGroup = (
+export const contestPhase = (
   { startsAt, endsAt, phase }: PhaseSummary,
   now: number,
-  defaultGroup: ContestGroup,
-): ContestGroup => {
+  defaultPhase: ContestPhase,
+): ContestPhase => {
   if (phase !== undefined) {
-    return PHASE_GROUPS[phase];
+    return STATUS_PHASES[phase];
   }
   if (endsAt !== undefined && endsAt <= now) {
     return "closed";
@@ -41,46 +41,51 @@ export const contestGroup = (
   if (startsAt !== undefined) {
     return startsAt > now ? "upcoming" : "open";
   }
-  return defaultGroup;
+  return defaultPhase;
 };
 
-export const CONTEST_GROUP_LABELS: Readonly<Partial<Record<ContestGroup, string>>> = {
-  upcoming: "Предстоящие",
-  open: "Идут",
-  closed: "Закрыты",
-};
-
-const displayDeadline = (notes: readonly DeadlineNote[], now: number): DeadlineNote | undefined => {
+export const displayDeadline = (
+  notes: readonly DeadlineNote[],
+  now: number,
+): DeadlineNote | undefined => {
   const deadlines = notes.toSorted((a, b) => a.at - b.at);
   return deadlines.find(({ at }) => at > now) ?? deadlines.at(-1);
 };
 
-const displayTime = (
-  contest: ContestSummary,
-  group: ContestGroup,
-  { endsAt, now }: { readonly endsAt: number | undefined; readonly now: number },
-): string => {
-  return group === "upcoming" && contest.startsAt !== undefined
-    ? formatShortDate(contest.startsAt)
-    : formatContestEndLabel(endsAt, endsAt !== undefined && endsAt <= now, now);
+// Future deadlines first, then undated rows, then elapsed deadlines.
+const deadlineOrder = (at: number | undefined, now: number): number => {
+  if (at === undefined) {
+    return 1;
+  }
+  return at > now ? 0 : 2;
+};
+
+export const compareContestDeadlines = (
+  a: number | undefined,
+  b: number | undefined,
+  now: number,
+): number => {
+  const order = deadlineOrder(a, now) - deadlineOrder(b, now);
+  if (order !== 0 || a === undefined || b === undefined) {
+    return order;
+  }
+  return a > now ? a - b : b - a;
 };
 
 export const ContestTime = ({
-  contest,
-  group,
+  deadline,
+  endsAt,
+  phase,
   now,
-  notes,
 }: {
-  readonly contest: ContestSummary;
-  readonly group: ContestGroup;
+  readonly deadline: DeadlineNote | undefined;
+  readonly endsAt: number | undefined;
+  readonly phase: ContestPhase;
   readonly now: number;
-  readonly notes: readonly DeadlineNote[];
 }): JSX.Element => {
-  const deadline = displayDeadline(notes, now);
-  const endsAt = deadline?.at ?? contest.endsAt;
   const remaining = endsAt === undefined ? Infinity : endsAt - now;
-  const hasCountdown = group === "open" && remaining > 0 && remaining < ONE_DAY_MS;
-  const label = displayTime(contest, group, { now, endsAt });
+  const hasCountdown = phase === "open" && remaining > 0 && remaining < ONE_DAY_MS;
+  const label = formatContestEndLabel(endsAt, remaining <= 0, now);
   return (
     <span className="col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap">
       <span

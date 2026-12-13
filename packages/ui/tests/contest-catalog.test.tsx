@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -23,15 +23,17 @@ import {
   TEST_USER,
 } from "./support/mock-provider.ts";
 
-it("groups future, active and closed contests, keeping links with and without a session", async () => {
+it("orders one catalog by deadline and keeps links with and without a session", async () => {
   const ref = (contestId: string) => ({ instance: TEST_INSTANCE, contestId });
-  const startsAt = Date.now() + 86_400_000;
-  const earlier = startsAt - 120_000;
+  const now = Date.now();
+  const day = 86_400_000;
   const contests: readonly ContestSummary[] = [
     { ref: ref("1"), title: "Без даты" },
-    { ref: ref("2"), title: "Начнётся позже", startsAt },
-    { ref: ref("3"), title: "Закрытый", endsAt: Date.now() - 10_000 },
-    { ref: ref("4"), title: "Скорее начнётся", startsAt: earlier },
+    { ref: ref("2"), title: "Дальний дедлайн", endsAt: now + 4 * day },
+    { ref: ref("3"), title: "Давно закрытый", endsAt: now - 4 * day },
+    { ref: ref("4"), title: "Ближний дедлайн", startsAt: now + day, endsAt: now + 2 * day },
+    { ref: ref("5"), title: "Скоро начнётся", startsAt: now + day },
+    { ref: ref("6"), title: "Недавно закрытый", endsAt: now - day },
   ];
   const provider = createMockProvider({
     catalog: () => Promise.resolve({ load: () => Promise.resolve(contests) }),
@@ -43,18 +45,43 @@ it("groups future, active and closed contests, keeping links with and without a 
       <ContestsView />
     </ContestAppProvider>,
   );
-  const upcoming = within(await screen.findByRole("region", { name: "Предстоящие" }));
-  const links = upcoming.getAllByRole("link");
-  expect(links.map((link) => link.textContent)).toEqual(["Скорее начнётся", "Начнётся позже"]);
-  expect(upcoming.getByText(formatShortDate(startsAt))).toBeInTheDocument();
+  expect(await screen.findByText("Дедлайн")).toBeInTheDocument();
+  const links = screen.getAllByRole("link");
+  expect(links.map((link) => link.textContent)).toEqual([
+    "Ближний дедлайн",
+    "Дальний дедлайн",
+    "Без даты",
+    "Скоро начнётся",
+    "Недавно закрытый",
+    "Давно закрытый",
+  ]);
+  expect(screen.getByText(formatShortDate(now + 2 * day))).toBeInTheDocument();
+  expect(screen.queryByText(formatShortDate(now + day))).not.toBeInTheDocument();
   expect(links[0]).toHaveAttribute("href", "/ejudge/4");
   expect(links[1]).toHaveAttribute("href", "/ejudge/login?contestId=2&next=%2Fejudge%2F2");
-  expect(within(screen.getByRole("region", { name: "Идут" })).getByRole("link")).toHaveTextContent(
-    "Без даты",
+  expect(screen.getAllByRole("heading")).toHaveLength(1);
+  app.dispose();
+});
+
+it("shows the empty caption only after a successful catalog response", async () => {
+  const catalog = Promise.withResolvers<readonly ContestSummary[]>();
+  const provider = createMockProvider({
+    catalog: () => Promise.resolve({ load: () => catalog.promise }),
+  });
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
   );
-  expect(
-    within(screen.getByRole("region", { name: "Закрыты" })).getByRole("link"),
-  ).toHaveTextContent("Закрытый");
+  expect(screen.getByRole("status", { name: "Загрузка контестов" })).toBeVisible();
+  expect(screen.queryByText("Пока нет :(")).not.toBeInTheDocument();
+  catalog.resolve([]);
+  expect(await screen.findByText("Пока нет :(")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Контесты" }).nextElementSibling).toBe(
+    screen.getByText("Пока нет :("),
+  );
+  expect(screen.queryByText("Дедлайн")).not.toBeInTheDocument();
   app.dispose();
 });
 
@@ -138,9 +165,14 @@ it("loads an account row immediately and counts only problems in the confirmed v
     expect(placeholder.nextElementSibling).toHaveAttribute("data-bj-result-skeleton");
   }
   expect(screen.queryByText("0 / 4")).toBeNull();
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Медленный",
+    "На сайте",
+  ]);
   expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
   ready.resolve(true);
   expect(await screen.findByText("Прогресс недоступен")).toBeVisible();
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("На сайте");
   expect(screen.queryByRole("status", { name: "Загрузка задач" })).toBeNull();
   expect(screen.queryByText("Без расписания")).toBeNull();
   expect(screen.getByRole("link", { name: "На сайте" })).not.toHaveAttribute("title");
