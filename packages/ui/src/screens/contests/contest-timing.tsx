@@ -72,6 +72,27 @@ export const compareContestDeadlines = (
   return a > now ? a - b : b - a;
 };
 
+const CONTEST_ID_DIGITS = /^\d{1,15}$/u;
+
+const contestNumber = (contestId: string): number | undefined =>
+  CONTEST_ID_DIGITS.test(contestId) ? Number(contestId) : undefined;
+
+/** Rows with equal dates keep one order whatever order the provider used: numbered contests by number, the rest by text. */
+export const compareContestIds = (a: string, b: string): number => {
+  const aNumber = contestNumber(a);
+  const bNumber = contestNumber(b);
+  if (aNumber !== undefined && bNumber !== undefined) {
+    return aNumber - bNumber;
+  }
+  if (aNumber !== undefined) {
+    return -1;
+  }
+  if (bNumber !== undefined) {
+    return 1;
+  }
+  return a < b ? -1 : Number(a > b);
+};
+
 export const ContestTime = ({
   deadline,
   endsAt,
@@ -86,8 +107,12 @@ export const ContestTime = ({
   const remaining = endsAt === undefined ? Infinity : endsAt - now;
   const hasCountdown = phase === "open" && remaining > 0 && remaining < ONE_DAY_MS;
   const label = formatContestEndLabel(endsAt, remaining <= 0, now);
+  // Below the table width there is no "Дедлайн" column to explain a dash. A cell with no date paints nothing
+  // there, but keeps its line: rows with and without a date, and their skeleton, stay of one height.
   return (
-    <span className="col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap">
+    <span
+      className={`col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap ${endsAt === undefined ? "max-md:invisible" : ""}`}
+    >
       <span
         className={hasCountdown ? "font-semibold text-ink" : ""}
         title={deadline?.note ?? deadline?.title}
