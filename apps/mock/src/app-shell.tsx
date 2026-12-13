@@ -190,12 +190,11 @@ const HeaderBar = ({ contestId }: HeaderBarProps) => {
           )}
         </div>
         {status !== undefined && (
-          <div className="col-span-2 row-start-2 flex min-w-0 items-center justify-between gap-2 md:contents">
+          <div className="col-span-2 row-start-2 flex min-w-0 items-center md:contents">
             <ContestNavTabs
               className="-ml-2 scrollbar-none overflow-x-auto overflow-y-hidden sm:-ml-3 md:col-start-2 md:row-start-1 md:ml-0 md:overflow-visible"
               {...contestProps}
             />
-            <DeadlineBadge className="flex md:hidden" compact {...contestProps} />
           </div>
         )}
         <div className="flex items-center gap-x-3 justify-self-end md:col-start-3 md:row-start-1 lg:gap-x-5">

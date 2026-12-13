@@ -89,8 +89,11 @@ const useTabPillPosition = (
   return { isPillReady: isReady };
 };
 
+// On a phone the row is as tall as a finger needs, 44 px, while the plate under the active section is 32 px.
+const PHONE_TAB_ROW = "min-h-11 sm:min-h-10";
+
 const tabClassName = (isActive: boolean): string =>
-  `hit-44 relative z-[1] flex min-h-10 items-center justify-center rounded-md px-2 text-footnote whitespace-nowrap no-underline transition-colors sm:px-3 sm:text-subhead ${
+  `hit-44 relative z-[1] flex ${PHONE_TAB_ROW} items-center justify-center rounded-md px-2 text-footnote whitespace-nowrap no-underline transition-colors sm:px-3 sm:text-subhead ${
     isActive ? "font-semibold text-ink" : "text-muted hover:text-ink"
   }`;
 
@@ -191,7 +194,7 @@ export const ContestNavTabs = ({
     >
       <span
         aria-hidden="true"
-        className="bj-nav-pill"
+        className="bj-nav-pill max-sm:inset-y-1.5"
         ref={pillRef}
         style={isPillReady ? undefined : { transition: "none" }}
       />
