@@ -134,9 +134,11 @@ test("shows the full submission number at desktop and mobile widths", async ({ p
         const range = document.createRange();
         range.selectNodeContents(element);
         const cell = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
         return (
           [...range.getClientRects()].every((rect) => rect.right <= cell.right + 1) &&
-          getComputedStyle(element).textOverflow !== "ellipsis"
+          style.textOverflow !== "ellipsis" &&
+          style.maskImage === "none"
         );
       }),
     ).toBe(true);

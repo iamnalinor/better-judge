@@ -17,8 +17,9 @@ import {
 import { verdictDetailText, verdictShortLabel, verdictTooltip } from "../parts/verdict-format.ts";
 
 export const RUNS_PER_PAGE = 20;
+// The first track fits a 10-digit submission ID plus its horizontal padding.
 export const RUN_TABLE_COLS =
-  "grid grid-cols-[4.75rem_minmax(0,1fr)_fit-content(45%)] md:grid-cols-[6.5rem_148px_minmax(0,1fr)_minmax(132px,1fr)_72px_84px] lg:grid-cols-[6.5rem_176px_minmax(0,1fr)_248px_72px_84px]";
+  "grid grid-cols-[5.75rem_minmax(0,1fr)_fit-content(45%)] md:grid-cols-[7rem_148px_minmax(0,1fr)_minmax(132px,1fr)_72px_84px] lg:grid-cols-[7rem_176px_minmax(0,1fr)_248px_72px_84px]";
 
 const isPageVisible = (index: number, pageCount: number, current: number): boolean =>
   pageCount <= 7 ||
