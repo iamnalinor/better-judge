@@ -43,41 +43,52 @@ function withTransportDiagnostic(failure: ProviderError, diagnostic: string | un
 }
 
 function transportProviderFailure(error: ProviderError): ProviderError {
-  const diagnostic =
-    error.uiDiagnostic ??
-    (error.cause instanceof Error ? diagnosticErrorText(error.cause) : undefined);
   const reason = safeTransportReason(error);
-  const detail = reason === undefined ? undefined : { reason };
-  const failure =
-    error.kind === "submitOutcomeUnknown"
-      ? providerError({ kind: error.kind, retryable: false }, "transport failure")
-      : providerError(
-          { kind: error.kind, retryable: error.retryable },
-          "transport failure",
-          detail,
-        );
-  return withTransportDiagnostic(failure, diagnostic);
+  if (error.kind === "submitOutcomeUnknown") {
+    return providerError({ kind: error.kind, retryable: false }, "transport failure");
+  }
+  return providerError(
+    { kind: error.kind, retryable: error.retryable },
+    "transport failure",
+    reason === undefined ? undefined : { reason },
+  );
 }
 
-function transportFailure(error: unknown): never {
+function transportDiagnostic(error: unknown): string | undefined {
+  if (!isProviderError(error)) {
+    return diagnosticErrorText(error);
+  }
+  return (
+    error.uiDiagnostic ??
+    (error.cause instanceof Error ? diagnosticErrorText(error.cause) : undefined)
+  );
+}
+
+function transportFailure(error: unknown): ProviderError {
   if (error instanceof Error && error.name === "AbortError") {
     throw new DOMException("Request aborted", "AbortError");
   }
   if (isProviderError(error)) {
-    throw transportProviderFailure(error);
+    return transportProviderFailure(error);
   }
   const kind = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "offline";
-  throw withTransportDiagnostic(
-    providerError({ kind, retryable: true }, "transport failure", browserTransportDetail(error)),
-    diagnosticErrorText(error),
+  return providerError(
+    { kind, retryable: true },
+    "transport failure",
+    browserTransportDetail(error),
   );
 }
 
-export async function transportOperation<T>(read: () => Promise<T>): Promise<T> {
+export async function transportOperation<T>(
+  read: () => Promise<T>,
+  shouldExposeDiagnostic: boolean,
+): Promise<T> {
   try {
     return await read();
   } catch (error) {
-    return transportFailure(error);
+    const failure = transportFailure(error);
+    const diagnostic = shouldExposeDiagnostic ? transportDiagnostic(error) : undefined;
+    throw withTransportDiagnostic(failure, diagnostic);
   }
 }
 

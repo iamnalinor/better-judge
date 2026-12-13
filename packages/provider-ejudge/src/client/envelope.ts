@@ -100,9 +100,11 @@ function assertJudgeRejection(error: z.infer<typeof failure>, expectedNum?: numb
   }
 }
 
-// A rejection's message is separate from the body. Submission messages can echo source.
+// Structured messages from submission and logout can echo source or credentials.
 function judgeDiagnostic(action: string, message: unknown): string | undefined {
-  return typeof message === "string" && action !== "submit-run" ? message : undefined;
+  return typeof message === "string" && action !== "submit-run" && action !== "logout"
+    ? message
+    : undefined;
 }
 
 function reject(value: unknown, action: string, requiresJudgeRejection = false): never {

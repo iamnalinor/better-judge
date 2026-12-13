@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { languageId, problemId, providerError, type Transport } from "@better-judge/contract";
+import {
+  isProviderError,
+  languageId,
+  problemId,
+  providerError,
+  type Transport,
+} from "@better-judge/contract";
 
 import { client } from "../src/client/ejudge-client.ts";
 import { createEjudgeProvider } from "../src/index.ts";
@@ -16,7 +22,7 @@ function provider() {
   return { send, judge: createEjudgeProvider({ transport: { kind: "fetch", send } }) };
 }
 
-async function opened() {
+async function opened(loginCredentials = credentials) {
   const { judge, send } = provider();
   send.mockResolvedValueOnce(
     Response.json({
@@ -37,7 +43,7 @@ async function opened() {
     async ({ body }) =>
       new Response(body?.get("action") === "standings" ? disabledStandings : disabledClars),
   );
-  const session = await judge.login(ref, credentials);
+  const session = await judge.login(ref, loginCredentials);
   send.mockClear();
   return { session, send };
 }
@@ -104,7 +110,7 @@ describe("public provider retry policy", () => {
           error: {
             num: 987,
             symbol: "ERR_FIXTURE",
-            message: "Unexpected key example; token=fixture-token",
+            message: "Unexpected key example; token=fixture-token; code=fixture-code",
           },
           other: "raw response fixture",
         },
@@ -116,7 +122,7 @@ describe("public provider retry policy", () => {
       retryable: false,
       message: "protocol (987)",
       cause: "judge rejected request",
-      uiDiagnostic: "Unexpected key [скрыто]; token=[скрыто]",
+      uiDiagnostic: "Unexpected key [скрыто]; token=[скрыто]; code=[скрыто]",
       requestDiagnostic: {
         operation: "login-json",
         resource: "https://judge.example/cgi-bin/client",
@@ -165,10 +171,29 @@ describe("public provider retry policy", () => {
     }
   });
 
-  it("never automatically repeats logout", async () => {
-    const { session, send } = await opened();
-    send.mockRejectedValue(providerError({ kind: "timeout", retryable: true }, undefined));
-    await expect(session.logout()).rejects.toMatchObject({ kind: "timeout" });
+  it("never repeats logout or exposes earlier credentials in the failure", async () => {
+    const previousLogin = { ...credentials, password: "fixture-previous-login-password" };
+    const { session, send } = await opened(previousLogin);
+    const secrets = [previousLogin.password];
+    send.mockImplementationOnce(({ body }) => {
+      for (const name of ["SID", "EJSID"]) {
+        const value = body?.get(name);
+        if (typeof value !== "string") {
+          throw new TypeError("Missing session credentials in fixture");
+        }
+        secrets.push(value);
+      }
+      throw new TypeError(secrets.join("/"));
+    });
+    let failure: unknown;
+    try {
+      await session.logout();
+    } catch (error) {
+      failure = error;
+    }
+    expect(isProviderError(failure) && failure.kind === "offline").toBe(true);
+    expect(isProviderError(failure) && "uiDiagnostic" in failure).toBe(false);
+    expect(secrets.some((secret) => JSON.stringify(failure).includes(secret))).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
   });
 

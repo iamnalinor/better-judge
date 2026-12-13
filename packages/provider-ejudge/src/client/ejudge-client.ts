@@ -155,6 +155,9 @@ type Connection = {
   readonly transport: Transport;
   readonly observe: Observe;
 };
+// Only interpret an unqualified code as an authorization code during sign-in.
+const AUTH_CODE = /(\bcode["']?[ \t]*[=:][ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&"']+)/giu;
+
 function diagnosticWithoutCredentials(
   diagnostic: string,
   requestBody: HttpRequest["body"],
@@ -193,7 +196,13 @@ function requestFailure(
       ...(status !== undefined && status > 0 && { status }),
     },
     ...(diagnostic !== undefined && {
-      uiDiagnostic: diagnosticWithoutCredentials(diagnostic, req.body, pair),
+      uiDiagnostic: diagnosticWithoutCredentials(
+        call.action === "login-json" || call.action === "enter-contest-json"
+          ? diagnostic.replaceAll(AUTH_CODE, "$1[скрыто]")
+          : diagnostic,
+        req.body,
+        pair,
+      ),
     }),
   });
 }
@@ -214,15 +223,22 @@ function readWithClient(
         const pair = session?.();
         const req = request(url, call, pair);
         let status: number | undefined;
+        // A logout exception can echo credentials from an earlier request. Only the safe
+        // transport classification and status are needed for session cleanup.
+        const shouldExposeDiagnostic = call.action !== "logout";
         try {
-          const res = await transportOperation(async () => await transport.send(req, signal));
+          const res = await transportOperation(
+            async () => await transport.send(req, signal),
+            shouldExposeDiagnostic,
+          );
           status = res.status;
           return await consume({
             status: res.status,
             headers: res.headers,
             url: res.url,
-            text: async () => await transportOperation(res.text.bind(res)),
-            bytes: async () => await transportOperation(res.bytes.bind(res)),
+            text: async () => await transportOperation(res.text.bind(res), shouldExposeDiagnostic),
+            bytes: async () =>
+              await transportOperation(res.bytes.bind(res), shouldExposeDiagnostic),
           });
         } catch (error) {
           throw isProviderError(error)
