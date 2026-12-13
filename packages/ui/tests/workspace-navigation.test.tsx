@@ -244,6 +244,33 @@ it.each([true, false])(
   },
 );
 
+it("reserves the mobile task strip's height while the variant loads", async () => {
+  const original = globalThis.matchMedia;
+  const media = vi
+    .spyOn(globalThis, "matchMedia")
+    .mockImplementation((query) =>
+      Object.defineProperty(original(query), "matches", { value: false }),
+    );
+  const variant = Promise.withResolvers<readonly (typeof problem.id)[]>();
+  const base = await contestWithThreeSubmissions();
+  const { app } = await mountWorkspace("/ejudge/2401/1", {
+    ...base,
+    variant: { load: () => variant.promise },
+  });
+  try {
+    const strip = screen.getByRole("navigation", { name: "Задачи" });
+    expect(strip).toBeEmptyDOMElement();
+    expect(strip).toHaveClass("min-h-[58px]");
+    variant.resolve([problem.id]);
+    await screen.findByRole("button", { name: /^A\. A\+B/u });
+    expect(strip).toHaveClass("min-h-[58px]");
+  } finally {
+    variant.resolve([]);
+    media.mockRestore();
+    app.dispose();
+  }
+});
+
 it("opens the previously selected task while contest-wide submissions are still loading", async () => {
   const base = await contestWithThreeSubmissions();
   const status = await base.status();
