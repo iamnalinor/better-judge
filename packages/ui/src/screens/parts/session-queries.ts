@@ -182,10 +182,15 @@ export const useStandingsQuery = (
   knownProblems?: readonly ProblemSummary[],
 ): UseQueryResult<Standings> => {
   const { safeRef, read } = useSessionQueryContext(ref);
+  const app = useContestApp();
   const session = useSession(safeRef);
   const isEnabled = ref !== undefined && session?.standings !== undefined;
   return useQuery({
-    queryKey: contestQueryKeys.standings(safeRef, session?.user.id ?? ""),
+    queryKey: contestQueryKeys.standings(
+      safeRef,
+      session?.user.id ?? "",
+      app.getSessionVersion(safeRef),
+    ),
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(async (active, sig) => {

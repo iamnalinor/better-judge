@@ -65,6 +65,62 @@ describe("standings availability", () => {
     app.dispose();
   });
 
+  it("styles points by the problem maximum and falls back to the verdict when it is missing", async () => {
+    const marks = [
+      { maximum: 100, score: 100, verdict: { kind: "WA" }, tone: "OK" },
+      { maximum: 100, score: 120, verdict: undefined, tone: "OK" },
+      { maximum: 100, score: 30, verdict: { kind: "OK" }, tone: "partial" },
+      { maximum: 100, score: 0, verdict: { kind: "OK" }, tone: "zero" },
+      { maximum: undefined, score: 9, verdict: { kind: "OK" }, tone: "OK" },
+      { maximum: 0, score: 7, verdict: { kind: "WA" }, tone: "none" },
+    ] as const;
+    const problems = marks.map(({ maximum }, index) => ({
+      id: problemId(String(index + 1)),
+      shortName: `A${index + 1}`,
+      ...(maximum !== undefined && { fullScore: maximum }),
+    }));
+    const cells = marks.map(({ score, verdict }, index) => ({
+      problemId: problemId(String(index + 1)),
+      score,
+      ...(verdict !== undefined && { verdict }),
+    }));
+    const standings: Standings = {
+      ...table,
+      problems,
+      rows: [{ displayName: "Участник", place: "1", isCurrentUser: false, score: 266, cells }],
+    };
+    const { app, container } = mountStandings({
+      ...createMockSession(),
+      standings: { load: () => Promise.resolve(standings) },
+    });
+    expect(await screen.findByText("266")).toBeVisible();
+    expect(
+      [...container.querySelectorAll<HTMLElement>(".bj-vchip")].map((chip) => [
+        chip.textContent,
+        chip.dataset["v"],
+      ]),
+    ).toEqual(marks.map(({ score, tone }) => [String(score), tone]));
+    expect(screen.getByText("30")).toHaveAttribute("title", "Полное решение · 30");
+    app.dispose();
+  });
+
+  it("does not reuse standings cached by an older session of the same participant", async () => {
+    const session = createMockSession();
+    const { app } = mountStandings({
+      ...session,
+      standings: { load: () => Promise.resolve(table) },
+    });
+    expect(await screen.findByText("Иван Иванов")).toBeVisible();
+    const response = Promise.withResolvers<Standings>();
+    act(() => {
+      app.setSession({ ...session, standings: { load: () => response.promise } });
+    });
+    expect(screen.queryByText("Иван Иванов")).toBeNull();
+    response.resolve({ ...table, rows: [] });
+    expect(await screen.findByText("Результатов пока нет")).toBeVisible();
+    app.dispose();
+  });
+
   it("expands the desktop page for a wide contest table", async () => {
     const problems = Array.from({ length: 22 }, (_, index) => ({
       id: problemId(String(index + 1)),
@@ -199,7 +255,10 @@ describe("standings navigation", () => {
     const session = { ...createMockSession(), standings: { load: () => response.promise } };
     const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
     app.setSession(session);
-    app.queryClient.setQueryData(contestQueryKeys.standings(session.ref, session.user.id), table);
+    app.queryClient.setQueryData(
+      contestQueryKeys.standings(session.ref, session.user.id, app.getSessionVersion(session.ref)),
+      table,
+    );
     render(
       <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
         <StandingsView contestId={session.ref.contestId} previousScreen={<p>Предыдущий экран</p>} />
