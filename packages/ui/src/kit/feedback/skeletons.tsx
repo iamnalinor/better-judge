@@ -5,6 +5,10 @@ import { LAYOUT_PAGE as PAGE } from "../primitives/brand.tsx";
 
 const BAR = "rounded-md bg-wash motion-safe:animate-pulse";
 
+export const SkeletonBar = ({ className }: { readonly className: string }): JSX.Element => (
+  <span aria-hidden="true" className={`block ${BAR} ${className}`} />
+);
+
 export const CONTEST_ROW_COLS =
   "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
 

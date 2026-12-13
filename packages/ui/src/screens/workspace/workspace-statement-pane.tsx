@@ -22,7 +22,7 @@ import { describeUiError } from "../parts/error-view.ts";
 import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
 import { DeadlineStrip } from "./deadline-helpers.tsx";
 import { StatementBody } from "./statement/statement-body.tsx";
-import { SubmissionsPanel } from "./submissions-panel.tsx";
+import { SubmissionsPanel, SubmissionsPanelSkeleton } from "./submissions-panel.tsx";
 
 const PHASE_LABELS: Readonly<Record<NonNullable<ContestStatus["phase"]>, string>> = {
   notStarted: "Контест не начался",
@@ -194,11 +194,7 @@ const WorkspaceTabPanel = ({
 
 const WorkspaceSubmissionsTab = (props: WorkspaceStatementPaneProps): JSX.Element => {
   if (props.openRunId === null && props.areRunsPending) {
-    return (
-      <span className="p-5 text-subhead text-muted" role="status">
-        Загружаем посылки…
-      </span>
-    );
+    return <SubmissionsPanelSkeleton />;
   }
   if (props.openRunId === null && props.runsError !== undefined) {
     return <PaneQueryError error={props.runsError.error} onRetry={props.runsError.retry} />;

@@ -10,6 +10,7 @@ import type {
 
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../kit/display/verdict.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
+import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { Kbd } from "../../kit/primitives/kbd.tsx";
 import { formatFullDate, formatShortDate } from "../parts/format.ts";
@@ -27,6 +28,41 @@ export type SubmissionsPanelProps = {
   readonly editorCode: string;
 };
 
+const SUBMISSION_COLUMNS = "grid grid-cols-[56px_1fr_auto] gap-2 px-5";
+
+const SubmissionsListHeader = (): JSX.Element => (
+  <div
+    className={`${SUBMISSION_COLUMNS} border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] py-2.5 text-footnote font-semibold text-muted`}
+  >
+    <span>№</span>
+    <span>Вердикт</span>
+    <span className="text-right">Отправлена</span>
+  </div>
+);
+
+export const SubmissionsPanelSkeleton = (): JSX.Element => (
+  <div
+    aria-busy="true"
+    aria-label="Загрузка посылок"
+    className="min-h-0 flex-1 overflow-hidden"
+    role="status"
+  >
+    <SubmissionsListHeader />
+    {["w-24", "w-20", "w-28"].map((width) => (
+      <div
+        className={`${SUBMISSION_COLUMNS} items-center border-b border-rule py-3 text-subhead`}
+        key={width}
+      >
+        <span className="flex h-lh items-center">
+          <SkeletonBar className="h-3.5 w-7" />
+        </span>
+        <SkeletonBar className={`h-3.5 max-w-full ${width}`} />
+        <SkeletonBar className="h-3.5 w-20" />
+      </div>
+    ))}
+  </div>
+);
+
 const RunRowButton = ({
   onSelect,
   run,
@@ -40,7 +76,7 @@ const RunRowButton = ({
 
   return (
     <button
-      className="bj-press grid w-full grid-cols-[56px_1fr_auto] gap-2 border-0 border-b border-rule bg-card px-5 py-3 text-left text-subhead not-disabled:hover:bg-wash"
+      className={`${SUBMISSION_COLUMNS} bj-press w-full border-0 border-b border-rule bg-card py-3 text-left text-subhead not-disabled:hover:bg-wash`}
       onClick={() => {
         onSelect(run.id);
       }}
@@ -79,11 +115,7 @@ const SubmissionsList = ({
   }
   return (
     <>
-      <div className="grid grid-cols-[56px_1fr_auto] gap-2 border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] px-5 py-2.5 text-footnote font-semibold text-muted">
-        <span>№</span>
-        <span>Вердикт</span>
-        <span className="text-right">Отправлена</span>
-      </div>
+      <SubmissionsListHeader />
       {ordered.map((run) => (
         <RunRowButton key={run.id} onSelect={onSelectRun} run={run} />
       ))}
