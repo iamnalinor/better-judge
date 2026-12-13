@@ -32,14 +32,14 @@ jobs:
       integrity: ${{ steps.pack.outputs.integrity }}
       version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Validate release source and packager
@@ -67,7 +67,7 @@ jobs:
           tar -xOzf "$archive" package/package.json |
             node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if (p.name!==process.env.PACKAGE || p.version!==process.env.VERSION) throw new Error("Unexpected packed package name or version")'
           printf 'integrity=sha512-%s\n' "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - uses: actions/upload-artifact@v7
         with:
           name: verified-package-${{ github.run_attempt }}
           path: ${{ runner.temp }}/better-judge.tgz
@@ -84,15 +84,15 @@ jobs:
       id-token: write
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: actions/download-artifact@v8
         with:
           name: verified-package-${{ github.run_attempt }}
           path: ${{ runner.temp }}/pack
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: https://npm.pkg.github.com
@@ -115,7 +115,7 @@ jobs:
           cd "$RUNNER_TEMP/pack"
           sha256sum better-judge.tgz > SHA256SUMS
       - name: Attest the verified archive
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        uses: actions/attest@v4
         with:
           subject-path: |
             ${{ runner.temp }}/pack/better-judge.tgz
