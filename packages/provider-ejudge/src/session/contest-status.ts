@@ -92,11 +92,7 @@ export const openStatus = async (
     : await source.discover(initial, undefined, signal);
   // Deferred discovery keeps what opening read for the first caller of the status.
   const opening = openingSummary(source.isDeferred ? initial.status : undefined);
-  const full = fullStatusReader(
-    source.read,
-    updateStatus(source.discover, source.isDeferred),
-    opened,
-  );
+  const full = fullStatusReader(source, opened);
   const reads: StatusReads = {
     current: full.current,
     refreshProblemCapabilities: async (request) => {
@@ -135,11 +131,7 @@ function openingSummary(summary: ContestStatus | undefined) {
 }
 
 /** Full reads in the order they were requested; each installs its own discovery. */
-function fullStatusReader(
-  read: StatusReader,
-  update: ReturnType<typeof updateStatus>,
-  initial: Snapshot,
-) {
+function fullStatusReader(source: StatusSource, initial: Snapshot) {
   let current = initial;
   let requested = 0;
   let installed = 0;
@@ -152,10 +144,13 @@ function fullStatusReader(
     },
     read: async (signal?: AbortSignal): Promise<ContestStatus> => {
       const request = ++requested;
-      const next = await read(signal);
+      const next = await source.read(signal);
       if (request > installed) {
         const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
-        const snapshot = await update(next, previous, signal);
+        // A session that defers discovery keeps what it has.
+        const snapshot = source.isDeferred
+          ? { ...previous, ...next }
+          : await source.discover(next, previous, signal);
         checkAborted(signal);
         if (request > installed) {
           installed = request;
@@ -166,8 +161,3 @@ function fullStatusReader(
     },
   };
 }
-
-const updateStatus =
-  (discover: Discovery, isDeferred: boolean) =>
-  async (next: ContestState, previous: Snapshot, signal?: AbortSignal): Promise<Snapshot> =>
-    isDeferred ? { ...previous, ...next } : await discover(next, previous, signal);
