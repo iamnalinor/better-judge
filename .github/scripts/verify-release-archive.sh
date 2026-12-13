@@ -13,11 +13,24 @@ if [[ "$expected" != "$actual" ]]; then
   exit 1
 fi
 
-if ! gh attestation verify "$archive" \
+# gh errors can include the signed temporary URL used to download a public bundle.
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+if gh attestation verify "$archive" \
   --repo iamnalinor/better-judge \
   --signer-workflow iamnalinor/better-judge/.github/workflows/publish-verified.yml \
   --source-ref refs/heads/main --source-digest "$release" --signer-digest "$release" \
-  --deny-self-hosted-runners; then
-  echo "Better Judge archive attestation verification failed for release $release" >&2
+  --deny-self-hosted-runners >"$log" 2>&1; then
+  echo "Verified Better Judge archive attestation for release $release"
+else
+  status="$(sed -nE 's/.*HTTP ([1-5][0-9]{2})([^0-9]|$).*/HTTP \1/p' "$log" | tail -n 1)"
+  if [[ -z "$status" ]]; then
+    if grep -qi 'no attestations found' "$log"; then
+      status="no attestations found"
+    else
+      status="signature or signer policy was not verified"
+    fi
+  fi
+  echo "Better Judge archive attestation verification failed for release $release: $status" >&2
   exit 1
 fi
