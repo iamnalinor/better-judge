@@ -10,9 +10,11 @@ import {
 
 import { Field, PasswordInput, TextInput } from "../../kit/primitives/field.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
+import { CopyIcon } from "../parts/copy-icon.tsx";
 
 type LoginFormBodyProps = {
   readonly footnote?: ReactNode;
+  readonly canCopyError: boolean;
   readonly canSubmit: boolean;
   readonly errorText?: string;
   readonly isBusy: boolean;
@@ -127,6 +129,7 @@ const LoginButton = ({
 };
 
 export const LoginFormBody = ({
+  canCopyError,
   canSubmit,
   errorText,
   footnote,
@@ -180,11 +183,14 @@ export const LoginFormBody = ({
       />
       {errorText !== undefined && errorText.length > 0 && (
         <div
-          className="fade-in bj-fade-in text-footnote text-bad"
+          className="fade-in bj-fade-in flex items-center justify-between gap-2 text-footnote text-bad"
           id={`${formId}-error`}
           role="alert"
         >
-          {errorText}
+          <span>{errorText}</span>
+          {canCopyError && (
+            <CopyIcon compact text={`Вход в eJudge · ${errorText}`} title="Скопировать ошибку" />
+          )}
         </div>
       )}
       <LoginButton canSubmit={canSubmit} isBusy={isBusy} savedLogin={savedLogin} />

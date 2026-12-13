@@ -138,6 +138,7 @@ const useLoginSubmit = ({ action, fields, shouldClearPassword }: LoginSubmitInpu
   };
 
   return {
+    canCopyError: validationError === null && submitError !== undefined,
     errorText:
       validationError ?? (submitError === undefined ? undefined : describeSubmitError(submitError)),
     handleSubmit,
@@ -148,6 +149,7 @@ const useLoginSubmit = ({ action, fields, shouldClearPassword }: LoginSubmitInpu
 export type LoginFormState = {
   /** Changes on every refused sign-in so the form can nudge again. */
   readonly nudgeKey: number;
+  readonly canCopyError: boolean;
   readonly canSubmit: boolean;
   readonly errorText: string | undefined;
   readonly handleSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
