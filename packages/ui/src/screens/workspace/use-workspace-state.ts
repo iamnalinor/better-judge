@@ -5,9 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import {
   problemId as brandProblemId,
   type ContestRef,
-  type ContestSession,
   type ContestStatus,
   type DeadlineNote,
+  hasDeferredDiscovery,
   type Language,
   type LanguageId,
   type ProblemDetails,
@@ -171,9 +171,6 @@ const useProblemWorkspaceData = ({
     statementQuery,
   };
 };
-
-const hasDeferredDiscovery = (session: ContestSession | undefined): boolean =>
-  session?.hasDeferredDiscovery === true;
 
 const useWorkspaceProblems = (
   ref: ContestRef,

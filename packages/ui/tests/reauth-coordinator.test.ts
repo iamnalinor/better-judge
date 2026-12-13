@@ -772,6 +772,33 @@ describe("createContestApp", () => {
     },
   );
 
+  it("asks a function's opt-in once the session has expired, not when the read starts", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const app = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+      onSessionExpired: () => Promise.resolve(createMockSession()),
+    });
+    app.setSession(createMockSession());
+    const task = vi.fn().mockRejectedValueOnce(expired).mockResolvedValue("data");
+    const isOptedIn = vi.fn(() => true);
+
+    await expect(
+      app.runWithSession(TEST_CONTEST_REF, task, { retryOnSessionExpired: isOptedIn }),
+    ).resolves.toBe("data");
+    expect(isOptedIn).toHaveBeenCalledTimes(1);
+    expect(task).toHaveBeenCalledTimes(2);
+
+    isOptedIn.mockReturnValue(false);
+    task.mockRejectedValueOnce(expired);
+    await expect(
+      app.runWithSession(TEST_CONTEST_REF, task, { retryOnSessionExpired: isOptedIn }),
+    ).rejects.toBe(expired);
+    expect(isOptedIn).toHaveBeenCalledTimes(2);
+    expect(task).toHaveBeenCalledTimes(3);
+    app.dispose();
+  });
+
   it("does not invoke the retry task if logout happens between session recovery and retry", async () => {
     const initial = createMockSession();
     const fresh = createMockSession();

@@ -17,5 +17,5 @@ export type * from "./models/verdict.ts";
 export type * from "./provider.ts";
 export * from "./refs.ts";
 export * from "./runner.ts";
-export type * from "./session.ts";
+export * from "./session.ts";
 export type * from "./transport.ts";

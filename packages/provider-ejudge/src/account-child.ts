@@ -225,18 +225,15 @@ export function accountChildren(
       }
       checkAborted(signal);
     },
-    enter: async (contestId, signal, retryCatalogStatus) => {
+    enter: async (contestId, options) => {
       checkOpen();
-      checkAborted(signal);
+      checkAborted(options?.signal);
       if (prepared?.ref.contestId === contestId) {
         const session = prepared;
         prepared = undefined;
         return session;
       }
-      return await open(contestId, {
-        ...(signal !== undefined && { signal }),
-        ...(retryCatalogStatus !== undefined && { retryCatalogStatus }),
-      });
+      return await open(contestId, options);
     },
     close: async () => {
       isClosed = true;

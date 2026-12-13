@@ -38,10 +38,11 @@ export function checkDiscoveryError(error: unknown, isTotalFailure = false): voi
   }
 }
 
+/** Reads every problem, at most three at a time; `needsOneAnswer` reports the judge when none responded. */
 async function forEachProblem(
   ids: readonly ProblemId[],
   read: (id: ProblemId) => Promise<void>,
-  requiresResponse = false,
+  { needsOneAnswer = false }: { readonly needsOneAnswer?: boolean } = {},
 ): Promise<void> {
   let failed = 0;
   // Bound concurrency even when the judge publishes a large problem set.
@@ -57,7 +58,7 @@ async function forEachProblem(
         continue;
       }
       failed++;
-      checkDiscoveryError(result.reason, requiresResponse && failed === ids.length);
+      checkDiscoveryError(result.reason, needsOneAnswer && failed === ids.length);
     }
   }
 }
@@ -177,7 +178,7 @@ const deadlineLoader =
       async (id) => {
         await readProblem(snapshot, id, s);
       },
-      true,
+      { needsOneAnswer: true },
     );
     return visibleNotes(snapshot);
   };

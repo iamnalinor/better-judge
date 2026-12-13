@@ -7,6 +7,7 @@ import {
   type ContestSession,
   type ContestStatus,
   type DeadlineNote,
+  hasDeferredDiscovery,
   type ProblemDetails,
   type ProblemId,
   type ProblemSummary,
@@ -25,6 +26,11 @@ import { useRunSummaryCache } from "./run-summary-cache.ts";
 import { useIsDocumentVisible } from "./use-now.ts";
 import { useIsPollerOwner } from "./use-poller-owner.ts";
 import { isPollableVerdict, nextRunPollDelayMs, type RunPollDelay } from "./verdict-format.ts";
+
+// A session that defers discovery answers the next full read from what the first one discovered.
+const DEFERRED_STATUS_STALE_MS = 5000;
+const staleWhileDeferred = (session: ContestSession | undefined) =>
+  hasDeferredDiscovery(session) ? { staleTime: DEFERRED_STATUS_STALE_MS } : {};
 
 const useSessionQueryContext = (ref: ContestRef | undefined) => {
   const app = useContestApp();
@@ -45,7 +51,7 @@ export const useContestStatusQuery = (
   const isEnabled = ref !== undefined && user !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.status(safeRef, user?.id ?? ""),
-    ...(session?.hasDeferredDiscovery === true && { staleTime: 5000 }),
+    ...staleWhileDeferred(session),
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await session.status({ signal: sig }), signal),
@@ -66,7 +72,7 @@ const useProblemSessionQuery = <T>(
   const safeProblemId = problemId ?? brandProblemId("");
   return useQuery({
     queryKey: query.key(safeRef, user?.id ?? "", safeProblemId),
-    ...(session?.hasDeferredDiscovery === true && { staleTime: 5000 }),
+    ...staleWhileDeferred(session),
     enabled: ref !== undefined && user !== undefined && problemId !== undefined,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await query.load(session, safeProblemId, sig), signal),

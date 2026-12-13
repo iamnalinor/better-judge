@@ -115,3 +115,7 @@ export type ContestSession = {
   readonly compilerOptions?: CompilerOptionsFeature;
   readonly variant?: VariantFeature;
 };
+
+/** Whether problem results are read by the first full status read instead of at opening. */
+export const hasDeferredDiscovery = (session: ContestSession | undefined): boolean =>
+  session?.hasDeferredDiscovery === true;

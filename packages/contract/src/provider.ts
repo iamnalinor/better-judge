@@ -9,15 +9,18 @@ export type InstanceInfo = {
   readonly title?: string;
 };
 
+/** How an authenticated instance opens one contest session. */
+export type EnterOptions = {
+  readonly signal?: AbortSignal;
+  /** The catalog's rule for the status read that opening performs. */
+  readonly retryCatalogStatus?: RetryCatalogStatus;
+};
+
 /** An authenticated instance can open contest sessions without the user's password. */
 export type AccountSession = {
   readonly user: UserIdentity;
   readonly catalog: ContestCatalogFeature;
-  readonly enter: (
-    contestId: string,
-    signal?: AbortSignal,
-    retryCatalogStatus?: RetryCatalogStatus,
-  ) => Promise<ContestSession>;
+  readonly enter: (contestId: string, options?: EnterOptions) => Promise<ContestSession>;
   readonly logout: (signal?: AbortSignal) => Promise<void>;
 };
 

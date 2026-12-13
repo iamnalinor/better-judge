@@ -1,4 +1,9 @@
-import type { ContestRef, ProblemId, Standings } from "@better-judge/contract";
+import {
+  type ContestRef,
+  hasDeferredDiscovery,
+  type ProblemId,
+  type Standings,
+} from "@better-judge/contract";
 
 import { useSession } from "../../app/contest-app-provider.tsx";
 import {
@@ -16,7 +21,7 @@ const useStandingsAvailabilityState = (contestRef: ContestRef) => {
   const standings = session?.standings;
   const hasPublishedTable = standings?.isAvailable !== undefined;
   const availability = useStandingsAvailability(hasPublishedTable ? contestRef : undefined);
-  const isStatusNeeded = session?.hasDeferredDiscovery === true && standings === undefined;
+  const isStatusNeeded = hasDeferredDiscovery(session) && standings === undefined;
   const shouldReadStatus = hasPublishedTable ? availability.data === true : isStatusNeeded;
   const status = useContestStatusQuery(shouldReadStatus ? contestRef : undefined);
   const isPending =

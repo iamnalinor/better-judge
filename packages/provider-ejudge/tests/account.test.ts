@@ -508,7 +508,7 @@ it("delegates the catalog's initial status retry without entering again or retry
     });
     return await read();
   };
-  const session = await account.enter("2", undefined, retryStatus);
+  const session = await account.enter("2", { retryCatalogStatus: retryStatus });
   const recordRead = vi.fn();
   const readWithBudget: RetryCatalogStatus = async (read) => {
     recordRead();

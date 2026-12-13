@@ -416,7 +416,7 @@ describe("catalog row retries", () => {
       return Promise.resolve({
         user,
         catalog: { load: () => Promise.resolve(catalog) },
-        enter: (id, _signal, retry) => enter(id, user, retry),
+        enter: (id, options) => enter(id, user, options?.retryCatalogStatus),
         logout: () => Promise.resolve(),
       });
     });

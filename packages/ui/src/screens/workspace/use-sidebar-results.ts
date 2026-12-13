@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import {
   type ContestRef,
   type ContestStatus,
+  hasDeferredDiscovery,
   type ProblemDetails,
   type ProblemId,
   type ProblemSummary,
@@ -40,7 +41,7 @@ export const useSidebarResults = (options: Options): SidebarResults => {
   const { ref, problems, isWaiting } = options;
   const app = useContestApp();
   const session = useSession(ref);
-  const rows = session?.hasDeferredDiscovery === true ? problems : [];
+  const rows = hasDeferredDiscovery(session) ? problems : [];
   // Disabled observers share the active problem's query. Keep at most one background
   // read in flight so a newly selected task never queues behind the whole list.
   const queries = useQueries({
