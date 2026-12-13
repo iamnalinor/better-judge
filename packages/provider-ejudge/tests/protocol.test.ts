@@ -131,16 +131,21 @@ describe("participant replies", () => {
     const send = vi
       .fn<Transport["send"]>()
       .mockResolvedValueOnce(Response.json({ ok: true, result: { contest: { id: 1 } } }))
+      .mockResolvedValueOnce(new Response(""))
       .mockResolvedValueOnce(new Response(disabledStandings))
       .mockResolvedValueOnce(new Response(disabledClars));
     const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
 
-    await expect(provider.restoreSession(saved)).resolves.toMatchObject({ ref, user: saved.user });
+    await expect(provider.restoreSession(saved)).resolves.toMatchObject({
+      ref,
+      user: { ...saved.user, displayName: "user" },
+    });
     expect(send.mock.calls[0]?.[0].body).toEqual(
       new URLSearchParams({ action: "contest-status-json", json: "1", ...saved.pair }),
     );
     expect(send.mock.calls.map(([req]) => req.body?.get("action"))).toEqual([
       "contest-status-json",
+      "main-page",
       "standings",
       "view-clars",
     ]);

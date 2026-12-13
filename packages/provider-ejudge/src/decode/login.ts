@@ -16,8 +16,9 @@ const identity = z.object({
 const login = pair.extend(identity.shape);
 const contestLogin = login.extend({ contest_id: z.int().positive() });
 
-export const hasDisplayName = (user: UserIdentity): boolean =>
-  user.displayName.trim() !== "" && user.displayName !== user.login;
+export function useLoginAsDisplayName(user: UserIdentity): UserIdentity {
+  return user.displayName === user.login ? user : { ...user, displayName: user.login };
+}
 
 export function decodePair(value: unknown): SessionPair {
   return decode(pair, value);
@@ -31,13 +32,13 @@ export function decodeLogin(
   if (contestId !== undefined && String(decode(contestLogin, value).contest_id) !== contestId) {
     throw malformed();
   }
-  const name = result.user_name ?? "";
+  const name = result.user_name?.trim() ?? "";
   return {
     pair: { SID: result.SID, EJSID: result.EJSID },
     user: {
       id: String(result.user_id),
       login: result.user_login,
-      displayName: name.trim() === "" ? result.user_login : name,
+      displayName: name === "" ? result.user_login : name,
     },
   };
 }

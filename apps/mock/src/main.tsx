@@ -218,25 +218,22 @@ if (rootEl === null) {
   throw new Error("Root container #root not found");
 }
 
-const canRestoreChildren = async (signal: AbortSignal): Promise<boolean> => {
-  const { account } = baseApp;
-  if (account === undefined) {
-    return true;
-  }
+const restoreAccount = async (
+  account: NonNullable<typeof baseApp.account>,
+  signal: AbortSignal,
+) => {
   if (savedAccount.load() === undefined) {
-    return false;
+    return;
   }
   try {
     await account.restore(signal);
   } catch (error) {
     baseApp.connection.reportNetworkError(error);
-    return false;
+    return;
   }
   if (account.getUser() === undefined) {
     savedSessions.clear();
-    return false;
   }
-  return true;
 };
 
 const restoreChild = async (snapshot: EjudgeSessionSnapshot, signal: AbortSignal) => {
@@ -254,17 +251,13 @@ const restoreChild = async (snapshot: EjudgeSessionSnapshot, signal: AbortSignal
 
 const restoreSavedSessions = async (): Promise<void> => {
   const signal = AbortSignal.timeout(6000);
-  if (!(await canRestoreChildren(signal))) {
+  if (baseApp.account !== undefined) {
+    // Account routes reuse the child prepared during restore and open other contests on demand.
+    await restoreAccount(baseApp.account, signal);
     return;
   }
-  const user = baseApp.account?.getUser();
   for (const snapshot of savedSessions.load()) {
-    if (
-      user === undefined ||
-      (user.id === snapshot.user.id && user.login === snapshot.user.login)
-    ) {
-      await restoreChild(snapshot, signal);
-    }
+    await restoreChild(snapshot, signal);
   }
 };
 

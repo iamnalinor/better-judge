@@ -56,6 +56,9 @@ function fixture() {
       kind: "fetch",
       send: async (req, signal) => {
         const action = req.body?.get("action");
+        if (action === "main-page") {
+          return new Response("");
+        }
         if (action === "standings" || action === "view-clars") {
           return new Response(action === "standings" ? disabledStandings : disabledClars);
         }

@@ -35,6 +35,7 @@ async function fixture(page: string, pageStatus = 200) {
   const send = vi.fn<Transport["send"]>();
   send.mockResolvedValueOnce(Response.json({ ok: true, result: payloads["login-json"] }));
   send.mockResolvedValueOnce(Response.json({ ok: true, result: payloads["contest-status-json"] }));
+  send.mockResolvedValueOnce(new Response(""));
   // Session construction probes the standings and clarification pages; this stand has neither,
   // so only the participant info page returns the fixture below.
   send.mockImplementation(
@@ -74,6 +75,7 @@ describe("published participant compiler options", () => {
     expect(send.mock.calls.map(([request]) => request.body?.get("action"))).toEqual([
       "login-json",
       "contest-status-json",
+      "main-page",
       "standings",
       "view-clars",
     ]);

@@ -42,7 +42,11 @@ type Context = {
   available: AvailabilityCache;
   restoring?: boolean;
   shouldDeferDiscovery?: boolean;
-  shouldResolveDisplayName?: boolean;
+  resolveUser?: (
+    fallback: UserIdentity,
+    readName: () => Promise<UserIdentity>,
+  ) => Promise<UserIdentity>;
+  accountContestTitle?: string;
   skipStandings?: boolean;
 };
 function credentials(initial: SessionPair) {
@@ -185,17 +189,15 @@ function sessionConnection(ctx: Context, pair: SessionPair) {
 }
 
 const sessionUser = async (
-  { user, shouldResolveDisplayName }: Context,
-  {
-    api,
-    pair,
-    contestTitle,
-  }: { api: ReturnType<typeof client>; pair: SessionPair; contestTitle: string },
+  ctx: Context,
+  { api, pair, title }: { api: ReturnType<typeof client>; pair: SessionPair; title: string },
   signal?: AbortSignal,
-) =>
-  shouldResolveDisplayName === true
-    ? await participantName(api, { pair, user, contestTitle }, signal)
-    : user;
+) => {
+  const contestTitle = title === ctx.ref.contestId ? (ctx.accountContestTitle ?? title) : title;
+  const readName = async () =>
+    await participantName(api, { pair, user: ctx.user, contestTitle }, signal);
+  return await (ctx.resolveUser === undefined ? readName() : ctx.resolveUser(ctx.user, readName));
+};
 
 export async function openSession(
   ctx: Context,
@@ -205,11 +207,7 @@ export async function openSession(
   const { auth, api, logout } = sessionConnection(ctx, pair);
   try {
     const data = await contestData(api, ctx, signal);
-    const user = await sessionUser(
-      ctx,
-      { api, pair, contestTitle: data.current().status.title },
-      signal,
-    );
+    const user = await sessionUser(ctx, { api, pair, title: data.current().status.title }, signal);
     const reads = sessionReads(api, ctx, auth);
     const binary = files(api);
     const legacy = await legacyFeatures({ api, auth, data, ctx: { ...ctx, user } }, signal);

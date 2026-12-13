@@ -13,7 +13,7 @@ import type { AvailabilityCache } from "./legacy/availability.ts";
 import { accountAccess, type EjudgeAccountSnapshots } from "./account.ts";
 import { client, type SessionPair } from "./client/ejudge-client.ts";
 import { entryUrl, numericId } from "./client/validation.ts";
-import { decodeLogin } from "./decode/login.ts";
+import { decodeLogin, useLoginAsDisplayName } from "./decode/login.ts";
 import { contestCatalog } from "./legacy/contest-catalog.ts";
 import { initialProfile, type InstanceProfile, type Observe } from "./profile/instance-profile.ts";
 import { contestInfo, probe } from "./profile/probe.ts";
@@ -104,22 +104,21 @@ const participantSessions = (
   connection: ReturnType<typeof instanceProfiles>["connection"],
   { logger, rememberSession, shouldSkipStandings }: ProviderOptions,
 ) => {
+  const available: AvailabilityCache = new Map();
   type OpenContestOptions = {
     signal: AbortSignal | undefined;
     shouldDeferDiscovery?: boolean;
-    shouldResolveDisplayName?: boolean;
+    resolveUser?: NonNullable<Parameters<typeof openSession>[0]["resolveUser"]>;
+    accountContestTitle?: string;
     restoring?: boolean;
   };
-  const available: AvailabilityCache = new Map();
-  const standingsOptions = (instance: InstanceRef) => ({
-    skipStandings: shouldSkipStandings?.(instance) === true,
-  });
   const openContest = async (
     snapshot: EjudgeSessionSnapshot,
     {
       signal,
       shouldDeferDiscovery = false,
-      shouldResolveDisplayName = true,
+      resolveUser,
+      accountContestTitle,
       restoring = false,
     }: OpenContestOptions,
   ): Promise<EjudgeSession> => {
@@ -127,12 +126,13 @@ const participantSessions = (
     const session = await openSession(
       {
         ...connection(ref.instance),
-        ...standingsOptions(ref.instance),
+        skipStandings: shouldSkipStandings?.(ref.instance) === true,
         ref,
         user,
         available,
         shouldDeferDiscovery,
-        shouldResolveDisplayName,
+        ...(resolveUser !== undefined && { resolveUser }),
+        ...(accountContestTitle !== undefined && { accountContestTitle }),
         restoring,
       },
       pair,
@@ -145,7 +145,10 @@ const participantSessions = (
     return session;
   };
   const restoreSession: EjudgeProvider["restoreSession"] = async (snapshot, signal) =>
-    await openContest(snapshot, { signal, restoring: true });
+    await openContest(
+      { ...snapshot, user: useLoginAsDisplayName(snapshot.user) },
+      { signal, restoring: true },
+    );
   const login: EjudgeProvider["login"] = async (ref, credentials, signal) => {
     const { user, pair } = await participantLogin(
       client(connection(ref.instance)),
@@ -165,10 +168,11 @@ export function createEjudgeProvider(options: ProviderOptions): EjudgeProvider {
     kind: "ejudge",
     account: accountAccess({
       connection,
-      openContest: async (snapshot, signal) =>
+      openContest: async (snapshot, { signal, resolveUser, contestTitle }) =>
         await openContest(snapshot, {
           signal,
-          shouldResolveDisplayName: false,
+          resolveUser,
+          ...(contestTitle !== undefined && { accountContestTitle: contestTitle }),
           shouldDeferDiscovery: options.shouldDeferAccountDiscovery ?? false,
         }),
       ...(accountSnapshots !== undefined && { snapshots: accountSnapshots }),

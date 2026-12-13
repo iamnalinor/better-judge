@@ -56,6 +56,7 @@ it("opens a catalog row without probing tasks or legacy pages, then reads offici
     .mockResolvedValueOnce(ok({ contests: [{ id: 2, name: "Arrays" }] }))
     .mockResolvedValueOnce(ok({ ...login.result, contest_id: 2, SID: "cccccccccccccccc" }))
     .mockResolvedValueOnce(ok(status))
+    .mockResolvedValueOnce(new Response("<div class=main_phrase></div>"))
     .mockResolvedValueOnce(ok({ runs: [] }));
   const provider = createEjudgeProvider({
     transport: { kind: "fetch", send },
@@ -75,6 +76,7 @@ it("opens a catalog row without probing tasks or legacy pages, then reads offici
     "user-contests-json",
     "enter-contest-json",
     "contest-status-json",
+    "main-page",
     "list-runs-json",
   ]);
   send
@@ -108,7 +110,8 @@ it("retains the validated catalog when the first observer unsubscribes immediate
     .mockResolvedValueOnce(ok({ ...login.result, user_name: "Student Name" }))
     .mockResolvedValueOnce(
       Response.json({ ok: true, result: { contests: [{ id: 2, name: "Arrays" }] } }),
-    );
+    )
+    .mockResolvedValueOnce(new Response("", { status: 403 }));
   const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
   const account = await provider.account.login(instance, credentials);
   const controller = new AbortController();
@@ -116,7 +119,7 @@ it("retains the validated catalog when the first observer unsubscribes immediate
   controller.abort();
   await expect(first).rejects.toMatchObject({ name: "AbortError" });
   await expect(account.catalog.load()).resolves.toMatchObject([{ title: "Arrays" }]);
-  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledTimes(3);
 });
 
 it.each(["account", "login", "restore"] as const)(
@@ -162,15 +165,43 @@ it.each(["account", "login", "restore"] as const)(
 
 function nameFixture({
   mainPage,
-  isFirstUnavailable = false,
+  firstFailure,
+  accountName = "Account JSON",
+  childName = "Child JSON",
+  hasContests = () => true,
 }: {
   mainPage: () => Promise<Response> | Response;
-  isFirstUnavailable?: boolean;
+  firstFailure?: "enter" | "status";
+  accountName?: string;
+  childName?: string;
+  hasContests?: () => boolean;
 }) {
   const enter = (id: number) =>
-    id === 2 && isFirstUnavailable
+    id === 2 && firstFailure === "enter"
       ? Response.json({ ok: false, error: { symbol: "ERR_PERMISSION_DENIED" } })
-      : ok({ ...login.result, user_name: "student", contest_id: id, SID: "cccccccccccccccc" });
+      : ok({
+          ...login.result,
+          user_name: childName,
+          contest_id: id,
+          SID: id === 2 ? "cccccccccccccccc" : "dddddddddddddddd",
+        });
+  const status = (sid: null | string) => {
+    if (sid === "dddddddddddddddd") {
+      return ok({ contest: { id: 3, name: "Loops" } });
+    }
+    return firstFailure === "status"
+      ? Response.json({ ok: false, error: { symbol: "ERR_INV_SESSION" } })
+      : ok({ contest: { id: 2, name: "Arrays [A]" } });
+  };
+  const catalog = () =>
+    ok({
+      contests: hasContests()
+        ? [
+            { id: 2, name: "Arrays [A]" },
+            { id: 3, name: "Loops" },
+          ]
+        : [],
+    });
   const send = vi.fn<Transport["send"]>(async (request) => {
     await Promise.resolve();
     const body = request.body instanceof URLSearchParams ? request.body : new URLSearchParams();
@@ -181,16 +212,11 @@ function nameFixture({
     const id = Number(body.get("contest_id"));
     switch (action) {
       case "login-json": {
-        return ok({ ...login.result, user_name: "student", ...(id > 0 && { contest_id: id }) });
+        return ok({ ...login.result, user_name: accountName, ...(id > 0 && { contest_id: id }) });
       }
 
       case "user-contests-json": {
-        return ok({
-          contests: [
-            { id: 2, name: "Arrays [A]" },
-            { id: 3, name: "Loops" },
-          ],
-        });
+        return catalog();
       }
 
       case "enter-contest-json": {
@@ -198,7 +224,7 @@ function nameFixture({
       }
 
       case "contest-status-json": {
-        return ok({ contest: { id: 2, name: "Arrays [A]" } });
+        return status(body.get("SID"));
       }
 
       case "logout": {
@@ -218,7 +244,7 @@ function nameFixture({
       load: () => ({
         instance,
         pair: login.result,
-        user: { id: "2", login: "student", displayName: "student" },
+        user: { id: "2", login: "student", displayName: "Stale HTML" },
       }),
       stage,
       forget: vi.fn(),
@@ -245,28 +271,45 @@ it.each(["login", "restore"] as const)(
     expect(account?.user.displayName).toBe(displayName);
     expect(stage).toHaveBeenCalledWith(expect.objectContaining({ user: account?.user }));
     await expect(account?.catalog.load()).resolves.toHaveLength(2);
-    const sessions = await Promise.all([account?.enter("2"), account?.enter("2")]);
+    const sessions = await Promise.all([account?.enter("2"), account?.enter("3")]);
     expect(sessions.map((s) => s?.user.displayName)).toEqual([displayName, displayName]);
     expect(actions("main-page")).toHaveLength(1);
     expect(actions("main-page")[0]?.[0].body?.get("SID")).toBe("cccccccccccccccc");
+    expect(actions("enter-contest-json").map(([r]) => r.body?.get("contest_id"))).toEqual([
+      "2",
+      "3",
+    ]);
+    expect(actions("contest-status-json")).toHaveLength(2);
+    expect(actions("logout")).toHaveLength(0);
     expect(actions("view-clars")).toHaveLength(0);
   },
 );
 
-it("uses the first contest that accepts the account", async () => {
-  const { provider, actions } = nameFixture({
-    isFirstUnavailable: true,
-    mainPage: () =>
-      new Response('<div class="main_phrase">Student Name [Loops]: Contest status</div>'),
-  });
-  const account = await provider.account.login(instance, credentials);
-  expect(account.user.displayName).toBe("Student Name");
-  expect(actions("enter-contest-json").map(([r]) => r.body?.get("contest_id"))).toEqual(["2", "3"]);
-  expect(actions("main-page")).toHaveLength(1);
-});
+it.each(["enter", "status"] as const)(
+  "uses the first readable contest when the first %s fails",
+  async (firstFailure) => {
+    const { provider, actions } = nameFixture({
+      firstFailure,
+      mainPage: () =>
+        new Response('<div class="main_phrase">Student Name [Loops]: Contest status</div>'),
+    });
+    const account = await provider.account.login(instance, credentials);
+    expect(account.user.displayName).toBe("Student Name");
+    expect(actions("enter-contest-json").map(([r]) => r.body?.get("contest_id"))).toEqual([
+      "2",
+      "3",
+    ]);
+    expect(actions("main-page")).toHaveLength(1);
+    expect(actions("main-page")[0]?.[0].body?.get("SID")).toBe("dddddddddddddddd");
+    await expect(account.enter("3")).resolves.toMatchObject({
+      user: { displayName: "Student Name" },
+    });
+    expect(actions("enter-contest-json")).toHaveLength(2);
+  },
+);
 
 it.each([403, 503, "expired"] as const)(
-  "continues with the account login after optional main-page failure %s",
+  "uses the account JSON when main-page returns %s",
   async (failure) => {
     const { provider, actions } = nameFixture({
       mainPage: () =>
@@ -275,8 +318,11 @@ it.each([403, 503, "expired"] as const)(
           : new Response("", { status: failure }),
     });
     const account = await provider.account.login(instance, credentials);
-    expect(account.user.displayName).toBe("student");
-    await expect(account.enter("2")).resolves.toMatchObject({ user: { displayName: "student" } });
+    expect(account.user.displayName).toBe("Account JSON");
+    await expect(account.enter(failure === "expired" ? "3" : "2")).resolves.toMatchObject({
+      user: { displayName: "Account JSON" },
+    });
+    expect(actions("enter-contest-json")).toHaveLength(failure === "expired" ? 2 : 1);
     expect(actions("main-page")).toHaveLength(1);
   },
 );
@@ -321,3 +367,83 @@ it.each(["login", "restore"] as const)(
     expect(actions("main-page")).toHaveLength(1);
   },
 );
+
+it.each([
+  { header: "", accountName: "Account JSON", childName: "Child JSON", name: "Account JSON" },
+  {
+    header: "student [Arrays [A]]: Contest status",
+    accountName: "Account JSON",
+    childName: "Child JSON",
+    name: "Account JSON",
+  },
+  { header: " [Arrays [A]]: Contest status", accountName: "", childName: "", name: "student" },
+])("falls back for a header $header", async ({ header, accountName, childName, name }) => {
+  const { provider, actions } = nameFixture({
+    accountName,
+    childName,
+    mainPage: () => new Response(`<div class="main_phrase">${header}</div>`),
+  });
+  const account = await provider.account.login(instance, credentials);
+  expect(account.user.displayName).toBe(name);
+  await expect(account.enter("2")).resolves.toMatchObject({ user: { displayName: name } });
+  expect(actions("main-page")).toHaveLength(1);
+  expect(actions("enter-contest-json")).toHaveLength(1);
+  expect(actions("logout")).toHaveLength(0);
+});
+
+it.each(["login", "restore"] as const)(
+  "uses only fresh JSON with an empty %s catalog and resolves a later entry",
+  async (entry) => {
+    let isAvailable = false;
+    const { provider, actions } = nameFixture({
+      hasContests: () => isAvailable,
+      mainPage: () =>
+        new Response('<div class="main_phrase">Fresh HTML [Arrays [A]]: Contest status</div>'),
+    });
+    const account = await (entry === "login"
+      ? provider.account.login(instance, credentials)
+      : provider.account.restore?.(instance));
+    expect(account?.user.displayName).toBe(entry === "login" ? "Account JSON" : "student");
+    await expect(account?.catalog.load()).resolves.toEqual([]);
+    expect(actions("main-page")).toHaveLength(0);
+    expect(actions("enter-contest-json")).toHaveLength(0);
+    isAvailable = true;
+    await expect(account?.catalog.load()).resolves.toHaveLength(2);
+    const children = await Promise.all([account?.enter("2"), account?.enter("3")]);
+    expect(children.map((child) => child?.user.displayName)).toEqual(["Fresh HTML", "Fresh HTML"]);
+    expect(account?.user.displayName).toBe("Fresh HTML");
+    expect(actions("main-page")).toHaveLength(1);
+    expect(actions("enter-contest-json")).toHaveLength(2);
+  },
+);
+
+it("uses fresh child JSON on restore when the HTML name is missing", async () => {
+  const { provider, actions } = nameFixture({ mainPage: () => new Response("") });
+  const account = await provider.account.restore?.(instance);
+  expect(account?.user.displayName).toBe("Child JSON");
+  await expect(account?.enter("2")).resolves.toMatchObject({ user: { displayName: "Child JSON" } });
+  expect(actions("login-json")).toHaveLength(0);
+  expect(actions("main-page")).toHaveLength(1);
+  expect(actions("enter-contest-json")).toHaveLength(1);
+});
+
+it("preserves the password-change error from main-page", async () => {
+  const { provider, actions } = nameFixture({
+    mainPage: () =>
+      new Response(
+        `<form>
+      <input type="password" name="oldpasswd">
+      <input type="password" name="newpasswd1">
+      <input type="password" name="newpasswd2">
+    </form>`,
+        { status: 403 },
+      ),
+  });
+  await expect(provider.account.login(instance, credentials)).rejects.toMatchObject({
+    kind: "forbidden",
+    message: "forbidden (PASSWORD_CHANGE_REQUIRED)",
+    cause: "password change required",
+  });
+  expect(actions("main-page")).toHaveLength(1);
+  expect(actions("enter-contest-json")).toHaveLength(1);
+});

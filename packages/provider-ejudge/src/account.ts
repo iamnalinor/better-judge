@@ -9,16 +9,11 @@ import {
   providerError,
 } from "@better-judge/contract";
 
-import {
-  catalogUser,
-  type ChildOptions,
-  type EjudgeAccountSnapshot,
-  openChild,
-} from "./account-child.ts";
+import { accountChildren, type ChildOptions, type EjudgeAccountSnapshot } from "./account-child.ts";
 import { client, jsonReply } from "./client/ejudge-client.ts";
 import { checkAborted } from "./client/retry-policy.ts";
-import { decode, entryUrl, numericId } from "./client/validation.ts";
-import { decodeLogin, hasDisplayName } from "./decode/login.ts";
+import { decode, entryUrl } from "./client/validation.ts";
+import { decodeLogin, useLoginAsDisplayName } from "./decode/login.ts";
 
 export type { EjudgeAccountSnapshot } from "./account-child.ts";
 
@@ -117,69 +112,6 @@ const loadCatalog = async (
   );
 };
 
-const makeAccount = (
-  options: AccountOptions,
-  snapshot: EjudgeAccountSnapshot,
-  api: ReturnType<typeof client>,
-): AccountSession => {
-  const { instance } = snapshot;
-  let user = snapshot.user;
-  let isClosed = false;
-  const checkOpen = () => {
-    if (isClosed) {
-      throw providerError({ kind: "sessionExpired", retryable: false }, "account closed");
-    }
-  };
-
-  const load: AccountSession["catalog"]["load"] = async (signal) => {
-    checkOpen();
-    return await loadCatalog(api, instance, signal);
-  };
-  return {
-    get user() {
-      return user;
-    },
-    catalog: { load },
-    enter: async (contestId, signal) => {
-      checkOpen();
-      const result = await api.json(
-        { action: "enter-contest-json", params: { contest_id: numericId(contestId) } },
-        (reply) => reply.result,
-        signal,
-      );
-      const session = await openChild(
-        options,
-        { ...snapshot, user },
-        {
-          result,
-          contestId,
-          ...(signal !== undefined && { signal }),
-        },
-      );
-      if (isClosed || signal?.aborted === true) {
-        await Promise.allSettled([session.logout(AbortSignal.timeout(6000))]);
-        checkAborted(signal);
-        checkOpen();
-      }
-      const contestant = session.user;
-      user = hasDisplayName(user) ? user : contestant;
-      if (!hasDisplayName(contestant)) {
-        // A later contest may fill the account name. IDs and login were checked before opening.
-        Object.defineProperty(session, "user", { get: () => user, enumerable: true });
-      }
-      return session;
-    },
-    logout: async (signal) => {
-      if (isClosed) {
-        return;
-      }
-      isClosed = true;
-      options.snapshots?.forget(snapshot);
-      await api.json({ action: "logout" }, () => undefined, signal);
-    },
-  };
-};
-
 const initializeAccount = async (
   options: AccountOptions,
   { snapshot, registration }: { snapshot: EjudgeAccountSnapshot; registration: InstanceRef },
@@ -187,9 +119,33 @@ const initializeAccount = async (
 ): Promise<AccountSession> => {
   const api = client(options.connection(registration), () => snapshot.pair);
   const contests = await loadCatalog(api, snapshot.instance, signal);
-  const user = await catalogUser(options, { api, snapshot, contests }, signal);
-  checkAborted(signal);
-  return withInitialCatalog(makeAccount(options, { ...snapshot, user }, api), contests);
+  const children = accountChildren(options, snapshot, api);
+  await children.prepare(contests, signal);
+  return withInitialCatalog(
+    {
+      get user() {
+        return children.user;
+      },
+      catalog: {
+        load: async (nextSignal) => {
+          children.checkOpen();
+          return await loadCatalog(api, snapshot.instance, nextSignal);
+        },
+      },
+      enter: children.enter,
+      logout: async (nextSignal) => {
+        if (children.isClosed) {
+          return;
+        }
+        options.snapshots?.forget(snapshot);
+        await Promise.all([
+          children.close(),
+          api.json({ action: "logout" }, () => undefined, nextSignal),
+        ]);
+      },
+    },
+    contests,
+  );
 };
 
 const withInitialCatalog = (
@@ -225,6 +181,17 @@ const withInitialCatalog = (
   };
 };
 
+async function releaseUnaccepted(
+  options: AccountOptions,
+  registration: InstanceRef,
+  snapshot: EjudgeAccountSnapshot,
+) {
+  const api = client(options.connection(registration), () => snapshot.pair);
+  await Promise.allSettled([
+    api.json({ action: "logout" }, () => undefined, AbortSignal.timeout(6000)),
+  ]);
+}
+
 export const accountAccess = (options: AccountOptions): AccountAccess => ({
   login: async (instance, credentials, signal) => {
     const registration = registerEntry(instance, options.registrationPath);
@@ -246,10 +213,7 @@ export const accountAccess = (options: AccountOptions): AccountAccess => ({
       options.snapshots?.stage({ ...snapshot, user: validated.user });
       return validated;
     } catch (error) {
-      const unaccepted = client(options.connection(registration), () => pair);
-      await Promise.allSettled([
-        unaccepted.json({ action: "logout" }, () => undefined, AbortSignal.timeout(6000)),
-      ]);
+      await releaseUnaccepted(options, registration, snapshot);
       throw error;
     }
   },
@@ -263,11 +227,14 @@ export const accountAccess = (options: AccountOptions): AccountAccess => ({
         const registration = registerEntry(instance, options.registrationPath);
         const account = await initializeAccount(
           options,
-          { snapshot: { ...snapshot, instance }, registration },
+          {
+            snapshot: { ...snapshot, instance, user: useLoginAsDisplayName(snapshot.user) },
+            registration,
+          },
           signal,
         );
         if (account.user !== snapshot.user) {
-          options.snapshots?.stage({ ...snapshot, instance, user: account.user });
+          options.snapshots?.stage({ ...snapshot, user: account.user });
         }
         return account;
       } catch (error) {

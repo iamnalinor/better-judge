@@ -740,7 +740,7 @@ describe("legacy feature wiring", () => {
       "login-json",
       "contest-status-json",
       "problem-status-json",
-
+      "main-page",
       "view-clars",
     ]);
     await second.logout();

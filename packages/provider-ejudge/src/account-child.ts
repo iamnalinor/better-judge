@@ -9,9 +9,9 @@ import {
 } from "@better-judge/contract";
 
 import { client, type SessionPair } from "./client/ejudge-client.ts";
+import { checkAborted } from "./client/retry-policy.ts";
 import { malformed, numericId } from "./client/validation.ts";
-import { decodeLogin, decodePair, hasDisplayName } from "./decode/login.ts";
-import { participantName } from "./legacy/participant-name.ts";
+import { decodeLogin, decodePair } from "./decode/login.ts";
 
 export type EjudgeAccountSnapshot = {
   readonly instance: InstanceRef;
@@ -19,11 +19,24 @@ export type EjudgeAccountSnapshot = {
   readonly pair: SessionPair;
 };
 
+type ResolveUser = (
+  fallback: UserIdentity,
+  readName: () => Promise<UserIdentity>,
+) => Promise<UserIdentity>;
+
+type ChildRequest = {
+  readonly result: unknown;
+  readonly contestId: string;
+  readonly contestTitle?: string;
+  readonly signal?: AbortSignal;
+  readonly resolveUser: ResolveUser;
+};
+
 export type ChildOptions = {
   readonly connection: (instance: InstanceRef) => Parameters<typeof client>[0];
   readonly openContest: (
     snapshot: { readonly ref: ContestRef; readonly user: UserIdentity; readonly pair: SessionPair },
-    signal?: AbortSignal,
+    request: ChildRequest,
   ) => Promise<ContestSession>;
 };
 
@@ -33,7 +46,7 @@ const isSamePair = (left: SessionPair, right: SessionPair): boolean =>
 const identifyChild = async (
   options: ChildOptions,
   snapshot: EjudgeAccountSnapshot,
-  request: { readonly result: unknown; readonly contestId: string; readonly signal?: AbortSignal },
+  request: ChildRequest,
 ): Promise<{
   readonly ref: ContestRef;
   readonly user: UserIdentity;
@@ -52,7 +65,7 @@ const identifyChild = async (
     }
     return {
       ref: { instance, contestId },
-      user: hasDisplayName(childUser) ? childUser : user,
+      user: user.displayName === user.login ? childUser : user,
       pair: childPair,
     };
   } catch (error) {
@@ -64,100 +77,159 @@ const identifyChild = async (
   }
 };
 
-export const openChild = async (
+const openChild = async (
   options: ChildOptions,
   snapshot: EjudgeAccountSnapshot,
   request: Parameters<typeof identifyChild>[2],
 ): Promise<ContestSession> => {
   const child = await identifyChild(options, snapshot, request);
   try {
-    return await options.openContest(child, request.signal);
+    return await options.openContest(child, request);
   } catch (error) {
     if (isProviderError(error) && error.kind === "sessionExpired") {
-      throw providerError(
-        { kind: "forbidden", retryable: false },
-        "contest rejected child session",
-      );
+      throw providerError({ kind: "forbidden", retryable: false }, error, {
+        reason: error.message,
+      });
     }
     throw error;
   }
 };
 
-async function enterForName(
-  api: ReturnType<typeof client>,
-  contestId: string,
-  signal?: AbortSignal,
-): Promise<undefined | { result: unknown }> {
-  try {
-    return await api.json(
+const closeChild = async (session: ContestSession) => {
+  await Promise.allSettled([session.logout(AbortSignal.timeout(6000))]);
+};
+
+const isUnavailableContest = (error: unknown) =>
+  isProviderError(error) &&
+  ["forbidden", "notFound", "contestNotRunning"].includes(error.kind) &&
+  error.cause !== "password change required";
+
+const accountName = (initial: UserIdentity, isClosed: () => boolean) => {
+  let user = initial;
+  let lookup: Promise<UserIdentity> | undefined;
+  const resolve: ResolveUser = async (fallback, readName) => {
+    if (lookup === undefined) {
+      lookup = readName();
+      const named = await lookup;
+      if (!isClosed()) {
+        user = named;
+      }
+    } else {
+      // A rejected child must not reject another child's opening.
+      const [named] = await Promise.allSettled([lookup]);
+      if (!isClosed() && user.displayName === user.login && named.status === "rejected") {
+        user = fallback;
+      }
+    }
+    // The host stages a separate session snapshot under each accepted user object.
+    return { ...user };
+  };
+  return { current: () => user, resolve };
+};
+
+function childOpening(
+  options: ChildOptions,
+  { snapshot, api }: { snapshot: EjudgeAccountSnapshot; api: ReturnType<typeof client> },
+  { checkOpen, resolveUser }: { checkOpen: () => void; resolveUser: ResolveUser },
+) {
+  return async (contestId: string, signal?: AbortSignal, contestTitle?: string) => {
+    const result = await api.json(
       { action: "enter-contest-json", params: { contest_id: numericId(contestId) } },
-      ({ result }) => ({ result }),
+      (reply) => reply.result,
       signal,
     );
-  } catch (error) {
-    // Registration can list contests that reject entry or have yet to open.
-    if (
-      isProviderError(error) &&
-      ["forbidden", "notFound", "contestNotRunning"].includes(error.kind) &&
-      error.cause !== "password change required"
-    ) {
-      return;
+    const session = await openChild(options, snapshot, {
+      result,
+      contestId,
+      resolveUser,
+      ...(contestTitle !== undefined && { contestTitle }),
+      ...(signal !== undefined && { signal }),
+    });
+    try {
+      checkAborted(signal);
+      checkOpen();
+      return session;
+    } catch (error) {
+      await closeChild(session);
+      throw error;
     }
-    throw error;
-  }
+  };
 }
 
-async function readChildName(
-  options: ChildOptions,
-  child: Awaited<ReturnType<typeof identifyChild>>,
-  { title, signal }: { title: string; signal?: AbortSignal },
-): Promise<UserIdentity> {
-  const { pair, ref, user } = child;
-  const api = client(options.connection(ref.instance), () => pair);
-  try {
-    return await participantName(api, { pair, user, contestTitle: title }, signal);
-  } catch (error) {
-    // The short-lived contest session can expire independently of the account.
-    if (isProviderError(error) && error.kind === "sessionExpired") {
-      return user;
-    }
-    throw error;
-  } finally {
-    await Promise.allSettled([
-      api.json({ action: "logout" }, () => undefined, AbortSignal.timeout(6000)),
-    ]);
-  }
-}
-
-// Discover once before exposing the account and starting parallel catalog previews.
-export async function catalogUser(
-  options: ChildOptions,
-  {
-    api,
-    snapshot,
-    contests,
-  }: {
-    api: ReturnType<typeof client>;
-    snapshot: EjudgeAccountSnapshot;
-    contests: readonly ContestSummary[];
-  },
+async function prepareChild(
+  open: (contestId: string, signal?: AbortSignal, title?: string) => Promise<ContestSession>,
+  contests: readonly ContestSummary[],
   signal?: AbortSignal,
-): Promise<UserIdentity> {
-  const { user } = snapshot;
-  if (!hasDisplayName(user)) {
-    for (const {
-      ref: { contestId },
-      title,
-    } of contests) {
-      const entry = await enterForName(api, contestId, signal);
-      if (entry !== undefined) {
-        const child = await identifyChild(options, snapshot, { ...entry, contestId });
-        return await readChildName(options, child, {
-          title,
-          ...(signal !== undefined && { signal }),
-        });
+): Promise<ContestSession | undefined> {
+  for (const { ref, title } of contests) {
+    try {
+      return await open(ref.contestId, signal, title);
+    } catch (error) {
+      if (!isUnavailableContest(error)) {
+        throw error;
       }
     }
   }
-  return user;
+  checkAborted(signal);
+  return undefined;
+}
+
+type AccountChildren = {
+  readonly isClosed: boolean;
+  readonly user: UserIdentity;
+  readonly checkOpen: () => void;
+  readonly prepare: (contests: readonly ContestSummary[], signal?: AbortSignal) => Promise<void>;
+  readonly enter: (contestId: string, signal?: AbortSignal) => Promise<ContestSession>;
+  readonly close: () => Promise<void>;
+};
+
+export function accountChildren(
+  options: ChildOptions,
+  snapshot: EjudgeAccountSnapshot,
+  api: ReturnType<typeof client>,
+): AccountChildren {
+  let prepared: ContestSession | undefined;
+  let isClosed = false;
+  const checkOpen = () => {
+    if (isClosed) {
+      throw providerError({ kind: "sessionExpired", retryable: false }, "account closed");
+    }
+  };
+  const name = accountName(snapshot.user, () => isClosed);
+  const open = childOpening(options, { snapshot, api }, { checkOpen, resolveUser: name.resolve });
+  return {
+    get isClosed() {
+      return isClosed;
+    },
+    get user() {
+      return name.current();
+    },
+    checkOpen,
+    prepare: async (contests: readonly ContestSummary[], signal?: AbortSignal) => {
+      prepared = await prepareChild(open, contests, signal);
+      if (prepared !== undefined && signal?.aborted === true) {
+        await closeChild(prepared);
+        prepared = undefined;
+      }
+      checkAborted(signal);
+    },
+    enter: async (contestId: string, signal?: AbortSignal) => {
+      checkOpen();
+      checkAborted(signal);
+      if (prepared?.ref.contestId === contestId) {
+        const session = prepared;
+        prepared = undefined;
+        return session;
+      }
+      return await open(contestId, signal);
+    },
+    close: async () => {
+      isClosed = true;
+      const child = prepared;
+      prepared = undefined;
+      if (child !== undefined) {
+        await closeChild(child);
+      }
+    },
+  };
 }
