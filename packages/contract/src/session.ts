@@ -21,7 +21,13 @@ type Load<T> = (signal?: AbortSignal) => Promise<T>;
 
 /** Lets the catalog own retries for its required status read. */
 export type RetryCatalogStatus = <T>(read: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
-type LoadStatus = (signal?: AbortSignal, shouldUseSingleAttempt?: true) => Promise<ContestStatus>;
+/** The catalog's read: the contest summary alone, one request per attempt, repeated by the caller's rule. */
+export type SummaryRequest = { readonly retry: RetryCatalogStatus };
+export type StatusRequest = {
+  readonly signal?: AbortSignal | undefined;
+  readonly summary?: SummaryRequest;
+};
+type LoadStatus = (request?: StatusRequest) => Promise<ContestStatus>;
 
 export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
 export type StandingsFeature = {
@@ -79,14 +85,13 @@ export type ContestSession = {
   readonly ref: ContestRef;
   readonly user: UserIdentity;
   readonly protocolDepth: ProtocolDepth;
-  /** A catalog-only summary without per-problem scores or capability discovery. */
-  readonly catalogStatus?: LoadStatus;
-  /** Applies a catalog budget only to actual reads, so a cached opening status costs no extra attempt. */
-  readonly readCatalogStatus?: (
-    retry: RetryCatalogStatus,
-    signal?: AbortSignal,
-  ) => Promise<ContestStatus>;
+  // The contest status with every problem's result. With a `summary` it is the contest summary alone,
+  // read in one attempt and repeated by the caller's rule. A session that defers discovery hands the
+  // summary read at opening to the first caller, so that one costs no request.
   readonly status: LoadStatus;
+  // Problem results are read by the first full status read instead of at opening. The catalog opens
+  // contests this way, so results absent from the summary are no sign of a failure.
+  readonly hasDeferredDiscovery?: true;
   readonly problem: (id: ProblemId, signal?: AbortSignal) => Promise<ProblemDetails>;
   readonly statement: (id: ProblemId, signal?: AbortSignal) => Promise<Statement>;
   readonly attachment: (id: ProblemId, file: string, signal?: AbortSignal) => Promise<Blob>;

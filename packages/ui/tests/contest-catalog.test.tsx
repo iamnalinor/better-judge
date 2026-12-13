@@ -382,17 +382,32 @@ describe("catalog row retries", () => {
   ) => {
     const secondUser = { id: "another-user", login: "other", displayName: "Другой участник" };
     const runs = vi.fn(() => Promise.resolve([]));
+    // The catalog's summary read follows its rule and reaches the test's status.
+    // A full read, such as the connection probe, stays the mock's.
+    const countedStatus =
+      (base: ContestSession, status: ContestSession["status"]): ContestSession["status"] =>
+      async (request) => {
+        const summary = request?.summary;
+        return summary === undefined
+          ? await base.status(request)
+          : await summary.retry(async () => await status());
+      };
     let openings = 0;
     const enter = vi.fn(async (id: string, user: UserIdentity, retry?: RetryCatalogStatus) => {
       openings += 1;
-      const session = {
-        ...createMockSession({ ref: { ...ref, contestId: id }, user }),
-        catalogStatus: user === TEST_USER ? status : () => Promise.resolve(successfulStatus),
+      const base = createMockSession({ ref: { ...ref, contestId: id }, user });
+      const session: ContestSession = {
+        ...base,
+        status:
+          user === TEST_USER
+            ? countedStatus(base, status)
+            : () => Promise.resolve(successfulStatus),
+        hasDeferredDiscovery: true as const,
         runs,
       };
       if (shouldReadDuringRenewal && retry !== undefined && openings > 1) {
         const initial = await retry(async () => await status());
-        return { ...session, readCatalogStatus: () => Promise.resolve(initial) };
+        return { ...session, status: () => Promise.resolve(initial) };
       }
       return session;
     });

@@ -148,9 +148,7 @@ const loadPreview = async (
   signal?: AbortSignal,
 ): Promise<UnfilteredPreview> => {
   const requiresName = session.variant !== undefined && !hasName(session.user);
-  const summary =
-    session.readCatalogStatus?.(retryStatus, signal) ??
-    retryStatus(async () => await (session.catalogStatus ?? session.status)(signal, true), signal);
+  const summary = session.status({ signal, summary: { retry: retryStatus } });
   const loadVariant = async () => {
     const { problems } = await summary;
     return await session.variant?.load(signal, problems);

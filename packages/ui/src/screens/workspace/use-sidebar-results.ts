@@ -40,7 +40,7 @@ export const useSidebarResults = (options: Options): SidebarResults => {
   const { ref, problems, isWaiting } = options;
   const app = useContestApp();
   const session = useSession(ref);
-  const rows = session?.catalogStatus === undefined ? [] : problems;
+  const rows = session?.hasDeferredDiscovery === true ? problems : [];
   // Disabled observers share the active problem's query. Keep at most one background
   // read in flight so a newly selected task never queues behind the whole list.
   const queries = useQueries({

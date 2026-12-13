@@ -172,6 +172,9 @@ const useProblemWorkspaceData = ({
   };
 };
 
+const hasDeferredDiscovery = (session: ContestSession | undefined): boolean =>
+  session?.hasDeferredDiscovery === true;
+
 const useWorkspaceProblems = (
   ref: ContestRef,
   status: ContestStatus | undefined,
@@ -182,9 +185,6 @@ const useWorkspaceProblems = (
     ? []
     : variantProblems(status?.problems ?? [], variant.data);
 };
-
-const hasDeferredResults = (session: ContestSession | undefined) =>
-  session?.catalogStatus !== undefined;
 
 export const useWorkspaceModel = (
   contestRef: ContestRef,
@@ -204,7 +204,7 @@ export const useWorkspaceModel = (
 
   useWorkspaceRunPolling(contestRef, allRunsQuery.data, openRunId);
 
-  const isDeferred = hasDeferredResults(session);
+  const isDeferred = hasDeferredDiscovery(session);
   const problem = useProblemWorkspaceData({
     canResumeWhileRunsLoad: isDeferred,
     contestRef,

@@ -94,7 +94,7 @@ const buildDemoStandings = async (
   session: ContestSession,
   signal?: AbortSignal,
 ): Promise<Standings> => {
-  const { problems } = await session.status(signal);
+  const { problems } = await session.status({ signal });
   return {
     problems,
     rows: [1, 2].map((place) => {
@@ -140,7 +140,7 @@ const buildVariantOption = (raw: ContestSession, isEnabled: boolean): Partial<Co
   return {
     variant: raw.variant ?? {
       load: async (signal) => {
-        const status = await raw.status(signal);
+        const status = await raw.status({ signal });
         return status.problems.slice(0, 2).map((p) => p.id);
       },
     },
@@ -161,7 +161,7 @@ const buildOptionalSessionFields = (
     ...(tweaks.features.deadlines !== "off" && {
       deadlines: {
         load: async (signal) => {
-          const status = await raw.status(signal);
+          const status = await raw.status({ signal });
           const nowMs = Date.now() + (status.clockOffsetMs ?? 0);
           return buildDeadlines(store.getSnapshot().features.deadlines, nowMs);
         },
@@ -179,8 +179,8 @@ const decorateSessionFields = (
   return {
     ref: raw.ref,
     user: raw.user,
-    status: async (signal) => {
-      const status = await raw.status(signal);
+    status: async (request) => {
+      const status = await raw.status(request);
       return isLocalSeed &&
         status.ref.contestId === DEFAULT_DEV_CONTEST_ID &&
         status.title === "BJ Full"

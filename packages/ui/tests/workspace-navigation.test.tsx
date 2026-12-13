@@ -325,7 +325,7 @@ it("opens the previously selected task while contest-wide submissions are still 
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
   app.setSession({
     ...base,
-    catalogStatus: base.status,
+    hasDeferredDiscovery: true as const,
     status: () => Promise.resolve({ ...status, problems }),
     problem: loadProblem,
     runs: ({ problemId: id }) => (id === undefined ? pendingRuns.promise : Promise.resolve([])),
@@ -380,7 +380,7 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     "/ejudge/2401/10",
     {
       ...base,
-      catalogStatus: base.status,
+      hasDeferredDiscovery: true as const,
       status: () => Promise.resolve({ ...status, problems, scoreSystem: "kirov" }),
       problem: read,
       statement: (id) => Promise.resolve({ format: "text", body: `Statement ${id}` }),

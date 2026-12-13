@@ -5,6 +5,7 @@ import {
   providerError,
   type RetryCatalogStatus,
   type RunId,
+  type StatusRequest,
   type Transport,
   type UserIdentity,
 } from "@better-judge/contract";
@@ -171,9 +172,13 @@ async function legacyFeatures(
   return {
     standings: () => (tablePage.visible() ? standings : undefined),
     clars: () => (inboxPage.visible() ? clars : undefined),
-    status: async (s?: AbortSignal, shouldUseSingleAttempt?: true) => {
-      await data.status(s, shouldUseSingleAttempt);
-      await refresh(s);
+    status: async (request?: StatusRequest) => {
+      const status = await data.status(request);
+      // A summary read leaves the legacy pages to the first full read.
+      if (request?.summary !== undefined) {
+        return status;
+      }
+      await refresh(request?.signal);
       return data.current().status;
     },
   };
@@ -225,10 +230,7 @@ export async function openSession(
       logout,
       user,
       status: legacy.status,
-      ...(ctx.shouldDeferDiscovery === true && {
-        catalogStatus: data.catalogStatus,
-        readCatalogStatus: data.readCatalogStatus,
-      }),
+      ...(ctx.shouldDeferDiscovery === true && { hasDeferredDiscovery: true as const }),
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
       ...submissions(api),
