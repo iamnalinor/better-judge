@@ -96,6 +96,32 @@ const showsPage = (page: string): void => {
   expect(screen.getByTestId("location")).toHaveTextContent(page);
 };
 
+it.each([
+  { problems: [problem], expectedPath: "/ejudge/2401/1" },
+  { problems: [], expectedPath: "/ejudge/2401" },
+])("returns from a missing task to $expectedPath", async ({ problems, expectedPath }) => {
+  const user = userEvent.setup();
+  const base = await contestWithThreeSubmissions();
+  const status = await base.status();
+  const { app } = await mountWorkspace(
+    "/ejudge/2401/404?tab=runs&run=2",
+    { ...base, status: () => Promise.resolve({ ...status, problems }) },
+    null,
+  );
+  try {
+    expect(await screen.findByRole("heading", { name: "Задача не найдена" })).toBeVisible();
+    const back = screen.getByRole("link", { name: "К задачам контеста" });
+    expect(back).toHaveAttribute("href", "/ejudge/2401");
+    await user.click(back);
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe(expectedPath);
+      expect(screen.queryByRole("heading", { name: "Задача не найдена" })).toBeNull();
+    });
+  } finally {
+    app.dispose();
+  }
+});
+
 const openRunHref = (): null | string =>
   screen.getByRole("link", { name: "Страница посылки" }).getAttribute("href");
 

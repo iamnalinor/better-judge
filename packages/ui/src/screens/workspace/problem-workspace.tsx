@@ -181,8 +181,8 @@ const WorkspaceContent = ({
   if (isNotFound) {
     return (
       <NotFoundView
-        actionLabel="К посылкам контеста"
-        actionTo={contestHref.runs(router.basePath, contestId)}
+        actionLabel="К задачам контеста"
+        actionTo={contestHref.problem(router.basePath, contestId)}
         title="Задача не найдена"
       />
     );
