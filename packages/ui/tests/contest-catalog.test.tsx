@@ -606,3 +606,72 @@ describe("catalog row retries", () => {
     app.dispose();
   });
 });
+
+it("renders a deadline skeleton while previews load, then the deadline date or a dash", async () => {
+  const firstRef = { ...TEST_CONTEST_REF, contestId: "840" };
+  const secondRef = { ...TEST_CONTEST_REF, contestId: "841" };
+  const fallbackEnd = Date.UTC(2027, 4, 1, 10, 0);
+  const realDeadline = Date.UTC(2026, 11, 26, 7, 0);
+  const release = Promise.withResolvers<boolean>();
+  const firstSession = {
+    ...createMockSession({
+      ref: firstRef,
+      status: async () => {
+        await release.promise;
+        return { ref: firstRef, title: "Первый", problems: [], languages: [] };
+      },
+    }),
+    deadlines: { load: () => Promise.resolve([{ at: realDeadline, title: "Дедлайн" }]) },
+  };
+  const secondSession = {
+    ...createMockSession({
+      ref: secondRef,
+      status: async () => {
+        await release.promise;
+        return { ref: secondRef, title: "Второй", problems: [], languages: [] };
+      },
+    }),
+    deadlines: { load: () => Promise.resolve([]) },
+  };
+  const provider = {
+    ...createMockProvider(),
+    account: {
+      login: () =>
+        Promise.resolve({
+          user: TEST_USER,
+          catalog: {
+            load: () =>
+              Promise.resolve([
+                { ref: firstRef, title: "Первый", endsAt: fallbackEnd },
+                { ref: secondRef, title: "Второй" },
+              ]),
+          },
+          enter: (id: string) =>
+            Promise.resolve(id === firstRef.contestId ? firstSession : secondSession),
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  await app.account?.login({ login: TEST_USER.login, password: "fixture" });
+  const { container } = render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
+  );
+
+  try {
+    expect(await screen.findByText("Первый")).toBeVisible();
+    expect(container.querySelectorAll("[data-bj-deadline-skeleton]")).toHaveLength(2);
+    expect(screen.queryByText(formatShortDate(fallbackEnd))).toBeNull();
+    expect(screen.queryByText("—")).toBeNull();
+
+    release.resolve(true);
+    expect(await screen.findByText(formatShortDate(realDeadline))).toBeVisible();
+    expect(container.querySelectorAll("[data-bj-deadline-skeleton]")).toHaveLength(0);
+    expect(screen.getByText("—")).toBeVisible();
+  } finally {
+    release.resolve(true);
+    app.dispose();
+  }
+});

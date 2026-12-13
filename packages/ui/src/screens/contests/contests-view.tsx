@@ -114,7 +114,13 @@ const ContestRow = ({
           status={status}
         />
       )}
-      <ContestTime deadline={deadline} endsAt={endsAt} now={now} phase={phase} />
+      <ContestTime
+        deadline={deadline}
+        endsAt={endsAt}
+        isLoading={isLoading}
+        now={now}
+        phase={phase}
+      />
     </div>
   );
 };
