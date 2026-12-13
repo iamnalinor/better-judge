@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
       integrity: ${{ steps.pack.outputs.integrity }}
       version: ${{ steps.release.outputs.version }}
     steps:
@@ -68,6 +69,7 @@ jobs:
             node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if (p.name!==process.env.PACKAGE || p.version!==process.env.VERSION) throw new Error("Unexpected packed package name or version")'
           printf 'integrity=sha512-%s\n' "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
+        id: upload
         with:
           name: verified-package-${{ github.run_attempt }}
           path: ${{ runner.temp }}/better-judge.tgz
@@ -90,7 +92,7 @@ jobs:
           sparse-checkout: .github/scripts
       - uses: actions/download-artifact@v8
         with:
-          name: verified-package-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
           path: ${{ runner.temp }}/pack
       - uses: actions/setup-node@v7
         with:
