@@ -8,6 +8,7 @@ import {
   type ErrorCopy,
   ErrorPanel,
   errorPanelSummary,
+  RetryButton,
   RunPageSkeleton,
   RunsSkeleton,
   StandingsSkeleton,
@@ -65,15 +66,11 @@ const RestoreAccountError = ({
       <ErrorPanel
         actions={
           <>
-            <button
-              className="prim press h-10 rounded-md border-0 bg-ink px-4 text-subhead font-semibold text-paper"
+            <RetryButton
               onClick={() => {
                 void onRetry();
               }}
-              type="button"
-            >
-              Повторить
-            </button>
+            />
             <Link
               className="text-ink underline"
               onClick={onSignIn}
@@ -84,7 +81,7 @@ const RestoreAccountError = ({
           </>
         }
         description={error.description}
-        summary={errorPanelSummary(error, RESTORE_OPERATION)}
+        summary={errorPanelSummary(error)}
         title={error.kind === "timeout" ? error.title : RESTORE_OPERATION}
       />
     </main>

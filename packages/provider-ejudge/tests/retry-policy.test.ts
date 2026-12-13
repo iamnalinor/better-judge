@@ -9,7 +9,7 @@ import {
   type Transport,
 } from "@better-judge/contract";
 
-import { client } from "../src/client/ejudge-client.ts";
+import { checkStatus, client } from "../src/client/ejudge-client.ts";
 import { createEjudgeProvider } from "../src/index.ts";
 import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
 
@@ -226,6 +226,60 @@ it.each([
   expect(send).toHaveBeenCalledTimes(isReadOnly ? 2 : 1);
   expect(send.mock.calls[0]?.[0].isReadOnly === true).toBe(isReadOnly);
 });
+
+it.each([
+  ["3", 3000],
+  ["Thu, 01 Jan 1970 00:00:05 GMT", 5000],
+  ["Thu, 01 Jan 1970 00:00:00 GMT", 0],
+  ["1.5", undefined],
+  ["Invalid Date", undefined],
+  ["invalid", undefined],
+  [undefined, undefined],
+] as const)(
+  "keeps Retry-After on HTTP 429 for JSON and legacy HTML (%s)",
+  async (header, expectedDelay) => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(0);
+    const send = vi.fn<Transport["send"]>().mockResolvedValue(
+      new Response("fixture reply", {
+        status: 429,
+        ...(header !== undefined && { headers: { "Retry-After": header } }),
+      }),
+    );
+    try {
+      const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+      const errors = await Promise.allSettled([
+        api.json({ action: "login-json" }, () => undefined),
+        api.read({ action: "standings" }, async (response) => {
+          checkStatus(response.status);
+          return await response.text();
+        }),
+      ]);
+      expect(send).toHaveBeenCalledTimes(2);
+      for (const [index, error] of errors.entries()) {
+        expect(error).toMatchObject({
+          status: "rejected",
+          reason: {
+            kind: "rateLimited",
+            retryable: false,
+            requestDiagnostic: {
+              operation: index === 0 ? "login-json" : "standings",
+              resource: "https://judge.example/cgi-bin/client",
+              status: 429,
+            },
+          },
+        });
+      }
+      const delays = errors.map((error) =>
+        error.status === "rejected" && isProviderError(error.reason)
+          ? error.reason.retryAfterMs
+          : undefined,
+      );
+      expect(delays).toEqual([expectedDelay, expectedDelay]);
+    } finally {
+      now.mockRestore();
+    }
+  },
+);
 
 it.each([
   ["3", 3000],

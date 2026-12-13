@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { providerError } from "@better-judge/contract";
+import { providerError, providerFailureForUi } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { LoginView } from "@better-judge/ui/screens";
 
@@ -21,12 +21,9 @@ describe("screen errors", () => {
         reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
         userMessage,
       });
-      render(
-        <PageQueryError error={error} onRetry={vi.fn()} operation="Не удалось открыть задачу" />,
-      );
+      render(<PageQueryError error={error} onRetry={vi.fn()} />);
       const panel = screen.getByRole("alert");
-      const diagnostic =
-        "Не удалось открыть задачу. forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
+      const diagnostic = "forbidden: ERR_PROB_UNAVAILABLE, token=[скрыто]";
       expect(screen.getByRole("heading", { name: "Нет доступа к ресурсу" })).toBeVisible();
       expect(screen.queryByText(userMessage, { exact: true })).not.toBeInTheDocument();
       expect(panel).toHaveTextContent(diagnostic);
@@ -80,9 +77,37 @@ describe("screen errors", () => {
       );
       await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
       expect(await navigator.clipboard.readText()).toBe(diagnostic);
-      await user.click(screen.getByRole("button", { name: "Повторить" }));
+      const retryButton = screen.getByRole("button", { name: /^Повторить$/u });
+      expect(retryButton.firstElementChild).toHaveAttribute("aria-hidden", "true");
+      expect(retryButton.firstElementChild).toHaveAttribute("stroke", "currentColor");
+      await user.click(retryButton);
       expect(retry).toHaveBeenCalledOnce();
       expect(projectErrorForLog(error)).not.toHaveProperty("uiDiagnostic");
+    },
+  );
+
+  it.each([
+    [3000, " · Можно повторить через 3 с"],
+    [0, " · Можно повторить сейчас"],
+    [undefined, ""],
+    [NaN, ""],
+  ] as const)(
+    "shows and copies available HTTP 429 retry information (%s)",
+    async (retryAfterMs, hint) => {
+      const user = userEvent.setup();
+      const error = providerError({ kind: "rateLimited", retryable: false }, null, {
+        requestDiagnostic: {
+          operation: "standings",
+          resource: "https://judge.example/cgi-bin/client",
+          status: 429,
+        },
+      });
+      const failure = providerFailureForUi(Object.assign(error, { retryAfterMs }));
+      render(<PageQueryError error={failure} onRetry={vi.fn()} />);
+      const text = `standings · https://judge.example/cgi-bin/client · HTTP 429${hint}`;
+      expect(screen.getByText(text, { exact: true })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      expect(await navigator.clipboard.readText()).toBe(text);
     },
   );
 
@@ -125,7 +150,7 @@ describe("screen errors", () => {
     const diagnostic = `${expected}: invalidCredentials: ERR_PERMISSION_DENIED`;
     expect(await screen.findByText(diagnostic)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-    expect(await navigator.clipboard.readText()).toBe(`Вход в eJudge · ${diagnostic}`);
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
     expect(screen.queryByText(/sensitive server reply/u)).toBeNull();
     const password = screen.getByLabelText("Пароль", { selector: "input" });
     expect(password).toHaveValue("example");

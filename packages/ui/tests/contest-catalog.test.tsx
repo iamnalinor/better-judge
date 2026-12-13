@@ -173,7 +173,7 @@ it("loads an account row immediately and counts only problems in the confirmed v
   ]);
   expect(screen.queryByRole("heading", { name: "Без расписания" })).toBeNull();
   ready.resolve(true);
-  expect(await screen.findByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
+  expect(await screen.findByText("Не удалось выполнить запрос: Error: unavailable")).toBeVisible();
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("На сайте");
   expect(screen.queryByRole("status", { name: "Загрузка задач" })).toBeNull();
   expect(screen.queryByText("Без расписания")).toBeNull();
@@ -438,7 +438,7 @@ describe("catalog row retries", () => {
     await advance(60_000);
     expect(status).toHaveBeenCalledTimes(3);
     expect(runs).toHaveBeenCalledTimes(1);
-    const diagnostic = screen.getByText(/^Не удалось загрузить прогресс контеста/u);
+    const diagnostic = screen.getByRole("alert");
     expect(diagnostic).toBeVisible();
     expect(diagnostic).toHaveTextContent("4000 ms");
     expect(diagnostic).not.toHaveTextContent("private fixture body");
@@ -471,7 +471,7 @@ describe("catalog row retries", () => {
     const status = vi.fn<ContestSession["status"]>().mockRejectedValue(failure);
     const { app } = await fixture(status);
     await advance(60_000);
-    expect(screen.getByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
+    expect(screen.getByRole("alert")).toBeVisible();
     expect(status).toHaveBeenCalledTimes(1);
     app.dispose();
   });
@@ -485,7 +485,7 @@ describe("catalog row retries", () => {
       .mockRejectedValue(timeout());
     const { app, enter, login } = await fixture(status);
     await advance(60_000);
-    expect(screen.getByText(/^Не удалось загрузить прогресс контеста/u)).toBeVisible();
+    expect(screen.getByRole("alert")).toBeVisible();
     expect(status).toHaveBeenCalledTimes(3);
     expect(enter).toHaveBeenCalledTimes(2);
     expect(login).toHaveBeenCalledTimes(1);

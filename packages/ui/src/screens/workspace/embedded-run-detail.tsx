@@ -12,7 +12,7 @@ import type {
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { RunPanelSkeleton } from "../../kit/feedback/skeletons.tsx";
-import { Button } from "../../kit/primitives/button.tsx";
+import { RetryButton } from "../../kit/primitives/button.tsx";
 import { ChevronLeft, External } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { describeUiError, errorPanelSummary } from "../parts/error-view.ts";
@@ -137,19 +137,16 @@ export const EmbeddedRunDetail = ({
       <div className="p-4">
         <ErrorPanel
           actions={
-            <Button
+            <RetryButton
               onClick={() => {
                 void runQuery.refetch();
               }}
               size="sm"
-              variant="primary"
-            >
-              Повторить
-            </Button>
+            />
           }
           compact
           description={copy.description}
-          summary={errorPanelSummary(copy, operation)}
+          summary={errorPanelSummary(copy)}
           title={copy.kind === "timeout" ? copy.title : operation}
         />
       </div>

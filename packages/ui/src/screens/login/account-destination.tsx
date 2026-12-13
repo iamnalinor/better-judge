@@ -3,7 +3,7 @@ import { type JSX, useEffect, useState } from "react";
 import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
-import { Button } from "../../kit/primitives/button.tsx";
+import { RetryButton } from "../../kit/primitives/button.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { describeUiError, type ErrorCopy, errorPanelSummary } from "../parts/error-view.ts";
 
@@ -64,22 +64,19 @@ export const AccountDestination = ({
       <ErrorPanel
         actions={
           <>
-            <Button
+            <RetryButton
               onClick={() => {
                 setFailure(null);
                 setAttempt((value) => value + 1);
               }}
-              variant="primary"
-            >
-              Повторить
-            </Button>
+            />
             <Link className="text-ink underline" to={list}>
               Все контесты
             </Link>
           </>
         }
         description={failure.description}
-        summary={errorPanelSummary(failure, operation)}
+        summary={errorPanelSummary(failure)}
         title={failure.kind === "timeout" ? failure.title : operation}
       />
     </main>

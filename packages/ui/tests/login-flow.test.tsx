@@ -111,8 +111,15 @@ describe("login screen", () => {
   it.each([
     {
       kind: "forbidden",
-      detail: { httpStatus: 403 },
-      text: "Доступ запрещён: forbidden: HTTP 403",
+      detail: {
+        httpStatus: 403,
+        requestDiagnostic: {
+          operation: "login-json",
+          resource: "https://judge.example/cgi-bin/new-register",
+          status: 403,
+        },
+      },
+      text: "Доступ запрещён: login-json · https://judge.example/cgi-bin/new-register · HTTP 403",
     },
     {
       kind: "offline",
@@ -127,12 +134,13 @@ describe("login screen", () => {
     mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401");
     await enterCredentials(user);
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    const diagnostic = await screen.findByRole("alert");
+    expect(diagnostic.textContent).toBe(text);
     expect(screen.getByRole("alert")).not.toHaveTextContent(
       /fixture-private-body|s3cret|hse26111/u,
     );
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-    expect(await navigator.clipboard.readText()).toBe(`Вход в eJudge · ${text}`);
+    expect(await navigator.clipboard.readText()).toBe(text);
   });
 
   it("opens the contest catalog if sign-in was opened without a contest link", async () => {
