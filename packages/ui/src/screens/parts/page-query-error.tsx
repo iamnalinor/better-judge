@@ -3,7 +3,7 @@ import type { JSX } from "react";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
-import { describeUiError, errorPanelSummary } from "./error-view.ts";
+import { describePageError, errorPanelSummary } from "./error-view.ts";
 
 export const PageQueryError = ({
   as: Container = "main",
@@ -16,7 +16,7 @@ export const PageQueryError = ({
   readonly operation?: string;
   readonly onRetry: () => void;
 }): JSX.Element => {
-  const copy = describeUiError(error);
+  const copy = describePageError(error);
   return (
     <Container className={Container === "main" ? ERROR_PAGE_LAYOUT : `${LAYOUT_PAGE} pt-8 pb-24`}>
       <ErrorPanel

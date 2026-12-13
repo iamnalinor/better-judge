@@ -66,6 +66,18 @@ export const describeUiError = (error: unknown): ErrorCopy => {
   };
 };
 
+export const describePageError = (error: unknown, resource?: "problem"): ErrorCopy => {
+  const copy = describeUiError(error);
+  if (copy.kind !== "forbidden") {
+    return copy;
+  }
+  return {
+    ...copy,
+    description: "",
+    title: resource === "problem" ? "Эта задача недоступна" : "Нет доступа к ресурсу",
+  };
+};
+
 export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =>
   redactDiagnosticSecrets(
     [operation, copy.summary ?? copy.diagnostic ?? copy.description].filter(Boolean).join(". "),
