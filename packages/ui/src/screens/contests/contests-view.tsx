@@ -95,9 +95,10 @@ const ContestRow = ({
         {contest.ref.contestId}
       </span>
       <Link
-        className={`min-w-0 px-3 after:absolute after:inset-0 ${phase === "closed" ? "text-muted" : "text-ink"}`}
+        className={`min-w-0 px-3 after:absolute after:inset-0 md:line-clamp-2 ${phase === "closed" ? "text-muted" : "text-ink"}`}
         onFocus={preloadMonaco}
         onMouseEnter={preloadMonaco}
+        title={contest.title}
         to={href}
       >
         {contest.title}
