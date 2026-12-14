@@ -52,7 +52,7 @@ export async function checkOutputLimits(
     } else {
       assert.ok(overLimit.stderr.endsWith("xxx"));
     }
-    assert.equal(ungraded?.verdict, "unchecked");
+    assert.equal(ungraded?.verdict, "RT");
     assert.ok(ungraded.stderr.startsWith(heading));
   }
   process.stdout.write(

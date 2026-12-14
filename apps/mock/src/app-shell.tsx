@@ -6,6 +6,7 @@ import {
   BrandMark,
   BrandWordmark,
   ConnectionBanner,
+  CONTEST_ROUTE_PATTERNS,
   contestHref,
   ContestNavTabs,
   ContestProgressBadge,
@@ -258,7 +259,7 @@ const AppShellView = ({ store, isRestoring = false, retryRestore }: AppShellView
   const { pathname } = useLocation();
   const { contestId } = useParams<{ contestId?: string }>();
   const mainRef = useRef<HTMLDivElement | null>(null);
-  const isStandingsPage = useMatch("/contests/:contestId/standings") !== null;
+  const isStandingsPage = useMatch(`/${CONTEST_ROUTE_PATTERNS.standings}`) !== null;
   const { features } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const restore = useAccountRestore(retryRestore);
   const isPending = isRestoring || restore.isPending;

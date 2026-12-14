@@ -11,10 +11,11 @@ export async function checkCustomFailures(run: Run): Promise<void> {
     source: '#include <stdio.h>\nint main(void){fputs("detail", stderr); return 3;}',
     tests,
   });
-  assert.equal(native?.verdict, "unchecked");
+  // A failed custom test reports its failure instead of a neutral "unchecked".
+  assert.equal(native?.verdict, "RT");
   assert.match(native.stderr, /RT[\s\S]*detail/u);
   const [python] = await executed(run, { family: "python", source: "raise MemoryError", tests });
-  assert.equal(python?.verdict, "unchecked");
+  assert.equal(python?.verdict, "ML");
   assert.match(python.stderr, /ML/u);
 }
 

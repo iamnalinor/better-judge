@@ -123,7 +123,7 @@ test("starts at sign-in and shows real progress from separate contest sessions",
 });
 
 test("shows the scheduled contest before it starts", async ({ page }) => {
-  await page.goto(link(`/contests/${closed.id}/problem`));
+  await page.goto(link(`/contest/${closed.id}/problem`));
   await signIn(page, observer);
   await expect(page.getByText("Контест не начался")).toBeVisible();
 });
