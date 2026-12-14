@@ -1,186 +1,27 @@
-import { type JSX, useEffect, useRef } from "react";
+import { type JSX, useEffect } from "react";
 
-import type { ContestRef, ContestSummary, DeadlineNote } from "@better-judge/contract";
+import type { ContestSummary } from "@better-judge/contract";
 
 import {
   useAccountUser,
   useContestApp,
+  useDocumentTitle,
   useRouterAdapter,
   useSession,
 } from "../../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
-import { preloadMonaco } from "../../editor/monaco-loader.ts";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
-import { CONTEST_ROW_COLS, ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
+import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { contestHref } from "../../router/paths.ts";
-import { CopyIcon } from "../parts/copy-icon.tsx";
-import { formatInlineError } from "../parts/error-view.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
-import { useContestStatusQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useNow } from "../parts/use-now.ts";
-import { ContestProgress } from "./contest-problem-chip.tsx";
-import {
-  compareContestIds,
-  type ContestPhase,
-  contestPhase,
-  ContestTime,
-  displayDeadline,
-} from "./contest-timing.tsx";
+import { ContestsTable } from "./contests-table.tsx";
 import { type ContestPreview, useAccountPreviews } from "./use-account-previews.ts";
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
-};
-
-const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined) => {
-  const router = useRouterAdapter();
-  const session = useSession(ref);
-  const sessionHref = contestHref.problem(router.basePath, ref.contestId);
-  const href =
-    session === undefined
-      ? buildQueryHref(
-          contestHref.login(router.basePath),
-          new URLSearchParams({ contestId: ref.contestId, next: sessionHref }),
-        )
-      : sessionHref;
-  const legacyRef = preview === undefined ? ref : undefined;
-  const status = useContestStatusQuery(legacyRef).data;
-  const runs = useRunsQuery(legacyRef).data;
-  return { href, status: preview?.data?.status ?? status, runs: preview?.data?.runs ?? runs };
-};
-
-const ContestProgressError = ({ error }: { readonly error: unknown }): JSX.Element => {
-  const reason = formatInlineError(error);
-  const errorRef = useRef<HTMLSpanElement>(null);
-  return (
-    <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
-      <span className="min-w-0 wrap-break-word" ref={errorRef} role="alert">
-        {reason}
-      </span>
-      <span className="relative z-10 shrink-0">
-        <CopyIcon compact copySource={errorRef} text={reason} title="Скопировать ошибку" />
-      </span>
-    </div>
-  );
-};
-
-const ContestRow = ({
-  isLoading,
-  contest,
-  deadline,
-  endsAt,
-  now,
-  phase,
-  preview,
-}: {
-  readonly contest: ContestSummary;
-  readonly isLoading: boolean;
-  readonly deadline: DeadlineNote | undefined;
-  readonly endsAt: number | undefined;
-  readonly phase: ContestPhase;
-  readonly now: number;
-  readonly preview: ContestPreview | undefined;
-}): JSX.Element => {
-  const router = useRouterAdapter();
-  const Link = router.Link;
-  const { href, status, runs } = useContestRowData(contest.ref, preview);
-
-  return (
-    <div
-      className={`bj-row relative ${CONTEST_ROW_COLS} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
-    >
-      <span className="row-span-3 self-start px-3 pt-px font-semibold text-muted md:row-span-1 md:self-center md:pt-0">
-        {contest.ref.contestId}
-      </span>
-      <Link
-        className={`min-w-0 px-3 after:absolute after:inset-0 md:line-clamp-2 ${phase === "closed" ? "text-muted" : "text-ink"}`}
-        onFocus={preloadMonaco}
-        onMouseEnter={preloadMonaco}
-        title={contest.title}
-        to={href}
-      >
-        {contest.title}
-      </Link>
-
-      {preview?.isError === true ? (
-        <ContestProgressError error={preview.error} />
-      ) : (
-        <ContestProgress
-          contestRef={contest.ref}
-          isLoading={isLoading}
-          phase={phase}
-          runs={runs}
-          status={status}
-        />
-      )}
-      <ContestTime
-        deadline={deadline}
-        endsAt={endsAt}
-        isLoading={isLoading}
-        now={now}
-        phase={phase}
-      />
-    </div>
-  );
-};
-
-const TableHeader = (): JSX.Element => (
-  <div
-    className={`${CONTEST_ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
-  >
-    <span className="px-3 py-2.5">№</span>
-    <span className="px-3 py-2.5">Контест</span>
-    <span className="px-3 py-2.5 md:col-start-3">Задачи</span>
-    <span className="px-3 py-2.5 text-right md:col-start-4 md:row-start-1">Результат</span>
-    <span className="px-3 py-2.5 text-right">Дедлайн</span>
-  </div>
-);
-
-const ContestsTable = ({
-  contests,
-  now,
-  previews,
-}: {
-  readonly previews: ReadonlyMap<string, ContestPreview>;
-  readonly contests: readonly ContestSummary[];
-  readonly now: number;
-}): JSX.Element => {
-  const previewStates = [...previews.values()];
-  // Keep placeholders until every initial preview has either data or an error.
-  const isLoading = previewStates.some((row) => row.data === undefined && !row.isError);
-  const pending = { data: undefined, error: null, isError: false, isFetching: true };
-  const rows = contests.map((contest) => {
-    const preview = isLoading ? pending : previews.get(contest.ref.contestId);
-    const status = preview?.data?.status;
-    const summary = { ...contest, ...status };
-    const deadline = displayDeadline(preview?.data?.deadlines ?? [], now);
-    const endsAt = deadline?.at ?? summary.endsAt;
-    const phase = contestPhase(summary, now, previews.size === 0 ? "open" : "unknown");
-    return { contest, deadline, endsAt, phase, preview };
-  });
-  const ordered = rows.toSorted((a, b) =>
-    compareContestIds(a.contest.ref.contestId, b.contest.ref.contestId),
-  );
-
-  return (
-    <section>
-      <TableHeader />
-      {ordered.map(({ contest, deadline, endsAt, phase, preview }) => (
-        <ContestRow
-          contest={contest}
-          deadline={deadline}
-          endsAt={endsAt}
-          isLoading={isLoading}
-          key={contest.ref.contestId}
-          now={now}
-          phase={phase}
-          preview={preview}
-        />
-      ))}
-    </section>
-  );
 };
 
 const useCatalogRedirect = ({
@@ -198,7 +39,8 @@ const useCatalogRedirect = ({
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
   const hasSession =
-    useSession({ instance: app.instance, contestId: contestId ?? "" }) !== undefined;
+    useSession(contestId === undefined ? undefined : { instance: app.instance, contestId }) !==
+    undefined;
   const login = contestHref.login(router.basePath);
   let redirect = requiresAccountLogin ? login : undefined;
   if (contestId !== undefined && (isLinked || (!requiresAccountLogin && isCatalogUnavailable))) {
@@ -236,19 +78,41 @@ const useCatalogScreen = (defaultContestId?: string) => {
   return { accountUser, catalogQuery, isCatalogUnavailable, redirect };
 };
 
+const ContestsCatalogBody = ({
+  contests,
+  now,
+  previews,
+}: {
+  readonly contests: readonly ContestSummary[];
+  readonly now: number;
+  readonly previews: ReadonlyMap<string, ContestPreview>;
+}): JSX.Element => {
+  const isEmpty = contests.length === 0;
+  return (
+    <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
+      <h1
+        className={`m-0 ${isEmpty ? "mb-2" : "mb-8"} text-headline font-bold tracking-[-0.01em] text-ink`}
+      >
+        Контесты
+      </h1>
+      {isEmpty ? (
+        <p className="m-0 text-footnote text-muted">Пока нет :(</p>
+      ) : (
+        <ContestsTable contests={contests} now={now} previews={previews} />
+      )}
+    </main>
+  );
+};
+
 /** Contest catalog screen with contextual entry when the provider has no catalog. */
 export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
   const { accountUser, catalogQuery, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
   const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
   const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
-  const now = useNow(contests.length > 0, 1000);
+  const now = useNow(contests.length > 0, 60_000);
 
-  useEffect(() => {
-    document.title = isCatalogUnavailable
-      ? "Каталог недоступен · Better Judge"
-      : "Контесты · Better Judge";
-  }, [isCatalogUnavailable]);
+  useDocumentTitle(isCatalogUnavailable ? "Каталог недоступен" : "Контесты");
 
   if (redirect !== undefined) {
     return null;
@@ -273,20 +137,5 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
       />
     );
   }
-
-  const isEmpty = contests.length === 0;
-  return (
-    <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
-      <h1
-        className={`m-0 ${isEmpty ? "mb-2" : "mb-8"} text-headline font-bold tracking-[-0.01em] text-ink`}
-      >
-        Контесты
-      </h1>
-      {isEmpty ? (
-        <p className="m-0 text-footnote text-muted">Пока нет :(</p>
-      ) : (
-        <ContestsTable contests={contests} now={now} previews={previews} />
-      )}
-    </main>
-  );
+  return <ContestsCatalogBody contests={contests} now={now} previews={previews} />;
 };

@@ -1,4 +1,15 @@
-import { cpSync, existsSync, globSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { bundledWorkspaces, packageManifest as manifest } from "./package-manifest.ts";
@@ -43,6 +54,30 @@ const rewriteOutput = (): void => {
   }
 };
 
+const buildRunnerCli = (): void => {
+  const binDir = path.join(dist, "bin");
+  mkdirSync(binDir, { recursive: true });
+  const entry = path.join(packageDir, "../runner/bin/copy-assets.ts");
+  const outFile = path.join(binDir, "copy-assets.js");
+  execFileSync(
+    process.execPath,
+    [
+      "build",
+      entry,
+      "--target=bun",
+      "--format=esm",
+      "--external=browsercc",
+      "--external=browsercc/dist/clang.js",
+      "--external=pyodide",
+      "--external=pyodide/package.json",
+      `--outfile=${outFile}`,
+    ],
+    { stdio: "inherit" },
+  );
+  chmodSync(outFile, 0o755);
+  copyFileSync(path.join(packageDir, "../runner/bin/memory.c"), path.join(binDir, "memory.c"));
+};
+
 const checkExportTargets = (): void => {
   const targets = exportsBySubpath.flatMap(([, entry]) =>
     typeof entry === "string" ? entry : [entry.default, entry.types],
@@ -58,6 +93,7 @@ if (import.meta.main) {
   rmSync(dist, { recursive: true, force: true });
   copyWorkspaceOutput();
   copyUiStyles();
+  buildRunnerCli();
   rewriteOutput();
   checkExportTargets();
 }

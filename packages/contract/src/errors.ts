@@ -32,6 +32,10 @@ export type ProviderError = Error & {
   readonly userMessage?: string;
   readonly uiDiagnostic?: string;
   readonly requestDiagnostic?: RequestDiagnostic;
+  /** Short machine-readable error code supplied by the provider or runner (for example `asset_load`). */
+  readonly code?: string;
+  /** Request timeout that elapsed, in milliseconds. */
+  readonly timeoutMs?: number;
   /** Wait the server asked for before another attempt, in milliseconds. */
   readonly retryAfterMs?: number;
   /** Unix millisecond when another attempt is allowed. Unlike the delay, it stays true while the error is shown later. */
@@ -53,7 +57,7 @@ export type FailureLine = {
 };
 
 // One technical line for the screen and the clipboard, read as a sentence:
-// `HTTP 403 on https://judge.example/cgi-bin/new-register by login-json, curl_28`.
+// `HTTP 403 on https://judge.example/cgi-bin/new-register by login-json, timeout`.
 export const formatFailureLine = ({
   head,
   request,
@@ -70,11 +74,13 @@ export const formatFailureLine = ({
 };
 
 /** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
-type FailureDetail = (
-  | { readonly httpStatus: number }
-  | { readonly reason?: string }
-  | { readonly timeoutMs: number }
-) & {
+export type FailureDetail = {
+  readonly httpStatus?: number;
+  readonly reason?: string;
+  readonly timeoutMs?: number;
+  readonly code?: string;
+  readonly retryAfterMs?: number;
+  readonly retryAt?: number;
   readonly userMessage?: string;
   readonly uiDiagnostic?: string;
   readonly requestDiagnostic?: RequestDiagnostic;
@@ -84,14 +90,30 @@ const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string
   if (detail === undefined) {
     return kind;
   }
-  if ("httpStatus" in detail) {
+  if (detail.httpStatus !== undefined) {
     return `${kind} (HTTP ${detail.httpStatus})`;
   }
-  if ("timeoutMs" in detail) {
+  if (detail.timeoutMs !== undefined) {
     return `${kind} (${detail.timeoutMs} ms)`;
   }
   return detail.reason === undefined ? kind : `${kind} (${detail.reason})`;
 };
+
+const failureTimingAndCode = (detail: FailureDetail): FailureDetail => ({
+  ...(detail.httpStatus !== undefined && { httpStatus: detail.httpStatus }),
+  ...(detail.timeoutMs !== undefined && { timeoutMs: detail.timeoutMs }),
+  ...(detail.code !== undefined && { code: detail.code }),
+  ...(detail.retryAfterMs !== undefined && { retryAfterMs: detail.retryAfterMs }),
+  ...(detail.retryAt !== undefined && { retryAt: detail.retryAt }),
+});
+
+const failureDiagnostics = (detail: FailureDetail): FailureDetail => ({
+  ...(detail.userMessage !== undefined && { userMessage: detail.userMessage }),
+  ...(detail.requestDiagnostic !== undefined && { requestDiagnostic: detail.requestDiagnostic }),
+  ...(detail.uiDiagnostic !== undefined && {
+    uiDiagnostic: redactDiagnosticSecrets(detail.uiDiagnostic),
+  }),
+});
 
 /** Only numeric details and safe judge codes belong in the message. Keep raw transport text in cause. */
 export const providerError = (
@@ -102,12 +124,29 @@ export const providerError = (
   Object.assign(new Error(failureMessage(kind, detail), { cause }), {
     kind,
     retryable,
-    ...(detail?.userMessage !== undefined && { userMessage: detail.userMessage }),
-    ...(detail?.requestDiagnostic !== undefined && { requestDiagnostic: detail.requestDiagnostic }),
-    ...(detail?.uiDiagnostic !== undefined && {
-      uiDiagnostic: redactDiagnosticSecrets(detail.uiDiagnostic),
-    }),
+    ...(detail !== undefined && failureTimingAndCode(detail)),
+    ...(detail !== undefined && failureDiagnostics(detail)),
   });
+
+/** Parses an HTTP `Retry-After` header (delta-seconds or HTTP-date) into a non-negative delay in ms. */
+export const parseRetryAfterMs = (
+  header: null | string | undefined,
+  now: number = Date.now(),
+): number | undefined => {
+  const trimmed = header?.trim();
+  if (trimmed === undefined || trimmed === "") {
+    return undefined;
+  }
+  if (/^\d+$/u.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isSafeInteger(seconds) ? seconds * 1000 : undefined;
+  }
+  const date = new Date(trimmed);
+  const parsed = date.getTime();
+  return Number.isFinite(parsed) && date.toUTCString() === trimmed
+    ? Math.max(0, parsed - now)
+    : undefined;
+};
 
 const isErrorKind = (value: unknown): value is ProviderErrorKind =>
   ERROR_KINDS.some((kind) => kind === value);
@@ -233,9 +272,12 @@ const recoveredFailureDetails = (
   error: ProviderError,
   redact: (text: string) => string,
 ): FailureDetail => {
-  const { kind, message, userMessage, uiDiagnostic, requestDiagnostic } = error;
-  const reason = extractReason(kind, message);
+  const { kind, message, httpStatus, timeoutMs, userMessage, uiDiagnostic, requestDiagnostic } =
+    error;
+  const reason =
+    httpStatus === undefined && timeoutMs === undefined ? extractReason(kind, message) : undefined;
   return {
+    ...failureTimingAndCode(error),
     ...(reason !== undefined && { reason: redact(reason) }),
     ...(userMessage !== undefined && { userMessage: redact(userMessage) }),
     ...(uiDiagnostic !== undefined && { uiDiagnostic: redact(uiDiagnostic) }),
@@ -257,14 +299,8 @@ export const providerFailureForUi = (error: unknown, password?: string): Provide
       reason === undefined ? undefined : { uiDiagnostic: redact(reason) },
     );
   }
-  const { kind, retryable, retryAfterMs, retryAt, httpStatus } = error;
+  const { kind, retryable } = error;
   const failure: Failure =
     kind === "submitOutcomeUnknown" ? { kind, retryable: false } : { kind, retryable };
-  // The status, the wait and its moment are numbers the judge published: they name the failure and carry no request data.
-  return Object.assign(
-    providerError(failure, undefined, recoveredFailureDetails(error, redact)),
-    httpStatus === undefined ? {} : { httpStatus },
-    retryAfterMs === undefined ? {} : { retryAfterMs },
-    retryAt === undefined ? {} : { retryAt },
-  );
+  return providerError(failure, undefined, recoveredFailureDetails(error, redact));
 };

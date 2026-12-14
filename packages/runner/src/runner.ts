@@ -60,7 +60,7 @@ function result(
     timeMs,
   };
   if (isUngraded) {
-    return { ...detail, verdict: "unchecked" };
+    return status === "ok" ? { ...detail, verdict: "unchecked" } : { ...detail, verdict: status };
   }
   if (status === "ok") {
     return { ...detail, expected: test.expected, verdict: compareOutput(stdout, test.expected) };
@@ -107,7 +107,7 @@ async function runTest(
       kind: "result",
       status: "TL",
       stdout: "",
-      stderr: "Time limit exceeded",
+      stderr: "Превышен лимит времени (TL).",
       timeMs: performance.now() - start,
     });
   }
@@ -135,9 +135,6 @@ async function compileJob(context: Context, profile: CompilePlan) {
       ),
   );
   context.logger?.debug("compiled", { compileMs: performance.now() - start });
-  if (profile.family === "python") {
-    slot.reset();
-  }
   return compilation;
 }
 async function execute(context: Context, profile: CompilePlan): Promise<RunReport> {
@@ -192,6 +189,15 @@ function planJob(job: RunJob): CompilePlan {
   if (!Number.isSafeInteger(job.limits.memoryBytes) || job.limits.memoryBytes <= 0) {
     throw providerError({ kind: "protocol", retryable: false }, undefined, {
       reason: "memoryBytes-must-be-a-positive-integer",
+    });
+  }
+  if (
+    !Number.isFinite(job.limits.timeMs) ||
+    job.limits.timeMs <= 0 ||
+    job.limits.timeMs > 300_000
+  ) {
+    throw providerError({ kind: "protocol", retryable: false }, undefined, {
+      reason: "timeMs-must-be-a-positive-number",
     });
   }
   return resolveCompileOptions(job.language.toolchain, job.compileOptions);

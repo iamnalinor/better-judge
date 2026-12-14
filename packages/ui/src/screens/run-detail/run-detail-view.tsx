@@ -1,4 +1,4 @@
-import { type JSX, useEffect } from "react";
+import type { JSX } from "react";
 
 import {
   runId as brandRunId,
@@ -9,7 +9,7 @@ import {
   type RunSummary,
 } from "@better-judge/contract";
 
-import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useDocumentTitle, useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { verdictInfo } from "../../kit/display/verdict.tsx";
 import { RunPageSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -61,11 +61,7 @@ const RunErrorState = ({
 
 const useRunDocument = (run: RunDetails | undefined) => {
   const runCodeRef = useHighlightedRunCode(run);
-  useEffect(() => {
-    document.title =
-      run === undefined ? "Посылка · Better Judge" : `Посылка ${run.id} · Better Judge`;
-  }, [run]);
-
+  useDocumentTitle(run === undefined ? "Посылка" : `Посылка ${run.id}`);
   return runCodeRef;
 };
 
@@ -150,7 +146,12 @@ const RunDetailContent = ({
       </nav>
       <h1 className="m-0 mt-2 mb-6 sm:mt-3">
         <span className="sr-only">Посылка {run.id}: </span>
-        <RunVerdict run={run} size="page" />
+        <RunVerdict
+          key={run.id}
+          run={run}
+          size="page"
+          {...(status?.clockOffsetMs !== undefined && { clockOffsetMs: status.clockOffsetMs })}
+        />
       </h1>
       <RunFacts
         contestId={contestId}

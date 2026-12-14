@@ -35,11 +35,12 @@ function cgiDownload(bytes: Uint8Array): Download | undefined {
   }
   const header = prefix.slice(0, boundary.index);
   const [typeLine = "", disposition, extra] = header.split(/\r?\n/u, 3);
-  const type = /^Content-type: ([\w.+-]+\/[\w.+-]+)$/iu.exec(typeLine)?.[1];
+  const [mediaPart = ""] = typeLine.split(";", 1);
+  const type = /^Content-type:\s*([\w.+-]+\/[\w.+-]+)$/iu.exec(mediaPart.trimEnd())?.[1];
   return type === undefined ||
     extra !== undefined ||
     (disposition !== undefined &&
-      !/^Content-Disposition: attachment; filename=".*"$/iu.test(disposition))
+      !/^Content-Disposition:\s*attachment;\s*filename=".*"$/iu.test(disposition))
     ? undefined
     : { type, bytes: bytes.subarray(boundary.index + boundary[0].length) };
 }

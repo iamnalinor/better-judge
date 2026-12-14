@@ -122,13 +122,13 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
     height: 4px;
     overflow: hidden;
     border-radius: 9999px;
-    background: light-dark(#eaeef4, #363b44);
+    background: var(--wash);
   }
 
   .bj-workspace-run-fill {
     height: 100%;
     border-radius: inherit;
-    background: light-dark(#193f85, #91b6ff);
+    background: var(--def);
   }
 
   .bj-workspace-run-fill-moving {
@@ -784,7 +784,36 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
   }
 
   .bj-statement-sample {
-    background-color: light-dark(#f6f6f3, #202022);
+    background-color: var(--wash2);
+  }
+
+  /* Workspace skeleton grid matching workspace-bounds.ts split geometry. */
+  [data-bj-workspace-skeleton] {
+    grid-template-rows: auto 1fr;
+  }
+
+  @media (min-width: 1024px) {
+    [data-bj-workspace-skeleton] {
+      height: calc(100dvh - var(--bj-header-h, 56px));
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-columns:
+        clamp(48px, var(--split-list, 240px), 340px)
+        0
+        minmax(320px, var(--split-statement, 1fr))
+        0
+        minmax(320px, 1fr);
+    }
+
+    [data-bj-workspace-skeleton-editor] {
+      grid-template-rows: minmax(220px, 1fr) 0 clamp(180px, var(--split-bottom, 260px), 520px);
+    }
+  }
+
+  /* Lift mobile toasts above MobileEditorDock so they never cover action buttons. */
+  @media (max-width: 1023px) {
+    :root:has([data-dock]) {
+      --bj-toast-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+    }
   }
 
   /* A regular face with a fixed shear, independent of the host font's italic faces. */

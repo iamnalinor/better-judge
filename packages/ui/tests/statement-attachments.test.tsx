@@ -154,6 +154,9 @@ describe("statement attachments", () => {
     expect(extractAttachmentFile(`/ejudge/3.10.3${download}`, live)).toBeNull();
     expect(
       extractAttachmentFile(download, { ...live, entryPath: "/ejudge/other/cgi-bin/new-client" }),
+    ).toBe("diagram.png");
+    expect(
+      extractAttachmentFile(download, { ...live, entryPath: "/ejudge/other/cgi-bin/other-client" }),
     ).toBeNull();
     expect(extractAttachmentFile(TEST_INSTANCE.origin + download, proxy)).toBeNull();
     expect(extractAttachmentFile(TEST_INSTANCE.origin + download, TEST_INSTANCE)).toBe(

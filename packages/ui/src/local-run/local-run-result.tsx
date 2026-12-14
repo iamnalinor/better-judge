@@ -13,6 +13,7 @@ import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx
 import { VerdictText } from "../kit/display/verdict.tsx";
 import { CopyIcon } from "../screens/parts/copy-icon.tsx";
 import { plural } from "../screens/parts/format.ts";
+import { DiffView } from "./diff-view.tsx";
 import { withoutFinalNewline } from "./diff.ts";
 import { formatTestLabel } from "./local-run-model.ts";
 
@@ -110,6 +111,57 @@ const pillTone = (test: LocalTestResult): string => {
   return test.verdict === "OK" ? "bj-tone-ok" : "bg-wash text-ink";
 };
 
+const TestPillBar = ({
+  canDiff,
+  currentId,
+  onSelect,
+  onToggleDiff,
+  showDiff,
+  tests,
+}: {
+  readonly canDiff: boolean;
+  readonly currentId: string;
+  readonly onSelect: (id: string) => void;
+  readonly onToggleDiff: () => void;
+  readonly showDiff: boolean;
+  readonly tests: readonly LocalTestResult[];
+}): JSX.Element => (
+  <div className="flex flex-wrap items-center gap-1.5">
+    {tests.map((test, index) => {
+      const failure = failureOf(test);
+      return (
+        <button
+          aria-pressed={test.id === currentId}
+          className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${pillTone(test)} ${test.id === currentId ? "border-current" : "border-transparent"}`}
+          key={test.id}
+          onClick={() => {
+            onSelect(test.id);
+          }}
+          type="button"
+        >
+          {formatTestLabel(test.id, index)}
+          {failure !== undefined && (
+            <VerdictText variant="plain" verdict={{ kind: failure }}>
+              {" · "}
+              {failure}
+            </VerdictText>
+          )}
+        </button>
+      );
+    })}
+    {canDiff && (
+      <button
+        aria-pressed={showDiff}
+        className="bj-press hit-44 relative ml-auto h-8 rounded-md border border-rule bg-card px-2.5 text-footnote text-muted hover:text-ink"
+        onClick={onToggleDiff}
+        type="button"
+      >
+        {showDiff ? "Поля" : "Сравнить"}
+      </button>
+    )}
+  </div>
+);
+
 const ExecutedBody = ({
   submittedTests,
   tests,
@@ -119,6 +171,13 @@ const ExecutedBody = ({
 }): JSX.Element | null => {
   const inputById = new Map(submittedTests.map((item) => [item.id, item.input]));
   const [selectedId, setSelectedId] = useState<null | string>(null);
+  const [showDiff, setShowDiff] = useState(false);
+  const [prevTests, setPrevTests] = useState(tests);
+  if (prevTests !== tests) {
+    setPrevTests(tests);
+    setSelectedId(null);
+    setShowDiff(false);
+  }
   const firstBad = Math.max(
     0,
     tests.findIndex((test) => failureOf(test) !== undefined),
@@ -127,33 +186,24 @@ const ExecutedBody = ({
   if (current === undefined) {
     return null;
   }
+  const canDiff = current.verdict === "WA";
   return (
     <>
-      <div className="flex flex-wrap gap-1.5">
-        {tests.map((test, index) => {
-          const failure = failureOf(test);
-          return (
-            <button
-              aria-pressed={test.id === current.id}
-              className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${pillTone(test)} ${test.id === current.id ? "border-current" : "border-transparent"}`}
-              key={test.id}
-              onClick={() => {
-                setSelectedId(test.id);
-              }}
-              type="button"
-            >
-              {formatTestLabel(test.id, index)}
-              {failure !== undefined && (
-                <VerdictText variant="plain" verdict={{ kind: failure }}>
-                  {" · "}
-                  {failure}
-                </VerdictText>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} key={current.id} />
+      <TestPillBar
+        canDiff={canDiff}
+        currentId={current.id}
+        onSelect={setSelectedId}
+        onToggleDiff={() => {
+          setShowDiff((prev) => !prev);
+        }}
+        showDiff={showDiff}
+        tests={tests}
+      />
+      {canDiff && showDiff ? (
+        <DiffView actual={current.stdout} expected={current.expected} key={`${current.id}:diff`} />
+      ) : (
+        <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} key={current.id} />
+      )}
       {current.stderr.length > 0 && (
         <LocalStderr key={`${current.id}:stderr`} value={current.stderr} />
       )}
@@ -169,7 +219,7 @@ export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps):
       {summary.kind === "CE" ? (
         <>
           <VerdictText className="text-body" variant="head" verdict={{ kind: "CE" }}>
-            Compilation error
+            Ошибка компиляции
           </VerdictText>
           <pre
             aria-label="Вывод компилятора"

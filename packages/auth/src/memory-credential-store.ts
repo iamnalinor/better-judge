@@ -9,7 +9,7 @@ const settle = async (): Promise<void> => {
 A store for hosts without a usable password manager (extension pages, tests). It keeps nothing:
 an expired session always goes back to the user and nothing is ever filled in on its own.
 */
-export const memoryCredentialStore = (): CredentialStore => ({
+export const noopCredentialStore = (): CredentialStore => ({
   get: async () => {
     await settle();
     return null;

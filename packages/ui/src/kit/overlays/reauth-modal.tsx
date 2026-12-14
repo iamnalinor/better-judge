@@ -52,6 +52,46 @@ const ReauthError = ({
   );
 };
 
+const ReauthPasswordField = ({
+  busy,
+  error,
+  errorId,
+  hasError,
+  onPresenceChange,
+  passwordId,
+  passwordRef,
+}: {
+  readonly busy: boolean;
+  readonly error: string | undefined;
+  readonly errorId: string;
+  readonly hasError: boolean;
+  readonly onPresenceChange: (hasPasswordValue: boolean) => void;
+  readonly passwordId: string;
+  readonly passwordRef: RefObject<HTMLInputElement | null>;
+}): JSX.Element => (
+  <Field id={passwordId} label="Пароль">
+    <PasswordInput
+      aria-describedby={hasError ? errorId : undefined}
+      autoComplete="current-password"
+      disabled={busy}
+      id={passwordId}
+      invalid={hasError}
+      name="password"
+      onAnimationStart={() => {
+        onPresenceChange((passwordRef.current?.value.length ?? 0) > 0);
+      }}
+      onChange={(event) => {
+        onPresenceChange(event.target.value.length > 0);
+      }}
+      onInput={(event) => {
+        onPresenceChange(event.currentTarget.value.length > 0);
+      }}
+      ref={passwordRef}
+    />
+    {hasError && error !== undefined && <ReauthError error={error} id={errorId} />}
+  </Field>
+);
+
 const ReauthForm = ({
   busy,
   error,
@@ -101,21 +141,15 @@ const ReauthForm = ({
           value={login}
         />
       </Field>
-      <Field id={passwordId} label="Пароль">
-        <PasswordInput
-          aria-describedby={hasError ? errorId : undefined}
-          autoComplete="current-password"
-          disabled={busy}
-          id={passwordId}
-          invalid={hasError}
-          name="password"
-          onChange={(event) => {
-            setHasPassword(event.target.value.length > 0);
-          }}
-          ref={passwordRef}
-        />
-        {hasError && <ReauthError error={error} id={errorId} />}
-      </Field>
+      <ReauthPasswordField
+        busy={busy}
+        error={error}
+        errorId={errorId}
+        hasError={hasError}
+        onPresenceChange={setHasPassword}
+        passwordId={passwordId}
+        passwordRef={passwordRef}
+      />
       <Button
         className="mt-1 w-full"
         disabled={login.trim().length === 0 || !hasPassword || busy}

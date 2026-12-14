@@ -5,12 +5,14 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { type Language, languageId, problemId } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
+import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { ProblemWorkspace } from "@better-judge/ui/screens";
 
 import { createDevAdapters } from "../src/dev-adapter.ts";
 import { createDevTweaksStore } from "../src/dev-tweaks.ts";
-import { mockRouterAdapter } from "../src/mock-routes.tsx";
 import { createStubProvider, createStubSession, TEST_REF } from "./support/dev-contest.ts";
+
+const mockRouterAdapter = reactRouterAdapter("");
 
 afterEach(() => {
   vi.unstubAllGlobals();

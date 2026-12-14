@@ -11,6 +11,22 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./brand": {
+      "types": "./dist/brand.d.ts",
+      "default": "./dist/brand.js"
+    },
+    "./not-found": {
+      "types": "./dist/not-found.d.ts",
+      "default": "./dist/not-found.js"
+    },
+    "./skeletons": {
+      "types": "./dist/skeletons.d.ts",
+      "default": "./dist/skeletons.js"
+    },
+    "./scrollbar-fade": {
+      "types": "./dist/scrollbar-fade.d.ts",
+      "default": "./dist/scrollbar-fade.js"
+    },
     "./editor": {
       "types": "./dist/editor.d.ts",
       "default": "./dist/editor.js"

@@ -1,4 +1,4 @@
-import type { JSX, ReactNode } from "react";
+import { type JSX, type ReactNode, useId } from "react";
 
 import { LAYOUT_PAGE } from "../primitives/brand.tsx";
 
@@ -86,6 +86,10 @@ const GRID_0 = buildGridGlyph(GLYPH_0, 37);
 const GRID_4_RIGHT = buildGridGlyph(GLYPH_4, 48);
 
 const PixelBackdrop = (): JSX.Element => {
+  const id = useId();
+  const patId = `bj-nf-px-pat-${id}`;
+  const fadeId = `bj-nf-px-fade-${id}`;
+  const maskId = `bj-nf-px-mask-${id}`;
   const vbW = GRID_COLS * CELL_U;
   const vbH = GRID_ROWS * CELL_U;
   return (
@@ -99,7 +103,7 @@ const PixelBackdrop = (): JSX.Element => {
         viewBox={`0 0 ${vbW} ${vbH}`}
       >
         <defs>
-          <pattern height={CELL_U} id="bj-nf-px-pat" patternUnits="userSpaceOnUse" width={CELL_U}>
+          <pattern height={CELL_U} id={patId} patternUnits="userSpaceOnUse" width={CELL_U}>
             <path
               className="bj-nf-px-grid-line"
               d={`M ${CELL_U} 0 L 0 0 0 ${CELL_U}`}
@@ -107,18 +111,18 @@ const PixelBackdrop = (): JSX.Element => {
               vectorEffect="non-scaling-stroke"
             />
           </pattern>
-          <radialGradient cx="50%" cy="50%" id="bj-nf-px-fade" r="34%">
+          <radialGradient cx="50%" cy="50%" id={fadeId} r="34%">
             <stop offset="35%" stopColor="white" stopOpacity="1" />
             <stop offset="100%" stopColor="white" stopOpacity="0" />
           </radialGradient>
-          <mask id="bj-nf-px-mask">
-            <rect fill="url(#bj-nf-px-fade)" height={vbH} width={vbW} x={0} y={0} />
+          <mask id={maskId}>
+            <rect fill={`url(#${fadeId})`} height={vbH} width={vbW} x={0} y={0} />
           </mask>
         </defs>
         <rect
-          fill="url(#bj-nf-px-pat)"
+          fill={`url(#${patId})`}
           height={vbH}
-          mask="url(#bj-nf-px-mask)"
+          mask={`url(#${maskId})`}
           width={vbW}
           x={0}
           y={0}

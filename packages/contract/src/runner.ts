@@ -29,12 +29,14 @@ export type RunJob = {
   readonly onProgress?: (progress: RunProgress) => void;
 };
 
-type FailureReason = "ML" | "RT" | "TL" | "WA";
+type RuntimeFailure = "ML" | "RT" | "TL";
+type FailureReason = "WA" | RuntimeFailure;
 
-/** Ungraded input can still produce diagnostics, but never changes the pass count. */
+/** Ungraded input can still fail with TL/RT/ML or produce diagnostics, without changing graded pass count. */
 export type LocalTestResult = (
   | { readonly expected: string; readonly verdict: "OK" | FailureReason }
   | { readonly expected?: never; readonly verdict: "unchecked" }
+  | { readonly expected?: never; readonly verdict: RuntimeFailure }
 ) & {
   readonly id: string;
   readonly stdout: string;
@@ -77,7 +79,19 @@ export const summarizeLocalRun = (report: RunReport): LocalRunSummary => {
   }
   const graded = report.tests.filter((test) => test.expected !== undefined);
   if (graded.length === 0) {
-    return { kind: "executed" };
+    const failures = report.tests.flatMap((test) =>
+      test.verdict === "unchecked" || test.verdict === "OK"
+        ? []
+        : { id: test.id, reason: test.verdict },
+    );
+    return failures.length === 0
+      ? { kind: "executed" }
+      : {
+          kind: "partial",
+          passed: report.tests.length - failures.length,
+          total: report.tests.length,
+          failures,
+        };
   }
   const failures = graded.flatMap((test) =>
     test.verdict === "OK" ? [] : { id: test.id, reason: test.verdict },

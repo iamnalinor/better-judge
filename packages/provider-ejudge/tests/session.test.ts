@@ -434,8 +434,8 @@ it("ignores an older status and its content type when the newer one already succ
 });
 
 it.each([
-  [0, "acm"],
-  [1, "kirov"],
+  [0, "binary"],
+  [1, "points"],
 ] as const)("reuses discovery for the %s scoring snapshot", async (scoreSystem, expected) => {
   const { send, provider, actions } = fixture();
   send.mockResolvedValueOnce(running());

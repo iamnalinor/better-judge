@@ -502,7 +502,7 @@ describe("legacy feature wiring", () => {
     const session = await judge.login(ref, credentials);
     const feature = session.clars;
     pages.clars = clarsPage(clarRow);
-    await expect(feature?.list()).rejects.toMatchObject({ kind: "protocol" });
+    await expect(feature?.list()).resolves.toMatchObject([{ serverTime: { text: "0:00:10" } }]);
     Object.assign(contest, { is_started: true, start_time: startedAtMs / 1000 });
     await session.status();
     const time = { sentAt: startedAtMs + 10_000 };

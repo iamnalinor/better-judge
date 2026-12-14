@@ -1,6 +1,6 @@
 import { type JSX, useSyncExternalStore } from "react";
 
-import { CaptchaModal } from "./prototype-captcha.tsx";
+import { Button, CaptchaModal } from "@better-judge/ui";
 
 export const createDevCaptcha = () => {
   const listeners = new Set<() => void>();
@@ -52,10 +52,18 @@ export const DevCaptchaDialog = ({
       onClose={() => {
         captcha.complete(false);
       }}
-      onPass={() => {
-        captcha.complete(true);
-      }}
       open={isOpen}
+      renderWidget={() => (
+        <Button
+          className="w-full"
+          onClick={() => {
+            captcha.complete(true);
+          }}
+          variant="primary"
+        >
+          Пройти проверку (dev)
+        </Button>
+      )}
     />
   );
 };

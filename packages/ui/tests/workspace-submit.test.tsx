@@ -81,7 +81,7 @@ describe("workspace submission", () => {
       ...base,
       run,
       problem: load,
-      status: async () => ({ ...(await base.status()), scoreSystem: "acm" }),
+      status: async () => ({ ...(await base.status()), scoreSystem: "binary" }),
     });
     await settle();
     trackStatementScroll();
@@ -112,7 +112,9 @@ describe("workspace submission", () => {
     const scroll = trackStatementScroll();
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     await settle();
-    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=17");
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/ejudge/contest/2401/problem/1?tab=runs&run=17",
+    );
     expect(app.queryClient.getQueryState(preview)?.isInvalidated).toBe(true);
     expect(app.queryClient.getQueryState(otherPreview)?.isInvalidated).toBe(false);
     expect(scroll).toHaveBeenCalledOnce();
@@ -132,7 +134,7 @@ describe("workspace submission", () => {
     runs.mockClear();
     receipt.resolve({ runId: runId("17") });
     await settle();
-    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/2");
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/2");
     expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
     expect(runs.mock.calls.map(([filter]) => filter)).toEqual([{}]);
     const key = contestQueryKeys.runs(TEST_CONTEST_REF, TEST_USER.id, problem.id);
@@ -141,9 +143,9 @@ describe("workspace submission", () => {
     app.dispose();
   });
 
-  it.each([false, true])(
-    "refreshes A from a late final receipt on B only for the same session (replaced: %s)",
-    async (replaced) => {
+  it.each(["unchanged", "sameUser", "otherUser"] as const)(
+    "refreshes A from a late final receipt on B only for the same user epoch (session: %s)",
+    async (mode) => {
       const receipt = Promise.withResolvers<SubmitReceipt>();
       const refreshed = Promise.withResolvers<ProblemDetails>();
       const id = runId("17");
@@ -181,7 +183,7 @@ describe("workspace submission", () => {
           const status = await base.status();
           return {
             ...status,
-            scoreSystem: "kirov",
+            scoreSystem: "points",
             problems: status.problems.map((item) =>
               item.id === problem.id ? { ...item, bestScore: 0, fullScore: 75 } : item,
             ),
@@ -201,22 +203,29 @@ describe("workspace submission", () => {
       receipt.resolve({ runId: id });
       await settle();
       expect(load.mock.calls.map(([id]) => id)).toEqual([problem.id]);
-      if (replaced) {
+      if (mode === "sameUser") {
         act(() => {
           app.setSession({ ...session });
+        });
+      } else if (mode === "otherUser") {
+        act(() => {
+          app.setSession({ ...session, user: { ...TEST_USER, id: "other-user" } });
         });
       }
       refreshed.resolve({ ...problem, bestScore: 42, fullScore: 75 });
       await settle();
 
-      expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/2");
+      const shouldUpdate = mode !== "otherUser";
+      expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/2");
       expect(screen.getByRole("button", { name: /^A\./u })).toHaveAccessibleName(
-        replaced ? /0\/75/u : /42\/75/u,
+        shouldUpdate ? /42\/75/u : /0\/75/u,
       );
       const key = contestQueryKeys.problem(TEST_CONTEST_REF, TEST_USER.id, problem.id);
-      expect(app.queryClient.getQueryData<ProblemDetails>(key)?.bestScore).toBe(replaced ? 0 : 42);
+      expect(app.queryClient.getQueryData<ProblemDetails>(key)?.bestScore).toBe(
+        shouldUpdate ? 42 : 0,
+      );
       expect(run).not.toHaveBeenCalled();
-      expect(load.mock.calls.map(([id]) => id)).toEqual([problem.id]);
+      expect(load.mock.calls.filter(([pid]) => pid === problem.id)).toHaveLength(1);
       app.dispose();
     },
   );
@@ -275,7 +284,9 @@ describe("workspace submission", () => {
     onlineManager.setOnline(true);
     await settle();
     expect(submit).toHaveBeenCalledOnce();
-    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1?tab=runs&run=1");
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/ejudge/contest/2401/problem/1?tab=runs&run=1",
+    );
     expect(scroll).toHaveBeenCalledOnce();
     app.dispose();
   });
@@ -319,7 +330,7 @@ describe("workspace submission", () => {
     });
     receipt.resolve({ runId: runId("17") });
     await settle();
-    expect(screen.getByTestId("location").textContent).toBe("/ejudge/2401/1");
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/1");
     expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
     app.dispose();
   });
@@ -401,7 +412,9 @@ describe("workspace submission", () => {
       within(screen.getByRole("alert")).getByRole("button", { name: "Проверить посылки" }),
     );
     await settle();
-    expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/2401/1?tab=runs");
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/ejudge/contest/2401/problem/1?tab=runs",
+    );
     expect(runs.mock.calls.length).toBeGreaterThan(runsBefore);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(submit).toHaveBeenCalledOnce();

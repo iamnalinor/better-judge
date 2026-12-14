@@ -24,6 +24,6 @@ rejects with the standard fetch AbortError so connectivity monitors can distingu
 a caller's cancellation from a ProviderError indicating a lost connection.
 */
 export type Transport = {
-  readonly kind: "ext" | "fetch" | "wsproxy";
+  readonly kind: "ext" | "fetch" | (string & {});
   readonly send: (request: HttpRequest, signal?: AbortSignal) => Promise<HttpResponse>;
 };

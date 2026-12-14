@@ -162,11 +162,9 @@ const useProblemWorkspaceData = ({
     setCode,
     setLanguageId: (id: LanguageId, uploadedSource?: string) => {
       const language = languages.availableLanguages.find((item) => item.id === id);
-      setLanguageId(
-        id,
-        uploadedSource ??
-          (isStarterTemplate(code) || draft.code === undefined ? starterTemplate(language) : code),
-      );
+      const isReplaceable =
+        code.trim() === "" || isStarterTemplate(code) || draft.code === undefined;
+      setLanguageId(id, uploadedSource ?? (isReplaceable ? starterTemplate(language) : code));
     },
     statementQuery,
   };
@@ -225,7 +223,7 @@ export const useWorkspaceModel = (
   });
 
   const hasDeadlines = session?.deadlines !== undefined;
-  const adjustedNow = useNow(hasDeadlines, 60_000) + (statusQuery.data?.clockOffsetMs ?? 0);
+  const adjustedNow = useNow(hasDeadlines, 1000) + (statusQuery.data?.clockOffsetMs ?? 0);
 
   return {
     ...problem,

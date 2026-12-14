@@ -119,25 +119,43 @@ function linkerArgs(job: Compilation, memory: LinearMemory): string[] {
     "main.wasm",
   ];
 }
-export async function compileNative(job: Compilation, tools: NativeTools): Promise<Reply> {
-  let log = "";
-  const record = (line: string) => {
-    log += `${line}\n`.slice(0, MAX_OUTPUT - log.length);
+function createLogBuffer() {
+  let text = "";
+  return {
+    record: (line: string) => {
+      text += `${line}\n`.slice(0, MAX_OUTPUT - text.length);
+    },
+    read: () => text,
   };
-  const compiler = await prepare(clang, tools, { name: "clang", log: record });
-  compiler.FS.writeFile("main", job.source);
-  if (compiler.callMain(clangArgs(job)) !== 0) {
-    return { kind: "ce", log };
-  }
-  const linker = await prepare(lld, tools, { name: "lld", log: record });
-  linker.FS.writeFile(OBJECT, compiler.FS.readFile(OBJECT));
+}
+
+async function linkNative(
+  job: Compilation,
+  tools: NativeTools,
+  objectBytes: Uint8Array,
+): Promise<Reply> {
+  const lldLog = createLogBuffer();
+  const linker = await prepare(lld, tools, { name: "lld", log: lldLog.record });
+  linker.FS.writeFile(OBJECT, objectBytes);
   linker.FS.writeFile("memory.o", new Uint8Array(tools.monitor));
   const memory = linearMemory(job.memoryBytes);
   if (memory.maximum === 0) {
     return { kind: "oversized" };
   }
   if (linker.callMain(linkerArgs(job, memory)) !== 0) {
-    return log.includes("maximum memory too small") ? { kind: "oversized" } : { kind: "ce", log };
+    const linkerOutput = lldLog.read();
+    return linkerOutput.includes("maximum memory too small")
+      ? { kind: "oversized" }
+      : { kind: "ce", log: linkerOutput };
   }
   return { kind: "compiled", program: new Uint8Array(linker.FS.readFile("main.wasm")).buffer };
+}
+
+export async function compileNative(job: Compilation, tools: NativeTools): Promise<Reply> {
+  const clangLog = createLogBuffer();
+  const compiler = await prepare(clang, tools, { name: "clang", log: clangLog.record });
+  compiler.FS.writeFile("main", job.source);
+  return compiler.callMain(clangArgs(job)) === 0
+    ? await linkNative(job, tools, compiler.FS.readFile(OBJECT))
+    : { kind: "ce", log: clangLog.read() };
 }

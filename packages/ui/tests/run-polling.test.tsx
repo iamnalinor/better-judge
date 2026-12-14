@@ -289,7 +289,7 @@ const adapter = reactRouterAdapter("/ejudge");
 const mountScreen = (
   session: ContestSession,
   screenElement: JSX.Element,
-  entry = "/ejudge/2401/1?tab=runs",
+  entry = "/ejudge/contest/2401/problem/1?tab=runs",
 ) => {
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
   app.setSession(session);
@@ -406,13 +406,13 @@ describe("run polling on screens", () => {
       const { app } = mountScreen(
         session,
         <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
-        "/ejudge/2401/1?tab=runs&run=1",
+        "/ejudge/contest/2401/problem/1?tab=runs&run=1",
       );
 
       await clock.settle();
       expect(screen.getByRole("link", { name: "Страница посылки" })).toHaveAttribute(
         "href",
-        "/ejudge/2401/runs/1",
+        "/ejudge/contest/2401/runs/1",
       );
       // The newer run being judged is not polled behind the opened one.
       expect(askedFor("1")).toBe(1);
@@ -447,7 +447,7 @@ describe("run polling on screens", () => {
     const { app } = mountScreen(
       session,
       <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
-      "/ejudge/2401/1?tab=runs&run=1",
+      "/ejudge/contest/2401/problem/1?tab=runs&run=1",
     );
 
     await clock.advance(3000);
@@ -483,7 +483,7 @@ describe("run polling on screens", () => {
     const { app } = mountScreen(
       contestSession({ runs, run }),
       <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />,
-      "/ejudge/2401/1?tab=runs&run=1",
+      "/ejudge/contest/2401/problem/1?tab=runs&run=1",
     );
 
     await clock.settle();
@@ -520,7 +520,7 @@ describe("credited workspace results", () => {
         problem: load,
         status: async () => ({
           ...(await base.status()),
-          scoreSystem: "acm",
+          scoreSystem: "binary",
           problems: [problem, { id: problemId("2"), shortName: "B", title: "Other", solved: true }],
         }),
       };
@@ -554,7 +554,7 @@ describe("credited workspace results", () => {
       });
       const status = vi.fn<ContestSession["status"]>(async () => ({
         ...(await base.status()),
-        scoreSystem: "kirov",
+        scoreSystem: "points",
       }));
       const load = vi
         .fn<ContestSession["problem"]>()
@@ -563,7 +563,7 @@ describe("credited workspace results", () => {
       const { app } = mountScreen(
         { ...base, status, problem: load },
         <ProblemWorkspace />,
-        "/ejudge/2401/1?tab=runs&run=1",
+        "/ejudge/contest/2401/problem/1?tab=runs&run=1",
       );
       await clock.settle();
       expect(screen.getByRole("button", { name: "0/75" })).toBeVisible();

@@ -109,7 +109,7 @@ export const useRunsQuery = (
     queryKey: contestQueryKeys.runs(safeRef, userId ?? "", problemId),
     enabled: isEnabled,
     queryFn: async ({ signal }) => {
-      const version = app.getSessionVersion(safeRef);
+      const version = app.getLogoutEpoch(safeRef);
       const runs = await read(
         async (session, sig) =>
           await session.runs(problemId === undefined ? {} : { problemId }, sig),
@@ -277,7 +277,7 @@ export const useRunQuery = (
         currentQuery.state.dataUpdateCount,
       ) ?? false,
     queryFn: async ({ signal }) => {
-      const version = app.getSessionVersion(safeRef);
+      const version = app.getLogoutEpoch(safeRef);
       const details = await read(async (session, sig) => await session.run(safeRunId, sig), signal);
       if (userId !== undefined && !signal.aborted) {
         void refreshProblemResult(app, { ref: safeRef, userId, version }, details);

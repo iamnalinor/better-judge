@@ -270,7 +270,7 @@ describe("createReauthCoordinator", () => {
       retryable: false,
       message: "sessionExpired (HTTP 401)",
       detail: "HTTP 401",
-      diagnostic: "sessionExpired HTTP 401",
+      diagnostic: "HTTP 401",
     });
     expect("cause" in (prompt?.error ?? {})).toBe(false);
     expect("stack" in (prompt?.error ?? {})).toBe(false);

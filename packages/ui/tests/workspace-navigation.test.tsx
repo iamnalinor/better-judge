@@ -97,21 +97,21 @@ const showsPage = (page: string): void => {
 };
 
 it.each([
-  { problems: [problem], expectedPath: "/ejudge/2401/1" },
-  { problems: [], expectedPath: "/ejudge/2401" },
+  { problems: [problem], expectedPath: "/ejudge/contest/2401/problem/1" },
+  { problems: [], expectedPath: "/ejudge/contest/2401" },
 ])("returns from a missing task to $expectedPath", async ({ problems, expectedPath }) => {
   const user = userEvent.setup();
   const base = await contestWithThreeSubmissions();
   const status = await base.status();
   const { app } = await mountWorkspace(
-    "/ejudge/2401/404?tab=runs&run=2",
+    "/ejudge/contest/2401/problem/404?tab=runs&run=2",
     { ...base, status: () => Promise.resolve({ ...status, problems }) },
     null,
   );
   try {
     expect(await screen.findByRole("heading", { name: "Задача не найдена" })).toBeVisible();
     const back = screen.getByRole("link", { name: "К задачам контеста" });
-    expect(back).toHaveAttribute("href", "/ejudge/2401");
+    expect(back).toHaveAttribute("href", "/ejudge/contest/2401");
     await user.click(back);
     await waitFor(() => {
       expect(screen.getByTestId("location").textContent).toBe(expectedPath);
@@ -142,11 +142,11 @@ const ShortcutProbe = ({ onNext, onPrev }: ShortcutProbeProps): JSX.Element => {
 describe("submission navigation in the workspace", () => {
   it("moves between submissions with the arrow keys the footer shows", async () => {
     const user = userEvent.setup();
-    const { app } = await mountWorkspace("/ejudge/2401/1?tab=runs&run=2");
+    const { app } = await mountWorkspace("/ejudge/contest/2401/problem/1?tab=runs&run=2");
 
     expect(await screen.findByRole("link", { name: "Страница посылки" })).toHaveAttribute(
       "href",
-      "/ejudge/2401/runs/2",
+      "/ejudge/contest/2401/runs/2",
     );
     const previous = screen.getByRole("button", { name: /←\s*Предыдущая/u });
     const next = screen.getByRole("button", { name: /Следующая\s*→/u });
@@ -154,41 +154,41 @@ describe("submission navigation in the workspace", () => {
     expect(next).toBeEnabled();
 
     await user.keyboard("{ArrowRight}");
-    expect(openRunHref()).toBe("/ejudge/2401/runs/3");
-    showsPage("/ejudge/2401/1?tab=runs&run=3");
+    expect(openRunHref()).toBe("/ejudge/contest/2401/runs/3");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs&run=3");
 
     // The newest submission has no next one: the key does nothing instead of wrapping around.
     expect(screen.getByRole("button", { name: /Следующая\s*→/u })).toBeDisabled();
     await user.keyboard("{ArrowRight}");
-    showsPage("/ejudge/2401/1?tab=runs&run=3");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs&run=3");
 
     await user.keyboard("{ArrowLeft}");
-    showsPage("/ejudge/2401/1?tab=runs&run=2");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs&run=2");
     await user.keyboard("{ArrowLeft}");
-    showsPage("/ejudge/2401/1?tab=runs&run=1");
-    expect(openRunHref()).toBe("/ejudge/2401/runs/1");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs&run=1");
+    expect(openRunHref()).toBe("/ejudge/contest/2401/runs/1");
 
     expect(screen.getByRole("button", { name: /←\s*Предыдущая/u })).toBeDisabled();
     await user.keyboard("{ArrowLeft}");
-    showsPage("/ejudge/2401/1?tab=runs&run=1");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs&run=1");
     app.dispose();
   });
 
   it("leaves the arrows to the editor and to the submissions list", async () => {
     const user = userEvent.setup();
-    const { app } = await mountWorkspace("/ejudge/2401/1?tab=runs&run=1");
+    const { app } = await mountWorkspace("/ejudge/contest/2401/problem/1?tab=runs&run=1");
 
     const editor = await screen.findByRole("textbox", { name: "Редактор кода" });
     await user.click(editor);
     await user.keyboard("{ArrowRight}{ArrowLeft}");
-    showsPage("/ejudge/2401/1?tab=runs&run=1");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs&run=1");
 
     // Back on the list there is no open submission to move from.
     await user.click(screen.getByRole("button", { name: "Посылки" }));
-    showsPage("/ejudge/2401/1?tab=runs");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs");
     expect(screen.getAllByRole("button", { name: /^[123]OK/u })).toHaveLength(3);
     await user.keyboard("{ArrowRight}{ArrowLeft}");
-    showsPage("/ejudge/2401/1?tab=runs");
+    showsPage("/ejudge/contest/2401/problem/1?tab=runs");
     app.dispose();
   });
 
@@ -236,14 +236,14 @@ describe("submission navigation in the workspace", () => {
 
   it("moves between the statement tabs rather than submissions when a tab has focus", async () => {
     const user = userEvent.setup();
-    const { app } = await mountWorkspace("/ejudge/2401/1?tab=runs&run=2");
+    const { app } = await mountWorkspace("/ejudge/contest/2401/problem/1?tab=runs&run=2");
     await screen.findByRole("link", { name: "Страница посылки" });
 
     screen.getByRole("tab", { name: /^Посылки/u }).focus();
     await user.keyboard("{ArrowLeft}");
 
     // The tab switched to the statement; the open submission did not change.
-    showsPage("/ejudge/2401/1");
+    showsPage("/ejudge/contest/2401/problem/1");
     expect(screen.queryByRole("link", { name: "Страница посылки" })).toBeNull();
     app.dispose();
   });
@@ -266,7 +266,7 @@ it.each([true, false])(
       status: () => Promise.resolve({ ...status, problems: [...status.problems, mine] }),
       variant: { load: () => Promise.resolve([mine.id]) },
     };
-    const { app } = await mountWorkspace("/ejudge/2401/1", session);
+    const { app } = await mountWorkspace("/ejudge/contest/2401/problem/1", session);
     try {
       expect(await screen.findByRole("button", { name: /^B[.\s]*Задача варианта/u })).toBeVisible();
       expect(screen.queryByRole("button", { name: /^A[.\s]*A\+B/u })).toBeNull();
@@ -287,7 +287,7 @@ it("reserves the mobile task strip's height while the variant loads", async () =
     );
   const variant = Promise.withResolvers<readonly (typeof problem.id)[]>();
   const base = await contestWithThreeSubmissions();
-  const { app } = await mountWorkspace("/ejudge/2401/1", {
+  const { app } = await mountWorkspace("/ejudge/contest/2401/problem/1", {
     ...base,
     variant: { load: () => variant.promise },
   });
@@ -333,7 +333,7 @@ it("opens the previously selected task while contest-wide submissions are still 
   localStorage.setItem(key, selected.id);
   const { unmount } = render(
     <ContestAppProvider app={app} router={adapter}>
-      <MemoryRouter initialEntries={["/ejudge/2401"]}>
+      <MemoryRouter initialEntries={["/ejudge/contest/2401"]}>
         <LocationLine />
         <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} />
       </MemoryRouter>
@@ -343,7 +343,7 @@ it("opens the previously selected task while contest-wide submissions are still 
   try {
     await waitFor(() => {
       expect(loadProblem.mock.calls[0]?.[0]).toBe(selected.id);
-      showsPage("/ejudge/2401/22");
+      showsPage("/ejudge/contest/2401/problem/22");
     });
   } finally {
     pendingRuns.resolve([]);
@@ -377,11 +377,11 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     (id) => pending.get(id)?.promise ?? Promise.reject(new Error("Unexpected problem")),
   );
   const { app, unmount } = await mountWorkspace(
-    "/ejudge/2401/10",
+    "/ejudge/contest/2401/problem/10",
     {
       ...base,
       hasDeferredDiscovery: true as const,
-      status: () => Promise.resolve({ ...status, problems, scoreSystem: "kirov" }),
+      status: () => Promise.resolve({ ...status, problems, scoreSystem: "points" }),
       problem: read,
       statement: (id) => Promise.resolve({ format: "text", body: `Statement ${id}` }),
       variant: { load: () => Promise.resolve(variant.map(({ id }) => id)) },

@@ -1,7 +1,7 @@
 import type { ContestRef, Language, LanguageId } from "@better-judge/contract";
 
 import { displayLanguageName } from "../parts/format.ts";
-import { legacyWorkspaceKey, readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
+import { readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
 
 const C_STANDARDS = new Set([
   "c89",
@@ -9,11 +9,13 @@ const C_STANDARDS = new Set([
   "c99",
   "c11",
   "c17",
+  "c23",
   "gnu89",
   "gnu90",
   "gnu99",
   "gnu11",
   "gnu17",
+  "gnu23",
   "iso9899:1990",
 ]);
 
@@ -23,11 +25,15 @@ const CPP_STANDARDS = new Set([
   "c++11",
   "c++14",
   "c++17",
+  "c++20",
+  "c++23",
   "gnu++98",
   "gnu++03",
   "gnu++11",
   "gnu++14",
   "gnu++17",
+  "gnu++20",
+  "gnu++23",
 ]);
 
 const SUPPORTED_WARNINGS = new Set([
@@ -63,10 +69,6 @@ export const loadCompileOverride = (storageKey: string): null | string => {
 export const saveCompileOverride = (storageKey: string, manualOverride: null | string): void => {
   try {
     if (manualOverride === null) {
-      const legacy = legacyWorkspaceKey(storageKey);
-      if (legacy !== null) {
-        localStorage.removeItem(legacy);
-      }
       localStorage.removeItem(storageKey);
       return;
     }

@@ -19,6 +19,7 @@ import { contestReader, type ContestState, openStatus, type Snapshot } from "./c
 
 type Data = Pick<ContestSession, "problem" | "status"> & {
   readonly current: () => ContestState;
+  readonly forgetResults: () => void;
   readonly standingsStatus: (signal?: AbortSignal) => Promise<ContestState>;
   readonly deadlines: ContestSession["deadlines"];
   readonly languages: () => readonly Language[];
@@ -154,8 +155,9 @@ function discovery(readProblem: ReturnType<typeof problemReader>) {
 }
 
 const deadlineLoader =
-  (readProblem: ReturnType<typeof problemReader>, snapshot: Snapshot) =>
+  (readProblem: ReturnType<typeof problemReader>, readCurrent: () => Snapshot) =>
   async (s?: AbortSignal): Promise<readonly DeadlineNote[]> => {
+    const snapshot = readCurrent();
     await forEachProblem(
       snapshot.status.problems.map((p) => p.id),
       async (id) => {
@@ -212,7 +214,7 @@ export async function contestData(
     problem: async (id, s) => await readProblem(current(), id, s),
     get deadlines() {
       return visibleNotes(current()).length > 0
-        ? { load: deadlineLoader(readProblem, current()) }
+        ? { load: deadlineLoader(readProblem, current) }
         : undefined;
     },
     languages: () => current().status.languages,

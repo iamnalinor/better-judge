@@ -57,18 +57,21 @@ export class FamilySlot {
   async prepare(memoryBytes: number, signal: AbortSignal): Promise<Sandbox> {
     if (
       this.#sandbox !== undefined &&
+      !this.#sandbox.isClosed &&
       (this.#family !== "python" || this.#sandbox.memoryBytes === memoryBytes)
     ) {
       return this.#sandbox;
     }
     this.reset();
     return await withWatchdog({ stage: "load" }, signal, async (deadline) => {
-      const { assets, bootstrap } = this.#bundle ?? {
-        assets: await loadAssets(this.#family, this.#base, deadline),
-        bootstrap: await loadFrame(this.#base, deadline),
-      };
-      // Retain the bundle only after the engine has accepted it.
-      this.#bundle = undefined;
+      if (this.#bundle === undefined) {
+        const [assets, bootstrap] = await Promise.all([
+          loadAssets(this.#family, this.#base, deadline),
+          loadFrame(this.#base, deadline),
+        ]);
+        this.#bundle = { assets, bootstrap };
+      }
+      const { assets, bootstrap } = this.#bundle;
       deadline.throwIfAborted();
       const worker = new Sandbox();
       this.#sandbox = worker;
@@ -78,7 +81,6 @@ export class FamilySlot {
       }
       await worker.start(bootstrap, new Uint8Array(script).slice().buffer, deadline);
       await worker.load(assets, memoryBytes, deadline);
-      this.#bundle = { assets, bootstrap };
       return worker;
     });
   }

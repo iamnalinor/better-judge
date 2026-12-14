@@ -121,7 +121,7 @@ describe("applyMonacoTheme with tokens.example.css oklch() values", () => {
     delete document.documentElement.dataset["theme"];
   });
 
-  it("follows the host theme attribute and resolves the source.css mixed border token", () => {
+  it("follows the host theme class/media preference and resolves the source.css mixed border token", () => {
     const fake = createFakeMonaco();
     document.documentElement.classList.add("dark");
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -133,7 +133,7 @@ describe("applyMonacoTheme with tokens.example.css oklch() values", () => {
     try {
       applyMonacoTheme(fake.api);
       const theme = fake.defineTheme.mock.calls[0]?.[1] as CapturedTheme;
-      expect(theme.base).toBe("vs");
+      expect(theme.base).toBe("vs-dark");
       expect(theme.colors["editorWidget.border"]).toBe("#555555");
     } finally {
       document.documentElement.classList.remove("dark");

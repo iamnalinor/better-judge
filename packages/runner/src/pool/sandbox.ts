@@ -41,6 +41,9 @@ export class Sandbox {
   readonly #channel = new MessageChannel();
   readonly #closed = new AbortController();
   memoryBytes = 0;
+  get isClosed(): boolean {
+    return this.#closed.signal.aborted;
+  }
   async start(bootstrap: string | URL, script: ArrayBuffer, signal: AbortSignal): Promise<void> {
     const frame = this.#frame;
     frame.hidden = true;

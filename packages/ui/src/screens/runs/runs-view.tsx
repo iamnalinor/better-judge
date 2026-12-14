@@ -1,8 +1,8 @@
-import { type JSX, useEffect } from "react";
+import type { JSX } from "react";
 
 import type { ContestRef, ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
-import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useDocumentTitle, useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { RunsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -54,7 +54,7 @@ const RunsContent = ({
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  const seen = useSeenThrough(contestRef, orderedRuns, requestedPage);
+  const seen = useSeenThrough(contestRef, orderedRuns, { requestedPage });
 
   if (orderedRuns.length === 0) {
     const emptyAction = (
@@ -118,6 +118,11 @@ const RunsContent = ({
   );
 };
 
+const compareRunsDesc = (a: RunSummary, b: RunSummary): number => {
+  const timeDiff = b.submittedAt - a.submittedAt;
+  return timeDiff === 0 ? b.id.localeCompare(a.id, undefined, { numeric: true }) : timeDiff;
+};
+
 const RunsScreenBody = ({
   contestId,
   contestRef,
@@ -131,7 +136,7 @@ const RunsScreenBody = ({
 
   const statusQuery = useContestStatusQuery(contestRef);
   const runsQuery = useRunsQuery(contestRef);
-  const orderedRuns = (runsQuery.data ?? []).toSorted((a, b) => b.submittedAt - a.submittedAt);
+  const orderedRuns = (runsQuery.data ?? []).toSorted(compareRunsDesc);
 
   const activeRun = findActiveRun(runsQuery.data);
   useRunQuery(contestRef, activeRun?.id, {
@@ -178,10 +183,7 @@ const RunsScreenBody = ({
 export const RunsView = ({ contestId: contestIdProp }: RunsViewProps): JSX.Element => {
   const { contestId, contestRef } = useContestRoute(contestIdProp);
 
-  useEffect(() => {
-    document.title =
-      contestId === undefined ? "Страница не найдена · Better Judge" : "Мои посылки · Better Judge";
-  }, [contestId]);
+  useDocumentTitle(contestId === undefined ? "Страница не найдена" : "Мои посылки");
 
   if (contestId === undefined || contestRef === undefined) {
     return <NotFoundView title="Контест не найден" />;

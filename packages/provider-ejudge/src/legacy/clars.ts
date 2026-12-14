@@ -42,14 +42,18 @@ function messagesTable(markup: string, base: URL): Element | null {
   return table;
 }
 
-const ELAPSED = /^(\d+):([0-5]\d):([0-5]\d)$/u;
+const ELAPSED = /^(-?)(\d+):([0-5]\d):([0-5]\d)$/u;
 const WALL_CLOCK = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u;
 
 export function clarTime(text: string, startedAt?: number): ClarificationTime {
   const elapsed = ELAPSED.exec(text);
-  if (elapsed !== null && startedAt !== undefined) {
-    const seconds = Number(elapsed[1]) * 3600 + Number(elapsed[2]) * 60 + Number(elapsed[3]);
-    return { sentAt: startedAt + seconds * 1000 };
+  if (elapsed !== null) {
+    if (startedAt !== undefined) {
+      const sign = elapsed[1] === "-" ? -1 : 1;
+      const seconds = Number(elapsed[2]) * 3600 + Number(elapsed[3]) * 60 + Number(elapsed[4]);
+      return { sentAt: startedAt + sign * seconds * 1000 };
+    }
+    return { serverTime: { text } };
   }
   // eJudge uses its local zone for astronomical time and sends no offset with the timestamp.
   if (WALL_CLOCK.test(text)) {

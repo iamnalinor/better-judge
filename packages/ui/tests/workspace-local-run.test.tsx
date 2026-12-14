@@ -61,7 +61,7 @@ const mountWorkspace = async (runner?: Runner, sampleCount = 1) => {
 
   render(
     <ContestAppProvider app={app} router={adapter}>
-      <MemoryRouter initialEntries={["/ejudge/2401/1"]}>
+      <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
         <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
       </MemoryRouter>
     </ContestAppProvider>,
@@ -212,7 +212,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
-  it("aborts pending work when the session is replaced for the same user", async () => {
+  it("keeps pending work on same-user session refresh and aborts when the user changes", async () => {
     const deferred = Promise.withResolvers<RunReport>();
     const run = vi.fn<Runner["run"]>(() => deferred.promise);
     const { app } = await mountWorkspace({ families: ["c"], run });
@@ -224,6 +224,10 @@ describe("workspace shared LocalRunPanel integration", () => {
     }
     act(() => {
       app.setSession({ ...session });
+    });
+    expect(run.mock.lastCall?.[1]?.aborted).toBe(false);
+    act(() => {
+      app.setSession({ ...session, user: { ...session.user, id: "other-user" } });
     });
     expect(run.mock.lastCall?.[1]?.aborted).toBe(true);
     expect(button).toBeEnabled();

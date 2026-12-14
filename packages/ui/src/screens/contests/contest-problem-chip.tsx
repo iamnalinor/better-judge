@@ -70,6 +70,9 @@ const chipForRun = (
   if (isTransitionalVerdict(run.verdict)) {
     return { tone: "empty", children: <Spinner size={12} /> };
   }
+  if (run.verdict.kind === "PT") {
+    return { tone: "partial", children: "PT" };
+  }
   return { verdict: run.verdict };
 };
 

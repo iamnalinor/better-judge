@@ -270,10 +270,25 @@ const ActiveLocalRunPanel = ({
   );
 };
 
+const problemScopeKey = (
+  app: ReturnType<typeof useContestApp>,
+  { contestRef, problemId, workspaceDraftKey }: LocalRunPanelProps,
+): string =>
+  JSON.stringify([
+    contestRef?.instance.origin,
+    contestRef?.instance.entryPath,
+    contestRef?.contestId,
+    contestRef === undefined ? undefined : app.getSessionUser(contestRef)?.id,
+    contestRef === undefined ? undefined : app.getLogoutEpoch(contestRef),
+    workspaceDraftKey,
+    problemId,
+  ]);
+
 /** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
 export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => {
-  const { getSessionVersion, runner } = useContestApp();
-  const { className = "", contestRef, language, problemId, showWithoutRunner = false } = props;
+  const app = useContestApp();
+  const { runner } = app;
+  const { className = "", language, showWithoutRunner = false } = props;
   const canRun = isLanguageLocallyRunnable(runner, language);
   if (!showWithoutRunner) {
     if (runner === undefined) {
@@ -290,13 +305,12 @@ export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => 
       );
     }
   }
-  const problemScope = JSON.stringify([
-    contestRef?.instance.origin,
-    contestRef?.instance.entryPath,
-    contestRef?.contestId,
-    contestRef === undefined ? undefined : getSessionVersion(contestRef),
-    props.workspaceDraftKey,
-    problemId,
-  ]);
-  return <ActiveLocalRunPanel canRun={canRun} key={problemScope} {...props} runner={runner} />;
+  return (
+    <ActiveLocalRunPanel
+      canRun={canRun}
+      key={problemScopeKey(app, props)}
+      {...props}
+      runner={runner}
+    />
+  );
 };

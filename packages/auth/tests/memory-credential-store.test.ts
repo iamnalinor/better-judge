@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { memoryCredentialStore } from "@better-judge/auth";
+import { noopCredentialStore } from "@better-judge/auth";
 
 const PASSWORD = "correct horse battery staple";
 
-describe("memoryCredentialStore", () => {
+describe("noopCredentialStore", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it("never keeps or returns a password, even after one is stored", async () => {
-    const store = memoryCredentialStore();
+    const store = noopCredentialStore();
 
     expect(await store.get()).toBeNull();
     await store.store({ login: "alice", password: PASSWORD });
@@ -22,7 +22,7 @@ describe("memoryCredentialStore", () => {
     vi.stubGlobal("PasswordCredential", undefined);
     vi.stubGlobal("isSecureContext", undefined);
     vi.stubGlobal("navigator", undefined);
-    const store = memoryCredentialStore();
+    const store = noopCredentialStore();
 
     expect(await store.get()).toBeNull();
     await expect(store.store({ login: "alice", password: PASSWORD })).resolves.toBeUndefined();

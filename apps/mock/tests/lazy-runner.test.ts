@@ -47,7 +47,7 @@ it("reports a load failure safely and tries again on the next run", async () => 
   const runner = createLazyLiveRunner(load);
 
   await expect(runner.run(job)).rejects.toThrow(
-    /^Не удалось загрузить локальный раннер\. Обновите страницу и повторите запуск\.$/u,
+    /^Не удалось загрузить локальный раннер\. Обнови страницу и повтори запуск\.$/u,
   );
   expect(run).not.toHaveBeenCalled();
   await expect(runner.run(job)).resolves.toEqual(report);

@@ -14,6 +14,9 @@
     "registry": "https://npm.pkg.github.com",
     "access": "public"
   },
+  "bin": {
+    "better-judge-runner": "./dist/bin/copy-assets.js"
+  },
   "files": [
     "dist"
   ],
@@ -44,6 +47,22 @@
     "./ui": {
       "types": "./dist/ui/index.d.ts",
       "default": "./dist/ui/index.js"
+    },
+    "./ui/brand": {
+      "types": "./dist/ui/brand.d.ts",
+      "default": "./dist/ui/brand.js"
+    },
+    "./ui/not-found": {
+      "types": "./dist/ui/not-found.d.ts",
+      "default": "./dist/ui/not-found.js"
+    },
+    "./ui/skeletons": {
+      "types": "./dist/ui/skeletons.d.ts",
+      "default": "./dist/ui/skeletons.js"
+    },
+    "./ui/scrollbar-fade": {
+      "types": "./dist/ui/scrollbar-fade.d.ts",
+      "default": "./dist/ui/scrollbar-fade.js"
     },
     "./ui/react-router": {
       "types": "./dist/ui/react-router.d.ts",

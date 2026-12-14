@@ -49,7 +49,10 @@ export const findAdjacentRuns = (
   runs: readonly RunSummary[],
   currentId: RunId,
 ): { readonly prevRun?: RunSummary; readonly nextRun?: RunSummary } => {
-  const ordered = runs.toSorted((a, b) => a.submittedAt - b.submittedAt);
+  const ordered = runs.toSorted((a, b) => {
+    const timeDiff = a.submittedAt - b.submittedAt;
+    return timeDiff === 0 ? a.id.localeCompare(b.id, undefined, { numeric: true }) : timeDiff;
+  });
   const idx = ordered.findIndex((item) => item.id === currentId);
   if (idx === -1) {
     return {};

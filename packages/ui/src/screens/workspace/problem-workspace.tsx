@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useEffect } from "react";
+import type { JSX, ReactNode } from "react";
 
 import type { ContestRef, ProblemId } from "@better-judge/contract";
 
@@ -7,7 +7,11 @@ import type {
   WorkspaceLocalRunSlotProps,
 } from "./workspace-editor-pane.tsx";
 
-import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import {
+  useContestApp,
+  useDocumentTitle,
+  useRouterAdapter,
+} from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
@@ -39,18 +43,21 @@ export type ProblemWorkspaceProps = {
 
 type WorkspaceModel = ReturnType<typeof useWorkspaceModel>;
 
+const resolveProblemTitle = (
+  summary: WorkspaceModel["activeProblemSummary"],
+  isNotFound: boolean,
+): string => {
+  if (isNotFound) {
+    return "Задача не найдена";
+  }
+  return summary === undefined ? "Задачи" : formatProblemLabel(summary, summary.id);
+};
+
 const useProblemDocumentTitle = (
   summary: WorkspaceModel["activeProblemSummary"],
   isNotFound: boolean,
 ): void => {
-  useEffect(() => {
-    if (isNotFound) {
-      document.title = "Задача не найдена · Better Judge";
-      return;
-    }
-    const title = summary === undefined ? "Задачи" : formatProblemLabel(summary, summary.id);
-    document.title = `${title} · Better Judge`;
-  }, [isNotFound, summary]);
+  useDocumentTitle(resolveProblemTitle(summary, isNotFound));
 };
 
 const WorkspaceLayout = ({

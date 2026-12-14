@@ -459,7 +459,7 @@ describe("Toast action links", () => {
 
     render(
       <ContestAppProvider app={app} router={router}>
-        <Toaster />
+        {null}
       </ContestAppProvider>,
     );
 
@@ -468,17 +468,21 @@ describe("Toast action links", () => {
         title: "Посылка проверена",
         tone: "success",
         durationMs: 0,
-        action: { label: "Открыть посылку", href: "/ejudge/2401/runs/7", onClick: onActionClick },
+        action: {
+          label: "Открыть посылку",
+          href: "/ejudge/contest/2401/runs/7",
+          onClick: onActionClick,
+        },
       });
     });
 
     const link = screen.getByRole("link", { name: "Открыть посылку" });
-    expect(link).toHaveAttribute("href", "/ejudge/2401/runs/7");
+    expect(link).toHaveAttribute("href", "/ejudge/contest/2401/runs/7");
     expect(link).toHaveAttribute("data-router-link", "");
     expect(screen.queryByRole("button", { name: "Открыть посылку" })).not.toBeInTheDocument();
 
     await user.click(link);
-    expect(navigated).toEqual(["/ejudge/2401/runs/7"]);
+    expect(navigated).toEqual(["/ejudge/contest/2401/runs/7"]);
     expect(onActionClick).toHaveBeenCalledTimes(1);
 
     app.dispose();
@@ -855,10 +859,10 @@ describe("Kit components smoke tests", () => {
     const clientWidth = vi.spyOn(root, "clientWidth", "get").mockReturnValue(400);
     const clientHeight = vi.spyOn(root, "clientHeight", "get").mockReturnValue(300);
     const trigger = container.firstElementChild;
-    const tooltip = container.lastElementChild;
-    if (!(trigger instanceof HTMLElement) || !(tooltip instanceof HTMLElement)) {
-      throw new TypeError("Missing tooltip or trigger");
+    if (!(trigger instanceof HTMLElement)) {
+      throw new TypeError("Missing tooltip trigger");
     }
+    const tooltip = screen.getByRole("tooltip", { hidden: true });
     const bounds = vi
       .spyOn(trigger, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(100, 270, 40, 20));

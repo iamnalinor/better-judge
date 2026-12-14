@@ -6,7 +6,7 @@ import {
   useContestApp,
   useOptionalRouterAdapter,
   useToasts,
-} from "../../app/contest-app-provider.tsx";
+} from "../../app/contest-app-context.ts";
 import { FadingText } from "../display/fading-text.tsx";
 import { X } from "../primitives/icons.tsx";
 
@@ -148,7 +148,7 @@ const ConnectedToaster = (): JSX.Element => {
 const ToasterList = ({ items, onDismiss }: StandaloneToasterProps): JSX.Element => (
   <div
     aria-live="polite"
-    className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto"
+    className="pointer-events-none fixed inset-x-4 bottom-(--bj-toast-bottom,1rem) z-50 flex flex-col items-end gap-2 sm:left-auto"
   >
     {items.map((item) => (
       <Toast item={item} key={item.id} onDismiss={onDismiss} />

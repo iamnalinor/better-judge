@@ -65,24 +65,30 @@ describe("public provider retry policy", () => {
   );
 
   it.each([
-    { reason: "curl_60", expected: "offline (curl_60)" },
-    { reason: "5000 ms", expected: "offline (5000 ms)" },
+    { code: "transport_timeout", expected: "offline (transport_timeout)" },
+    { timeoutMs: 5000, expected: "offline (5000 ms)" },
     { reason: "fixture-private-body", expected: "offline" },
-    { reason: "fixture-private-body", status: 503, expected: "offline (transport HTTP 503)" },
-  ])("retains only the safe transport detail ($expected)", async ({ reason, status, expected }) => {
-    const { session, send } = await opened();
-    const failure = providerError({ kind: "offline", retryable: false }, "fixture-private-body", {
-      reason,
-    });
-    send.mockRejectedValue(Object.assign(failure, { httpStatus: status }));
-    await expect(session.status()).rejects.toMatchObject({
-      kind: "offline",
-      retryable: false,
-      message: expected,
-      cause: "transport failure",
-    });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
+    { reason: "fixture-private-body", httpStatus: 503, expected: "offline (HTTP 503)" },
+  ])(
+    "retains only the safe transport detail ($expected)",
+    async ({ code, timeoutMs, reason, httpStatus, expected }) => {
+      const { session, send } = await opened();
+      const failure = providerError({ kind: "offline", retryable: false }, "fixture-private-body", {
+        ...(code !== undefined && { code }),
+        ...(timeoutMs !== undefined && { timeoutMs }),
+        ...(reason !== undefined && { reason }),
+        ...(httpStatus !== undefined && { httpStatus }),
+      });
+      send.mockRejectedValue(failure);
+      await expect(session.status()).rejects.toMatchObject({
+        kind: "offline",
+        retryable: false,
+        message: expected,
+        cause: "transport failure",
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("preserves an unfamiliar browser failure in the UI diagnostic after retry", async () => {
     const { session, send } = await opened();
@@ -261,7 +267,7 @@ it.each([
           status: "rejected",
           reason: {
             kind: "rateLimited",
-            retryable: false,
+            retryable: true,
             requestDiagnostic: {
               operation: index === 0 ? "login-json" : "standings",
               resource: "https://judge.example/cgi-bin/client",
@@ -316,7 +322,7 @@ it.each([
       api.json({ action: "contest-status-json" }, () => undefined),
     ).rejects.toMatchObject({
       kind: "protocol",
-      retryable: false,
+      retryable: true,
     });
   } finally {
     now.mockRestore();

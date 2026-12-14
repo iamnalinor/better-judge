@@ -93,7 +93,7 @@
 }
 
 @theme inline {
-  --font-sans: "HSE Sans", "Helvetica Neue", arial, sans-serif;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", arial, sans-serif;
   --color-paper: var(--paper);
   --color-card: var(--card);
   --color-ink: var(--ink);

@@ -156,6 +156,56 @@ const CompilerOptionsLoading = ({ showBar }: { readonly showBar: boolean }): JSX
   </span>
 );
 
+const CompilerArgsFeedback = ({
+  defaultValue,
+  hasOverride,
+  publishedState,
+  unsupported,
+}: {
+  readonly defaultValue: string;
+  readonly hasOverride: boolean;
+  readonly publishedState: PublishedFetchState;
+  readonly unsupported: readonly string[];
+}): JSX.Element => (
+  <>
+    {publishedState.kind === "loaded" && defaultValue !== "" && hasOverride && (
+      <p className="m-0 text-caption/snug text-muted">
+        По умолчанию: <span className="font-mono">{defaultValue}</span>
+      </p>
+    )}
+    {unsupported.length > 0 && (
+      <p className="m-0 text-caption/snug text-warn">
+        Не поддерживаются локальным компилятором:{" "}
+        <span className="font-mono">{unsupported.join(" ")}</span>
+      </p>
+    )}
+    {publishedState.kind === "error" && (
+      <p className="m-0 text-caption/snug text-bad">{publishedState.message}</p>
+    )}
+  </>
+);
+
+const CompilerArgsActions = ({
+  canReset,
+  isSaveDisabled,
+  onReset,
+}: {
+  readonly canReset: boolean;
+  readonly isSaveDisabled: boolean;
+  readonly onReset: () => void;
+}): JSX.Element => (
+  <div className="flex flex-col gap-2">
+    <Button className="w-full" disabled={isSaveDisabled} size="md" type="submit" variant="primary">
+      Сохранить
+    </Button>
+    {canReset && (
+      <Button className="w-full" onClick={onReset} size="md" type="button" variant="ghost">
+        Сбросить к стандартным
+      </Button>
+    )}
+  </div>
+);
+
 const CompilerArgsModalBody = ({
   config,
   language,
@@ -182,6 +232,7 @@ const CompilerArgsModalBody = ({
     config.setOverride(language.id, isMatchingDefault ? null : inputValue);
     onClose();
   };
+  const canReset = manualOverride !== null || (draft !== null && draft !== defaultValue);
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
@@ -201,25 +252,21 @@ const CompilerArgsModalBody = ({
           />
           {isLoadingDefault && <CompilerOptionsLoading showBar={draft === null} />}
         </div>
-        {unsupported.length > 0 && (
-          <p className="m-0 text-caption/snug text-warn">
-            Не поддерживаются локальным компилятором:{" "}
-            <span className="font-mono">{unsupported.join(" ")}</span>
-          </p>
-        )}
-        {publishedState.kind === "error" && (
-          <p className="m-0 text-caption/snug text-bad">{publishedState.message}</p>
-        )}
+        <CompilerArgsFeedback
+          defaultValue={defaultValue}
+          hasOverride={manualOverride !== null}
+          publishedState={publishedState}
+          unsupported={unsupported}
+        />
       </div>
-      <Button
-        className="w-full"
-        disabled={(isLoadingDefault || isDefaultUnavailable) && draft === null}
-        size="md"
-        type="submit"
-        variant="primary"
-      >
-        Сохранить
-      </Button>
+      <CompilerArgsActions
+        canReset={canReset}
+        isSaveDisabled={(isLoadingDefault || isDefaultUnavailable) && draft === null}
+        onReset={() => {
+          config.setOverride(language.id, null);
+          onClose();
+        }}
+      />
     </form>
   );
 };
@@ -231,9 +278,14 @@ export const CompilerArgsModal = ({
   languages,
   onClose,
 }: CompilerArgsModalProps): JSX.Element | null => {
-  const language =
+  const activeLanguage =
     languageId === null ? undefined : languages.find((item) => item.id === languageId);
-  const publishedState = useLazyLangPublishedOptions(language?.id, config?.loadPublished);
+  const [lastLanguage, setLastLanguage] = useState<Language | undefined>(activeLanguage);
+  if (activeLanguage !== undefined && activeLanguage !== lastLanguage) {
+    setLastLanguage(activeLanguage);
+  }
+  const language = activeLanguage ?? lastLanguage;
+  const publishedState = useLazyLangPublishedOptions(activeLanguage?.id, config?.loadPublished);
   if (config === undefined || language === undefined) {
     return null;
   }
@@ -241,7 +293,7 @@ export const CompilerArgsModal = ({
   return (
     <Modal
       onClose={onClose}
-      open
+      open={activeLanguage !== undefined}
       size="sm"
       title={`Флаги для локального запуска ${formatLangDisplay(language).label}`}
     >

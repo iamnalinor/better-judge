@@ -102,27 +102,50 @@ const closeChild = async (session: ContestSession) => {
   await Promise.allSettled([session.logout(AbortSignal.timeout(6000))]);
 };
 
-const isUnavailableContest = (error: unknown) =>
-  isProviderError(error) &&
-  ["forbidden", "notFound", "contestNotRunning"].includes(error.kind) &&
-  error.cause !== "password change required";
+const PREPARED_CHILD_TTL_MS = 10 * 60_000;
+
+const isFatalPrepareError = (error: unknown): boolean => {
+  if (error instanceof Error && error.name === "AbortError") {
+    return true;
+  }
+  if (!isProviderError(error)) {
+    return false;
+  }
+  return (
+    error.kind === "sessionExpired" ||
+    error.kind === "invalidCredentials" ||
+    error.cause === "password change required"
+  );
+};
 
 const accountName = (initial: UserIdentity, isClosed: () => boolean) => {
   let user = initial;
   let lookup: Promise<UserIdentity> | undefined;
-  const resolve: ResolveUser = async (fallback, readName) => {
-    if (lookup === undefined) {
-      lookup = readName();
-      const named = await lookup;
+  const startLookup = async (readName: () => Promise<UserIdentity>): Promise<UserIdentity> => {
+    const pending = readName();
+    lookup = pending;
+    try {
+      const named = await pending;
       if (!isClosed()) {
         user = named;
       }
-    } else {
-      // A rejected child must not reject another child's opening.
-      const [named] = await Promise.allSettled([lookup]);
-      if (!isClosed() && user.displayName === user.login && named.status === "rejected") {
-        user = fallback;
+    } catch (error) {
+      if (lookup === pending && (!isProviderError(error) || error.retryable)) {
+        lookup = undefined;
       }
+      throw error;
+    }
+    return { ...user };
+  };
+
+  const resolve: ResolveUser = async (fallback, readName) => {
+    if (lookup === undefined) {
+      return await startLookup(readName);
+    }
+    // A rejected child must not reject another child's opening.
+    const [named] = await Promise.allSettled([lookup]);
+    if (!isClosed() && user.displayName === user.login && named.status === "rejected") {
+      user = fallback;
     }
     // The host stages a separate session snapshot under each accepted user object.
     return { ...user };
@@ -177,7 +200,7 @@ async function prepareChild(
         ...(signal !== undefined && { signal }),
       });
     } catch (error) {
-      if (!isUnavailableContest(error)) {
+      if (isFatalPrepareError(error)) {
         throw error;
       }
     }
@@ -200,7 +223,7 @@ export function accountChildren(
   snapshot: EjudgeAccountSnapshot,
   api: ReturnType<typeof client>,
 ): AccountChildren {
-  let prepared: ContestSession | undefined;
+  let prepared: undefined | { readonly session: ContestSession; readonly openedAt: number };
   let isClosed = false;
   const checkOpen = () => {
     if (isClosed) {
@@ -218,26 +241,30 @@ export function accountChildren(
     },
     checkOpen,
     prepare: async (contests: readonly ContestSummary[], signal?: AbortSignal) => {
-      prepared = await prepareChild(open, contests, signal);
-      if (prepared !== undefined && signal?.aborted === true) {
-        await closeChild(prepared);
-        prepared = undefined;
+      const session = await prepareChild(open, contests, signal);
+      if (session !== undefined && signal?.aborted === true) {
+        await closeChild(session);
+      } else if (session !== undefined) {
+        prepared = { session, openedAt: Date.now() };
       }
       checkAborted(signal);
     },
     enter: async (contestId, options) => {
       checkOpen();
       checkAborted(options?.signal);
-      if (prepared?.ref.contestId === contestId) {
-        const session = prepared;
+      if (prepared?.session.ref.contestId === contestId) {
+        const current = prepared;
         prepared = undefined;
-        return session;
+        if (Date.now() - current.openedAt < PREPARED_CHILD_TTL_MS) {
+          return current.session;
+        }
+        void closeChild(current.session);
       }
       return await open(contestId, options);
     },
     close: async () => {
       isClosed = true;
-      const child = prepared;
+      const child = prepared?.session;
       prepared = undefined;
       if (child !== undefined) {
         await closeChild(child);

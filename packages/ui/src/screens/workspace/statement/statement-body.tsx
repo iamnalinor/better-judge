@@ -15,7 +15,7 @@ export type HtmlStatementViewProps = AttachmentOptions & {
 };
 
 const SKIP_MATH_TAGS = new Set(["CODE", "PRE", "SCRIPT", "STYLE", "TEXTAREA"]);
-const MATH_TOKEN_RE = /(\$\$[\s\S]+?\$\$|\$[^$]+\$)/;
+const MATH_TOKEN_RE = /(\$\$[\s\S]+?\$\$|\$(?!\s)(?:[^$\n]|\\\$)+(?<!\s)\$)/;
 
 const shouldSkipTextNode = (node: Text): boolean => {
   let parent = node.parentElement;

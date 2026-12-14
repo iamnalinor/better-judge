@@ -51,4 +51,5 @@ export type ContestProvider = {
     credentials: Credentials,
     signal?: AbortSignal,
   ) => Promise<ContestSession>;
+  readonly restore?: (ref: ContestRef, signal?: AbortSignal) => Promise<ContestSession | undefined>;
 };

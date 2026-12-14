@@ -138,6 +138,12 @@ export type ModalChannelOptions = {
   /** The host's password manager; an accepted session may offer its typed password. */
   readonly credentials?: CredentialStore;
   readonly logger?: Logger;
+  /** Custom sign-in action for account-scoped providers (defaults to `provider.login`). */
+  readonly signIn?: (
+    context: SessionExpiredContext,
+    credentials: Credentials,
+    signal?: AbortSignal,
+  ) => Promise<ContestSession>;
   /** Commits a matching session to the app while its original request is still current. */
   readonly acceptModalSession?: (
     context: SessionExpiredContext,
@@ -223,7 +229,10 @@ const createSubmit =
     }
     const attempt = { pending, prompt };
     try {
-      const session = await provider.login(pending.ref, credentials, pending.signal);
+      const session =
+        deps.signIn === undefined
+          ? await provider.login(pending.ref, credentials, pending.signal)
+          : await deps.signIn(pending, credentials, pending.signal);
       await completeLogin(deps, attempt, { session, password: credentials.password });
     } catch (error) {
       handleLoginFailure(store, attempt, { error, password: credentials.password });

@@ -7,7 +7,7 @@ export type Capabilities = {
   readonly customRun: boolean;
   readonly clars: boolean;
   readonly deadlines: boolean;
-  readonly compilerOptions?: boolean;
+  readonly compilerOptions: boolean;
   readonly variantFilter: boolean;
   readonly runTest: boolean;
 };
@@ -18,7 +18,7 @@ export const capabilitiesOf = (session: ContestSession): Capabilities => ({
   customRun: session.customRun !== undefined,
   clars: session.clars !== undefined,
   deadlines: session.deadlines !== undefined,
-  ...(session.compilerOptions !== undefined && { compilerOptions: true }),
+  compilerOptions: session.compilerOptions !== undefined,
   variantFilter: session.variant !== undefined,
   runTest: session.runTest !== undefined,
 });

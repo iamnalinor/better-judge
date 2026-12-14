@@ -2,6 +2,7 @@
 import Clang from "browsercc/dist/clang.js";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -28,6 +29,12 @@ async function sysroot(browsercc: Uint8Array): Promise<Uint8Array> {
   const archive = await cachedArchive(WASI_SDK_33, cacheDirectory());
   return writeTar(mergeSysroot(readTar(browsercc), cppRuntime(archive)));
 }
+function runnerEntry(relativePath: string): URL {
+  const packaged = new URL(`../runner/${relativePath}.js`, import.meta.url);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are checked under the package directory.
+  return existsSync(packaged) ? packaged : new URL(`../src/${relativePath}.ts`, import.meta.url);
+}
+
 // Every engine runs in a separate worker global, before Zod can probe Function().
 const engineBanner = "globalThis.__zod_globalConfig = { jitless: true };";
 
@@ -127,11 +134,11 @@ async function nativeAssets(): Promise<Record<string, Uint8Array>> {
     ...native,
     "sysroot.tar": await sysroot(browsercc),
     "memory.o": await memoryObject(),
-    "engine.js": build(new URL("../src/engine/native.ts", import.meta.url), engineBanner),
+    "engine.js": build(runnerEntry("engine/native"), engineBanner),
   };
 }
 async function writeFrame(dir: string): Promise<void> {
-  const frame = build(new URL("../src/pool/frame.ts", import.meta.url)).toString();
+  const frame = build(runnerEntry("pool/frame")).toString();
   const hash = createHash("sha256").update(frame).digest("base64");
   const policy = `default-src 'none'; script-src 'sha256-${hash}' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`;
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Only packaged filenames are read or written under the selected output directory.
@@ -156,7 +163,7 @@ async function copyAssets(dir: string): Promise<void> {
     Buffer.from("\n"),
     glue["pyodide.js"] ?? Buffer.alloc(0),
     Buffer.from(`\n${adapter}\n`),
-    build(new URL("../src/engine/python.ts", import.meta.url), engineBanner),
+    build(runnerEntry("engine/python"), engineBanner),
   ]);
   await packGroup(dir, "python", { ...python, "engine.js": script });
   for (const name of ["sandbox.html", "native.json", "python.json"]) {

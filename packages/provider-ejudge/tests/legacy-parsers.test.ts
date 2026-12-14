@@ -120,7 +120,7 @@ describe("legacy standings markup", () => {
       '<td class="st_prob">50<div>0:15:00</div></td>',
       () => `<td class="st_prob ${marker}">${value}<div>0:15:00</div></td>`,
     );
-    const standings = parseStandings({ ...self, markup, scoreSystem: "kirov" });
+    const standings = parseStandings({ ...self, markup, scoreSystem: "points" });
     expect(standings.rows[0]?.cells[1]).toEqual({
       problemId: "2",
       verdict: { kind },
@@ -134,9 +134,9 @@ describe("legacy standings markup", () => {
       '<td class="st_prob">&nbsp;</td><td class="st_prob cell_attr_rj">?7</td>',
     );
     expect(
-      parseStandings({ ...self, markup, scoreSystem: "kirov", frozen: true }).rows[0]?.cells,
+      parseStandings({ ...self, markup, scoreSystem: "points", frozen: true }).rows[0]?.cells,
     ).toEqual([]);
-    expect(parseStandings({ ...self, markup: acm, scoreSystem: "acm" }).rows[0]?.cells).toEqual([
+    expect(parseStandings({ ...self, markup: acm, scoreSystem: "binary" }).rows[0]?.cells).toEqual([
       { problemId: "1", verdict: { kind: "OK" } },
     ]);
   });
@@ -252,9 +252,10 @@ describe("legacy clarification markup", () => {
     expect(clar.subject).toBe("A: Long output?");
     expect(clar.body).toBe("May we print extra newlines?\n");
   });
-  it("rejects unknown formats and relative times without a start", () => {
+  it("rejects unknown formats and keeps relative times without a start as serverTime", () => {
     expect(() => clarTime("soon", startedAt)).toThrow();
-    expect(() => clarTime("1:02:03")).toThrow();
+    expect(clarTime("1:02:03")).toEqual({ serverTime: { text: "1:02:03" } });
+    expect(clarTime("-0:05:00", startedAt)).toEqual({ sentAt: startedAt - 300_000 });
   });
 });
 

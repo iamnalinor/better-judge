@@ -23,10 +23,11 @@ const TestLayout = (): JSX.Element => <div data-testid="layout" />;
 const ROUTE_SCREENS = [
   ["<index>", ContestsView],
   ["login", LoginView],
-  [":contestId/:problemId?", ProblemWorkspace],
-  [":contestId/runs", RunsView],
-  [":contestId/runs/:runId", RunDetailView],
-  [":contestId/standings", StandingsView],
+  ["contest/:contestId", ProblemWorkspace],
+  ["contest/:contestId/problem/:problemId?", ProblemWorkspace],
+  ["contest/:contestId/runs", RunsView],
+  ["contest/:contestId/runs/:runId", RunDetailView],
+  ["contest/:contestId/standings", StandingsView],
   ["*", NotFoundView],
 ] as const;
 
@@ -66,7 +67,7 @@ describe("createContestRoutes", () => {
 
   it("returns flat child routes when no basePath, layout, or handle is provided", () => {
     const routes = createContestRoutes();
-    expect(routes).toHaveLength(7);
+    expect(routes).toHaveLength(8);
     expect(routePaths(routes)).toEqual(ROUTE_SCREENS.map(([path]) => path));
     expect(routes.every((route) => route.children === undefined)).toBe(true);
   });
@@ -96,12 +97,12 @@ describe("reactRouterAdapter and monaco-preload", () => {
     expect(mock.useLocation().pathname).toBe(adapter.basePath);
 
     render(
-      <MemoryRouter initialEntries={["/ejudge/2401/runs"]}>
+      <MemoryRouter initialEntries={["/ejudge/contest/2401/runs"]}>
         <AdapterProbe adapter={adapter} />
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId("path")).toHaveTextContent("/ejudge/2401/runs");
+    expect(screen.getByTestId("path")).toHaveTextContent("/ejudge/contest/2401/runs");
     expect(screen.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/ejudge/login");
   });
 

@@ -122,6 +122,45 @@ const preventSilentSignIn = async (
   );
 };
 
+const settleQuietly = async (pending: Promise<void>): Promise<void> => {
+  try {
+    await pending;
+  } catch {
+    // Swallow errors from an unrelated preventSilentAccess() caller (such as its AbortError).
+  }
+};
+
+const awaitSettled = async (
+  pending: Promise<void>,
+  signal: AbortSignal | undefined,
+): Promise<void> => {
+  signal?.throwIfAborted();
+  if (signal === undefined) {
+    await settleQuietly(pending);
+    return;
+  }
+  let onAbort: (() => void) | undefined;
+  try {
+    await Promise.race([
+      settleQuietly(pending),
+      new Promise<never>((_resolve, reject) => {
+        onAbort = (): void => {
+          reject(
+            signal.reason instanceof Error
+              ? signal.reason
+              : new DOMException("Aborted", "AbortError"),
+          );
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
+  } finally {
+    if (onAbort !== undefined) {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+};
+
 /**
 Browser password manager as a CredentialStore. Where the platform lacks PasswordCredential
 (Firefox, Safari) every call is a silent no-op, so the UI falls back to a plain form with
@@ -135,7 +174,7 @@ export const passwordCredentialStore = (
   return {
     get: async (signal) => {
       if (prevention !== undefined) {
-        await prevention;
+        await awaitSettled(prevention, signal);
         signal?.throwIfAborted();
       }
       return await requestCredential(logger, signal);

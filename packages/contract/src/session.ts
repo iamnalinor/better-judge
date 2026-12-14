@@ -63,6 +63,8 @@ export type DeadlineNote = {
   readonly note?: string;
   /** Ready-to-render header text supplied by a site adapter; keeps `at` for the catalog. */
   readonly headerLabel?: string;
+  /** Dynamic header formatter for time-dependent stages (for example penalty tiers); overrides `headerLabel`. */
+  readonly formatHeaderLabel?: (nowMs: number) => string | undefined;
   /** After this moment submissions close, so the UI can explain a disabled submit action. */
   readonly blocksSubmission?: boolean;
 };

@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX, Ref } from "react";
+import type { CSSProperties, JSX, KeyboardEvent, Ref } from "react";
 
 import type {
   ProblemId,
@@ -220,6 +220,24 @@ export type StandingsRowViewProps = {
   readonly ref?: Ref<HTMLDivElement>;
 };
 
+const rowInteractiveProps = (onClick: (() => void) | undefined) => {
+  if (onClick === undefined) {
+    return {};
+  }
+  return {
+    onClick,
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (!(event.key === "Enter" || event.key === " ")) {
+        return;
+      }
+      event.preventDefault();
+      onClick();
+    },
+    role: "button" as const,
+    tabIndex: 0,
+  };
+};
+
 /** Standings row without variant cell dimming (prototype default behaviour). */
 export const StandingsRowView = ({
   cellWidth,
@@ -247,10 +265,10 @@ export const StandingsRowView = ({
         isCurrentUser: row.isCurrentUser,
         isStuck,
       })}
-      onClick={onClick}
       ref={ref}
       style={rowStyle(row.isCurrentUser, isStuck)}
       title={title}
+      {...rowInteractiveProps(onClick)}
     >
       <span className="left-0 z-1 flex w-(--place-w) flex-none items-center bg-inherit px-3 py-3.5 font-semibold whitespace-nowrap text-muted sm:sticky">
         {row.place ?? ""}

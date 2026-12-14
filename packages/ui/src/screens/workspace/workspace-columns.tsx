@@ -42,7 +42,6 @@ const EditorCard = ({
   onRun,
   onStop,
   running,
-  onShowLocalOutput,
   onCheckRuns,
   renderEditor,
   submit,
@@ -53,7 +52,6 @@ const EditorCard = ({
   readonly running: boolean;
   readonly onRun: (() => void) | undefined;
   readonly onStop: () => void;
-  readonly onShowLocalOutput: () => void;
   readonly onAddTest: (() => void) | undefined;
 }): JSX.Element => {
   const { adjustedNow, availableLanguages, draft, draftKey, hasDeadlines, selectedLangId } = model;
@@ -79,7 +77,7 @@ const EditorCard = ({
       justSent={submit.isJustSent}
       languages={availableLanguages}
       mobileStatus={
-        <WorkspaceDockStatus model={model} onClick={onShowLocalOutput} sending={submit.isPending} />
+        <WorkspaceDockStatus model={model} onClick={onCheckRuns} sending={submit.isPending} />
       }
       onAddTest={onAddTest}
       onCheckRuns={() => {
@@ -254,9 +252,6 @@ export const useWorkspaceEditorColumn = (
               }
             : undefined
         }
-        onShowLocalOutput={() => {
-          controlsRef.current?.showResult();
-        }}
         onStop={() => {
           controlsRef.current?.stop();
         }}

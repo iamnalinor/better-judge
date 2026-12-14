@@ -21,7 +21,7 @@ export const WorkspaceTestFields = ({
           onChange={(event) => {
             onEdit(field, event.target.value);
           }}
-          placeholder={field === "expected" ? "Можно не заполнять" : undefined}
+          placeholder={!isSample && field === "expected" ? "Можно не заполнять" : undefined}
           readOnly={isSample}
           rows={4}
           spellCheck={false}

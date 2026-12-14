@@ -35,7 +35,7 @@ const transport: Transport = { kind: "fetch", send: vi.fn<Transport["send"]>() }
 describe("capabilitiesOf", () => {
   it("projects compiler options only for sessions that publish them", () => {
     const load = vi.fn();
-    expect(capabilitiesOf(session)).not.toHaveProperty("compilerOptions");
+    expect(capabilitiesOf(session).compilerOptions).toBe(false);
     expect(capabilitiesOf({ ...session, compilerOptions: { load } })).toEqual({
       ...capabilitiesOf(session),
       compilerOptions: true,
@@ -50,6 +50,7 @@ describe("capabilitiesOf", () => {
       customRun: false,
       clars: false,
       deadlines: false,
+      compilerOptions: false,
       variantFilter: false,
       runTest: false,
     };

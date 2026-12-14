@@ -53,6 +53,7 @@ function transportFailure(
   const detail =
     status === undefined ? "сбой запроса файла" : `сбой чтения ответа (HTTP ${String(status)})`;
   return providerError({ kind: "offline", retryable: true }, error, {
+    code: "runner-asset",
     reason: "runner-asset-transport",
     userMessage: `"${file}" — ${detail}${diagnostic}`,
   });
@@ -63,6 +64,7 @@ function invalidAsset(
   cause: unknown = file,
 ) {
   return providerError({ kind: "protocol", retryable: false }, cause, {
+    code: "runner-asset",
     reason,
     userMessage: `"${file}" — ${detail}`,
   });
@@ -91,6 +93,7 @@ async function download(source: Source, file: string, limit: number): Promise<Ar
       // Preserve the HTTP status even when the response stream has already errored.
     }
     throw providerError(httpFailure(response.status), file, {
+      code: "runner-asset",
       httpStatus: response.status,
       userMessage: `"${file}" — запрос файла завершился с HTTP ${String(response.status)}`,
     });

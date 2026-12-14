@@ -75,11 +75,11 @@ it("reads the technical line as one sentence and drops empty specifics", () => {
       head: "HTTP 403",
       request: "https://judge.example/cgi-bin/new-register",
       operation: "login-json",
-      details: [undefined, "", "curl_28"],
+      details: [undefined, "", "timeout"],
     }),
-  ).toBe("HTTP 403 on https://judge.example/cgi-bin/new-register by login-json, curl_28");
-  expect(formatFailureLine({ head: "TypeError: Failed to fetch", request: "GET HSE /hse/" })).toBe(
-    "TypeError: Failed to fetch on GET HSE /hse/",
+  ).toBe("HTTP 403 on https://judge.example/cgi-bin/new-register by login-json, timeout");
+  expect(formatFailureLine({ head: "TypeError: Failed to fetch", request: "GET /contests/" })).toBe(
+    "TypeError: Failed to fetch on GET /contests/",
   );
 });
 

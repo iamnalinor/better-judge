@@ -175,10 +175,12 @@ export const useRunTestStreams = ({
 }: UseRunTestStreamsParams): ((test: TestWithOptionalData) => TestStreamViewModel) => {
   const app = useContestApp();
   const session = useSession(contestRef);
+  const userId = session?.user.id;
+  const logoutEpoch = app.getLogoutEpoch(contestRef);
   const hasStreamAccess = isPage && protocolDepth === "testData" && session?.runTest !== undefined;
   const scope = useMemo(
-    () => [contestRef, session, runId, hasStreamAccess] as const,
-    [contestRef, session, runId, hasStreamAccess],
+    () => [contestRef, userId, logoutEpoch, runId, hasStreamAccess] as const,
+    [contestRef, userId, logoutEpoch, runId, hasStreamAccess],
   );
   const [cache, setCache] = useState<ScopedCache<typeof scope>>();
   const [pending, setPending] = useState<{

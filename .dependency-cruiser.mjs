@@ -12,6 +12,7 @@ import { builtinModules } from "node:module";
 import rootPackage from "./package.json" with { type: "json" };
 
 const testSources = ["[.](?:test|spec)[.]tsx?$", "/tests/", "^e2e/"];
+const sharedToolingSources = [...testSources, "^packages/better-judge/scripts/"];
 const sharedTestDependencies = Object.keys(rootPackage.devDependencies).map(
   (name) => `(?:^|/)node_modules/${RegExp.escape(name)}(?:/|$)`,
 );
@@ -163,14 +164,15 @@ const config = {
       name: "no-non-package-json",
       comment: "Every imported package must be declared in the importing workspace's package.json.",
       severity: "error",
-      from: { pathNot: testSources },
+      from: { pathNot: sharedToolingSources },
       to: { dependencyTypes: ["npm-no-pkg", "npm-unknown"] },
     },
     {
       name: "tests-must-declare-dependencies",
-      comment: "Tests may use workspace dependencies and tooling declared at the root.",
+      comment:
+        "Tests and tooling scripts may use workspace dependencies and tooling declared at the root.",
       severity: "error",
-      from: { path: testSources },
+      from: { path: sharedToolingSources },
       to: {
         dependencyTypes: ["npm-no-pkg", "npm-unknown"],
         pathNot: sharedTestDependencies,

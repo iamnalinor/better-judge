@@ -11,19 +11,34 @@ const C_STANDARDS = new Set([
   "c99",
   "c11",
   "c17",
+  "c23",
   "gnu99",
   "gnu11",
   "gnu17",
+  "gnu23",
 ]);
 const CPP_STANDARDS = new Set([
   ...LEGACY_STANDARDS.cpp,
   "c++11",
   "c++14",
   "c++17",
+  "c++20",
+  "c++23",
   "gnu++11",
   "gnu++14",
   "gnu++17",
+  "gnu++20",
+  "gnu++23",
 ]);
+const DEFINE_NAME = /^-D[A-Za-z_]\w*$/u;
+const DEFINE_VALUE = /^[^\s'"`\\$;|&<>()]*$/u;
+
+function isDefineFlag(token: string): boolean {
+  const eq = token.indexOf("=");
+  return eq === -1
+    ? DEFINE_NAME.test(token)
+    : DEFINE_NAME.test(token.slice(0, eq)) && DEFINE_VALUE.test(token.slice(eq + 1));
+}
 const WARNINGS = new Set([
   "-Wall",
   "-Wextra",
@@ -96,7 +111,7 @@ function nativeOptions(
       standard = token;
     } else if (/^-lm$/u.test(token)) {
       isLinkMath = true;
-    } else if (WARNINGS.has(token) || /^-O[0-3sz]$/u.test(token)) {
+    } else if (WARNINGS.has(token) || /^-O[0-3sz]$/u.test(token) || isDefineFlag(token)) {
       compileFlags.push(token);
     } else {
       unsupported.push(token);

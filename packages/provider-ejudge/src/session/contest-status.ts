@@ -1,12 +1,13 @@
-import type {
-  ContestRef,
-  ContestSession,
-  ContestStatus,
-  DeadlineNote,
-  ProblemId,
-  ProblemSummary,
-  RetryCatalogStatus,
-  SummaryRequest,
+import {
+  type ContestRef,
+  type ContestSession,
+  type ContestStatus,
+  type DeadlineNote,
+  type ProblemId,
+  type ProblemSummary,
+  type RetryCatalogStatus,
+  type SummaryRequest,
+  withProblemResult,
 } from "@better-judge/contract";
 
 import type { Client } from "../client/ejudge-client.ts";
@@ -66,6 +67,7 @@ const readSummary = async (
 
 export type StatusReads = {
   readonly current: () => Snapshot;
+  readonly forgetResults: () => void;
   readonly refreshProblemCapabilities: ContestSession["status"];
   readonly status: ContestSession["status"];
 };
@@ -95,6 +97,7 @@ export const openStatus = async (
   const full = fullStatusReader(source, opened);
   const reads: StatusReads = {
     current: full.current,
+    forgetResults: full.forgetResults,
     refreshProblemCapabilities: async (request) => {
       opening.clear();
       full.forgetResults();
@@ -147,9 +150,19 @@ function fullStatusReader(source: StatusSource, initial: Snapshot) {
       const next = await source.read(signal);
       if (request > installed) {
         const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
-        // A session that defers discovery keeps what it has.
+        // A session that defers discovery preserves any already-loaded problem results across refreshes.
         const snapshot = source.isDeferred
-          ? { ...previous, ...next }
+          ? {
+              ...previous,
+              ...next,
+              status: {
+                ...next.status,
+                problems: next.status.problems.map((item) => {
+                  const result = previous.results.get(item.id);
+                  return result === undefined ? item : withProblemResult(item, result);
+                }),
+              },
+            }
           : await source.discover(next, previous, signal);
         checkAborted(signal);
         if (request > installed) {

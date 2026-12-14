@@ -28,7 +28,7 @@ const newer: RunSummary = {
 };
 
 const labelFor = (
-  scoreSystem: "acm" | "kirov",
+  scoreSystem: "binary" | "points",
   progress: Partial<ProblemSummary>,
   runs: readonly RunSummary[],
 ) => {
@@ -44,27 +44,27 @@ const labelFor = (
 };
 
 it("uses the credited Kirov run when zero is omitted and never invents a maximum", () => {
-  expect(labelFor("kirov", { bestRun: best.id, fullScore: 60 }, [best, newer])).toBe("0/60");
-  expect(labelFor("kirov", { bestScore: 12 }, [best, newer])).toBe("12");
-  expect(labelFor("kirov", { bestScore: 0 }, [])).toBe("0");
-  expect(labelFor("kirov", { bestScore: 75, fullScore: 75, solved: true }, [])).toBe("75/75");
+  expect(labelFor("points", { bestRun: best.id, fullScore: 60 }, [best, newer])).toBe("0/60");
+  expect(labelFor("points", { bestScore: 12 }, [best, newer])).toBe("12");
+  expect(labelFor("points", { bestScore: 0 }, [])).toBe("0");
+  expect(labelFor("points", { bestScore: 75, fullScore: 75, solved: true }, [])).toBe("75/75");
 });
 
 it("keeps the ACM verdict without scores when the list is incomplete", () => {
-  expect(labelFor("acm", { solved: true, bestScore: 12 }, [newer])).toBe("OK");
-  expect(labelFor("acm", { bestRun: best.id }, [best, newer])).toBe("PT");
-  expect(labelFor("acm", { bestRun: best.id }, [{ ...best, verdict: { kind: "OK" } }, newer])).toBe(
-    "OK",
-  );
-  expect(labelFor("acm", {}, [newer])).toBe("WA");
-  expect(labelFor("acm", {}, [{ ...newer, verdict: { kind: "AC" } }])).toBe("AC");
+  expect(labelFor("binary", { solved: true, bestScore: 12 }, [newer])).toBe("OK");
+  expect(labelFor("binary", { bestRun: best.id }, [best, newer])).toBe("PT");
+  expect(
+    labelFor("binary", { bestRun: best.id }, [{ ...best, verdict: { kind: "OK" } }, newer]),
+  ).toBe("OK");
+  expect(labelFor("binary", {}, [newer])).toBe("WA");
+  expect(labelFor("binary", {}, [{ ...newer, verdict: { kind: "AC" } }])).toBe("AC");
 });
 
 it("replaces a stale Kirov score when the new snapshot omits zero", () => {
   const status: ContestStatus = {
     ref: TEST_CONTEST_REF,
     title: "Test",
-    scoreSystem: "kirov",
+    scoreSystem: "points",
     languages: [],
     problems: [{ ...problem, bestScore: 60, solved: true, fullScore: 60 }],
   };

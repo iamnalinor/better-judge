@@ -1,10 +1,11 @@
-import { type CSSProperties, type JSX, type ReactNode, type Ref, useEffect, useMemo } from "react";
+import { type CSSProperties, type JSX, type ReactNode, type Ref, useMemo } from "react";
 
 import type { ContestRef, ProblemId, StandingRow, Standings } from "@better-judge/contract";
 
 import {
   useAccountUser,
   useContestApp,
+  useDocumentTitle,
   useRouterAdapter,
   useSessionUser,
 } from "../../app/contest-app-provider.tsx";
@@ -275,13 +276,8 @@ const StandingsPage = ({
     previousScreen !== undefined,
   );
   const fallback = keepPreviousScreen ? previousScreen : <StandingsSkeleton />;
-  useEffect(() => {
-    if (hasSession && !keepPreviousScreen) {
-      document.title = isUnavailable
-        ? "Страница не найдена · Better Judge"
-        : "Результаты · Better Judge";
-    }
-  }, [hasSession, isUnavailable, keepPreviousScreen]);
+  const readyTitle = isUnavailable ? "Страница не найдена" : "Результаты";
+  useDocumentTitle(hasSession && !keepPreviousScreen ? readyTitle : undefined);
   return (
     <ContestSessionGate contestRef={contestRef} fallback={fallback}>
       <StandingsContent

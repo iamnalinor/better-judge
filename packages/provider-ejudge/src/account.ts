@@ -67,8 +67,9 @@ const registrationCall = async <T>(run: () => Promise<T>): Promise<T> => {
     if (
       isProviderError(error) &&
       (error.cause === "login form" ||
-        /^protocol \(HTTP (?:405|501)\)$/u.test(error.message) ||
-        error.message === "notFound (HTTP 404)")
+        error.httpStatus === 405 ||
+        error.httpStatus === 501 ||
+        error.httpStatus === 404)
     ) {
       throw unavailable();
     }

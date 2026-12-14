@@ -3,6 +3,7 @@ import { type JSX, type ReactNode, useEffect } from "react";
 import {
   useAccountUser,
   useContestApp,
+  useDocumentTitle,
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
 import { contestHref } from "../../router/paths.ts";
@@ -41,10 +42,9 @@ const useLoginRoute = (contestIdProp?: string) => {
     .find((value) => value !== undefined && value.length > 0);
   const isAccountLogin = app.account !== undefined;
   const shouldShowCatalog = !isAccountLogin && contestId === undefined;
+  useDocumentTitle(shouldShowCatalog ? undefined : "Вход");
   useEffect(() => {
-    if (!shouldShowCatalog) {
-      document.title = "Вход в ejudge";
-    } else if (pathname === contestHref.login(router.basePath)) {
+    if (shouldShowCatalog && pathname === contestHref.login(router.basePath)) {
       void navigate(contestHref.list(router.basePath), { replace: true });
     }
   }, [navigate, pathname, router.basePath, shouldShowCatalog]);

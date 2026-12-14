@@ -10,11 +10,15 @@ import {
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 import { variantProblems } from "../screens/parts/variant-problems.ts";
 
+export type ContestProgressBadgeProps = {
+  readonly contestId?: string;
+  readonly className?: string;
+};
+
 export const ContestProgressBadge = ({
+  className = "",
   contestId,
-}: {
-  readonly contestId: string;
-}): JSX.Element | null => {
+}: ContestProgressBadgeProps): JSX.Element | null => {
   const { contestRef } = useContestRoute(contestId);
   const status = useContestStatusQuery(contestRef).data;
   const variant = useVariantQuery(contestRef);
@@ -30,7 +34,7 @@ export const ContestProgressBadge = ({
   const accepted = countAccepted(visibleRuns, problems);
   return (
     <span
-      className="hidden flex-none pl-2 text-footnote whitespace-nowrap text-muted xl:inline"
+      className={`hidden flex-none pl-2 text-footnote whitespace-nowrap text-muted xl:inline ${className}`.trim()}
       title={
         accepted === 0 && visibleRuns.length === 0
           ? "Посылок нет"

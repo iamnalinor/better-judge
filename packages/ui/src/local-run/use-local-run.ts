@@ -72,10 +72,10 @@ const withPublishedOptions = async (
     const published = await load(signal);
     return published === undefined ? job : { ...job, compileOptions: { published } };
   } catch (error) {
-    if (isProviderError(error) && (error.kind === "offline" || error.kind === "timeout")) {
-      return job;
+    if (signal.aborted || isAbortError(error)) {
+      throw error;
     }
-    throw error;
+    return job;
   }
 };
 

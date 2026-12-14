@@ -45,19 +45,19 @@ describe("workspace storage", () => {
     expect(loadCompileOverride(second.flags)).toBe("");
   });
 
-  it("restores custom tests alongside the original draft only at the demo entry", () => {
+  it("ignores legacy unscoped custom tests and persists scoped custom tests", () => {
     const oldTests = `bj:draft:${encodeURIComponent(globalThis.origin)}:2401:1:${encodeURIComponent(TEST_USER.id)}:tests`;
     const tests = [{ id: "custom-1", input: "31 19", expected: "50" }];
     localStorage.setItem(oldTests, JSON.stringify({ tests }));
-    const other = renderHook(() => useWorkspaceTestDrafts(keys("/other/cgi-bin/new-client").code));
-    expect(other.result.current.customTests).toEqual([]);
-    const original = renderHook(() =>
-      useWorkspaceTestDrafts(keys("/ejudge/cgi-bin/new-client").code),
-    );
-    expect(original.result.current.customTests).toEqual(tests);
+    const scopedKey = keys("/ejudge/cgi-bin/new-client").code;
+    const hook = renderHook(() => useWorkspaceTestDrafts(scopedKey));
+    expect(hook.result.current.customTests).toEqual([]);
+    localStorage.setItem(`${scopedKey}:tests`, JSON.stringify({ tests }));
+    const reloaded = renderHook(() => useWorkspaceTestDrafts(scopedKey));
+    expect(reloaded.result.current.customTests).toEqual(tests);
   });
 
-  it("restores old data only for the original same-origin host and prefers newer edits", () => {
+  it("ignores legacy unscoped keys and updates or clears scoped drafts and overrides", () => {
     const original = keys("/ejudge/cgi-bin/new-client");
     const other = keys("/other/cgi-bin/new-client");
     const scope = `${encodeURIComponent(globalThis.origin)}:2401`;
@@ -67,8 +67,8 @@ describe("workspace storage", () => {
     localStorage.setItem(oldFlags, "-O2");
     expect(loadProblemDraft(other.code)).toBeNull();
     expect(loadCompileOverride(other.flags)).toBeNull();
-    expect(loadProblemDraft(original.code)).toEqual(draft);
-    expect(loadCompileOverride(original.flags)).toBe("-O2");
+    expect(loadProblemDraft(original.code)).toBeNull();
+    expect(loadCompileOverride(original.flags)).toBeNull();
     saveProblemDraft(original.code, { code: "" });
     saveCompileOverride(original.flags, "");
     expect(loadProblemDraft(original.code)).toEqual({ code: "" });

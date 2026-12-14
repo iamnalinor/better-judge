@@ -59,8 +59,11 @@ it("orders one catalog strictly by contest ID ascending and keeps links with and
   ]);
   expect(screen.getByText(formatShortDate(now + 2 * day))).toBeInTheDocument();
   expect(screen.queryByText(formatShortDate(now + day))).not.toBeInTheDocument();
-  expect(links[3]).toHaveAttribute("href", "/ejudge/4");
-  expect(links[1]).toHaveAttribute("href", "/ejudge/login?contestId=2&next=%2Fejudge%2F2");
+  expect(links[3]).toHaveAttribute("href", "/ejudge/contest/4");
+  expect(links[1]).toHaveAttribute(
+    "href",
+    "/ejudge/login?contestId=2&next=%2Fejudge%2Fcontest%2F2",
+  );
   expect(screen.getAllByRole("heading")).toHaveLength(1);
   app.dispose();
 });
@@ -281,7 +284,7 @@ it("updates the judged contest on return while the other catalog row is still fr
       expect(screen.getAllByText("0 / 1")).toHaveLength(2);
     });
     mounted.unmount();
-    const owner = { ref, userId: TEST_USER.id, version: app.getSessionVersion(ref) };
+    const owner = { ref, userId: TEST_USER.id, version: app.getLogoutEpoch(ref) };
     app.queryClient.setQueryData(receiptKey(owner, run.id), true);
     await refreshProblemResult(app, owner, run);
     expect(

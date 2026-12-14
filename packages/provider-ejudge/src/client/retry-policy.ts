@@ -11,7 +11,6 @@ export function checkAborted(signal?: AbortSignal): void {
   }
 }
 
-const TRANSPORT_DETAIL = /^(?:curl_[1-9]\d{0,2}|[1-9]\d{0,5} ms)$/u;
 const BROWSER_MESSAGE = new Set([
   "Failed to fetch",
   "Load failed",
@@ -19,7 +18,7 @@ const BROWSER_MESSAGE = new Set([
 ]);
 
 function safeTransportReason(error: ProviderError): string | undefined {
-  const { httpStatus, kind, message } = error;
+  const { httpStatus, timeoutMs } = error;
   if (
     httpStatus !== undefined &&
     Number.isSafeInteger(httpStatus) &&
@@ -28,8 +27,10 @@ function safeTransportReason(error: ProviderError): string | undefined {
   ) {
     return `transport HTTP ${String(httpStatus)}`;
   }
-  const detail = message.slice(kind.length + 2, -1);
-  return message === `${kind} (${detail})` && TRANSPORT_DETAIL.test(detail) ? detail : undefined;
+  if (timeoutMs !== undefined && Number.isSafeInteger(timeoutMs) && timeoutMs > 0) {
+    return `${String(timeoutMs)} ms`;
+  }
+  return error.code;
 }
 
 function browserTransportDetail(error: unknown): undefined | { readonly reason: string } {
@@ -44,13 +45,21 @@ function withTransportDiagnostic(failure: ProviderError, diagnostic: string | un
 
 function transportProviderFailure(error: ProviderError): ProviderError {
   const reason = safeTransportReason(error);
-  if (error.kind === "submitOutcomeUnknown") {
-    return providerError({ kind: error.kind, retryable: false }, "transport failure");
-  }
+  const shared = {
+    ...(reason !== undefined && { reason }),
+    ...(error.code !== undefined && { code: error.code }),
+    ...(error.httpStatus !== undefined && { httpStatus: error.httpStatus }),
+    ...(error.timeoutMs !== undefined && { timeoutMs: error.timeoutMs }),
+    ...(error.retryAfterMs !== undefined && { retryAfterMs: error.retryAfterMs }),
+    ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
+    ...(error.userMessage !== undefined && { userMessage: error.userMessage }),
+  };
   return providerError(
-    { kind: error.kind, retryable: error.retryable },
+    error.kind === "submitOutcomeUnknown"
+      ? { kind: error.kind, retryable: false }
+      : { kind: error.kind, retryable: error.retryable },
     "transport failure",
-    reason === undefined ? undefined : { reason },
+    shared,
   );
 }
 
@@ -123,16 +132,16 @@ function canRetry(action: string, error: ProviderError, shouldRetryRead: boolean
   const isLost = error.kind === "offline" || error.kind === "timeout";
   if (isSubmission(action)) {
     if (isLost || error.cause === "invalid reply") {
-      const failure = providerError(
+      throw providerError(
         { kind: "submitOutcomeUnknown", retryable: false },
         "missing submission receipt",
+        {
+          uiDiagnostic: error.uiDiagnostic ?? error.message,
+          ...(error.requestDiagnostic !== undefined && {
+            requestDiagnostic: error.requestDiagnostic,
+          }),
+        },
       );
-      throw Object.assign(failure, {
-        uiDiagnostic: error.uiDiagnostic ?? error.message,
-        ...(error.requestDiagnostic !== undefined && {
-          requestDiagnostic: error.requestDiagnostic,
-        }),
-      });
     }
     return false;
   }

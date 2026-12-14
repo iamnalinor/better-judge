@@ -25,7 +25,7 @@ import {
 const EXPAND_LABEL = "Показать полный вывод";
 
 const mockWorkspaceRunLocation = () => ({
-  pathname: "/ejudge/2401/problems/1",
+  pathname: "/ejudge/contest/2401/problem/1",
   search: "?tab=runs&run=1",
   hash: "",
 });
@@ -139,7 +139,7 @@ describe("run test streams", () => {
 
     expect(await screen.findByText("Вывод обрезан на 6 Б")).toBeVisible();
     const fullLink = screen.getByRole("link", { name: "Страница посылки" });
-    expect(fullLink).toHaveAttribute("href", "/ejudge/2401/runs/1");
+    expect(fullLink).toHaveAttribute("href", "/ejudge/contest/2401/runs/1");
     expect(screen.queryByRole("checkbox", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
     workspace.unmount();

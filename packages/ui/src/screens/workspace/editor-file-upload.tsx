@@ -4,6 +4,7 @@ import { type Language, type LanguageId, redactDiagnosticSecrets } from "@better
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { Clip } from "../../kit/primitives/icons.tsx";
+import { formatLangDisplay } from "./compiler-settings.ts";
 import { detectLanguageFamily, languageForFile } from "./language-detect.ts";
 
 /** A loaded file replaces the code and, when its language differs, switches the picker with a note. */
@@ -31,7 +32,10 @@ export const useLoadedFile = ({
     }
 
     onSelectLang(next.id, content);
-    app.toasts.push({ title: `Язык переключён на ${next.name}`, detail: `По файлу ${fileName}` });
+    app.toasts.push({
+      title: `Язык переключён на ${formatLangDisplay(next).label}`,
+      detail: `По файлу ${fileName}`,
+    });
   };
 };
 
@@ -92,7 +96,7 @@ export const EditorFileUpload = ({
       <Clip size={tall ? 16 : 15} />
       <span className={tall ? "hidden sm:inline" : "hidden @min-[440px]:inline"}>Загрузить</span>
       <input
-        accept=".c,.cpp,.cc,.cxx,.h,.hpp,.py,.txt"
+        accept=".c,.cpp,.cc,.cxx,.h,.hpp,.py,.rs,.go,.java,.pas,.cs,.kt,.js,.ts,.txt"
         aria-label="Загрузить файл"
         className="absolute size-px opacity-0"
         onChange={handleFileChange}

@@ -80,24 +80,12 @@ const describeSubmitError = (error: unknown): string => {
   return formatInlineError(error, loginErrorMessage(safe));
 };
 
-const resetPassword = ({
-  passwordRef,
-  setHasPassword,
-}: Pick<LoginFields, "passwordRef" | "setHasPassword">): void => {
-  const input = passwordRef.current;
-  if (input !== null) {
-    input.value = "";
-  }
-  setHasPassword(false);
-};
-
 type LoginSubmitInput = {
   readonly action: LoginAction;
   readonly fields: LoginFields;
-  readonly shouldClearPassword: boolean;
 };
 
-const useLoginSubmit = ({ action, fields, shouldClearPassword }: LoginSubmitInput) => {
+const useLoginSubmit = ({ action, fields }: LoginSubmitInput) => {
   const { mutation, submit } = action;
   const { loginRef, passwordRef, setHasLogin } = fields;
   const [validationError, setValidationError] = useState<null | string>(null);
@@ -131,9 +119,6 @@ const useLoginSubmit = ({ action, fields, shouldClearPassword }: LoginSubmitInpu
       loginRef.current.value = credentials.login;
     }
     setHasLogin(true);
-    if (shouldClearPassword) {
-      resetPassword(fields);
-    }
     submit(credentials);
   };
 
@@ -287,7 +272,6 @@ export const useLoginForm = (
   const submit = useLoginSubmit({
     action: { ...action, submit: submitWithMask },
     fields,
-    shouldClearPassword: isAccountLogin,
   });
   const { savedLogin, setSavedLogin } = useSavedLogin({
     initialLogin,

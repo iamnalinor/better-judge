@@ -1,4 +1,4 @@
-import { normalizeBasePath } from "../../router/paths.ts";
+import { normalizeBasePath, parseContestPath } from "../../router/paths.ts";
 
 export type ParsedContestRoute = {
   readonly contestId?: string;
@@ -14,41 +14,28 @@ const safeDecode = (segment: string): string => {
   }
 };
 
-const stripBasePath = (pathname: string, basePath: string): string => {
-  const normalizedBase = normalizeBasePath(basePath);
-  if (normalizedBase.length === 0) {
-    return pathname;
-  }
-  if (pathname === normalizedBase) {
-    return "/";
-  }
-  if (pathname.startsWith(`${normalizedBase}/`)) {
-    return pathname.slice(normalizedBase.length);
-  }
-  return pathname;
-};
-
 /** Parses contest route segments from a pathname relative to the host basePath. */
 export const parseContestRoute = (pathname: string, basePath: string): ParsedContestRoute => {
-  const relative = stripBasePath(pathname, basePath);
-  const segments = relative
-    .split("/")
-    .filter((segment) => segment.length > 0)
-    .map((segment) => safeDecode(segment));
-
-  const first = segments[0];
-  if (first === undefined || first === "login") {
-    return {};
+  const parsed = parseContestPath(pathname, basePath);
+  switch (parsed.kind) {
+    case "problem": {
+      return parsed.problemId === undefined
+        ? { contestId: parsed.contestId }
+        : { contestId: parsed.contestId, problemId: parsed.problemId };
+    }
+    case "runs":
+    case "standings": {
+      return { contestId: parsed.contestId };
+    }
+    case "run": {
+      return { contestId: parsed.contestId, runId: parsed.runId };
+    }
+    case "list":
+    case "login":
+    case "unknown": {
+      return {};
+    }
   }
-  const second = segments[1];
-  const third = segments[2];
-  if (second === "runs") {
-    return third === undefined ? { contestId: first } : { contestId: first, runId: third };
-  }
-  if (second === "standings") {
-    return { contestId: first };
-  }
-  return second === undefined ? { contestId: first } : { contestId: first, problemId: second };
 };
 
 export const readSearchParams = (search: string): URLSearchParams => new URLSearchParams(search);
@@ -94,7 +81,7 @@ const extractContestIdFromUrl = (raw: string): null | string => {
     if (param !== null && param.trim().length > 0) {
       return param.trim();
     }
-    const match = /\/contests\/([^/?#]+)/.exec(url.pathname);
+    const match = /\/contests?\/([^/?#]+)/.exec(url.pathname);
     return match?.[1] === undefined ? null : safeDecode(match[1]);
   } catch {
     return null;

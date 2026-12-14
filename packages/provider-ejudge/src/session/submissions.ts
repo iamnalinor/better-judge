@@ -23,16 +23,22 @@ function form(input: SubmitInput): FormData {
   return body;
 }
 
-export function submissions(api: Client): Pick<ContestSession, "runs" | "submit"> {
+export function submissions(
+  api: Client,
+  onSubmit?: () => void,
+): Pick<ContestSession, "runs" | "submit"> {
   return {
-    submit: async (input, signal) =>
-      await api.json(
+    submit: async (input, signal) => {
+      const receipt = await api.json(
         { action: "submit-run", params: form(input) },
         (r) => ({
           runId: runId(String(decode(receiptSchema, r.result).run_id)),
         }),
         signal,
-      ),
+      );
+      onSubmit?.();
+      return receipt;
+    },
     runs: async (filter, signal) =>
       await api.json(
         {

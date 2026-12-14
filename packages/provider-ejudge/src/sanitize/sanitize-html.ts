@@ -32,9 +32,21 @@ function link(raw: string, base: URL): undefined | URL {
   return url;
 }
 
+const DATA_IMAGE_PREFIX = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,/iu;
+const BASE64_PAYLOAD = /^[\da-z+/]+=*$/iu;
+
+function isSafeDataImage(raw: string): boolean {
+  const prefix = DATA_IMAGE_PREFIX.exec(raw);
+  if (prefix === null) {
+    return false;
+  }
+  const compact = raw.slice(prefix[0].length).replaceAll(/\s+/gu, "");
+  return compact !== "" && !compact.startsWith("=") && BASE64_PAYLOAD.test(compact);
+}
+
 function cleanImage(img: Element, base: URL): void {
   const raw = img.getAttribute("src") ?? "";
-  if (/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[\da-z+/]+=*$/iu.test(raw)) {
+  if (isSafeDataImage(raw)) {
     return;
   }
   const url = link(raw, base);

@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 type TipTriggerProps = { readonly "aria-describedby": string | undefined };
 
@@ -167,19 +168,25 @@ export const Tip = ({
           ? children
           : renderTrigger({ "aria-describedby": descriptionId })}
       </span>
-      {label !== null && (
-        <span
-          aria-hidden={!isOpen}
-          className="bj-pop pointer-events-none fixed z-50 w-max max-w-[min(20rem,calc(100%-1rem))] rounded-md bg-ink px-3 py-2 text-left text-footnote font-normal whitespace-normal text-paper shadow-lg"
-          data-open={isOpen ? "" : undefined}
-          id={noteId}
-          ref={noteRef}
-          role="tooltip"
-          style={{ left: pos.x, top: pos.y }}
-        >
-          {label}
-        </span>
-      )}
+      {label !== null &&
+        (() => {
+          const tooltipNode = (
+            <span
+              aria-hidden={!isOpen}
+              className="bj-pop pointer-events-none fixed z-50 w-max max-w-[min(20rem,calc(100%-1rem))] rounded-md bg-ink px-3 py-2 text-left text-footnote font-normal whitespace-normal text-paper shadow-lg"
+              data-open={isOpen ? "" : undefined}
+              id={noteId}
+              ref={noteRef}
+              role="tooltip"
+              style={{ left: pos.x, top: pos.y }}
+            >
+              {label}
+            </span>
+          );
+          return typeof document === "undefined"
+            ? tooltipNode
+            : createPortal(tooltipNode, document.body);
+        })()}
     </>
   );
 };

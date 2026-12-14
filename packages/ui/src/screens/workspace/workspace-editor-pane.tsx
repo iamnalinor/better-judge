@@ -68,8 +68,7 @@ const DefaultWorkspaceEditor = ({
     className="flex min-h-0 flex-1 flex-col"
     onKeyDownCapture={(event) => {
       const isMod = IS_MAC ? event.metaKey : event.ctrlKey;
-      const isAddTest =
-        event.key.toLowerCase() === "n" && event.ctrlKey && (IS_MAC || event.altKey);
+      const isAddTest = event.code === "KeyN" && event.ctrlKey && (IS_MAC || event.altKey);
       let action: (() => void) | undefined;
       if (isAddTest) {
         action = onAddTest;

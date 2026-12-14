@@ -32,7 +32,7 @@ this; an expired session never does.
   starts saving, its API cannot cancel the offer. In Firefox, Safari and insecure contexts the
   platform lacks `PasswordCredential`. The store then skips browser calls and the user can sign
   in manually.
-- `memoryCredentialStore()` keeps nothing, for hosts without a password manager and for tests.
+- `noopCredentialStore()` keeps nothing, for hosts without a password manager and for tests.
 
 The package stores no password itself: it is passed to `provider.login` or to the platform and is
 never logged.

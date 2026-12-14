@@ -60,6 +60,7 @@ export const createContestRoutes = (options: CreateContestRoutesOptions = {}): R
   const children: RouteObject[] = [
     { index: true, lazy: loadContests },
     loginRoute(options.login),
+    { path: CONTEST_ROUTE_PATTERNS.contest, lazy: loadProblem },
     { path: CONTEST_ROUTE_PATTERNS.problem, lazy: loadProblem },
     { path: CONTEST_ROUTE_PATTERNS.runs, lazy: loadRuns },
     { path: CONTEST_ROUTE_PATTERNS.run, lazy: loadRunDetail },

@@ -1,8 +1,19 @@
 import type { UserIdentity } from "./models/identity.ts";
 import type { AccountAccess, AccountSession, ContestProvider } from "./provider.ts";
-import type { InstanceRef } from "./refs.ts";
+import type { ContestRef, InstanceRef } from "./refs.ts";
 import type { ContestCatalogFeature, ContestSession } from "./session.ts";
 import type { Transport } from "./transport.ts";
+
+/**
+Extends a session with overrides while preserving every live getter on `base` (such as
+`user`, `protocolDepth`, `standings`, `clars`, `deadlines`, and `runTest`).
+Always prefer this over `{ ...session, ...overrides }` inside site adapters.
+*/
+export const extendSession = (
+  base: ContestSession,
+  overrides: Partial<ContestSession>,
+): ContestSession =>
+  Object.create(base, Object.getOwnPropertyDescriptors(overrides)) as ContestSession;
 
 /** Adapters share an anonymous transport so their requests carry no provider session credentials. */
 export type AdaptableProvider = ContestProvider & { readonly transport: Transport };
@@ -132,4 +143,14 @@ export const withAdapters = (
       await provider.login(ref, credentials, signal),
     );
   },
+  ...(provider.restore !== undefined && {
+    restore: async (ref: ContestRef, signal?: AbortSignal) => {
+      const restored = await provider.restore?.(ref, signal);
+      if (restored === undefined) {
+        return;
+      }
+      const matching = adapters.filter((adapter) => adapter.matches(ref.instance));
+      return await decorateSession(provider, matching, restored);
+    },
+  }),
 });

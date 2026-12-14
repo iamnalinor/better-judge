@@ -14,26 +14,24 @@ import {
 
 import type { ConnectionMonitor } from "./connection-monitor.ts";
 
-import { createListenerHub } from "./listeners.ts";
+import {
+  accountAuthentication,
+  type AccountAuthentication,
+  type AccountState,
+  cancelled,
+  closeQuietly,
+  withLifetime,
+} from "./account-auth.ts";
 import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
-
-const cancelled = () => new DOMException("Sign-in cancelled", "AbortError");
-const signedOut = () =>
-  providerError({ kind: "sessionExpired", retryable: false }, "account not signed in");
 
 export const isAccountUser = (account: UserIdentity, candidate: UserIdentity): boolean =>
   account.id === candidate.id && account.login === candidate.login;
 
-type AccountState = {
-  readonly session: AccountSession;
-  readonly authenticatedUser: UserIdentity;
-  readonly lifetime: AbortController;
-  readonly openings: Map<string, Promise<void>>;
-};
-
-type AccountStore = {
+export type AccountStore = {
   readonly login: (credentials: Credentials, signal?: AbortSignal) => Promise<void>;
   readonly restore: (signal?: AbortSignal) => Promise<void>;
+  /** Replaces the active account session in place during re-authentication without clearing contest UI state. */
+  readonly adoptSession: (session: AccountSession) => void;
   readonly getUser: () => undefined | UserIdentity;
   readonly getDisplayUser: () => undefined | UserIdentity;
   readonly subscribe: (listener: () => void) => () => void;
@@ -55,109 +53,41 @@ type AccountDeps = {
   readonly clearContests: () => Promise<void>;
 };
 
-const closeQuietly = (session: AccountSession | ContestSession) =>
-  Promise.allSettled([session.logout(AbortSignal.timeout(6000))]);
-
-const withLifetime = (controller: AbortController, parent?: AbortSignal): AbortSignal =>
-  parent === undefined ? controller.signal : AbortSignal.any([controller.signal, parent]);
-
-const authenticatedAccount = (session: AccountSession): AccountState => ({
-  session,
-  authenticatedUser: session.user,
-  lifetime: new AbortController(),
-  openings: new Map(),
-});
-
-const accountAuthentication = ({ clearContests, connection }: AccountDeps) => {
-  const events = createListenerHub();
-  let active: AccountState | undefined;
-  let attempt: AbortController | undefined;
-
-  const detach = (): AccountSession | undefined => {
-    const previous = active;
-    active = undefined;
-    previous?.lifetime.abort();
-    events.emit();
-    return previous?.session;
-  };
-
-  const requireAccount = (): AccountState => {
-    if (active === undefined) {
-      throw signedOut();
-    }
-    return active;
-  };
-
-  const replacePrevious = async () => {
-    const previous = detach();
-    const cleared = clearContests();
-    if (previous !== undefined) {
-      void closeQuietly(previous);
-    }
-    await cleared;
-  };
-
-  const accept = async (session: AccountSession, signal: AbortSignal): Promise<void> => {
-    await (signal.aborted ? undefined : replacePrevious());
-    if (signal.aborted) {
-      await closeQuietly(session);
-      throw cancelled();
-    }
-    connection.reportSuccess();
-    active = authenticatedAccount(session);
-    events.emit();
-  };
-
-  return {
-    authenticate: async (
-      load: (signal: AbortSignal) => Promise<AccountSession | undefined>,
-      parent?: AbortSignal,
-    ): Promise<void> => {
-      attempt?.abort();
-      const controller = new AbortController();
-      attempt = controller;
-      const signal = withLifetime(controller, parent);
-      try {
-        signal.throwIfAborted();
-        const session = await load(signal);
-        if (session !== undefined) {
-          await accept(session, signal);
-        }
-      } catch (error) {
-        connection.reportNetworkError(error);
-        throw error;
-      } finally {
-        attempt = attempt === controller ? undefined : attempt;
-      }
-    },
-    requireAccount,
-    getUser: () => active?.authenticatedUser,
-    getDisplayUser: () => active?.session.user,
-    subscribe: events.subscribe,
-    isActive: (state: AccountState) => active === state,
-    expire: async () => {
-      const session = detach();
-      if (session !== undefined) {
-        await Promise.allSettled([clearContests(), closeQuietly(session)]);
-      }
-    },
-    signOut: async (signal?: AbortSignal) => {
-      attempt?.abort();
-      await detach()?.logout(signal);
-    },
-    dispose: () => {
-      attempt?.abort();
-      detach();
-      events.clear();
-    },
-  };
+const enterVerifiedContest = async (
+  state: AccountState,
+  ref: ContestRef,
+  options: EnterOptions | undefined,
+): Promise<ContestSession> => {
+  const signal = withLifetime(state.lifetime, options?.signal);
+  signal.throwIfAborted();
+  const session = await state.session.enter(ref.contestId, {
+    signal,
+    ...(options?.retryCatalogStatus !== undefined && {
+      retryCatalogStatus: options.retryCatalogStatus,
+    }),
+  });
+  const isMatch =
+    isAccountUser(state.session.user, session.user) && isSameContestRef(ref, session.ref);
+  if (!isMatch || signal.aborted) {
+    await closeQuietly(session);
+    signal.throwIfAborted();
+    throw providerError(
+      { kind: "forbidden", retryable: false },
+      "account contest session mismatch",
+    );
+  }
+  return session;
 };
 
 const accountOperations = (
   { instance, registry, connection }: AccountDeps,
-  auth: ReturnType<typeof accountAuthentication>,
+  auth: AccountAuthentication,
 ) => {
-  const whenActive = async <T>(state: AccountState, run: () => Promise<T>): Promise<T> => {
+  const whenActive = async <T>(
+    state: AccountState,
+    run: () => Promise<T>,
+    shouldExpireOnSessionExpired = true,
+  ): Promise<T> => {
     try {
       const result = await run();
       if (!auth.isActive(state)) {
@@ -167,38 +97,34 @@ const accountOperations = (
       return result;
     } catch (error) {
       connection.reportNetworkError(error);
-      if (auth.isActive(state) && isProviderError(error) && error.kind === "sessionExpired") {
+      if (
+        shouldExpireOnSessionExpired &&
+        auth.isActive(state) &&
+        isProviderError(error) &&
+        error.kind === "sessionExpired"
+      ) {
         await auth.expire();
       }
       throw error;
     }
   };
 
-  const open = async (state: AccountState, ref: ContestRef, options?: EnterOptions) => {
+  const open = async (
+    state: AccountState,
+    ref: ContestRef,
+    {
+      options,
+      shouldExpireOnSessionExpired = true,
+    }: { readonly options?: EnterOptions; readonly shouldExpireOnSessionExpired?: boolean } = {},
+  ) => {
     if (!isSameContestRef(ref, { instance, contestId: ref.contestId })) {
       throw providerError({ kind: "forbidden", retryable: false }, "account instance mismatch");
     }
-    const signal = withLifetime(state.lifetime, options?.signal);
-    return await whenActive(state, async () => {
-      signal.throwIfAborted();
-      const session = await state.session.enter(ref.contestId, {
-        signal,
-        ...(options?.retryCatalogStatus !== undefined && {
-          retryCatalogStatus: options.retryCatalogStatus,
-        }),
-      });
-      const isMatch =
-        isAccountUser(state.session.user, session.user) && isSameContestRef(ref, session.ref);
-      if (!isMatch || signal.aborted) {
-        await closeQuietly(session);
-        signal.throwIfAborted();
-        throw providerError(
-          { kind: "forbidden", retryable: false },
-          "account contest session mismatch",
-        );
-      }
-      return session;
-    });
+    return await whenActive(
+      state,
+      async () => await enterVerifiedContest(state, ref, options),
+      shouldExpireOnSessionExpired,
+    );
   };
 
   const register = async (
@@ -207,7 +133,7 @@ const accountOperations = (
     options: { readonly epoch: number; readonly retryCatalogStatus?: RetryCatalogStatus },
   ) => {
     try {
-      const session = await open(state, ref, options);
+      const session = await open(state, ref, { options });
       if (
         auth.isActive(state) &&
         registry.logoutEpoch(ref) === options.epoch &&
@@ -238,6 +164,7 @@ export const createAccountStore = (deps: AccountDeps): AccountStore => {
     restore: async (signal) => {
       await auth.authenticate(async (sig) => await access.restore?.(instance, sig), signal);
     },
+    adoptSession: auth.adoptSession,
     getUser: auth.getUser,
     getDisplayUser: auth.getDisplayUser,
     subscribe: auth.subscribe,
@@ -266,7 +193,11 @@ export const createAccountStore = (deps: AccountDeps): AccountStore => {
       state.openings.set(ref.contestId, pending);
       await pending;
     },
-    renew: async (ref, options) => await open(auth.requireAccount(), ref, options),
+    renew: async (ref, options) =>
+      await open(auth.requireAccount(), ref, {
+        ...(options !== undefined && { options }),
+        shouldExpireOnSessionExpired: false,
+      }),
     signOut: auth.signOut,
     dispose: auth.dispose,
   };

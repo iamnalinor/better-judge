@@ -120,6 +120,20 @@ const buildTokenRules = (
   return rules;
 };
 
+const isDarkTheme = (): boolean => {
+  const root = document.documentElement;
+  if (root.dataset["theme"] === "dark" || root.classList.contains("dark")) {
+    return true;
+  }
+  if (root.dataset["theme"] === "light" || root.classList.contains("light")) {
+    return false;
+  }
+  return (
+    typeof globalThis.matchMedia === "function" &&
+    globalThis.matchMedia("(prefers-color-scheme: dark)").matches
+  );
+};
+
 /** Rebuilds and activates the Monaco theme from current host CSS custom properties. */
 export const applyMonacoTheme = (monaco: MonacoApi): void => {
   if (typeof document === "undefined") {
@@ -127,7 +141,7 @@ export const applyMonacoTheme = (monaco: MonacoApi): void => {
   }
   const style = getComputedStyle(document.documentElement);
   monaco.editor.defineTheme(MONACO_THEME_NAME, {
-    base: document.documentElement.dataset["theme"] === "dark" ? "vs-dark" : "vs",
+    base: isDarkTheme() ? "vs-dark" : "vs",
     inherit: true,
     rules: buildTokenRules(style),
     colors: buildThemeColors(style),

@@ -20,7 +20,9 @@ import {
   createDefaultQueryClient,
   describeUiError,
   type ErrorCopy,
+  installClassicScrollbarFade,
 } from "@better-judge/ui";
+import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import { AppShellError, createMockAppShell } from "./app-shell.tsx";
 import { createDevAdapters, DEFAULT_DEV_CONTEST_ID } from "./dev-adapter.ts";
@@ -34,9 +36,9 @@ import { acceptedSessions } from "./live/accepted-sessions.ts";
 import { createLazyLiveRunner } from "./live/lazy-runner.ts";
 import { seedSession } from "./live/seed-session.ts";
 import { liveTarget } from "./live/target.ts";
-import { createMockRoutes, mockRouterAdapter } from "./mock-routes.tsx";
 import { createSavedAccount, createSavedSessions } from "./saved-sessions.ts";
-import { installClassicScrollbarFade } from "./scrollbar-fade.ts";
+
+const mockRouterAdapter = reactRouterAdapter("");
 
 const contestInstance = {
   origin: globalThis.location.origin,
@@ -260,14 +262,17 @@ const restoreSavedSessions = async (): Promise<ErrorCopy | null> => {
 
 const savedSessionRestore = restoreSavedSessions();
 const router = createBrowserRouter(
-  createMockRoutes(createMockAppShell(tweaksStore, false, restoreSavedSessions), {
+  createContestRoutes({
+    layout: createMockAppShell(tweaksStore, false, restoreSavedSessions),
+  }).map((route) => ({
+    ...route,
     ErrorBoundary: AppShellError,
     ...(hasSavedAccount && {
       HydrateFallback: createMockAppShell(tweaksStore, true),
       loader: async () => await savedSessionRestore,
       shouldRevalidate: () => false,
     }),
-  }),
+  })),
 );
 const root = createRoot(rootEl);
 const render = () => {

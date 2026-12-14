@@ -21,7 +21,6 @@ export type DeadlineBadgeProps = {
 };
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
-const EMPTY_REF = { instance: { origin: "", entryPath: "" }, contestId: "" } as const;
 
 type DeadlineDisplay = {
   readonly label: string;
@@ -70,6 +69,40 @@ const formatContestDeadline = ({
   return isCompact ? `до ${formatShortDate(at)}` : `До ${formatDayMonthTime(at)}`;
 };
 
+const formatStandardDeadline = ({
+  isCompact,
+  isUpcoming,
+  note,
+  remainingMs,
+}: {
+  readonly isCompact: boolean;
+  readonly isUpcoming: boolean;
+  readonly note: DeadlineNote;
+  readonly remainingMs: number;
+}): DeadlineDisplay => {
+  const tooltip = buildTooltip(note);
+  if (note.title === "Дедлайн" && note.problemId === undefined) {
+    return {
+      isUrgent: isUpcoming && remainingMs < ONE_DAY_MS,
+      label: formatContestDeadline({ at: note.at, isUpcoming, isCompact, remainingMs }),
+      tooltip,
+    };
+  }
+  if (isUpcoming && remainingMs < ONE_DAY_MS) {
+    const timeText = formatHms(Math.ceil(remainingMs / 1000));
+    return {
+      label: isCompact ? `${note.title} · ${timeText}` : `${note.title}: осталось ${timeText}`,
+      tooltip,
+      isUrgent: true,
+    };
+  }
+  return {
+    label: `${note.title} · ${formatShortDate(note.at)}`,
+    tooltip,
+    isUrgent: false,
+  };
+};
+
 const formatDeadlineDisplay = (
   notes: readonly DeadlineNote[],
   nowMs: number,
@@ -80,39 +113,16 @@ const formatDeadlineDisplay = (
     return undefined;
   }
   const { isUpcoming, note } = picked;
-  const remainingMs = note.at - nowMs;
-  const tooltip = buildTooltip(note);
-
-  if (note.headerLabel !== undefined) {
-    return {
-      isUrgent: false,
-      label: note.headerLabel,
-      tooltip,
-    };
+  const customLabel = note.formatHeaderLabel?.(nowMs) ?? note.headerLabel;
+  if (customLabel !== undefined) {
+    return { isUrgent: false, label: customLabel, tooltip: buildTooltip(note) };
   }
-
-  if (note.title === "Дедлайн" && note.problemId === undefined) {
-    return {
-      isUrgent: isUpcoming && remainingMs < ONE_DAY_MS,
-      label: formatContestDeadline({ at: note.at, isUpcoming, isCompact, remainingMs }),
-      tooltip,
-    };
-  }
-
-  if (isUpcoming && remainingMs < ONE_DAY_MS) {
-    const timeText = formatHms(Math.ceil(remainingMs / 1000));
-    return {
-      label: isCompact ? `${note.title} · ${timeText}` : `${note.title}: осталось ${timeText}`,
-      tooltip,
-      isUrgent: true,
-    };
-  }
-
-  return {
-    label: `${note.title} · ${formatShortDate(note.at)}`,
-    tooltip,
-    isUrgent: false,
-  };
+  return formatStandardDeadline({
+    isCompact,
+    isUpcoming,
+    note,
+    remainingMs: note.at - nowMs,
+  });
 };
 
 const useDeadlineBadgeDisplay = (
@@ -120,7 +130,7 @@ const useDeadlineBadgeDisplay = (
   isCompact: boolean,
 ): DeadlineDisplay | undefined => {
   const { contestRef } = useContestRoute(contestIdProp);
-  const session = useSession(contestRef ?? EMPTY_REF);
+  const session = useSession(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
   const notes = deadlinesQuery.data ?? [];
   const isActive = contestRef !== undefined && session?.deadlines !== undefined && notes.length > 0;

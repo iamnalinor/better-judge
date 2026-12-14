@@ -15,6 +15,7 @@ export type RunVerdictProps = {
     "failedTest" | "passedTests" | "score" | "showScores" | "submittedAt" | "verdict"
   >;
   readonly size: "page" | "panel";
+  readonly clockOffsetMs?: number;
 };
 
 const TransitionalVerdict = ({
@@ -59,11 +60,11 @@ const useIsFreshOk = (isTransitional: boolean, isOk: boolean): boolean => {
 };
 
 /** Verdict headline for a submission; transitional verdicts show a spinner and elapsed timer. */
-export const RunVerdict = ({ run, size }: RunVerdictProps): JSX.Element => {
+export const RunVerdict = ({ clockOffsetMs = 0, run, size }: RunVerdictProps): JSX.Element => {
   const isPage = size === "page";
   const isTransitional = isTransitionalVerdict(run.verdict);
   const isWaiting = isWaitingVerdict(run.verdict);
-  const now = useNow(isTransitional, 1000);
+  const now = useNow(isTransitional, 1000) + clockOffsetMs;
   // A verdict that arrives while the run is on screen draws its check once; an old OK stays still.
   const isFresh = useIsFreshOk(isTransitional, run.verdict.kind === "OK");
 

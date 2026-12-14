@@ -1,6 +1,7 @@
 import {
   type ContestRef,
   type ContestSession,
+  type ProblemId,
   type ProtocolDepth,
   providerError,
   type RetryCatalogStatus,
@@ -76,10 +77,56 @@ function credentials(initial: SessionPair) {
   };
 }
 
+function statementReader({
+  api,
+  context,
+  auth,
+  problemSummary,
+}: {
+  readonly api: ReturnType<typeof client>;
+  readonly context: Context;
+  readonly auth: ReturnType<typeof credentials>;
+  readonly problemSummary: (
+    id: ProblemId,
+  ) => undefined | { readonly shortName: string; readonly title?: string };
+}): ContestSession["statement"] {
+  return async (id, signal) =>
+    await api.read(
+      { action: "problem-statement-json", params: { problem: numericId(id) } },
+      async (res) => {
+        const text = await res.text();
+        if (text.trimStart().startsWith("{") && /"ok"\s*:/u.test(text)) {
+          jsonReply(text, res.status, "problem-statement-json");
+        }
+        checkStatus(res.status);
+        const pair = auth.read();
+        const cleaned = text.replaceAll(pair.SID, "").replaceAll(pair.EJSID, "");
+        const problem = problemSummary(id);
+        const result = decodeStatement(cleaned, res.headers.get("content-type") ?? "", {
+          base: entryUrl(context.ref.instance),
+          ...(problem !== undefined && { problem }),
+        });
+        if (result.format === "markdown") {
+          context.observe("markdownStatements", "yes");
+        }
+        return result;
+      },
+      signal,
+    );
+}
+
 function sessionReads(
   api: ReturnType<typeof client>,
   context: Context,
-  auth: ReturnType<typeof credentials>,
+  {
+    auth,
+    problemSummary,
+  }: {
+    readonly auth: ReturnType<typeof credentials>;
+    readonly problemSummary: (
+      id: ProblemId,
+    ) => undefined | { readonly shortName: string; readonly title?: string };
+  },
 ) {
   let depth: ProtocolDepth = "verdict";
   const readSource = runSource(api);
@@ -105,30 +152,11 @@ function sessionReads(
     const source = await readSource(id, signal);
     return source === undefined ? result : { ...result, source };
   };
-  const statement: ContestSession["statement"] = async (id, signal) =>
-    await api.read(
-      { action: "problem-statement-json", params: { problem: numericId(id) } },
-      async (res) => {
-        const text = await res.text();
-        if (text.trimStart().startsWith("{") && /"ok"\s*:/u.test(text)) {
-          jsonReply(text, res.status, "problem-statement-json");
-        }
-        checkStatus(res.status);
-        const pair = auth.read();
-        const cleaned = text.replaceAll(pair.SID, "").replaceAll(pair.EJSID, "");
-        const result = decodeStatement(
-          cleaned,
-          res.headers.get("content-type") ?? "",
-          entryUrl(context.ref.instance),
-        );
-        if (result.format === "markdown") {
-          context.observe("markdownStatements", "yes");
-        }
-        return result;
-      },
-      signal,
-    );
-  return { run, statement, depth: () => depth };
+  return {
+    run,
+    statement: statementReader({ api, context, auth, problemSummary }),
+    depth: () => depth,
+  };
 }
 
 async function legacyFeatures(
@@ -224,7 +252,10 @@ export async function openSession(
   try {
     const data = await contestData(api, ctx, signal);
     const user = await sessionUser(ctx, { api, pair, title: data.current().status.title }, signal);
-    const reads = sessionReads(api, ctx, auth);
+    const reads = sessionReads(api, ctx, {
+      auth,
+      problemSummary: (id) => data.current().status.problems.find((problem) => problem.id === id),
+    });
     const binary = files(api);
     const legacy = await legacyFeatures({ api, auth, data, ctx: { ...ctx, user } }, signal);
     const session: EjudgeSession = {
@@ -242,7 +273,7 @@ export async function openSession(
       ...(ctx.shouldDeferDiscovery === true && { hasDeferredDiscovery: true as const }),
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
-      ...submissions(api),
+      ...submissions(api, data.forgetResults),
       run: reads.run,
       statement: reads.statement,
       attachment: binary.attachment,

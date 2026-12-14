@@ -8,17 +8,17 @@ export function legacyStandardFlags(family: "c" | "cpp", standard: string): stri
     : [standard, "-Werror=gcc-compat"];
 }
 
+function pythonProfile(compiler: string, version = ""): CompileProfile {
+  const isKnownPython =
+    ["python", "cpython", "python3"].includes(compiler) && /^3\.12(?:\.|$)/u.test(version);
+  return { family: "python", flags: [], approximate: !isKnownPython };
+}
+
 export function compileProfile(toolchain: Toolchain): CompileProfile {
   const { family, kind, version } = toolchain;
   const compiler = kind.toLowerCase();
   if (family === "python") {
-    return {
-      family,
-      flags: [],
-      approximate: !(
-        ["python", "cpython", "python3"].includes(compiler) && /^3\.12(?:\.|$)/u.test(version ?? "")
-      ),
-    };
+    return pythonProfile(compiler, version);
   }
   if (version === "4.4.3" && ["gcc", "g++"].includes(compiler)) {
     return {
@@ -28,9 +28,11 @@ export function compileProfile(toolchain: Toolchain): CompileProfile {
     };
   }
   const flags = [family === "cpp" ? "-std=gnu++17" : "-std=gnu17"];
+  const isKnownGcc = ["gcc", "g++"].includes(compiler) && /^1[1-4](?:\.|$)/u.test(version ?? "");
+  const isClang = ["clang", "clang++"].includes(compiler);
   return {
     family,
     flags,
-    approximate: !(["gcc", "g++"].includes(compiler) && /^1[1-4](?:\.|$)/u.test(version ?? "")),
+    approximate: !(isKnownGcc || isClang),
   };
 }

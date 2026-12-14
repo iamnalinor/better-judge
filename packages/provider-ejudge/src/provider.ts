@@ -77,6 +77,9 @@ type ProviderOptions = {
   /** Skip legacy standings discovery and reads when the host supplies its own results. */
   readonly shouldSkipStandings?: (instance: InstanceRef) => boolean;
   readonly accountSnapshots?: EjudgeAccountSnapshots;
+  readonly sessionSnapshots?: {
+    readonly load: (ref: ContestRef) => EjudgeSessionSnapshot | undefined;
+  };
   /** Resolve the registration endpoint on the same origin. Defaults to the new-register sibling. */
   readonly registrationPath?: (instance: InstanceRef) => string | undefined;
   readonly rememberSession?: (snapshot: EjudgeSessionSnapshot) => void;
@@ -168,6 +171,12 @@ export function createEjudgeProvider(options: ProviderOptions): EjudgeProvider {
     transport,
     profile,
     ...sessions,
+    ...(options.sessionSnapshots !== undefined && {
+      restore: async (ref: ContestRef, signal?: AbortSignal) => {
+        const snapshot = options.sessionSnapshots?.load(ref);
+        return snapshot === undefined ? undefined : await sessions.restoreSession(snapshot, signal);
+      },
+    }),
     catalog: async (instance, signal) => {
       if (profile(instance).contestList === "unknown") {
         await probeInstance(instance, signal);

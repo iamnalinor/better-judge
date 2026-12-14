@@ -69,7 +69,7 @@ const EmbeddedRunContent = ({
           <External size={13} />
         </Link>
       </div>
-      <RunVerdict run={activeRun} size="panel" />
+      <RunVerdict key={activeRun.id} run={activeRun} size="panel" />
       <RunFacts
         contestId={contestRef.contestId}
         run={activeRun}

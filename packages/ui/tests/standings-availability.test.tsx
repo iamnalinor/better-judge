@@ -161,7 +161,7 @@ describe("standings availability", () => {
     expect(screen.getByText("В этом контесте таблица результатов недоступна.")).toBeVisible();
     expect(screen.getByRole("link", { name: "К посылкам" })).toHaveAttribute(
       "href",
-      "/ejudge/2401/runs",
+      "/ejudge/contest/2401/runs",
     );
     expect(screen.queryByText("Иван Иванов")).toBeNull();
     expect(screen.queryByRole("button", { name: "Повторить" })).toBeNull();
@@ -175,7 +175,7 @@ describe("standings availability", () => {
     expect(await screen.findByRole("heading", { name: "Результаты недоступны" })).toBeVisible();
     expect(screen.getByRole("link", { name: "К посылкам" })).toHaveAttribute(
       "href",
-      "/ejudge/2401/runs",
+      "/ejudge/contest/2401/runs",
     );
     // No standings request or cache entry for this contest.
     expect(

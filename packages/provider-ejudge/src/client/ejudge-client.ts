@@ -3,6 +3,7 @@ import {
   type HttpResponse,
   type InstanceRef,
   isProviderError,
+  parseRetryAfterMs,
   providerError,
   type ProviderError,
   redactDiagnosticSecrets,
@@ -68,6 +69,8 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
   };
 }
 
+const RETRYABLE_SERVER_STATUSES = new Set([500, 502, 503, 504]);
+
 export function checkStatus(status: number, body?: string): void {
   if (status >= 200 && status < 300) {
     return;
@@ -75,13 +78,23 @@ export function checkStatus(status: number, body?: string): void {
   if (body !== undefined) {
     checkPasswordChangePage(body);
   }
-  const kinds: Readonly<Partial<Record<number, "forbidden" | "notFound" | "rateLimited">>> = {
-    429: "rateLimited",
+  if (status === 408) {
+    throw providerError({ kind: "timeout", retryable: true }, "http response", {
+      httpStatus: status,
+    });
+  }
+  if (status === 429) {
+    throw providerError({ kind: "rateLimited", retryable: true }, "http response", {
+      httpStatus: status,
+    });
+  }
+  const kinds: Readonly<Partial<Record<number, "forbidden" | "notFound">>> = {
     403: "forbidden",
     404: "notFound",
   };
   const kind = kinds[status] ?? "protocol";
-  throw providerError({ kind, retryable: false }, "http response", { httpStatus: status });
+  const isRetryable = RETRYABLE_SERVER_STATUSES.has(status);
+  throw providerError({ kind, retryable: isRetryable }, "http response", { httpStatus: status });
 }
 
 function isAmbiguousSubmission(action: string, status: number): boolean {
@@ -117,43 +130,17 @@ export function jsonReply(text: string, status: number, action: string): Reply {
   return reply;
 }
 
-const TEMPORARY_READ_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
-
-function retryAfterMs(value: null | string): number | undefined {
-  if (value === null) {
-    return undefined;
-  }
-  const header = value.trim();
-  if (/^\d+$/u.test(header)) {
-    const delay = Number(header) * 1000;
-    return Number.isSafeInteger(delay) ? delay : undefined;
-  }
-  const date = new Date(header);
-  const timestamp = date.getTime();
-  return Number.isFinite(timestamp) && date.toUTCString() === header
-    ? Math.max(0, timestamp - Date.now())
-    : undefined;
-}
-
 function readJsonReply(res: HttpResponse, text: string, call: Call): Reply {
   try {
     return jsonReply(text, res.status, call.action);
   } catch (error) {
-    if (
-      call.shouldUseSingleAttempt !== true ||
-      !isProviderError(error) ||
-      (error.cause !== "http response" && !(res.status === 429 && error.kind === "rateLimited")) ||
-      !TEMPORARY_READ_STATUSES.has(res.status)
-    ) {
+    if (!isProviderError(error) || (res.status !== 429 && res.status !== 503)) {
       throw error;
     }
-    const httpStatus = res.status;
-    const delay = retryAfterMs(res.headers.get("retry-after"));
-    throw Object.assign(error, {
-      retryable: true,
-      httpStatus,
-      ...(delay !== undefined && { retryAfterMs: delay }),
-    });
+    const delay = parseRetryAfterMs(res.headers.get("retry-after"));
+    throw delay === undefined
+      ? error
+      : Object.assign(error, { retryAfterMs: delay, retryAt: Date.now() + delay });
   }
 }
 
@@ -179,6 +166,40 @@ function diagnosticWithoutCredentials(
   return redactDiagnosticSecrets(text);
 }
 
+function retryDetails(
+  error: ProviderError,
+  response: HttpResponse | undefined,
+): { readonly retryAfterMs?: number; readonly retryAt?: number } {
+  const retryHeader =
+    response?.status === 429 || response?.status === 503
+      ? parseRetryAfterMs(response.headers.get("retry-after"))
+      : undefined;
+  const delay = error.retryAfterMs ?? retryHeader;
+  const retryAt = error.retryAt ?? (delay === undefined ? undefined : Date.now() + delay);
+  return {
+    ...(delay !== undefined && { retryAfterMs: delay }),
+    ...(retryAt !== undefined && { retryAt }),
+  };
+}
+
+function redactedUiDiagnostic(
+  diagnostic: string | undefined,
+  {
+    call,
+    req,
+    pair,
+  }: { readonly call: Call; readonly req: HttpRequest; readonly pair?: SessionPair },
+): { readonly uiDiagnostic?: string } {
+  if (diagnostic === undefined) {
+    return {};
+  }
+  const masked =
+    call.action === "login-json" || call.action === "enter-contest-json"
+      ? diagnostic.replaceAll(AUTH_CODE, "$1[скрыто]")
+      : diagnostic;
+  return { uiDiagnostic: diagnosticWithoutCredentials(masked, req.body, pair) };
+}
+
 function requestFailure(
   error: ProviderError,
   {
@@ -195,25 +216,18 @@ function requestFailure(
     readonly response: HttpResponse | undefined;
   },
 ): ProviderError {
-  const diagnostic = error.uiDiagnostic;
   const status = response?.status;
-  const delay =
-    response?.status === 429 ? retryAfterMs(response.headers.get("retry-after")) : undefined;
   return Object.assign(error, {
-    ...(delay !== undefined && { retryAfterMs: delay, retryAt: Date.now() + delay }),
+    ...retryDetails(error, response),
     requestDiagnostic: {
       operation: call.action,
       resource: `${url.origin}${url.pathname}`,
       ...(status !== undefined && status > 0 && { status }),
     },
-    ...(diagnostic !== undefined && {
-      uiDiagnostic: diagnosticWithoutCredentials(
-        call.action === "login-json" || call.action === "enter-contest-json"
-          ? diagnostic.replaceAll(AUTH_CODE, "$1[скрыто]")
-          : diagnostic,
-        req.body,
-        pair,
-      ),
+    ...redactedUiDiagnostic(error.uiDiagnostic, {
+      call,
+      req,
+      ...(pair !== undefined && { pair }),
     }),
   });
 }

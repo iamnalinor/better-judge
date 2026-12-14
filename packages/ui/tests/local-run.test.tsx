@@ -91,7 +91,7 @@ const renderPanel = (options: PanelRenderOptions) => {
     const merged = { ...defaults, ...overrides };
     const panelApp = overrides.runner === undefined ? app : { ...app, runner: overrides.runner };
     return (
-      <ContestAppProvider app={panelApp} router={router}>
+      <ContestAppProvider app={panelApp} disableToaster router={router}>
         <LocalRunPanel
           {...(merged.contestRef !== undefined && { contestRef: merged.contestRef })}
           {...(merged.defaultLimits !== undefined && { defaultLimits: merged.defaultLimits })}
@@ -139,7 +139,7 @@ describe("LocalRunPanel", () => {
     });
     expect(load).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Запустить" }));
-    expect(await screen.findByText("Compilation error")).toBeVisible();
+    expect(await screen.findByText("Ошибка компиляции")).toBeVisible();
     expect(screen.queryByText(text)).toBeNull();
     expect(run.mock.lastCall?.[0].compileOptions).toEqual({ published: text });
     expect(load.mock.lastCall?.[0]).toBe(run.mock.lastCall?.[1]);
@@ -317,7 +317,7 @@ describe("LocalRunPanel", () => {
     await user.click(screen.getByRole("button", { name: "Запустить" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Compilation error")).toBeInTheDocument();
+      expect(screen.getByText("Ошибка компиляции")).toBeInTheDocument();
     });
     expect(screen.getByRole("region", { name: "Вывод компилятора" })).toHaveTextContent(
       "main.cpp:3:5: error: expected ';'",
@@ -590,7 +590,7 @@ describe("LocalRunPanel", () => {
       });
     });
     await Promise.resolve();
-    expect(screen.queryByText("Compilation error")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ошибка компиляции")).not.toBeInTheDocument();
 
     // 2. Complete a CE run on problem B (C++), then switch language to Python on the same problem.
     rerenderPanel({ problemId: problemId("B"), language: CPP_LANG });
@@ -603,11 +603,11 @@ describe("LocalRunPanel", () => {
       });
     });
     await waitFor(() => {
-      expect(screen.getByText("Compilation error")).toBeInTheDocument();
+      expect(screen.getByText("Ошибка компиляции")).toBeInTheDocument();
     });
 
     rerenderPanel({ problemId: problemId("B"), language: PYTHON_LANG });
-    expect(screen.queryByText("Compilation error")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ошибка компиляции")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Вывод компилятора" })).not.toBeInTheDocument();
 
     // 3. Start a Python run on problem B, then switch to an unsupported language: must still abort.

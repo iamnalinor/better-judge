@@ -111,7 +111,15 @@ function totalOf(row: Element, columns: readonly Column[], kind: ColumnKind): nu
     return undefined;
   }
   const text = cellText(row.querySelectorAll("td").item(column.index));
-  if (!/^\d+$/u.test(text)) {
+  if (["", "-", "—"].includes(text)) {
+    return undefined;
+  }
+  const [whole = "", fraction, extra] = text.split(".", 3);
+  if (
+    extra !== undefined ||
+    !/^\d+$/u.test(whole) ||
+    (fraction !== undefined && !/^\d+$/u.test(fraction))
+  ) {
     throw malformed();
   }
   return Number(text);
@@ -139,7 +147,7 @@ function participantRow(
     const cell = standingCell(
       marks.item(column.index),
       columnProblem(column.shortName, problems),
-      scoreSystem === "kirov",
+      scoreSystem === "points",
     );
     return cell === undefined ? [] : [cell];
   });

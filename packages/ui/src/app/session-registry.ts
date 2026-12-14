@@ -67,6 +67,31 @@ const createCapabilitySnapshots = () => {
   return { didChange, read };
 };
 
+const clearSessions = ({
+  activeUsers,
+  bumpLogoutEpoch,
+  sessions,
+  versions,
+}: {
+  readonly activeUsers: Map<string, string>;
+  readonly bumpLogoutEpoch: (ref: ContestRef) => void;
+  readonly sessions: Map<string, ContestSession>;
+  readonly versions: Map<string, number>;
+}): readonly ContestSession[] => {
+  const removed = [...sessions.values()];
+  if (removed.length === 0) {
+    return removed;
+  }
+  sessions.clear();
+  activeUsers.clear();
+  for (const session of removed) {
+    const scope = contestScopeKey(session.ref);
+    bumpLogoutEpoch(session.ref);
+    versions.set(scope, (versions.get(scope) ?? 0) + 1);
+  }
+  return removed;
+};
+
 /** Keeps sessions scoped to the endpoint, contest and user. */
 export const createSessionRegistry = (): SessionRegistry => {
   const sessions = new Map<string, ContestSession>();
@@ -93,12 +118,9 @@ export const createSessionRegistry = (): SessionRegistry => {
   };
 
   const removeAll = (): readonly ContestSession[] => {
-    const removed = [...sessions.values()];
-    sessions.clear();
-    activeUsers.clear();
-    for (const session of removed) {
-      bumpLogoutEpoch(session.ref);
-      notify(session.ref);
+    const removed = clearSessions({ activeUsers, bumpLogoutEpoch, sessions, versions });
+    if (removed.length > 0) {
+      hub.emit();
     }
     return removed;
   };
@@ -106,8 +128,13 @@ export const createSessionRegistry = (): SessionRegistry => {
   return {
     get,
     set: (session) => {
+      const scope = contestScopeKey(session.ref);
+      const previousUserId = activeUsers.get(scope);
+      if (previousUserId !== undefined && previousUserId !== session.user.id) {
+        sessions.delete(sessionKey(session.ref, previousUserId));
+      }
       sessions.set(sessionKey(session.ref, session.user.id), session);
-      activeUsers.set(contestScopeKey(session.ref), session.user.id);
+      activeUsers.set(scope, session.user.id);
       capabilities.didChange(session);
       notify(session.ref);
     },

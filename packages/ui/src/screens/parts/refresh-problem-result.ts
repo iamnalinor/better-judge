@@ -21,7 +21,7 @@ export const receiptKey = (
   [...contestQueryKeys.run(ref, userId, id), "receipt", version] as const;
 
 const isCurrentOwner = (app: ContestApp, { ref, userId, version }: Owner): boolean =>
-  app.getSessionUser(ref)?.id === userId && app.getSessionVersion(ref) === version;
+  app.getSessionUser(ref)?.id === userId && app.getLogoutEpoch(ref) === version;
 
 const shouldRefresh = (
   app: ContestApp,

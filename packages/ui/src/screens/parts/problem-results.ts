@@ -32,7 +32,7 @@ type ProblemRuns = {
   readonly hasAccepted: boolean;
 };
 
-const kirovResult = (
+const pointsResult = (
   problem: ProblemSummary,
   best: RunSummary | undefined,
 ): ProblemResult | undefined => {
@@ -45,7 +45,7 @@ const kirovResult = (
   return { verdict: { kind: isSolved ? "OK" : "PT" }, points };
 };
 
-const acmResult = (problem: ProblemSummary, runs: ProblemRuns): ProblemResult | undefined => {
+const binaryResult = (problem: ProblemSummary, runs: ProblemRuns): ProblemResult | undefined => {
   if (problem.solved ?? (problem.bestRun === undefined && runs.hasAccepted)) {
     return { verdict: { kind: "OK" } };
   }
@@ -58,10 +58,10 @@ const creditedResult = (
   problem: ProblemSummary,
   runs: ProblemRuns,
 ): ProblemResult | undefined => {
-  if (system === "acm") {
-    return acmResult(problem, runs);
+  if (system === "binary") {
+    return binaryResult(problem, runs);
   }
-  const points = system === "kirov" ? kirovResult(problem, runs.best) : undefined;
+  const points = system === "points" ? pointsResult(problem, runs.best) : undefined;
   if (points !== undefined) {
     return points;
   }
@@ -77,7 +77,7 @@ const verdictOnly = (
   const hasCredit =
     problem.bestRun !== undefined ||
     problem.solved === true ||
-    (system === "kirov" && problem.bestScore !== undefined);
+    (system === "points" && problem.bestScore !== undefined);
   const run = hasCredit ? runs.best : runs.latest;
   return run === undefined ? undefined : { ...run, showScores: false };
 };

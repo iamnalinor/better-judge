@@ -30,7 +30,7 @@ it("uses the credited verdict for HSE and keeps points for providers without the
   const status: ContestStatus = {
     ref: { contestId: "2", instance: { origin: "https://example.test", entryPath: "/" } },
     title: "Synthetic contest",
-    scoreSystem: "kirov",
+    scoreSystem: "points",
     problems: [
       ...credited.map((attempt) => problem(attempt.problemId, attempt)),
       problem("5"),

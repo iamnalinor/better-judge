@@ -50,7 +50,10 @@ const recordSuccess = (
     return;
   }
   client.setQueryData<Feedback>(submitKey(ref, draftKey, version), "sent");
-  client.setQueryData(receiptKey({ ref, userId, version }, receipt.runId), true);
+  client.setQueryData(
+    receiptKey({ ref, userId, version: app.getLogoutEpoch(ref) }, receipt.runId),
+    true,
+  );
   void client.invalidateQueries({
     queryKey: contestQueryKeys.catalogPreview(ref, userId),
     exact: true,
@@ -68,7 +71,7 @@ const recordFailure = (
   const current = app.getSessionVersion(ref);
   if (current === version) {
     app.queryClient.setQueryData(submitKey(ref, draftKey, version), describeUiError(error));
-  } else if (hasExpired && current === version + 1 && app.getSessionUser(ref)?.id === userId) {
+  } else if (hasExpired && current > version && app.getSessionUser(ref)?.id === userId) {
     // The runner refreshes the session but never repeats a write. Carry only
     // this notice across the refresh, not the old request or its diagnostics.
     app.queryClient.setQueryData<ErrorCopy>(submitKey(ref, draftKey, current), {

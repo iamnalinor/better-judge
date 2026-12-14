@@ -4,8 +4,8 @@ import type { ContestRef, RunSummary } from "@better-judge/contract";
 
 import { RUNS_PER_PAGE } from "./runs-table.tsx";
 
-const seenKey = (ref: ContestRef): string =>
-  `bj:runs-seen:${JSON.stringify([ref.instance.origin, ref.instance.entryPath, ref.contestId])}`;
+const seenKey = (ref: ContestRef, userId = ""): string =>
+  `bj:runs-seen:${JSON.stringify([ref.instance.origin, ref.instance.entryPath, ref.contestId, userId])}`;
 
 const readSeen = (key: string): null | number => {
   try {
@@ -23,15 +23,19 @@ A contest not opened in this tab yet starts from what exists now.
 export const useSeenThrough = (
   contestRef: ContestRef,
   orderedRuns: readonly RunSummary[],
-  requestedPage: number,
+  { requestedPage, userId }: { readonly requestedPage: number; readonly userId?: string },
 ): number => {
   const pageStart =
     Math.min(requestedPage, Math.max(0, Math.ceil(orderedRuns.length / RUNS_PER_PAGE) - 1)) *
     RUNS_PER_PAGE;
   const newestOnPage = orderedRuns[pageStart]?.submittedAt ?? 0;
   const newestOverall = orderedRuns[0]?.submittedAt ?? 0;
-  const key = seenKey(contestRef);
-  const [seen] = useState(() => readSeen(key) ?? newestOverall);
+  const key = seenKey(contestRef, userId);
+  const [state, setState] = useState(() => ({ key, seen: readSeen(key) ?? newestOverall }));
+  if (state.key !== key) {
+    setState({ key, seen: readSeen(key) ?? newestOverall });
+  }
+  const seen = state.seen;
   useEffect(() => {
     if (newestOnPage <= seen) {
       return;
