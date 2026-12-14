@@ -16,7 +16,6 @@ import {
   LAYOUT_EDGE,
   LAYOUT_PAGE,
   preloadMonaco,
-  Toaster,
   useActiveUser,
   useContestApp,
   useContestStatusQuery,
@@ -299,7 +298,6 @@ const AppShellView = ({ store, isRestoring = false, retryRestore }: AppShellView
           <MockOutlet contestId={contestId} pathname={pathname} />
         </AccountRestoration>
       </div>
-      <Toaster />
       {liveTarget === undefined && <DevPanel store={store} />}
     </div>
   );
