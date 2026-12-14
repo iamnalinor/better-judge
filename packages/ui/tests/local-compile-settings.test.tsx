@@ -181,13 +181,13 @@ describe("local compilation settings and reload persistence", () => {
     await waitFor(() => {
       expect(input).toHaveValue(published);
     });
-    expect(within(dialog).getByText(/Не поддерживаются локальным компилятором/)).toBeVisible();
-    expect(within(dialog).getByText(unsupported)).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Сохранить" })).toBeVisible();
-    expect(within(dialog).queryByText("Сбросить")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Сбросить" })).not.toBeInTheDocument();
 
-    // Closing without clicking Save discards draft edits.
+    // Editing shows the subtle Reset link button right below the input.
     await user.type(input, " -O3");
+    expect(within(dialog).getByRole("button", { name: "Сбросить" })).toBeVisible();
+    // Closing without clicking Save discards draft edits.
     await user.click(within(dialog).getByRole("button", { name: "Закрыть" }));
     await user.click(screen.getByRole("button", { name: "Запустить" }));
     await waitFor(() => {
@@ -212,7 +212,6 @@ describe("local compilation settings and reload persistence", () => {
 
     await user.clear(input1);
     await user.type(input1, "-std=c11 -O2 -static");
-    expect(within(dialog1).getByText("-static")).toBeVisible();
     expect(localStorage.getItem(storageKey)).toBeNull();
     await user.click(within(dialog1).getByRole("button", { name: "Сохранить" }));
     expect(localStorage.getItem(storageKey)).toBe("-std=c11 -O2 -static");

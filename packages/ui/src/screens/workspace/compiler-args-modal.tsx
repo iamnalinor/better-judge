@@ -6,7 +6,7 @@ import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
 import { Modal } from "../../kit/overlays/modal.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { formatInlineError } from "../parts/error-view.ts";
-import { findUnsupportedLocalFlags, formatLangDisplay } from "./compiler-settings.ts";
+import { formatLangDisplay } from "./compiler-settings.ts";
 
 export type PublishedLangLoader = (
   langId: LanguageId,
@@ -156,56 +156,6 @@ const CompilerOptionsLoading = ({ showBar }: { readonly showBar: boolean }): JSX
   </span>
 );
 
-const CompilerArgsFeedback = ({
-  defaultValue,
-  hasOverride,
-  publishedState,
-  unsupported,
-}: {
-  readonly defaultValue: string;
-  readonly hasOverride: boolean;
-  readonly publishedState: PublishedFetchState;
-  readonly unsupported: readonly string[];
-}): JSX.Element => (
-  <>
-    {publishedState.kind === "loaded" && defaultValue !== "" && hasOverride && (
-      <p className="m-0 text-caption/snug text-muted">
-        По умолчанию: <span className="font-mono">{defaultValue}</span>
-      </p>
-    )}
-    {unsupported.length > 0 && (
-      <p className="m-0 text-caption/snug text-warn">
-        Не поддерживаются локальным компилятором:{" "}
-        <span className="font-mono">{unsupported.join(" ")}</span>
-      </p>
-    )}
-    {publishedState.kind === "error" && (
-      <p className="m-0 text-caption/snug text-bad">{publishedState.message}</p>
-    )}
-  </>
-);
-
-const CompilerArgsActions = ({
-  canReset,
-  isSaveDisabled,
-  onReset,
-}: {
-  readonly canReset: boolean;
-  readonly isSaveDisabled: boolean;
-  readonly onReset: () => void;
-}): JSX.Element => (
-  <div className="flex flex-col gap-2">
-    <Button className="w-full" disabled={isSaveDisabled} size="md" type="submit" variant="primary">
-      Сохранить
-    </Button>
-    {canReset && (
-      <Button className="w-full" onClick={onReset} size="md" type="button" variant="ghost">
-        Сбросить к стандартным
-      </Button>
-    )}
-  </div>
-);
-
 const CompilerArgsModalBody = ({
   config,
   language,
@@ -224,7 +174,6 @@ const CompilerArgsModalBody = ({
     publishedState,
   );
   const inputValue = draft ?? initialValue;
-  const unsupported = findUnsupportedLocalFlags(inputValue, language);
 
   const handleSubmit = (event: SyntheticEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -232,7 +181,8 @@ const CompilerArgsModalBody = ({
     config.setOverride(language.id, isMatchingDefault ? null : inputValue);
     onClose();
   };
-  const canReset = manualOverride !== null || (draft !== null && draft !== defaultValue);
+  const canReset =
+    publishedState.kind === "loaded" ? inputValue !== defaultValue : manualOverride !== null;
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
@@ -252,26 +202,36 @@ const CompilerArgsModalBody = ({
           />
           {isLoadingDefault && <CompilerOptionsLoading showBar={draft === null} />}
         </div>
-        <CompilerArgsFeedback
-          defaultValue={defaultValue}
-          hasOverride={manualOverride !== null}
-          publishedState={publishedState}
-          unsupported={unsupported}
-        />
+        {canReset && (
+          <button
+            className="self-start border-0 bg-transparent p-0 text-caption font-medium text-muted underline-offset-2 hover:text-ink hover:underline"
+            onClick={() => {
+              config.setOverride(language.id, null);
+              setDraft(null);
+            }}
+            type="button"
+          >
+            Сбросить
+          </button>
+        )}
+        {publishedState.kind === "error" && (
+          <p className="m-0 text-caption/snug text-bad">{publishedState.message}</p>
+        )}
       </div>
-      <CompilerArgsActions
-        canReset={canReset}
-        isSaveDisabled={(isLoadingDefault || isDefaultUnavailable) && draft === null}
-        onReset={() => {
-          config.setOverride(language.id, null);
-          onClose();
-        }}
-      />
+      <Button
+        className="w-full"
+        disabled={(isLoadingDefault || isDefaultUnavailable) && draft === null}
+        size="md"
+        type="submit"
+        variant="primary"
+      >
+        Сохранить
+      </Button>
     </form>
   );
 };
 
-/** Modal dialog for editing local-only compiler arguments with live unsupported-flag warning. */
+/** Modal dialog for editing local-only compiler arguments. */
 export const CompilerArgsModal = ({
   config,
   languageId,

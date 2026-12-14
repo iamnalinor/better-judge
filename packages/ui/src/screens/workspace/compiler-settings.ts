@@ -3,56 +3,6 @@ import type { ContestRef, Language, LanguageId } from "@better-judge/contract";
 import { displayLanguageName } from "../parts/format.ts";
 import { readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
 
-const C_STANDARDS = new Set([
-  "c89",
-  "c90",
-  "c99",
-  "c11",
-  "c17",
-  "c23",
-  "gnu89",
-  "gnu90",
-  "gnu99",
-  "gnu11",
-  "gnu17",
-  "gnu23",
-  "iso9899:1990",
-]);
-
-const CPP_STANDARDS = new Set([
-  "c++98",
-  "c++03",
-  "c++11",
-  "c++14",
-  "c++17",
-  "c++20",
-  "c++23",
-  "gnu++98",
-  "gnu++03",
-  "gnu++11",
-  "gnu++14",
-  "gnu++17",
-  "gnu++20",
-  "gnu++23",
-]);
-
-const SUPPORTED_WARNINGS = new Set([
-  "-Wall",
-  "-Wextra",
-  "-Werror",
-  "-Wformat-security",
-  "-Wignored-qualifiers",
-  "-Wfloat-equal",
-  "-Wpointer-arith",
-  "-Wtype-limits",
-  "-Wempty-body",
-  "-Wstrict-prototypes",
-  "-Wswitch-default",
-  "-Wmissing-field-initializers",
-  "-Wno-pointer-sign",
-  "-Wno-unused-result",
-]);
-
 export const buildCompileSettingsKey = (ref: ContestRef, langId: LanguageId): string =>
   workspaceKey("local-compile", ref, langId);
 
@@ -76,16 +26,6 @@ export const saveCompileOverride = (storageKey: string, manualOverride: null | s
   } catch {
     // Ignore storage quota or privacy-mode errors so local runs remain usable.
   }
-};
-
-const isSupportedNativeFlag = (token: string, family: "c" | "cpp"): boolean => {
-  const standards = family === "c" ? C_STANDARDS : CPP_STANDARDS;
-  return (
-    (token.startsWith("-std=") && standards.has(token.slice(5))) ||
-    token === "-lm" ||
-    SUPPORTED_WARNINGS.has(token) ||
-    /^-O[0-3sz]$/u.test(token)
-  );
 };
 
 const LANGUAGE_LABELS = new Map([
@@ -137,17 +77,4 @@ export const formatLangDisplay = (
 export const hasLocalCompileFlags = (language: Language): boolean => {
   const family = language.toolchain?.family;
   return family === "c" || family === "cpp";
-};
-
-/** Returns flags from input text that the local runner will ignore for the given language. */
-export const findUnsupportedLocalFlags = (text: string, language: Language): readonly string[] => {
-  const tokens = text.match(/\S+/gu) ?? [];
-  if (tokens.length === 0) {
-    return [];
-  }
-  const family = language.toolchain?.family;
-  if (family === "c" || family === "cpp") {
-    return tokens.filter((token) => !isSupportedNativeFlag(token, family));
-  }
-  return family === "python" ? tokens : [];
 };
