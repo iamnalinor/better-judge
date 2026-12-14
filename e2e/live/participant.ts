@@ -31,7 +31,7 @@ export function link(path: string) {
 }
 
 export const workspace = (contest: Contest) =>
-  link(`/contest/${contest.id}/problem/${problemA(contest).id}`);
+  link(`/contests/${contest.id}/problem/${problemA(contest).id}`);
 
 export async function signIn(page: Page, user: User = alice, password = user.password) {
   await page.getByLabel("Логин", { exact: true }).fill(user.login);

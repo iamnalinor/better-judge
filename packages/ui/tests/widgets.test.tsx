@@ -64,7 +64,7 @@ describe("header widgets", () => {
 
     const view = render(
       <ContestAppProvider app={app} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <ContestNavTabs />
         </MemoryRouter>
       </ContestAppProvider>,
@@ -72,11 +72,11 @@ describe("header widgets", () => {
 
     expect(await screen.findByRole("link", { name: "Задачи" })).toHaveAttribute(
       "href",
-      "/ejudge/contest/2401",
+      "/ejudge/contests/2401",
     );
     expect(screen.getByRole("link", { name: "Посылки" })).toHaveAttribute(
       "href",
-      "/ejudge/contest/2401/runs",
+      "/ejudge/contests/2401/runs",
     );
     expect(screen.queryByRole("link", { name: "Результаты" })).toBeNull();
 
@@ -97,7 +97,7 @@ describe("header widgets", () => {
 
     expect(await screen.findByRole("link", { name: "Результаты" })).toHaveAttribute(
       "href",
-      "/ejudge/contest/2401/standings",
+      "/ejudge/contests/2401/standings",
     );
     view.unmount();
     app.dispose();
@@ -110,7 +110,7 @@ describe("header widgets", () => {
     });
     const first = render(
       <ContestAppProvider app={withoutCatalog} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <BackToContestsLink />
         </MemoryRouter>
       </ContestAppProvider>,
@@ -128,7 +128,7 @@ describe("header widgets", () => {
     });
     render(
       <ContestAppProvider app={withCatalog} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <BackToContestsLink label="Все контесты" />
         </MemoryRouter>
       </ContestAppProvider>,
@@ -214,7 +214,7 @@ describe("header widgets", () => {
 
     render(
       <ContestAppProvider app={app} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <AccountMenu />
         </MemoryRouter>
       </ContestAppProvider>,
@@ -254,7 +254,7 @@ describe("header widgets", () => {
 
     render(
       <ContestAppProvider app={app} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <DeadlineBadge />
         </MemoryRouter>
       </ContestAppProvider>,
@@ -293,7 +293,7 @@ describe("header widgets", () => {
 
     render(
       <ContestAppProvider app={app} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <DeadlineBadge compact />
         </MemoryRouter>
       </ContestAppProvider>,
@@ -317,7 +317,7 @@ describe("header widgets", () => {
     });
     render(
       <ContestAppProvider app={app} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <DeadlineBadge />
           <DeadlineBadge compact />
         </MemoryRouter>
@@ -351,7 +351,7 @@ describe("header widgets", () => {
 
     render(
       <ContestAppProvider app={app} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <DeadlineBadge />
         </MemoryRouter>
       </ContestAppProvider>,
@@ -386,7 +386,7 @@ describe("header widgets", () => {
 
     render(
       <ContestAppProvider app={app} router={adapter}>
-        <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
           <DeadlineBadge />
         </MemoryRouter>
       </ContestAppProvider>,

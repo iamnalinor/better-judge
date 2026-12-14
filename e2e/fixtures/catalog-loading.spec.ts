@@ -172,7 +172,7 @@ test("shows the full submission number at desktop and mobile widths", async ({ p
   await mockContestResponses(page, {
     runRows: [{ run_id: id, prob_id: 1, status: 0, run_time: 1 }],
   });
-  for (const path of ["/contest/77/runs?", "/contest/77/problem/1?tab=runs&"]) {
+  for (const path of ["/contests/77/runs?", "/contests/77/problem/1?tab=runs&"]) {
     await page.goto(`${path}provider=ejudge&target=${FIXTURE_TARGET}`);
     const number = page.getByText(String(id), { exact: true });
     await expect(number).toBeVisible();
@@ -213,7 +213,7 @@ test("shows a copyable restore failure and retries the same direct link", async 
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await mockContestResponses(page, { firstCatalogFailure: 503 });
-  const path = `/contest/77/runs?provider=ejudge&target=${FIXTURE_TARGET}`;
+  const path = `/contests/77/runs?provider=ejudge&target=${FIXTURE_TARGET}`;
   await page.goto(path);
   await expect(
     page.getByRole("heading", { name: "Не удалось восстановить вход в eJudge" }),
@@ -228,7 +228,7 @@ test("shows a copyable restore failure and retries the same direct link", async 
       async () => await page.evaluate(async () => await globalThis.navigator.clipboard.readText()),
     )
     .toBe(await diagnostic.textContent());
-  await expect(page).toHaveURL(/\/contest\/77\/runs\?/u);
+  await expect(page).toHaveURL(/\/contests\/77\/runs\?/u);
   await page.setViewportSize({ width: 320, height: 844 });
   const retry = page.getByRole("button", { name: "Повторить", exact: true });
   const signIn = page.getByRole("link", { name: "Войти заново", exact: true });
@@ -245,7 +245,7 @@ test("shows a copyable restore failure and retries the same direct link", async 
   expect(next.x + next.width).toBeLessThanOrEqual(320);
   await retry.click();
   await expect(page.getByRole("heading", { name: "Мои посылки" })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/contest/77/runs");
+  expect(new URL(page.url()).pathname).toBe("/contests/77/runs");
 });
 
 test("manual sign-in returns to the same submission and anchor after restore failure", async ({
@@ -256,7 +256,7 @@ test("manual sign-in returns to the same submission and anchor after restore fai
     firstCatalogFailure: 503,
     runRows: [{ run_id: id, prob_id: 1, status: 0, run_time: 1 }],
   });
-  const path = `/contest/77/problem/1?provider=ejudge&target=${FIXTURE_TARGET}&tab=runs&run=${id}#fixture-anchor`;
+  const path = `/contests/77/problem/1?provider=ejudge&target=${FIXTURE_TARGET}&tab=runs&run=${id}#fixture-anchor`;
   await page.goto(path);
   const signIn = page.getByRole("link", { name: "Войти заново", exact: true });
   const href = await signIn.getAttribute("href");
@@ -276,7 +276,7 @@ test("a contest that cannot be opened offers the way out as a button before the 
   const query = new URLSearchParams({
     provider: "ejudge",
     target: FIXTURE_TARGET,
-    next: `/contest/77/problem/1?provider=ejudge&target=${FIXTURE_TARGET}`,
+    next: `/contests/77/problem/1?provider=ejudge&target=${FIXTURE_TARGET}`,
   });
   await page.goto(`/login?${query}`);
   await expect(page.getByRole("heading", { name: "Не удалось открыть контест №77" })).toBeVisible();
@@ -326,7 +326,7 @@ for (const [width, row, plate] of [
   }) => {
     await mockContestResponses(page);
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/contest/77/problem/1?provider=ejudge&target=${FIXTURE_TARGET}`);
+    await page.goto(`/contests/77/problem/1?provider=ejudge&target=${FIXTURE_TARGET}`);
     const nav = page.getByRole("navigation", { name: "Разделы контеста" });
     await expect(nav.locator('[aria-current="page"]')).toHaveText("Задачи");
     await expect
@@ -386,7 +386,7 @@ test("pagination of eight pages fits a 320px screen and keeps the wide bar on de
       run_time: 1,
     })),
   });
-  await page.goto(`/contest/77/runs?provider=ejudge&target=${FIXTURE_TARGET}`);
+  await page.goto(`/contests/77/runs?provider=ejudge&target=${FIXTURE_TARGET}`);
   const bar = page.getByRole("navigation", { name: "Страницы" });
   await expect(bar).toHaveText(/1–20 из 150/u);
   /** The bar as it stands at a width: the buttons that take space, the ellipses, the page's own width. */

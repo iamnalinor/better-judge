@@ -61,7 +61,7 @@ const mountWorkspace = async (runner?: Runner, sampleCount = 1) => {
 
   render(
     <ContestAppProvider app={app} router={adapter}>
-      <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+      <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
         <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
       </MemoryRouter>
     </ContestAppProvider>,

@@ -470,19 +470,19 @@ describe("Toast action links", () => {
         durationMs: 0,
         action: {
           label: "Открыть посылку",
-          href: "/ejudge/contest/2401/runs/7",
+          href: "/ejudge/contests/2401/runs/7",
           onClick: onActionClick,
         },
       });
     });
 
     const link = screen.getByRole("link", { name: "Открыть посылку" });
-    expect(link).toHaveAttribute("href", "/ejudge/contest/2401/runs/7");
+    expect(link).toHaveAttribute("href", "/ejudge/contests/2401/runs/7");
     expect(link).toHaveAttribute("data-router-link", "");
     expect(screen.queryByRole("button", { name: "Открыть посылку" })).not.toBeInTheDocument();
 
     await user.click(link);
-    expect(navigated).toEqual(["/ejudge/contest/2401/runs/7"]);
+    expect(navigated).toEqual(["/ejudge/contests/2401/runs/7"]);
     expect(onActionClick).toHaveBeenCalledTimes(1);
 
     app.dispose();

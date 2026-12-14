@@ -103,7 +103,7 @@ export const mountWorkspace = (session: ContestSession) => {
   app.setSession(session);
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
-      <MemoryRouter initialEntries={["/ejudge/contest/2401/problem/1"]}>
+      <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
         <LocationLine />
         <ProblemWorkspace />
       </MemoryRouter>

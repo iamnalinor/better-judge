@@ -23,11 +23,11 @@ const TestLayout = (): JSX.Element => <div data-testid="layout" />;
 const ROUTE_SCREENS = [
   ["<index>", ContestsView],
   ["login", LoginView],
-  ["contest/:contestId", ProblemWorkspace],
-  ["contest/:contestId/problem/:problemId?", ProblemWorkspace],
-  ["contest/:contestId/runs", RunsView],
-  ["contest/:contestId/runs/:runId", RunDetailView],
-  ["contest/:contestId/standings", StandingsView],
+  ["contests/:contestId", ProblemWorkspace],
+  ["contests/:contestId/problem/:problemId?", ProblemWorkspace],
+  ["contests/:contestId/runs", RunsView],
+  ["contests/:contestId/runs/:runId", RunDetailView],
+  ["contests/:contestId/standings", StandingsView],
   ["*", NotFoundView],
 ] as const;
 
@@ -97,12 +97,12 @@ describe("reactRouterAdapter and monaco-preload", () => {
     expect(mock.useLocation().pathname).toBe(adapter.basePath);
 
     render(
-      <MemoryRouter initialEntries={["/ejudge/contest/2401/runs"]}>
+      <MemoryRouter initialEntries={["/ejudge/contests/2401/runs"]}>
         <AdapterProbe adapter={adapter} />
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId("path")).toHaveTextContent("/ejudge/contest/2401/runs");
+    expect(screen.getByTestId("path")).toHaveTextContent("/ejudge/contests/2401/runs");
     expect(screen.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/ejudge/login");
   });
 

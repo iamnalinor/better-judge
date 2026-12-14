@@ -173,7 +173,7 @@ describe("login screen", () => {
     await user.click(submit);
 
     await waitFor(() => {
-      expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/contest/2401/problem/7");
+      expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/contests/2401/problem/7");
     });
     expect(login).toHaveBeenCalledTimes(1);
     expect(login.mock.calls[0]?.[0]).toEqual(TEST_CONTEST_REF);
@@ -195,7 +195,7 @@ describe("login screen", () => {
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/contest/2401/runs");
+      expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/contests/2401/runs");
     });
     expect(hasPasswordInMutationCache(app)).toBe(false);
     app.dispose();
@@ -222,7 +222,7 @@ describe("login screen", () => {
     await user.click(submit);
 
     await waitFor(() => {
-      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge\/contest\/2401\//u);
+      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge\/contests\/2401\//u);
     });
     expect(login).toHaveBeenCalledTimes(1);
     expect(login.mock.calls[0]?.[1]).toEqual({ login: "hse26111", password: "s3cret" });
@@ -356,7 +356,7 @@ describe("login screen", () => {
       await app.queryClient.resumePausedMutations();
     });
     await waitFor(() => {
-      expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/contest/2401/problem/7");
+      expect(screen.getByTestId("location")).toHaveTextContent("/ejudge/contests/2401/problem/7");
     });
     expect(login).toHaveBeenCalledTimes(1);
     expect(login.mock.calls[0]?.[1]).toEqual({ login: "hse26111", password: "s3cret" });
@@ -448,7 +448,7 @@ describe("login screen", () => {
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge\/contest\/2401\//u);
+      expect(screen.getByTestId("location")).toHaveTextContent(/^\/ejudge\/contests\/2401\//u);
     });
     expect(app.getSessionUser(TEST_CONTEST_REF)?.login).toBe("student1");
     expect(logger.text()).toContain("Credential store failed");
@@ -654,7 +654,7 @@ describe("account password manager", () => {
 });
 
 /** The address sign-in returns to: contest 2401 with the account already signed in. */
-const ACCOUNT_DESTINATION = "/ejudge/login?next=/ejudge/contest/2401";
+const ACCOUNT_DESTINATION = "/ejudge/login?next=/ejudge/contests/2401";
 
 /** A signed-in account at the address a sign-in returns to. */
 const mountAccountAt = async (provider: ContestProvider) => {

@@ -44,21 +44,21 @@ describe("contestHref and patterns", () => {
     for (const base of ["", "/"]) {
       expect(contestHref.list(base)).toBe("/");
       expect(contestHref.login(base)).toBe("/login");
-      expect(contestHref.problem(base, "2401")).toBe("/contest/2401");
-      expect(contestHref.problem(base, "2401", "13")).toBe("/contest/2401/problem/13");
-      expect(contestHref.runs(base, "2401")).toBe("/contest/2401/runs");
-      expect(contestHref.run(base, "2401", "47")).toBe("/contest/2401/runs/47");
-      expect(contestHref.standings(base, "2401")).toBe("/contest/2401/standings");
+      expect(contestHref.problem(base, "2401")).toBe("/contests/2401");
+      expect(contestHref.problem(base, "2401", "13")).toBe("/contests/2401/problem/13");
+      expect(contestHref.runs(base, "2401")).toBe("/contests/2401/runs");
+      expect(contestHref.run(base, "2401", "47")).toBe("/contests/2401/runs/47");
+      expect(contestHref.standings(base, "2401")).toBe("/contests/2401/standings");
     }
 
     for (const base of ["ejudge", "/ejudge", "/ejudge/", "///ejudge///"]) {
       expect(contestHref.list(base)).toBe("/ejudge");
       expect(contestHref.login(base)).toBe("/ejudge/login");
-      expect(contestHref.problem(base, "2401")).toBe("/ejudge/contest/2401");
-      expect(contestHref.problem(base, "2401", "A")).toBe("/ejudge/contest/2401/problem/A");
-      expect(contestHref.runs(base, "2401")).toBe("/ejudge/contest/2401/runs");
-      expect(contestHref.run(base, "2401", "47")).toBe("/ejudge/contest/2401/runs/47");
-      expect(contestHref.standings(base, "2401")).toBe("/ejudge/contest/2401/standings");
+      expect(contestHref.problem(base, "2401")).toBe("/ejudge/contests/2401");
+      expect(contestHref.problem(base, "2401", "A")).toBe("/ejudge/contests/2401/problem/A");
+      expect(contestHref.runs(base, "2401")).toBe("/ejudge/contests/2401/runs");
+      expect(contestHref.run(base, "2401", "47")).toBe("/ejudge/contests/2401/runs/47");
+      expect(contestHref.standings(base, "2401")).toBe("/ejudge/contests/2401/standings");
     }
   });
 

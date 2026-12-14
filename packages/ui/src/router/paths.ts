@@ -1,11 +1,14 @@
+/** The first segment of every contest route; `contestHref` and `parseContestPath` share it. */
+const CONTESTS = "contests";
+
 export const CONTEST_ROUTE_PATTERNS = {
   list: "",
   login: "login",
-  contest: "contest/:contestId",
-  problem: "contest/:contestId/problem/:problemId?",
-  runs: "contest/:contestId/runs",
-  run: "contest/:contestId/runs/:runId",
-  standings: "contest/:contestId/standings",
+  contest: "contests/:contestId",
+  problem: "contests/:contestId/problem/:problemId?",
+  runs: "contests/:contestId/runs",
+  run: "contests/:contestId/runs/:runId",
+  standings: "contests/:contestId/standings",
 } as const;
 
 const trimSlashes = (value: string): string => {
@@ -50,20 +53,20 @@ export const contestHref = {
   login: (basePath = ""): string => joinContestPath(basePath, "login"),
   problem: (basePath: string, contestId: string, problemId = ""): string =>
     problemId === ""
-      ? joinContestPath(basePath, "contest", encodeSegment(contestId))
+      ? joinContestPath(basePath, CONTESTS, encodeSegment(contestId))
       : joinContestPath(
           basePath,
-          "contest",
+          CONTESTS,
           encodeSegment(contestId),
           "problem",
           encodeSegment(problemId),
         ),
   runs: (basePath: string, contestId: string): string =>
-    joinContestPath(basePath, "contest", encodeSegment(contestId), "runs"),
+    joinContestPath(basePath, CONTESTS, encodeSegment(contestId), "runs"),
   run: (basePath: string, contestId: string, runId: string): string =>
-    joinContestPath(basePath, "contest", encodeSegment(contestId), "runs", encodeSegment(runId)),
+    joinContestPath(basePath, CONTESTS, encodeSegment(contestId), "runs", encodeSegment(runId)),
   standings: (basePath: string, contestId: string): string =>
-    joinContestPath(basePath, "contest", encodeSegment(contestId), "standings"),
+    joinContestPath(basePath, CONTESTS, encodeSegment(contestId), "standings"),
 };
 
 export type ParsedContestRoute =
@@ -146,7 +149,7 @@ export const parseContestPath = (pathname: string, basePath = ""): ParsedContest
   if (parts.length === 1 && parts[0] === "login") {
     return { kind: "login" };
   }
-  if (parts[0] === "contest" && parts[1] !== undefined && parts[1] !== "") {
+  if (parts[0] === CONTESTS && parts[1] !== undefined && parts[1] !== "") {
     return parseContestSubpath(safeDecode(parts[1]), parts);
   }
   return { kind: "unknown" };

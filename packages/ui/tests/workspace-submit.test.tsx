@@ -113,7 +113,7 @@ describe("workspace submission", () => {
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     await settle();
     expect(screen.getByTestId("location").textContent).toBe(
-      "/ejudge/contest/2401/problem/1?tab=runs&run=17",
+      "/ejudge/contests/2401/problem/1?tab=runs&run=17",
     );
     expect(app.queryClient.getQueryState(preview)?.isInvalidated).toBe(true);
     expect(app.queryClient.getQueryState(otherPreview)?.isInvalidated).toBe(false);
@@ -134,7 +134,7 @@ describe("workspace submission", () => {
     runs.mockClear();
     receipt.resolve({ runId: runId("17") });
     await settle();
-    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/2");
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contests/2401/problem/2");
     expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
     expect(runs.mock.calls.map(([filter]) => filter)).toEqual([{}]);
     const key = contestQueryKeys.runs(TEST_CONTEST_REF, TEST_USER.id, problem.id);
@@ -216,7 +216,7 @@ describe("workspace submission", () => {
       await settle();
 
       const shouldUpdate = mode !== "otherUser";
-      expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/2");
+      expect(screen.getByTestId("location").textContent).toBe("/ejudge/contests/2401/problem/2");
       expect(screen.getByRole("button", { name: /^A\./u })).toHaveAccessibleName(
         shouldUpdate ? /42\/75/u : /0\/75/u,
       );
@@ -285,7 +285,7 @@ describe("workspace submission", () => {
     await settle();
     expect(submit).toHaveBeenCalledOnce();
     expect(screen.getByTestId("location").textContent).toBe(
-      "/ejudge/contest/2401/problem/1?tab=runs&run=1",
+      "/ejudge/contests/2401/problem/1?tab=runs&run=1",
     );
     expect(scroll).toHaveBeenCalledOnce();
     app.dispose();
@@ -330,7 +330,7 @@ describe("workspace submission", () => {
     });
     receipt.resolve({ runId: runId("17") });
     await settle();
-    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/1");
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contests/2401/problem/1");
     expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
     app.dispose();
   });
@@ -413,7 +413,7 @@ describe("workspace submission", () => {
     );
     await settle();
     expect(screen.getByTestId("location")).toHaveTextContent(
-      "/ejudge/contest/2401/problem/1?tab=runs",
+      "/ejudge/contests/2401/problem/1?tab=runs",
     );
     expect(runs.mock.calls.length).toBeGreaterThan(runsBefore);
     expect(screen.queryByRole("alert")).toBeNull();

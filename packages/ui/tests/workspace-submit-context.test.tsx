@@ -69,7 +69,7 @@ describe("submission context", () => {
       receipt.resolve({ runId: runId("17") });
       await settle();
       expect(submit).toHaveBeenCalledOnce();
-      expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/1");
+      expect(screen.getByTestId("location").textContent).toBe("/ejudge/contests/2401/problem/1");
       app.dispose();
     },
   );
@@ -92,7 +92,7 @@ describe("submission context", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("Результат отправки неизвестен");
       await click("Проверить посылки");
       expect(screen.getByTestId("location").textContent).toBe(
-        "/ejudge/contest/2401/problem/1?tab=runs",
+        "/ejudge/contests/2401/problem/1?tab=runs",
       );
       expect(screen.queryByRole("alert")).toBeNull();
       app.dispose();
@@ -119,7 +119,7 @@ describe("submission context", () => {
     await click(/^A\./u);
     second.resolve({ runId: runId("18") });
     await settle();
-    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contest/2401/problem/1");
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contests/2401/problem/1");
     expect(screen.getByRole("alert")).toHaveTextContent("Результат отправки неизвестен");
     await click("Скрыть");
     await click(/^B\./u);
@@ -177,7 +177,7 @@ describe("submission context", () => {
     expect(submit).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByTestId("location").textContent).toBe(
-      "/ejudge/contest/2401/problem/1?tab=runs&run=17",
+      "/ejudge/contests/2401/problem/1?tab=runs&run=17",
     );
     app.dispose();
   });

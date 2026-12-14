@@ -22,7 +22,7 @@ import {
   type ErrorCopy,
   installClassicScrollbarFade,
 } from "@better-judge/ui";
-import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
+import { createContestRoutes } from "@better-judge/ui/react-router";
 
 import { AppShellError, createMockAppShell } from "./app-shell.tsx";
 import { createDevAdapters, DEFAULT_DEV_CONTEST_ID } from "./dev-adapter.ts";
@@ -35,10 +35,9 @@ import { createLazyEjudgeProvider } from "./lazy-ejudge-provider.ts";
 import { acceptedSessions } from "./live/accepted-sessions.ts";
 import { createLazyLiveRunner } from "./live/lazy-runner.ts";
 import { seedSession } from "./live/seed-session.ts";
+import { standRouter } from "./live/stand-router.tsx";
 import { liveTarget } from "./live/target.ts";
 import { createSavedAccount, createSavedSessions } from "./saved-sessions.ts";
-
-const mockRouterAdapter = reactRouterAdapter("");
 
 const contestInstance = {
   origin: globalThis.location.origin,
@@ -195,7 +194,7 @@ const Workbench = () => {
   }, [tweaks.localRunMode]);
 
   return (
-    <ContestAppProvider app={reactiveApp} router={mockRouterAdapter}>
+    <ContestAppProvider app={reactiveApp} router={standRouter}>
       <RouterProvider router={router} />
       <DevCaptchaDialog captcha={captcha} />
     </ContestAppProvider>
@@ -207,7 +206,7 @@ const MockAppRoot = () => {
   return liveTarget === undefined ? (
     <Workbench />
   ) : (
-    <ContestAppProvider app={app} router={mockRouterAdapter}>
+    <ContestAppProvider app={app} router={standRouter}>
       <RouterProvider router={router} />
     </ContestAppProvider>
   );
