@@ -1,10 +1,9 @@
-import { type ChangeEvent, type JSX, useLayoutEffect, useRef, useState } from "react";
+import { type ChangeEvent, type JSX, useLayoutEffect, useRef } from "react";
 
 import { type Language, type LanguageId, redactDiagnosticSecrets } from "@better-judge/contract";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { Clip } from "../../kit/primitives/icons.tsx";
-import { CopyIcon } from "../parts/copy-icon.tsx";
 import { detectLanguageFamily, languageForFile } from "./language-detect.ts";
 
 /** A loaded file replaces the code and, when its language differs, switches the picker with a note. */
@@ -51,8 +50,6 @@ export const EditorFileUpload = ({
   readonly tall?: boolean;
 }): JSX.Element => {
   const generationRef = useRef(0);
-  const readErrorRef = useRef<HTMLSpanElement>(null);
-  const [readError, setReadError] = useState<null | string>(null);
 
   useLayoutEffect(
     () => () => {
@@ -69,13 +66,12 @@ export const EditorFileUpload = ({
       return;
     }
     const generation = ++generationRef.current;
-    setReadError(null);
     let content: string;
     try {
       content = await file.text();
     } catch (error) {
       if (generation === generationRef.current) {
-        setReadError(
+        globalThis.alert(
           redactDiagnosticSecrets(
             `Не удалось прочитать файл ${JSON.stringify(file.name)}. ${fileReadReason(error)}`,
           ),
@@ -89,33 +85,19 @@ export const EditorFileUpload = ({
   };
 
   return (
-    <div className={`flex items-center gap-2 ${readError === null ? "flex-none" : "min-w-0"}`}>
-      <label
-        className={`hov relative flex flex-none cursor-pointer items-center gap-1.5 rounded-md not-disabled:hover:bg-wash ${tall ? "h-11 min-w-11 justify-center border border-rule bg-card px-2.5 text-subhead text-ink sm:px-3.5" : "h-8 px-2 text-footnote text-muted @min-[440px]:px-2.5"}`}
-        title="Загрузить файл"
-      >
-        <Clip size={tall ? 16 : 15} />
-        <span className={tall ? "hidden sm:inline" : "hidden @min-[440px]:inline"}>Загрузить</span>
-        <input
-          accept=".c,.cpp,.cc,.cxx,.h,.hpp,.py,.txt"
-          aria-label="Загрузить файл"
-          className="absolute size-px opacity-0"
-          onChange={handleFileChange}
-          type="file"
-        />
-      </label>
-      {readError !== null && (
-        <div className="flex min-w-0 items-center gap-1 text-caption text-bad" role="alert">
-          <span
-            className={`min-w-0 overflow-y-auto wrap-break-word whitespace-pre-wrap ${tall ? "max-h-11" : "max-h-8"}`}
-            ref={readErrorRef}
-            tabIndex={0}
-          >
-            {readError}
-          </span>
-          <CopyIcon compact copySource={readErrorRef} text={readError} title="Скопировать ошибку" />
-        </div>
-      )}
-    </div>
+    <label
+      className={`hov relative flex flex-none cursor-pointer items-center gap-1.5 rounded-md not-disabled:hover:bg-wash ${tall ? "h-11 min-w-11 justify-center border border-rule bg-card px-2.5 text-subhead text-ink sm:px-3.5" : "h-8 px-2 text-footnote text-muted @min-[440px]:px-2.5"}`}
+      title="Загрузить файл"
+    >
+      <Clip size={tall ? 16 : 15} />
+      <span className={tall ? "hidden sm:inline" : "hidden @min-[440px]:inline"}>Загрузить</span>
+      <input
+        accept=".c,.cpp,.cc,.cxx,.h,.hpp,.py,.txt"
+        aria-label="Загрузить файл"
+        className="absolute size-px opacity-0"
+        onChange={handleFileChange}
+        type="file"
+      />
+    </label>
   );
 };

@@ -53,14 +53,19 @@ describe("workspace source upload", () => {
     vi.spyOn(broken, "text").mockRejectedValue(
       new DOMException("Cannot read data SID=fixture-secret", "NotReadableError"),
     );
-    await user.upload(input, broken);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(
-      'Не удалось прочитать файл "broken.c". NotReadableError: Cannot read data SID=[скрыто]',
-    );
-    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-    expect(await navigator.clipboard.readText()).toBe(alert.textContent);
-    expect(editor).toHaveValue("new\n");
-    app.dispose();
+    const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
+    try {
+      await user.upload(input, broken);
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(alert).toHaveBeenCalledWith(
+        'Не удалось прочитать файл "broken.c". NotReadableError: Cannot read data SID=[скрыто]',
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Скопировать ошибку" })).toBeNull();
+      expect(editor).toHaveValue("new\n");
+    } finally {
+      alert.mockRestore();
+      app.dispose();
+    }
   });
 });
