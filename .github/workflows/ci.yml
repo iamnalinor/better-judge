@@ -33,6 +33,10 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Check that the lockfile matches the workspace manifests
+        run: |
+          bun install --lockfile-only --ignore-scripts
+          git diff --exit-code -- bun.lock
       - run: bun install --frozen-lockfile
       - if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -41,10 +45,18 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - run: bun run lint
       - run: bun run test
-      - run: bun run build
-      - run: bun run --cwd packages/runner playwright install --with-deps chromium
+      - name: Check that the package build discards stale workspace output
+        run: |
+          mkdir -p packages/contract/dist
+          touch packages/contract/dist/removed.{js,d.ts}
+          bun run build
+          test ! -e packages/better-judge/dist/contract/removed.js
+          test ! -e packages/better-judge/dist/contract/removed.d.ts
+      - run: bun run lint:bundle
+      - run: bunx --no-install playwright install --with-deps chromium
       - run: bun --cwd packages/runner test:browser
       - run: bun --cwd e2e test:fixtures
+      - run: bun run verify-pack
 
   ejudge-e2e:
     name: ejudge-e2e (${{ matrix.EJUDGE_TAG }})

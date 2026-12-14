@@ -9,7 +9,7 @@
     "e2e"
   ],
   "scripts": {
-    "lint": "bun run lint:format && bun run typecheck && bun run lint:eslint && bun run lint:knip && bun run lint:dup && bun run lint:arch && bun run lint:bundle",
+    "lint": "bun run lint:format && bun run typecheck && bun run lint:eslint && bun run lint:knip && bun run lint:dup && bun run lint:arch",
     "lint:format": "biome format .",
     "lint:eslint": "eslint . --max-warnings 0 --cache --cache-location .cache/eslint/",
     "typecheck": "tsc -b && tsc -p tsconfig.json && for f in packages/*/tsconfig.json apps/*/tsconfig.json e2e/tsconfig.json; do tsc -p \"$f\" || exit 1; done",
@@ -18,9 +18,11 @@
     "lint:arch": "depcruise packages apps e2e --config .dependency-cruiser.mjs",
     "lint:bundle": "bun run --cwd apps/mock check-bundle",
     "test": "tsc -b && vitest run",
-    "build": "tsc -b && bun run --cwd apps/mock build",
+    "build": "bun run clean && tsc -b && bun packages/better-judge/scripts/build.ts && bun run --cwd apps/mock build",
     "prepare": "lefthook install",
-    "clean": "rm -rf .cache/tsc packages/*/dist"
+    "clean": "rm -rf .cache/tsc packages/*/dist",
+    "version": "bun scripts/version.ts",
+    "verify-pack": "node packages/better-judge/scripts/verify-pack.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -55,6 +57,7 @@
     "jsdom": "31.0.1",
     "knip": "6.50.0",
     "lefthook": "2.2.4",
+    "playwright": "1.65.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",

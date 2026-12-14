@@ -24,7 +24,7 @@ bun run --cwd apps/mock dev
 
 ## Проверяемый выпуск пакета
 
-[Publish verified Better Judge](.github/workflows/publish-verified.yml) готовит аттестованные выпуски из `main` исходного репозитория. Workflow сверяет первый родительский коммит с `source_sha`, проверяет, что release-коммит меняет только версии пакетов, и тестирует собранный архив. Пробный запуск по умолчанию заканчивается на проверке архива. Для выпуска нужны [упаковщик из #10](https://github.com/iamnalinor/better-judge/pull/10), явный параметр `publish` и переменная `ATTESTED_RELEASE_ENABLED=true`.
+[Publish verified Better Judge](.github/workflows/publish-verified.yml) готовит аттестованные выпуски из `main` исходного репозитория. Workflow сверяет первый родительский коммит с `source_sha`, проверяет, что release-коммит меняет только версии пакетов, и тестирует собранный архив. Пробный запуск по умолчанию заканчивается на проверке архива. Для выпуска нужны явный параметр `publish` и переменная `ATTESTED_RELEASE_ENABLED=true`.
 
 При выпуске GitHub аттестует один архив и файл `SHA256SUMS` в одном заявлении. Workflow публикует проверенный архив с тегом `next`, сверяет тег `latest` с его значением до выпуска, затем скачивает пакет заново и сравнивает контрольную сумму и байты.
 
@@ -43,3 +43,7 @@ bash .github/scripts/verify-release-archive.sh ./better-judge.tgz SHA512_SRI REL
 - [Расширение для браузера](apps/extension/README.md)
 
 Для проверки изменений запусти `bun run lint` и `bun run test`. Команда `bun run build` собирает проект.
+
+## Лицензия
+
+Код Better Judge распространяется по [PolyForm Noncommercial 1.0.0](LICENSE) (PolyForm-Noncommercial-1.0.0). Сторонние зависимости и материалы сохраняют лицензии и уведомления своих правообладателей.
