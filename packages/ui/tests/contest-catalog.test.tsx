@@ -62,7 +62,7 @@ it("orders one catalog strictly by contest ID ascending and keeps links with and
   expect(links[3]).toHaveAttribute("href", "/ejudge/contests/4");
   expect(links[1]).toHaveAttribute(
     "href",
-    "/ejudge/login?contestId=2&next=%2Fejudge%2Fcontest%2F2",
+    "/ejudge/login?contestId=2&next=%2Fejudge%2Fcontests%2F2",
   );
   expect(screen.getAllByRole("heading")).toHaveLength(1);
   app.dispose();

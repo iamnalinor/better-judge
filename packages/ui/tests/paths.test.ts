@@ -32,11 +32,11 @@ describe("contestHref and patterns", () => {
     expect(CONTEST_ROUTE_PATTERNS).toEqual({
       list: "",
       login: "login",
-      contest: "contest/:contestId",
-      problem: "contest/:contestId/problem/:problemId?",
-      runs: "contest/:contestId/runs",
-      run: "contest/:contestId/runs/:runId",
-      standings: "contest/:contestId/standings",
+      contest: "contests/:contestId",
+      problem: "contests/:contestId/problem/:problemId?",
+      runs: "contests/:contestId/runs",
+      run: "contests/:contestId/runs/:runId",
+      standings: "contests/:contestId/standings",
     });
   });
 
@@ -64,7 +64,7 @@ describe("contestHref and patterns", () => {
 
   it("encodes special characters in dynamic segments", () => {
     expect(contestHref.problem("/ejudge/", "c/1", "p 2")).toBe(
-      "/ejudge/contest/c%2F1/problem/p%202",
+      "/ejudge/contests/c%2F1/problem/p%202",
     );
   });
 });

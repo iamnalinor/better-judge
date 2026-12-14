@@ -187,7 +187,7 @@ describe("login screen", () => {
     const user = userEvent.setup();
     const { app } = mountLogin(
       createMockProvider(),
-      "/ejudge/login?next=%2Fejudge%2Fcontest%2F2401%2Fruns",
+      "/ejudge/login?next=%2Fejudge%2Fcontests%2F2401%2Fruns",
     );
 
     await user.type(screen.getByLabelText("Логин"), "hse26111");
