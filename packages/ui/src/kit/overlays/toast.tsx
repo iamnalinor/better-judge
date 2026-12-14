@@ -53,8 +53,7 @@ const ToastActionControl = ({
   );
 };
 
-const TONE_INDICATOR: Readonly<Record<ToastTone, string>> = {
-  info: "bg-def",
+const TONE_INDICATOR: Readonly<Record<Exclude<ToastTone, "info">, string>> = {
   success: "bg-ok",
   warning: "bg-warn",
   error: "bg-bad",
@@ -96,6 +95,7 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
   const close = (): void => {
     setLeaving(true);
   };
+  const hasDetail = item.detail !== undefined && item.detail.length > 0;
 
   return (
     <div
@@ -103,15 +103,20 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
       data-leaving={leaving ? "" : undefined}
       role="status"
     >
-      <span
-        aria-hidden="true"
-        className={`h-6 w-1 flex-none rounded-full ${TONE_INDICATOR[item.tone]}`}
-      />
+      {item.tone !== "info" && (
+        <span
+          aria-hidden="true"
+          className={`h-6 w-1 flex-none rounded-full ${TONE_INDICATOR[item.tone]}`}
+        />
+      )}
       <div className="min-w-0 flex-1">
-        <FadingText className="text-subhead font-semibold text-ink" title={item.title}>
+        <FadingText
+          className={hasDetail ? "text-subhead font-semibold text-ink" : "text-subhead text-ink"}
+          title={item.title}
+        >
           {item.title}
         </FadingText>
-        {item.detail !== undefined && item.detail.length > 0 && (
+        {hasDetail && (
           <FadingText className="text-footnote text-muted" title={item.detail}>
             {item.detail}
           </FadingText>

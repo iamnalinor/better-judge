@@ -34,7 +34,6 @@ export const useLoadedFile = ({
     onSelectLang(next.id, content);
     app.toasts.push({
       title: `Язык переключён на ${formatLangDisplay(next).label}`,
-      detail: `По файлу ${fileName}`,
     });
   };
 };
