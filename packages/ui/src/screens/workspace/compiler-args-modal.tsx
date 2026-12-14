@@ -196,7 +196,7 @@ const CompilerArgsModalBody = ({
               setDraft(event.target.value);
             }}
             placeholder={isLoadingDefault ? undefined : "Аргументы компилятора"}
-            rows={3}
+            rows={4}
             spellCheck={false}
             value={inputValue}
           />
@@ -254,7 +254,7 @@ export const CompilerArgsModal = ({
     <Modal
       onClose={onClose}
       open={activeLanguage !== undefined}
-      size="sm"
+      size="lg"
       title={`Флаги для локального запуска ${formatLangDisplay(language).label}`}
     >
       <CompilerArgsModalBody

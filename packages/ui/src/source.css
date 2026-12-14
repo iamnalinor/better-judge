@@ -667,6 +667,9 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
   .bj-modal-slot[data-size="sm"] {
     width: min(372px, 100%);
   }
+  .bj-modal-slot[data-size="lg"] {
+    width: min(500px, 100%);
+  }
   .bj-modal-card {
     position: relative;
     box-sizing: border-box;

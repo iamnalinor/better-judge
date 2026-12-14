@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 
 import { X } from "../primitives/icons.tsx";
 
-export type ModalSize = "md" | "sm";
+export type ModalSize = "lg" | "md" | "sm";
 
 export type ModalProps = {
   readonly open: boolean;
