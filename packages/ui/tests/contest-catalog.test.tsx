@@ -206,7 +206,7 @@ it("loads an account row immediately and counts only problems in the confirmed v
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Медленный");
   expect(screen.queryByRole("status", { name: "Загрузка задач" })).toBeNull();
   expect(screen.queryByText("Без расписания")).toBeNull();
-  expect(screen.getByRole("link", { name: "На сайте" })).not.toHaveAttribute("title");
+  expect(screen.getByRole("link", { name: "На сайте" })).toHaveAttribute("title", "На сайте");
   expect(screen.getByRole("link", { name: /Задача A\. Своя/u })).toHaveTextContent("WA");
   expect(await screen.findByText("0 / 4")).toBeVisible();
   const noRuns = screen.getAllByRole("link", { name: /: Нет посылок$/u });
@@ -672,6 +672,40 @@ it("renders a deadline skeleton while previews load, then the deadline date or a
     expect(screen.getByText("—")).toBeVisible();
   } finally {
     release.resolve(true);
+    app.dispose();
+  }
+});
+
+it("clamps long contest titles to two lines on desktop and exposes the full title attribute", async () => {
+  const longTitle =
+    "ДЗ 1 · Основы программирования, структуры данных, алгоритмы сортировки, динамическое программирование и графы";
+  const ref = { ...TEST_CONTEST_REF, contestId: "840" };
+  const session = createMockSession({ ref });
+  const provider = {
+    ...createMockProvider(),
+    account: {
+      login: () =>
+        Promise.resolve({
+          user: TEST_USER,
+          catalog: { load: () => Promise.resolve([{ ref, title: longTitle }]) },
+          enter: () => Promise.resolve(session),
+          logout: () => Promise.resolve(),
+        }),
+    },
+  };
+  const app = createContestApp({ provider, instance: TEST_INSTANCE });
+  await app.account?.login({ login: TEST_USER.login, password: "fixture" });
+  render(
+    <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+      <ContestsView />
+    </ContestAppProvider>,
+  );
+
+  try {
+    const link = await screen.findByRole("link", { name: longTitle });
+    expect(link).toHaveAttribute("title", longTitle);
+    expect(link).toHaveClass("md:line-clamp-2");
+  } finally {
     app.dispose();
   }
 });
