@@ -457,11 +457,23 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     const diagnostic = list.getByRole("alert");
     expect(diagnostic).toHaveTextContent(/задачи 4.*HTTP 403/u);
     expect(diagnostic).toHaveTextContent(/задачи 5.*protocol/u);
-    await user.click(within(diagnostic).getByRole("button", { name: "Скопировать ошибку" }));
+    const copy = within(diagnostic).getByRole("button", { name: "Скопировать ошибку" });
+    await user.click(copy);
     const copied = await navigator.clipboard.readText();
     expect(copied).toContain("HTTP 403");
     expect(copied).toContain("protocol");
     expect(copied).not.toMatch(/raw body|session token/u);
+
+    // The list holds the same messages without the line breaks of the copied text.
+    const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
+      "Clipboard locked by another app",
+    );
+    await user.click(copy);
+    expect(alert).toHaveBeenCalledExactlyOnceWith(
+      "Не удалось скопировать\n\nClipboard locked by another app",
+    );
+    expect(document.getSelection()?.toString()).toBe(copied.replaceAll("\n", ""));
     await user.click(task("13"));
     expect(await screen.findByText("Statement 13")).toBeVisible();
     expect(placeholders()).toHaveLength(0);

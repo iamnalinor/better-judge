@@ -12,8 +12,15 @@ type CopyIconProps = {
   readonly copySource?: RefObject<HTMLElement | null>;
 };
 
+/** Blocks of a container hold the same text without the line breaks that separate them. */
+const withoutWhitespace = (value: string): string => value.replaceAll(/\s/gu, "");
+
 const selectCopyText = (node: HTMLElement | null | undefined, text: string): void => {
-  if (node?.textContent !== text || !node.isConnected) {
+  if (node?.isConnected !== true) {
+    return;
+  }
+  const expected = withoutWhitespace(text);
+  if (expected === "" || withoutWhitespace(node.textContent) !== expected) {
     return;
   }
   const selection = document.getSelection();

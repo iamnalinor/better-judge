@@ -200,20 +200,27 @@ const SidebarDiagnostics = ({
   messages,
 }: {
   readonly messages: SidebarResults["diagnostics"];
-}): JSX.Element => (
-  <div className="flex items-start gap-1 px-3 py-2 text-caption text-bad" role="alert">
-    <ul className="m-0 min-w-0 flex-1 list-none space-y-1 p-0 wrap-break-word whitespace-pre-wrap">
-      {messages.map(({ key, message }) => (
-        <li key={key}>{message}</li>
-      ))}
-    </ul>
-    <CopyIcon
-      compact
-      text={messages.map(({ message }) => message).join("\n")}
-      title="Скопировать ошибку"
-    />
-  </div>
-);
+}): JSX.Element => {
+  const listRef = useRef<HTMLUListElement>(null);
+  return (
+    <div className="flex items-start gap-1 px-3 py-2 text-caption text-bad" role="alert">
+      <ul
+        className="m-0 min-w-0 flex-1 list-none space-y-1 p-0 wrap-break-word whitespace-pre-wrap"
+        ref={listRef}
+      >
+        {messages.map(({ key, message }) => (
+          <li key={key}>{message}</li>
+        ))}
+      </ul>
+      <CopyIcon
+        compact
+        copySource={listRef}
+        text={messages.map(({ message }) => message).join("\n")}
+        title="Скопировать ошибку"
+      />
+    </div>
+  );
+};
 
 export const MobileProblemStrip = ({
   activeProblemId,
