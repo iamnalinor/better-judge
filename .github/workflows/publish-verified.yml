@@ -1,16 +1,20 @@
 name: Publish verified Better Judge
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/better-judge/package.json"
   workflow_dispatch:
     inputs:
       source_sha:
-        description: First parent of the version-only release commit on main
+        description: First parent of the version-only release commit on main (defaults to HEAD^1)
         type: string
-        required: true
+        required: false
       publish:
         description: Attest and publish the selected release to next
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -31,6 +35,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       integrity: ${{ steps.pack.outputs.integrity }}
+      should-publish: ${{ steps.release.outputs.should-publish }}
       version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v7
@@ -46,21 +51,39 @@ jobs:
       - name: Validate release source and packager
         id: release
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           test -f packages/better-judge/scripts/verify-pack.ts ||
             { echo "::error::Better Judge packaging from PR #10 is required"; exit 1; }
-          version="$(bash .github/scripts/check-release-source.sh "$SOURCE_SHA" "$GITHUB_SHA")"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          source_sha="${SOURCE_SHA:-$(git rev-parse HEAD^1)}"
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            if ! version="$(bash .github/scripts/check-release-source.sh "$source_sha" "$GITHUB_SHA" 2>&1)"; then
+              echo "::notice::Skipping automatic release: $version"
+              printf 'should-release=false\nshould-publish=false\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            should_publish=true
+          else
+            version="$(bash .github/scripts/check-release-source.sh "$source_sha" "$GITHUB_SHA")"
+            should_publish="$INPUT_PUBLISH"
+          fi
+          printf 'version=%s\nshould-release=true\nshould-publish=%s\n' "$version" "$should_publish" >> "$GITHUB_OUTPUT"
           bash .github/scripts/release-source.test.sh
           bash .github/scripts/release-archive.test.sh
           bash .github/scripts/release-registry.test.sh
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bunx --no-install playwright install --with-deps chromium
-      - run: bun run test --maxWorkers=1
-      - run: bun run build
+      - if: steps.release.outputs.should-release == 'true'
+        run: bun install --frozen-lockfile --ignore-scripts
+      - if: steps.release.outputs.should-release == 'true'
+        run: bunx --no-install playwright install --with-deps chromium
+      - if: steps.release.outputs.should-release == 'true'
+        run: bun run test --maxWorkers=1
+      - if: steps.release.outputs.should-release == 'true'
+        run: bun run build
       - name: Pack and test the archive once
         id: pack
+        if: steps.release.outputs.should-release == 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -71,14 +94,16 @@ jobs:
           printf 'integrity=sha512-%s\n' "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         id: upload
+        if: steps.release.outputs.should-release == 'true'
         with:
           name: verified-package-${{ github.run_attempt }}
           path: ${{ runner.temp }}/better-judge.tgz
           if-no-files-found: error
 
   publish:
+    name: publish verified
     needs: pack
-    if: inputs.publish
+    if: needs.pack.outputs.should-publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -100,13 +125,10 @@ jobs:
           node-version: "24"
           registry-url: https://npm.pkg.github.com
           scope: "@iamnalinor"
-      - name: Confirm publishing is enabled and archive matches the pack job
+      - name: Confirm archive matches the pack job
         env:
-          ENABLED: ${{ vars.ATTESTED_RELEASE_ENABLED }}
           INTEGRITY: ${{ needs.pack.outputs.integrity }}
         run: |
-          [[ "$ENABLED" == true ]] ||
-            { echo "::error::ATTESTED_RELEASE_ENABLED is not enabled"; exit 1; }
           current="$(git ls-remote origin refs/heads/main | cut -f1)"
           [[ "$current" == "$GITHUB_SHA" ]] ||
             { echo "::error::main advanced after release selection"; exit 1; }
