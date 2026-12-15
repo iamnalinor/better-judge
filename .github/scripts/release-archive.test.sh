@@ -5,7 +5,7 @@ temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 export PATH="$temp:$PATH"
 export FIXTURE_RELEASE=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-export FIXTURE_SIGNER=iamnalinor/better-judge/.github/workflows/publish-verified.yml
+export FIXTURE_SIGNER=iamnalinor/better-judge/.github/workflows/publish.yml
 export FIXTURE_ATTESTED=true
 cat > "$temp/gh" <<'GITHUB_CLI'
 #!/usr/bin/env bash
