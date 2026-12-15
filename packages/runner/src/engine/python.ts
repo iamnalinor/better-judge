@@ -100,7 +100,10 @@ async function runPython(
   const output = new OutputCapture();
   setPythonInput(py, input);
   py.setStdout({ write: output.stdout.write });
-  py.setStderr({ write: output.stderr.write });
+  // Pyodide turns a rejected stdout write into an OSError traceback. Keep only prior diagnostics.
+  py.setStderr({
+    write: (data) => (output.stdout.overflow ? data.length : output.stderr.write(data)),
+  });
   py.FS.writeFile("main.code", new Uint8Array(program));
   const before = performance.now();
 

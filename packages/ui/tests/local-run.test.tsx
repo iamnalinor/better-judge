@@ -136,7 +136,7 @@ it("shows TL only in the verdict, even when a crash was expected", () => {
     />,
   );
   expect(screen.getByRole("button", { name: "Тест 1· TL" })).toBeVisible();
-  expect(screen.getByText("Нет вывода")).toBeVisible();
+  expect(screen.getByText("<пусто>")).toHaveClass("text-muted");
   expect(screen.queryByText(/Превышен лимит времени/u)).toBeNull();
   expect(screen.queryByText("Ошибка")).toBeNull();
   expect(screen.queryByText("Диагностика")).toBeNull();
