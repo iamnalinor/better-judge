@@ -1,4 +1,4 @@
-# Two eJudge versions from one Dockerfile (docker/ejudge/README.md).
+# Two eJudge versions from one Dockerfile (docs/ejudge.md).
 #
 # Build one service at a time to keep memory use predictable in local builds and CI.
 services:

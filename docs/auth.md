@@ -1,15 +1,14 @@
 # `@better-judge/auth`
 
-Keeps Better Judge signed in across the two ways a judge session ends. The UI package never imports
-this one: the host wires it in through the `CredentialStore` and `OnSessionExpired` interfaces of
-`@better-judge/contract`.
+The host connects the browser password manager to the UI through `CredentialStore` and
+`OnSessionExpired` from `@better-judge/contract`. See [Wiring](#wiring) for the setup.
 
-## The two scenarios
+## Session expiry and sign-out
 
-**The judge session expired** (its cookie lives for 24 hours). `createSilentReauth({ provider, credentials })`
+When a session expires, `createSilentReauth({ provider, credentials })`
 takes the password the browser holds for the account whose request failed, signs in with it once and
-returns the session after checking its account and contest. The read that failed is then repeated once;
-nothing else is repeated, so a submission is never sent again on the user's behalf.
+returns the session after checking its account and contest. The read that failed is then repeated once.
+The app never resends a submission automatically.
 Without a usable password, or when the judge refused it, the handler rejects with `sessionExpired`
 and the UI asks the user instead. After a successful automatic sign-in or a rejected stored
 password, that account and contest wait one minute before another automatic sign-in. Manual
@@ -20,9 +19,8 @@ When cancelled, the handler attempts to log out a session it received from the p
 the provider returns a session, cleanup belongs to the provider and requires enough information
 from the judge's response to identify the session.
 
-**The user signed out explicitly.** The host calls `credentials.preventSilentAccess()` while signing
-out, so the browser will not sign in silently next time and the user is asked. Only a sign-out does
-this; an expired session never does.
+When the user signs out, the host calls `credentials.preventSilentAccess()` so the browser asks
+before signing in again. Session expiry alone leaves this setting unchanged.
 
 ## Stores
 
