@@ -116,12 +116,15 @@ const assertLazyChunksValid = (
     readDistAsset(chunk.file).toString("utf8").includes("KaTeX"),
   );
   const nonWorkspaceKatex = katexChunks.filter(
-    (chunk) => !chunk.file.includes("workspace") && !chunk.file.includes("statement"),
+    (chunk) =>
+      !chunk.file.includes("katex") &&
+      !chunk.file.includes("workspace") &&
+      !chunk.file.includes("statement"),
   );
   if (katexChunks.length === 0 || nonWorkspaceKatex.length > 0) {
     const names = katexChunks.map((c) => c.file).join(", ");
     throw new Error(
-      `Expected KaTeX only in lazy workspace/statement chunks, found: ${katexChunks.length > 0 ? names : "none"}`,
+      `Expected KaTeX only in lazy katex/workspace/statement chunks, found: ${katexChunks.length > 0 ? names : "none"}`,
     );
   }
   const hasMonacoChunk = lazyJsChunks.some(
