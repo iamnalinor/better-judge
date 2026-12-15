@@ -6,27 +6,6 @@ import { mediaType, numericId } from "../client/validation.ts";
 
 const action = "download-run";
 
-export const ignoreFailure = async (task: Promise<unknown>): Promise<void> => {
-  try {
-    await task;
-  } catch {
-    // Background discovery probes fail softly and retry on next status read.
-  }
-};
-
-export const runDiscoveryRefresh = async (
-  tableTask: Promise<void> | undefined,
-  inboxTask: Promise<void>,
-  shouldAwaitInbox: boolean,
-): Promise<void> => {
-  if (!shouldAwaitInbox) {
-    void ignoreFailure(inboxTask);
-    await tableTask;
-    return;
-  }
-  await Promise.all([tableTask, inboxTask]);
-};
-
 export const parseRunRequest = (
   request?: AbortSignal | { readonly includeSource?: boolean; readonly signal?: AbortSignal },
 ): { readonly includeSource: boolean; readonly signal?: AbortSignal } => {

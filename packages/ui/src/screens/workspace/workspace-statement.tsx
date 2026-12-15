@@ -39,6 +39,7 @@ export const WorkspaceStatement = ({
     <WorkspaceStatementPane
       adjustedNow={model.adjustedNow}
       areRunsPending={problemRunsQuery.isPending}
+      clockOffsetMs={statusQuery.data?.clockOffsetMs}
       contestRef={contestRef}
       deadlineNotes={model.hasDeadlines ? (model.deadlinesQuery.data ?? []) : []}
       editorCode={model.draft.code}

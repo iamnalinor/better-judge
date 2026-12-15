@@ -27,10 +27,15 @@ const notify = (): void => {
 export const getKatexRender = (): KatexRender | null => state.render;
 
 const importKatex = async (): Promise<KatexRender> => {
-  const mod = await import("katex");
-  state.render = mod.renderToString;
-  notify();
-  return state.render;
+  try {
+    const mod = await import("katex");
+    state.render = mod.renderToString;
+    notify();
+    return state.render;
+  } catch (error) {
+    state.loading = null;
+    throw error;
+  }
 };
 
 export const loadKatex = async (): Promise<KatexRender> => {
@@ -39,6 +44,14 @@ export const loadKatex = async (): Promise<KatexRender> => {
   }
   state.loading ??= importKatex();
   return await state.loading;
+};
+
+const preloadKatex = async (): Promise<void> => {
+  try {
+    await loadKatex();
+  } catch {
+    // Keep math as plain text when the optional chunk fails to load; the next mount can retry.
+  }
 };
 
 const subscribe = (listener: () => void): (() => void) => {
@@ -52,7 +65,7 @@ export const useKatexRender = (isNeeded: boolean): KatexRender | null => {
   const render = useSyncExternalStore(subscribe, getKatexRender, getKatexRender);
   useEffect(() => {
     if (isNeeded && state.render === null) {
-      void loadKatex();
+      void preloadKatex();
     }
   }, [isNeeded]);
   return render;

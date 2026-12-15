@@ -177,11 +177,12 @@ const STDERR_SECRET_VALUE = new RegExp(
   String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access|refresh|api|auth|csrf|id)[-_]token)["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
   "giu",
 );
-const HEADER_VALUE = String.raw`(?:(?! \u{B7} |\) on )[^\r\n])*`;
-// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
-const SECRET_HEADER = new RegExp(`(${HEADER_NAME})(?:${QUOTED_VALUE}|${HEADER_VALUE})`, "giu");
-
 const HIDDEN = String.raw`\[скрыто\]`;
+// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
+const SECRET_HEADER = new RegExp(
+  String.raw`(${HEADER_NAME})(?:${HIDDEN}|${QUOTED_VALUE}|[^\r\n]*)`,
+  "giu",
+);
 
 /** Replaces every credential of one kind with the placeholder, keeping its label. */
 const redactCredentials = (text: string, values: RegExp): string =>

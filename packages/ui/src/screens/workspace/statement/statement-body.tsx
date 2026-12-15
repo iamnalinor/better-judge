@@ -165,12 +165,20 @@ export const HtmlStatementView = ({
     mountInlineSamples(template.content, inlineSamples);
     const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment, instance);
     container.replaceChildren(template.content);
-    renderMathInHtmlContainer(container, katexRender);
+    renderMathInHtmlContainer(container, getKatexRender());
     renderHtmlEmphasis(container);
     return () => {
       cleanup();
       container.replaceChildren();
     };
+  }, [html, inlineSamples, instance, loadAttachment]);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (container === null || katexRender === null) {
+      return;
+    }
+    renderMathInHtmlContainer(container, katexRender);
   }, [html, inlineSamples, instance, katexRender, loadAttachment]);
 
   return (

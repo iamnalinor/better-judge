@@ -10,6 +10,7 @@ import {
   formatShortDate,
   formatTimeLeft,
 } from "../parts/format.ts";
+import { useNow } from "../parts/use-now.ts";
 
 /** Filters contest-wide and problem-specific notes and sorts chronologically by timestamp. */
 export const sortDeadlinesForProblem = (
@@ -47,26 +48,30 @@ export type DeadlineStripProps = {
   readonly notes: readonly DeadlineNote[];
   readonly problemId: ProblemId;
   readonly nowMs: number;
+  readonly clockOffsetMs?: number | undefined;
 };
 
-/** Renders sorted provider deadline notes without interpreting scoring mechanics or inflecting titles. */
-export const DeadlineStrip = ({
-  notes,
+const DeadlineStripBadges = ({
+  clockOffsetMs,
   nowMs,
-  problemId,
-}: DeadlineStripProps): JSX.Element | null => {
-  const sorted = sortDeadlinesForProblem(notes, problemId);
-  if (sorted.length === 1 && sorted[0]?.title === "Дедлайн" && sorted[0].problemId === undefined) {
-    return null;
-  }
-  if (sorted.length === 0) {
-    return null;
-  }
+  sorted,
+}: {
+  readonly clockOffsetMs?: number | undefined;
+  readonly nowMs: number;
+  readonly sorted: readonly DeadlineNote[];
+}): JSX.Element => {
+  const hasImminentDeadline =
+    clockOffsetMs !== undefined &&
+    sorted.some((item) => item.at > nowMs && item.at - nowMs < 86_400_000);
+  const tickedNow = useNow(hasImminentDeadline, 1000) + (clockOffsetMs ?? 0);
+  const effectiveNow = hasImminentDeadline ? tickedNow : nowMs;
   return (
     <div className="flex flex-wrap gap-2">
       {sorted.map((item, idx) => {
-        const isPast = item.at <= nowMs;
-        const timing = isPast ? formatElapsedAgo(item.at, nowMs) : formatTimeLeft(item.at, nowMs);
+        const isPast = item.at <= effectiveNow;
+        const timing = isPast
+          ? formatElapsedAgo(item.at, effectiveNow)
+          : formatTimeLeft(item.at, effectiveNow);
         const badge = (
           <span
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-caption ${isPast ? "border-rule bg-wash2 text-muted" : "border-rule2 bg-card text-ink"}`}
@@ -88,4 +93,21 @@ export const DeadlineStrip = ({
       })}
     </div>
   );
+};
+
+/** Renders sorted provider deadline notes without interpreting scoring mechanics or inflecting titles. */
+export const DeadlineStrip = ({
+  clockOffsetMs,
+  notes,
+  nowMs,
+  problemId,
+}: DeadlineStripProps): JSX.Element | null => {
+  const sorted = sortDeadlinesForProblem(notes, problemId);
+  if (sorted.length === 1 && sorted[0]?.title === "Дедлайн" && sorted[0].problemId === undefined) {
+    return null;
+  }
+  if (sorted.length === 0) {
+    return null;
+  }
+  return <DeadlineStripBadges clockOffsetMs={clockOffsetMs} nowMs={nowMs} sorted={sorted} />;
 };

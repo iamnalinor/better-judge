@@ -210,16 +210,14 @@ export const useWorkspaceModel = (
     userId: user?.id,
   });
   const problemRunsQuery = useMemo<UseQueryResult<readonly RunSummary[]>>(() => {
-    const activeId = problem.activeProblemId;
-    if (activeId === undefined || allRunsQuery.data === undefined) {
-      return {
-        ...allRunsQuery,
-        data: undefined,
-      } as UseQueryResult<readonly RunSummary[]>;
+    if (allRunsQuery.data === undefined) {
+      return allRunsQuery;
     }
+    const activeId = problem.activeProblemId;
     return {
       ...allRunsQuery,
-      data: allRunsQuery.data.filter((run) => run.problemId === activeId),
+      data:
+        activeId === undefined ? [] : allRunsQuery.data.filter((run) => run.problemId === activeId),
     };
   }, [allRunsQuery, problem.activeProblemId]);
 
@@ -235,7 +233,7 @@ export const useWorkspaceModel = (
   });
 
   const hasDeadlines = session?.deadlines !== undefined;
-  const adjustedNow = useNow(hasDeadlines, 1000) + (statusQuery.data?.clockOffsetMs ?? 0);
+  const adjustedNow = useNow(hasDeadlines, 60_000) + (statusQuery.data?.clockOffsetMs ?? 0);
 
   return {
     ...problem,

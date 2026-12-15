@@ -251,6 +251,14 @@ const hasRunTarget = (
 // being observed (the workspace panel under the polled run) shows them without asking again.
 const RUN_DETAILS_FRESH_MS = 1500;
 
+const mergePolledRunDetails = (
+  previous: RunDetails | undefined,
+  details: RunDetails,
+): RunDetails | undefined =>
+  previous === undefined
+    ? undefined
+    : { ...details, ...(details.source === undefined && { source: previous.source }) };
+
 export const useRunQuery = (
   ref: ContestRef | undefined,
   id: RunId | undefined,
@@ -273,8 +281,9 @@ export const useRunQuery = (
   });
   const safeRunId = id ?? brandRunId("");
 
+  const baseKey = contestQueryKeys.run(safeRef, userId ?? "", safeRunId);
   const query = useQuery<RunDetails>({
-    queryKey: contestQueryKeys.run(safeRef, userId ?? "", safeRunId),
+    queryKey: shouldIncludeSource ? baseKey : ([...baseKey, "status"] as const),
     enabled: isEnabled,
     refetchIntervalInBackground: false,
     refetchInterval: (currentQuery) =>
@@ -296,14 +305,16 @@ export const useRunQuery = (
         signal,
       );
       if (userId !== undefined && !signal.aborted) {
+        if (!shouldIncludeSource) {
+          app.queryClient.setQueryData<RunDetails>(baseKey, (previous) =>
+            mergePolledRunDetails(previous, details),
+          );
+        }
         void refreshProblemResult(app, { ref: safeRef, userId, version }, details);
       }
       return details;
     },
-    staleTime: (currentQuery) =>
-      shouldIncludeSource && currentQuery.state.data?.source === undefined
-        ? 0
-        : RUN_DETAILS_FRESH_MS,
+    staleTime: RUN_DETAILS_FRESH_MS,
   });
 
   useRunSummaryCache(ref, userId, query.data);

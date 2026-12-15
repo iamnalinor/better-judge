@@ -110,27 +110,35 @@ const failureDetails = (
   ];
 };
 
-const isPreformattedDiagnostic = (text: string | undefined): text is string =>
-  text !== undefined && text.includes(" on ") && text.includes(" by ");
+const hasRequestSuffix = (
+  text: string | undefined,
+  request: ProviderError["requestDiagnostic"],
+): text is string =>
+  text !== undefined &&
+  request !== undefined &&
+  text.endsWith(` on ${request.resource} by ${request.operation}`);
 
 const providerSummary = (error: ProviderError, detail: string | undefined): string => {
-  if (isPreformattedDiagnostic(error.uiDiagnostic)) {
+  const request = error.requestDiagnostic;
+  if (hasRequestSuffix(error.uiDiagnostic, request)) {
     return redactDiagnosticSecrets(error.uiDiagnostic);
   }
-  const request = error.requestDiagnostic;
   const status = failureStatus(error);
   const head = failureHead(error, detail, status);
   const http = httpLabel(status);
-  const diagnostic = formatFailureLine({
+  const details = failureDetails(error, {
     head,
-    ...(request?.resource !== undefined && { request: request.resource }),
-    ...(request?.operation !== undefined && { operation: request.operation }),
-    details: failureDetails(error, {
-      head,
-      reason: detail ?? (error.message === error.kind ? undefined : error.message),
-      // The provider spells a transport's refusal `transport HTTP 503` in its own code.
-      restated: http === undefined ? [] : [http, `transport ${http}`],
+    reason: detail ?? (error.message === error.kind ? undefined : error.message),
+    // The provider spells a transport's refusal `transport HTTP 503` in its own code.
+    restated: http === undefined ? [] : [http, `transport ${http}`],
+  }).map((part) => (part === undefined ? undefined : redactDiagnosticSecrets(part)));
+  const diagnostic = formatFailureLine({
+    head: redactDiagnosticSecrets(head),
+    ...(request?.resource !== undefined && { request: redactDiagnosticSecrets(request.resource) }),
+    ...(request?.operation !== undefined && {
+      operation: redactDiagnosticSecrets(request.operation),
     }),
+    details,
   });
   return redactDiagnosticSecrets(diagnostic);
 };

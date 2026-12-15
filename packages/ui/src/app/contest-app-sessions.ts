@@ -11,7 +11,6 @@ import {
   type InstanceRef,
   isProviderError,
   type Logger,
-  providerError,
   type Runner,
   type UserIdentity,
 } from "@better-judge/contract";
@@ -19,6 +18,11 @@ import {
 import type { ConnectionEnvironment, ConnectionMonitor } from "./connection-monitor.ts";
 import type { SessionRegistry } from "./session-registry.ts";
 
+import {
+  accountRequired,
+  createAccountModalSignIn,
+  restoreAccountContest,
+} from "./account-reauth.ts";
 import { type AccountStore, createAccountStore, isAccountUser } from "./account-store.ts";
 import { contestQueryKeys } from "./query-keys.ts";
 import {
@@ -108,12 +112,6 @@ const rejectLogin = async (session: ContestSession, error: Error): Promise<never
   await Promise.allSettled([session.logout(AbortSignal.timeout(6000))]);
   throw error;
 };
-
-const accountRequired = () =>
-  providerError({ kind: "forbidden", retryable: false }, "account sign-in required", {
-    reason: "ACCOUNT_REQUIRED",
-    userMessage: "Войди в аккаунт eJudge, чтобы открыть контест.",
-  });
 
 const contestLogin =
   (provider: ContestProvider, { registry, connection, reauth, scope, account }: SessionActions) =>
@@ -215,40 +213,6 @@ const sessionActions = (config: ContestAppConfig, deps: SessionActions): Session
   };
 };
 
-const restoreAccountContest = async (
-  { account, config }: { readonly account: AccountStore; readonly config: ContestAppConfig },
-  context: Parameters<OnSessionExpired>[0],
-  signal: AbortSignal | undefined,
-): Promise<ContestSession> => {
-  const activeUser = account.getUser();
-  if (activeUser === undefined) {
-    throw accountRequired();
-  }
-  const enterOptions = {
-    ...(signal !== undefined && { signal }),
-    ...(context.retryCatalogStatus !== undefined && {
-      retryCatalogStatus: context.retryCatalogStatus,
-    }),
-  };
-  try {
-    return await account.renew(context.ref, enterOptions);
-  } catch (error) {
-    if (
-      isProviderError(error) &&
-      error.kind === "sessionExpired" &&
-      config.onAccountExpired !== undefined
-    ) {
-      const nextAccount = await config.onAccountExpired(
-        { instance: config.instance, user: activeUser },
-        signal,
-      );
-      account.adoptSession(nextAccount);
-      return await account.renew(context.ref, enterOptions);
-    }
-    throw error;
-  }
-};
-
 export const setupSessions = (
   config: ContestAppConfig,
   deps: SessionDeps,
@@ -274,7 +238,17 @@ export const setupSessions = (
         });
   const restore: OnSessionExpired = async (context, signal) => {
     if (account !== undefined) {
-      return await restoreAccountContest({ account, config }, context, signal);
+      return await restoreAccountContest(
+        {
+          account,
+          instance: config.instance,
+          ...(config.onAccountExpired !== undefined && {
+            onAccountExpired: config.onAccountExpired,
+          }),
+        },
+        context,
+        signal,
+      );
     }
     if (config.onSessionExpired !== undefined) {
       return await config.onSessionExpired(context, signal);
@@ -284,20 +258,7 @@ export const setupSessions = (
   const modalSignIn =
     account === undefined || access === undefined
       ? undefined
-      : async (
-          context: Parameters<OnSessionExpired>[0],
-          credentials: Credentials,
-          signal?: AbortSignal,
-        ): Promise<ContestSession> => {
-          const nextAccount = await access.login(config.instance, credentials, signal);
-          account.adoptSession(nextAccount);
-          return await account.renew(context.ref, {
-            ...(signal !== undefined && { signal }),
-            ...(context.retryCatalogStatus !== undefined && {
-              retryCatalogStatus: context.retryCatalogStatus,
-            }),
-          });
-        };
+      : createAccountModalSignIn({ access, account, instance: config.instance, registry });
   const reauth = createReauthCoordinator({
     provider: config.provider,
     logger,

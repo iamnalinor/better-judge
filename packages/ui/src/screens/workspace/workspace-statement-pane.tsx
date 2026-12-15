@@ -46,6 +46,7 @@ export type WorkspaceStatementPaneProps = {
   readonly hasDeadlines: boolean;
   readonly deadlineNotes: readonly DeadlineNote[];
   readonly adjustedNow: number;
+  readonly clockOffsetMs?: number | undefined;
   readonly leftTab: "desc" | "subs";
   readonly onChangeLeftTab: (tab: "desc" | "subs") => void;
   readonly problemRuns: readonly RunSummary[];
@@ -136,6 +137,7 @@ const ProblemHeading = ({
 
 const StatementDescriptionTab = ({
   adjustedNow,
+  clockOffsetMs,
   deadlineNotes,
   hasDeadlines,
   isStatementPending,
@@ -167,7 +169,12 @@ const StatementDescriptionTab = ({
       <ProblemHeading summary={problemSummary} />
       <ProblemMetaRow phase={phase} problemDetails={problemDetails} />
       {hasDeadlines && problemSummary !== undefined && (
-        <DeadlineStrip notes={deadlineNotes} nowMs={adjustedNow} problemId={problemSummary.id} />
+        <DeadlineStrip
+          clockOffsetMs={clockOffsetMs}
+          notes={deadlineNotes}
+          nowMs={adjustedNow}
+          problemId={problemSummary.id}
+        />
       )}
       {statement !== undefined && (
         <StatementBody

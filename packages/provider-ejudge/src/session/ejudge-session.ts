@@ -26,7 +26,7 @@ import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
 import { pageDiscovery } from "./page-discovery.ts";
-import { parseRunRequest, runDiscoveryRefresh, runSource } from "./run-source.ts";
+import { parseRunRequest, runSource } from "./run-source.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
@@ -205,21 +205,20 @@ async function legacyFeatures(
   };
   const standings = ctx.skipStandings === true ? undefined : standingsFeature(table);
   const clars = clarsFeature(messages);
-  const refresh = async (s?: AbortSignal, shouldAwaitInbox = true) => {
+  const refresh = async (s?: AbortSignal) => {
     const phase = data.current().status.phase;
     const probeTable = async (p: Phase, sig: AbortSignal) => await probeStandings(table, p, sig);
     const probeInbox = async (_p: Phase, sig: AbortSignal) => ({
       visible: await hasClarsPage(messages, sig),
       expiresAt: Date.now() + AVAILABILITY_TTL_MS,
     });
-    await runDiscoveryRefresh(
+    await Promise.all([
       standings === undefined ? undefined : tablePage.refresh(probeTable, phase, s),
-      inboxPage.refresh(probeInbox, phase, shouldAwaitInbox ? s : undefined),
-      shouldAwaitInbox,
-    );
+      inboxPage.refresh(probeInbox, phase, s),
+    ]);
   };
   if (ctx.shouldDeferDiscovery !== true) {
-    await refresh(signal, true);
+    await refresh(signal);
   }
   return {
     standings: () => (tablePage.visible() ? standings : undefined),
@@ -229,7 +228,7 @@ async function legacyFeatures(
       if (request?.summary !== undefined) {
         return status;
       }
-      await refresh(request?.signal, false);
+      await refresh(request?.signal);
       return data.current().status;
     },
   };

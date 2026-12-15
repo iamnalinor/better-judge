@@ -17,20 +17,14 @@ const BROWSER_MESSAGE = new Set([
   "NetworkError when attempting to fetch resource.",
 ]);
 
-function safeTransportReason(error: ProviderError): string | undefined {
-  const { httpStatus, timeoutMs } = error;
-  if (
-    httpStatus !== undefined &&
-    Number.isSafeInteger(httpStatus) &&
-    httpStatus >= 100 &&
-    httpStatus <= 599
-  ) {
-    return `transport HTTP ${String(httpStatus)}`;
-  }
-  if (timeoutMs !== undefined && Number.isSafeInteger(timeoutMs) && timeoutMs > 0) {
-    return `${String(timeoutMs)} ms`;
-  }
-  return error.code;
+function validHttpStatus(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 100 && value <= 599
+    ? value
+    : undefined;
+}
+
+function validTimeoutMs(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 function browserTransportDetail(error: unknown): undefined | { readonly reason: string } {
@@ -44,12 +38,12 @@ function withTransportDiagnostic(failure: ProviderError, diagnostic: string | un
 }
 
 function transportProviderFailure(error: ProviderError): ProviderError {
-  const reason = safeTransportReason(error);
+  const httpStatus = validHttpStatus(error.httpStatus);
+  const timeoutMs = validTimeoutMs(error.timeoutMs);
   const shared = {
-    ...(reason !== undefined && { reason }),
-    ...(error.code !== undefined && { code: error.code }),
-    ...(error.httpStatus !== undefined && { httpStatus: error.httpStatus }),
-    ...(error.timeoutMs !== undefined && { timeoutMs: error.timeoutMs }),
+    ...(error.code !== undefined && { code: error.code, reason: error.code }),
+    ...(httpStatus !== undefined && { httpStatus }),
+    ...(timeoutMs !== undefined && { timeoutMs }),
     ...(error.retryAfterMs !== undefined && { retryAfterMs: error.retryAfterMs }),
     ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
     ...(error.userMessage !== undefined && { userMessage: error.userMessage }),

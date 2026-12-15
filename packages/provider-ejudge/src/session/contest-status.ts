@@ -149,7 +149,10 @@ function fullStatusReader(source: StatusSource, initial: Snapshot) {
       const request = ++requested;
       const next = await source.read(signal);
       if (request > installed) {
-        const previous = installed < refreshRequested ? { ...current, expiresAt: 0 } : current;
+        const previous: Snapshot =
+          installed < refreshRequested
+            ? { ...current, expiresAt: 0, results: new Map<ProblemId, ProblemSummary>() }
+            : current;
         // A session that defers discovery preserves any already-loaded problem results across refreshes.
         const snapshot = source.isDeferred
           ? {

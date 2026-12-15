@@ -2,7 +2,11 @@ import type { JSX } from "react";
 
 import type { ContestRef, ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
-import { useDocumentTitle, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import {
+  useDocumentTitle,
+  useRouterAdapter,
+  useSessionUser,
+} from "../../app/contest-app-provider.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { RunsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -37,6 +41,32 @@ const indexProblems = (
   return map;
 };
 
+const EmptyRuns = ({
+  basePath,
+  contestId,
+}: {
+  readonly basePath: string;
+  readonly contestId: string;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  return (
+    <div className="flex min-h-[calc(100dvh-var(--top-bar,61px)-260px)] items-center justify-center">
+      <Empty
+        action={
+          <Link
+            className="bj-press flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
+            to={contestHref.problem(basePath, contestId)}
+          >
+            К задачам
+          </Link>
+        }
+        title="Посылок пока нет"
+      />
+    </div>
+  );
+};
+
 const RunsContent = ({
   contestRef,
   contestId,
@@ -53,23 +83,14 @@ const RunsContent = ({
   readonly onSelectPage: (nextPage: number) => void;
 }): JSX.Element => {
   const router = useRouterAdapter();
-  const Link = router.Link;
-  const seen = useSeenThrough(contestRef, orderedRuns, { requestedPage });
+  const userId = useSessionUser(contestRef)?.id;
+  const seen = useSeenThrough(contestRef, orderedRuns, {
+    requestedPage,
+    ...(userId !== undefined && { userId }),
+  });
 
   if (orderedRuns.length === 0) {
-    const emptyAction = (
-      <Link
-        className="bj-press flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
-        to={contestHref.problem(router.basePath, contestId)}
-      >
-        К задачам
-      </Link>
-    );
-    return (
-      <div className="flex min-h-[calc(100dvh-var(--top-bar,61px)-260px)] items-center justify-center">
-        <Empty action={emptyAction} title="Посылок пока нет" />
-      </div>
-    );
+    return <EmptyRuns basePath={router.basePath} contestId={contestId} />;
   }
 
   const pageCount = Math.max(1, Math.ceil(orderedRuns.length / RUNS_PER_PAGE));
@@ -140,6 +161,7 @@ const RunsScreenBody = ({
 
   const activeRun = findActiveRun(runsQuery.data);
   useRunQuery(contestRef, activeRun?.id, {
+    includeSource: false,
     ...(activeRun !== undefined && { initialVerdict: activeRun.verdict }),
     poll: true,
   });
