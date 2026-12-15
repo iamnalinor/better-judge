@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import { Check } from "../../../kit/primitives/icons.tsx";
+import { CheckboxToggle } from "../../../kit/primitives/checkbox-toggle.tsx";
 import { type DiffStat, diffStat, diffText } from "../../../local-run/diff.ts";
 import { CopyIcon } from "../copy-icon.tsx";
 import { CodeBody, DiffBody } from "./code-lines.tsx";
@@ -59,42 +59,6 @@ const scrollRowIntoView = (
   }
 };
 
-const DiffToggle = ({
-  isShowingDiff,
-  label,
-  onToggle,
-  stats,
-}: {
-  readonly isShowingDiff: boolean;
-  readonly label: string;
-  readonly stats: DiffStat;
-  readonly onToggle: (isChecked: boolean) => void;
-}): JSX.Element => (
-  <label
-    className={`bj-press flex h-8 cursor-pointer items-center gap-2 rounded-md border pr-2.5 pl-2 text-footnote text-ink select-none ${isShowingDiff ? "border-rule2 bg-wash" : "border-rule bg-card not-disabled:hover:bg-wash"}`}
-  >
-    <input
-      checked={isShowingDiff}
-      className="peer sr-only"
-      onChange={(event) => {
-        onToggle(event.target.checked);
-      }}
-      type="checkbox"
-    />
-    <span
-      aria-hidden="true"
-      className={`flex size-4 flex-none items-center justify-center rounded-sm border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-def ${isShowingDiff ? "border-ink bg-ink text-paper" : "border-rule2 bg-card text-transparent"}`}
-    >
-      <Check size={11} />
-    </span>
-    Дифф с {label}
-    <span className="flex gap-1.5">
-      <span className="text-ok">+{stats.added}</span>
-      <span className="text-bad">−{stats.removed}</span>
-    </span>
-  </label>
-);
-
 const resolveDiffPair = (
   code: string,
   against: RunCodeAgainst | undefined,
@@ -133,12 +97,13 @@ const RunCodeHeader = ({
     <CopyIcon text={code} />
     <span className="flex-1" />
     {againstLabel !== undefined && stats !== null && (
-      <DiffToggle
-        isShowingDiff={isShowingDiff}
-        label={againstLabel}
-        onToggle={onToggle}
-        stats={stats}
-      />
+      <CheckboxToggle checked={isShowingDiff} onToggle={onToggle}>
+        Дифф с {againstLabel}
+        <span className="flex gap-1.5">
+          <span className="text-ok">+{stats.added}</span>
+          <span className="text-bad">−{stats.removed}</span>
+        </span>
+      </CheckboxToggle>
     )}
   </div>
 );

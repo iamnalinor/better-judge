@@ -61,15 +61,7 @@ export const buildCustomTest = (input: string, expected: string | undefined): Lo
   ...(expected !== undefined && { expected }),
 });
 
-const SAMPLE_ID_RE = /^sample-(\d+)$/;
-
-export const formatTestLabel = (id: string, index: number): string => {
-  if (id === "custom") {
-    return "Свой ввод";
-  }
-  const match = SAMPLE_ID_RE.exec(id);
-  return match?.[1] === undefined ? `Тест ${index + 1}` : `Пример ${match[1]}`;
-};
+export const formatTestLabel = (index: number): string => `Тест ${index + 1}`;
 
 export const isAbortError = (error: unknown): boolean =>
   (error instanceof DOMException && error.name === "AbortError") ||

@@ -2,7 +2,11 @@ import type { Language, LanguageFamily } from "./models/language.ts";
 import type { ResourceLimits } from "./models/problem.ts";
 import type { SampleTest } from "./models/statement.ts";
 
-export type LocalTest = SampleTest & { readonly id: string };
+export type LocalTest = SampleTest & {
+  readonly id: string;
+  /** Require a runtime error in addition to any stdout expectation. */
+  readonly expectCrash?: boolean;
+};
 export type LocalCompileOptions = {
   /** Options published for this language by the current contest. */
   readonly published?: string;
@@ -34,6 +38,13 @@ type FailureReason = "WA" | RuntimeFailure;
 
 /** Ungraded input can still fail with TL/RT/ML or produce diagnostics, without changing graded pass count. */
 export type LocalTestResult = (
+  | {
+      readonly expectCrash: true;
+      readonly expected?: string;
+      /** True when a runtime error occurred, even if the captured stdout was wrong. */
+      readonly crashed?: boolean;
+      readonly verdict: "OK" | FailureReason;
+    }
   | { readonly expected: string; readonly verdict: "OK" | FailureReason }
   | { readonly expected?: never; readonly verdict: "unchecked" }
   | { readonly expected?: never; readonly verdict: RuntimeFailure }
@@ -77,7 +88,9 @@ export const summarizeLocalRun = (report: RunReport): LocalRunSummary => {
   if (report.kind === "compileError") {
     return { kind: "CE", compilerLog: report.compilerLog };
   }
-  const graded = report.tests.filter((test) => test.expected !== undefined);
+  const graded = report.tests.filter(
+    (test) => test.expected !== undefined || "expectCrash" in test,
+  );
   if (graded.length === 0) {
     const failures = report.tests.flatMap((test) =>
       test.verdict === "unchecked" || test.verdict === "OK"

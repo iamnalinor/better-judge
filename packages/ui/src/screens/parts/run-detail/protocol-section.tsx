@@ -16,25 +16,33 @@ const canExpandTest = (
   (test.comment !== undefined && test.comment.length > 0) ||
   (protocolDepth === "testData" && Object.keys(test.data ?? {}).length > 0);
 
-const gridColsClass = (isPage: boolean, hasAnyExpandable: boolean): string => {
-  if (isPage) {
-    return hasAnyExpandable
-      ? "grid-cols-[52px_minmax(0,1fr)_76px_80px_28px]"
-      : "grid-cols-[52px_minmax(0,1fr)_76px_80px]";
-  }
-  return hasAnyExpandable
-    ? "grid-cols-[36px_minmax(0,1fr)_56px_24px]"
-    : "grid-cols-[36px_minmax(0,1fr)_56px]";
+const protocolColumns = (
+  tests: readonly TestWithOptionalData[],
+  isPage: boolean,
+  hasExpander: boolean,
+) => {
+  const hasTime = tests.some((test) => test.timeMs !== undefined);
+  const hasMemory = isPage && tests.some((test) => test.memoryBytes !== undefined);
+  const gridTemplateColumns = [
+    isPage ? "52px" : "36px",
+    "minmax(0, 1fr)",
+    hasTime && (isPage ? "76px" : "56px"),
+    hasMemory && "80px",
+    hasExpander && (isPage ? "28px" : "24px"),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return { hasTime, hasMemory, hasExpander, style: { gridTemplateColumns } };
 };
 
 const ProtocolRowCells = ({
-  hasAnyExpandable,
+  columns,
   isExpandable,
   isExpanded,
   isPage,
   test,
 }: {
-  readonly hasAnyExpandable: boolean;
+  readonly columns: ReturnType<typeof protocolColumns>;
   readonly isExpandable: boolean;
   readonly isExpanded: boolean;
   readonly isPage: boolean;
@@ -56,15 +64,17 @@ const ProtocolRowCells = ({
           )}
         </VerdictText>
       </FadingText>
-      <span className="min-w-0 text-right text-muted tabular-nums">
-        <FadingText className="min-w-0">{formatTimeMs(test.timeMs)}</FadingText>
-      </span>
-      {isPage && (
+      {columns.hasTime && (
+        <span className="min-w-0 text-right text-muted tabular-nums">
+          <FadingText className="min-w-0">{formatTimeMs(test.timeMs)}</FadingText>
+        </span>
+      )}
+      {columns.hasMemory && (
         <span className="min-w-0 text-right text-muted tabular-nums">
           <FadingText className="min-w-0">{formatMemoryBytes(test.memoryBytes)}</FadingText>
         </span>
       )}
-      {hasAnyExpandable && (
+      {columns.hasExpander && (
         <span className="flex items-center justify-end text-faint">
           {isExpandable && (
             <ChevronDown
@@ -79,8 +89,7 @@ const ProtocolRowCells = ({
 };
 
 const ProtocolRow = ({
-  cols,
-  hasAnyExpandable,
+  columns,
   isExpandable,
   isExpanded,
   isLast,
@@ -89,8 +98,7 @@ const ProtocolRow = ({
   streamModel,
   test,
 }: {
-  readonly cols: string;
-  readonly hasAnyExpandable: boolean;
+  readonly columns: ReturnType<typeof protocolColumns>;
   readonly isExpandable: boolean;
   readonly isExpanded: boolean;
   readonly isLast: boolean;
@@ -102,7 +110,7 @@ const ProtocolRow = ({
   const padClass = isPage ? "px-3.5 py-2.5 text-footnote" : "px-3 py-2 text-footnote";
   const cells = (
     <ProtocolRowCells
-      hasAnyExpandable={hasAnyExpandable}
+      columns={columns}
       isExpandable={isExpandable}
       isExpanded={isExpanded}
       isPage={isPage}
@@ -114,14 +122,17 @@ const ProtocolRow = ({
       {isExpandable ? (
         <button
           aria-expanded={isExpanded}
-          className={`grid w-full not-disabled:hover:bg-wash ${cols} items-center gap-2 border-0 bg-transparent text-left ${padClass}`}
+          className={`grid w-full items-center gap-2 border-0 bg-transparent text-left not-disabled:hover:bg-wash ${padClass}`}
           onClick={onToggle}
+          style={columns.style}
           type="button"
         >
           {cells}
         </button>
       ) : (
-        <div className={`grid ${cols} items-center gap-2 ${padClass}`}>{cells}</div>
+        <div className={`grid items-center gap-2 ${padClass}`} style={columns.style}>
+          {cells}
+        </div>
       )}
       {isExpanded && streamModel !== undefined && (
         <TestDetailBody isPage={isPage} streamModel={streamModel} test={test} />
@@ -176,7 +187,7 @@ export const ProtocolSection = ({
   }
 
   const hasAnyExpandable = tests.some((test) => canExpandTest(test, run.protocolDepth));
-  const cols = gridColsClass(isPage, hasAnyExpandable);
+  const columns = protocolColumns(tests, isPage, hasAnyExpandable);
   const headingClass = isPage
     ? "m-0 mb-3 text-body font-semibold"
     : "m-0 mb-2 text-footnote font-semibold text-muted";
@@ -186,21 +197,21 @@ export const ProtocolSection = ({
       <h2 className={headingClass}>Протокол тестирования</h2>
       <div className="overflow-hidden rounded-md border border-rule bg-card">
         <div
-          className={`grid ${cols} items-center gap-2 border-b border-rule bg-wash2 text-caption font-semibold text-faint ${isPage ? "px-3.5 py-2" : "px-3 py-1.5"}`}
+          className={`grid items-center gap-2 border-b border-rule bg-wash2 text-caption font-semibold text-faint ${isPage ? "px-3.5 py-2" : "px-3 py-1.5"}`}
+          style={columns.style}
         >
           <span>№</span>
           <span>Вердикт</span>
-          <span className="text-right">Время</span>
-          {isPage && <span className="text-right">Память</span>}
-          {hasAnyExpandable && <span aria-hidden="true" />}
+          {columns.hasTime && <span className="text-right">Время</span>}
+          {columns.hasMemory && <span className="text-right">Память</span>}
+          {columns.hasExpander && <span aria-hidden="true" />}
         </div>
         {tests.map((test, index) => {
           const isExpandable = canExpandTest(test, run.protocolDepth);
           const isExpanded = isExpandable && selectedTest === test.number;
           return (
             <ProtocolRow
-              cols={cols}
-              hasAnyExpandable={hasAnyExpandable}
+              columns={columns}
               isExpandable={isExpandable}
               isExpanded={isExpanded}
               isLast={index === tests.length - 1}

@@ -41,13 +41,14 @@ export async function checkOutputLimits(
     assert.equal(atLimit[stream].length, limit);
     assert.doesNotMatch(atLimit.stderr, /Превышен лимит/u);
     assert.equal(overLimit?.verdict, "RT", `${family} ${stream} over limit`);
-    const heading = `Превышен лимит вывода локального запуска.\n64 КиБ на поток · ${stream}.`;
+    const heading = `Превышен лимит на ${stream} (64 КБ)`;
     assert.ok(
       overLimit.stderr.startsWith(heading),
       `${family} ${stream} diagnostic (${JSON.stringify(overLimit.stderr.slice(0, 170))}, ${overLimit.stdout.length} stdout chars)`,
     );
     assert.ok(new TextEncoder().encode(overLimit.stderr).length <= limit);
     if (stream === "stdout") {
+      assert.equal(overLimit.stderr, heading);
       assert.equal(overLimit.stdout.length, limit);
     } else {
       assert.ok(overLimit.stderr.endsWith("xxx"));

@@ -22,6 +22,8 @@ type DataCell = {
   readonly lines: readonly CellLine[];
   readonly whole: Tone;
   readonly note?: string;
+  /** Placeholder note for a legitimately empty value, shown grey rather than as a state. */
+  readonly isPlaceholder?: boolean;
 };
 
 const makeCell = (
@@ -47,6 +49,14 @@ const makeCell = (
   };
 };
 
+const emptyCell = (title: string, whole: Tone = ""): DataCell => ({
+  title,
+  lines: [],
+  whole,
+  note: "<пусто>",
+  isPlaceholder: true,
+});
+
 const buildReceivedCell = (data: TestDataCellInput, other: null | readonly string[]): DataCell => {
   if (data.got === null) {
     const isUnavailable = data.isComparisonIncomplete === true && data.signal === undefined;
@@ -59,19 +69,17 @@ const buildReceivedCell = (data: TestDataCellInput, other: null | readonly strin
   }
   if (data.got.length === 0) {
     const hasExpectedOutput = other?.some((line) => line.trimEnd().length > 0) === true;
-    return {
-      title: "Получено",
-      lines: [],
-      whole: hasExpectedOutput ? "bad" : "",
-      note: "Нет вывода",
-    };
+    return emptyCell("Получено", hasExpectedOutput ? "bad" : "");
   }
   return makeCell("Получено", data.got.split("\n"), { other, tone: "bad" });
 };
 
 const buildCells = (data: TestDataCellInput): readonly DataCell[] => {
   const expectedLines = data.expected?.split("\n");
-  const input = makeCell("Ввод", data.input.split("\n"), { other: null, tone: "" });
+  const input: DataCell =
+    data.input.length === 0
+      ? emptyCell("Ввод")
+      : makeCell("Ввод", data.input.split("\n"), { other: null, tone: "" });
   const canCompare = data.isComparisonIncomplete !== true;
   const received = buildReceivedCell(data, canCompare ? (expectedLines ?? null) : null);
 
@@ -217,16 +225,15 @@ const DataCellBox = ({
             // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed lines of one snapshot
             key={lineIndex}
           >
-            {cell.lines.length > 1 && (
-              <span className="inline-block w-6 pr-2.5 text-right text-faint select-none">
-                {lineIndex + 1}
-              </span>
-            )}
             {line.text.length > 0 ? line.text : " "}
           </div>
         ))
       ) : (
-        <div className="px-3 font-sans text-footnote">{cell.note}</div>
+        <div
+          className={`px-3 font-sans text-footnote ${cell.isPlaceholder === true ? "text-muted" : ""}`.trim()}
+        >
+          {cell.note}
+        </div>
       )}
     </div>
   </div>

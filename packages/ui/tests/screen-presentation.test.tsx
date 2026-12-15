@@ -58,10 +58,47 @@ describe("run presentation", () => {
     display.rerender(view(completed));
     const toggle = screen.getByRole("button", { expanded: true });
     expect(screen.getByText("Описание ошибки")).toBeVisible();
+    expect(screen.queryByText(/^(Время|Память)/u)).toBeNull();
     await userEvent.click(toggle);
     display.rerender(view({ ...completed }));
     expect(screen.getByRole("button", { expanded: false })).toBeVisible();
     expect(screen.queryByText("Описание ошибки")).toBeNull();
+    app.dispose();
+  });
+
+  it("only reserves columns for reported metrics, including zero", () => {
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    const router = createMockRouter();
+    const view = (metrics: { timeMs?: number; memoryBytes?: number }, size: "page" | "panel") => (
+      <ContestAppProvider app={app} router={router}>
+        <ProtocolSection
+          contestRef={TEST_CONTEST_REF}
+          run={{
+            ...pending,
+            verdict: { kind: "WA" },
+            protocolDepth: "tests",
+            tests: [
+              { number: 1, verdict: { kind: "OK" } },
+              { number: 2, verdict: { kind: "WA" }, comment: "WA", ...metrics },
+            ],
+          }}
+          size={size}
+        />
+      </ContestAppProvider>
+    );
+    const display = render(view({}, "page"));
+    expect(screen.queryByText(/^(Время|Память)/u)).toBeNull();
+    expect(screen.queryByText("—")).toBeNull();
+    display.rerender(view({ timeMs: 0 }, "page"));
+    expect(screen.getByText("0 мс")).toBeVisible();
+    expect(screen.getByText("—")).toBeVisible();
+    expect(screen.queryByText("Память")).toBeNull();
+    display.rerender(view({ memoryBytes: 1024 }, "page"));
+    expect(screen.getByText("1 КБ")).toBeVisible();
+    expect(screen.queryByText("Время")).toBeNull();
+    display.rerender(view({ memoryBytes: 1024 }, "panel"));
+    expect(screen.getByText("Память: 1 КБ")).toBeVisible();
+    expect(screen.queryByText(/^Время/u)).toBeNull();
     app.dispose();
   });
 

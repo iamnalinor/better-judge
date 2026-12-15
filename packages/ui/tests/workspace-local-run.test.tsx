@@ -133,6 +133,82 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("opens the selected test even when an earlier test fails and keeps a result selection on rerun", async () => {
+    const user = userEvent.setup();
+    const report: RunReport = {
+      kind: "executed",
+      approximate: false,
+      tests: [
+        { id: "sample-1", expected: "5", stdout: "0", stderr: "", verdict: "WA" },
+        { id: "sample-2", expected: "5", stdout: "5", stderr: "", verdict: "OK" },
+        { id: "sample-3", expected: "5", stdout: "5", stderr: "", verdict: "OK" },
+      ],
+    };
+    const { app } = await mountWorkspace(
+      { families: ["c"], run: () => Promise.resolve(report) },
+      3,
+    );
+    await user.click(await screen.findByRole("button", { name: "Тест 2" }));
+    const launch = screen.getByRole("button", { name: "Запустить" });
+    await user.click(launch);
+    expect(await screen.findByRole("button", { name: "Тест 2", pressed: true })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Тест 3" }));
+    await user.click(launch);
+    expect(await screen.findByRole("button", { name: "Тест 3", pressed: true })).toBeVisible();
+    app.dispose();
+  });
+
+  it("compares output before an expected crash and preserves the checkbox when clearing output", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn<Runner["run"]>(() =>
+      Promise.resolve<RunReport>({
+        kind: "executed",
+        approximate: false,
+        tests: [
+          { id: "sample-1", expected: "5", stdout: "5", stderr: "", verdict: "OK" },
+          {
+            id: "custom-1",
+            expectCrash: true,
+            crashed: true,
+            expected: "saved",
+            stdout: "42",
+            stderr: "exit 1",
+            verdict: "WA",
+          },
+        ],
+      }),
+    );
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const checkbox = { name: "Должен упасть" };
+    await screen.findByRole("button", { name: "Тест 1" });
+    expect(screen.queryByRole("checkbox", checkbox)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Добавить тест" }));
+    const field = { name: "Ожидаемый вывод" };
+    await user.type(screen.getByRole("textbox", field), "saved");
+    await user.click(screen.getByRole("checkbox", checkbox));
+    const expected = screen.getByRole("textbox", field);
+    expect(expected).toHaveValue("saved");
+    expect(screen.queryByText("Ожидается ошибка выполнения (RT)")).toBeNull();
+    await user.clear(expected);
+    expect(screen.getByRole("checkbox", checkbox)).toBeChecked();
+    await user.type(expected, "saved");
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    expect(run.mock.calls[0]?.[0].tests[1]).toEqual({
+      id: "custom-1",
+      input: "",
+      expected: "saved",
+      expectCrash: true,
+    });
+    expect(await screen.findByText("Программа упала, но вывод не совпал")).toBeVisible();
+    expect(screen.getByText("Ошибка")).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: "Показать дифф" }));
+    expect(screen.getByText(/Дифф вывода/u)).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Тесты 2" }));
+    await user.click(screen.getByRole("checkbox", checkbox));
+    expect(screen.getByRole("textbox", field)).toHaveValue("saved");
+    app.dispose();
+  });
+
   it("keeps one moving indicator until the first test and shows actual test progress", async () => {
     const deferred = Promise.withResolvers<RunReport>();
     const run = vi.fn<Runner["run"]>(() => deferred.promise);
@@ -240,6 +316,23 @@ describe("workspace shared LocalRunPanel integration", () => {
       await deferred.promise;
     });
     expect(screen.queryByText("stale diagnostic")).toBeNull();
+    app.dispose();
+  });
+
+  it("runs on the shortcut from anywhere on the page, not only in the editor", async () => {
+    const run = vi.fn<Runner["run"]>(() =>
+      Promise.resolve({
+        kind: "executed",
+        approximate: false,
+        tests: [{ id: "sample-1", verdict: "OK", stdout: "5\n", expected: "5", stderr: "" }],
+      }),
+    );
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    await screen.findByRole("button", { name: "Запустить" });
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: "Enter" });
+    await vi.waitFor(() => {
+      expect(run).toHaveBeenCalledOnce();
+    });
     app.dispose();
   });
 

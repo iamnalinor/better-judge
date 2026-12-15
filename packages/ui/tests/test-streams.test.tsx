@@ -165,7 +165,7 @@ describe("run test streams", () => {
 
   it.each([
     { output: "полный вывод", result: "полный вывод", tone: false },
-    { output: "", result: "Нет вывода", tone: true },
+    { output: "", result: "<пусто>", tone: true },
   ])(
     "shows an incomplete preview, then compares a complete stream with output '$output'",
     async ({ output, result, tone }) => {
@@ -235,7 +235,7 @@ describe("run test streams", () => {
       load,
     );
     expect(await screen.findByText(answer)).toBeVisible();
-    expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
+    expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("<пусто>");
     expect(screen.queryByText(/Вывод обрезан/)).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: EXPAND_LABEL })).not.toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();

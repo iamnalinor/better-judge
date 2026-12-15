@@ -58,7 +58,7 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
       role="region"
     >
       <div className="flex items-center justify-between border-b border-rule bg-wash2 px-3 py-1.5 text-caption text-muted">
-        <span>Дифф (ожидалось / получено)</span>
+        <span>Дифф вывода (ожидалось / получено)</span>
         <span className="flex gap-2 tabular-nums">
           <span className="text-ok">−{stat.removed}</span>
           <span className="text-bad">+{stat.added}</span>
@@ -74,15 +74,9 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
           <li
             aria-posinset={start + rowIndex + 1}
             aria-setsize={rows.length}
-            className={`grid h-lh grid-cols-[2rem_2rem_1rem_minmax(0,1fr)] px-2 whitespace-pre ${ROW_CLASS[row.kind]}`}
+            className={`grid h-lh grid-cols-[1rem_minmax(0,1fr)] px-2 whitespace-pre ${ROW_CLASS[row.kind]}`}
             key={`${row.prevLine}-${row.curLine}`}
           >
-            <span className="pr-1.5 text-right text-faint tabular-nums select-none">
-              {row.prevLine ?? ""}
-            </span>
-            <span className="pr-1.5 text-right text-faint tabular-nums select-none">
-              {row.curLine ?? ""}
-            </span>
             <span className="select-none">
               <span aria-hidden="true">{MARKER[row.kind]}</span>
               {row.kind !== "same" && (

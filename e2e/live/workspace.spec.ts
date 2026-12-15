@@ -98,7 +98,9 @@ test("runs A+B in the browser and terminates an infinite loop", async ({ page })
   await upload(page, loop);
   await run.click();
   await expect.poll(async () => await output.innerText(), { timeout: 60_000 }).toContain("TL");
-  await expect(output).toContainText("Превышен лимит времени");
+  await expect(output).toContainText("<пусто>");
+  await expect(output).not.toContainText("Превышен лимит времени");
+  await expect(output.getByRole("region", { name: "Ошибка" })).toHaveCount(0);
 });
 
 const submit = (page: Page) => page.getByRole("button", { name: "Отправить", exact: true });

@@ -13,10 +13,11 @@ import type { ErrorCopy } from "../parts/error-view.ts";
 
 import { CodeEditor } from "../../editor/code-editor.tsx";
 import { Play, Spinner, Stop } from "../../kit/primitives/icons.tsx";
-import { IS_MAC, keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
+import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
 import { EditorFileUpload, useLoadedFile } from "./editor-file-upload.tsx";
 import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
 import { SubmitButtonGroup, SubmitErrorBanner } from "./submit-section.tsx";
+import { useWorkspaceShortcuts } from "./use-workspace-shortcuts.ts";
 import { MobileEditorDock } from "./workspace-mobile-dock.tsx";
 
 export type WorkspaceEditorSlotProps = {
@@ -51,37 +52,14 @@ const DefaultWorkspaceEditor = ({
   embedded,
   language,
   onCodeChange,
-  onSubmit,
-  onRun,
-  onAddTest,
 }: {
   readonly code: string;
   readonly draftKey: string;
   readonly embedded: boolean;
   readonly language?: Language | undefined;
   readonly onCodeChange: (value: string) => void;
-  readonly onSubmit: () => void;
-  readonly onRun?: (() => void) | undefined;
-  readonly onAddTest?: (() => void) | undefined;
 }): JSX.Element => (
-  <div
-    className="flex min-h-0 flex-1 flex-col"
-    onKeyDownCapture={(event) => {
-      const isMod = IS_MAC ? event.metaKey : event.ctrlKey;
-      const isAddTest = event.code === "KeyN" && event.ctrlKey && (IS_MAC || event.altKey);
-      let action: (() => void) | undefined;
-      if (isAddTest) {
-        action = onAddTest;
-      } else if (isMod && event.key === "Enter") {
-        action = event.shiftKey ? onSubmit : onRun;
-      }
-      if (action === undefined) {
-        return;
-      }
-      event.preventDefault();
-      action();
-    }}
-  >
+  <div className="flex min-h-0 flex-1 flex-col">
     <CodeEditor
       ariaLabel="Редактор кода"
       className={embedded ? "min-h-[260px]" : "min-h-0"}
@@ -213,6 +191,7 @@ export const WorkspaceEditorCard = ({
 }: WorkspaceEditorCardProps): JSX.Element => {
   const activeLanguage = languages.find((item) => item.id === selectedLangId) ?? languages[0];
   const handleLoaded = useLoadedFile({ activeLanguage, languages, onCodeChange, onSelectLang });
+  useWorkspaceShortcuts({ isEnabled: renderEditor === undefined, onAddTest, onRun, onSubmit });
 
   const actions = (
     <EditorActions {...actionProps} embedded={embedded} onRun={onRun} onSubmit={onSubmit} />
@@ -248,10 +227,7 @@ export const WorkspaceEditorCard = ({
           draftKey={draftKey}
           embedded={embedded}
           language={activeLanguage}
-          onAddTest={onAddTest}
           onCodeChange={onCodeChange}
-          onRun={onRun}
-          onSubmit={onSubmit}
         />
       ) : (
         renderEditor({

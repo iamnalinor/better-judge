@@ -4,7 +4,65 @@ import { executed } from "./verdict.ts";
 
 type Run = Window["judge"]["run"];
 
+async function checkNativeTraps(run: Run): Promise<void> {
+  const tests = await executed(run, {
+    family: "c",
+    source: `#include <stdio.h>
+static int recurse(int n);
+static int (*volatile call)(int) = recurse;
+static int recurse(int n) { return n ? 1 + call(n - 1) : 0; }
+int main(void) {
+    int x = getchar();
+    if (x == 'e') return -1;
+    if (x == 'f') return 256;
+    if (x == 'g') return recurse(1000000);
+    if (x == 'a') __builtin_trap();
+    if (x == 'b') fputs("my diagnostic", stderr);
+    if (x == 'c') return *(volatile int *)0x7ffffff0;
+    volatile int zero = 0;
+    return x / zero;
+}`,
+    tests: ["a", "b", "c", "d", "e", "f", "g"].map((input) => ({ id: input, input })),
+  });
+  assert.deepEqual(
+    tests.map(({ verdict, stderr }) => [verdict, stderr]),
+    [
+      ["RT", "WebAssembly: unreachable"],
+      ["RT", "my diagnostic"],
+      ["RT", "WebAssembly: memory access out of bounds"],
+      ["RT", "WebAssembly: divide by zero"],
+      ["RT", "Программа завершилась с кодом 255"],
+      ["unchecked", ""],
+      ["RT", "WebAssembly: переполнение стека"],
+    ],
+  );
+}
+
+async function checkCrashOutput(run: Run): Promise<void> {
+  const [exit, expectedExit, matched, mismatch] = await executed(run, {
+    family: "c",
+    source: '#include <stdio.h>\nint main(void){puts("before"); return 42;}',
+    tests: [
+      { id: "custom", input: "" },
+      { id: "crash", input: "", expectCrash: true },
+      { id: "match", input: "", expectCrash: true, expected: "before" },
+      { id: "mismatch", input: "", expectCrash: true, expected: "after" },
+    ],
+  });
+  assert.equal(matched?.verdict, "OK");
+  assert.equal(matched.expected, "before");
+  assert.equal(mismatch?.verdict, "WA");
+  assert.equal(mismatch.expected, "after");
+  assert.equal(mismatch.stdout, "before\n");
+  assert.ok("expectCrash" in mismatch && mismatch.crashed === true);
+  assert.equal(expectedExit?.verdict, "OK");
+  assert.equal(expectedExit.stderr, "Программа завершилась с кодом 42");
+  assert.equal(exit?.stdout, "before\n");
+  assert.equal(exit.stderr, "Программа завершилась с кодом 42");
+}
+
 export async function checkCustomFailures(run: Run): Promise<void> {
+  await checkNativeTraps(run);
   const tests = [{ id: "custom", input: "" }];
   const [native] = await executed(run, {
     family: "c",
@@ -13,10 +71,35 @@ export async function checkCustomFailures(run: Run): Promise<void> {
   });
   // A failed custom test reports its failure instead of a neutral "unchecked".
   assert.equal(native?.verdict, "RT");
-  assert.match(native.stderr, /RT[\s\S]*detail/u);
+  assert.equal(native.stderr, "detail");
+  await checkCrashOutput(run);
+  const [allocation] = await executed(run, {
+    family: "c",
+    source:
+      "#include <stdlib.h>\nint main(void){void *volatile p = calloc(42, 1024*1024); return !p;}",
+    limits: { timeMs: 2000, memoryBytes: 41 * 1024 * 1024 },
+    tests: [{ id: "crash", input: "", expectCrash: true }],
+  });
+  assert.equal(allocation?.verdict, "ML");
+  assert.equal(allocation.stderr, "Запрошено 42 МБ при лимите в 41 МБ");
+  const [small] = await executed(run, {
+    family: "c",
+    source: "#include <stdlib.h>\nint main(void){for(;;){void *volatile p = malloc(1024*1024);}}",
+    limits: { timeMs: 2000, memoryBytes: 8 * 1024 * 1024 },
+    tests,
+  });
+  assert.equal(small?.verdict, "ML");
+  assert.equal(small.stderr, "Не удалось выделить ещё 1 МБ при лимите в 8 МБ");
+  const [normal] = await executed(run, {
+    family: "python",
+    source: "print(42)",
+    tests: [{ id: "crash", input: "", expectCrash: true, expected: "42" }],
+  });
+  assert.equal(normal?.verdict, "WA");
+  assert.equal(normal.stdout, "42\n");
   const [python] = await executed(run, { family: "python", source: "raise MemoryError", tests });
   assert.equal(python?.verdict, "ML");
-  assert.match(python.stderr, /ML/u);
+  assert.equal(python.stderr, "Превышен лимит памяти в 64 МБ");
 }
 
 export async function checkPythonShutdown(run: Run): Promise<void> {
@@ -40,7 +123,7 @@ if choice != "return":
     [
       ["OK", "second\nfirst\n", ""],
       ["OK", "second\nfirst\n", ""],
-      ["RT", "second\nfirst\n", ""],
+      ["RT", "second\nfirst\n", "Программа завершилась с кодом 2"],
       ["RT", "second\nfirst\n", "0.0\n"],
       ["OK", "second\nfirst\n", ""],
       ["OK", "second\nfirst\n", ""],

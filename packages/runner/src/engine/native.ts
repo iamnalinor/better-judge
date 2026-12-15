@@ -13,11 +13,21 @@ function stdin(text: string): OpenFile {
   const data = new TextEncoder().encode(text);
   return new OpenFile(new File(data, { readonly: true }));
 }
+function trapDiagnostic(error: unknown, result: Execution): string {
+  if (result.status !== "RT" || result.overflow !== undefined || result.stderr !== "") {
+    return result.stderr;
+  }
+  if (error instanceof RangeError && /call stack/iu.test(error.message)) {
+    return "WebAssembly: переполнение стека";
+  }
+  return error instanceof WebAssembly.RuntimeError ? `WebAssembly: ${error.message}` : "";
+}
 async function execute(program: ArrayBuffer, input: string): Promise<Execution> {
   const output = new OutputCapture();
   // The program's allocator wrappers note the limit and trap right after: a trap passes every
   // handler in the program, so a `catch` can neither hide nor mistake the judge's memory limit.
-  const limit = { isExhausted: false };
+  let requestedBytes: number | undefined;
+
   const wasi = new WASI(
     ["main"],
     [],
@@ -26,8 +36,8 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
   const { instance } = await WebAssembly.instantiate(program, {
     wasi_snapshot_preview1: wasi.wasiImport,
     better_judge: {
-      memory_limit: () => {
-        limit.isExhausted = true;
+      memory_limit: (bytes: number) => {
+        requestedBytes = bytes;
       },
     },
   });
@@ -35,16 +45,16 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
   if (!isEntry(start) || !(memory instanceof WebAssembly.Memory)) {
     throw new TypeError("Missing WASI command exports");
   }
-  let status: Execution["status"] = "ok";
   const before = performance.now();
   try {
-    if (wasi.start({ exports: { memory, _start: start } }) !== 0) {
-      status = "RT";
-    }
-  } catch {
-    status = limit.isExhausted ? "ML" : "RT";
+    // Match the low byte observed by a Unix parent process and by the Python runner.
+    const exitCode = wasi.start({ exports: { memory, _start: start } }) & 255;
+    return { ...output.finish(exitCode === 0 ? "ok" : "RT", performance.now() - before), exitCode };
+  } catch (error) {
+    const status = requestedBytes === undefined ? "RT" : "ML";
+    const result = output.finish(status, performance.now() - before);
+    return { ...result, stderr: trapDiagnostic(error, result), requestedBytes };
   }
-  return output.finish(status, performance.now() - before);
 }
 function startNative(): void {
   let tools: NativeTools | undefined;

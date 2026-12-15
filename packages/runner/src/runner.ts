@@ -25,17 +25,50 @@ type Context = { logger: Logger | undefined; slot: FamilySlot; signal: AbortSign
 const DEFAULT_MEMORY = 64 * 1024 * 1024;
 function formatOutputOverflow(overflow: NonNullable<Execution["overflow"]>): string {
   const stream = overflow === "both" ? "stdout и stderr" : overflow;
-  return `Превышен лимит вывода локального запуска.\n${MAX_OUTPUT / 1024} КиБ на поток · ${stream}.`;
+  return `Превышен лимит на ${stream} (${formatBytes(MAX_OUTPUT)})`;
 }
 
-const customFailure = {
-  RT: "Ошибка выполнения (RT).",
-  ML: "Превышен лимит памяти (ML).",
-};
+function formatBytes(bytes: number): string {
+  for (const [scale, unit] of [
+    [1024 ** 3, "ГБ"],
+    [1024 ** 2, "МБ"],
+    [1024, "КБ"],
+  ] as const) {
+    if (bytes >= scale) {
+      return `${(bytes / scale).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ${unit}`;
+    }
+  }
+  return `${String(bytes)} байт`;
+}
 
-function prependDiagnostic(stderr: string, diagnostic: string | undefined): string {
-  if (diagnostic === undefined) {
+type TestExecution = Omit<Execution, "status"> & { status: "TL" | Execution["status"] };
+
+function failureText(execution: TestExecution, memoryBytes: number): string {
+  const { status, stderr, requestedBytes, exitCode } = execution;
+  if (stderr.length > 0) {
     return stderr;
+  }
+  if (status === "RT") {
+    return exitCode === undefined
+      ? "Ошибка выполнения"
+      : `Программа завершилась с кодом ${String(exitCode)}`;
+  }
+  if (status === "ML") {
+    const limit = formatBytes(memoryBytes);
+    if (requestedBytes === undefined) {
+      return `Превышен лимит памяти в ${limit}`;
+    }
+    const size = formatBytes(requestedBytes);
+    return requestedBytes > memoryBytes
+      ? `Запрошено ${size} при лимите в ${limit}`
+      : `Не удалось выделить ещё ${size} при лимите в ${limit}`;
+  }
+  return stderr;
+}
+
+function prependDiagnostic(stderr: string, diagnostic: string): string {
+  if (stderr === "") {
+    return diagnostic;
   }
   const note = `${diagnostic}\n\n`;
   const encoder = new TextEncoder();
@@ -44,22 +77,40 @@ function prependDiagnostic(stderr: string, diagnostic: string | undefined): stri
   return note + new TextDecoder().decode(buffer.subarray(0, written));
 }
 
-function result(
-  test: LocalTest,
-  execution: Omit<Execution, "status"> & { status: "TL" | Execution["status"] },
-): LocalTestResult {
+function crashVerdict(
+  execution: TestExecution,
+  expected?: string,
+): "ML" | "OK" | "RT" | "TL" | "WA" {
+  if (execution.overflow !== undefined) {
+    return "RT";
+  }
+  if (execution.status === "RT") {
+    return expected === undefined ? "OK" : compareOutput(execution.stdout, expected);
+  }
+  return execution.status === "ok" ? "WA" : execution.status;
+}
+
+function result(test: LocalTest, memoryBytes: number, execution: TestExecution): LocalTestResult {
   const { overflow, stdout, stderr, timeMs, status } = execution;
-  const isUngraded = test.expected === undefined;
-  const failure =
-    isUngraded && (status === "RT" || status === "ML") ? customFailure[status] : undefined;
-  const diagnostic = overflow === undefined ? failure : formatOutputOverflow(overflow);
   const detail = {
     id: test.id,
     stdout,
-    stderr: prependDiagnostic(stderr, diagnostic),
+    stderr:
+      overflow === undefined
+        ? failureText(execution, memoryBytes)
+        : prependDiagnostic(stderr, formatOutputOverflow(overflow)),
     timeMs,
   };
-  if (isUngraded) {
+  if (test.expectCrash === true) {
+    return {
+      ...detail,
+      expectCrash: true,
+      ...(test.expected !== undefined && { expected: test.expected }),
+      crashed: status === "RT" && overflow === undefined,
+      verdict: crashVerdict(execution, test.expected),
+    };
+  }
+  if (test.expected === undefined) {
     return status === "ok" ? { ...detail, verdict: "unchecked" } : { ...detail, verdict: status };
   }
   if (status === "ok") {
@@ -97,17 +148,17 @@ async function runTest(
     if (output.status === "ML" || job.language.toolchain?.family === "python") {
       slot.reset();
     }
-    return result(test, output);
+    return result(test, job.limits.memoryBytes, output);
   } catch (error) {
     if (!(error instanceof TestTimeout)) {
       throw error;
     }
     slot.reset();
-    return result(test, {
+    return result(test, job.limits.memoryBytes, {
       kind: "result",
       status: "TL",
       stdout: "",
-      stderr: "Превышен лимит времени (TL).",
+      stderr: "",
       timeMs: performance.now() - start,
     });
   }
@@ -153,11 +204,11 @@ async function execute(context: Context, profile: CompilePlan): Promise<RunRepor
       kind: "executed",
       ...metadata,
       tests: job.tests.map((test) =>
-        result(test, {
+        result(test, job.limits.memoryBytes, {
           kind: "result",
           status: "ML",
           stdout: "",
-          stderr: "Program exceeds linear memory limit",
+          stderr: "",
           timeMs: 0,
         }),
       ),

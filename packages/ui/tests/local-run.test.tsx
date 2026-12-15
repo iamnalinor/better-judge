@@ -28,6 +28,7 @@ import {
   DEFAULT_LOCAL_LIMITS,
   LocalRunPanel,
   type LocalRunPanelProps,
+  LocalRunResult,
 } from "@better-judge/ui/local-run";
 
 import { resolveLimits } from "../src/local-run/local-run-model.ts";
@@ -121,6 +122,25 @@ const renderPanel = (options: PanelRenderOptions) => {
     },
   };
 };
+
+it("shows TL only in the verdict, even when a crash was expected", () => {
+  const test = { id: "timeout", input: "1", expectCrash: true } as const;
+  render(
+    <LocalRunResult
+      report={{
+        kind: "executed",
+        approximate: false,
+        tests: [{ ...test, verdict: "TL", stdout: "", stderr: "Превышен лимит времени (TL)." }],
+      }}
+      submittedTests={[test]}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Тест 1· TL" })).toBeVisible();
+  expect(screen.getByText("<пусто>")).toHaveClass("text-muted");
+  expect(screen.queryByText(/Превышен лимит времени/u)).toBeNull();
+  expect(screen.queryByText("Ошибка")).toBeNull();
+  expect(screen.queryByText("Диагностика")).toBeNull();
+});
 
 describe("LocalRunPanel", () => {
   it("loads and applies published options on demand without repeating them in the output", async () => {
@@ -345,13 +365,13 @@ describe("LocalRunPanel", () => {
             kind: "executed",
             approximate: false,
             tests: [
-              { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
+              { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "debug" },
               { id: "sample-2", expected: "2", verdict: "WA", stdout: "99", stderr: "" },
               {
                 id: "sample-3",
                 expected: "3",
                 verdict: "RT",
-                stdout: "",
+                stdout: "before crash",
                 stderr: [
                   "unexpected token: '+' at line 8",
                   "token=PLUS line=8",
@@ -375,14 +395,14 @@ describe("LocalRunPanel", () => {
     await waitFor(() => {
       expect(screen.getByText("Пройден 1 из 5 тестов")).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "Пример 2· WA" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Пример 3· RT" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Пример 4· TL" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Пример 5· ML" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 2· WA" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 3· RT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 4· TL" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 5· ML" })).toBeInTheDocument();
     // First failed test (WA) is selected by default: expected and received sit side by side.
     expect(screen.getByText("Ожидается")).toBeInTheDocument();
     expect(screen.getByText("Получено")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Пример 3· RT" }));
+    await user.click(screen.getByRole("button", { name: "Тест 3· RT" }));
     const text = [
       "unexpected token: '+' at line 8",
       "token=PLUS line=8",
@@ -392,9 +412,15 @@ describe("LocalRunPanel", () => {
       "https://fixture.invalid/?token=[скрыто]&line=8",
       "",
     ].join("\n");
-    expect(screen.getByRole("region", { name: "stderr" }).textContent).toBe(text);
-    await user.click(screen.getByRole("button", { name: "Скопировать stderr" }));
+    expect(screen.getByRole("region", { name: "Ошибка" }).textContent).toBe(text);
+    expect(screen.getByText("Ошибка")).toBeVisible();
+    expect(screen.getByText("Ошибка")).toHaveClass("text-bad");
+    expect(screen.getByText("before crash")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(text);
+    await user.click(screen.getByRole("button", { name: "Тест 1", pressed: false }));
+    expect(screen.getByRole("region", { name: "Диагностика" })).toHaveTextContent("debug");
+    expect(screen.queryByText("Ошибка")).toBeNull();
     app.dispose();
   });
 
@@ -766,7 +792,7 @@ describe("LocalRunPanel", () => {
     };
     const { app } = renderPanel({ runner });
 
-    const sampleButton = screen.getByRole("button", { name: "Пример 1" });
+    const sampleButton = screen.getByRole("button", { name: "Тест 1" });
     expect(sampleButton).toHaveClass("hit-44", "relative");
 
     await user.click(screen.getByRole("button", { name: "Запустить" }));
@@ -774,7 +800,7 @@ describe("LocalRunPanel", () => {
       expect(screen.getByText("Пройден 1 из 2 тестов")).toBeInTheDocument();
     });
 
-    const resultButtons = screen.getAllByRole("button", { name: /Пример [12]/ });
+    const resultButtons = screen.getAllByRole("button", { name: /Тест [12]/ });
     // 2 sample switcher buttons + 2 result switcher buttons.
     expect(resultButtons).toHaveLength(4);
     for (const button of resultButtons) {

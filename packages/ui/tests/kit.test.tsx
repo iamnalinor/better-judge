@@ -763,7 +763,12 @@ describe("Kit components smoke tests", () => {
     expect(container.querySelector(":scope .bj-tone-ok-text, :scope .bj-tone-bad-text")).toBeNull();
 
     rerender(<DataCells data={{ input: "", expected: "complete", got: "" }} />);
-    expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
+    expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("<пусто>");
+  });
+
+  it("shows a grey placeholder for an empty input", () => {
+    render(<DataCells data={{ input: "", got: "5" }} />);
+    expect(screen.getByText("<пусто>")).toHaveClass("text-muted");
   });
 
   it("keeps the prototype loading layouts for the contest and run tables", () => {

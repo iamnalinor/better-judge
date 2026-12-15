@@ -4,6 +4,10 @@ import type { LocalTest } from "@better-judge/contract";
 
 import { readWorkspaceItem } from "../screens/workspace/workspace-storage.ts";
 
+const hasValidExpectation = (value: object): boolean =>
+  (!("expectCrash" in value) || typeof value.expectCrash === "boolean") &&
+  (!("expected" in value) || typeof value.expected === "string");
+
 const isStoredTest = (value: unknown): value is LocalTest => {
   return (
     typeof value === "object" &&
@@ -13,7 +17,7 @@ const isStoredTest = (value: unknown): value is LocalTest => {
     /^custom-\d+$/u.test(value.id) &&
     "input" in value &&
     typeof value.input === "string" &&
-    (!("expected" in value) || typeof value.expected === "string")
+    hasValidExpectation(value)
   );
 };
 
