@@ -394,6 +394,7 @@ describe("LocalRunPanel", () => {
     ].join("\n");
     expect(screen.getByRole("region", { name: "Ошибка" }).textContent).toBe(text);
     expect(screen.getByText("Ошибка")).toBeVisible();
+    expect(screen.getByText("Ошибка")).toHaveClass("text-bad");
     expect(screen.getByText("before crash")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(text);

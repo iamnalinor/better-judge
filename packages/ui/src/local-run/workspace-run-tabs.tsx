@@ -4,6 +4,7 @@ import {
   type Ref,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -133,12 +134,19 @@ const useWorkspaceRunControls = ({
   readonly resultRef: React.RefObject<HTMLDivElement | null>;
   readonly addTest: () => void;
 }) => {
+  const focusNewTestRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusNewTestRef.current) {
+      return;
+    }
+
+    focusNewTestRef.current = false;
+    testsRef.current?.querySelector<HTMLElement>("[data-test-input]")?.focus();
+  }, [tests.length, testsRef]);
   const handleAddTest = (): void => {
+    focusNewTestRef.current = true;
     addTest();
     setTab("tests");
-    requestAnimationFrame(() => {
-      testsRef.current?.querySelector<HTMLElement>("[data-test-input]")?.focus();
-    });
   };
   const showResult = (): void => {
     setTab("result");

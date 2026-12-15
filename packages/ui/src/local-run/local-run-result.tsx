@@ -62,7 +62,7 @@ const LocalStderr = ({ value }: { readonly value: string }): JSX.Element => {
   return (
     <div className="min-w-0">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-caption text-faint">
-        <span>Ошибка</span>
+        <span className="text-bad">Ошибка</span>
         <CopyIcon compact copySource={textRef} text={text} title="Скопировать ошибку" />
       </div>
       <pre
