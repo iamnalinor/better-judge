@@ -393,6 +393,7 @@ describe("LocalRunPanel", () => {
       "",
     ].join("\n");
     expect(screen.getByRole("region", { name: "stderr" }).textContent).toBe(text);
+    expect(screen.getByText("Stderr")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать stderr" }));
     expect(await navigator.clipboard.readText()).toBe(text);
     app.dispose();

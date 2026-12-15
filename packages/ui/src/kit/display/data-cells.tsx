@@ -22,6 +22,8 @@ type DataCell = {
   readonly lines: readonly CellLine[];
   readonly whole: Tone;
   readonly note?: string;
+  /** Placeholder note for a legitimately empty value, shown grey rather than as a state. */
+  readonly isPlaceholder?: boolean;
 };
 
 const makeCell = (
@@ -71,7 +73,10 @@ const buildReceivedCell = (data: TestDataCellInput, other: null | readonly strin
 
 const buildCells = (data: TestDataCellInput): readonly DataCell[] => {
   const expectedLines = data.expected?.split("\n");
-  const input = makeCell("Ввод", data.input.split("\n"), { other: null, tone: "" });
+  const input: DataCell =
+    data.input.length === 0
+      ? { title: "Ввод", lines: [], whole: "", note: "<пусто>", isPlaceholder: true }
+      : makeCell("Ввод", data.input.split("\n"), { other: null, tone: "" });
   const canCompare = data.isComparisonIncomplete !== true;
   const received = buildReceivedCell(data, canCompare ? (expectedLines ?? null) : null);
 
@@ -221,7 +226,11 @@ const DataCellBox = ({
           </div>
         ))
       ) : (
-        <div className="px-3 font-sans text-footnote">{cell.note}</div>
+        <div
+          className={`px-3 font-sans text-footnote ${cell.isPlaceholder === true ? "text-muted" : ""}`.trim()}
+        >
+          {cell.note}
+        </div>
       )}
     </div>
   </div>

@@ -766,6 +766,11 @@ describe("Kit components smoke tests", () => {
     expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
   });
 
+  it("shows a grey placeholder for an empty input", () => {
+    render(<DataCells data={{ input: "", got: "5" }} />);
+    expect(screen.getByText("<пусто>")).toHaveClass("text-muted");
+  });
+
   it("keeps the prototype loading layouts for the contest and run tables", () => {
     render(
       <>
