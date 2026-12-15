@@ -28,6 +28,7 @@ import {
   DEFAULT_LOCAL_LIMITS,
   LocalRunPanel,
   type LocalRunPanelProps,
+  LocalRunResult,
 } from "@better-judge/ui/local-run";
 
 import { resolveLimits } from "../src/local-run/local-run-model.ts";
@@ -121,6 +122,25 @@ const renderPanel = (options: PanelRenderOptions) => {
     },
   };
 };
+
+it("shows TL only in the verdict, even when a crash was expected", () => {
+  const test = { id: "timeout", input: "1", expectCrash: true } as const;
+  render(
+    <LocalRunResult
+      report={{
+        kind: "executed",
+        approximate: false,
+        tests: [{ ...test, verdict: "TL", stdout: "", stderr: "Превышен лимит времени (TL)." }],
+      }}
+      submittedTests={[test]}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Тест 1· TL" })).toBeVisible();
+  expect(screen.getByText("Нет вывода")).toBeVisible();
+  expect(screen.queryByText(/Превышен лимит времени/u)).toBeNull();
+  expect(screen.queryByText("Ошибка")).toBeNull();
+  expect(screen.queryByText("Диагностика")).toBeNull();
+});
 
 describe("LocalRunPanel", () => {
   it("loads and applies published options on demand without repeating them in the output", async () => {

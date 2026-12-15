@@ -13,5 +13,6 @@ export async function checkPythonTimeout(run: Window["judge"]["run"]): Promise<v
     limits: { memoryBytes: 64 * 1024 * 1024, timeMs: 500 },
   });
   assert.equal(timeout?.verdict, "TL");
+  assert.equal(timeout.stderr, "");
   assert.equal(recovered?.verdict, "OK");
 }

@@ -28,9 +28,9 @@ type FailureVerdict = "ML" | "RT" | "TL" | "WA";
 const crashOutcome = {
   OK: "Программа упала, как ожидалось",
   WA: "Программа должна была упасть, но завершилась без ошибки",
-  RT: "Превышен лимит вывода",
+  RT: null,
   ML: "Превышен лимит памяти",
-  TL: "Превышен лимит времени",
+  TL: null,
 };
 
 const failureOf = (test: LocalTestResult): FailureVerdict | undefined =>
@@ -38,25 +38,25 @@ const failureOf = (test: LocalTestResult): FailureVerdict | undefined =>
 
 /** Keep any output received before a failure, without grading partial data. */
 const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => {
-  const hasTimeoutWithoutOutput = test.verdict === "TL" && test.stdout === "";
   return {
     input,
-    got: hasTimeoutWithoutOutput ? null : withoutFinalNewline(test.stdout),
-    ...(hasTimeoutWithoutOutput && { signal: "Превышен лимит времени" }),
+    got: withoutFinalNewline(test.stdout),
     ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
     isComparisonIncomplete: test.verdict === "RT" || test.verdict === "TL" || test.verdict === "ML",
   };
 };
 
-const LocalStderr = ({ test }: { readonly test: LocalTestResult }): JSX.Element => {
+const LocalStderr = ({ test }: { readonly test: LocalTestResult }): JSX.Element | null => {
   const isError =
     test.verdict === "RT" ||
     test.verdict === "ML" ||
-    test.verdict === "TL" ||
     ("expectCrash" in test && (test.crashed === true || test.verdict === "OK"));
+  const textRef = useRef<HTMLPreElement>(null);
+  if (test.verdict === "TL" || test.stderr === "") {
+    return null;
+  }
   const title = isError ? "Ошибка" : "Диагностика";
   const text = redactStderrSecrets(test.stderr);
-  const textRef = useRef<HTMLPreElement>(null);
   return (
     <div className="min-w-0">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-caption text-faint">
@@ -235,7 +235,7 @@ const ExecutedBody = ({
       ) : (
         <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} key={current.id} />
       )}
-      {current.stderr.length > 0 && <LocalStderr key={`${current.id}:stderr`} test={current} />}
+      <LocalStderr key={`${current.id}:stderr`} test={current} />
     </>
   );
 };

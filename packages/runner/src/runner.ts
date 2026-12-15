@@ -25,7 +25,7 @@ type Context = { logger: Logger | undefined; slot: FamilySlot; signal: AbortSign
 const DEFAULT_MEMORY = 64 * 1024 * 1024;
 function formatOutputOverflow(overflow: NonNullable<Execution["overflow"]>): string {
   const stream = overflow === "both" ? "stdout и stderr" : overflow;
-  return `Превышен лимит вывода локального запуска.\n${MAX_OUTPUT / 1024} КиБ на поток · ${stream}.`;
+  return `Превышен лимит на ${stream} (${formatBytes(MAX_OUTPUT)})`;
 }
 
 function formatBytes(bytes: number): string {
@@ -67,6 +67,9 @@ function failureText(execution: TestExecution, memoryBytes: number): string {
 }
 
 function prependDiagnostic(stderr: string, diagnostic: string): string {
+  if (stderr === "") {
+    return diagnostic;
+  }
   const note = `${diagnostic}\n\n`;
   const encoder = new TextEncoder();
   const buffer = new Uint8Array(MAX_OUTPUT - encoder.encode(note).length);
@@ -89,7 +92,6 @@ function crashVerdict(
 
 function result(test: LocalTest, memoryBytes: number, execution: TestExecution): LocalTestResult {
   const { overflow, stdout, stderr, timeMs, status } = execution;
-  const isUngraded = test.expected === undefined;
   const detail = {
     id: test.id,
     stdout,
@@ -108,7 +110,7 @@ function result(test: LocalTest, memoryBytes: number, execution: TestExecution):
       verdict: crashVerdict(execution, test.expected),
     };
   }
-  if (isUngraded) {
+  if (test.expected === undefined) {
     return status === "ok" ? { ...detail, verdict: "unchecked" } : { ...detail, verdict: status };
   }
   if (status === "ok") {
@@ -156,7 +158,7 @@ async function runTest(
       kind: "result",
       status: "TL",
       stdout: "",
-      stderr: "Превышен лимит времени (TL).",
+      stderr: "",
       timeMs: performance.now() - start,
     });
   }
