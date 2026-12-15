@@ -1,0 +1,96 @@
+{
+  "name": "@iamnalinor/better-judge",
+  "version": "0.0.0",
+  "private": false,
+  "description": "Provider-agnostic programming contest tooling",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iamnalinor/better-judge.git",
+    "directory": "packages/better-judge"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
+  },
+  "bin": {
+    "better-judge-runner": "./dist/bin/copy-assets.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./contract": {
+      "types": "./dist/contract/index.d.ts",
+      "default": "./dist/contract/index.js"
+    },
+    "./provider-ejudge": {
+      "types": "./dist/provider-ejudge/index.d.ts",
+      "default": "./dist/provider-ejudge/index.js"
+    },
+    "./auth": {
+      "types": "./dist/auth/index.d.ts",
+      "default": "./dist/auth/index.js"
+    },
+    "./adapters": {
+      "types": "./dist/adapters/index.d.ts",
+      "default": "./dist/adapters/index.js"
+    },
+    "./runner": {
+      "types": "./dist/runner/index.d.ts",
+      "default": "./dist/runner/index.js"
+    },
+    "./ui": {
+      "types": "./dist/ui/index.d.ts",
+      "default": "./dist/ui/index.js"
+    },
+    "./ui/brand": {
+      "types": "./dist/ui/brand.d.ts",
+      "default": "./dist/ui/brand.js"
+    },
+    "./ui/not-found": {
+      "types": "./dist/ui/not-found.d.ts",
+      "default": "./dist/ui/not-found.js"
+    },
+    "./ui/skeletons": {
+      "types": "./dist/ui/skeletons.d.ts",
+      "default": "./dist/ui/skeletons.js"
+    },
+    "./ui/scrollbar-fade": {
+      "types": "./dist/ui/scrollbar-fade.d.ts",
+      "default": "./dist/ui/scrollbar-fade.js"
+    },
+    "./ui/react-router": {
+      "types": "./dist/ui/react-router.d.ts",
+      "default": "./dist/ui/react-router.js"
+    },
+    "./ui/source.css": "./dist/ui/source.css"
+  },
+  "dependencies": {
+    "katex": "0.19.1"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-router": "^8.5.3"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "react-router": {
+      "optional": true
+    }
+  }
+}

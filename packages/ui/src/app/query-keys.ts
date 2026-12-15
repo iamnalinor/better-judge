@@ -41,6 +41,10 @@ export const contestQueryKeys: {
     ref: ContestRef,
   ) => readonly [typeof BJ_QUERY_PREFIX, "contestInfo", string, string, string];
   readonly contestScope: (ref: ContestRef) => ContestScope;
+  readonly catalogPreview: (
+    ref: ContestRef,
+    userId: string,
+  ) => readonly [...ContestUserScope, "catalogPreview"];
   readonly status: (ref: ContestRef, userId: string) => readonly [...ContestUserScope, "status"];
   readonly problem: (
     ref: ContestRef,
@@ -58,10 +62,15 @@ export const contestQueryKeys: {
     userId: string,
     runId: RunId,
   ) => readonly [...ContestUserScope, "run", RunId];
+  readonly standingsAvailability: (
+    ref: ContestRef,
+    userId: string,
+  ) => readonly [...ContestUserScope, "standingsAvailability"];
   readonly standings: (
     ref: ContestRef,
     userId: string,
-  ) => readonly [...ContestUserScope, "standings"];
+    sessionVersion?: number,
+  ) => readonly [...ContestUserScope, "standings", ...([] | [number])];
   readonly deadlines: (
     ref: ContestRef,
     userId: string,
@@ -81,6 +90,10 @@ export const contestQueryKeys: {
       ref.contestId,
     ] as const,
   contestScope,
+  catalogPreview: (ref: ContestRef, userId: string) => [
+    ...userScope(ref, userId),
+    "catalogPreview",
+  ],
   status: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "status"] as const,
   problem: (ref: ContestRef, userId: string, problemId: ProblemId) =>
     [...userScope(ref, userId), "problem", problemId] as const,
@@ -92,7 +105,14 @@ export const contestQueryKeys: {
       : [...userScope(ref, userId), "runs", "problem", problemId],
   run: (ref: ContestRef, userId: string, runId: RunId) =>
     [...userScope(ref, userId), "run", runId] as const,
-  standings: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "standings"] as const,
+  standingsAvailability: (ref: ContestRef, userId: string) => [
+    ...userScope(ref, userId),
+    "standingsAvailability",
+  ],
+  standings: (ref: ContestRef, userId: string, sessionVersion?: number) =>
+    sessionVersion === undefined
+      ? [...userScope(ref, userId), "standings"]
+      : [...userScope(ref, userId), "standings", sessionVersion],
   deadlines: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "deadlines"] as const,
   variant: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "variant"] as const,
   clars: (ref: ContestRef, userId: string) => [...userScope(ref, userId), "clars"] as const,

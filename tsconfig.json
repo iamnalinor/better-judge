@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "rewriteRelativeImportExtensions": true,
     "isolatedDeclarations": false,
     "allowJs": true,
     "checkJs": true,
@@ -12,16 +13,20 @@
     },
     "tsBuildInfoFile": ".cache/tsc/tools.tsbuildinfo"
   },
-  "include": ["*.config.ts", "eslint-plugins.d.ts", ".dependency-cruiser.mjs"],
+  "include": [
+    "*.config.ts",
+    "eslint-plugins.d.ts",
+    ".dependency-cruiser.mjs",
+    "scripts/**/*.ts",
+    "packages/better-judge/scripts/**/*.ts",
+    "packages/better-judge/tests/**/*.ts"
+  ],
   "references": [
     {
       "path": "./packages/contract/tsconfig.build.json"
     },
     {
       "path": "./packages/provider-ejudge/tsconfig.build.json"
-    },
-    {
-      "path": "./packages/provider-mock/tsconfig.build.json"
     },
     {
       "path": "./packages/auth/tsconfig.build.json"

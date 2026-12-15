@@ -2,6 +2,7 @@ import {
   type JSX,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   useLayoutEffect,
   useRef,
   useState,
@@ -26,20 +27,17 @@ const moveFocus = (list: HTMLDivElement | null): void => {
   });
 };
 
-export const Tabs = <T extends string>({
-  className = "",
-  idPrefix,
-  onChange,
-  tabs,
-  value,
-}: TabsProps<T>): JSX.Element => {
-  const listRef = useRef<HTMLDivElement>(null);
+/** Slides the marker under the selected tab and keeps it there once the fonts have loaded. */
+const useTabIndicator = (
+  listRef: RefObject<HTMLDivElement | null>,
+  { tabs, value }: { readonly tabs: readonly unknown[]; readonly value: string },
+): { readonly indicatorRef: RefObject<HTMLSpanElement | null>; readonly isReady: boolean } => {
   const indicatorRef = useRef<HTMLSpanElement>(null);
-  const [ready, setReady] = useState(false);
+  const [isReady, setIsReady] = useState(false);
 
   useLayoutEffect(() => {
     const place = (): void => {
-      const active = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      const active = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]') ?? null;
       const indicator = indicatorRef.current;
       if (indicator === null) {
         return;
@@ -48,13 +46,36 @@ export const Tabs = <T extends string>({
       indicator.style.width = `${active?.offsetWidth ?? 0}px`;
     };
     place();
+    const state = { isCancelled: false };
+    void (async () => {
+      if ("fonts" in document) {
+        await document.fonts.ready;
+      }
+      if (!state.isCancelled) {
+        place();
+      }
+    })();
     const rafId = requestAnimationFrame(() => {
-      setReady(true);
+      setIsReady(true);
     });
     return () => {
+      state.isCancelled = true;
       cancelAnimationFrame(rafId);
     };
-  }, [tabs, value]);
+  }, [listRef, tabs, value]);
+
+  return { indicatorRef, isReady };
+};
+
+export const Tabs = <T extends string>({
+  className = "",
+  idPrefix,
+  onChange,
+  tabs,
+  value,
+}: TabsProps<T>): JSX.Element => {
+  const listRef = useRef<HTMLDivElement>(null);
+  const { indicatorRef, isReady: ready } = useTabIndicator(listRef, { tabs, value });
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") {
@@ -73,7 +94,7 @@ export const Tabs = <T extends string>({
 
   return (
     <div
-      className={`relative flex min-h-11 flex-none items-stretch gap-5 border-b border-rule px-5 ${className}`.trim()}
+      className={`relative flex h-11 flex-none items-stretch gap-5 border-b border-rule px-5 ${className}`.trim()}
       ref={listRef}
       role="tablist"
     >
@@ -83,7 +104,7 @@ export const Tabs = <T extends string>({
           <button
             aria-controls={idPrefix === undefined ? undefined : `${idPrefix}-panel-${tab.id}`}
             aria-selected={isSelected}
-            className={`border-0 bg-transparent p-0 text-footnote font-semibold not-disabled:hover:text-ink ${isSelected ? "text-ink" : "text-muted"}`}
+            className={`border-0 bg-transparent p-0 text-[14px] font-semibold hover:text-ink ${isSelected ? "text-ink" : "text-muted"}`}
             id={idPrefix === undefined ? undefined : `${idPrefix}-tab-${tab.id}`}
             key={tab.id}
             onClick={() => {

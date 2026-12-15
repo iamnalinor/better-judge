@@ -1,10 +1,15 @@
-import { renderToString } from "katex";
-import { Fragment, type JSX, useEffect } from "react";
+import { Fragment, type JSX, type ReactNode, useEffect } from "react";
+
+import { useKatexRender } from "./katex-loader.ts";
 
 const MAX_CACHE_ENTRIES = 2000;
 const renderedCache = new Map<string, string>();
 
-const renderTex = (tex: string, isDisplay: boolean): string => {
+const renderTex = (
+  renderToString: NonNullable<ReturnType<typeof useKatexRender>>,
+  tex: string,
+  isDisplay: boolean,
+): string => {
   const key = `${isDisplay ? "D" : "I"}${tex}`;
   const cached = renderedCache.get(key);
   if (cached !== undefined) {
@@ -129,7 +134,7 @@ const handleMathCopy = (event: ClipboardEvent): void => {
 
 const copyRegistry = { count: 0 };
 
-const useLatexCopyHandler = (): void => {
+export const useLatexCopyHandler = (): void => {
   useEffect(() => {
     if (typeof document === "undefined") {
       return;
@@ -149,40 +154,67 @@ const useLatexCopyHandler = (): void => {
 
 const TOKEN_SPLIT_RE = /(\$\$[\s\S]+?\$\$|\$[^$]+\$|`[^`]+`)/;
 
+const plainText = (text: string): string => text;
+
 export type TexProps = {
   readonly children: string;
+  readonly renderText?: ((text: string) => ReactNode) | undefined;
+};
+
+const MathToken = ({
+  isDisplay,
+  katexRender,
+  tex,
+}: {
+  readonly isDisplay: boolean;
+  readonly katexRender: ReturnType<typeof useKatexRender>;
+  readonly tex: string;
+}): JSX.Element => {
+  const className = isDisplay ? "math-display" : "math-inline";
+  if (katexRender === null) {
+    return (
+      <span className={className} data-tex={tex}>
+        {tex}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={className}
+      // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- KaTeX renderToString output
+      dangerouslySetInnerHTML={{ __html: renderTex(katexRender, tex, isDisplay) }}
+      data-tex={tex}
+    />
+  );
 };
 
 /** Renders text containing inline `$...$`, display `$$...$$` KaTeX math, and inline `` `code` ``. */
-export const Tex = ({ children }: TexProps): JSX.Element => {
+export const Tex = ({ children, renderText = plainText }: TexProps): JSX.Element => {
   useLatexCopyHandler();
+  const katexRender = useKatexRender(children.includes("$"));
   const parts = children.split(TOKEN_SPLIT_RE);
   return (
     <>
       {parts.map((part, index) => {
         if (part.startsWith("$$") && part.endsWith("$$") && part.length > 4) {
-          const tex = part.slice(2, -2);
           return (
-            <span
-              className="math-display"
-              // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- KaTeX renderToString output
-              dangerouslySetInnerHTML={{ __html: renderTex(tex, true) }}
-              data-tex={tex}
+            <MathToken
+              isDisplay
+              katexRender={katexRender}
               // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed tokens split from one string
               key={index}
+              tex={part.slice(2, -2)}
             />
           );
         }
         if (part.startsWith("$") && part.endsWith("$") && part.length > 2) {
-          const tex = part.slice(1, -1);
           return (
-            <span
-              className="math-inline"
-              // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- KaTeX renderToString output
-              dangerouslySetInnerHTML={{ __html: renderTex(tex, false) }}
-              data-tex={tex}
+            <MathToken
+              isDisplay={false}
+              katexRender={katexRender}
               // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed tokens split from one string
               key={index}
+              tex={part.slice(1, -1)}
             />
           );
         }
@@ -198,7 +230,7 @@ export const Tex = ({ children }: TexProps): JSX.Element => {
           );
         }
         // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed tokens split from one string
-        return <Fragment key={index}>{part}</Fragment>;
+        return <Fragment key={index}>{renderText(part)}</Fragment>;
       })}
     </>
   );

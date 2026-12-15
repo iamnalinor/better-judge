@@ -1,0 +1,46 @@
+import type { JSX, ReactNode } from "react";
+
+import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../kit/feedback/error-panel.tsx";
+import { Button, RetryButton } from "../kit/primitives/button.tsx";
+import { describePageError, errorPanelSummary } from "../screens/parts/error-view.ts";
+
+export type AccountRestoreErrorProps = {
+  readonly error: unknown;
+  readonly onRetry: () => void;
+  readonly onSignInAgain: () => void;
+  readonly footnote?: ReactNode;
+};
+
+/** Full-screen recovery panel when restoring a saved account session fails on startup. */
+export const AccountRestoreError = ({
+  error,
+  footnote,
+  onRetry,
+  onSignInAgain,
+}: AccountRestoreErrorProps): JSX.Element => {
+  const copy = describePageError(error);
+  const summary = errorPanelSummary(copy);
+  return (
+    <main className={ERROR_PAGE_LAYOUT}>
+      <ErrorPanel
+        actions={
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <RetryButton
+              onClick={onRetry}
+              variant="primary"
+              {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
+            />
+            <Button onClick={onSignInAgain} variant="ghost">
+              Войти заново
+            </Button>
+          </div>
+        }
+        description={copy.description}
+        summary={summary}
+        title={copy.title}
+        {...(copy.diagnostic !== undefined && { copyText: copy.diagnostic })}
+      />
+      {footnote}
+    </main>
+  );
+};

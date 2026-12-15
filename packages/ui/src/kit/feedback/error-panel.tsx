@@ -1,20 +1,23 @@
-import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
+import { type JSX, type ReactNode, useRef, useState } from "react";
 
-import { Check, ChevronDown, Copy } from "../primitives/icons.tsx";
+import { LAYOUT_PAGE } from "../primitives/brand.tsx";
+import { CopyIcon } from "../primitives/copy-icon.tsx";
+import { ChevronDown } from "../primitives/icons.tsx";
+
+export const ERROR_PAGE_LAYOUT: string = [
+  LAYOUT_PAGE,
+  "grid flex-1 grid-cols-[minmax(0,1fr)] items-center",
+].join(" ");
 
 export type ErrorPanelProps = {
   readonly title: string;
   readonly description?: string;
-  readonly summary: string;
+  readonly summary?: string;
+  readonly copyText?: string;
   readonly detail?: string;
   readonly actions?: ReactNode;
+  readonly compact?: boolean;
 };
-
-const COPY_RESET_MS = 1600;
-const COPY_STATUS_TEXT = {
-  copied: "Скопировано",
-  failed: "Не удалось скопировать ошибку",
-} as const;
 
 const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element => {
   const [open, setOpen] = useState(false);
@@ -44,82 +47,75 @@ const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element =
   );
 };
 
-const useCopyError = (summary: string, detail?: string) => {
-  const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
-  const timerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
+const ErrorSummaryBox = ({
+  copyText,
+  detail,
+  summary,
+}: {
+  readonly copyText: string | undefined;
+  readonly detail?: string;
+  readonly summary?: string;
+}): JSX.Element => {
+  const summaryRef = useRef<HTMLElement>(null);
+  const base = copyText ?? summary ?? "";
+  const text = detail === undefined ? base : `${base}\n\n${detail}`;
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopy = async (): Promise<void> => {
-    const text = detail === undefined ? summary : `${summary}\n\n${detail}`;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("failed");
-    }
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-    }
-    timerRef.current = setTimeout(() => {
-      setCopyStatus(null);
-      timerRef.current = null;
-    }, COPY_RESET_MS);
-  };
-
-  return { copyStatus, handleCopy };
+  return (
+    <div className="mt-5 w-full max-w-[560px] overflow-hidden rounded-lg border border-rule bg-card text-left">
+      {summary !== undefined && summary.length > 0 && (
+        <div className="flex items-start justify-between gap-2 px-3.5 py-2.5">
+          <code
+            className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word whitespace-pre-wrap text-bad"
+            ref={summaryRef}
+          >
+            {summary}
+          </code>
+          <CopyIcon
+            copySource={summaryRef}
+            text={text}
+            title="Скопировать ошибку"
+            variant="error-panel"
+          />
+        </div>
+      )}
+      {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}
+    </div>
+  );
 };
 
-/** Displays a concrete failure cause with copy support and an optional collapsible stack trace. */
+const hasText = (value: string | undefined): boolean => (value?.length ?? 0) > 0;
+
+/** Displays a concrete failure cause with copy support and optional collapsible detail. */
 export const ErrorPanel = ({
   actions,
+  compact = false,
+  copyText,
   description,
   detail,
   summary,
   title,
 }: ErrorPanelProps): JSX.Element => {
-  const { copyStatus, handleCopy } = useCopyError(summary, detail);
-  const isCopied = copyStatus === "copied";
-  const copyLabel = isCopied ? COPY_STATUS_TEXT.copied : "Скопировать ошибку";
+  const hasTechnical = hasText(summary) || hasText(detail);
 
   return (
-    <div className="flex flex-col items-center py-12 text-center" role="alert">
+    <div
+      className={`flex w-full min-w-0 flex-col items-center text-center ${compact ? "py-4" : "py-12"}`}
+      role="alert"
+    >
       <h1 className="m-0 text-title3 font-semibold text-ink">{title}</h1>
-      {description !== undefined && description.length > 0 && (
+      {hasText(description) && (
         <p className="m-0 mt-2 max-w-[520px] text-subhead text-muted">{description}</p>
       )}
-      <div className="mt-5 w-full max-w-[560px] overflow-hidden rounded-lg border border-rule bg-card text-left">
-        <div className="flex items-start justify-between gap-2 px-3.5 py-2.5">
-          <code className="min-w-0 flex-1 font-mono text-footnote/5 wrap-break-word text-bad">
-            {summary}
-          </code>
-          <button
-            aria-label={copyLabel}
-            className="bj-press hit-44 relative flex size-7 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-wash hover:text-ink"
-            onClick={async () => {
-              await handleCopy();
-            }}
-            title={copyLabel}
-            type="button"
-          >
-            {isCopied ? <Check size={14} /> : <Copy size={14} />}
-          </button>
-        </div>
-        <div
-          className={copyStatus === "failed" ? "px-3.5 pb-2.5 text-footnote text-bad" : "sr-only"}
-          role="status"
-        >
-          {copyStatus === null ? "" : COPY_STATUS_TEXT[copyStatus]}
-        </div>
-        {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}
-      </div>
-      {actions !== undefined && <div className="mt-6 flex items-center gap-2.5">{actions}</div>}
+      {hasTechnical && (
+        <ErrorSummaryBox
+          copyText={copyText}
+          {...(detail !== undefined && { detail })}
+          {...(summary !== undefined && { summary })}
+        />
+      )}
+      {actions !== undefined && (
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">{actions}</div>
+      )}
     </div>
   );
 };

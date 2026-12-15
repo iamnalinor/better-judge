@@ -3,19 +3,40 @@ import type { ResourceLimits } from "./models/problem.ts";
 import type { SampleTest } from "./models/statement.ts";
 
 export type LocalTest = SampleTest & { readonly id: string };
+export type LocalCompileOptions = {
+  /** Options published for this language by the current contest. */
+  readonly published?: string;
+  /** Explicit local override, including an empty string to remove published options. */
+  readonly manual?: string;
+};
+
+export type AppliedCompileOptions = {
+  readonly source: "manual" | "published";
+  readonly text: string;
+  readonly unsupported: readonly string[];
+};
+
+export type RunProgress =
+  | { readonly phase: "compile" }
+  | { readonly phase: "test"; readonly index: number; readonly total: number };
+
 export type RunJob = {
   readonly language: Language;
   readonly source: string;
   readonly tests: readonly LocalTest[];
   readonly limits: Required<ResourceLimits>;
+  readonly compileOptions?: LocalCompileOptions;
+  readonly onProgress?: (progress: RunProgress) => void;
 };
 
-type FailureReason = "ML" | "RT" | "TL" | "WA";
+type RuntimeFailure = "ML" | "RT" | "TL";
+type FailureReason = "WA" | RuntimeFailure;
 
-/** Ungraded input can still produce diagnostics, but never changes the pass count. */
+/** Ungraded input can still fail with TL/RT/ML or produce diagnostics, without changing graded pass count. */
 export type LocalTestResult = (
   | { readonly expected: string; readonly verdict: "OK" | FailureReason }
   | { readonly expected?: never; readonly verdict: "unchecked" }
+  | { readonly expected?: never; readonly verdict: RuntimeFailure }
 ) & {
   readonly id: string;
   readonly stdout: string;
@@ -25,13 +46,14 @@ export type LocalTestResult = (
 };
 
 /** approximate is true when the contest toolchain had no match and the runner used its default profile. */
-export type RunReport =
+export type RunReport = { readonly compileOptions?: AppliedCompileOptions } & (
   | { readonly kind: "compileError"; readonly compilerLog: string; readonly approximate: boolean }
   | {
       readonly kind: "executed";
       readonly tests: readonly LocalTestResult[];
       readonly approximate: boolean;
-    };
+    }
+);
 
 export type Runner = {
   /** The UI offers local execution when the contest language has a toolchain in one of these families. */
@@ -57,7 +79,19 @@ export const summarizeLocalRun = (report: RunReport): LocalRunSummary => {
   }
   const graded = report.tests.filter((test) => test.expected !== undefined);
   if (graded.length === 0) {
-    return { kind: "executed" };
+    const failures = report.tests.flatMap((test) =>
+      test.verdict === "unchecked" || test.verdict === "OK"
+        ? []
+        : { id: test.id, reason: test.verdict },
+    );
+    return failures.length === 0
+      ? { kind: "executed" }
+      : {
+          kind: "partial",
+          passed: report.tests.length - failures.length,
+          total: report.tests.length,
+          failures,
+        };
   }
   const failures = graded.flatMap((test) =>
     test.verdict === "OK" ? [] : { id: test.id, reason: test.verdict },

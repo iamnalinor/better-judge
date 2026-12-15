@@ -6,44 +6,50 @@ import { CONTEST_ROUTE_PATTERNS, normalizeBasePath } from "../router/paths.ts";
 export type CreateContestRoutesOptions = {
   readonly basePath?: string;
   readonly layout?: ComponentType;
+  readonly login?: ComponentType;
   readonly handle?: unknown;
 };
+
+const loginRoute = (component: CreateContestRoutesOptions["login"]): RouteObject =>
+  component === undefined
+    ? { path: CONTEST_ROUTE_PATTERNS.login, lazy: loadLogin }
+    : { path: CONTEST_ROUTE_PATTERNS.login, Component: component };
 
 type LazyScreenResult = { readonly Component: ComponentType };
 
 const loadContests = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.ContestsScreenStub };
+  const mod = await import("../screens/contests/contests-view.tsx");
+  return { Component: mod.ContestsView };
 };
 
 const loadLogin = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.LoginScreenStub };
+  const mod = await import("../screens/login/login-view.tsx");
+  return { Component: mod.LoginView };
 };
 
 const loadProblem = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.ProblemScreenStub };
+  const mod = await import("../screens/workspace/problem-workspace.tsx");
+  return { Component: mod.ProblemWorkspace };
 };
 
 const loadRuns = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.RunsScreenStub };
+  const mod = await import("../screens/runs/runs-view.tsx");
+  return { Component: mod.RunsView };
 };
 
 const loadRunDetail = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.RunDetailScreenStub };
+  const mod = await import("../screens/run-detail/run-detail-view.tsx");
+  return { Component: mod.RunDetailView };
 };
 
 const loadStandings = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.StandingsScreenStub };
+  const mod = await import("../screens/standings/standings-view.tsx");
+  return { Component: mod.StandingsView };
 };
 
 const loadNotFound = async (): Promise<LazyScreenResult> => {
-  const mod = await import("./placeholder-screens.tsx");
-  return { Component: mod.NotFoundScreenStub };
+  const mod = await import("../screens/not-found/not-found-view.tsx");
+  return { Component: mod.NotFoundView };
 };
 
 /**
@@ -53,7 +59,8 @@ React Router 8 forbids returning `children` from `route.lazy`, so the route tree
 export const createContestRoutes = (options: CreateContestRoutesOptions = {}): RouteObject[] => {
   const children: RouteObject[] = [
     { index: true, lazy: loadContests },
-    { path: CONTEST_ROUTE_PATTERNS.login, lazy: loadLogin },
+    loginRoute(options.login),
+    { path: CONTEST_ROUTE_PATTERNS.contest, lazy: loadProblem },
     { path: CONTEST_ROUTE_PATTERNS.problem, lazy: loadProblem },
     { path: CONTEST_ROUTE_PATTERNS.runs, lazy: loadRuns },
     { path: CONTEST_ROUTE_PATTERNS.run, lazy: loadRunDetail },

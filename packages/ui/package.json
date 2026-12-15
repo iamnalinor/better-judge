@@ -11,6 +11,30 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./brand": {
+      "types": "./dist/brand.d.ts",
+      "default": "./dist/brand.js"
+    },
+    "./not-found": {
+      "types": "./dist/not-found.d.ts",
+      "default": "./dist/not-found.js"
+    },
+    "./skeletons": {
+      "types": "./dist/skeletons.d.ts",
+      "default": "./dist/skeletons.js"
+    },
+    "./scrollbar-fade": {
+      "types": "./dist/scrollbar-fade.d.ts",
+      "default": "./dist/scrollbar-fade.js"
+    },
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "default": "./dist/editor.js"
+    },
+    "./local-run": {
+      "types": "./dist/local-run.d.ts",
+      "default": "./dist/local-run.js"
+    },
     "./react-router": {
       "types": "./dist/react-router.d.ts",
       "default": "./dist/react-router.js"
@@ -18,6 +42,14 @@
     "./monaco-preload": {
       "types": "./dist/monaco-preload.d.ts",
       "default": "./dist/monaco-preload.js"
+    },
+    "./screens": {
+      "types": "./dist/screens.d.ts",
+      "default": "./dist/screens.js"
+    },
+    "./widgets": {
+      "types": "./dist/widgets.d.ts",
+      "default": "./dist/widgets.js"
     },
     "./source.css": "./src/source.css",
     "./tokens.example.css": "./src/tokens.example.css"
@@ -32,7 +64,9 @@
   },
   "dependencies": {
     "@better-judge/contract": "workspace:*",
-    "katex": "0.19.1"
+    "katex": "0.19.1",
+    "marked": "18.4.0",
+    "monaco-editor": "0.58.0"
   },
   "peerDependencies": {
     "@tanstack/react-query": "5.108.4",

@@ -3,5 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "test:live": "playwright test",
+    "test:fixtures": "playwright test --config fixtures/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  },
   "sideEffects": false
 }

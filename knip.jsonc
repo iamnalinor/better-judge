@@ -9,11 +9,40 @@
     "packages/*": {
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
+    "packages/provider-ejudge": {
+      "entry": ["src/index.ts", "tests/live/browser-participant.ts"]
+    },
+    "packages/runner": {
+      "entry": ["src/index.ts", "src/engine/native.ts", "src/engine/python.ts", "src/pool/frame.ts"]
+    },
+    "packages/better-judge": {
+      // Built dist is verified by verify-pack; ignore it so knip is independent of build state.
+      "ignore": ["dist/**"],
+      "ignoreDependencies": ["katex", "@tanstack/react-query", "react", "react-router"]
+    },
     "packages/ui": {
-      "entry": ["src/index.ts", "src/react-router.ts", "src/monaco-preload.ts"],
+      "entry": [
+        "src/index.ts",
+        "src/brand.ts",
+        "src/not-found.ts",
+        "src/skeletons.ts",
+        "src/scrollbar-fade.ts",
+        "src/editor.ts",
+        "src/local-run.ts",
+        "src/react-router.ts",
+        "src/monaco-preload.ts",
+        "src/screens.ts",
+        "src/widgets.ts"
+      ],
       "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"]
     },
     "apps/*": {},
-    "e2e": {}
+    "apps/mock": {
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/*.ts", "tests/**/*.ts"],
+      "ignoreDependencies": ["tailwindcss"]
+    },
+    "e2e": {
+      "entry": ["ejudge/browser-smoke.ts"]
+    }
   }
 }

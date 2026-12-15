@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>better judge</title>
+    <script>
+      try {
+        const saved = localStorage.getItem("bej-theme");
+        const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch {}
+      (function () {
+        var probe = document.createElement("div");
+        probe.style.cssText = "position:absolute;top:-99px;width:50px;height:50px;overflow:scroll";
+        document.documentElement.appendChild(probe);
+        if (probe.offsetWidth - probe.clientWidth > 0) {
+          document.documentElement.dataset.scrollbars = "classic";
+        }
+        probe.remove();
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

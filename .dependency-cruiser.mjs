@@ -1,13 +1,21 @@
 /**
 Architecture as code. `bun run lint:arch` fails when a dependency crosses a package boundary.
 
-  contract        <- provider-ejudge, provider-mock, transport-*, adapters, auth, runner, ui
+  contract        <- provider-ejudge, transport-*, adapters, auth, runner, ui
   ui              !-> auth, provider-*, transport-*, adapters, runner (only contract types)
   runner          !-> auth, provider-*, transport-*, ui
   provider-ejudge !-> react, ui, auth
   apps/*          -> compose everything; packages must not import apps or e2e
 */
 import { builtinModules } from "node:module";
+
+import rootPackage from "./package.json" with { type: "json" };
+
+const testSources = ["[.](?:test|spec)[.]tsx?$", "/tests/", "^e2e/"];
+const sharedToolingSources = [...testSources, "^packages/better-judge/scripts/"];
+const sharedTestDependencies = Object.keys(rootPackage.devDependencies).map(
+  (name) => `(?:^|/)node_modules/${RegExp.escape(name)}(?:/|$)`,
+);
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 const config = {
@@ -115,6 +123,8 @@ const config = {
           "[.]d[.]ts$",
           "[.]config[.](ts|js)$",
           "^scripts/",
+          "^apps/[^/]+/scripts/",
+          "^apps/[^/]+/src/main[.]tsx$",
           "^packages/[^/]+/src/index[.]ts$", // library package public entry point
           "^packages/ui/src/(?:react-router|monaco-preload)[.]ts$", // library package subpath entry points
           "^packages/[^/]+/dist/", // compiled output, not authored source
@@ -140,7 +150,7 @@ const config = {
       },
       to: {
         dependencyTypes: ["npm-dev"],
-        dependencyTypesNot: ["type-only", "npm-peer"],
+        dependencyTypesNot: ["type-only", "npm", "npm-peer"],
         pathNot: ["node_modules/@types/"],
       },
     },
@@ -152,10 +162,21 @@ const config = {
     },
     {
       name: "no-non-package-json",
-      comment: "Every imported package must be declared in package.json.",
+      comment: "Every imported package must be declared in the importing workspace's package.json.",
       severity: "error",
-      from: {},
+      from: { pathNot: sharedToolingSources },
       to: { dependencyTypes: ["npm-no-pkg", "npm-unknown"] },
+    },
+    {
+      name: "tests-must-declare-dependencies",
+      comment:
+        "Tests and tooling scripts may use workspace dependencies and tooling declared at the root.",
+      severity: "error",
+      from: { path: sharedToolingSources },
+      to: {
+        dependencyTypes: ["npm-no-pkg", "npm-unknown"],
+        pathNot: sharedTestDependencies,
+      },
     },
   ],
   options: {
@@ -167,7 +188,7 @@ const config = {
     exclude: { path: ["^dist/", "^coverage/", "[.]d[.]ts$"] },
     tsConfig: { fileName: "tsconfig.json" },
     tsPreCompilationDeps: true,
-    combinedDependencies: true,
+    combinedDependencies: false,
     enhancedResolveOptions: {
       conditionNames: ["import", "require", "node", "default"],
       exportsFields: ["exports"],

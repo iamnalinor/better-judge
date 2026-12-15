@@ -1,4 +1,8 @@
 export {
+  AccountRestoreError,
+  type AccountRestoreErrorProps,
+} from "./app/account-restore-gate.tsx";
+export {
   computeBackoffDelay,
   type ConnectionEnvironment,
   type ConnectionMonitor,
@@ -9,10 +13,13 @@ export {
 export {
   ContestAppProvider,
   type ContestAppProviderProps,
+  useAccountUser,
+  useActiveUser,
   useCapabilities,
   useConnection,
   useContestApp,
   useContestMutation,
+  useDocumentTitle,
   useReauthPrompt,
   useRouterAdapter,
   useSession,
@@ -49,11 +56,14 @@ export {
   type ToastStore,
   type ToastTone,
 } from "./app/toast-store.ts";
+export { CodeEditor, type CodeEditorProps } from "./editor/code-editor.tsx";
+export { preloadMonaco } from "./editor/monaco-loader.ts";
 export {
   DataCells,
   type DataCellsProps,
   type TestDataCellInput,
 } from "./kit/display/data-cells.tsx";
+export { FadingText } from "./kit/display/fading-text.tsx";
 export { Splitter, type SplitterProps } from "./kit/display/splitter.tsx";
 export { Tex, type TexProps } from "./kit/display/tex.tsx";
 export {
@@ -69,7 +79,11 @@ export {
   type VerdictTextProps,
 } from "./kit/display/verdict.tsx";
 export { Empty, type EmptyProps } from "./kit/feedback/empty.tsx";
-export { ErrorPanel, type ErrorPanelProps } from "./kit/feedback/error-panel.tsx";
+export {
+  ERROR_PAGE_LAYOUT,
+  ErrorPanel,
+  type ErrorPanelProps,
+} from "./kit/feedback/error-panel.tsx";
 export { NotFound, type NotFoundProps } from "./kit/feedback/not-found.tsx";
 export {
   ContestsSkeleton,
@@ -79,6 +93,13 @@ export {
   StandingsSkeleton,
   StatementSkeleton,
 } from "./kit/feedback/skeletons.tsx";
+export {
+  ContestScreenSkeleton,
+  type ContestScreenSkeletonProps,
+  LoginSkeleton,
+  TaskStripSkeleton,
+  WorkspaceSkeleton,
+} from "./kit/feedback/workspace-skeleton.tsx";
 export { CaptchaModal, type CaptchaModalProps } from "./kit/overlays/captcha-modal.tsx";
 export { Modal, type ModalProps, type ModalSize } from "./kit/overlays/modal.tsx";
 export { ReauthModal, type ReauthModalProps } from "./kit/overlays/reauth-modal.tsx";
@@ -87,9 +108,12 @@ export { Tip, type TipProps } from "./kit/overlays/tooltip.tsx";
 export { BrandMark, BrandWordmark, LAYOUT_EDGE, LAYOUT_PAGE } from "./kit/primitives/brand.tsx";
 export {
   Button,
+  buttonClassName,
   type ButtonProps,
   type ButtonSize,
   type ButtonVariant,
+  RetryButton,
+  type RetryButtonProps,
 } from "./kit/primitives/button.tsx";
 export {
   Field,
@@ -114,12 +138,15 @@ export {
   type EyeProps,
   type IconProps,
   LogOut,
+  Moon,
   PanelClose,
   PanelOpen,
   Play,
   Plus,
+  Sliders,
   Spinner,
   type SpinnerProps,
+  Sun,
   Upload,
   X,
 } from "./kit/primitives/icons.tsx";
@@ -134,10 +161,33 @@ export {
 } from "./kit/primitives/kbd.tsx";
 export { type TabOption, Tabs, type TabsProps } from "./kit/primitives/tabs.tsx";
 export {
+  buildCustomTest,
+  buildSampleTests,
+  DEFAULT_LOCAL_LIMITS,
+  diffLines,
+  type DiffRow,
+  type DiffRowKind,
+  type DiffSegment,
+  diffStat,
+  type DiffStat,
+  diffText,
+  DiffView,
+  type DiffViewProps,
+  isLanguageLocallyRunnable,
+  LOCAL_RUN_APPROXIMATION_NOTE,
+  LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE,
+  LocalRunPanel,
+  type LocalRunPanelProps,
+  LocalRunResult,
+  type LocalRunResultProps,
+} from "./local-run.ts";
+export {
   CONTEST_ROUTE_PATTERNS,
   contestHref,
   joinContestPath,
   normalizeBasePath,
+  parseContestPath,
+  type ParsedContestRoute,
 } from "./router/paths.ts";
 export {
   type NavigateFn,
@@ -146,3 +196,53 @@ export {
   type RouterLinkProps,
   type RouterLocation,
 } from "./router/router-adapter.ts";
+export {
+  type AttachmentLoader,
+  ContestsView,
+  type ContestsViewProps,
+  extractAttachmentFile,
+  HtmlStatementView,
+  type HtmlStatementViewProps,
+  LoginView,
+  type LoginViewProps,
+  ManualContestEntry,
+  type ManualContestEntryProps,
+  NotFoundView,
+  type NotFoundViewProps,
+  ProblemWorkspace,
+  type ProblemWorkspaceProps,
+  RunDetailView,
+  type RunDetailViewProps,
+  RunsView,
+  type RunsViewProps,
+  StandingsView,
+  type StandingsViewProps,
+  StatementBody,
+  type StatementBodyProps,
+  type WorkspaceEditorSlotProps,
+  type WorkspaceLocalRunSlotProps,
+} from "./screens.ts";
+export {
+  describePageError,
+  describeUiError,
+  type ErrorCopy,
+  errorPanelSummary,
+  omitTerminalPeriod,
+} from "./screens/parts/error-view.ts";
+export { buildQueryHref, sanitizeNextPath } from "./screens/parts/route-params.ts";
+export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
+export { installClassicScrollbarFade } from "./scrollbar-fade.ts";
+
+export {
+  AccountMenu,
+  type AccountMenuProps,
+  BackToContestsLink,
+  type BackToContestsLinkProps,
+  ConnectionBanner,
+  type ConnectionBannerProps,
+  ContestNavTabs,
+  type ContestNavTabsProps,
+  ContestProgressBadge,
+  DeadlineBadge,
+  type DeadlineBadgeProps,
+} from "./widgets.ts";

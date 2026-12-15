@@ -11,6 +11,7 @@ import {
 import type { Credentials } from "@better-judge/contract";
 
 import { Button } from "../primitives/button.tsx";
+import { CopyIcon } from "../primitives/copy-icon.tsx";
 import { Field, PasswordInput, TextInput } from "../primitives/field.tsx";
 import { Modal } from "./modal.tsx";
 
@@ -33,6 +34,64 @@ type ReauthFormProps = {
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
 };
 
+const ReauthError = ({
+  error,
+  id,
+}: {
+  readonly error: string;
+  readonly id: string;
+}): JSX.Element => {
+  const errorRef = useRef<HTMLSpanElement>(null);
+  return (
+    <div className="flex items-start gap-2 text-footnote text-bad" id={id} role="alert">
+      <span className="min-w-0 wrap-break-word whitespace-pre-wrap" ref={errorRef}>
+        {error}
+      </span>
+      <CopyIcon compact copySource={errorRef} text={error} title="Скопировать ошибку" />
+    </div>
+  );
+};
+
+const ReauthPasswordField = ({
+  busy,
+  error,
+  errorId,
+  hasError,
+  onPresenceChange,
+  passwordId,
+  passwordRef,
+}: {
+  readonly busy: boolean;
+  readonly error: string | undefined;
+  readonly errorId: string;
+  readonly hasError: boolean;
+  readonly onPresenceChange: (hasPasswordValue: boolean) => void;
+  readonly passwordId: string;
+  readonly passwordRef: RefObject<HTMLInputElement | null>;
+}): JSX.Element => (
+  <Field id={passwordId} label="Пароль">
+    <PasswordInput
+      aria-describedby={hasError ? errorId : undefined}
+      autoComplete="current-password"
+      disabled={busy}
+      id={passwordId}
+      invalid={hasError}
+      name="password"
+      onAnimationStart={() => {
+        onPresenceChange((passwordRef.current?.value.length ?? 0) > 0);
+      }}
+      onChange={(event) => {
+        onPresenceChange(event.target.value.length > 0);
+      }}
+      onInput={(event) => {
+        onPresenceChange(event.currentTarget.value.length > 0);
+      }}
+      ref={passwordRef}
+    />
+    {hasError && error !== undefined && <ReauthError error={error} id={errorId} />}
+  </Field>
+);
+
 const ReauthForm = ({
   busy,
   error,
@@ -47,7 +106,6 @@ const ReauthForm = ({
   const passwordId = `${formId}-password`;
   const errorId = `${formId}-error`;
   const hasError = error !== undefined && error.length > 0;
-  const canSubmit = login.trim().length > 0 && hasPassword && !busy;
 
   useLayoutEffect(() => {
     const input = passwordRef.current;
@@ -83,23 +141,18 @@ const ReauthForm = ({
           value={login}
         />
       </Field>
-      <Field errorId={errorId} id={passwordId} label="Пароль" {...(hasError && { error })}>
-        <PasswordInput
-          aria-describedby={hasError ? errorId : undefined}
-          autoComplete="current-password"
-          disabled={busy}
-          id={passwordId}
-          invalid={hasError}
-          name="password"
-          onChange={(event) => {
-            setHasPassword(event.target.value.length > 0);
-          }}
-          ref={passwordRef}
-        />
-      </Field>
+      <ReauthPasswordField
+        busy={busy}
+        error={error}
+        errorId={errorId}
+        hasError={hasError}
+        onPresenceChange={setHasPassword}
+        passwordId={passwordId}
+        passwordRef={passwordRef}
+      />
       <Button
         className="mt-1 w-full"
-        disabled={!canSubmit}
+        disabled={login.trim().length === 0 || !hasPassword || busy}
         loading={busy}
         size="lg"
         type="submit"
@@ -135,6 +188,12 @@ export const ReauthModal = ({
       preventScroll: true,
     });
   }, [initialLogin]);
+
+  useLayoutEffect(() => {
+    if (!open && passwordRef.current !== null) {
+      passwordRef.current.value = "";
+    }
+  }, [open]);
 
   if (syncedInitial !== initialLogin) {
     setSyncedInitial(initialLogin);

@@ -2,7 +2,8 @@ import type { Clarification, ClarificationSummary } from "./models/clarification
 import type { ContestStatus, ContestSummary } from "./models/contest.ts";
 import type { CustomRunResult } from "./models/custom-run.ts";
 import type { UserIdentity } from "./models/identity.ts";
-import type { ProblemDetails } from "./models/problem.ts";
+import type { PublishedCompilerOptions } from "./models/language.ts";
+import type { ProblemDetails, ProblemSummary } from "./models/problem.ts";
 import type {
   ByteRange,
   ProtocolDepth,
@@ -18,9 +19,32 @@ import type { ContestRef, ProblemId, RunId } from "./refs.ts";
 
 type Load<T> = (signal?: AbortSignal) => Promise<T>;
 
+/** Lets the catalog own retries for its required status read. */
+export type RetryCatalogStatus = <T>(read: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
+/** The catalog's read: the contest summary alone, one request per attempt, repeated by the caller's rule. */
+export type SummaryRequest = { readonly retry: RetryCatalogStatus };
+export type StatusRequest = {
+  readonly signal?: AbortSignal | undefined;
+  readonly summary?: SummaryRequest;
+};
+type LoadStatus = (request?: StatusRequest) => Promise<ContestStatus>;
+
 export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
-export type StandingsFeature = { readonly load: Load<Standings> };
-export type VariantFeature = { readonly load: Load<readonly ProblemId[]> };
+export type StandingsFeature = {
+  readonly load: (
+    signal?: AbortSignal,
+    knownProblems?: readonly ProblemSummary[],
+  ) => Promise<Standings>;
+  /** Optional check for a separately published table. */
+  readonly isAvailable?: Load<boolean>;
+};
+export type VariantFeature = {
+  readonly load: (
+    signal?: AbortSignal,
+    problems?: readonly ProblemSummary[],
+  ) => Promise<readonly ProblemId[]>;
+};
+export type CompilerOptionsFeature = { readonly load: Load<readonly PublishedCompilerOptions[]> };
 
 /**
 Providers return every deadline, including past ones, with no guaranteed order. The UI sorts
@@ -37,6 +61,10 @@ export type DeadlineNote = {
   readonly title: string;
   /** Provider wording that explains the consequence for the participant. */
   readonly note?: string;
+  /** Ready-to-render header text supplied by a site adapter; keeps `at` for the catalog. */
+  readonly headerLabel?: string;
+  /** Dynamic header formatter for time-dependent stages (for example penalty tiers); overrides `headerLabel`. */
+  readonly formatHeaderLabel?: (nowMs: number) => string | undefined;
   /** After this moment submissions close, so the UI can explain a disabled submit action. */
   readonly blocksSubmission?: boolean;
 };
@@ -48,6 +76,8 @@ export type ClarsFeature = {
 };
 
 export type CustomRunFeature = {
+  /** Check before offering custom input when availability differs between problems. */
+  readonly supports?: (id: ProblemId) => boolean;
   readonly submit: (
     input: SubmitInput & { readonly stdin: string },
     signal?: AbortSignal,
@@ -59,13 +89,22 @@ export type ContestSession = {
   readonly ref: ContestRef;
   readonly user: UserIdentity;
   readonly protocolDepth: ProtocolDepth;
-  readonly status: Load<ContestStatus>;
+  // The contest status with every problem's result. With a `summary` it is the contest summary alone,
+  // read in one attempt and repeated by the caller's rule. A session that defers discovery hands the
+  // summary read at opening to the first caller, so that one costs no request.
+  readonly status: LoadStatus;
+  // Problem results are read by the first full status read instead of at opening. The catalog opens
+  // contests this way, so results absent from the summary are no sign of a failure.
+  readonly hasDeferredDiscovery?: true;
   readonly problem: (id: ProblemId, signal?: AbortSignal) => Promise<ProblemDetails>;
   readonly statement: (id: ProblemId, signal?: AbortSignal) => Promise<Statement>;
   readonly attachment: (id: ProblemId, file: string, signal?: AbortSignal) => Promise<Blob>;
   readonly submit: (input: SubmitInput, signal?: AbortSignal) => Promise<SubmitReceipt>;
   readonly runs: (filter: RunFilter, signal?: AbortSignal) => Promise<readonly RunSummary[]>;
-  readonly run: (id: RunId, signal?: AbortSignal) => Promise<RunDetails>;
+  readonly run: (
+    id: RunId,
+    request?: AbortSignal | { readonly includeSource?: boolean; readonly signal?: AbortSignal },
+  ) => Promise<RunDetails>;
   readonly runTest?: (
     ...args: readonly [
       id: RunId,
@@ -80,5 +119,10 @@ export type ContestSession = {
   readonly customRun?: CustomRunFeature;
   readonly clars?: ClarsFeature;
   readonly deadlines?: DeadlinesFeature;
+  readonly compilerOptions?: CompilerOptionsFeature;
   readonly variant?: VariantFeature;
 };
+
+/** Whether problem results are read by the first full status read instead of at opening. */
+export const hasDeferredDiscovery = (session: ContestSession | undefined): boolean =>
+  session?.hasDeferredDiscovery === true;

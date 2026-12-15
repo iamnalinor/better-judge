@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "katex/dist/katex.min.css" layer(base);
 @import "./source.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -31,27 +30,6 @@
   --ok-bg: oklch(94.79% 0.0149 158.24);
   --flash: oklch(75.76% 0.1444 88.3);
 
-  --v-ok-fg: oklch(100% 0 0);
-  --v-ok-bg: oklch(43.93% 0.0842 156.83);
-  --v-ok-ring: transparent;
-  --v-ok-text: oklch(40.05% 0.0773 156.28);
-  --v-ac-fg: oklch(45.49% 0.0952 156.46);
-  --v-ac-bg: oklch(90.49% 0.0391 158.3);
-  --v-ac-text: oklch(49.02% 0.094 155.63);
-  --v-rj-fg: oklch(100% 0 0);
-  --v-rj-bg: oklch(51.75% 0.1557 29.24);
-  --v-rj-ring: transparent;
-  --v-dq-fg: oklch(100% 0 0);
-  --v-dq-bg: oklch(17.81% 0.002 286.19);
-  --v-dq-ring: transparent;
-  --v-bad-fg: oklch(47.45% 0.1603 29.8);
-  --v-bad-bg: oklch(90.55% 0.0346 31.16);
-  --v-ce-fg: oklch(41.92% 0.136 290.57);
-  --v-ce-bg: oklch(90.92% 0.0317 297.69);
-  --v-warn-fg: oklch(45.84% 0.0992 70.16);
-  --v-warn-bg: oklch(91.6% 0.0617 85.45);
-  --v-empty: oklch(92.38% 0.0054 106.5);
-
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -82,27 +60,6 @@
   --ce-bg: oklch(26.71% 0.0372 295.24);
   --ok-bg: oklch(27.26% 0.0252 160.84);
   --flash: oklch(83.58% 0.1285 91.31);
-
-  --v-ok-fg: oklch(96.08% 0.0222 160.23);
-  --v-ok-bg: oklch(30.78% 0.0554 156.54);
-  --v-ok-ring: oklch(76.87% 0.0977 157.93 / 0.35);
-  --v-ok-text: oklch(76.87% 0.0977 157.93);
-  --v-rj-fg: oklch(94.73% 0.0232 24.13);
-  --v-rj-bg: oklch(29.53% 0.0852 27.56);
-  --v-rj-ring: oklch(73.47% 0.122 28.4 / 0.38);
-  --v-dq-fg: oklch(94.37% 0.0027 286.35);
-  --v-dq-bg: oklch(11.56% 0.0032 285.88);
-  --v-dq-ring: oklch(100% 0 0 / 0.28);
-  --v-ac-fg: oklch(97.5% 0.0148 158.25);
-  --v-ac-bg: oklch(48.93% 0.0878 157.22);
-  --v-ac-text: oklch(86.66% 0.0766 157.86);
-  --v-bad-fg: oklch(96.64% 0.0165 26.65);
-  --v-bad-bg: oklch(42.75% 0.1135 27.76);
-  --v-ce-fg: oklch(94.89% 0.0233 299.36);
-  --v-ce-bg: oklch(40.31% 0.0986 293.79);
-  --v-warn-fg: oklch(96.77% 0.0237 79.74);
-  --v-warn-bg: oklch(44.64% 0.0781 73.79);
-  --v-empty: oklch(28.62% 0.0054 286.05);
 }
 
 @theme {

@@ -1,12 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { type JSX, useRef, useState } from "react";
 import { renderToString } from "react-dom/server";
 import { compile } from "tailwindcss";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { providerError } from "@better-judge/contract";
 import {
@@ -48,6 +48,7 @@ import {
   VerdictText,
 } from "@better-judge/ui";
 
+import { loadKatex } from "../src/kit/display/katex-loader.ts";
 import {
   createMockProvider,
   createMockRouter,
@@ -56,6 +57,10 @@ import {
   TEST_INSTANCE,
   TEST_USER,
 } from "./support/mock-provider.ts";
+
+beforeAll(async () => {
+  await loadKatex();
+});
 
 const ShortcutProbe = (): JSX.Element => {
   const { shortcuts } = useKeyboardShortcuts();
@@ -197,6 +202,18 @@ describe("ContestAppProvider and hooks", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByLabelText("Логин")).toHaveValue("student1");
 
+    const login = screen.getByLabelText("Логин");
+    await user.clear(login);
+    await user.type(login, "bob");
+    await user.type(screen.getByLabelText("Пароль"), "other-pass");
+    await user.click(screen.getByRole("button", { name: "Войти" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Судья вернул сессию другого аккаунта или соревнования.",
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.clear(login);
+    await user.type(login, TEST_USER.login);
     await user.type(screen.getByLabelText("Пароль"), "fresh-pass");
     await user.click(screen.getByRole("button", { name: "Войти" }));
 
@@ -238,7 +255,7 @@ describe("ContestAppProvider and hooks", () => {
 
     await user.type(screen.getByLabelText("Пароль"), "bad");
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    const message = "Не удалось войти. Проверьте логин и пароль.";
+    const message = "Неверный логин или пароль";
     expect(screen.getByRole("alert")).toHaveTextContent(message);
     expect(screen.getByLabelText("Логин")).toHaveAccessibleDescription(message);
     const password = screen.getByLabelText("Пароль");
@@ -447,7 +464,7 @@ describe("Toast action links", () => {
 
     render(
       <ContestAppProvider app={app} router={router}>
-        <Toaster />
+        {null}
       </ContestAppProvider>,
     );
 
@@ -456,17 +473,21 @@ describe("Toast action links", () => {
         title: "Посылка проверена",
         tone: "success",
         durationMs: 0,
-        action: { label: "Открыть посылку", href: "/ejudge/2401/runs/7", onClick: onActionClick },
+        action: {
+          label: "Открыть посылку",
+          href: "/ejudge/contests/2401/runs/7",
+          onClick: onActionClick,
+        },
       });
     });
 
     const link = screen.getByRole("link", { name: "Открыть посылку" });
-    expect(link).toHaveAttribute("href", "/ejudge/2401/runs/7");
+    expect(link).toHaveAttribute("href", "/ejudge/contests/2401/runs/7");
     expect(link).toHaveAttribute("data-router-link", "");
     expect(screen.queryByRole("button", { name: "Открыть посылку" })).not.toBeInTheDocument();
 
     await user.click(link);
-    expect(navigated).toEqual(["/ejudge/2401/runs/7"]);
+    expect(navigated).toEqual(["/ejudge/contests/2401/runs/7"]);
     expect(onActionClick).toHaveBeenCalledTimes(1);
 
     app.dispose();
@@ -522,7 +543,9 @@ describe("Modal focus trap and Escape", () => {
 
     // Escape closes the modal and returns focus to the trigger button.
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
     expect(trigger).toHaveFocus();
   });
 });
@@ -673,10 +696,15 @@ describe("Kit components smoke tests", () => {
     expect(container.querySelector(":scope .bj-tind")).toHaveStyle({ width: "0px" });
   });
 
-  it("announces both successful and failed error copying", async () => {
+  it("keeps copy success and alerts with the actual redacted rejection", async () => {
     const user = userEvent.setup();
+    const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    writeText.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+    writeText
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(
+        new DOMException("System denied clipboard write. SID=test-session", "NotAllowedError"),
+      );
     render(<ErrorPanel detail="details" summary="summary" title="Ошибка" />);
 
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
@@ -684,8 +712,31 @@ describe("Kit components smoke tests", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Скопировано");
 
     await user.click(screen.getByRole("button", { name: "Скопировано" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Не удалось скопировать ошибку");
-    expect(screen.getByRole("button", { name: "Скопировать ошибку" })).toBeVisible();
+    expect(alert).toHaveBeenCalledExactlyOnceWith(
+      "Не удалось скопировать\n\nNotAllowedError: System denied clipboard write. SID=[скрыто]",
+    );
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Скопировать ошибку" })).toHaveFocus();
+  });
+
+  it("selects the exact existing error text after the alert in the sign-in dialog", async () => {
+    const user = userEvent.setup();
+    const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
+    const onClose = vi.fn();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
+      "Clipboard locked by another app",
+    );
+    render(<ReauthModal error="Запрос прерван" onClose={onClose} onSubmit={vi.fn()} open />);
+
+    const copy = screen.getByRole("button", { name: "Скопировать ошибку" });
+    await user.click(copy);
+    expect(alert).toHaveBeenCalledExactlyOnceWith(
+      "Не удалось скопировать\n\nClipboard locked by another app",
+    );
+    expect(document.getSelection()?.toString()).toBe("Запрос прерван");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(copy).toHaveFocus();
   });
 
   it("uses distinct React keys when a shortcut repeats a label", () => {
@@ -713,7 +764,7 @@ describe("Kit components smoke tests", () => {
     expect(container.querySelector(":scope .bj-tone-bad-text")).toHaveTextContent("Нет вывода");
   });
 
-  it("uses the contest and run table tracks in both loading layouts", () => {
+  it("keeps the prototype loading layouts for the contest and run tables", () => {
     render(
       <>
         <ContestsSkeleton />
@@ -721,32 +772,26 @@ describe("Kit components smoke tests", () => {
       </>,
     );
     const contests = screen.getByRole("status", { name: "Загрузка контестов" });
-    const contestTracks = "md:grid-cols-[72px_minmax(0,1fr)_180px]";
-    const sections = contests.querySelectorAll(":scope section");
-    expect(sections).toHaveLength(2);
-    for (const section of sections) {
-      expect(section.querySelector(":scope > div:nth-child(2)")).toHaveClass(
-        contestTracks,
-        "hidden",
-        "md:grid",
-      );
-      const row = section.querySelector(":scope > div:nth-child(3)");
-      expect(row).toHaveClass(contestTracks, "grid");
-      expect(row?.children).toHaveLength(3);
+    const section = contests.querySelector(":scope > section");
+    expect(section).toHaveAttribute("aria-hidden", "true");
+    expect(section?.querySelectorAll(":scope > div.border-b")).toHaveLength(5);
+    expect(section?.querySelectorAll(":scope > div.bj-row.pointer-events-none")).toHaveLength(4);
+    expect(section?.querySelector(":scope > div.hidden")?.children).toHaveLength(5);
+    expect(contests.textContent).toBe("");
+    const taskBars = [...contests.querySelectorAll("[data-bj-task-skeleton]")];
+    expect(taskBars).toHaveLength(4);
+    for (const tasks of taskBars) {
+      expect(tasks.childElementCount).toBe(1);
+      expect(tasks.nextElementSibling).toHaveAttribute("data-bj-result-skeleton");
     }
 
     const runs = screen.getByRole("status", { name: "Загрузка посылок" });
-    const runTracks = "md:grid-cols-[64px_176px_minmax(0,1fr)_248px_80px_88px]";
-    const row = runs.querySelector(":scope > div:nth-child(3)");
-    expect(runs.querySelector(":scope > div:nth-child(2)")).toHaveClass(
+    const runTracks = "md:grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px]";
+    expect(runs.querySelector(":scope > div:nth-child(2)")).toHaveClass("hidden", "md:grid");
+    expect(runs.querySelector(":scope > div:nth-child(3)")).toHaveClass(
       runTracks,
-      "hidden",
-      "md:grid",
+      "grid-cols-[44px_minmax(0,1fr)_auto]",
     );
-    expect(row).toHaveClass(runTracks, "grid-cols-[48px_minmax(0,1fr)_auto]");
-    const date = row?.querySelector(":scope > div:nth-child(2)");
-    expect(date).toHaveClass("row-start-2", "md:row-start-1");
-    expect(date).not.toHaveClass("hidden");
   });
 
   it("hydrates a neutral shortcut and then renders the Apple shortcut", () => {
@@ -819,10 +864,10 @@ describe("Kit components smoke tests", () => {
     const clientWidth = vi.spyOn(root, "clientWidth", "get").mockReturnValue(400);
     const clientHeight = vi.spyOn(root, "clientHeight", "get").mockReturnValue(300);
     const trigger = container.firstElementChild;
-    const tooltip = container.lastElementChild;
-    if (!(trigger instanceof HTMLElement) || !(tooltip instanceof HTMLElement)) {
-      throw new TypeError("Missing tooltip or trigger");
+    if (!(trigger instanceof HTMLElement)) {
+      throw new TypeError("Missing tooltip trigger");
     }
+    const tooltip = screen.getByRole("tooltip", { hidden: true });
     const bounds = vi
       .spyOn(trigger, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(100, 270, 40, 20));
@@ -954,18 +999,17 @@ const KATEX_CSS = readTestCss(uiRequire.resolve("katex/dist/katex.min.css"));
 
 const STYLESHEET_SOURCES: Readonly<Record<string, string>> = {
   tailwindcss: TAILWIND_LAYER_ENTRY,
-  "./source.css": SOURCE_CSS,
   "katex/dist/katex.min.css": KATEX_CSS,
 };
 
 const compileUiStylesheet = async (
   candidates: readonly string[],
-  entryCss = TOKENS_CSS,
+  sourceCss = SOURCE_CSS,
 ): Promise<string> => {
-  const compiler = await compile(entryCss, {
+  const compiler = await compile(TOKENS_CSS, {
     base: "/virtual/packages/ui/src",
     loadStylesheet: (id) => {
-      const content = STYLESHEET_SOURCES[id];
+      const content = id === "./source.css" ? sourceCss : STYLESHEET_SOURCES[id];
       if (content === undefined) {
         return Promise.reject(new Error(`Unexpected stylesheet import in test: ${id}`));
       }
@@ -1012,15 +1056,15 @@ describe("CSS cascade for KaTeX and button hover states", () => {
   });
 
   it("resets .katex-display margin to 0 inside Tex for both layered and unlayered KaTeX imports", async () => {
-    expect(TOKENS_CSS).toContain('@import "katex/dist/katex.min.css" layer(base);');
+    expect(SOURCE_CSS).toContain('@import "katex/dist/katex.min.css" layer(base);');
     expect(KATEX_CSS).toContain(".katex-display{display:block;margin:1em 0");
 
     const layeredCss = await compileUiStylesheet(["math-display"]);
-    const unlayeredTokens = TOKENS_CSS.replace(
+    const unlayeredSource = SOURCE_CSS.replace(
       '@import "katex/dist/katex.min.css" layer(base);',
       '@import "katex/dist/katex.min.css";',
     );
-    const unlayeredCss = await compileUiStylesheet(["math-display"], unlayeredTokens);
+    const unlayeredCss = await compileUiStylesheet(["math-display"], unlayeredSource);
     expect(layeredCss).toContain(".katex-display");
     expect(layeredCss).toContain(".math-display .katex-display");
 
@@ -1112,3 +1156,82 @@ describe("CSS cascade for KaTeX and button hover states", () => {
     });
   });
 });
+
+it("updates capability subscribers without replacing the session or churning snapshots", async () => {
+  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+  let isAvailable = false;
+  const session = createMockSession();
+  Object.defineProperty(session, "runTest", { get: () => (isAvailable ? vi.fn() : undefined) });
+  app.setSession(session);
+  const Probe = () => (
+    <span>{useCapabilities(TEST_CONTEST_REF)?.runTest === true ? "visible" : "hidden"}</span>
+  );
+  render(
+    <ContestAppProvider app={app} router={createMockRouter()}>
+      <Probe />
+    </ContestAppProvider>,
+  );
+  const snapshot = app.getCapabilities(TEST_CONTEST_REF);
+  const version = app.getSessionVersion(TEST_CONTEST_REF);
+  expect(app.getCapabilities(TEST_CONTEST_REF)).toBe(snapshot);
+  expect(screen.getByText("hidden")).toBeInTheDocument();
+  await act(async () => {
+    await app.runWithSession(TEST_CONTEST_REF, () => {
+      isAvailable = true;
+      expect(app.getCapabilities(TEST_CONTEST_REF)?.runTest).toBe(true);
+      return Promise.resolve();
+    });
+  });
+  expect(screen.getByText("visible")).toBeInTheDocument();
+  expect(app.getSessionVersion(TEST_CONTEST_REF)).toBe(version);
+  expect(app.getCapabilities(TEST_CONTEST_REF)).not.toBe(snapshot);
+  isAvailable = false;
+  expect(app.getCapabilities(TEST_CONTEST_REF)?.runTest).toBe(false);
+  act(() => {
+    app.dispose();
+  });
+});
+
+it.each([
+  ["forbidden", "PASSWORD_CHANGE_REQUIRED", "Смените пароль на сайте eJudge."],
+  ["invalidCredentials", "ERR_PERMISSION_DENIED", "Сервер отказал во входе"],
+] as const)(
+  "displays provider instructions for %s on reauthentication",
+  async (kind, reason, userMessage) => {
+    const failure = providerError({ kind, retryable: false }, "sensitive", {
+      reason,
+      userMessage,
+    });
+    const app = createContestApp({
+      provider: createMockProvider({ login: () => Promise.reject(failure) }),
+      instance: TEST_INSTANCE,
+    });
+    render(
+      <ContestAppProvider app={app} router={createMockRouter()}>
+        Контент
+      </ContestAppProvider>,
+    );
+    let outcome: Promise<unknown> | undefined;
+    act(() => {
+      outcome = captureRejection(
+        app.reauth.request({
+          ref: TEST_CONTEST_REF,
+          error: providerError({ kind: "sessionExpired", retryable: false }, null),
+        }),
+      );
+    });
+    await act(async () => {
+      await app.reauth.submit({ login: "student", password: "example" });
+    });
+    expect(app.reauth.getPrompt()?.error).toMatchObject({
+      userMessage,
+      detail: reason,
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(userMessage);
+    expect(screen.queryByText("sensitive")).not.toBeInTheDocument();
+    act(() => {
+      app.dispose();
+    });
+    await outcome;
+  },
+);

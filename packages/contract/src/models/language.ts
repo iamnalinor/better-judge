@@ -20,3 +20,9 @@ export type Language = {
   */
   readonly toolchain?: Toolchain;
 };
+
+/** Compiler options published for one language in the current contest. */
+export type PublishedCompilerOptions = {
+  readonly languageId: LanguageId;
+  readonly text: string;
+};

@@ -128,6 +128,7 @@ def install_contest(template, contest, version, languages, language_ids):
         f'root_dir = "{key}"',
         f'score_system = "{contest["scoreSystem"]}"',
         f'team_enable_rep_view = {full_report}',
+        f'team_enable_src_view = {full_report}',
         f'team_show_judge_report = {full_report}',
         f'team_enable_ce_view = {full_report}',
         f'disable_user_standings = {int(not expected["standings"])}',

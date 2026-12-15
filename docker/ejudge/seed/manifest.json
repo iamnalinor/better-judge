@@ -3,7 +3,7 @@
     {
       "id": "1",
       "name": "BJ Full",
-      "scoreSystem": "kirov",
+      "scoreSystem": "acm",
       "started": true,
       "users": ["bj-alice", "bj-bob", "bj-carol"],
       "problems": [

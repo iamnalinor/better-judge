@@ -3,15 +3,21 @@ import {
   type ContestSession,
   isProviderError,
   type ProviderError,
+  type RetryCatalogStatus,
 } from "@better-judge/contract";
 
 import type { ConnectionMonitor } from "./connection-monitor.ts";
 import type { ReauthCoordinator } from "./reauth-coordinator.ts";
-import type { SessionRegistry } from "./session-registry.ts";
+
+import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
 
 export type RunWithSessionOptions = {
-  /** Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never auto-retry. */
-  readonly retryOnSessionExpired?: boolean;
+  /**
+  Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never
+  auto-retry. A function is asked once the session has expired.
+  */
+  readonly retryOnSessionExpired?: (() => boolean) | boolean;
+  readonly retryCatalogStatus?: RetryCatalogStatus;
   readonly signal?: AbortSignal;
 };
 
@@ -26,11 +32,6 @@ type SessionSnapshot = {
   readonly version: number;
   readonly logoutEpoch: number;
 };
-
-const isSameContestRef = (left: ContestRef, right: ContestRef): boolean =>
-  left.instance.origin === right.instance.origin &&
-  left.instance.entryPath === right.instance.entryPath &&
-  left.contestId === right.contestId;
 
 const isMatchingSessionIdentity = (candidate: ContestSession, original: ContestSession): boolean =>
   candidate.user.id === original.user.id && isSameContestRef(candidate.ref, original.ref);
@@ -68,10 +69,10 @@ const obtainRefreshedSession = async (
     readonly started: SessionSnapshot;
     readonly latest: ContestSession;
     readonly error: ProviderError;
-    readonly signal?: AbortSignal;
+    readonly options: RunWithSessionOptions | undefined;
   },
 ): Promise<ContestSession | null> => {
-  const { error, latest, signal, started } = context;
+  const { error, latest, options, started } = context;
   if (latest !== started.session) {
     return isMatchingSessionIdentity(latest, started.session) ? latest : null;
   }
@@ -82,14 +83,22 @@ const obtainRefreshedSession = async (
         user: started.session.user,
         sessionVersion: started.version,
         error,
+        ...(options?.retryCatalogStatus !== undefined && {
+          retryCatalogStatus: options.retryCatalogStatus,
+        }),
       },
-      signal,
+      options?.signal,
     );
     return resolveAfterRefresh(deps.registry, started, candidate);
   } catch (error_) {
     deps.connection.reportNetworkError(error_);
     throw error_;
   }
+};
+
+const isRetryOptedIn = (options: RunWithSessionOptions | undefined): boolean => {
+  const optIn = options?.retryOnSessionExpired;
+  return typeof optIn === "function" ? optIn() : optIn === true;
 };
 
 const recoverSession = async (
@@ -105,6 +114,11 @@ const recoverSession = async (
     throw error;
   }
   deps.connection.reportSuccess();
+  const { retryCatalogStatus } = options ?? {};
+  const isOptedIn = isRetryOptedIn(options);
+  if (!isOptedIn && retryCatalogStatus !== undefined) {
+    throw error;
+  }
   const latest = readUnloggedSession(deps.registry, started);
   if (latest === null) {
     throw error;
@@ -113,9 +127,9 @@ const recoverSession = async (
     started,
     latest,
     error,
-    ...(options?.signal !== undefined && { signal: options.signal }),
+    options,
   });
-  if (refreshed === null || options?.retryOnSessionExpired !== true) {
+  if (refreshed === null || !isOptedIn) {
     throw error;
   }
 };
@@ -163,5 +177,7 @@ export const createSessionRunner =
         throw error;
       }
       return await runRetry(deps.connection, () => task(active, options?.signal));
+    } finally {
+      deps.registry.refreshCapabilities(ref);
     }
   };

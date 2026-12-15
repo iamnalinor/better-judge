@@ -1,0 +1,240 @@
+import { type JSX, useRef, useState } from "react";
+
+import {
+  type LocalRunSummary,
+  type LocalTest,
+  type LocalTestResult,
+  redactStderrSecrets,
+  type RunReport,
+  summarizeLocalRun,
+} from "@better-judge/contract";
+
+import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx";
+import { VerdictText } from "../kit/display/verdict.tsx";
+import { CopyIcon } from "../screens/parts/copy-icon.tsx";
+import { plural } from "../screens/parts/format.ts";
+import { DiffView } from "./diff-view.tsx";
+import { withoutFinalNewline } from "./diff.ts";
+import { formatTestLabel } from "./local-run-model.ts";
+
+export type LocalRunResultProps = {
+  readonly report: RunReport;
+  readonly submittedTests: readonly LocalTest[];
+};
+
+type FailureVerdict = "ML" | "RT" | "TL" | "WA";
+
+const FAILURE_RU: Readonly<Record<"ML" | "RT" | "TL", string>> = {
+  ML: "Превышен лимит памяти",
+  RT: "Ошибка выполнения",
+  TL: "Превышен лимит времени",
+};
+
+const failureOf = (test: LocalTestResult): FailureVerdict | undefined =>
+  test.verdict === "OK" || test.verdict === "unchecked" ? undefined : test.verdict;
+
+/** What the data boxes show: a crash or a timeout has no output to compare, only the reason. */
+const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => {
+  const failure = failureOf(test);
+  if (failure === "RT" || failure === "TL" || failure === "ML") {
+    return {
+      input,
+      got: null,
+      signal: FAILURE_RU[failure],
+      ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
+    };
+  }
+  return {
+    input,
+    got: withoutFinalNewline(test.stdout),
+    ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
+  };
+};
+
+const LocalStderr = ({ value }: { readonly value: string }): JSX.Element => {
+  const text = redactStderrSecrets(value);
+  const textRef = useRef<HTMLPreElement>(null);
+  return (
+    <div className="min-w-0 rounded-md bg-wash2 p-2.5 text-caption">
+      <div className="flex items-center justify-between gap-2 text-muted">
+        <span>stderr</span>
+        <CopyIcon compact copySource={textRef} text={text} title="Скопировать stderr" />
+      </div>
+      <pre
+        aria-label="stderr"
+        className="m-0 max-h-56 overflow-auto font-mono wrap-break-word whitespace-pre-wrap"
+        ref={textRef}
+        role="region"
+      >
+        {text}
+      </pre>
+    </div>
+  );
+};
+
+const SummaryLine = ({ summary }: { readonly summary: LocalRunSummary }): JSX.Element | null => {
+  switch (summary.kind) {
+    case "CE": {
+      return null;
+    }
+    case "executed": {
+      return <span className="text-body font-semibold">Запуск выполнен</span>;
+    }
+    case "ok": {
+      return (
+        <span className="flex items-center gap-2.5">
+          <VerdictText
+            className="text-title3 font-semibold tracking-[-0.01em]"
+            variant="head"
+            verdict={{ kind: "OK" }}
+          >
+            OK
+          </VerdictText>
+        </span>
+      );
+    }
+    case "partial": {
+      return (
+        <span className="text-body font-semibold tabular-nums">
+          {plural(summary.passed, ["Пройден", "Пройдены", "Пройдено"])} {summary.passed} из{" "}
+          {summary.total} {plural(summary.total, ["теста", "тестов", "тестов"])}
+        </span>
+      );
+    }
+  }
+};
+
+const pillTone = (test: LocalTestResult): string => {
+  if (failureOf(test) !== undefined) {
+    return "bj-tone-bad";
+  }
+  return test.verdict === "OK" ? "bj-tone-ok" : "bg-wash text-ink";
+};
+
+const TestPillBar = ({
+  canDiff,
+  currentId,
+  onSelect,
+  onToggleDiff,
+  showDiff,
+  tests,
+}: {
+  readonly canDiff: boolean;
+  readonly currentId: string;
+  readonly onSelect: (id: string) => void;
+  readonly onToggleDiff: () => void;
+  readonly showDiff: boolean;
+  readonly tests: readonly LocalTestResult[];
+}): JSX.Element => (
+  <div className="flex flex-wrap items-center gap-1.5">
+    {tests.map((test, index) => {
+      const failure = failureOf(test);
+      return (
+        <button
+          aria-pressed={test.id === currentId}
+          className={`bj-press hit-44 relative h-8 rounded-md border px-2.5 text-footnote ${pillTone(test)} ${test.id === currentId ? "border-current" : "border-transparent"}`}
+          key={test.id}
+          onClick={() => {
+            onSelect(test.id);
+          }}
+          type="button"
+        >
+          {formatTestLabel(test.id, index)}
+          {failure !== undefined && (
+            <VerdictText variant="plain" verdict={{ kind: failure }}>
+              {" · "}
+              {failure}
+            </VerdictText>
+          )}
+        </button>
+      );
+    })}
+    {canDiff && (
+      <button
+        aria-pressed={showDiff}
+        className="bj-press hit-44 relative ml-auto h-8 rounded-md border border-rule bg-card px-2.5 text-footnote text-muted hover:text-ink"
+        onClick={onToggleDiff}
+        type="button"
+      >
+        {showDiff ? "Поля" : "Сравнить"}
+      </button>
+    )}
+  </div>
+);
+
+const ExecutedBody = ({
+  submittedTests,
+  tests,
+}: {
+  readonly tests: readonly LocalTestResult[];
+  readonly submittedTests: readonly LocalTest[];
+}): JSX.Element | null => {
+  const inputById = new Map(submittedTests.map((item) => [item.id, item.input]));
+  const [selectedId, setSelectedId] = useState<null | string>(null);
+  const [showDiff, setShowDiff] = useState(false);
+  const [prevTests, setPrevTests] = useState(tests);
+  if (prevTests !== tests) {
+    setPrevTests(tests);
+    setSelectedId(null);
+    setShowDiff(false);
+  }
+  const firstBad = Math.max(
+    0,
+    tests.findIndex((test) => failureOf(test) !== undefined),
+  );
+  const current = tests.find((test) => test.id === selectedId) ?? tests[firstBad];
+  if (current === undefined) {
+    return null;
+  }
+  const canDiff = current.verdict === "WA";
+  return (
+    <>
+      <TestPillBar
+        canDiff={canDiff}
+        currentId={current.id}
+        onSelect={setSelectedId}
+        onToggleDiff={() => {
+          setShowDiff((prev) => !prev);
+        }}
+        showDiff={showDiff}
+        tests={tests}
+      />
+      {canDiff && showDiff ? (
+        <DiffView actual={current.stdout} expected={current.expected} key={`${current.id}:diff`} />
+      ) : (
+        <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} key={current.id} />
+      )}
+      {current.stderr.length > 0 && (
+        <LocalStderr key={`${current.id}:stderr`} value={current.stderr} />
+      )}
+    </>
+  );
+};
+
+/** Local run output: the summary, one pill per test, and the data of the selected test. */
+export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps): JSX.Element => {
+  const summary = summarizeLocalRun(report);
+  return (
+    <div aria-live="polite" className="arrive bj-fade-in flex flex-col gap-3">
+      {summary.kind === "CE" ? (
+        <>
+          <VerdictText className="text-body" variant="head" verdict={{ kind: "CE" }}>
+            Ошибка компиляции
+          </VerdictText>
+          <pre
+            aria-label="Вывод компилятора"
+            className="m-0 rounded-md bg-wash2 px-3 py-2.5 font-mono text-caption whitespace-pre-wrap"
+            role="region"
+          >
+            {summary.compilerLog}
+          </pre>
+        </>
+      ) : (
+        <SummaryLine summary={summary} />
+      )}
+      {report.kind === "executed" && (
+        <ExecutedBody submittedTests={submittedTests} tests={report.tests} />
+      )}
+    </div>
+  );
+};

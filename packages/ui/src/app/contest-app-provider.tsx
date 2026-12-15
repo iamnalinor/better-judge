@@ -5,10 +5,10 @@ import {
   type UseMutationResult,
 } from "@tanstack/react-query";
 import {
-  createContext,
   type JSX,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
   useSyncExternalStore,
 } from "react";
@@ -24,35 +24,46 @@ import type { RouterAdapter } from "../router/router-adapter.ts";
 import type { ConnectionState } from "./connection-monitor.ts";
 import type { ContestApp } from "./create-contest-app.ts";
 import type { ReauthPromptState } from "./reauth-coordinator.ts";
-import type { ToastItem } from "./toast-store.ts";
 
 import { ReauthModal } from "../kit/overlays/reauth-modal.tsx";
+import { Toaster } from "../kit/overlays/toast.tsx";
+import {
+  ContestAppContext,
+  type ContestContextValue,
+  useContestApp,
+  useContestContext,
+} from "./contest-app-context.ts";
 import { NO_RETRY_MUTATION_OPTIONS } from "./query-keys.ts";
+import { loginErrorMessage } from "./safe-error.ts";
 
-type ContestContextValue = {
-  readonly app: ContestApp;
-  readonly router: RouterAdapter;
-};
-
-const ContestAppContext = createContext<ContestContextValue | null>(null);
-
-const useContestContext = (): ContestContextValue => {
-  const value = useContext(ContestAppContext);
-  if (value === null) {
-    throw new Error("useContestApp must be used inside <ContestAppProvider>");
-  }
-  return value;
-};
+export { useContestApp, useToasts } from "./contest-app-context.ts";
 
 export type ContestAppProviderProps = {
   readonly app: ContestApp;
   readonly router: RouterAdapter;
   readonly children: ReactNode;
+  /** Optional host document.title formatter (for example `(t) => \`\${t} — Конспекты\``). */
+  readonly formatTitle?: (title: string) => string;
+  /** Set true if the host mounts `<Toaster />` manually elsewhere. */
+  readonly disableToaster?: boolean;
+};
+
+const reauthErrorMessage = (prompt: null | ReauthPromptState): string | undefined => {
+  if (prompt?.sessionMismatch === true) {
+    return "Судья вернул сессию другого аккаунта или соревнования. Войди в исходный аккаунт.";
+  }
+  const error = prompt?.error;
+  const message = loginErrorMessage(error);
+  if (error === undefined || error.diagnostic === error.kind) {
+    return message;
+  }
+  return message === undefined ? error.diagnostic : `${message}: ${error.diagnostic}`;
 };
 
 const DefaultReauthModal = (): JSX.Element => {
   const app = useContestApp();
   const prompt = useReauthPrompt();
+  const error = reauthErrorMessage(prompt);
   return (
     <ReauthModal
       busy={prompt?.busy ?? false}
@@ -63,9 +74,7 @@ const DefaultReauthModal = (): JSX.Element => {
       }}
       open={prompt !== null}
       {...(prompt?.user !== undefined && { initialLogin: prompt.user.login })}
-      {...(prompt?.error.kind === "invalidCredentials" && {
-        error: "Не удалось войти. Проверьте логин и пароль.",
-      })}
+      {...(error !== undefined && { error })}
     />
   );
 };
@@ -74,52 +83,80 @@ const DefaultReauthModal = (): JSX.Element => {
 export const ContestAppProvider = ({
   app,
   children,
+  disableToaster = false,
+  formatTitle,
   router,
 }: ContestAppProviderProps): JSX.Element => {
-  const value = useMemo<ContestContextValue>(() => ({ app, router }), [app, router]);
+  const value = useMemo<ContestContextValue>(
+    () => ({ app, router, ...(formatTitle !== undefined && { formatTitle }) }),
+    [app, formatTitle, router],
+  );
   return (
     <QueryClientProvider client={app.queryClient}>
       <ContestAppContext value={value}>
         {children}
         <DefaultReauthModal />
+        {!disableToaster && <Toaster />}
       </ContestAppContext>
     </QueryClientProvider>
   );
 };
 
-export const useContestApp = (): ContestApp => useContestContext().app;
-
 export const useRouterAdapter = (): RouterAdapter => useContestContext().router;
 
-/** Internal helper allowing standalone kit components to degrade gracefully to <a> outside ContestAppProvider. */
-export const useOptionalRouterAdapter = (): null | RouterAdapter =>
-  useContext(ContestAppContext)?.router ?? null;
+export const useTitleFormatter = (): ((title: string) => string) | undefined =>
+  useContext(ContestAppContext)?.formatTitle;
+
+/** Sets `document.title` using the host's `formatTitle` callback, or `<title> · Better Judge`. */
+export const useDocumentTitle = (title: string | undefined): void => {
+  const formatTitle = useTitleFormatter();
+  useEffect(() => {
+    if (title === undefined || title === "") {
+      return;
+    }
+    document.title = formatTitle === undefined ? `${title} · Better Judge` : formatTitle(title);
+  }, [formatTitle, title]);
+};
 
 /** Reads the active session on demand from the store closure; React tracks only a numeric version. */
-export const useSession = (contestRef: ContestRef): ContestSession | undefined => {
+export const useSession = (contestRef: ContestRef | undefined): ContestSession | undefined => {
   const app = useContestApp();
   useSyncExternalStore(
     app.subscribeSessions,
-    () => app.getSessionVersion(contestRef),
+    () => (contestRef === undefined ? 0 : app.getSessionVersion(contestRef)),
     () => 0,
   );
-  return app.getSession(contestRef);
+  return contestRef === undefined ? undefined : app.getSession(contestRef);
 };
 
-export const useSessionUser = (contestRef: ContestRef): undefined | UserIdentity => {
+export const useSessionUser = (contestRef: ContestRef | undefined): undefined | UserIdentity => {
   const app = useContestApp();
   return useSyncExternalStore(
     app.subscribeSessions,
-    () => app.getSessionUser(contestRef),
+    () => (contestRef === undefined ? undefined : app.getSessionUser(contestRef)),
     () => undefined,
   );
 };
 
-export const useCapabilities = (contestRef: ContestRef): Capabilities | undefined => {
+export const useAccountUser = (): undefined | UserIdentity => {
   const app = useContestApp();
   return useSyncExternalStore(
     app.subscribeSessions,
-    () => app.getCapabilities(contestRef),
+    () => app.account?.getUser(),
+    () => undefined,
+  );
+};
+
+export const useActiveUser = (): undefined | UserIdentity => {
+  const app = useContestApp();
+  return useSyncExternalStore(app.subscribeSessions, app.getActiveUser, () => undefined);
+};
+
+export const useCapabilities = (contestRef: ContestRef | undefined): Capabilities | undefined => {
+  const app = useContestApp();
+  return useSyncExternalStore(
+    app.subscribeSessions,
+    () => (contestRef === undefined ? undefined : app.getCapabilities(contestRef)),
     () => undefined,
   );
 };
@@ -131,11 +168,6 @@ export const useConnection = (): ConnectionState => {
     app.connection.getSnapshot,
     () => "online" as const,
   );
-};
-
-export const useToasts = (): readonly ToastItem[] => {
-  const app = useContestApp();
-  return useSyncExternalStore(app.toasts.subscribe, app.toasts.getSnapshot, () => []);
 };
 
 export const useReauthPrompt = (): null | ReauthPromptState => {

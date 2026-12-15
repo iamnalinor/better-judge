@@ -1,0 +1,111 @@
+import {
+  diagnosticErrorText,
+  isProviderError,
+  type ProviderErrorKind,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
+
+import { projectProviderError } from "../../app/safe-error.ts";
+
+export type ErrorCopy = {
+  readonly title: string;
+  readonly description: string;
+  readonly summary?: string;
+  readonly diagnostic?: string;
+  readonly kind?: ProviderErrorKind;
+  readonly userMessage?: string;
+  /** Unix millisecond when the server allows another attempt. */
+  readonly retryAt?: number;
+};
+
+const TITLES: Readonly<Record<ProviderErrorKind, string>> = {
+  offline: "Нет связи с сервером",
+  timeout: "Таймаут запроса к серверу",
+  sessionExpired: "Сессия истекла",
+  invalidCredentials: "Не удалось войти",
+  accountUnavailable: "Общий вход недоступен",
+  forbidden: "Доступ запрещён",
+  notFound: "Не найдено",
+  contestNotRunning: "Контест недоступен",
+  rateLimited: "Слишком много запросов",
+  protocol: "Неожиданный ответ сервера",
+  submitOutcomeUnknown: "Результат отправки неизвестен",
+};
+
+const DEFAULT_TITLE = "Не удалось выполнить запрос";
+const DESCRIPTIONS: Readonly<Partial<Record<ProviderErrorKind, string>>> = {
+  sessionExpired: "Требуется повторный вход, чтобы продолжить работу",
+  accountUnavailable: "На этом сервере недоступен API общего входа eJudge",
+  contestNotRunning: "Контест ещё не начался или уже завершён",
+  rateLimited: "Подожди немного и повтори",
+  submitOutcomeUnknown:
+    "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
+};
+
+// The sentence ends at a period, question mark, exclamation mark or ellipsis followed by a space or the end.
+// A decimal point or a cut word like "т.е." does not end one.
+const SENTENCE_END = /(?<=[.!?…])(?=\s|$)/gu;
+
+/** A description of one sentence has no final period; two or more sentences keep their punctuation. */
+export const omitTerminalPeriod = (text: string): string => {
+  if (!text.endsWith(".")) {
+    return text;
+  }
+  const marks = text.match(SENTENCE_END);
+  return marks !== null && marks.length === 1 ? text.slice(0, -1) : text;
+};
+
+/** Projects a failure for local display and clipboard use. */
+export const describeUiError = (error: unknown): ErrorCopy => {
+  if (!isProviderError(error)) {
+    return {
+      title: DEFAULT_TITLE,
+      description: "",
+      summary: redactDiagnosticSecrets(diagnosticErrorText(error) ?? "Браузер не сообщил причину"),
+    };
+  }
+  const { diagnostic, kind, retryAt, userMessage } = projectProviderError(error);
+  const title = TITLES[kind];
+  const description = DESCRIPTIONS[kind] ?? "";
+  const explanation =
+    userMessage === undefined || userMessage === title ? description : userMessage;
+  // The provider's copy also appears inline with its punctuation; only the panel's description drops it.
+  const panelDescription = omitTerminalPeriod(explanation);
+  return {
+    title,
+    description:
+      kind === "submitOutcomeUnknown" && explanation !== description
+        ? [explanation, description].join(" ")
+        : panelDescription,
+    summary: diagnostic,
+    ...(userMessage !== undefined && { userMessage }),
+    ...(retryAt !== undefined && { retryAt }),
+    kind,
+  };
+};
+
+export const describePageError = (error: unknown, resource?: "problem"): ErrorCopy => {
+  const copy = describeUiError(error);
+  if (copy.kind !== "forbidden") {
+    return copy;
+  }
+  return {
+    ...copy,
+    description: "",
+    title: resource === "problem" ? "Эта задача недоступна" : "Нет доступа к ресурсу",
+  };
+};
+
+export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =>
+  redactDiagnosticSecrets(
+    [operation, copy.summary ?? copy.diagnostic ?? copy.description].filter(Boolean).join(". "),
+  );
+
+/** Formats one copyable diagnostic for compact forms and inline panels, after a label and a colon. */
+export const formatInlineError = (error: unknown, title?: string): string => {
+  const copy = describeUiError(error);
+  // A sentence of one ends before the colon without its period, as it does in a panel's description.
+  const label = omitTerminalPeriod(title ?? copy.userMessage ?? copy.title);
+  const diagnostic = copy.summary === "invalidCredentials" ? undefined : copy.summary;
+  return diagnostic === undefined ? label : redactDiagnosticSecrets(`${label}: ${diagnostic}`);
+};

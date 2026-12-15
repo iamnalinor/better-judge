@@ -3,6 +3,7 @@ const ERROR_KINDS = [
   "timeout",
   "sessionExpired",
   "invalidCredentials",
+  "accountUnavailable",
   "forbidden",
   "notFound",
   "contestNotRunning",
@@ -20,29 +21,99 @@ type Failure =
       readonly retryable: boolean;
     };
 
-/** Only the message is displayable. The underlying cause stays available for local diagnostics. */
+type RequestDiagnostic = {
+  readonly operation: string;
+  readonly resource: string;
+  readonly status?: number;
+};
+
+/** UI actions use kind/retryable. Providers may supply trusted display copy separately from diagnostics. */
 export type ProviderError = Error & {
+  readonly userMessage?: string;
+  readonly uiDiagnostic?: string;
+  readonly requestDiagnostic?: RequestDiagnostic;
+  /** Short machine-readable error code supplied by the provider or runner (for example `asset_load`). */
+  readonly code?: string;
+  /** Request timeout that elapsed, in milliseconds. */
+  readonly timeoutMs?: number;
+  /** Wait the server asked for before another attempt, in milliseconds. */
+  readonly retryAfterMs?: number;
+  /** Unix millisecond when another attempt is allowed. Unlike the delay, it stays true while the error is shown later. */
+  readonly retryAt?: number;
+  readonly httpStatus?: number;
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
 };
 
+export type FailureLine = {
+  /** What failed, for example `HTTP 403`, `Timeout after 1000 ms` or `invalidCredentials 18`. */
+  readonly head: string;
+  /** The request it failed on: a URL, or a method with a path when the host names requests that way. */
+  readonly request?: string;
+  /** The name of the operation, when the request alone does not identify it. */
+  readonly operation?: string;
+  /** Remaining specifics. Empty ones are dropped. */
+  readonly details?: readonly (string | undefined)[];
+};
+
+// One technical line for the screen and the clipboard, read as a sentence:
+// `HTTP 403 on https://judge.example/cgi-bin/new-register by login-json, timeout`.
+export const formatFailureLine = ({
+  head,
+  request,
+  operation,
+  details = [],
+}: FailureLine): string => {
+  const specifics = details.filter((part) => part !== undefined && part !== "");
+  return (
+    head +
+    (request === undefined ? "" : ` on ${request}`) +
+    (operation === undefined ? "" : ` by ${operation}`) +
+    (specifics.length > 0 ? `, ${specifics.join(", ")}` : "")
+  );
+};
+
 /** A rejection reason is a short machine-readable code supplied by the judge and must exclude request data. */
-type FailureDetail =
-  | { readonly httpStatus: number }
-  | { readonly reason: string }
-  | { readonly timeoutMs: number };
+export type FailureDetail = {
+  readonly httpStatus?: number;
+  readonly reason?: string;
+  readonly timeoutMs?: number;
+  readonly code?: string;
+  readonly retryAfterMs?: number;
+  readonly retryAt?: number;
+  readonly userMessage?: string;
+  readonly uiDiagnostic?: string;
+  readonly requestDiagnostic?: RequestDiagnostic;
+};
 
 const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string => {
   if (detail === undefined) {
     return kind;
   }
-  if ("reason" in detail) {
-    return `${kind} (${detail.reason})`;
+  if (detail.httpStatus !== undefined) {
+    return `${kind} (HTTP ${detail.httpStatus})`;
   }
-  return "httpStatus" in detail
-    ? `${kind} (HTTP ${detail.httpStatus})`
-    : `${kind} (${detail.timeoutMs} ms)`;
+  if (detail.timeoutMs !== undefined) {
+    return `${kind} (${detail.timeoutMs} ms)`;
+  }
+  return detail.reason === undefined ? kind : `${kind} (${detail.reason})`;
 };
+
+const failureTimingAndCode = (detail: FailureDetail): FailureDetail => ({
+  ...(detail.httpStatus !== undefined && { httpStatus: detail.httpStatus }),
+  ...(detail.timeoutMs !== undefined && { timeoutMs: detail.timeoutMs }),
+  ...(detail.code !== undefined && { code: detail.code }),
+  ...(detail.retryAfterMs !== undefined && { retryAfterMs: detail.retryAfterMs }),
+  ...(detail.retryAt !== undefined && { retryAt: detail.retryAt }),
+});
+
+const failureDiagnostics = (detail: FailureDetail): FailureDetail => ({
+  ...(detail.userMessage !== undefined && { userMessage: detail.userMessage }),
+  ...(detail.requestDiagnostic !== undefined && { requestDiagnostic: detail.requestDiagnostic }),
+  ...(detail.uiDiagnostic !== undefined && {
+    uiDiagnostic: redactDiagnosticSecrets(detail.uiDiagnostic),
+  }),
+});
 
 /** Only numeric details and safe judge codes belong in the message. Keep raw transport text in cause. */
 export const providerError = (
@@ -50,7 +121,32 @@ export const providerError = (
   cause: unknown,
   detail?: FailureDetail,
 ): ProviderError =>
-  Object.assign(new Error(failureMessage(kind, detail), { cause }), { kind, retryable });
+  Object.assign(new Error(failureMessage(kind, detail), { cause }), {
+    kind,
+    retryable,
+    ...(detail !== undefined && failureTimingAndCode(detail)),
+    ...(detail !== undefined && failureDiagnostics(detail)),
+  });
+
+/** Parses an HTTP `Retry-After` header (delta-seconds or HTTP-date) into a non-negative delay in ms. */
+export const parseRetryAfterMs = (
+  header: null | string | undefined,
+  now: number = Date.now(),
+): number | undefined => {
+  const trimmed = header?.trim();
+  if (trimmed === undefined || trimmed === "") {
+    return undefined;
+  }
+  if (/^\d+$/u.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isSafeInteger(seconds) ? seconds * 1000 : undefined;
+  }
+  const date = new Date(trimmed);
+  const parsed = date.getTime();
+  return Number.isFinite(parsed) && date.toUTCString() === trimmed
+    ? Math.max(0, parsed - now)
+    : undefined;
+};
 
 const isErrorKind = (value: unknown): value is ProviderErrorKind =>
   ERROR_KINDS.some((kind) => kind === value);
@@ -59,7 +155,154 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   error instanceof Error &&
   "kind" in error &&
   isErrorKind(error.kind) &&
+  (!("userMessage" in error) || typeof error.userMessage === "string") &&
   "cause" in error &&
   "retryable" in error &&
   typeof error.retryable === "boolean" &&
   (error.kind !== "submitOutcomeUnknown" || !error.retryable);
+
+const QUOTED_VALUE = /"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*'/u.source;
+const URL_CREDENTIALS = /(\bhttps?:\/\/)[^\s/@]+@/giu;
+const CREDENTIAL_LABEL = /password|passwd|secret|sid|ejsid/u.source;
+const TOKEN_LABEL = `(?:${CREDENTIAL_LABEL}|(?:access[-_]|refresh[-_])?token)`;
+const HEADER_NAME = /(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*:[ \t]*/u
+  .source;
+// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
+const SECRET_VALUE = new RegExp(
+  String.raw`(\b${TOKEN_LABEL}["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
+  "giu",
+);
+// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
+const STDERR_SECRET_VALUE = new RegExp(
+  String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access|refresh|api|auth|csrf|id)[-_]token)["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
+  "giu",
+);
+const HIDDEN = String.raw`\[скрыто\]`;
+// eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
+const SECRET_HEADER = new RegExp(
+  String.raw`(${HEADER_NAME})(?:${HIDDEN}|${QUOTED_VALUE}|[^\r\n]*)`,
+  "giu",
+);
+
+/** Replaces every credential of one kind with the placeholder, keeping its label. */
+const redactCredentials = (text: string, values: RegExp): string =>
+  text
+    .replaceAll(URL_CREDENTIALS, "$1[скрыто]@")
+    .replaceAll(SECRET_HEADER, "$1[скрыто]")
+    .replaceAll(/(\bbearer[ \t]+)[^\s,;"']+/giu, "$1[скрыто]")
+    .replaceAll(values, "$1[скрыто]");
+
+// A bare `token=` in program output is usually a lexer's word, as in `token=PLUS`. A long value is more
+// likely a credential; sixteen characters is above any token name and below any session id or signed token.
+const LONG_BARE_TOKEN =
+  /(\btoken["']?[ \t]*[=:][ \t]*)(?:"[^"\r\n]{16,}"|'[^'\r\n]{16,}'|[^\s,;&"']{16,})/giu;
+
+// A credential that is already hidden, in each form the masks above leave it. `code=` is masked only during
+// sign-in, where an unqualified code is the authorization code.
+const HIDDEN_CREDENTIAL = [
+  `(?:${TOKEN_LABEL}|code)["']?[ \t]*[=:][ \t]*${HIDDEN}`,
+  `${HEADER_NAME}${HIDDEN}`,
+  `bearer[ \t]+${HIDDEN}`,
+].join("|");
+const JOINED = String.raw`[^\S\r\n]*[;,&][^\S\r\n]*`;
+
+const hiddenAfterSeparator = (): string => `${JOINED}(?:${HIDDEN_CREDENTIAL})`;
+const leadingHiddenWithSeparator = (): string => `^(?:${HIDDEN_CREDENTIAL})${JOINED}`;
+const hiddenAloneOnLine = (): string => `^[ \t]*(?:${HIDDEN_CREDENTIAL})[ \t]*$`;
+
+// The three patterns are built from the fixed fragments above.
+// eslint-disable-next-line security/detect-non-literal-regexp -- see the line above
+const HIDDEN_AFTER_SEPARATOR = new RegExp(hiddenAfterSeparator(), "giu");
+// eslint-disable-next-line security/detect-non-literal-regexp -- built from the fixed fragments above
+const LEADING_HIDDEN_WITH_SEPARATOR = new RegExp(leadingHiddenWithSeparator(), "iu");
+// eslint-disable-next-line security/detect-non-literal-regexp -- built from the fixed fragments above
+const LINE_OF_HIDDEN_CREDENTIAL = new RegExp(hiddenAloneOnLine(), "iu");
+
+/** One line without its hidden credentials: each leaves with the separator before it, a leading one with the one after. */
+const withoutHiddenCredentials = (line: string): string =>
+  line.replaceAll(HIDDEN_AFTER_SEPARATOR, "").replace(LEADING_HIDDEN_WITH_SEPARATOR, "");
+
+/** Redacts credentials from text presented locally: a hidden one is taken out, ordinary details stay. */
+export const redactDiagnosticSecrets = (text: string): string =>
+  text
+    .split("\n")
+    .map((line) => redactCredentials(line, SECRET_VALUE))
+    .map((line) => withoutHiddenCredentials(line))
+    .filter((line) => !LINE_OF_HIDDEN_CREDENTIAL.test(line))
+    .join("\n");
+
+/** A bare token label in program output can refer to a lexer token. */
+export const redactStderrSecrets = (text: string): string =>
+  redactCredentials(text, STDERR_SECRET_VALUE)
+    .replaceAll(LONG_BARE_TOKEN, "$1[скрыто]")
+    .replaceAll(/\bhttps?:\/\/[^\s"'<>]+/giu, (url) =>
+      url.replaceAll(/([?&#]token=)[^&#]+/giu, "$1[скрыто]"),
+    );
+
+/** Reads a reported reason without serializing an arbitrary object or its cause. */
+export const diagnosticErrorText = (error: unknown): string | undefined => {
+  if (error instanceof Error) {
+    const reason = [error.name, error.message].filter(Boolean).join(": ");
+    return reason === "" ? undefined : reason;
+  }
+  return typeof error === "string" && error.trim() !== "" ? error : undefined;
+};
+
+const redactedRequest = (
+  requestDiagnostic: RequestDiagnostic | undefined,
+  redact: (text: string) => string,
+): { readonly requestDiagnostic?: RequestDiagnostic } =>
+  requestDiagnostic === undefined
+    ? {}
+    : {
+        requestDiagnostic: {
+          ...requestDiagnostic,
+          operation: redact(requestDiagnostic.operation),
+          resource: redact(requestDiagnostic.resource),
+        },
+      };
+
+const extractReason = (kind: ProviderErrorKind, message: string): string | undefined => {
+  const prefix = `${kind} (`;
+  if (message.startsWith(prefix) && message.endsWith(")")) {
+    return message.slice(prefix.length, -1);
+  }
+  return message === kind ? undefined : message;
+};
+
+const recoveredFailureDetails = (
+  error: ProviderError,
+  redact: (text: string) => string,
+): FailureDetail => {
+  const { kind, message, httpStatus, timeoutMs, userMessage, uiDiagnostic, requestDiagnostic } =
+    error;
+  const reason =
+    httpStatus === undefined && timeoutMs === undefined ? extractReason(kind, message) : undefined;
+  return {
+    ...failureTimingAndCode(error),
+    ...(reason !== undefined && { reason: redact(reason) }),
+    ...(userMessage !== undefined && { userMessage: redact(userMessage) }),
+    ...(uiDiagnostic !== undefined && { uiDiagnostic: redact(uiDiagnostic) }),
+    ...redactedRequest(requestDiagnostic, redact),
+  };
+};
+
+/** A new error for recovery UI, without the original cause or response. */
+export const providerFailureForUi = (error: unknown, password?: string): ProviderError => {
+  const redact = (text: string) =>
+    redactDiagnosticSecrets(
+      password === undefined || password === "" ? text : text.replaceAll(password, "[скрыто]"),
+    );
+  if (!isProviderError(error)) {
+    const reason = diagnosticErrorText(error);
+    return providerError(
+      { kind: "protocol", retryable: false },
+      undefined,
+      reason === undefined ? undefined : { uiDiagnostic: redact(reason) },
+    );
+  }
+  const { kind, retryable } = error;
+  const failure: Failure =
+    kind === "submitOutcomeUnknown" ? { kind, retryable: false } : { kind, retryable };
+  return providerError(failure, undefined, recoveredFailureDetails(error, redact));
+};

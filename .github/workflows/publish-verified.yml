@@ -1,0 +1,143 @@
+name: Publish verified Better Judge
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: First parent of the version-only release commit on main
+        type: string
+        required: true
+      publish:
+        description: Attest and publish the selected release to next
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: better-judge-publish
+  queue: max
+
+env:
+  REGISTRY: https://npm.pkg.github.com
+  PACKAGE: "@iamnalinor/better-judge"
+
+jobs:
+  pack:
+    if: github.repository == 'iamnalinor/better-judge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Validate release source and packager
+        id: release
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          test -f packages/better-judge/scripts/verify-pack.ts ||
+            { echo "::error::Better Judge packaging from PR #10 is required"; exit 1; }
+          version="$(bash .github/scripts/check-release-source.sh "$SOURCE_SHA" "$GITHUB_SHA")"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          bash .github/scripts/release-source.test.sh
+          bash .github/scripts/release-archive.test.sh
+          bash .github/scripts/release-registry.test.sh
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bunx --no-install playwright install --with-deps chromium
+      - run: bun run test --maxWorkers=1
+      - run: bun run build
+      - name: Pack and test the archive once
+        id: pack
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          archive="$RUNNER_TEMP/better-judge.tgz"
+          bun run verify-pack "$archive"
+          tar -xOzf "$archive" package/package.json |
+            node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if (p.name!==process.env.PACKAGE || p.version!==process.env.VERSION) throw new Error("Unexpected packed package name or version")'
+          printf 'integrity=sha512-%s\n' "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: verified-package-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/better-judge.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: ${{ runner.temp }}/pack
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://npm.pkg.github.com
+          scope: "@iamnalinor"
+      - name: Confirm publishing is enabled and archive matches the pack job
+        env:
+          ENABLED: ${{ vars.ATTESTED_RELEASE_ENABLED }}
+          INTEGRITY: ${{ needs.pack.outputs.integrity }}
+        run: |
+          [[ "$ENABLED" == true ]] ||
+            { echo "::error::ATTESTED_RELEASE_ENABLED is not enabled"; exit 1; }
+          current="$(git ls-remote origin refs/heads/main | cut -f1)"
+          [[ "$current" == "$GITHUB_SHA" ]] ||
+            { echo "::error::main advanced after release selection"; exit 1; }
+          actual="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/pack/better-judge.tgz" | openssl base64 -A)"
+          [[ "$actual" == "$INTEGRITY" ]] ||
+            { echo "::error::Pack job archive SHA-512 mismatch"; exit 1; }
+      - name: Check whether this version already exists
+        id: registry
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          published="$(bash .github/scripts/release-registry.sh status)"
+          printf 'published=%s\n' "$published" >> "$GITHUB_OUTPUT"
+      - name: Produce the public checksum subject
+        if: steps.registry.outputs.published == 'false'
+        run: |
+          cd "$RUNNER_TEMP/pack"
+          sha256sum better-judge.tgz > SHA256SUMS
+      - name: Attest the verified archive
+        if: steps.registry.outputs.published == 'false'
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ${{ runner.temp }}/pack/better-judge.tgz
+            ${{ runner.temp }}/pack/SHA256SUMS
+      - name: Verify the attestation and finish registry readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          INTEGRITY: ${{ needs.pack.outputs.integrity }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          PUBLISHED: ${{ steps.registry.outputs.published }}
+        run: bash .github/scripts/release-registry.sh finish "$RUNNER_TEMP/pack/better-judge.tgz" "$INTEGRITY" "$GITHUB_SHA" "$PUBLISHED"

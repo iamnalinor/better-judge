@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  type Capabilities,
   capabilitiesOf,
   type CatalogContext,
   type ContestCatalogFeature,
@@ -32,13 +33,24 @@ const session: ContestSession = Object.freeze({
 const transport: Transport = { kind: "fetch", send: vi.fn<Transport["send"]>() };
 
 describe("capabilitiesOf", () => {
+  it("projects compiler options only for sessions that publish them", () => {
+    const load = vi.fn();
+    expect(capabilitiesOf(session).compilerOptions).toBe(false);
+    expect(capabilitiesOf({ ...session, compilerOptions: { load } })).toEqual({
+      ...capabilitiesOf(session),
+      compilerOptions: true,
+    });
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("reports only the current session's features", () => {
-    const baseline = {
+    const baseline: Capabilities = {
       protocolDepth: "verdict",
       standings: false,
       customRun: false,
       clars: false,
       deadlines: false,
+      compilerOptions: false,
       variantFilter: false,
       runTest: false,
     };
@@ -168,4 +180,41 @@ describe("withAdapters", () => {
     expect(skip).not.toHaveBeenCalled();
     expect(await provider.login({ ...ref, instance: other }, credentials)).toBe(session);
   });
+});
+
+it("intersects an account catalog with the matching site publication before opening sessions", async () => {
+  const extra = { instance, contestId: "private" };
+  const accessible = [
+    { ref, title: "Native" },
+    { ref: extra, title: "Private" },
+  ];
+  const published = [
+    { ref, title: "Published" },
+    { ref: { instance, contestId: "unregistered" }, title: "Unregistered" },
+  ];
+  const enter = vi.fn().mockResolvedValue(session);
+  const login = vi.fn().mockResolvedValue({
+    user,
+    catalog: { load: vi.fn<ContestCatalogFeature["load"]>().mockResolvedValue(accessible) },
+    enter,
+    logout: vi.fn(),
+  });
+  const decorate = vi.fn(adapter.decorate);
+  const provider = withAdapters({ ...base, account: { login } }, [
+    {
+      ...adapter,
+      catalog: () => ({
+        load: vi.fn<ContestCatalogFeature["load"]>().mockResolvedValue(published),
+      }),
+      decorate,
+    },
+  ]);
+
+  const account = await provider.account?.login(instance, credentials);
+  await expect(account?.catalog.load()).resolves.toEqual([{ ref, title: "Published" }]);
+  expect(enter).not.toHaveBeenCalled();
+  await account?.enter(ref.contestId);
+  expect(decorate).toHaveBeenCalledOnce();
+  const unmatched = await provider.account?.login(other, credentials);
+  await expect(unmatched?.catalog.load()).resolves.toEqual(accessible);
 });

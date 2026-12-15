@@ -1,8 +1,9 @@
+@import "katex/dist/katex.min.css" layer(base);
+
 @source "../dist";
 
 /*
-Fallback UI-specific tokens derived from host semantic variables so hosts that only define
-the core surface/ink/accent tokens get working verdict chips, borders and surfaces out of the box.
+Surface tokens derive from the host palette. Verdict colors use the Better Judge defaults.
 */
 :where(:root) {
   --ground: color-mix(in oklch, var(--wash) 80%, var(--rule));
@@ -16,33 +17,59 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   --ce-bg: color-mix(in oklch, var(--prob) 12%, var(--paper));
   --ok-bg: color-mix(in oklch, var(--ex) 14%, var(--paper));
 
-  --v-ok-fg: var(--paper);
-  --v-ok-bg: var(--ex);
+  --v-ok-fg: #fff;
+  --v-ok-bg: #22603f;
   --v-ok-ring: transparent;
-  --v-ok-text: var(--ex);
-  --v-ac-fg: var(--ex);
-  --v-ac-bg: color-mix(in oklch, var(--ex) 20%, var(--paper));
-  --v-ac-text: var(--ex);
-  --v-rj-fg: var(--paper);
-  --v-rj-bg: var(--red);
+  --v-ok-text: #1d5436;
+  --v-ac-fg: #1c6640;
+  --v-ac-bg: #cbe8d6;
+  --v-ac-text: #2b7049;
+  --v-rj-fg: #fff;
+  --v-rj-bg: #b03a2e;
   --v-rj-ring: transparent;
-  --v-dq-fg: var(--paper);
-  --v-dq-bg: var(--ink);
+  --v-dq-fg: #fff;
+  --v-dq-bg: #111112;
   --v-dq-ring: transparent;
-  --v-bad-fg: var(--red);
-  --v-bad-bg: color-mix(in oklch, var(--red) 18%, var(--paper));
-  --v-ce-fg: var(--prob);
-  --v-ce-bg: color-mix(in oklch, var(--prob) 18%, var(--paper));
-  --v-warn-fg: var(--warn);
-  --v-warn-bg: color-mix(in oklch, var(--org) 22%, var(--paper));
-  --v-empty: color-mix(in oklch, var(--rule) 80%, var(--wash));
+  --v-bad-fg: #a3291d;
+  --v-bad-bg: #f6d8d2;
+  --v-ce-fg: #4f3a90;
+  --v-ce-bg: #e3ddf4;
+  --v-warn-fg: #7a4c00;
+  --v-warn-bg: #f6e1b5;
+  --v-empty: #e6e6e2;
+  --v-outline: #b9b9b5;
 
-  --modal-backdrop: color-mix(in oklch, oklch(0% 0 0) 36%, transparent);
-  --modal-shadow-sm: color-mix(in oklch, oklch(0% 0 0) 8%, transparent);
-  --modal-shadow-lg: color-mix(in oklch, oklch(0% 0 0) 18%, transparent);
+  --modal-backdrop: rgb(0 0 0 / 0.32);
+  --modal-shadow-sm: rgb(0 0 0 / 0.06);
+  --modal-shadow-lg: rgb(0 0 0 / 0.16);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:where(:root[data-theme="dark"]) {
+  --wash2: color-mix(in oklch, var(--wash) 60%, var(--card));
+  --v-ok-fg: #e6f7ed;
+  --v-ok-bg: #143824;
+  --v-ok-ring: rgb(124 199 156 / 0.35);
+  --v-ok-text: #7cc79c;
+  --v-rj-fg: #fde8e6;
+  --v-rj-bg: #4f1713;
+  --v-rj-ring: rgb(236 138 125 / 0.38);
+  --v-dq-fg: #ececee;
+  --v-dq-bg: #050506;
+  --v-dq-ring: rgb(255 255 255 / 0.28);
+  --v-ac-fg: #effaf3;
+  --v-ac-bg: #2e6f4c;
+  --v-ac-text: #a9e3c0;
+  --v-bad-fg: #fff0ee;
+  --v-bad-bg: #82312a;
+  --v-ce-fg: #f0ebfc;
+  --v-ce-bg: #4c3c78;
+  --v-warn-fg: #fdf3e3;
+  --v-warn-bg: #6e4d1c;
+  --v-empty: #2a2a2d;
+  --v-outline: #48484b;
 }
 
 @theme inline {
@@ -83,6 +110,47 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 }
 
 @layer components {
+  .bj-workspace-run-label {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .bj-workspace-run-track {
+    width: min(78%, 240px);
+    height: 4px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--wash);
+  }
+
+  .bj-workspace-run-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--def);
+  }
+
+  .bj-workspace-run-fill-moving {
+    width: calc(100% / 3);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bj-workspace-run-fill {
+      transition: width 200ms ease-in-out;
+    }
+
+    .bj-workspace-run-fill-moving {
+      animation: bj-workspace-run-slide 1.6s ease-in-out infinite alternate;
+    }
+  }
+
+  @keyframes bj-workspace-run-slide {
+    to {
+      transform: translateX(200%);
+    }
+  }
+
   .bj-press {
     transition:
       transform 160ms var(--ease-out),
@@ -95,8 +163,32 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     transform: scale(0.97);
   }
 
+  .bj-fading-text {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .bj-fading-text[data-lines="2"] {
+    max-height: 2lh;
+    white-space: normal;
+  }
+
+  .bj-fading-text[data-faded] {
+    text-align: start;
+    mask:
+      linear-gradient(black, black) left top / 100% var(--bj-unfaded-height) no-repeat,
+      linear-gradient(
+        to right,
+        black max(calc(var(--bj-fade-end) / 2), calc(var(--bj-fade-end) - 12px)),
+        transparent var(--bj-fade-end)
+      );
+  }
+
   /* Verdict chips: the code is always text, colour only helps to scan. */
   .bj-vchip {
+    /* Match the contour on score chips and on unsubmitted catalog tasks. */
+    --rule2: var(--v-outline);
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -162,8 +254,12 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
   }
   .bj-vchip[data-v="partial"] {
     color: var(--v-ok-text);
-    background: color-mix(in oklch, var(--v-ok-bg) 10%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--v-ok-bg) 50%, transparent);
+    background: color-mix(in srgb, var(--v-ok-bg) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-bg) 52%, transparent);
+  }
+  :where(:root[data-theme="dark"]) .bj-vchip[data-v="partial"] {
+    background: color-mix(in srgb, var(--v-ok-text) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ok-text) 48%, transparent);
   }
   .bj-vchip[data-v="zero"],
   .bj-vchip[data-v="none"] {
@@ -217,6 +313,20 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     color: var(--ink);
   }
 
+  /* Sliding header section pill. */
+  .bj-nav-pill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: var(--radius-md);
+    background: var(--wash);
+    opacity: 0;
+    transition:
+      translate 260ms var(--ease-out),
+      width 260ms var(--ease-out);
+  }
+
   /* Sliding tab indicator. */
   .bj-tind {
     position: absolute;
@@ -256,12 +366,148 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     visibility: visible;
   }
 
+  .bj-lang-menu {
+    transform-origin: top center;
+    animation: bj-lang-menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .bj-lang-option:hover,
+  .bj-lang-menu:not(:has(.bj-lang-option:hover)) .bj-lang-option:has(:focus-visible) {
+    background: var(--wash);
+  }
+  @keyframes bj-lang-menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+      filter: blur(4px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+      filter: blur(0);
+    }
+  }
+
   .bj-fade-in {
     animation: bj-fade-in 180ms ease-out both;
   }
   @keyframes bj-fade-in {
     from {
       opacity: 0;
+    }
+  }
+
+  /* Shake the login form on a refused password: a nudge, not a wobble. */
+  .bj-nudge {
+    animation: bj-nudge 320ms var(--ease-out, ease-out);
+  }
+  @keyframes bj-nudge {
+    20% {
+      transform: translateX(-6px);
+    }
+    45% {
+      transform: translateX(5px);
+    }
+    70% {
+      transform: translateX(-2px);
+    }
+  }
+
+  .bj-code-font {
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 21px;
+    tab-size: 4;
+    font-variant-ligatures: none;
+  }
+
+  .tok-kw,
+  .tok-pp {
+    color: var(--thm);
+  }
+  .tok-ty {
+    color: var(--def);
+  }
+  .tok-str {
+    color: var(--ex);
+  }
+  .tok-num {
+    color: var(--prob);
+  }
+  .tok-com {
+    color: var(--faint);
+  }
+
+  /* A line of a diff: the changed side is tinted, the characters that changed are tinted harder. */
+  .bj-diff-add {
+    background: var(--ok-bg);
+    --diff-hl: color-mix(in srgb, var(--ex) 26%, transparent);
+  }
+  .bj-diff-del {
+    background: var(--bad-bg);
+    --diff-hl: color-mix(in srgb, var(--red) 26%, transparent);
+  }
+  .bj-diff-hl {
+    background: var(--diff-hl);
+  }
+
+  /* Compiler error line highlight in submitted code. */
+  .bj-ce-error-line {
+    background: color-mix(in srgb, var(--flash) 24%, transparent);
+  }
+  :root[data-theme="dark"] .bj-ce-error-line {
+    background: color-mix(in srgb, var(--flash) 18%, transparent);
+  }
+
+  .bj-row:hover {
+    background: color-mix(in srgb, var(--wash) 65%, transparent);
+  }
+
+  /* A row that changed: a new submission at the top of the list, the own row in the standings. */
+  .bj-flash {
+    animation: bj-flash 1.4s ease-out;
+  }
+  @keyframes bj-flash {
+    0%,
+    60% {
+      background-color: color-mix(in srgb, var(--flash) 18%, var(--flash-base, var(--paper)));
+    }
+    100% {
+      background-color: var(--flash-base, var(--paper));
+    }
+  }
+
+  /* First OK on a problem: one soft ring, once. */
+  .bj-ok-ring {
+    animation: bj-ok-ring 700ms var(--ease-out) 1;
+  }
+  @keyframes bj-ok-ring {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--v-ok-bg) 45%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 10px color-mix(in srgb, var(--v-ok-bg) 0%, transparent);
+    }
+  }
+  .bj-check-draw path {
+    stroke-dasharray: 22;
+    stroke-dashoffset: 22;
+    animation: bj-check-draw 360ms var(--ease-out) 120ms forwards;
+  }
+  @keyframes bj-check-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* Icon swap (copy → copied): short blur cross-fade. */
+  .bj-icon-swap {
+    animation: bj-icon-swap 180ms var(--ease-out) both;
+  }
+  @keyframes bj-icon-swap {
+    from {
+      opacity: 0;
+      filter: blur(2px);
+      transform: scale(0.8);
     }
   }
 
@@ -286,8 +532,72 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     transition-duration: 200ms;
   }
 
+  /* The animation names signal native autofill to the uncontrolled login form. */
+  .bj-autofill-input:is(:autofill, :-webkit-autofill) {
+    animation: bj-autofill-start 1ms;
+  }
+  .bj-autofill-input:not(:is(:autofill, :-webkit-autofill)) {
+    animation: bj-autofill-end 1ms;
+  }
+  @keyframes bj-autofill-start {
+    from {
+      --bj-autofill-event: 1;
+    }
+  }
+  @keyframes bj-autofill-end {
+    from {
+      --bj-autofill-event: 0;
+    }
+  }
+
+  @media (forced-colors: none) {
+    [data-bj-problem-scroll] {
+      background-image: var(--bj-gutter-rows, none);
+      background-position: right var(--bj-gutter-scroll, 0px);
+      background-repeat: no-repeat;
+      background-size: var(--bj-gutter-width, 0px) var(--bj-gutter-height, 0px);
+    }
+    [data-bj-problem-scroll]:dir(rtl) {
+      background-position-x: left;
+    }
+    @supports (animation-timeline: scroll(self block)) {
+      [data-bj-problem-scroll] {
+        animation: bj-problem-gutter linear both;
+        animation-timeline: scroll(self block);
+      }
+      @keyframes bj-problem-gutter {
+        from {
+          background-position-y: 0%;
+        }
+        to {
+          background-position-y: 100%;
+        }
+      }
+    }
+  }
+
+  [data-bj-problem-list="pane"] {
+    transition: width 280ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+  [data-bj-problem-list="pane"][data-resizing="true"] {
+    transition: none;
+  }
+  [data-bj-problem-list="full"],
+  [data-bj-problem-list="rail"] {
+    transition: opacity 120ms ease-out;
+  }
+  [data-bj-problem-list="pane"][data-open="true"] [data-bj-problem-list="rail"],
+  [data-bj-problem-list="pane"][data-open="false"] [data-bj-problem-list="full"] {
+    opacity: 0;
+  }
+  [data-bj-problem-list="pane"][data-open="true"] [data-bj-problem-list="full"],
+  [data-bj-problem-list="pane"][data-open="false"] [data-bj-problem-list="rail"] {
+    transition: opacity 160ms ease-out 140ms;
+  }
+
   /* Modal dialog. */
   .bj-modal-dialog {
+    --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: fixed;
     inset: 0;
     z-index: 80;
@@ -312,14 +622,53 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     inset: 0;
     background: var(--modal-backdrop);
     backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    opacity: 0;
+    will-change: opacity;
+    transition: opacity 150ms var(--modal-ease);
+  }
+  .bj-modal-dialog[data-state="open"] .bj-modal-backdrop {
+    opacity: 1;
   }
   .bj-modal-slot {
     position: relative;
     z-index: 1;
     width: min(420px, 100%);
+    transform-origin: top center;
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(4px);
+    will-change: opacity, transform, filter;
+    transition:
+      opacity 150ms var(--modal-ease),
+      transform 150ms var(--modal-ease),
+      filter 150ms var(--modal-ease);
+  }
+  .bj-modal-dialog[data-state="open"] .bj-modal-slot {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  .bj-modal-dialog[data-state="closing"] .bj-modal-slot {
+    opacity: 0;
+    transform: scale(1);
+    filter: blur(2px);
+    transition:
+      opacity 150ms var(--modal-ease),
+      filter 150ms var(--modal-ease);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bj-modal-slot,
+    .bj-modal-dialog[data-state="closing"] .bj-modal-slot {
+      transform: none !important;
+      filter: none !important;
+    }
   }
   .bj-modal-slot[data-size="sm"] {
     width: min(372px, 100%);
+  }
+  .bj-modal-slot[data-size="lg"] {
+    width: min(500px, 100%);
   }
   .bj-modal-card {
     position: relative;
@@ -427,6 +776,58 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
     color: var(--red);
   }
 
+  /* A statement attachment that failed to load: the reason is written out next to it. */
+  .bj-attachment-failed {
+    color: var(--red);
+    font-size: var(--text-caption, 12px);
+    line-height: var(--text-caption--line-height, 16px);
+  }
+  img + .bj-attachment-failed {
+    display: block;
+  }
+
+  .bj-statement-sample {
+    background-color: var(--wash2);
+  }
+
+  /* Workspace skeleton grid matching workspace-bounds.ts split geometry. */
+  [data-bj-workspace-skeleton] {
+    grid-template-rows: auto 1fr;
+  }
+
+  @media (min-width: 1024px) {
+    [data-bj-workspace-skeleton] {
+      height: calc(100dvh - var(--bj-header-h, 56px));
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-columns:
+        clamp(48px, var(--split-list, 240px), 340px)
+        0
+        minmax(320px, var(--split-statement, 1fr))
+        0
+        minmax(320px, 1fr);
+    }
+
+    [data-bj-workspace-skeleton-editor] {
+      grid-template-rows: minmax(220px, 1fr) 0 clamp(180px, var(--split-bottom, 260px), 520px);
+    }
+  }
+
+  /* Lift mobile toasts above MobileEditorDock so they never cover action buttons. */
+  @media (max-width: 1023px) {
+    :root:has([data-dock]) {
+      --bj-toast-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+    }
+  }
+
+  /* A regular face with a fixed shear, independent of the host font's italic faces. */
+  [data-bj-statement] :is(i, em, var) .bj-statement-italic-word {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    font-style: normal;
+    transform: skewX(-10deg);
+  }
+
   /* KaTeX math blocks. */
   .math-display {
     display: block;
@@ -446,14 +847,25 @@ the core surface/ink/accent tokens get working verdict chips, borders and surfac
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-bj-problem-list] {
+    transition: none !important;
+  }
   .bj-press,
+  .bj-nav-pill,
   .bj-tind,
   .bj-note,
   .bj-pop,
   .bj-toast,
+  .bj-nudge,
+  .bj-flash,
+  .bj-ok-ring,
+  .bj-icon-swap,
   .bj-fade-in {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .bj-lang-menu {
+    animation: none;
   }
   .bj-spin {
     animation-duration: 2.4s !important;

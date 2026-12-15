@@ -19,6 +19,9 @@ type ContestClock =
 clockOffsetMs is server time minus client wall time. Offline collections may have no clock or phase. */
 export type ContestStatus = ContestClock &
   ContestSummary & {
+    readonly scoreSystem?: "binary" | "points";
+    /** Site display policy for personal results. Scoring and standings still use the original data. */
+    readonly showScores?: false;
     readonly phase?: "finished" | "frozen" | "notStarted" | "running";
     readonly problems: readonly ProblemSummary[];
     readonly languages: readonly Language[];

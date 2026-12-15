@@ -100,9 +100,9 @@ describe("createReauthCoordinator", () => {
     const pending = coordinator.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
     expect(coordinator.getPrompt()?.ref).toEqual(TEST_CONTEST_REF);
 
-    await coordinator.submit({ login: "alice", password: "secret" });
+    await coordinator.submit({ login: TEST_USER.login, password: "secret" });
     const session = await pending;
-    expect(session.user.login).toBe("alice");
+    expect(session.user.login).toBe(TEST_USER.login);
     expect(coordinator.getPrompt()).toBeNull();
 
     const pendingCancel = coordinator.request({ ref: TEST_CONTEST_REF, error: expired });
@@ -166,18 +166,19 @@ describe("createReauthCoordinator", () => {
     await coordinator.submit({ login: "alice", password: "wrong" });
 
     const settled = await Promise.allSettled([p1, p2, p3]);
+    const safeTimeout = providerError({ kind: "timeout", retryable: true }, undefined);
     expect(settled).toEqual([
-      { status: "rejected", reason: loginFailure },
-      { status: "rejected", reason: loginFailure },
-      { status: "rejected", reason: loginFailure },
+      { status: "rejected", reason: safeTimeout },
+      { status: "rejected", reason: safeTimeout },
+      { status: "rejected", reason: safeTimeout },
     ]);
     expect(coordinator.getPrompt()).toBeNull();
 
     // Flight key is released: a subsequent request opens a fresh prompt and succeeds.
     const p4 = coordinator.request({ ref: TEST_CONTEST_REF, user: TEST_USER, error: expired });
     expect(coordinator.getPrompt()).not.toBeNull();
-    await coordinator.submit({ login: "alice", password: "ok" });
-    await expect(p4).resolves.toMatchObject({ user: { login: "alice" } });
+    await coordinator.submit({ login: TEST_USER.login, password: "ok" });
+    await expect(p4).resolves.toMatchObject({ user: { login: TEST_USER.login } });
 
     coordinator.dispose();
   });
@@ -219,8 +220,10 @@ describe("createReauthCoordinator", () => {
     expect(capturedSignal?.aborted).toBe(true);
     expect(coordinator.getPrompt()).toBeNull();
 
-    loginDeferred.reject(new DOMException("Aborted", "AbortError"));
+    const logout = vi.fn(() => Promise.resolve());
+    loginDeferred.resolve(createMockSession({ logout }));
     await submitPromise;
+    expect(logout).toHaveBeenCalledExactlyOnceWith();
     coordinator.dispose();
   });
 
@@ -267,6 +270,7 @@ describe("createReauthCoordinator", () => {
       retryable: false,
       message: "sessionExpired (HTTP 401)",
       detail: "HTTP 401",
+      diagnostic: "HTTP 401",
     });
     expect("cause" in (prompt?.error ?? {})).toBe(false);
     expect("stack" in (prompt?.error ?? {})).toBe(false);
@@ -638,7 +642,7 @@ describe("createContestApp", () => {
     const logoutError = providerError(
       { kind: "offline", retryable: true },
       { cookie: "SECRET_LOGOUT_CAUSE_456" },
-      { httpStatus: 502 },
+      { httpStatus: 502, userMessage: "Текст только для участника" },
     );
     const app = createContestApp({
       provider: createMockProvider(),
@@ -713,6 +717,8 @@ describe("createContestApp", () => {
     await Promise.resolve();
     expect(app.reauth.getPrompt()).not.toBeNull();
     await app.reauth.submit({ login: "bob", password: "secret" });
+    expect(app.reauth.getPrompt()?.sessionMismatch).toBe(true);
+    app.reauth.cancel();
 
     await expect(runAlice).rejects.toBe(expired);
     expect(taskForAlice).toHaveBeenCalledTimes(1);
@@ -765,6 +771,33 @@ describe("createContestApp", () => {
       app.dispose();
     },
   );
+
+  it("asks a function's opt-in once the session has expired, not when the read starts", async () => {
+    const expired = providerError({ kind: "sessionExpired", retryable: false }, null);
+    const app = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+      onSessionExpired: () => Promise.resolve(createMockSession()),
+    });
+    app.setSession(createMockSession());
+    const task = vi.fn().mockRejectedValueOnce(expired).mockResolvedValue("data");
+    const isOptedIn = vi.fn(() => true);
+
+    await expect(
+      app.runWithSession(TEST_CONTEST_REF, task, { retryOnSessionExpired: isOptedIn }),
+    ).resolves.toBe("data");
+    expect(isOptedIn).toHaveBeenCalledTimes(1);
+    expect(task).toHaveBeenCalledTimes(2);
+
+    isOptedIn.mockReturnValue(false);
+    task.mockRejectedValueOnce(expired);
+    await expect(
+      app.runWithSession(TEST_CONTEST_REF, task, { retryOnSessionExpired: isOptedIn }),
+    ).rejects.toBe(expired);
+    expect(isOptedIn).toHaveBeenCalledTimes(2);
+    expect(task).toHaveBeenCalledTimes(3);
+    app.dispose();
+  });
 
   it("does not invoke the retry task if logout happens between session recovery and retry", async () => {
     const initial = createMockSession();

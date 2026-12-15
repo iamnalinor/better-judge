@@ -14,6 +14,8 @@ export type RunSummary = {
   readonly failedTest?: number;
   readonly passedTests?: number;
   readonly score?: number;
+  /** Site display policy for the submission. */
+  readonly showScores?: false;
 };
 
 export type TestDataKind = "answer" | "args" | "checker" | "input" | "output" | "stderr";

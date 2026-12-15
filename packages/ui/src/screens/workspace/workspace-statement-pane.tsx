@@ -1,0 +1,284 @@
+import { type JSX, type ReactNode, useId } from "react";
+
+import type {
+  ContestRef,
+  ContestStatus,
+  DeadlineNote,
+  Language,
+  ProblemDetails,
+  ProblemSummary,
+  RunId,
+  RunSummary,
+  Statement,
+} from "@better-judge/contract";
+
+import type { AttachmentLoader } from "./statement/statement-attachments.ts";
+
+import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
+import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
+import { RetryButton } from "../../kit/primitives/button.tsx";
+import { Tabs } from "../../kit/primitives/tabs.tsx";
+import { describePageError, errorPanelSummary } from "../parts/error-view.ts";
+import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
+import { DeadlineStrip } from "./deadline-helpers.tsx";
+import { StatementBody } from "./statement/statement-body.tsx";
+import { SubmissionsPanel, SubmissionsPanelSkeleton } from "./submissions-panel.tsx";
+
+const PHASE_LABELS: Readonly<Record<NonNullable<ContestStatus["phase"]>, string>> = {
+  notStarted: "Контест не начался",
+  running: "Идёт",
+  frozen: "Таблица заморожена",
+  finished: "Контест завершён",
+};
+
+export type WorkspaceStatementPaneProps = {
+  readonly contestRef: ContestRef;
+  readonly problemSummary?: ProblemSummary | undefined;
+  readonly problemDetails?: ProblemDetails | undefined;
+  readonly statement?: Statement | undefined;
+  readonly isStatementPending: boolean;
+  readonly problemError: Error | null;
+  readonly onRetryProblem: () => void;
+  readonly statementError: unknown;
+  readonly onRetryStatement: () => void;
+  readonly loadAttachment: AttachmentLoader;
+  readonly phase?: ContestStatus["phase"];
+  readonly hasDeadlines: boolean;
+  readonly deadlineNotes: readonly DeadlineNote[];
+  readonly adjustedNow: number;
+  readonly clockOffsetMs?: number | undefined;
+  readonly leftTab: "desc" | "subs";
+  readonly onChangeLeftTab: (tab: "desc" | "subs") => void;
+  readonly problemRuns: readonly RunSummary[];
+  readonly areRunsPending: boolean;
+  readonly runsError: undefined | { readonly error: unknown; readonly retry: () => void };
+  readonly openRunId: null | RunId;
+  readonly onSelectRun: (id: null | RunId) => void;
+  readonly languages: readonly Language[];
+  readonly editorCode: string;
+  readonly width?: number | undefined;
+};
+
+const ProblemMetaRow = ({
+  phase,
+  problemDetails,
+}: {
+  readonly phase?: ContestStatus["phase"];
+  readonly problemDetails?: ProblemDetails | undefined;
+}): JSX.Element => {
+  const phaseText = phase === undefined || phase === "running" ? undefined : PHASE_LABELS[phase];
+  const timeMs = problemDetails?.limits.timeMs;
+  const memoryBytes = problemDetails?.limits.memoryBytes;
+  return (
+    <div className="-mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-footnote text-muted">
+      {timeMs !== undefined && (
+        <span>
+          Время <span className="text-ink">{formatTimeMs(timeMs)}</span>
+        </span>
+      )}
+      {memoryBytes !== undefined && (
+        <span>
+          Память <span className="text-ink">{formatMemoryBytes(memoryBytes)}</span>
+        </span>
+      )}
+      {phaseText !== undefined && <span className="text-ink">{phaseText}</span>}
+    </div>
+  );
+};
+
+const PaneQueryError = ({
+  context,
+  error,
+  onRetry,
+  resource,
+}: {
+  readonly context: string;
+  readonly error: unknown;
+  readonly onRetry: () => void;
+  readonly resource?: "problem";
+}): JSX.Element => {
+  const copy = describePageError(error, resource);
+  return (
+    <div className="p-4">
+      <ErrorPanel
+        actions={
+          <RetryButton
+            onClick={onRetry}
+            size="sm"
+            {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
+          />
+        }
+        compact
+        description={copy.description}
+        summary={errorPanelSummary(copy)}
+        title={copy.kind === "timeout" || copy.kind === "forbidden" ? copy.title : context}
+      />
+    </div>
+  );
+};
+
+const ProblemHeading = ({
+  summary,
+}: {
+  readonly summary: ProblemSummary | undefined;
+}): JSX.Element | null => {
+  if (summary === undefined) {
+    return null;
+  }
+  return (
+    <h1 className="m-0 text-title3 font-semibold text-ink" style={{ textWrap: "pretty" }}>
+      {summary.shortName}
+      {summary.title !== undefined &&
+        summary.title.length > 0 &&
+        `. ${nonBreakingHyphen(summary.title)}`}
+    </h1>
+  );
+};
+
+const StatementDescriptionTab = ({
+  adjustedNow,
+  clockOffsetMs,
+  deadlineNotes,
+  hasDeadlines,
+  isStatementPending,
+  loadAttachment,
+  onRetryStatement,
+  phase,
+  problemDetails,
+  problemSummary,
+  statement,
+  statementError,
+  contestRef,
+}: WorkspaceStatementPaneProps): JSX.Element => {
+  if (isStatementPending) {
+    return <StatementSkeleton />;
+  }
+  if (statementError !== null && statementError !== undefined) {
+    return (
+      <PaneQueryError
+        context="Не удалось загрузить условие"
+        error={statementError}
+        onRetry={onRetryStatement}
+        resource="problem"
+      />
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto p-5">
+      <ProblemHeading summary={problemSummary} />
+      <ProblemMetaRow phase={phase} problemDetails={problemDetails} />
+      {hasDeadlines && problemSummary !== undefined && (
+        <DeadlineStrip
+          clockOffsetMs={clockOffsetMs}
+          notes={deadlineNotes}
+          nowMs={adjustedNow}
+          problemId={problemSummary.id}
+        />
+      )}
+      {statement !== undefined && (
+        <StatementBody
+          fallbackSamples={problemDetails?.samples ?? []}
+          instance={contestRef.instance}
+          loadAttachment={loadAttachment}
+          statement={statement}
+        />
+      )}
+    </div>
+  );
+};
+
+const WorkspaceTabPanel = ({
+  children,
+  id,
+  prefix,
+  selected,
+}: {
+  readonly children: ReactNode;
+  readonly id: "desc" | "subs";
+  readonly prefix: string;
+  readonly selected: boolean;
+}): JSX.Element => (
+  <div
+    aria-labelledby={`${prefix}-tab-${id}`}
+    className={selected ? "flex min-h-0 flex-1 flex-col" : undefined}
+    hidden={!selected}
+    id={`${prefix}-panel-${id}`}
+    role="tabpanel"
+    tabIndex={0}
+  >
+    {selected && children}
+  </div>
+);
+
+const WorkspaceSubmissionsTab = (props: WorkspaceStatementPaneProps): JSX.Element => {
+  if (props.openRunId === null && props.areRunsPending) {
+    return <SubmissionsPanelSkeleton />;
+  }
+  if (props.openRunId === null && props.runsError !== undefined) {
+    return (
+      <PaneQueryError
+        context="Не удалось загрузить посылки"
+        error={props.runsError.error}
+        onRetry={props.runsError.retry}
+      />
+    );
+  }
+  return (
+    <SubmissionsPanel
+      contestRef={props.contestRef}
+      editorCode={props.editorCode}
+      languages={props.languages}
+      onSelectRun={props.onSelectRun}
+      openRunId={props.openRunId}
+      runs={props.problemRuns}
+      {...(props.problemSummary !== undefined && { problem: props.problemSummary })}
+    />
+  );
+};
+
+export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.Element => {
+  const leftTabsId = useId();
+
+  return (
+    <article
+      className="flex min-h-0 flex-none scroll-mt-28 flex-col overflow-hidden rounded-lg border border-rule bg-card"
+      data-bj-statement=""
+      style={props.width === undefined ? undefined : { width: props.width }}
+    >
+      <Tabs
+        idPrefix={leftTabsId}
+        onChange={props.onChangeLeftTab}
+        tabs={[
+          { id: "desc", label: "Описание" },
+          {
+            id: "subs",
+            label: (
+              <>
+                Посылки{" "}
+                <span className="ml-1 font-normal text-faint">
+                  {props.problemRuns.length > 0 ? props.problemRuns.length : ""}
+                </span>
+              </>
+            ),
+          },
+        ]}
+        value={props.leftTab}
+      />
+      {props.problemError !== null && (
+        <PaneQueryError
+          context="Не удалось загрузить данные задачи"
+          error={props.problemError}
+          onRetry={props.onRetryProblem}
+          resource="problem"
+        />
+      )}
+      <WorkspaceTabPanel id="desc" prefix={leftTabsId} selected={props.leftTab === "desc"}>
+        <StatementDescriptionTab {...props} />
+      </WorkspaceTabPanel>
+      <WorkspaceTabPanel id="subs" prefix={leftTabsId} selected={props.leftTab === "subs"}>
+        <WorkspaceSubmissionsTab {...props} />
+      </WorkspaceTabPanel>
+    </article>
+  );
+};

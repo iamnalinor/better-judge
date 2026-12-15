@@ -6,7 +6,8 @@ import {
   useContestApp,
   useOptionalRouterAdapter,
   useToasts,
-} from "../../app/contest-app-provider.tsx";
+} from "../../app/contest-app-context.ts";
+import { FadingText } from "../display/fading-text.tsx";
 import { X } from "../primitives/icons.tsx";
 
 const LEAVE_DELAY_MS = 200;
@@ -52,8 +53,7 @@ const ToastActionControl = ({
   );
 };
 
-const TONE_INDICATOR: Readonly<Record<ToastTone, string>> = {
-  info: "bg-def",
+const TONE_INDICATOR: Readonly<Record<Exclude<ToastTone, "info">, string>> = {
   success: "bg-ok",
   warning: "bg-warn",
   error: "bg-bad",
@@ -95,21 +95,31 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
   const close = (): void => {
     setLeaving(true);
   };
+  const hasDetail = item.detail !== undefined && item.detail.length > 0;
 
   return (
     <div
-      className="bj-toast pointer-events-auto flex w-full items-center gap-3 rounded-xl border border-rule bg-card py-2.5 pr-2 pl-3.5 text-ink shadow-lg sm:w-[360px]"
+      className="bj-toast pointer-events-auto flex w-full items-center gap-3 rounded-xl border border-rule bg-card py-2.5 pr-2 pl-3.5 text-ink shadow-[0_8px_28px_rgb(0_0_0/0.12)] sm:w-[360px]"
       data-leaving={leaving ? "" : undefined}
       role="status"
     >
-      <span
-        aria-hidden="true"
-        className={`h-6 w-1 flex-none rounded-full ${TONE_INDICATOR[item.tone]}`}
-      />
+      {item.tone !== "info" && (
+        <span
+          aria-hidden="true"
+          className={`h-6 w-1 flex-none rounded-full ${TONE_INDICATOR[item.tone]}`}
+        />
+      )}
       <div className="min-w-0 flex-1">
-        <span className="block truncate text-subhead font-semibold text-ink">{item.title}</span>
-        {item.detail !== undefined && item.detail.length > 0 && (
-          <span className="block truncate text-footnote text-muted">{item.detail}</span>
+        <FadingText
+          className={hasDetail ? "text-subhead font-semibold text-ink" : "text-subhead text-ink"}
+          title={item.title}
+        >
+          {item.title}
+        </FadingText>
+        {hasDetail && (
+          <FadingText className="text-footnote text-muted" title={item.detail}>
+            {item.detail}
+          </FadingText>
         )}
       </div>
       {item.action !== undefined && <ToastActionControl action={item.action} onClose={close} />}
@@ -143,7 +153,7 @@ const ConnectedToaster = (): JSX.Element => {
 const ToasterList = ({ items, onDismiss }: StandaloneToasterProps): JSX.Element => (
   <div
     aria-live="polite"
-    className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto"
+    className="pointer-events-none fixed inset-x-4 bottom-(--bj-toast-bottom,1rem) z-50 flex flex-col items-end gap-2 sm:left-auto"
   >
     {items.map((item) => (
       <Toast item={item} key={item.id} onDismiss={onDismiss} />

@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 export type TestDataCellInput = {
   readonly input: string;
@@ -12,6 +12,7 @@ export type TestDataCellInput = {
 export type DataCellsProps = {
   readonly data: TestDataCellInput;
   readonly size?: "md" | "sm";
+  readonly layout?: "column" | "row";
 };
 
 type Tone = "" | "bad" | "ok";
@@ -96,41 +97,159 @@ const WHOLE_TONE_CLASS: Readonly<Record<Tone, string>> = {
   bad: "bj-tone-bad-text",
 };
 
-/** Stacked input / expected / received data boxes with line-level diff tinting. */
-export const DataCells = ({ data, size = "sm" }: DataCellsProps): JSX.Element => {
-  const cells = buildCells(data);
-  return (
-    <div className="grid grid-cols-1 gap-2.5">
-      {cells.map((cell) => (
-        <div className="min-w-0" key={cell.title}>
+const ROW_GAP = ["gap-2", "sm:gap-3"] as const;
+const COLUMN_GAP = "gap-2.5";
+const MIN_CELL_WIDTH = 72;
+
+const toPx = (value: string): number => Number(value.replace("px", ""));
+
+/** Natural width of every cell, measured with its label and box shrunk to their content. */
+const measureWidths = (grid: HTMLDivElement): readonly number[] => {
+  const pairs = [...grid.children].map(
+    (cell) => [cell.firstElementChild, cell.lastElementChild] as const,
+  );
+  const boxes = pairs.flatMap(([label, box]) =>
+    label instanceof HTMLElement && box instanceof HTMLElement ? [[label, box] as const] : [],
+  );
+  for (const [label, box] of boxes) {
+    label.style.width = "max-content";
+    box.style.width = "max-content";
+  }
+  const widths = boxes.map(([label, box]) => {
+    const inner = box.firstElementChild ?? box;
+    const { paddingLeft, paddingRight } = getComputedStyle(inner);
+    const scrollbar = box.offsetWidth - box.clientWidth;
+    const textWidth = Math.max(box.scrollWidth + scrollbar, box.getBoundingClientRect().width);
+    return Math.max(
+      textWidth,
+      label.getBoundingClientRect().width + toPx(paddingLeft) + toPx(paddingRight),
+      MIN_CELL_WIDTH,
+    );
+  });
+  for (const [label, box] of boxes) {
+    label.style.width = "";
+    box.style.width = "";
+  }
+  return widths;
+};
+
+/** Column template when every cell fits side by side at its natural width, otherwise undefined (stacked). */
+const useRowColumns = (
+  gridRef: RefObject<HTMLDivElement | null>,
+  layout: "column" | "row",
+  signature: string,
+): string | undefined => {
+  const [columns, setColumns] = useState<string>();
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (grid === null || layout === "column") {
+      return;
+    }
+    let widths: readonly number[] = [];
+    let measuredWidth = 0;
+    const update = (): void => {
+      measuredWidth = grid.getBoundingClientRect().width;
+      // Test the row's responsive gap even when the cells are stacked.
+      const isStacked = grid.classList.contains(COLUMN_GAP);
+      if (isStacked) {
+        grid.classList.remove(COLUMN_GAP);
+        grid.classList.add(...ROW_GAP);
+      }
+      const gap = toPx(getComputedStyle(grid).columnGap);
+      if (isStacked) {
+        grid.classList.remove(...ROW_GAP);
+        grid.classList.add(COLUMN_GAP);
+      }
+      const required = widths.reduce((total, width) => total + width, gap * (widths.length - 1));
+      setColumns(
+        measuredWidth >= required
+          ? widths.map((width) => `minmax(${width}px, 1fr)`).join(" ")
+          : undefined,
+      );
+    };
+    const measure = (): void => {
+      widths = measureWidths(grid);
+      update();
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(([entry]) => {
+            if (entry !== undefined && entry.contentRect.width !== measuredWidth) {
+              update();
+            }
+          })
+        : null;
+    observer?.observe(grid);
+    globalThis.addEventListener("resize", update);
+    const fonts = "fonts" in document ? document.fonts : null;
+    fonts?.addEventListener("loadingdone", measure);
+    return () => {
+      observer?.disconnect();
+      globalThis.removeEventListener("resize", update);
+      fonts?.removeEventListener("loadingdone", measure);
+    };
+  }, [gridRef, layout, signature]);
+  return columns;
+};
+
+const DataCellBox = ({
+  cell,
+  size,
+}: {
+  readonly cell: DataCell;
+  readonly size: "md" | "sm";
+}): JSX.Element => (
+  <div className="min-w-0">
+    <div
+      className={`mb-1.5 ${size === "md" ? "text-footnote text-muted" : "text-caption text-faint"}`}
+    >
+      {cell.title}
+    </div>
+    <div
+      className={`max-h-[148px] overflow-auto rounded-md py-2 ${size === "md" ? "max-h-[242px] py-3 text-[14px] leading-[22px]" : "bj-code-font"} bg-wash2 ${WHOLE_TONE_CLASS[cell.whole]}`}
+      style={{ fontFamily: "var(--mono)" }}
+    >
+      {cell.note === undefined ? (
+        cell.lines.map((line, lineIndex) => (
           <div
-            className={`mb-1.5 ${size === "md" ? "text-footnote text-muted" : "text-caption text-faint"}`}
+            className={`px-3 whitespace-pre ${LINE_TONE_CLASS[line.tone]}`}
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed lines of one snapshot
+            key={lineIndex}
           >
-            {cell.title}
-          </div>
-          <div
-            className={`overflow-auto rounded-md bg-wash2 font-mono ${size === "md" ? "max-h-[242px] py-3 text-footnote leading-[22px]" : "max-h-[148px] py-2 text-footnote leading-[21px]"} ${WHOLE_TONE_CLASS[cell.whole]}`}
-          >
-            {cell.note === undefined ? (
-              cell.lines.map((line, lineIndex) => (
-                <div
-                  className={`px-3 whitespace-pre ${LINE_TONE_CLASS[line.tone]}`}
-                  // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed lines of one snapshot
-                  key={lineIndex}
-                >
-                  {cell.lines.length > 1 && (
-                    <span className="inline-block w-6 pr-2.5 text-right text-faint select-none">
-                      {lineIndex + 1}
-                    </span>
-                  )}
-                  {line.text.length > 0 ? line.text : " "}
-                </div>
-              ))
-            ) : (
-              <div className="px-3 font-sans text-footnote">{cell.note}</div>
+            {cell.lines.length > 1 && (
+              <span className="inline-block w-6 pr-2.5 text-right text-faint select-none">
+                {lineIndex + 1}
+              </span>
             )}
+            {line.text.length > 0 ? line.text : " "}
           </div>
-        </div>
+        ))
+      ) : (
+        <div className="px-3 font-sans text-footnote">{cell.note}</div>
+      )}
+    </div>
+  </div>
+);
+
+/** Input / expected / received data boxes with line-level diff tinting: side by side when they fit. */
+export const DataCells = ({ data, layout = "row", size = "sm" }: DataCellsProps): JSX.Element => {
+  const cells = buildCells(data);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const columns = useRowColumns(
+    gridRef,
+    layout,
+    `${data.input}\0${data.expected ?? ""}\0${data.got ?? ""}\0${data.signal ?? ""}\0${size}`,
+  );
+  const isRow = layout === "row" && columns !== undefined;
+  return (
+    <div
+      className={isRow ? `grid ${ROW_GAP.join(" ")}` : `grid grid-cols-1 ${COLUMN_GAP}`}
+      ref={gridRef}
+      style={isRow ? { gridTemplateColumns: columns } : undefined}
+    >
+      {cells.map((cell) => (
+        <DataCellBox cell={cell} key={cell.title} size={size} />
       ))}
     </div>
   );
