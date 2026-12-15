@@ -132,6 +132,14 @@ it("takes a hidden credential out of the text together with its separator", () =
   // What is not a labelled credential is not touched.
   expect(redactDiagnosticSecrets("Пароль s3cret не подошёл")).toBe("Пароль s3cret не подошёл");
   expect(redactDiagnosticSecrets("x password=s3cret y")).toBe("x password=[скрыто] y");
+  // Header redaction stops before diagnostic separators and the trailing `on <url> by <op>` suffix.
+  expect(
+    redactDiagnosticSecrets(
+      "offline (Cookie: sid=abc; other=1 · Authorization: Bearer xyz) on https://judge.example/hse/ by hse-catalog",
+    ),
+  ).toBe(
+    "offline (Cookie: [скрыто] · Authorization: [скрыто]) on https://judge.example/hse/ by hse-catalog",
+  );
 });
 
 it("carries the server's retry moment into the error shown for recovery", () => {
