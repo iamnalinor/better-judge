@@ -351,7 +351,7 @@ describe("LocalRunPanel", () => {
                 id: "sample-3",
                 expected: "3",
                 verdict: "RT",
-                stdout: "",
+                stdout: "before crash",
                 stderr: [
                   "unexpected token: '+' at line 8",
                   "token=PLUS line=8",
@@ -375,14 +375,14 @@ describe("LocalRunPanel", () => {
     await waitFor(() => {
       expect(screen.getByText("Пройден 1 из 5 тестов")).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "Пример 2· WA" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Пример 3· RT" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Пример 4· TL" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Пример 5· ML" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 2· WA" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 3· RT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 4· TL" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Тест 5· ML" })).toBeInTheDocument();
     // First failed test (WA) is selected by default: expected and received sit side by side.
     expect(screen.getByText("Ожидается")).toBeInTheDocument();
     expect(screen.getByText("Получено")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Пример 3· RT" }));
+    await user.click(screen.getByRole("button", { name: "Тест 3· RT" }));
     const text = [
       "unexpected token: '+' at line 8",
       "token=PLUS line=8",
@@ -392,9 +392,10 @@ describe("LocalRunPanel", () => {
       "https://fixture.invalid/?token=[скрыто]&line=8",
       "",
     ].join("\n");
-    expect(screen.getByRole("region", { name: "stderr" }).textContent).toBe(text);
-    expect(screen.getByText("Stderr")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Скопировать stderr" }));
+    expect(screen.getByRole("region", { name: "Ошибка" }).textContent).toBe(text);
+    expect(screen.getByText("Ошибка")).toBeVisible();
+    expect(screen.getByText("before crash")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(text);
     app.dispose();
   });
@@ -767,7 +768,7 @@ describe("LocalRunPanel", () => {
     };
     const { app } = renderPanel({ runner });
 
-    const sampleButton = screen.getByRole("button", { name: "Пример 1" });
+    const sampleButton = screen.getByRole("button", { name: "Тест 1" });
     expect(sampleButton).toHaveClass("hit-44", "relative");
 
     await user.click(screen.getByRole("button", { name: "Запустить" }));
@@ -775,7 +776,7 @@ describe("LocalRunPanel", () => {
       expect(screen.getByText("Пройден 1 из 2 тестов")).toBeInTheDocument();
     });
 
-    const resultButtons = screen.getAllByRole("button", { name: /Пример [12]/ });
+    const resultButtons = screen.getAllByRole("button", { name: /Тест [12]/ });
     // 2 sample switcher buttons + 2 result switcher buttons.
     expect(resultButtons).toHaveLength(4);
     for (const button of resultButtons) {

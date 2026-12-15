@@ -53,7 +53,7 @@ const TestPicker = ({
   <div className="flex flex-wrap items-center gap-1.5">
     {tests.map((test, index) => {
       const isSample = index < sampleCount;
-      const label = formatTestLabel(test.id, index);
+      const label = formatTestLabel(index);
       const isSelected = selectedId === test.id;
       return (
         <div

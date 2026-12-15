@@ -34,13 +34,17 @@ const FAILURE_RU: Readonly<Record<"ML" | "RT" | "TL", string>> = {
 const failureOf = (test: LocalTestResult): FailureVerdict | undefined =>
   test.verdict === "OK" || test.verdict === "unchecked" ? undefined : test.verdict;
 
-/** What the data boxes show: a crash or a timeout has no output to compare, only the reason. */
+/** Keep any output received before a failure, without grading partial data. */
 const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => {
   const failure = failureOf(test);
   if (failure === "RT" || failure === "TL" || failure === "ML") {
     return {
       input,
-      got: null,
+      got:
+        test.stdout.length === 0 && test.stderr.length === 0
+          ? null
+          : withoutFinalNewline(test.stdout),
+      isComparisonIncomplete: true,
       signal: FAILURE_RU[failure],
       ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
     };
@@ -58,11 +62,11 @@ const LocalStderr = ({ value }: { readonly value: string }): JSX.Element => {
   return (
     <div className="min-w-0">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-caption text-faint">
-        <span>Stderr</span>
-        <CopyIcon compact copySource={textRef} text={text} title="Скопировать stderr" />
+        <span>Ошибка</span>
+        <CopyIcon compact copySource={textRef} text={text} title="Скопировать ошибку" />
       </div>
       <pre
-        aria-label="stderr"
+        aria-label="Ошибка"
         className="m-0 max-h-56 overflow-auto rounded-md bg-wash2 px-3 py-2 font-mono text-caption wrap-break-word whitespace-pre-wrap"
         ref={textRef}
         role="region"
@@ -140,7 +144,7 @@ const TestPillBar = ({
           }}
           type="button"
         >
-          {formatTestLabel(test.id, index)}
+          {formatTestLabel(index)}
           {failure !== undefined && (
             <VerdictText variant="plain" verdict={{ kind: failure }}>
               {" · "}

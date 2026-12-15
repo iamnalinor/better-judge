@@ -4,6 +4,7 @@ import type { SampleTest } from "@better-judge/contract";
 
 import { Button } from "../kit/primitives/button.tsx";
 import { Play } from "../kit/primitives/icons.tsx";
+import { formatTestLabel } from "./local-run-model.ts";
 
 export type LocalRunMode = "custom" | "samples";
 
@@ -105,7 +106,7 @@ export const SamplePreview = ({
               }}
               type="button"
             >
-              Пример {index + 1}
+              {formatTestLabel(index)}
             </button>
           );
         })}

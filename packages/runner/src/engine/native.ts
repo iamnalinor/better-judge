@@ -17,7 +17,8 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
   const output = new OutputCapture();
   // The program's allocator wrappers note the limit and trap right after: a trap passes every
   // handler in the program, so a `catch` can neither hide nor mistake the judge's memory limit.
-  const limit = { isExhausted: false };
+  let requestedBytes: number | undefined;
+
   const wasi = new WASI(
     ["main"],
     [],
@@ -26,8 +27,8 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
   const { instance } = await WebAssembly.instantiate(program, {
     wasi_snapshot_preview1: wasi.wasiImport,
     better_judge: {
-      memory_limit: () => {
-        limit.isExhausted = true;
+      memory_limit: (bytes: number) => {
+        requestedBytes = bytes;
       },
     },
   });
@@ -35,16 +36,14 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
   if (!isEntry(start) || !(memory instanceof WebAssembly.Memory)) {
     throw new TypeError("Missing WASI command exports");
   }
-  let status: Execution["status"] = "ok";
   const before = performance.now();
   try {
-    if (wasi.start({ exports: { memory, _start: start } }) !== 0) {
-      status = "RT";
-    }
+    const exitCode = wasi.start({ exports: { memory, _start: start } });
+    return { ...output.finish(exitCode === 0 ? "ok" : "RT", performance.now() - before), exitCode };
   } catch {
-    status = limit.isExhausted ? "ML" : "RT";
+    const status = requestedBytes === undefined ? "RT" : "ML";
+    return { ...output.finish(status, performance.now() - before), requestedBytes };
   }
-  return output.finish(status, performance.now() - before);
 }
 function startNative(): void {
   let tools: NativeTools | undefined;

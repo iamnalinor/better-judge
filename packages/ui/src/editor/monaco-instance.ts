@@ -99,6 +99,16 @@ export const applyEditorHandoff = (mounted: MountedMonaco, handoff: TextareaHand
   }
 };
 
+const GUTTER_DIGITS = 3;
+const DECORATIONS_WIDTH = 12;
+
+// Monaco rounds the digit column to whole pixels before adding decorations.
+export const fallbackPadding = (value: string): string => {
+  const count = value.split("\n").length;
+  const digits = Math.max(GUTTER_DIGITS, String(count).length);
+  return `calc(round(nearest, ${String(digits)}ch, 1px) + ${String(DECORATIONS_WIDTH)}px)`;
+};
+
 const createEditorInstance = (params: {
   readonly monaco: MonacoApi;
   readonly host: HTMLDivElement;
@@ -128,8 +138,8 @@ const createEditorInstance = (params: {
     hideCursorInOverviewRuler: true,
     glyphMargin: false,
     folding: false,
-    lineNumbersMinChars: 3,
-    lineDecorationsWidth: 12,
+    lineNumbersMinChars: GUTTER_DIGITS,
+    lineDecorationsWidth: DECORATIONS_WIDTH,
     renderLineHighlight: "line",
     quickSuggestions: { other: true, comments: false, strings: false },
     suggestOnTriggerCharacters: true,

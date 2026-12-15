@@ -11,6 +11,7 @@ import {
 import {
   applyEditorHandoff,
   captureTextareaHandoff,
+  fallbackPadding,
   type LatestEditorProps,
   type MountedMonaco,
   mountMonacoInstance,
@@ -230,6 +231,7 @@ export const CodeEditor = ({
           readOnly={readOnly}
           ref={textareaRef}
           spellCheck={false}
+          style={{ paddingLeft: fallbackPadding(value) }}
           value={value}
         />
       )}

@@ -13,10 +13,25 @@ export async function checkCustomFailures(run: Run): Promise<void> {
   });
   // A failed custom test reports its failure instead of a neutral "unchecked".
   assert.equal(native?.verdict, "RT");
-  assert.match(native.stderr, /RT[\s\S]*detail/u);
+  assert.equal(native.stderr, "detail");
+  const [exit] = await executed(run, {
+    family: "c",
+    source: '#include <stdio.h>\nint main(void){puts("before"); return 42;}',
+    tests,
+  });
+  assert.equal(exit?.stdout, "before\n");
+  assert.equal(exit.stderr, "Программа завершилась с кодом 42");
+  const [allocation] = await executed(run, {
+    family: "c",
+    source:
+      "#include <stdlib.h>\nint main(void){void *volatile p = calloc(42, 1024*1024); return !p;}",
+    limits: { timeMs: 2000, memoryBytes: 41 * 1024 * 1024 },
+    tests,
+  });
+  assert.equal(allocation?.stderr, "Запрошено 42 МБ при лимите в 41 МБ");
   const [python] = await executed(run, { family: "python", source: "raise MemoryError", tests });
   assert.equal(python?.verdict, "ML");
-  assert.match(python.stderr, /ML/u);
+  assert.equal(python.stderr, "Превышен лимит памяти в 64 МБ");
 }
 
 export async function checkPythonShutdown(run: Run): Promise<void> {
@@ -40,7 +55,7 @@ if choice != "return":
     [
       ["OK", "second\nfirst\n", ""],
       ["OK", "second\nfirst\n", ""],
-      ["RT", "second\nfirst\n", ""],
+      ["RT", "second\nfirst\n", "Программа завершилась с кодом 2"],
       ["RT", "second\nfirst\n", "0.0\n"],
       ["OK", "second\nfirst\n", ""],
       ["OK", "second\nfirst\n", ""],

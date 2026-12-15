@@ -64,7 +64,7 @@ def __bj_run():
             if not -(1 << 63) <= code < (1 << 63):
                 print("OverflowError: Python int too large to convert to C long", file=sys.stderr)
                 return "RT"
-            return "RT" if code & 255 else "ok"
+            return code & 255
         print(code, file=sys.stderr)
         return "RT"
     except BaseException as exc:
@@ -103,9 +103,13 @@ async function runPython(
   py.setStderr({ write: output.stderr.write });
   py.FS.writeFile("main.code", new Uint8Array(program));
   const before = performance.now();
+
   let status: Execution["status"] = "ok";
   try {
     const verdict: unknown = await py.runPythonAsync(EXECUTE);
+    if (typeof verdict === "number" && verdict !== 0) {
+      return { ...output.finish("RT", performance.now() - before), exitCode: verdict };
+    }
     if (verdict === "RT" || verdict === "ML") {
       status = verdict;
     }
