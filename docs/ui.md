@@ -1,16 +1,16 @@
 # `@better-judge/ui`
 
-Провайдер-агностичный UI-слой Better Judge: внешний стор приложения, адаптер роутера, базовый кит компонентов, ленивый редактор кода на Monaco и панель локального запуска.
+Здесь перечислены импорты для работы внутри репозитория. Если подключаешь Better Judge к другому приложению, смотри [публичные точки входа](integration.md).
 
 ## Точки входа
 
-- `@better-judge/ui` — стор `createContestApp`, провайдер `ContestAppProvider`, адаптер роутера и базовый кит компонентов.
-- `@better-judge/ui/editor` — компонент `CodeEditor` с fallback на `<textarea>` до загрузки Monaco.
+- `@better-judge/ui` — стор `createContestApp`, провайдер `ContestAppProvider`, адаптер роутера и базовые компоненты.
+- `@better-judge/ui/editor` — компонент `CodeEditor` с заменой на `<textarea>` до загрузки Monaco.
 - `@better-judge/ui/monaco-preload` — легковесная функция `preloadMonaco(): void` без импорта React для предварительной загрузки чанка редактора (например, при наведении на ссылку раздела контестов).
 - `@better-judge/ui/local-run` — панель локального запуска `LocalRunPanel`, отображение итогов `LocalRunResult` и дифф вывода `DiffView`.
 - `@better-judge/ui/react-router` — опциональный адаптер для `react-router`.
 - `@better-judge/ui/source.css` — подключение классов `@better-judge/ui` в Tailwind v4 хоста через `@source`.
-- `@better-judge/ui/tokens.example.css` — референсные значения семантических CSS-токенов (светлая и тёмная темы).
+- `@better-judge/ui/tokens.example.css` — примеры CSS-переменных (светлая и тёмная темы).
 
 ## Интеграция Vite
 
@@ -59,7 +59,7 @@ export function ContestsLink() {
 
 - `worker-src 'self' blob:` — запуск базового редакторного воркера Monaco (из собранного ассета или `blob:`-обёртки в dev/cross-origin окружении);
 - `script-src 'self'` — загрузка ленивого JS-чанка Monaco и его воркера (если хост также подключает WASM-раннер локального запуска, добавьте `'wasm-unsafe-eval'`);
-- `style-src 'self' 'unsafe-inline'` — Monaco динамически инжектит CSS-правила темы редактора;
+- `style-src 'self' 'unsafe-inline'` — Monaco добавляет CSS-правила темы редактора;
 - `font-src 'self' data:` — шрифт иконок Codicon, используемый в виджетах поиска и подсказок Monaco.
 
 ## Единый вход eJudge

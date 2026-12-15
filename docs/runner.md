@@ -4,20 +4,20 @@
 
 ## Integration
 
-With the runner installed in the host workspace, build the static asset directory with Bun.
+The published package exports `@iamnalinor/better-judge/runner`. Its asset CLI lives in the source workspace. From the matching Better Judge checkout, install dependencies and run the CLI in `apps/mock`. Replace the destination with an absolute path to the host’s public directory.
 
 ```sh
-bun run better-judge-runner copy-assets public/bj/runner
+bun run --cwd apps/mock better-judge-runner copy-assets /path/to/host/public/bj/runner
 ```
 
 Use a trusted static directory under your deployment control. Serve it over HTTPS (or localhost during development) without redirects, including for `sandbox.html`. Keep the generated HTML, manifests and compressed chunks together. The CLI stages the complete build, backs up existing output files with hard links and rolls back failed replacements. It leaves unrelated files and old hashed chunks in place. Use a filesystem that supports hard links for updates. Build before deploying and use one writer per directory. The individual replacements do not provide an atomic switch for live readers or recovery from a process crash.
 
 Use a versioned directory or revalidate `sandbox.html`, `native.json` and `python.json` on each request. The hashed chunks can be cached long term. Serve `.gz` chunks as binary files without an HTTP `Content-Encoding: gzip` header for the stored gzip layer. The runner caps manifests at 64 KiB, individual compressed chunks and the bootstrap at 25 MiB, and all compressed chunks for one family at 64 MiB. It checks chunk hashes before streaming decompression with `DecompressionStream`. Expanded data is limited to 64 MiB per file and 128 MiB per family.
 
-The CLI uses the lockfile's installed toolchains. The C++ runtime with exceptions comes from wasi-sdk 33 and is not kept in Git: with an empty cache the CLI downloads the official `wasi-sysroot-33.0+m.tar.gz` (124 MB), limits the download to 160 MiB, checks it against the SHA-256 published on the release page and pinned in [`bin/wasi-sdk.ts`](bin/wasi-sdk.ts), and stores it under `.cache/wasi-sdk/` at the workspace root. This first build needs network access to `github.com`. Every later build reads the cache and runs offline; a damaged copy is downloaded again.
+The CLI uses the lockfile's installed toolchains. The C++ runtime with exceptions comes from wasi-sdk 33 and is not kept in Git: with an empty cache the CLI downloads the official `wasi-sysroot-33.0+m.tar.gz` (124 MB), limits the download to 160 MiB, checks it against the SHA-256 published on the release page and pinned in [`bin/wasi-sdk.ts`](../packages/runner/bin/wasi-sdk.ts), and stores it under `.cache/wasi-sdk/` at the workspace root. This first build needs network access to `github.com`. Every later build reads the cache and runs offline; a damaged copy is downloaded again.
 
 ```ts
-import { createRunner } from "@better-judge/runner";
+import { createRunner } from "@iamnalinor/better-judge/runner";
 
 const runner = createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
 const controller = new AbortController();
@@ -31,7 +31,7 @@ runner.dispose();
 
 The runner chooses flags from `language.toolchain`. GCC 4.4.3 maps to GNU89 or GNU++98, including the GNU C++ extension for `long long`. GCC 11–14 maps to GNU17 or GNU++17, and CPython 3.12 maps to Pyodide. The language metadata supplies a compiler and version. GNU extensions and diagnostics can differ between GCC and the browser compiler. Unknown toolchains in a supported family use the default profile and set `approximate` on both successful runs and compile errors. An optional contract `logger` receives phase names and compilation duration, without source, inputs or outputs.
 
-Supply contest-specific options in `job.compileOptions.published` and user overrides in `job.compileOptions.manual`. Manual options take precedence. When neither is supplied, the toolchain version determines the profile. For the bundled Clang/LLVM 20 toolchain, the native runner accepts selected C/C++ standards, optimization levels and warning flags, and applies `-lm` at link time. The [runner allowlist](src/compile/options.ts) defines the options applied by this integration. The last supported `-std=` sets the language standard. The runner applies compatibility warning flags in C89/C90 and C++98/C++03 modes, including their GNU variants. This applies both to the GCC 4.4.3 defaults and to an explicit standard in a newer profile.
+Supply contest-specific options in `job.compileOptions.published` and user overrides in `job.compileOptions.manual`. Manual options take precedence. When neither is supplied, the toolchain version determines the profile. For the bundled Clang/LLVM 20 toolchain, the native runner accepts selected C/C++ standards, optimization levels and warning flags, and applies `-lm` at link time. The [runner allowlist](../packages/runner/src/compile/options.ts) defines the options applied by this integration. The last supported `-std=` sets the language standard. The runner applies compatibility warning flags in C89/C90 and C++98/C++03 modes, including their GNU variants. This applies both to the GCC 4.4.3 defaults and to an explicit standard in a newer profile.
 
 The report records the selected source (`published` or `manual`) in `compileOptions.source` and retains its original text in `compileOptions.text`. Options outside the allowlist appear in `compileOptions.unsupported`. Clang 20 applies `-Wswitch-default`. It accepts `-Winit-self`, `-Wold-style-definition` and `-Wnested-externs` for GCC compatibility without enabling a diagnostic, and rejects `-Wno-logical-op`, `-Wold-style-declaration` and `-Wmissing-parameter-type`. All six appear as unsupported. For Python, every option token appears in `compileOptions.unsupported`.
 

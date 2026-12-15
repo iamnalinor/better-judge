@@ -1,6 +1,6 @@
 # eJudge for local E2E
 
-The same Dockerfile builds eJudge 3.10.3 and 3.14.0. Docker Compose publishes them on loopback at ports 8080 and 8081, respectively. The build installs three disposable contests. [The seed manifest](seed/manifest.json) lists their problems, language IDs, test-only accounts, and expected capabilities for each release.
+The same Dockerfile builds eJudge 3.10.3 and 3.14.0. Docker Compose publishes them on loopback at ports 8080 and 8081, respectively. The build installs three disposable contests. [The seed manifest](../docker/ejudge/seed/manifest.json) lists their problems, language IDs, test-only accounts, and expected capabilities for each release.
 
 ## Build and run
 
@@ -12,13 +12,13 @@ docker compose -f docker/compose.yml up -d --wait ejudge-3-10-3
 docker compose -f docker/compose.yml ps
 ```
 
-Each service in [compose.yml](../compose.yml) supplies its upstream tag and commit SHA. A direct `docker build` requires both `--build-arg EJUDGE_TAG=…` and `--build-arg EJUDGE_SHA=…`. The build verifies that the tag resolves to the supplied commit before compiling eJudge. The image records the SHA in its OCI revision label. Both stages use `debian:trixie-slim` and Debian's current Trixie and Trixie security repositories. APT verifies archive signatures and metadata expiry with its standard settings. Package versions can change between builds.
+Each service in [compose.yml](../docker/compose.yml) supplies its upstream tag and commit SHA. A direct `docker build` requires both `--build-arg EJUDGE_TAG=…` and `--build-arg EJUDGE_SHA=…`. The build verifies that the tag resolves to the supplied commit before compiling eJudge. The image records the SHA in its OCI revision label. Both stages use `debian:trixie-slim` and Debian's current Trixie and Trixie security repositories. APT verifies archive signatures and metadata expiry with its standard settings. Package versions can change between builds.
 
 Use `docker compose -f docker/compose.yml build --pull --no-cache <service>` to refresh the Debian base and reinstall the current system packages. To run an exact published image, pass its registry reference with `@sha256:<digest>` to `docker run`.
 
 The healthcheck verifies the required processes and pings MariaDB through its local socket, then requests the public registration page through nginx, fcgiwrap and eJudge. Its contest selection page loads even when the catalog is empty.
 
-The [stand tests](../../e2e/ejudge/stand.test.ts) check the seeded contests against the manifest. To inspect the first contest manually, request its public information.
+The [stand tests](../e2e/ejudge/stand.test.ts) check the seeded contests against the manifest. To inspect the first contest manually, request its public information.
 
 ```sh
 curl -fsSi "http://127.0.0.1:8080/cgi-bin/new-client?action=contest-info-json&json=1&contest_id=1"
