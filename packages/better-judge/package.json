@@ -1,6 +1,6 @@
 {
   "name": "@iamnalinor/better-judge",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "description": "Provider-agnostic programming contest tooling",
   "license": "PolyForm-Noncommercial-1.0.0",
