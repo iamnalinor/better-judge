@@ -635,14 +635,16 @@ describe("Kit components smoke tests", () => {
       );
       const splitter = screen.getByRole("separator", { name: "Разделитель" });
       expect(splitter).not.toHaveAttribute("tabindex");
-      fireEvent.pointerDown(splitter, { button: 0, pointerId: 1 });
+      // jsdom models a single mouse pointer. Use it for both drags.
+      const mouse = { button: 0, pointerId: 1, pointerType: "mouse" };
+      fireEvent.pointerDown(splitter, mouse);
       expect(document.body.style.cursor).toBe("col-resize");
       expect(document.body.style.userSelect).toBe("none");
-      fireEvent.pointerCancel(splitter, { pointerId: 1 });
+      fireEvent.pointerCancel(splitter, mouse);
       expect(document.body.style.cursor).toBe("crosshair");
       expect(document.body.style.userSelect).toBe("text");
 
-      fireEvent.pointerDown(splitter, { button: 0, pointerId: 2 });
+      fireEvent.pointerDown(splitter, mouse);
       expect(document.body.style.cursor).toBe("col-resize");
       unmount();
       expect(document.body.style.cursor).toBe("crosshair");
