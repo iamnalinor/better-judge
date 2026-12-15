@@ -1,4 +1,4 @@
-name: Publish verified Better Judge
+name: Publish
 
 on:
   push:
@@ -96,7 +96,6 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: publish verified
     needs: pack
     if: needs.pack.outputs.should-publish == 'true'
     runs-on: ubuntu-latest

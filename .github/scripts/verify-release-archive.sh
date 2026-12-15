@@ -18,7 +18,7 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 if gh attestation verify "$archive" \
   --repo iamnalinor/better-judge \
-  --signer-workflow iamnalinor/better-judge/.github/workflows/publish-verified.yml \
+  --signer-workflow iamnalinor/better-judge/.github/workflows/publish.yml \
   --source-ref refs/heads/main --source-digest "$release" --signer-digest "$release" \
   --deny-self-hosted-runners >"$log" 2>&1; then
   echo "Verified Better Judge archive attestation for release $release"
