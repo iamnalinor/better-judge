@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 
 // eslint-disable-next-line import-x/no-relative-packages -- Install the exact TypeScript version used by the root toolchain.
 import rootManifest from "../../../package.json" with { type: "json" };
@@ -47,6 +48,16 @@ const assertExportTargets = (files: ReadonlySet<string>): void => {
     for (const target of targets) {
       assert.ok(files.has(`package/${target.slice(2)}`), `Missing ${exportName}: ${target}`);
     }
+  }
+};
+
+const assertPortableArchive = (tarball: string): void => {
+  const packed = readFileSync(tarball);
+  // RFC 1952: a zero MTIME keeps the packing time out of the gzip header.
+  assert.equal(packed.readUInt32LE(4), 0, "Archive contains a gzip timestamp");
+  const unpacked = gunzipSync(packed);
+  for (const root of [repo, path.dirname(tarball)]) {
+    assert.ok(!unpacked.includes(root), `Archive embeds a local build path: ${root}`);
   }
 };
 
@@ -201,6 +212,7 @@ const verifyPack = async (output?: string): Promise<void> => {
       },
     ).trim();
     const tarball = path.join(cwd, filename);
+    assertPortableArchive(tarball);
     assertArchiveLayout(tarball);
     await verifyConsumers(cwd, tarball);
     if (output !== undefined) {
