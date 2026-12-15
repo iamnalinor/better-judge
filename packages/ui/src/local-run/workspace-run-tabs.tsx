@@ -4,6 +4,7 @@ import {
   type Ref,
   useId,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -16,6 +17,7 @@ import { Plus, X } from "../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../kit/primitives/kbd.tsx";
 import { Tabs } from "../kit/primitives/tabs.tsx";
 import { formatTestLabel } from "./local-run-model.ts";
+import { WorkspaceSelectionContext } from "./local-run-result.tsx";
 import { RunShortcuts } from "./run-shortcuts.tsx";
 import { WorkspaceTestFields } from "./workspace-test-fields.tsx";
 import { useWorkspaceTests } from "./workspace-tests.ts";
@@ -165,7 +167,11 @@ const useWorkspaceRunControls = ({
         return;
       }
       showResult();
-      onRun(tests);
+      onRun(
+        tests.map((test) =>
+          test.expectCrash === true ? { id: test.id, input: test.input, expectCrash: true } : test,
+        ),
+      );
     },
   }));
   return handleAddTest;
@@ -202,17 +208,22 @@ const RunTabs = ({
   />
 );
 
-export const WorkspaceRunTabs = ({
-  canRun,
-  controls,
-  draftKey,
-  onRun,
-  onStop,
-  result,
-  running,
-  samples,
-  tones,
-}: WorkspaceRunTabsProps): JSX.Element => {
+const useRunSelection = (
+  tests: ReturnType<typeof useWorkspaceTests>,
+  onRun: WorkspaceRunTabsProps["onRun"],
+) => {
+  const [id, setId] = useState<string>();
+  const select = tests.setSelectedId;
+  const selection = useMemo(() => ({ id, select }), [id, select]);
+  const run = (submitted: readonly LocalTest[]): void => {
+    setId(tests.selected?.id);
+    onRun(submitted);
+  };
+  return { selection, run };
+};
+
+export const WorkspaceRunTabs = (props: WorkspaceRunTabsProps): JSX.Element => {
+  const { canRun, controls, draftKey, onRun, onStop, result, running, samples, tones } = props;
   const id = useId();
   const testsRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -220,10 +231,11 @@ export const WorkspaceRunTabs = ({
   const testState = useWorkspaceTests(samples, draftKey, () => {
     setTab("tests");
   });
+  const { selection, run } = useRunSelection(testState, onRun);
   const handleAddTest = useWorkspaceRunControls({
     canRun,
     controls,
-    onRun,
+    onRun: run,
     onStop,
     running,
     setTab,
@@ -258,6 +270,7 @@ export const WorkspaceRunTabs = ({
           <WorkspaceTestFields
             isSample={testState.isSample}
             onEdit={testState.editTest}
+            onExpectCrash={testState.setExpectCrash}
             test={testState.selected}
           />
         )}
@@ -276,7 +289,7 @@ export const WorkspaceRunTabs = ({
         role="tabpanel"
         style={{ contain: "paint" }}
       >
-        {result}
+        <WorkspaceSelectionContext value={selection}>{result}</WorkspaceSelectionContext>
       </div>
       <RunShortcuts canRun={canRun} />
     </>

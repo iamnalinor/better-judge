@@ -32,6 +32,10 @@ const buildResult = (
     ...(extras.timeMs !== undefined && { timeMs: extras.timeMs }),
     ...(extras.memoryBytes !== undefined && { memoryBytes: extras.memoryBytes }),
   };
+  if (test.expectCrash === true) {
+    const outcome = { TL: "TL", RT: "OK", OK: "WA", WA: "WA" } as const;
+    return { ...shared, expectCrash: true, verdict: outcome[verdict] };
+  }
   return test.expected === undefined
     ? { ...shared, verdict: "unchecked" }
     : { ...shared, expected: test.expected, verdict };

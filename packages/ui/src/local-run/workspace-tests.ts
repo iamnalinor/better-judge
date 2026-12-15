@@ -8,6 +8,7 @@ import { useWorkspaceTestDrafts } from "./workspace-test-drafts.ts";
 type WorkspaceTests = {
   readonly addTest: () => void;
   readonly deleteTest: (id: string) => void;
+  readonly setExpectCrash: (isChecked: boolean) => void;
   readonly editTest: (field: "expected" | "input", value: string) => void;
   readonly isSample: boolean;
   readonly selected: LocalTest | undefined;
@@ -80,6 +81,13 @@ export const useWorkspaceTests = (
       if (selected?.id === id) {
         setSelectedId(tests[tests.findIndex((test) => test.id === id) - 1]?.id);
       }
+    },
+    setExpectCrash: (checked) => {
+      setCustomTests((previous) =>
+        previous.map((test) =>
+          test.id === selected?.id ? { ...test, expectCrash: checked } : test,
+        ),
+      );
     },
     editTest: (field: "expected" | "input", value: string) => {
       setCustomTests((previous) =>

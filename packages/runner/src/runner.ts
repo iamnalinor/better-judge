@@ -70,6 +70,13 @@ function prependDiagnostic(stderr: string, diagnostic: string): string {
   return note + new TextDecoder().decode(buffer.subarray(0, written));
 }
 
+function crashVerdict(status: TestExecution["status"]): "ML" | "OK" | "TL" | "WA" {
+  if (status === "RT") {
+    return "OK";
+  }
+  return status === "ok" ? "WA" : status;
+}
+
 function result(test: LocalTest, memoryBytes: number, execution: TestExecution): LocalTestResult {
   const { overflow, stdout, stderr, timeMs, status } = execution;
   const isUngraded = test.expected === undefined;
@@ -82,6 +89,13 @@ function result(test: LocalTest, memoryBytes: number, execution: TestExecution):
         : prependDiagnostic(stderr, formatOutputOverflow(overflow)),
     timeMs,
   };
+  if (test.expectCrash === true) {
+    return {
+      ...detail,
+      expectCrash: true,
+      verdict: overflow === undefined ? crashVerdict(status) : "RT",
+    };
+  }
   if (isUngraded) {
     return status === "ok" ? { ...detail, verdict: "unchecked" } : { ...detail, verdict: status };
   }

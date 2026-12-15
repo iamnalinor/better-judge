@@ -14,11 +14,13 @@ export async function checkCustomFailures(run: Run): Promise<void> {
   // A failed custom test reports its failure instead of a neutral "unchecked".
   assert.equal(native?.verdict, "RT");
   assert.equal(native.stderr, "detail");
-  const [exit] = await executed(run, {
+  const [exit, expectedExit] = await executed(run, {
     family: "c",
     source: '#include <stdio.h>\nint main(void){puts("before"); return 42;}',
-    tests,
+    tests: [...tests, { id: "crash", input: "", expectCrash: true }],
   });
+  assert.equal(expectedExit?.verdict, "OK");
+  assert.equal(expectedExit.stderr, "Программа завершилась с кодом 42");
   assert.equal(exit?.stdout, "before\n");
   assert.equal(exit.stderr, "Программа завершилась с кодом 42");
   const [allocation] = await executed(run, {
@@ -26,9 +28,17 @@ export async function checkCustomFailures(run: Run): Promise<void> {
     source:
       "#include <stdlib.h>\nint main(void){void *volatile p = calloc(42, 1024*1024); return !p;}",
     limits: { timeMs: 2000, memoryBytes: 41 * 1024 * 1024 },
-    tests,
+    tests: [{ id: "crash", input: "", expectCrash: true }],
   });
-  assert.equal(allocation?.stderr, "Запрошено 42 МБ при лимите в 41 МБ");
+  assert.equal(allocation?.verdict, "ML");
+  assert.equal(allocation.stderr, "Запрошено 42 МБ при лимите в 41 МБ");
+  const [normal] = await executed(run, {
+    family: "python",
+    source: "print(42)",
+    tests: [{ id: "crash", input: "", expectCrash: true }],
+  });
+  assert.equal(normal?.verdict, "WA");
+  assert.equal(normal.stdout, "42\n");
   const [python] = await executed(run, { family: "python", source: "raise MemoryError", tests });
   assert.equal(python?.verdict, "ML");
   assert.equal(python.stderr, "Превышен лимит памяти в 64 МБ");

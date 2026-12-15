@@ -133,6 +133,66 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("opens the selected test even when an earlier test fails and keeps a result selection on rerun", async () => {
+    const user = userEvent.setup();
+    const report: RunReport = {
+      kind: "executed",
+      approximate: false,
+      tests: [
+        { id: "sample-1", expected: "5", stdout: "0", stderr: "", verdict: "WA" },
+        { id: "sample-2", expected: "5", stdout: "5", stderr: "", verdict: "OK" },
+        { id: "sample-3", expected: "5", stdout: "5", stderr: "", verdict: "OK" },
+      ],
+    };
+    const { app } = await mountWorkspace(
+      { families: ["c"], run: () => Promise.resolve(report) },
+      3,
+    );
+    await user.click(await screen.findByRole("button", { name: "Тест 2" }));
+    const launch = screen.getByRole("button", { name: "Запустить" });
+    await user.click(launch);
+    expect(await screen.findByRole("button", { name: "Тест 2", pressed: true })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Тест 3" }));
+    await user.click(launch);
+    expect(await screen.findByRole("button", { name: "Тест 3", pressed: true })).toBeVisible();
+    app.dispose();
+  });
+
+  it("keeps crash expectations on custom drafts and restores the expected text", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn<Runner["run"]>(() =>
+      Promise.resolve<RunReport>({
+        kind: "executed",
+        approximate: false,
+        tests: [
+          { id: "sample-1", expected: "5", stdout: "5", stderr: "", verdict: "OK" },
+          { id: "custom-1", expectCrash: true, stdout: "42", stderr: "", verdict: "WA" },
+        ],
+      }),
+    );
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const checkbox = { name: "Должен упасть" };
+    await screen.findByRole("button", { name: "Тест 1" });
+    expect(screen.queryByRole("checkbox", checkbox)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Добавить тест" }));
+    const field = { name: "Ожидаемый вывод" };
+    await user.type(screen.getByRole("textbox", field), "saved");
+    await user.click(screen.getByRole("checkbox", checkbox));
+    expect(screen.queryByRole("textbox", field)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    expect(run.mock.calls[0]?.[0].tests[1]).toEqual({
+      id: "custom-1",
+      input: "",
+      expectCrash: true,
+    });
+    expect(await screen.findByText("Ожидалась ошибка выполнения (RT)")).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Показать дифф" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Тесты 2" }));
+    await user.click(screen.getByRole("checkbox", checkbox));
+    expect(screen.getByRole("textbox", field)).toHaveValue("saved");
+    app.dispose();
+  });
+
   it("keeps one moving indicator until the first test and shows actual test progress", async () => {
     const deferred = Promise.withResolvers<RunReport>();
     const run = vi.fn<Runner["run"]>(() => deferred.promise);

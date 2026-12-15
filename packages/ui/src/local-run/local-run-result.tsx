@@ -1,4 +1,4 @@
-import { type JSX, useRef, useState } from "react";
+import { type Context, createContext, type JSX, useContext, useRef, useState } from "react";
 
 import {
   type LocalRunSummary,
@@ -11,8 +11,8 @@ import {
 
 import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx";
 import { VerdictText } from "../kit/display/verdict.tsx";
+import { CheckboxToggle } from "../screens/parts/checkbox-toggle.tsx";
 import { CopyIcon } from "../screens/parts/copy-icon.tsx";
-import { DiffToggle } from "../screens/parts/diff-toggle.tsx";
 import { plural } from "../screens/parts/format.ts";
 import { DiffView } from "./diff-view.tsx";
 import { withoutFinalNewline } from "./diff.ts";
@@ -155,12 +155,40 @@ const TestPillBar = ({
       );
     })}
     {canDiff && (
-      <DiffToggle className="ml-auto" isShowingDiff={showDiff} onToggle={onToggleDiff}>
+      <CheckboxToggle checked={showDiff} className="ml-auto" onToggle={onToggleDiff}>
         Показать дифф
-      </DiffToggle>
+      </CheckboxToggle>
     )}
   </div>
 );
+
+type TestSelection = {
+  readonly id: string | undefined;
+  readonly select: (id: string) => void;
+};
+export const WorkspaceSelectionContext: Context<null | TestSelection> =
+  createContext<null | TestSelection>(null);
+
+const useResultSelection = (tests: readonly LocalTestResult[]) => {
+  const workspace = useContext(WorkspaceSelectionContext);
+  const [selectedId, setSelectedId] = useState(workspace?.id);
+  const [showDiff, setShowDiff] = useState(false);
+  const [prevTests, setPrevTests] = useState(tests);
+  if (prevTests !== tests) {
+    setPrevTests(tests);
+    setSelectedId(workspace?.id);
+    setShowDiff(false);
+  }
+  const current =
+    tests.find((test) => test.id === selectedId) ??
+    tests.find((test) => failureOf(test) !== undefined) ??
+    tests[0];
+  const select = (id: string): void => {
+    setSelectedId(id);
+    workspace?.select(id);
+  };
+  return { current, select, showDiff, setShowDiff };
+};
 
 const ExecutedBody = ({
   submittedTests,
@@ -170,33 +198,28 @@ const ExecutedBody = ({
   readonly submittedTests: readonly LocalTest[];
 }): JSX.Element | null => {
   const inputById = new Map(submittedTests.map((item) => [item.id, item.input]));
-  const [selectedId, setSelectedId] = useState<null | string>(null);
-  const [showDiff, setShowDiff] = useState(false);
-  const [prevTests, setPrevTests] = useState(tests);
-  if (prevTests !== tests) {
-    setPrevTests(tests);
-    setSelectedId(null);
-    setShowDiff(false);
-  }
-  const firstBad = Math.max(
-    0,
-    tests.findIndex((test) => failureOf(test) !== undefined),
-  );
-  const current = tests.find((test) => test.id === selectedId) ?? tests[firstBad];
+  const { current, select, showDiff, setShowDiff } = useResultSelection(tests);
   if (current === undefined) {
     return null;
   }
-  const canDiff = current.verdict === "WA";
+  const canDiff = current.verdict === "WA" && current.expected !== undefined;
   return (
     <>
       <TestPillBar
         canDiff={canDiff}
         currentId={current.id}
-        onSelect={setSelectedId}
+        onSelect={select}
         onToggleDiff={setShowDiff}
         showDiff={showDiff}
         tests={tests}
       />
+      {"expectCrash" in current && (
+        <span className="text-footnote text-muted">
+          {current.verdict === "OK"
+            ? "Программа упала, как ожидалось"
+            : "Ожидалась ошибка выполнения (RT)"}
+        </span>
+      )}
       {canDiff && showDiff ? (
         <DiffView actual={current.stdout} expected={current.expected} key={`${current.id}:diff`} />
       ) : (

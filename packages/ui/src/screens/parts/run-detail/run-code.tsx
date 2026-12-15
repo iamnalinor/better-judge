@@ -11,8 +11,8 @@ import {
 } from "react";
 
 import { type DiffStat, diffStat, diffText } from "../../../local-run/diff.ts";
+import { CheckboxToggle } from "../checkbox-toggle.tsx";
 import { CopyIcon } from "../copy-icon.tsx";
-import { DiffToggle } from "../diff-toggle.tsx";
 import { CodeBody, DiffBody } from "./code-lines.tsx";
 
 export type RunCodeHandle = {
@@ -97,13 +97,13 @@ const RunCodeHeader = ({
     <CopyIcon text={code} />
     <span className="flex-1" />
     {againstLabel !== undefined && stats !== null && (
-      <DiffToggle isShowingDiff={isShowingDiff} onToggle={onToggle}>
+      <CheckboxToggle checked={isShowingDiff} onToggle={onToggle}>
         Дифф с {againstLabel}
         <span className="flex gap-1.5">
           <span className="text-ok">+{stats.added}</span>
           <span className="text-bad">−{stats.removed}</span>
         </span>
-      </DiffToggle>
+      </CheckboxToggle>
     )}
   </div>
 );
