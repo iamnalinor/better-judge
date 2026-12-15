@@ -74,11 +74,17 @@ function prependDiagnostic(stderr: string, diagnostic: string): string {
   return note + new TextDecoder().decode(buffer.subarray(0, written));
 }
 
-function crashVerdict(status: TestExecution["status"]): "ML" | "OK" | "TL" | "WA" {
-  if (status === "RT") {
-    return "OK";
+function crashVerdict(
+  execution: TestExecution,
+  expected?: string,
+): "ML" | "OK" | "RT" | "TL" | "WA" {
+  if (execution.overflow !== undefined) {
+    return "RT";
   }
-  return status === "ok" ? "WA" : status;
+  if (execution.status === "RT") {
+    return expected === undefined ? "OK" : compareOutput(execution.stdout, expected);
+  }
+  return execution.status === "ok" ? "WA" : execution.status;
 }
 
 function result(test: LocalTest, memoryBytes: number, execution: TestExecution): LocalTestResult {
@@ -97,7 +103,9 @@ function result(test: LocalTest, memoryBytes: number, execution: TestExecution):
     return {
       ...detail,
       expectCrash: true,
-      verdict: overflow === undefined ? crashVerdict(status) : "RT",
+      ...(test.expected !== undefined && { expected: test.expected }),
+      crashed: status === "RT" && overflow === undefined,
+      verdict: crashVerdict(execution, test.expected),
     };
   }
   if (isUngraded) {

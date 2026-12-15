@@ -72,10 +72,11 @@ const createTestRunner = () => {
       ...(raw !== undefined && { compileOptions: { source, text: raw, unsupported } }),
       tests: job.tests.map((test) => ({
         id: test.id,
-        verdict: "OK",
         stdout: test.expected ?? "3\n",
         stderr: "",
-        ...(test.expected !== undefined && { expected: test.expected }),
+        ...(test.expected === undefined
+          ? { verdict: "unchecked" as const }
+          : { verdict: "OK" as const, expected: test.expected }),
       })),
     });
   });

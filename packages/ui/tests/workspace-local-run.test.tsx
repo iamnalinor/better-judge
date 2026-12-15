@@ -158,7 +158,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
-  it("keeps crash expectations on custom drafts and restores the expected text", async () => {
+  it("compares output before an expected crash and preserves the checkbox when clearing output", async () => {
     const user = userEvent.setup();
     const run = vi.fn<Runner["run"]>(() =>
       Promise.resolve<RunReport>({
@@ -166,7 +166,15 @@ describe("workspace shared LocalRunPanel integration", () => {
         approximate: false,
         tests: [
           { id: "sample-1", expected: "5", stdout: "5", stderr: "", verdict: "OK" },
-          { id: "custom-1", expectCrash: true, stdout: "42", stderr: "", verdict: "WA" },
+          {
+            id: "custom-1",
+            expectCrash: true,
+            crashed: true,
+            expected: "saved",
+            stdout: "42",
+            stderr: "exit 1",
+            verdict: "WA",
+          },
         ],
       }),
     );
@@ -178,17 +186,23 @@ describe("workspace shared LocalRunPanel integration", () => {
     const field = { name: "Ожидаемый вывод" };
     await user.type(screen.getByRole("textbox", field), "saved");
     await user.click(screen.getByRole("checkbox", checkbox));
-    expect(screen.queryByRole("textbox", field)).toBeNull();
+    const expected = screen.getByRole("textbox", field);
+    expect(expected).toHaveValue("saved");
+    expect(screen.queryByText("Ожидается ошибка выполнения (RT)")).toBeNull();
+    await user.clear(expected);
+    expect(screen.getByRole("checkbox", checkbox)).toBeChecked();
+    await user.type(expected, "saved");
     await user.click(screen.getByRole("button", { name: "Запустить" }));
     expect(run.mock.calls[0]?.[0].tests[1]).toEqual({
       id: "custom-1",
       input: "",
+      expected: "saved",
       expectCrash: true,
     });
-    expect(
-      await screen.findByText("Программа должна была упасть, но завершилась без ошибки"),
-    ).toBeVisible();
-    expect(screen.queryByRole("checkbox", { name: "Показать дифф" })).toBeNull();
+    expect(await screen.findByText("Программа упала, но вывод не совпал")).toBeVisible();
+    expect(screen.getByText("Ошибка")).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: "Показать дифф" }));
+    expect(screen.getByText(/Дифф вывода/u)).toBeVisible();
     await user.click(screen.getByRole("tab", { name: "Тесты 2" }));
     await user.click(screen.getByRole("checkbox", checkbox));
     expect(screen.getByRole("textbox", field)).toHaveValue("saved");

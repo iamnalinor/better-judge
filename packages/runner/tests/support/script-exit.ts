@@ -38,6 +38,29 @@ int main(void) {
   );
 }
 
+async function checkCrashOutput(run: Run): Promise<void> {
+  const [exit, expectedExit, matched, mismatch] = await executed(run, {
+    family: "c",
+    source: '#include <stdio.h>\nint main(void){puts("before"); return 42;}',
+    tests: [
+      { id: "custom", input: "" },
+      { id: "crash", input: "", expectCrash: true },
+      { id: "match", input: "", expectCrash: true, expected: "before" },
+      { id: "mismatch", input: "", expectCrash: true, expected: "after" },
+    ],
+  });
+  assert.equal(matched?.verdict, "OK");
+  assert.equal(matched.expected, "before");
+  assert.equal(mismatch?.verdict, "WA");
+  assert.equal(mismatch.expected, "after");
+  assert.equal(mismatch.stdout, "before\n");
+  assert.ok("expectCrash" in mismatch && mismatch.crashed === true);
+  assert.equal(expectedExit?.verdict, "OK");
+  assert.equal(expectedExit.stderr, "Программа завершилась с кодом 42");
+  assert.equal(exit?.stdout, "before\n");
+  assert.equal(exit.stderr, "Программа завершилась с кодом 42");
+}
+
 export async function checkCustomFailures(run: Run): Promise<void> {
   await checkNativeTraps(run);
   const tests = [{ id: "custom", input: "" }];
@@ -49,15 +72,7 @@ export async function checkCustomFailures(run: Run): Promise<void> {
   // A failed custom test reports its failure instead of a neutral "unchecked".
   assert.equal(native?.verdict, "RT");
   assert.equal(native.stderr, "detail");
-  const [exit, expectedExit] = await executed(run, {
-    family: "c",
-    source: '#include <stdio.h>\nint main(void){puts("before"); return 42;}',
-    tests: [...tests, { id: "crash", input: "", expectCrash: true }],
-  });
-  assert.equal(expectedExit?.verdict, "OK");
-  assert.equal(expectedExit.stderr, "Программа завершилась с кодом 42");
-  assert.equal(exit?.stdout, "before\n");
-  assert.equal(exit.stderr, "Программа завершилась с кодом 42");
+  await checkCrashOutput(run);
   const [allocation] = await executed(run, {
     family: "c",
     source:
@@ -78,7 +93,7 @@ export async function checkCustomFailures(run: Run): Promise<void> {
   const [normal] = await executed(run, {
     family: "python",
     source: "print(42)",
-    tests: [{ id: "crash", input: "", expectCrash: true }],
+    tests: [{ id: "crash", input: "", expectCrash: true, expected: "42" }],
   });
   assert.equal(normal?.verdict, "WA");
   assert.equal(normal.stdout, "42\n");

@@ -32,31 +32,29 @@ export const WorkspaceTestFields = ({
         spellCheck={false}
         value={test.input}
       />
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-        {test.expectCrash === true ? (
-          <span>Ожидается ошибка выполнения (RT)</span>
-        ) : (
-          <label htmlFor={`${id}-expected`}>Ожидаемый вывод</label>
-        )}
-        {!isSample && (
-          <CheckboxToggle checked={test.expectCrash === true} onToggle={onExpectCrash}>
-            Должен упасть
-          </CheckboxToggle>
-        )}
-      </div>
-      {test.expectCrash !== true && (
-        <textarea
-          className={fieldClass}
-          id={`${id}-expected`}
-          onChange={(event) => {
-            onEdit("expected", event.target.value);
-          }}
-          placeholder={isSample ? undefined : "Можно не заполнять"}
-          readOnly={isSample}
-          rows={4}
-          spellCheck={false}
-          value={test.expected ?? ""}
-        />
+      <label className="mt-1" htmlFor={`${id}-expected`}>
+        Ожидаемый вывод
+      </label>
+      <textarea
+        className={fieldClass}
+        id={`${id}-expected`}
+        onChange={(event) => {
+          onEdit("expected", event.target.value);
+        }}
+        placeholder={isSample ? undefined : "Можно не заполнять"}
+        readOnly={isSample}
+        rows={4}
+        spellCheck={false}
+        value={test.expected ?? ""}
+      />
+      {!isSample && (
+        <CheckboxToggle
+          checked={test.expectCrash === true}
+          className="mt-1 justify-self-start"
+          onToggle={onExpectCrash}
+        >
+          Должен упасть
+        </CheckboxToggle>
       )}
     </div>
   );

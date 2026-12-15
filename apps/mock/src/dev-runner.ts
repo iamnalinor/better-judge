@@ -33,8 +33,17 @@ const buildResult = (
     ...(extras.memoryBytes !== undefined && { memoryBytes: extras.memoryBytes }),
   };
   if (test.expectCrash === true) {
-    const outcome = { TL: "TL", RT: "OK", OK: "WA", WA: "WA" } as const;
-    return { ...shared, expectCrash: true, verdict: outcome[verdict] };
+    const isCrashed = verdict === "RT";
+    const isMatches =
+      test.expected === undefined || extras.stdout.trimEnd() === test.expected.trimEnd();
+    const outcome = isCrashed && isMatches ? "OK" : "WA";
+    return {
+      ...shared,
+      expectCrash: true,
+      ...(test.expected !== undefined && { expected: test.expected }),
+      crashed: isCrashed,
+      verdict: verdict === "TL" ? "TL" : outcome,
+    };
   }
   return test.expected === undefined
     ? { ...shared, verdict: "unchecked" }

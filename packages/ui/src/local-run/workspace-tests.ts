@@ -98,7 +98,11 @@ export const useWorkspaceTests = (
           if (field === "input") {
             return { ...test, input: value };
           }
-          return value === "" ? { id: test.id, input: test.input } : { ...test, expected: value };
+          if (value === "") {
+            const { expected: _, ...rest } = test;
+            return rest;
+          }
+          return { ...test, expected: value };
         }),
       );
     },

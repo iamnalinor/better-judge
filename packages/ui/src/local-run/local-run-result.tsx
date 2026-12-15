@@ -53,7 +53,7 @@ const LocalStderr = ({ test }: { readonly test: LocalTestResult }): JSX.Element 
     test.verdict === "RT" ||
     test.verdict === "ML" ||
     test.verdict === "TL" ||
-    ("expectCrash" in test && test.verdict === "OK");
+    ("expectCrash" in test && (test.crashed === true || test.verdict === "OK"));
   const title = isError ? "Ошибка" : "Диагностика";
   const text = redactStderrSecrets(test.stderr);
   const textRef = useRef<HTMLPreElement>(null);
@@ -193,6 +193,15 @@ const useResultSelection = (tests: readonly LocalTestResult[]) => {
   return { current, select, showDiff, setShowDiff };
 };
 
+const crashMessage = (test: LocalTestResult): null | string => {
+  if (!("expectCrash" in test)) {
+    return null;
+  }
+  return test.crashed === true && test.verdict === "WA"
+    ? "Программа упала, но вывод не совпал"
+    : crashOutcome[test.verdict];
+};
+
 const ExecutedBody = ({
   submittedTests,
   tests,
@@ -205,7 +214,11 @@ const ExecutedBody = ({
   if (current === undefined) {
     return null;
   }
-  const canDiff = current.verdict === "WA" && current.expected !== undefined;
+  const message = crashMessage(current);
+  const canDiff =
+    current.verdict === "WA" &&
+    current.expected !== undefined &&
+    withoutFinalNewline(current.stdout) !== withoutFinalNewline(current.expected);
   return (
     <>
       <TestPillBar
@@ -216,9 +229,7 @@ const ExecutedBody = ({
         showDiff={showDiff}
         tests={tests}
       />
-      {"expectCrash" in current && (
-        <span className="text-footnote text-muted">{crashOutcome[current.verdict]}</span>
-      )}
+      {message !== null && <span className="text-footnote text-muted">{message}</span>}
       {canDiff && showDiff ? (
         <DiffView actual={current.stdout} expected={current.expected} key={`${current.id}:diff`} />
       ) : (

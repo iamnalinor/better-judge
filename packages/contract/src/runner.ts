@@ -4,7 +4,7 @@ import type { SampleTest } from "./models/statement.ts";
 
 export type LocalTest = SampleTest & {
   readonly id: string;
-  /** Require a runtime error instead of comparing stdout. */
+  /** Require a runtime error in addition to any stdout expectation. */
   readonly expectCrash?: boolean;
 };
 export type LocalCompileOptions = {
@@ -40,7 +40,9 @@ type FailureReason = "WA" | RuntimeFailure;
 export type LocalTestResult = (
   | {
       readonly expectCrash: true;
-      readonly expected?: never;
+      readonly expected?: string;
+      /** True when a runtime error occurred, even if the captured stdout was wrong. */
+      readonly crashed?: boolean;
       readonly verdict: "OK" | FailureReason;
     }
   | { readonly expected: string; readonly verdict: "OK" | FailureReason }
