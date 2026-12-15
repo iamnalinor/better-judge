@@ -101,7 +101,10 @@ export type ContestSession = {
   readonly attachment: (id: ProblemId, file: string, signal?: AbortSignal) => Promise<Blob>;
   readonly submit: (input: SubmitInput, signal?: AbortSignal) => Promise<SubmitReceipt>;
   readonly runs: (filter: RunFilter, signal?: AbortSignal) => Promise<readonly RunSummary[]>;
-  readonly run: (id: RunId, signal?: AbortSignal) => Promise<RunDetails>;
+  readonly run: (
+    id: RunId,
+    request?: AbortSignal | { readonly includeSource?: boolean; readonly signal?: AbortSignal },
+  ) => Promise<RunDetails>;
   readonly runTest?: (
     ...args: readonly [
       id: RunId,

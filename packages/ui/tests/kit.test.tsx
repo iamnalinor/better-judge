@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { type JSX, useRef, useState } from "react";
 import { renderToString } from "react-dom/server";
 import { compile } from "tailwindcss";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { providerError } from "@better-judge/contract";
 import {
@@ -48,6 +48,7 @@ import {
   VerdictText,
 } from "@better-judge/ui";
 
+import { loadKatex } from "../src/kit/display/katex-loader.ts";
 import {
   createMockProvider,
   createMockRouter,
@@ -56,6 +57,10 @@ import {
   TEST_INSTANCE,
   TEST_USER,
 } from "./support/mock-provider.ts";
+
+beforeAll(async () => {
+  await loadKatex();
+});
 
 const ShortcutProbe = (): JSX.Element => {
   const { shortcuts } = useKeyboardShortcuts();

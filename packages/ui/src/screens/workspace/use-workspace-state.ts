@@ -209,7 +209,19 @@ export const useWorkspaceModel = (
     status: statusQuery.data,
     userId: user?.id,
   });
-  const problemRunsQuery = useRunsQuery(contestRef, problem.activeProblemId);
+  const problemRunsQuery = useMemo<UseQueryResult<readonly RunSummary[]>>(() => {
+    const activeId = problem.activeProblemId;
+    if (activeId === undefined || allRunsQuery.data === undefined) {
+      return {
+        ...allRunsQuery,
+        data: undefined,
+      } as UseQueryResult<readonly RunSummary[]>;
+    }
+    return {
+      ...allRunsQuery,
+      data: allRunsQuery.data.filter((run) => run.problemId === activeId),
+    };
+  }, [allRunsQuery, problem.activeProblemId]);
 
   const sidebar = useSidebarResults({
     ref: contestRef,

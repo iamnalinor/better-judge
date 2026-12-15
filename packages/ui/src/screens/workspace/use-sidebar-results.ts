@@ -38,10 +38,12 @@ export type SidebarResults = {
 };
 
 export const useSidebarResults = (options: Options): SidebarResults => {
-  const { ref, problems, isWaiting } = options;
+  const { ref, problems, isWaiting, allRuns } = options;
   const app = useContestApp();
   const session = useSession(ref);
   const rows = hasDeferredDiscovery(session) ? problems : [];
+  const attempted =
+    allRuns.data === undefined ? undefined : new Set(allRuns.data.map((run) => run.problemId));
   // Disabled observers share the active problem's query. Keep at most one background
   // read in flight so a newly selected task never queues behind the whole list.
   const queries = useQueries({
@@ -56,17 +58,22 @@ export const useSidebarResults = (options: Options): SidebarResults => {
         }),
     })),
   });
+  const shouldFetch = (id: ProblemId): boolean => attempted === undefined || attempted.has(id);
+  const canScan = !isWaiting && (!allRuns.isPending || allRuns.isError);
   const next =
-    isWaiting || queries.some((query) => query.isFetching)
+    !canScan || queries.some((query) => query.isFetching)
       ? undefined
-      : queries.find((query) => query.isPending)?.refetch;
+      : queries.find(
+          (query, index) =>
+            query.isPending && rows[index] !== undefined && shouldFetch(rows[index].id),
+        )?.refetch;
   useEffect(() => {
     if (next !== undefined) {
       void next({ cancelRefetch: false });
     }
   }, [next]);
 
-  return collectSidebarResults(options, queries);
+  return collectSidebarResults(options, queries, shouldFetch);
 };
 
 const collectDiagnostics = (
@@ -98,9 +105,10 @@ const collectDiagnostics = (
 const collectSidebarResults = (
   options: Options,
   queries: readonly UseQueryResult<ProblemDetails>[],
+  shouldFetch: (id: ProblemId) => boolean,
 ): SidebarResults => {
-  const { activeProblemId, allRuns, problemRuns } = options;
-  const results = collectResults(options, queries);
+  const { activeProblemId, allRuns, problemRuns, problems } = options;
+  const results = collectResults(options, queries, shouldFetch);
   const errors = collectDiagnostics(options, queries);
   const activeResult = activeProblemId === undefined ? undefined : results.get(activeProblemId);
   const areActiveRunsPending = allRuns.isPending && problemRuns === undefined;
@@ -109,7 +117,11 @@ const collectSidebarResults = (
     results,
     isPending:
       allRuns.isPending ||
-      (activeProblemId !== undefined && queries.some((query) => query.isPending)),
+      (activeProblemId !== undefined &&
+        queries.some(
+          (query, index) =>
+            query.isPending && problems[index] !== undefined && shouldFetch(problems[index].id),
+        )),
     isActivePending:
       activeResult === null ||
       (activeProblemId !== undefined &&
@@ -120,9 +132,16 @@ const collectSidebarResults = (
   };
 };
 
+const isPendingProblemQuery = (
+  query: undefined | UseQueryResult<ProblemDetails>,
+  id: ProblemId,
+  shouldFetch: (id: ProblemId) => boolean,
+): boolean => query?.isPending === true && shouldFetch(id);
+
 const collectResults = (
   { problems, status, active, allRuns, problemRuns }: Options,
   queries: readonly UseQueryResult<ProblemDetails>[],
+  shouldFetch: (id: ProblemId) => boolean,
 ) => {
   const runs = [...(allRuns.data ?? []), ...(problemRuns ?? [])];
   const result = new Map<ProblemId, null | ProblemResult>();
@@ -137,7 +156,7 @@ const collectResults = (
   for (const [index, problem] of problems.entries()) {
     const query = queries[index];
     const value = credited.get(problem.id);
-    if (query?.isPending === true) {
+    if (isPendingProblemQuery(query, problem.id, shouldFetch)) {
       result.set(problem.id, null);
     } else if (value !== undefined && query?.isError !== true) {
       result.set(problem.id, value);

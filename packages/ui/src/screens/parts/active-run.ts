@@ -39,6 +39,7 @@ export const useWorkspaceRunPolling = (
     ? undefined
     : findActiveRun(runs, openRunId);
   useRunQuery(ref, active?.id, {
+    includeSource: false,
     ...(active !== undefined && { initialVerdict: active.verdict }),
   });
 };

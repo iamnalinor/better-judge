@@ -372,6 +372,12 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     fullScore: 75,
   }));
   const variant = problems.filter(({ id }) => id !== "6");
+  const variantRuns = variant.map(({ id }, index) => ({
+    id: runId(String(100 + index)),
+    problemId: id,
+    submittedAt: 1_700_000_000_000 + index * 1000,
+    verdict: { kind: "WA" as const },
+  }));
   const pending = new Map(variant.map(({ id }) => [id, Promise.withResolvers<ProblemDetails>()]));
   const read = vi.fn<ContestSession["problem"]>(
     (id) => pending.get(id)?.promise ?? Promise.reject(new Error("Unexpected problem")),
@@ -381,6 +387,7 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     {
       ...base,
       hasDeferredDiscovery: true as const,
+      runs: () => Promise.resolve(variantRuns),
       status: () => Promise.resolve({ ...status, problems, scoreSystem: "points" }),
       problem: read,
       statement: (id) => Promise.resolve({ format: "text", body: `Statement ${id}` }),

@@ -6,6 +6,42 @@ import { mediaType, numericId } from "../client/validation.ts";
 
 const action = "download-run";
 
+export const ignoreFailure = async (task: Promise<unknown>): Promise<void> => {
+  try {
+    await task;
+  } catch {
+    // Background discovery probes fail softly and retry on next status read.
+  }
+};
+
+export const runDiscoveryRefresh = async (
+  tableTask: Promise<void> | undefined,
+  inboxTask: Promise<void>,
+  shouldAwaitInbox: boolean,
+): Promise<void> => {
+  if (!shouldAwaitInbox) {
+    void ignoreFailure(inboxTask);
+    await tableTask;
+    return;
+  }
+  await Promise.all([tableTask, inboxTask]);
+};
+
+export const parseRunRequest = (
+  request?: AbortSignal | { readonly includeSource?: boolean; readonly signal?: AbortSignal },
+): { readonly includeSource: boolean; readonly signal?: AbortSignal } => {
+  if (request === undefined) {
+    return { includeSource: true };
+  }
+  if (request instanceof AbortSignal) {
+    return { includeSource: true, signal: request };
+  }
+  return {
+    includeSource: request.includeSource ?? true,
+    ...(request.signal !== undefined && { signal: request.signal }),
+  };
+};
+
 /** eJudge returns the current participant's source as plain text and rejection details as JSON. */
 export const runSource = (
   api: Client,

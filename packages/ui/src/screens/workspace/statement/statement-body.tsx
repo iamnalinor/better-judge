@@ -1,9 +1,9 @@
-import { renderToString } from "katex";
 import { type JSX, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import type { SampleTest, SanitizedHtml, Statement } from "@better-judge/contract";
 
+import { getKatexRender, useKatexRender } from "../../../kit/display/katex-loader.ts";
 import { useLatexCopyHandler } from "../../../kit/display/tex.tsx";
 import { CopyIcon } from "../../parts/copy-icon.tsx";
 import { MarkdownStatementBody } from "./markdown-view.tsx";
@@ -28,7 +28,10 @@ const shouldSkipTextNode = (node: Text): boolean => {
   return false;
 };
 
-const buildMathNode = (part: string): Node => {
+const buildMathNode = (
+  part: string,
+  renderToString: NonNullable<ReturnType<typeof getKatexRender>>,
+): Node => {
   const isDisplay = part.startsWith("$$") && part.endsWith("$$") && part.length > 4;
   const isInline = !isDisplay && part.startsWith("$") && part.endsWith("$") && part.length > 2;
   if (!isDisplay && !isInline) {
@@ -59,7 +62,13 @@ const collectMathTextNodes = (container: HTMLElement): readonly Text[] => {
   return nodes;
 };
 
-export const renderMathInHtmlContainer = (container: HTMLElement): void => {
+export const renderMathInHtmlContainer = (
+  container: HTMLElement,
+  renderToString: ReturnType<typeof getKatexRender> = getKatexRender(),
+): void => {
+  if (renderToString === null) {
+    return;
+  }
   for (const node of collectMathTextNodes(container)) {
     const parts = node.data.split(MATH_TOKEN_RE);
     if (parts.length <= 1) {
@@ -68,7 +77,7 @@ export const renderMathInHtmlContainer = (container: HTMLElement): void => {
     const fragment = document.createDocumentFragment();
     for (const part of parts) {
       if (part.length > 0) {
-        fragment.append(buildMathNode(part));
+        fragment.append(buildMathNode(part, renderToString));
       }
     }
     node.replaceWith(fragment);
@@ -134,6 +143,7 @@ export const HtmlStatementView = ({
 }: HtmlStatementViewProps): JSX.Element => {
   const containerRef = useRef<HTMLDivElement>(null);
   useLatexCopyHandler();
+  const katexRender = useKatexRender(html.includes("$"));
   const inlineSamples = useMemo(
     () =>
       typeof document === "undefined"
@@ -155,13 +165,13 @@ export const HtmlStatementView = ({
     mountInlineSamples(template.content, inlineSamples);
     const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment, instance);
     container.replaceChildren(template.content);
-    renderMathInHtmlContainer(container);
+    renderMathInHtmlContainer(container, katexRender);
     renderHtmlEmphasis(container);
     return () => {
       cleanup();
       container.replaceChildren();
     };
-  }, [html, inlineSamples, instance, loadAttachment]);
+  }, [html, inlineSamples, instance, katexRender, loadAttachment]);
 
   return (
     <>

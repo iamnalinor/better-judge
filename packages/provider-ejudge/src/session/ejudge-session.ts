@@ -26,7 +26,7 @@ import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
 import { pageDiscovery } from "./page-discovery.ts";
-import { runSource } from "./run-source.ts";
+import { parseRunRequest, runDiscoveryRefresh, runSource } from "./run-source.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
@@ -130,7 +130,8 @@ function sessionReads(
 ) {
   let depth: ProtocolDepth = "verdict";
   const readSource = runSource(api);
-  const run: ContestSession["run"] = async (id, signal) => {
+  const run: ContestSession["run"] = async (id, request) => {
+    const { includeSource, signal } = parseRunRequest(request);
     const result = await api.json(
       {
         action: "run-status-json",
@@ -149,6 +150,9 @@ function sessionReads(
     if (inline !== "unknown") {
       context.observe("inlineTests", inline);
     }
+    if (!includeSource) {
+      return result;
+    }
     const source = await readSource(id, signal);
     return source === undefined ? result : { ...result, source };
   };
@@ -158,6 +162,26 @@ function sessionReads(
     depth: () => depth,
   };
 }
+
+const buildLegacyTable = (
+  parts: {
+    api: ReturnType<typeof client>;
+    auth: ReturnType<typeof credentials>;
+    data: Awaited<ReturnType<typeof contestData>>;
+    ctx: Context;
+  },
+  beginRead: ReturnType<typeof pageDiscovery>["beginRead"],
+) => ({
+  api: parts.api,
+  credentials: parts.auth.read,
+  ref: parts.ctx.ref,
+  userId: parts.ctx.user.id,
+  selfName: parts.ctx.user.displayName,
+  selfLogin: parts.ctx.user.login,
+  available: parts.ctx.available,
+  contest: parts.data.standingsStatus,
+  beginRead,
+});
 
 async function legacyFeatures(
   parts: {
@@ -171,17 +195,7 @@ async function legacyFeatures(
   const { api, auth, data, ctx } = parts;
   const tablePage = pageDiscovery();
   const inboxPage = pageDiscovery();
-  const table = {
-    api,
-    credentials: auth.read,
-    ref: ctx.ref,
-    userId: ctx.user.id,
-    selfName: ctx.user.displayName,
-    selfLogin: ctx.user.login,
-    available: ctx.available,
-    contest: data.standingsStatus,
-    beginRead: tablePage.beginRead,
-  };
+  const table = buildLegacyTable(parts, tablePage.beginRead);
   const messages = {
     api,
     credentials: auth.read,
@@ -191,31 +205,31 @@ async function legacyFeatures(
   };
   const standings = ctx.skipStandings === true ? undefined : standingsFeature(table);
   const clars = clarsFeature(messages);
-  const probeTable = async (phase: Phase, s: AbortSignal) => await probeStandings(table, phase, s);
-  const probeInbox = async (_phase: Phase, s: AbortSignal) => ({
-    visible: await hasClarsPage(messages, s),
-    expiresAt: Date.now() + AVAILABILITY_TTL_MS,
-  });
-  const refresh = async (s?: AbortSignal) => {
+  const refresh = async (s?: AbortSignal, shouldAwaitInbox = true) => {
     const phase = data.current().status.phase;
-    await Promise.all([
+    const probeTable = async (p: Phase, sig: AbortSignal) => await probeStandings(table, p, sig);
+    const probeInbox = async (_p: Phase, sig: AbortSignal) => ({
+      visible: await hasClarsPage(messages, sig),
+      expiresAt: Date.now() + AVAILABILITY_TTL_MS,
+    });
+    await runDiscoveryRefresh(
       standings === undefined ? undefined : tablePage.refresh(probeTable, phase, s),
-      inboxPage.refresh(probeInbox, phase, s),
-    ]);
+      inboxPage.refresh(probeInbox, phase, shouldAwaitInbox ? s : undefined),
+      shouldAwaitInbox,
+    );
   };
   if (ctx.shouldDeferDiscovery !== true) {
-    await refresh(signal);
+    await refresh(signal, true);
   }
   return {
     standings: () => (tablePage.visible() ? standings : undefined),
     clars: () => (inboxPage.visible() ? clars : undefined),
     status: async (request?: StatusRequest) => {
       const status = await data.status(request);
-      // A summary read leaves the legacy pages to the first full read.
       if (request?.summary !== undefined) {
         return status;
       }
-      await refresh(request?.signal);
+      await refresh(request?.signal, false);
       return data.current().status;
     },
   };

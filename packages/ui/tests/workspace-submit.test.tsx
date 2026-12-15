@@ -137,8 +137,8 @@ describe("workspace submission", () => {
     expect(screen.getByTestId("location").textContent).toBe("/ejudge/contests/2401/problem/2");
     expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
     expect(runs.mock.calls.map(([filter]) => filter)).toEqual([{}]);
-    const key = contestQueryKeys.runs(TEST_CONTEST_REF, TEST_USER.id, problem.id);
-    expect(app.queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    const key = contestQueryKeys.runs(TEST_CONTEST_REF, TEST_USER.id);
+    expect(app.queryClient.getQueryState(key)?.dataUpdatedAt).toBeGreaterThan(0);
     expect(scroll).not.toHaveBeenCalled();
     app.dispose();
   });

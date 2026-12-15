@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { providerError, type SanitizedHtml, type Statement } from "@better-judge/contract";
 
+import { loadKatex } from "../src/kit/display/katex-loader.ts";
 import { MarkdownStatementBody } from "../src/screens/workspace/statement/markdown-view.tsx";
 import {
   bindHtmlContainerAttachments,
@@ -14,6 +15,10 @@ import {
   StatementBody,
 } from "../src/screens/workspace/statement/statement-body.tsx";
 import { TEST_INSTANCE } from "./support/mock-provider.ts";
+
+beforeAll(async () => {
+  await loadKatex();
+});
 
 const fragment = (markup: string): ParentNode => {
   const template = document.createElement("template");

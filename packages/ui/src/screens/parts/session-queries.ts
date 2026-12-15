@@ -7,7 +7,6 @@ import {
   type ContestSession,
   type ContestStatus,
   type DeadlineNote,
-  hasDeferredDiscovery,
   type ProblemDetails,
   type ProblemId,
   type ProblemSummary,
@@ -27,10 +26,11 @@ import { useIsDocumentVisible } from "./use-now.ts";
 import { useIsPollerOwner } from "./use-poller-owner.ts";
 import { isPollableVerdict, nextRunPollDelayMs, type RunPollDelay } from "./verdict-format.ts";
 
-// A session that defers discovery answers the next full read from what the first one discovered.
-const DEFERRED_STATUS_STALE_MS = 5000;
-const staleWhileDeferred = (session: ContestSession | undefined) =>
-  hasDeferredDiscovery(session) ? { staleTime: DEFERRED_STATUS_STALE_MS } : {};
+// Keep contest data warm across tab switches and back-navigation; live polling and submit
+// invalidations refresh active runs independently.
+const CONTEST_QUERY_STALE_MS = 20_000;
+const RUNS_QUERY_STALE_MS = 15_000;
+const META_QUERY_STALE_MS = 60_000;
 
 const useSessionQueryContext = (ref: ContestRef | undefined) => {
   const app = useContestApp();
@@ -47,11 +47,10 @@ export const useContestStatusQuery = (
 ): UseQueryResult<ContestStatus> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const user = useSessionUser(safeRef);
-  const session = useSession(safeRef);
   const isEnabled = ref !== undefined && user !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.status(safeRef, user?.id ?? ""),
-    ...staleWhileDeferred(session),
+    staleTime: CONTEST_QUERY_STALE_MS,
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await session.status({ signal: sig }), signal),
@@ -68,11 +67,10 @@ const useProblemSessionQuery = <T>(
 ): UseQueryResult<T> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const user = useSessionUser(safeRef);
-  const session = useSession(safeRef);
   const safeProblemId = problemId ?? brandProblemId("");
   return useQuery({
     queryKey: query.key(safeRef, user?.id ?? "", safeProblemId),
-    ...staleWhileDeferred(session),
+    staleTime: CONTEST_QUERY_STALE_MS,
     enabled: ref !== undefined && user !== undefined && problemId !== undefined,
     queryFn: async ({ signal }) =>
       await read(async (session, sig) => await query.load(session, safeProblemId, sig), signal),
@@ -107,6 +105,7 @@ export const useRunsQuery = (
   const isEnabled = ref !== undefined && userId !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.runs(safeRef, userId ?? "", problemId),
+    staleTime: RUNS_QUERY_STALE_MS,
     enabled: isEnabled,
     queryFn: async ({ signal }) => {
       const version = app.getLogoutEpoch(safeRef);
@@ -133,6 +132,7 @@ export const useDeadlinesQuery = (
   const isEnabled = ref !== undefined && session?.deadlines !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.deadlines(safeRef, session?.user.id ?? ""),
+    staleTime: META_QUERY_STALE_MS,
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(
@@ -154,6 +154,7 @@ export const useVariantQuery = (
   const isEnabled = ref !== undefined && hasVariant && status.data !== undefined;
   return useQuery({
     queryKey: [...contestQueryKeys.variant(safeRef, user?.id ?? ""), user?.displayName ?? ""],
+    staleTime: META_QUERY_STALE_MS,
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(
@@ -174,7 +175,7 @@ export const useStandingsAvailability = (ref: ContestRef | undefined): UseQueryR
       user?.displayName ?? "",
     ],
     enabled: ref !== undefined && session?.standings?.isAvailable !== undefined,
-    staleTime: 5000,
+    staleTime: CONTEST_QUERY_STALE_MS,
     queryFn: async ({ signal }) =>
       await read(
         async (active, sig) => (await active.standings?.isAvailable?.(sig)) ?? false,
@@ -197,6 +198,7 @@ export const useStandingsQuery = (
       session?.user.id ?? "",
       app.getSessionVersion(safeRef),
     ),
+    staleTime: CONTEST_QUERY_STALE_MS,
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
       await read(async (active, sig) => {
@@ -252,12 +254,17 @@ const RUN_DETAILS_FRESH_MS = 1500;
 export const useRunQuery = (
   ref: ContestRef | undefined,
   id: RunId | undefined,
-  options?: { readonly initialVerdict?: Verdict; readonly poll?: boolean },
+  options?: {
+    readonly initialVerdict?: Verdict;
+    readonly poll?: boolean;
+    readonly includeSource?: boolean;
+  },
 ): UseQueryResult<RunDetails> => {
   const { safeRef, read } = useSessionQueryContext(ref);
   const userId = useSessionUser(safeRef)?.id;
   const isEnabled = hasRunTarget(ref, userId, id);
   const app = useContestApp();
+  const shouldIncludeSource = options?.includeSource ?? true;
   const canPoll = useCanPollRun({
     ref: safeRef,
     userId,
@@ -278,13 +285,25 @@ export const useRunQuery = (
       ) ?? false,
     queryFn: async ({ signal }) => {
       const version = app.getLogoutEpoch(safeRef);
-      const details = await read(async (session, sig) => await session.run(safeRunId, sig), signal);
+      const details = await read(
+        async (session, sig) =>
+          shouldIncludeSource
+            ? await session.run(safeRunId, sig)
+            : await session.run(safeRunId, {
+                includeSource: false,
+                ...(sig !== undefined && { signal: sig }),
+              }),
+        signal,
+      );
       if (userId !== undefined && !signal.aborted) {
         void refreshProblemResult(app, { ref: safeRef, userId, version }, details);
       }
       return details;
     },
-    staleTime: RUN_DETAILS_FRESH_MS,
+    staleTime: (currentQuery) =>
+      shouldIncludeSource && currentQuery.state.data?.source === undefined
+        ? 0
+        : RUN_DETAILS_FRESH_MS,
   });
 
   useRunSummaryCache(ref, userId, query.data);

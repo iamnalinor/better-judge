@@ -110,7 +110,13 @@ const failureDetails = (
   ];
 };
 
+const isPreformattedDiagnostic = (text: string | undefined): text is string =>
+  text !== undefined && text.includes(" on ") && text.includes(" by ");
+
 const providerSummary = (error: ProviderError, detail: string | undefined): string => {
+  if (isPreformattedDiagnostic(error.uiDiagnostic)) {
+    return redactDiagnosticSecrets(error.uiDiagnostic);
+  }
   const request = error.requestDiagnostic;
   const status = failureStatus(error);
   const head = failureHead(error, detail, status);

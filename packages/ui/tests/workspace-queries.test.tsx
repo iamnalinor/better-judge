@@ -96,10 +96,7 @@ describe("submission queries", () => {
     const session = createMockSession();
     const status = await session.status();
     const pending = Promise.withResolvers<undefined>();
-    const runs = vi.fn<typeof session.runs>().mockImplementation(async (filter) => {
-      if (filter.problemId === undefined) {
-        return [];
-      }
+    const runs = vi.fn<typeof session.runs>().mockImplementation(async () => {
       await pending.promise;
       throw providerError({ kind: "forbidden", retryable: false }, null);
     });
