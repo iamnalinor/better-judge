@@ -55,9 +55,13 @@ function failureText(execution: TestExecution, memoryBytes: number): string {
   }
   if (status === "ML") {
     const limit = formatBytes(memoryBytes);
-    return requestedBytes === undefined
-      ? `Превышен лимит памяти в ${limit}`
-      : `Запрошено ${formatBytes(requestedBytes)} при лимите в ${limit}`;
+    if (requestedBytes === undefined) {
+      return `Превышен лимит памяти в ${limit}`;
+    }
+    const size = formatBytes(requestedBytes);
+    return requestedBytes > memoryBytes
+      ? `Запрошено ${size} при лимите в ${limit}`
+      : `Не удалось выделить ещё ${size} при лимите в ${limit}`;
   }
   return stderr;
 }

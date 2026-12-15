@@ -2,7 +2,7 @@ import { type JSX, useId } from "react";
 
 import type { LocalTest } from "@better-judge/contract";
 
-import { CheckboxToggle } from "../screens/parts/checkbox-toggle.tsx";
+import { CheckboxToggle } from "../kit/primitives/checkbox-toggle.tsx";
 
 export const WorkspaceTestFields = ({
   test,

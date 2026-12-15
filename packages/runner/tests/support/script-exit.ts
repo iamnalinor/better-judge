@@ -8,15 +8,21 @@ async function checkNativeTraps(run: Run): Promise<void> {
   const tests = await executed(run, {
     family: "c",
     source: `#include <stdio.h>
+static int recurse(int n);
+static int (*volatile call)(int) = recurse;
+static int recurse(int n) { return n ? 1 + call(n - 1) : 0; }
 int main(void) {
     int x = getchar();
+    if (x == 'e') return -1;
+    if (x == 'f') return 256;
+    if (x == 'g') return recurse(1000000);
     if (x == 'a') __builtin_trap();
     if (x == 'b') fputs("my diagnostic", stderr);
     if (x == 'c') return *(volatile int *)0x7ffffff0;
     volatile int zero = 0;
     return x / zero;
 }`,
-    tests: ["a", "b", "c", "d"].map((input) => ({ id: input, input })),
+    tests: ["a", "b", "c", "d", "e", "f", "g"].map((input) => ({ id: input, input })),
   });
   assert.deepEqual(
     tests.map(({ verdict, stderr }) => [verdict, stderr]),
@@ -25,6 +31,9 @@ int main(void) {
       ["RT", "my diagnostic"],
       ["RT", "WebAssembly: memory access out of bounds"],
       ["RT", "WebAssembly: divide by zero"],
+      ["RT", "Программа завершилась с кодом 255"],
+      ["unchecked", ""],
+      ["RT", "WebAssembly: переполнение стека"],
     ],
   );
 }
@@ -58,6 +67,14 @@ export async function checkCustomFailures(run: Run): Promise<void> {
   });
   assert.equal(allocation?.verdict, "ML");
   assert.equal(allocation.stderr, "Запрошено 42 МБ при лимите в 41 МБ");
+  const [small] = await executed(run, {
+    family: "c",
+    source: "#include <stdlib.h>\nint main(void){for(;;){void *volatile p = malloc(1024*1024);}}",
+    limits: { timeMs: 2000, memoryBytes: 8 * 1024 * 1024 },
+    tests,
+  });
+  assert.equal(small?.verdict, "ML");
+  assert.equal(small.stderr, "Не удалось выделить ещё 1 МБ при лимите в 8 МБ");
   const [normal] = await executed(run, {
     family: "python",
     source: "print(42)",

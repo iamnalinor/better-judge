@@ -185,7 +185,9 @@ describe("workspace shared LocalRunPanel integration", () => {
       input: "",
       expectCrash: true,
     });
-    expect(await screen.findByText("Ожидалась ошибка выполнения (RT)")).toBeVisible();
+    expect(
+      await screen.findByText("Программа должна была упасть, но завершилась без ошибки"),
+    ).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: "Показать дифф" })).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Тесты 2" }));
     await user.click(screen.getByRole("checkbox", checkbox));

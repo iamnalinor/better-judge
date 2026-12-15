@@ -11,7 +11,7 @@ import {
 
 import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx";
 import { VerdictText } from "../kit/display/verdict.tsx";
-import { CheckboxToggle } from "../screens/parts/checkbox-toggle.tsx";
+import { CheckboxToggle } from "../kit/primitives/checkbox-toggle.tsx";
 import { CopyIcon } from "../screens/parts/copy-icon.tsx";
 import { plural } from "../screens/parts/format.ts";
 import { DiffView } from "./diff-view.tsx";
@@ -25,9 +25,11 @@ export type LocalRunResultProps = {
 
 type FailureVerdict = "ML" | "RT" | "TL" | "WA";
 
-const FAILURE_RU: Readonly<Record<"ML" | "RT" | "TL", string>> = {
+const crashOutcome = {
+  OK: "Программа упала, как ожидалось",
+  WA: "Программа должна была упасть, но завершилась без ошибки",
+  RT: "Превышен лимит вывода",
   ML: "Превышен лимит памяти",
-  RT: "Ошибка выполнения",
   TL: "Превышен лимит времени",
 };
 
@@ -36,37 +38,38 @@ const failureOf = (test: LocalTestResult): FailureVerdict | undefined =>
 
 /** Keep any output received before a failure, without grading partial data. */
 const cellDataOf = (test: LocalTestResult, input: string): TestDataCellInput => {
-  const failure = failureOf(test);
-  if (failure === "RT" || failure === "TL" || failure === "ML") {
-    return {
-      input,
-      got:
-        test.stdout.length === 0 && test.stderr.length === 0
-          ? null
-          : withoutFinalNewline(test.stdout),
-      isComparisonIncomplete: true,
-      signal: FAILURE_RU[failure],
-      ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
-    };
-  }
+  const hasTimeoutWithoutOutput = test.verdict === "TL" && test.stdout === "";
   return {
     input,
-    got: withoutFinalNewline(test.stdout),
+    got: hasTimeoutWithoutOutput ? null : withoutFinalNewline(test.stdout),
+    ...(hasTimeoutWithoutOutput && { signal: "Превышен лимит времени" }),
     ...(test.expected !== undefined && { expected: withoutFinalNewline(test.expected) }),
+    isComparisonIncomplete: test.verdict === "RT" || test.verdict === "TL" || test.verdict === "ML",
   };
 };
 
-const LocalStderr = ({ value }: { readonly value: string }): JSX.Element => {
-  const text = redactStderrSecrets(value);
+const LocalStderr = ({ test }: { readonly test: LocalTestResult }): JSX.Element => {
+  const isError =
+    test.verdict === "RT" ||
+    test.verdict === "ML" ||
+    test.verdict === "TL" ||
+    ("expectCrash" in test && test.verdict === "OK");
+  const title = isError ? "Ошибка" : "Диагностика";
+  const text = redactStderrSecrets(test.stderr);
   const textRef = useRef<HTMLPreElement>(null);
   return (
     <div className="min-w-0">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-caption text-faint">
-        <span className="text-bad">Ошибка</span>
-        <CopyIcon compact copySource={textRef} text={text} title="Скопировать ошибку" />
+        <span className={isError ? "text-bad" : undefined}>{title}</span>
+        <CopyIcon
+          compact
+          copySource={textRef}
+          text={text}
+          title={isError ? "Скопировать ошибку" : "Скопировать диагностику"}
+        />
       </div>
       <pre
-        aria-label="Ошибка"
+        aria-label={title}
         className="m-0 max-h-56 overflow-auto rounded-md bg-wash2 px-3 py-2 font-mono text-caption wrap-break-word whitespace-pre-wrap"
         ref={textRef}
         role="region"
@@ -214,20 +217,14 @@ const ExecutedBody = ({
         tests={tests}
       />
       {"expectCrash" in current && (
-        <span className="text-footnote text-muted">
-          {current.verdict === "OK"
-            ? "Программа упала, как ожидалось"
-            : "Ожидалась ошибка выполнения (RT)"}
-        </span>
+        <span className="text-footnote text-muted">{crashOutcome[current.verdict]}</span>
       )}
       {canDiff && showDiff ? (
         <DiffView actual={current.stdout} expected={current.expected} key={`${current.id}:diff`} />
       ) : (
         <DataCells data={cellDataOf(current, inputById.get(current.id) ?? "")} key={current.id} />
       )}
-      {current.stderr.length > 0 && (
-        <LocalStderr key={`${current.id}:stderr`} value={current.stderr} />
-      )}
+      {current.stderr.length > 0 && <LocalStderr key={`${current.id}:stderr`} test={current} />}
     </>
   );
 };

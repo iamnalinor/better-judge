@@ -144,12 +144,17 @@ const StreamErrorAlert = ({
     </div>
   );
 
-const CompactTestMetrics = ({ test }: { readonly test: TestWithOptionalData }): JSX.Element => (
-  <div className="flex gap-4 text-caption text-faint">
-    <span>Время: {formatTimeMs(test.timeMs)}</span>
-    <span>Память: {formatMemoryBytes(test.memoryBytes)}</span>
-  </div>
-);
+const CompactTestMetrics = ({
+  test,
+}: {
+  readonly test: TestWithOptionalData;
+}): JSX.Element | null =>
+  test.timeMs === undefined && test.memoryBytes === undefined ? null : (
+    <div className="flex gap-4 text-caption text-faint">
+      {test.timeMs !== undefined && <span>Время: {formatTimeMs(test.timeMs)}</span>}
+      {test.memoryBytes !== undefined && <span>Память: {formatMemoryBytes(test.memoryBytes)}</span>}
+    </div>
+  );
 
 export type TestDetailBodyProps = {
   readonly test: TestWithOptionalData;

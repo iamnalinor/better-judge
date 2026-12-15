@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from "react";
 
-import { Check } from "../../kit/primitives/icons.tsx";
+import { Check } from "./icons.tsx";
 
 export const CheckboxToggle = ({
   children,
@@ -14,7 +14,7 @@ export const CheckboxToggle = ({
   readonly onToggle: (isChecked: boolean) => void;
 }): JSX.Element => (
   <label
-    className={`bj-press flex h-8 cursor-pointer items-center gap-2 rounded-md border pr-2.5 pl-2 text-footnote text-ink select-none ${checked ? "border-rule2 bg-wash" : "border-rule bg-card not-disabled:hover:bg-wash"} ${className}`.trim()}
+    className={`bj-press flex h-8 cursor-pointer items-center gap-2 rounded-md border pr-2.5 pl-2 text-footnote text-ink select-none ${checked ? "border-rule2 bg-wash" : "border-rule bg-card hover:bg-wash"} ${className}`.trim()}
   >
     <input
       checked={checked}

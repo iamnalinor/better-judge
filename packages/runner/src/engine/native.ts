@@ -17,6 +17,9 @@ function trapDiagnostic(error: unknown, result: Execution): string {
   if (result.status !== "RT" || result.overflow !== undefined || result.stderr !== "") {
     return result.stderr;
   }
+  if (error instanceof RangeError && /call stack/iu.test(error.message)) {
+    return "WebAssembly: переполнение стека";
+  }
   return error instanceof WebAssembly.RuntimeError ? `WebAssembly: ${error.message}` : "";
 }
 async function execute(program: ArrayBuffer, input: string): Promise<Execution> {
@@ -44,7 +47,8 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
   }
   const before = performance.now();
   try {
-    const exitCode = wasi.start({ exports: { memory, _start: start } });
+    // Match the low byte observed by a Unix parent process and by the Python runner.
+    const exitCode = wasi.start({ exports: { memory, _start: start } }) & 255;
     return { ...output.finish(exitCode === 0 ? "ok" : "RT", performance.now() - before), exitCode };
   } catch (error) {
     const status = requestedBytes === undefined ? "RT" : "ML";

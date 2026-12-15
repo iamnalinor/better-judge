@@ -54,6 +54,10 @@ export const buildSampleTests = (samples: readonly SampleTest[]): readonly Local
     ...(sample.expected !== undefined && { expected: sample.expected }),
   }));
 
+/** Keep the expected text in the draft only while a crash is expected. */
+export const prepareLocalTest = (test: LocalTest): LocalTest =>
+  test.expectCrash === true ? { id: test.id, input: test.input, expectCrash: true } : test;
+
 /** Builds a single custom LocalTest, strictly distinguishing expected: "" from undefined. */
 export const buildCustomTest = (input: string, expected: string | undefined): LocalTest => ({
   id: "custom",

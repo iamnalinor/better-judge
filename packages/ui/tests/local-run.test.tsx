@@ -345,7 +345,7 @@ describe("LocalRunPanel", () => {
             kind: "executed",
             approximate: false,
             tests: [
-              { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
+              { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "debug" },
               { id: "sample-2", expected: "2", verdict: "WA", stdout: "99", stderr: "" },
               {
                 id: "sample-3",
@@ -398,6 +398,9 @@ describe("LocalRunPanel", () => {
     expect(screen.getByText("before crash")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(text);
+    await user.click(screen.getByRole("button", { name: "Тест 1", pressed: false }));
+    expect(screen.getByRole("region", { name: "Диагностика" })).toHaveTextContent("debug");
+    expect(screen.queryByText("Ошибка")).toBeNull();
     app.dispose();
   });
 

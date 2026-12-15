@@ -64,7 +64,7 @@ describe("CodeEditor", () => {
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код решения" });
     expect(textarea).toHaveValue("int ");
-    expect(textarea.style.paddingLeft).toContain("3ch");
+    expect(textarea.style.paddingLeft).toBe("calc(12px + round(3ch, 1px))");
 
     await user.click(textarea);
     await user.type(textarea, "x = 1;");

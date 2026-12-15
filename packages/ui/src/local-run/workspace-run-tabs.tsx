@@ -17,7 +17,7 @@ import type { TestTone } from "./local-run-tones.ts";
 import { Plus, X } from "../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../kit/primitives/kbd.tsx";
 import { Tabs } from "../kit/primitives/tabs.tsx";
-import { formatTestLabel } from "./local-run-model.ts";
+import { formatTestLabel, prepareLocalTest } from "./local-run-model.ts";
 import { WorkspaceSelectionContext } from "./local-run-result.tsx";
 import { RunShortcuts } from "./run-shortcuts.tsx";
 import { WorkspaceTestFields } from "./workspace-test-fields.tsx";
@@ -175,11 +175,7 @@ const useWorkspaceRunControls = ({
         return;
       }
       showResult();
-      onRun(
-        tests.map((test) =>
-          test.expectCrash === true ? { id: test.id, input: test.input, expectCrash: true } : test,
-        ),
-      );
+      onRun(tests.map((test) => prepareLocalTest(test)));
     },
   }));
   return handleAddTest;

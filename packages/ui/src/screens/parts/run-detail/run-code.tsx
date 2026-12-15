@@ -10,8 +10,8 @@ import {
   useState,
 } from "react";
 
+import { CheckboxToggle } from "../../../kit/primitives/checkbox-toggle.tsx";
 import { type DiffStat, diffStat, diffText } from "../../../local-run/diff.ts";
-import { CheckboxToggle } from "../checkbox-toggle.tsx";
 import { CopyIcon } from "../copy-icon.tsx";
 import { CodeBody, DiffBody } from "./code-lines.tsx";
 
