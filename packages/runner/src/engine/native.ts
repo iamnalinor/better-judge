@@ -13,6 +13,12 @@ function stdin(text: string): OpenFile {
   const data = new TextEncoder().encode(text);
   return new OpenFile(new File(data, { readonly: true }));
 }
+function trapDiagnostic(error: unknown, result: Execution): string {
+  if (result.status !== "RT" || result.overflow !== undefined || result.stderr !== "") {
+    return result.stderr;
+  }
+  return error instanceof WebAssembly.RuntimeError ? `WebAssembly: ${error.message}` : "";
+}
 async function execute(program: ArrayBuffer, input: string): Promise<Execution> {
   const output = new OutputCapture();
   // The program's allocator wrappers note the limit and trap right after: a trap passes every
@@ -40,9 +46,10 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
   try {
     const exitCode = wasi.start({ exports: { memory, _start: start } });
     return { ...output.finish(exitCode === 0 ? "ok" : "RT", performance.now() - before), exitCode };
-  } catch {
+  } catch (error) {
     const status = requestedBytes === undefined ? "RT" : "ML";
-    return { ...output.finish(status, performance.now() - before), requestedBytes };
+    const result = output.finish(status, performance.now() - before);
+    return { ...result, stderr: trapDiagnostic(error, result), requestedBytes };
   }
 }
 function startNative(): void {

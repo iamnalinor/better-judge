@@ -4,7 +4,33 @@ import { executed } from "./verdict.ts";
 
 type Run = Window["judge"]["run"];
 
+async function checkNativeTraps(run: Run): Promise<void> {
+  const tests = await executed(run, {
+    family: "c",
+    source: `#include <stdio.h>
+int main(void) {
+    int x = getchar();
+    if (x == 'a') __builtin_trap();
+    if (x == 'b') fputs("my diagnostic", stderr);
+    if (x == 'c') return *(volatile int *)0x7ffffff0;
+    volatile int zero = 0;
+    return x / zero;
+}`,
+    tests: ["a", "b", "c", "d"].map((input) => ({ id: input, input })),
+  });
+  assert.deepEqual(
+    tests.map(({ verdict, stderr }) => [verdict, stderr]),
+    [
+      ["RT", "WebAssembly: unreachable"],
+      ["RT", "my diagnostic"],
+      ["RT", "WebAssembly: memory access out of bounds"],
+      ["RT", "WebAssembly: divide by zero"],
+    ],
+  );
+}
+
 export async function checkCustomFailures(run: Run): Promise<void> {
+  await checkNativeTraps(run);
   const tests = [{ id: "custom", input: "" }];
   const [native] = await executed(run, {
     family: "c",

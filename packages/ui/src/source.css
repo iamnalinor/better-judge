@@ -828,6 +828,16 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
     transform: skewX(-10deg);
   }
 
+  /* The shear moves low punctuation left and the top of a base letter right.
+     Reserve space at the edges of italic indices without changing KaTeX. */
+  [data-bj-statement] sub:has(> .bj-statement-italic-word) {
+    margin-inline-end: 0.16em;
+  }
+
+  [data-bj-statement] sup:has(> .bj-statement-italic-word) {
+    margin-inline-start: 0.12em;
+  }
+
   /* KaTeX math blocks. */
   .math-display {
     display: block;
