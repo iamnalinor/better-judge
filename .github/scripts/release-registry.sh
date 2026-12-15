@@ -9,9 +9,19 @@ view() {
   npm view "$@" --prefer-online --registry "$REGISTRY"
 }
 
+view_pkg_field() {
+  local field="$1"
+  local out
+  out="$(view "$PACKAGE" "$field" --json)"
+  if [[ -z "$out" ]]; then
+    out="$(view "$PACKAGE@next" "$field" --json)"
+  fi
+  printf '%s' "$out"
+}
+
 if [[ "$mode" == status ]]; then
   # Read the package's complete version list. A failed lookup is not proof of absence.
-  view "$PACKAGE" versions --json | node -e '
+  view_pkg_field versions | node -e '
     const versions = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const list = typeof versions === "string" ? [versions] : versions;
     if (!Array.isArray(list) || list.length === 0 || !list.every(v => typeof v === "string"))
@@ -30,13 +40,13 @@ verifier="$(dirname "$0")/verify-release-archive.sh"
 
 # For a retry, require the original release's attestation before accepting registry bytes.
 bash "$verifier" "$archive" "$integrity" "$release"
-before="$(view "$PACKAGE" dist-tags --json)"
+before="$(view_pkg_field dist-tags)"
 case "$published" in
   true) echo "Version $VERSION already exists. Verifying registry readback." ;;
   false) npm publish "$archive" --ignore-scripts --tag next --registry "$REGISTRY" ;;
   *) echo "Invalid registry version status" >&2; exit 1 ;;
 esac
-after="$(view "$PACKAGE" dist-tags --json)"
+after="$(view_pkg_field dist-tags)"
 BEFORE="$before" AFTER="$after" node -e '
   const before = JSON.parse(process.env.BEFORE);
   const after = JSON.parse(process.env.AFTER);

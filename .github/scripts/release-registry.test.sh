@@ -6,7 +6,7 @@ trap 'rm -rf "$fixture"' EXIT
 export PATH="$fixture:$PATH"
 export FIXTURE="$fixture" PACKAGE="@fixture/better-judge" VERSION="0.1.0" REGISTRY="https://registry.invalid"
 export FIXTURE_RELEASE=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-export FIXTURE_ATTESTED=true FIXTURE_VERSIONS_FAIL=false FIXTURE_TAG_FAIL=false FIXTURE_METADATA_FAIL=false FIXTURE_PACK_FAIL=true
+export FIXTURE_ATTESTED=true FIXTURE_VERSIONS_FAIL=false FIXTURE_TAG_FAIL=false FIXTURE_METADATA_FAIL=false FIXTURE_PACK_FAIL=true FIXTURE_NO_LATEST=false
 
 script="$(dirname "$0")/release-registry.sh"
 archive="$fixture/better-judge.tgz"
@@ -23,10 +23,18 @@ set -euo pipefail
 case "${1-}:${3-}" in
   view:versions)
     [[ "$FIXTURE_VERSIONS_FAIL" == false ]] || exit 1
+    if [[ "$FIXTURE_NO_LATEST" == true && "$2" == "$PACKAGE" ]]; then exit 0; fi
     if [[ -f "$FIXTURE/wrote" ]]; then printf '["0.0.7","%s"]\n' "$VERSION"; else echo '"0.0.7"'; fi
     ;;
   view:dist-tags)
-    if [[ -f "$FIXTURE/wrote" && "$FIXTURE_TAG_FAIL" == false ]]; then
+    if [[ "$FIXTURE_NO_LATEST" == true && "$2" == "$PACKAGE" ]]; then exit 0; fi
+    if [[ "$FIXTURE_NO_LATEST" == true ]]; then
+      if [[ -f "$FIXTURE/wrote" && "$FIXTURE_TAG_FAIL" == false ]]; then
+        printf '{"next":"%s"}\n' "$VERSION"
+      else
+        echo '{"next":"0.0.7"}'
+      fi
+    elif [[ -f "$FIXTURE/wrote" && "$FIXTURE_TAG_FAIL" == false ]]; then
       printf '{"latest":"0.0.7","next":"%s"}\n' "$VERSION"
     else
       echo '{"latest":"0.0.7","next":"0.0.7"}'
@@ -72,6 +80,9 @@ finish true
 FIXTURE_ATTESTED=false reject finish true
 FIXTURE_TAG_FAIL=true reject finish true
 FIXTURE_METADATA_FAIL=true reject finish true
+# Also verify packages that only have a `next` dist-tag (no `latest`), where `npm view <pkg>` prints nothing.
+FIXTURE_NO_LATEST=true bash "$script" status | grep -Fx true >/dev/null
+FIXTURE_NO_LATEST=true finish true
 printf 'modified registry archive' > "$fixture/wrote"
 reject finish true
 [[ "$(cat "$fixture/publish-calls")" == publish ]]
