@@ -12,6 +12,7 @@ import {
 import { DataCells, type TestDataCellInput } from "../kit/display/data-cells.tsx";
 import { VerdictText } from "../kit/display/verdict.tsx";
 import { CopyIcon } from "../screens/parts/copy-icon.tsx";
+import { DiffToggle } from "../screens/parts/diff-toggle.tsx";
 import { plural } from "../screens/parts/format.ts";
 import { DiffView } from "./diff-view.tsx";
 import { withoutFinalNewline } from "./diff.ts";
@@ -122,7 +123,7 @@ const TestPillBar = ({
   readonly canDiff: boolean;
   readonly currentId: string;
   readonly onSelect: (id: string) => void;
-  readonly onToggleDiff: () => void;
+  readonly onToggleDiff: (isChecked: boolean) => void;
   readonly showDiff: boolean;
   readonly tests: readonly LocalTestResult[];
 }): JSX.Element => (
@@ -150,14 +151,9 @@ const TestPillBar = ({
       );
     })}
     {canDiff && (
-      <button
-        aria-pressed={showDiff}
-        className="bj-press hit-44 relative ml-auto h-8 rounded-md border border-rule bg-card px-2.5 text-footnote text-muted hover:text-ink"
-        onClick={onToggleDiff}
-        type="button"
-      >
-        {showDiff ? "Поля" : "Сравнить"}
-      </button>
+      <DiffToggle className="ml-auto" isShowingDiff={showDiff} onToggle={onToggleDiff}>
+        Показать дифф
+      </DiffToggle>
     )}
   </div>
 );
@@ -193,9 +189,7 @@ const ExecutedBody = ({
         canDiff={canDiff}
         currentId={current.id}
         onSelect={setSelectedId}
-        onToggleDiff={() => {
-          setShowDiff((prev) => !prev);
-        }}
+        onToggleDiff={setShowDiff}
         showDiff={showDiff}
         tests={tests}
       />

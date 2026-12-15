@@ -217,11 +217,6 @@ const DataCellBox = ({
             // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed lines of one snapshot
             key={lineIndex}
           >
-            {cell.lines.length > 1 && (
-              <span className="inline-block w-6 pr-2.5 text-right text-faint select-none">
-                {lineIndex + 1}
-              </span>
-            )}
             {line.text.length > 0 ? line.text : " "}
           </div>
         ))

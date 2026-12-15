@@ -243,6 +243,23 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("runs on the shortcut from anywhere on the page, not only in the editor", async () => {
+    const run = vi.fn<Runner["run"]>(() =>
+      Promise.resolve({
+        kind: "executed",
+        approximate: false,
+        tests: [{ id: "sample-1", verdict: "OK", stdout: "5\n", expected: "5", stderr: "" }],
+      }),
+    );
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    await screen.findByRole("button", { name: "Запустить" });
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: "Enter" });
+    await vi.waitFor(() => {
+      expect(run).toHaveBeenCalledOnce();
+    });
+    app.dispose();
+  });
+
   it.each([false, true])("disables repeat runs and shows the verdict (wide: %s)", async (wide) => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       addEventListener: () => undefined,
