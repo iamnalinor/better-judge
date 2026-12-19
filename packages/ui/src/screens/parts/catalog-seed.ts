@@ -8,6 +8,8 @@ import { contestQueryKeys } from "../../app/query-keys.ts";
 export type CatalogSeed = {
   /** The contest's logout epoch when the row started loading. */
   readonly logoutEpoch: number;
+  /** When the row asked for its runs and deadlines; the row itself lands after its slowest read. */
+  readonly readStartedAt: number;
   readonly runs: readonly RunSummary[] | undefined;
   readonly loadedDeadlines: readonly DeadlineNote[] | undefined;
 };
@@ -25,13 +27,15 @@ const usableState = (app: ContestApp, ref: ContestRef, userId: string) => {
     contestQueryKeys.catalogPreview(ref, userId),
   );
   const seed = state?.data;
-  return state === undefined ||
-    seed === undefined ||
-    state.isInvalidated ||
+  if (state === undefined || seed === undefined) {
+    return null;
+  }
+  const updatedAt = Math.min(seed.readStartedAt, state.dataUpdatedAt);
+  return state.isInvalidated ||
     seed.logoutEpoch !== app.getLogoutEpoch(ref) ||
-    Date.now() - state.dataUpdatedAt >= SEED_FRESH_MS
+    Date.now() - updatedAt >= SEED_FRESH_MS
     ? null
-    : { seed, updatedAt: state.dataUpdatedAt };
+    : { seed, updatedAt };
 };
 
 /**

@@ -156,6 +156,7 @@ const loadPreview = async (
     const { problems } = await summary;
     return await session.variant?.load(signal, problems);
   };
+  const readStartedAt = Date.now();
   const [status, runs, variant, deadlines] = await Promise.allSettled([
     summary,
     session.runs({}, signal),
@@ -172,6 +173,7 @@ const loadPreview = async (
     variant: variant.status === "fulfilled" ? variant.value : undefined,
     deadlines: loadedDeadlines ?? [],
     loadedDeadlines,
+    readStartedAt,
     requiresName,
   };
 };

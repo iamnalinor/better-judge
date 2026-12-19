@@ -33,7 +33,9 @@ const runs: readonly RunSummary[] = [
 const deadline: DeadlineNote = { at: Date.now() + 86_400_000, title: "Срок контеста" };
 const otherUser: UserIdentity = { id: "another-user", login: "other", displayName: "Другой" };
 
-const setup = (options: { readonly failDeadlines?: boolean } = {}) => {
+const setup = (
+  options: { readonly failDeadlines?: boolean; readonly loadVariant?: () => Promise<never[]> } = {},
+) => {
   const loadRuns = vi.fn<ContestSession["runs"]>().mockResolvedValue(runs);
   const loadDeadlines = vi.fn<() => Promise<readonly DeadlineNote[]>>();
   if (options.failDeadlines === true) {
@@ -49,7 +51,7 @@ const setup = (options: { readonly failDeadlines?: boolean } = {}) => {
         Promise.resolve({ ref, title: "Контест", problems: [mine, hidden], languages: [] }),
     }),
     runs: loadRuns,
-    variant: { load: () => Promise.resolve([mine.id]) },
+    variant: { load: options.loadVariant ?? (() => Promise.resolve([mine.id])) },
     deadlines: { load: loadDeadlines },
   });
   const login = vi.fn<AccountAccess["login"]>((_instance, input) => {
@@ -117,11 +119,13 @@ it("opens a contest right after the catalog without reading its runs and deadlin
     // The seed keeps every run, not just the variant's: the screen filters on its own.
     expect(screen.getByLabelText("runs")).toHaveTextContent("7,9");
     expect(screen.getByLabelText("deadlines")).toHaveTextContent("1");
+    // The screen's runs are as old as the row's read of them.
     expect(
       app.queryClient.getQueryState(contestQueryKeys.runs(ref, TEST_USER.id))?.dataUpdatedAt,
     ).toBe(
-      app.queryClient.getQueryState(contestQueryKeys.catalogPreview(ref, TEST_USER.id))
-        ?.dataUpdatedAt,
+      app.queryClient.getQueryData<{ readStartedAt: number }>(
+        contestQueryKeys.catalogPreview(ref, TEST_USER.id),
+      )?.readStartedAt,
     );
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(app.queryClient.isFetching()).toBe(0);
@@ -210,6 +214,28 @@ it("does not reuse another user's preview", async () => {
       expect(loadRuns).toHaveBeenCalledTimes(2);
     });
   } finally {
+    app.dispose();
+  }
+});
+
+it("ages the seeded runs from when the row asked for them, not from when the row finished", async () => {
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  // The variant answers 20 seconds after the runs, which were read at the start.
+  const { app, loadRuns } = setup({
+    loadVariant: () => {
+      clock.mockReturnValue(start + 20_000);
+      return Promise.resolve([]);
+    },
+  });
+  try {
+    await openCatalog(app);
+    openScreen(app);
+    await waitFor(() => {
+      expect(loadRuns).toHaveBeenCalledTimes(2);
+    });
+  } finally {
+    clock.mockRestore();
     app.dispose();
   }
 });
