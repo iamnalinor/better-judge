@@ -246,6 +246,44 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("names the toolchain download, its start and a long compilation", async () => {
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run }, 1);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Запустить" }));
+    const notify = run.mock.calls[0]?.[0].onProgress;
+    act(() => {
+      notify?.({ phase: "download", loadedBytes: 0 });
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(/^Загрузка среды запуска$/u);
+    act(() => {
+      notify?.({ phase: "download", loadedBytes: 12.4 * 1024 * 1024 });
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Загрузка среды запуска: 12,4 МБ");
+    act(() => {
+      notify?.({ phase: "start" });
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Подготовка среды запуска");
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        notify?.({ phase: "compile" });
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Запуск");
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Компиляция");
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => {
+      deferred.resolve({ kind: "executed", approximate: false, tests: [] });
+      await deferred.promise;
+    });
+    app.dispose();
+  });
+
   it("stops the current local run and starts another without touching submission", async () => {
     const first = Promise.withResolvers<RunReport>();
     const second = Promise.withResolvers<RunReport>();
