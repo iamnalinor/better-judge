@@ -1,5 +1,9 @@
 export type HttpRequest = {
-  /** Explicitly safe to replay on a stale pooled connection. Unmarked POSTs require a fresh connection. */
+  /**
+  A safe read: it may share a pooled connection and run concurrently with other reads.
+  The transport may replay it only when no response was received. Unmarked POSTs
+  require a fresh connection.
+  */
   readonly isReadOnly?: boolean;
   readonly method: "GET" | "POST";
   readonly url: string;
