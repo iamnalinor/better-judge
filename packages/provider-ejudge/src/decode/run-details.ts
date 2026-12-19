@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-import type { RunDetails, TestData, TestDataKind } from "@better-judge/contract";
+import type {
+  RunDetails,
+  RunTestSummary,
+  TestData,
+  TestDataKind,
+  Verdict,
+} from "@better-judge/contract";
 
 import { decode, malformed, optional } from "../client/validation.ts";
 import { runSummary } from "./runs.ts";
@@ -96,6 +102,15 @@ const details = z
       .optional(),
   })
   .loose();
+// Verdicts that stop on a test, as eJudge's own failed test number covers them.
+const FAILING = new Set<Verdict["kind"]>(["WA", "TL", "WT", "ML", "RT", "PE"]);
+
+/** eJudge names the failed test only in some scoring systems; otherwise the protocol shows it. */
+const firstFailedTest = (verdict: Verdict, tests: readonly RunTestSummary[]): number | undefined =>
+  FAILING.has(verdict.kind)
+    ? tests.find((item) => FAILING.has(item.verdict.kind))?.number
+    : undefined;
+
 export function decodeRun(value: unknown): RunDetails {
   const result = decode(details, value);
   const run = {
@@ -107,8 +122,10 @@ export function decodeRun(value: unknown): RunDetails {
     return { ...run, protocolDepth: "verdict" };
   }
   const tests = visibleTests(rows);
+  const failedTest = run.failedTest ?? firstFailedTest(run.verdict, tests);
   return {
     ...run,
+    ...optional("failedTest", failedTest),
     protocolDepth: rows.some(
       (r) => r.is_visibility_full === true || Object.keys(testData(r)).length > 0,
     )

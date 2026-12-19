@@ -57,3 +57,24 @@ it("shows the run's PT code without its numeric score only when the adapter requ
   expect(verdictShortLabel(attempt)).toBe("34");
   expect(verdictDetailText(attempt)).toBe("34");
 });
+
+it.each([
+  [{ kind: "WA" }, { failedTest: 7 }, "тест 7"],
+  [{ kind: "TL" }, { failedTest: 7, passedTests: 6 }, "тест 7"],
+  [{ kind: "RT" }, { passedTests: 1 }, "пройден 1 тест"],
+  [{ kind: "WA" }, { passedTests: 3 }, "пройдено 3 теста"],
+  [{ kind: "ML" }, { passedTests: 11 }, "пройдено 11 тестов"],
+  [{ kind: "WA" }, {}, null],
+  [{ kind: "OK" }, { passedTests: 5 }, null],
+  [{ kind: "CE" }, { failedTest: 1 }, null],
+] as const)("describes a %o run with %o as %s", (verdict, tests, detail) => {
+  const attempt: RunSummary = {
+    id: runId("1"),
+    problemId: problemId("1"),
+    submittedAt: 1,
+    verdict,
+    ...tests,
+  };
+  expect(verdictDetailText(attempt)).toBe(detail);
+  expect(verdictDetailText({ ...attempt, showScores: false })).toBe(detail);
+});
