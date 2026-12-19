@@ -15,6 +15,7 @@ import { type CompilePlan, resolveCompileOptions } from "./compile/options.ts";
 import { formatBytes, formatOutputOverflow } from "./format.ts";
 import { abortError, TestTimeout, withWatchdog } from "./limits/watchdog.ts";
 import { FamilySlot } from "./pool/worker-pool.ts";
+import { guardJobProgress } from "./progress.ts";
 import { type Execution, MAX_OUTPUT, type Program } from "./protocol.ts";
 
 export type LocalRunner = Runner & {
@@ -107,7 +108,7 @@ async function runTest(
   test: LocalTest,
 ): Promise<LocalTestResult> {
   const { slot, job, signal } = context;
-  const worker = await slot.prepare(job.limits.memoryBytes, signal);
+  const worker = await slot.prepare(job.limits.memoryBytes, signal, { isRestart: true });
   const start = performance.now();
   context.logger?.debug("test");
   try {
@@ -274,8 +275,9 @@ export function createRunner(options: Options): LocalRunner {
         await slot.prepare(DEFAULT_MEMORY, active);
       });
     },
-    run: async (job, signal) => {
-      const profile = planJob(job);
+    run: async (input, signal) => {
+      const profile = planJob(input);
+      const job = guardJobProgress(input);
       return await use(
         {
           family: profile.family,

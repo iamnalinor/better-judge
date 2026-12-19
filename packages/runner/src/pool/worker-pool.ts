@@ -3,6 +3,7 @@ import type { LanguageFamily, RunProgress } from "@better-judge/contract";
 import type { Assets } from "../protocol.ts";
 
 import { abortError, withWatchdog } from "../limits/watchdog.ts";
+import { guardProgress } from "../progress.ts";
 import { loadAssets, loadFrame } from "./assets.ts";
 import { Sandbox } from "./sandbox.ts";
 
@@ -10,9 +11,13 @@ import { Sandbox } from "./sandbox.ts";
 const DOWNLOAD_STEP = 256 * 1024;
 
 type LoadProgress = Extract<RunProgress, { phase: "download" | "start" }>;
+type Subscription = { readonly notify: (progress: LoadProgress) => void };
 
 export class FamilySlot {
-  readonly #observers = new Set<(progress: LoadProgress) => void>();
+  /** One entry per subscription, so two jobs with the same handler stay subscribed separately. */
+  readonly #observers = new Set<Subscription>();
+  /** The phase of a load in progress, replayed to jobs that start waiting midway. */
+  #loading: LoadProgress | undefined;
   #sandbox: Sandbox | undefined;
   #bundle: undefined | { assets: Assets; bootstrap: string | URL };
   readonly #base: URL;
@@ -37,8 +42,9 @@ export class FamilySlot {
     };
   }
   #emit(progress: LoadProgress): void {
-    for (const observer of this.#observers) {
-      observer(progress);
+    this.#loading = progress;
+    for (const subscription of this.#observers) {
+      subscription.notify(progress);
     }
   }
   async #download(signal: AbortSignal): Promise<Assets> {
@@ -88,12 +94,21 @@ export class FamilySlot {
   }
   /** Loading serves every queued job, so each one that waits can show how it goes. */
   observe(observer: (progress: LoadProgress) => void): () => void {
-    this.#observers.add(observer);
+    const subscription = { notify: guardProgress(observer) };
+    this.#observers.add(subscription);
+    if (this.#loading !== undefined) {
+      subscription.notify(this.#loading);
+    }
     return () => {
-      this.#observers.delete(observer);
+      this.#observers.delete(subscription);
     };
   }
-  async prepare(memoryBytes: number, signal: AbortSignal): Promise<Sandbox> {
+  /** A sandbox replaced between the tests of a running job is part of that test, not a load. */
+  async prepare(
+    memoryBytes: number,
+    signal: AbortSignal,
+    { isRestart = false }: { isRestart?: boolean } = {},
+  ): Promise<Sandbox> {
     if (
       this.#sandbox !== undefined &&
       !this.#sandbox.isClosed &&
@@ -102,27 +117,33 @@ export class FamilySlot {
       return this.#sandbox;
     }
     this.reset();
-    return await withWatchdog({ stage: "load" }, signal, async (deadline) => {
-      if (this.#bundle === undefined) {
-        const [assets, bootstrap] = await Promise.all([
-          this.#download(deadline),
-          loadFrame(this.#base, deadline),
-        ]);
-        this.#bundle = { assets, bootstrap };
-      }
-      const { assets, bootstrap } = this.#bundle;
-      deadline.throwIfAborted();
-      this.#emit({ phase: "start" });
-      const worker = new Sandbox();
-      this.#sandbox = worker;
-      const script = assets["engine.js"];
-      if (script === undefined) {
-        throw new Error("No engine in asset manifest");
-      }
-      await worker.start(bootstrap, new Uint8Array(script).slice().buffer, deadline);
-      await worker.load(assets, memoryBytes, deadline);
-      return worker;
-    });
+    try {
+      return await withWatchdog({ stage: "load" }, signal, async (deadline) => {
+        if (this.#bundle === undefined) {
+          const [assets, bootstrap] = await Promise.all([
+            this.#download(deadline),
+            loadFrame(this.#base, deadline),
+          ]);
+          this.#bundle = { assets, bootstrap };
+        }
+        const { assets, bootstrap } = this.#bundle;
+        deadline.throwIfAborted();
+        if (!isRestart) {
+          this.#emit({ phase: "start" });
+        }
+        const worker = new Sandbox();
+        this.#sandbox = worker;
+        const script = assets["engine.js"];
+        if (script === undefined) {
+          throw new Error("No engine in asset manifest");
+        }
+        await worker.start(bootstrap, new Uint8Array(script).slice().buffer, deadline);
+        await worker.load(assets, memoryBytes, deadline);
+        return worker;
+      });
+    } finally {
+      this.#loading = undefined;
+    }
   }
   reset(): void {
     this.#sandbox?.dispose();

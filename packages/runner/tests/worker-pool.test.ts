@@ -32,7 +32,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("tells every observer how much of the toolchain has arrived, then that it starts", async () => {
+it("tells an observer how much of the toolchain has arrived, then that it starts", async () => {
   vi.mocked(loadAssets).mockImplementation(async (_family, { onBytes }) => {
     for (let part = 0; part < 12; part += 1) {
       onBytes?.(MIB / 8);
@@ -61,4 +61,58 @@ it("tells every observer how much of the toolchain has arrived, then that it sta
   });
   await slot.prepare(64 * MIB, new AbortController().signal);
   expect(later).toEqual([]);
+});
+
+it("brings an observer that subscribes midway up to the current phase", async () => {
+  const slot = new FamilySlot(new URL("https://assets.example/"), "cpp");
+  const early: RunProgress[] = [];
+  const late: RunProgress[] = [];
+  slot.observe((progress) => {
+    early.push(progress);
+  });
+  vi.mocked(loadAssets).mockImplementation(async (_family, { onBytes }) => {
+    onBytes?.(MIB);
+    slot.observe((progress) => {
+      late.push(progress);
+    });
+    await Promise.resolve();
+    return { "engine.js": new ArrayBuffer(1) };
+  });
+  await slot.prepare(64 * MIB, new AbortController().signal);
+  expect(early).toEqual([
+    { phase: "download", loadedBytes: 0 },
+    { phase: "download", loadedBytes: MIB },
+    { phase: "start" },
+  ]);
+  expect(late).toEqual([{ phase: "download", loadedBytes: MIB }, { phase: "start" }]);
+});
+
+it("keeps loading when one observer throws and leaves the others subscribed", async () => {
+  vi.mocked(loadAssets).mockResolvedValue({ "engine.js": new ArrayBuffer(1) });
+  const slot = new FamilySlot(new URL("https://assets.example/"), "cpp");
+  const seen: RunProgress[] = [];
+  const handler = (progress: RunProgress) => {
+    seen.push(progress);
+  };
+  slot.observe(() => {
+    throw new Error("Host handler failed");
+  });
+  const stopFirst = slot.observe(handler);
+  slot.observe(handler);
+  stopFirst();
+  await slot.prepare(64 * MIB, new AbortController().signal);
+  expect(seen).toEqual([{ phase: "download", loadedBytes: 0 }, { phase: "start" }]);
+});
+
+it("does not report a sandbox restart between tests as loading", async () => {
+  vi.mocked(loadAssets).mockResolvedValue({ "engine.js": new ArrayBuffer(1) });
+  const slot = new FamilySlot(new URL("https://assets.example/"), "python");
+  await slot.prepare(64 * MIB, new AbortController().signal);
+  const seen: RunProgress[] = [];
+  slot.observe((progress) => {
+    seen.push(progress);
+  });
+  slot.reset();
+  await slot.prepare(64 * MIB, new AbortController().signal, { isRestart: true });
+  expect(seen).toEqual([]);
 });
