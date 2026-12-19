@@ -111,11 +111,11 @@ type RetryHandler = (event: MouseEvent<HTMLButtonElement>) => unknown;
 
 export type RetryButtonProps = Pick<ButtonProps, "size"> & {
   /** A returned promise keeps the button busy until it settles. */
-  readonly onClick?: RetryHandler;
+  readonly onClick?: RetryHandler | undefined;
   /** An attempt the caller started is still running. */
   readonly isPending?: boolean;
   /** When the server allows another attempt. Until then the button counts down and stays disabled. */
-  readonly retryAt?: number;
+  readonly retryAt?: number | undefined;
   /** Secondary when the screen offers a more reliable way forward, such as a new sign-in. */
   readonly variant?: ButtonVariant;
 };
