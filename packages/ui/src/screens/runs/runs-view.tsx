@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, useState } from "react";
 
 import type { ContestRef, ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
@@ -144,6 +144,24 @@ const compareRunsDesc = (a: RunSummary, b: RunSummary): number => {
   return timeDiff === 0 ? b.id.localeCompare(a.id, undefined, { numeric: true }) : timeDiff;
 };
 
+/** The last error of a query that has no data yet, kept while its repeated read is pending. */
+const useRetainedFailure = (query: {
+  readonly isError: boolean;
+  readonly isPending: boolean;
+  readonly error: unknown;
+}): undefined | { readonly error: unknown } => {
+  const [retained, setRetained] = useState<{ readonly error: unknown }>();
+  if (retained?.error !== query.error && query.isError) {
+    setRetained({ error: query.error });
+  } else if (retained !== undefined && !query.isError && !query.isPending) {
+    setRetained(undefined);
+  }
+  if (query.isError) {
+    return { error: query.error };
+  }
+  return query.isPending ? retained : undefined;
+};
+
 const RunsScreenBody = ({
   contestId,
   contestRef,
@@ -157,6 +175,7 @@ const RunsScreenBody = ({
 
   const statusQuery = useContestStatusQuery(contestRef);
   const runsQuery = useRunsQuery(contestRef);
+  const failure = useRetainedFailure(runsQuery);
   const orderedRuns = (runsQuery.data ?? []).toSorted(compareRunsDesc);
 
   const activeRun = findActiveRun(runsQuery.data);
@@ -166,12 +185,18 @@ const RunsScreenBody = ({
     poll: true,
   });
 
-  if (runsQuery.isPending) {
+  // A repeated read with nothing cached turns the query pending again and clears its error;
+  // the panel stays, with a busy button, until the read settles.
+  if (failure === undefined && runsQuery.isPending) {
     return <RunsSkeleton />;
   }
-  if (runsQuery.isError) {
+  if (failure !== undefined) {
     return (
-      <PageQueryError error={runsQuery.error} onRetry={async () => await runsQuery.refetch()} />
+      <PageQueryError
+        error={failure.error}
+        isRetrying={runsQuery.isFetching}
+        onRetry={async () => await runsQuery.refetch()}
+      />
     );
   }
 
