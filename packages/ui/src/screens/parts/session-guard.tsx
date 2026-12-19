@@ -37,6 +37,7 @@ const OpenContest = ({
 }): JSX.Element => {
   const { account } = useContestApp();
   const [failure, setFailure] = useState<null | { readonly error: unknown }>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let isCurrent = true;
@@ -47,6 +48,10 @@ const OpenContest = ({
         // AccountStore clears expired accounts. The guard then uses the usual login URL.
         if (isCurrent) {
           setFailure({ error });
+        }
+      } finally {
+        if (isCurrent) {
+          setIsRetrying(false);
         }
       }
     };
@@ -61,8 +66,9 @@ const OpenContest = ({
   ) : (
     <PageQueryError
       error={failure.error}
+      isRetrying={isRetrying}
       onRetry={() => {
-        setFailure(null);
+        setIsRetrying(true);
         setAttempt((value) => value + 1);
       }}
     />

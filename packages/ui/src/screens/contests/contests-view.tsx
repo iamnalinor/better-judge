@@ -17,6 +17,7 @@ import { contestHref } from "../../router/paths.ts";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useNow } from "../parts/use-now.ts";
+import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { ContestsTable } from "./contests-table.tsx";
 import { type ContestPreview, useAccountPreviews } from "./use-account-previews.ts";
 
@@ -111,6 +112,7 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
   const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
   const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
   const now = useNow(contests.length > 0, 60_000);
+  const failure = useRetainedFailure(catalogQuery, accountUser?.id);
 
   useDocumentTitle(isCatalogUnavailable ? "Каталог недоступен" : "Контесты");
 
@@ -124,16 +126,17 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
       </main>
     );
   }
-  if (catalogQuery.isPending) {
-    return <ContestsSkeleton />;
-  }
-  if (catalogQuery.isError) {
+  if (failure !== undefined) {
     return (
       <PageQueryError
-        error={catalogQuery.error}
+        error={failure.error}
+        isRetrying={catalogQuery.isFetching}
         onRetry={async () => await catalogQuery.refetch()}
       />
     );
+  }
+  if (catalogQuery.isPending) {
+    return <ContestsSkeleton />;
   }
   return <ContestsCatalogBody contests={contests} now={now} previews={previews} />;
 };

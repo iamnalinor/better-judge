@@ -1,4 +1,4 @@
-import { type JSX, useState } from "react";
+import type { JSX } from "react";
 
 import type { ContestRef, ProblemId, ProblemSummary, RunSummary } from "@better-judge/contract";
 
@@ -18,6 +18,7 @@ import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
+import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { PaginationBar, RUN_TABLE_COLS, RunRow, RUNS_PER_PAGE } from "./runs-table.tsx";
 import { useSeenThrough } from "./use-seen-through.ts";
 
@@ -144,24 +145,6 @@ const compareRunsDesc = (a: RunSummary, b: RunSummary): number => {
   return timeDiff === 0 ? b.id.localeCompare(a.id, undefined, { numeric: true }) : timeDiff;
 };
 
-/** The last error of a query that has no data yet, kept while its repeated read is pending. */
-const useRetainedFailure = (query: {
-  readonly isError: boolean;
-  readonly isPending: boolean;
-  readonly error: unknown;
-}): undefined | { readonly error: unknown } => {
-  const [retained, setRetained] = useState<{ readonly error: unknown }>();
-  if (retained?.error !== query.error && query.isError) {
-    setRetained({ error: query.error });
-  } else if (retained !== undefined && !query.isError && !query.isPending) {
-    setRetained(undefined);
-  }
-  if (query.isError) {
-    return { error: query.error };
-  }
-  return query.isPending ? retained : undefined;
-};
-
 const RunsScreenBody = ({
   contestId,
   contestRef,
@@ -185,8 +168,6 @@ const RunsScreenBody = ({
     poll: true,
   });
 
-  // A repeated read with nothing cached turns the query pending again and clears its error;
-  // the panel stays, with a busy button, until the read settles.
   if (failure === undefined && runsQuery.isPending) {
     return <RunsSkeleton />;
   }

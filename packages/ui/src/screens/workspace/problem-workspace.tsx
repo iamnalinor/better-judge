@@ -21,6 +21,7 @@ import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref } from "../parts/route-params.ts";
 import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestRoute } from "../parts/use-contest-route.ts";
+import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
 import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
 import { useWorkspaceEntry } from "./workspace-entry.ts";
@@ -123,6 +124,27 @@ const revealStatement = (isWide: boolean): void => {
   }
 };
 
+const useCheckRuns = (
+  contestRef: ContestRef,
+  model: WorkspaceModel,
+  tabs: ReturnType<typeof useWorkspaceTabState>,
+): (() => void) => {
+  const app = useContestApp();
+  return () => {
+    if (model.user !== undefined) {
+      void app.queryClient.invalidateQueries({
+        queryKey: contestQueryKeys.runs(contestRef, model.user.id),
+      });
+      if (model.activeProblemId !== undefined) {
+        void app.queryClient.invalidateQueries({
+          queryKey: contestQueryKeys.runs(contestRef, model.user.id, model.activeProblemId),
+        });
+      }
+    }
+    tabs.updateTabUrl("subs", null);
+  };
+};
+
 const WorkspaceContent = ({
   contestId,
   contestRef,
@@ -130,11 +152,11 @@ const WorkspaceContent = ({
   renderEditor,
   renderLocalRun,
 }: WorkspaceContentProps): JSX.Element => {
-  const app = useContestApp();
   const router = useRouterAdapter();
   const tabs = useWorkspaceTabState();
   const model = useWorkspaceModel(contestRef, rawProblemId, tabs.openRunId);
   const isWide = useIsWideViewport();
+  const statusFailure = useRetainedFailure(model.statusQuery, contestId);
   useWorkspaceEntry({
     ref: contestRef,
     userId: model.user?.id,
@@ -148,19 +170,7 @@ const WorkspaceContent = ({
     model.activeProblemSummary === undefined;
   useProblemDocumentTitle(model.activeProblemSummary, isNotFound);
 
-  const handleCheckRuns = (): void => {
-    if (model.user !== undefined) {
-      void app.queryClient.invalidateQueries({
-        queryKey: contestQueryKeys.runs(contestRef, model.user.id),
-      });
-      if (model.activeProblemId !== undefined) {
-        void app.queryClient.invalidateQueries({
-          queryKey: contestQueryKeys.runs(contestRef, model.user.id, model.activeProblemId),
-        });
-      }
-    }
-    tabs.updateTabUrl("subs", null);
-  };
+  const handleCheckRuns = useCheckRuns(contestRef, model, tabs);
 
   const { bottomCard, editorCard } = useWorkspaceEditorColumn({
     contestRef,
@@ -175,10 +185,11 @@ const WorkspaceContent = ({
     renderLocalRun,
   });
 
-  if (model.statusQuery.isError) {
+  if (statusFailure !== undefined) {
     return (
       <PageQueryError
-        error={model.statusQuery.error}
+        error={statusFailure.error}
+        isRetrying={model.statusQuery.isFetching}
         onRetry={async () => await model.statusQuery.refetch()}
       />
     );

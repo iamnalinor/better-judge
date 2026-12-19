@@ -238,6 +238,7 @@ const StandingsContent = ({
       <PageQueryError
         as={table === undefined ? "main" : "div"}
         error={failedQuery.error}
+        isRetrying={failedQuery.isRetrying}
         onRetry={async () => await failedQuery.refetch()}
       />
     );
