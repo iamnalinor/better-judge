@@ -27,7 +27,7 @@ const report = await runner.run(job, controller.signal);
 runner.dispose();
 ```
 
-`runner.families` lists the supported toolchain families. Preloading is optional. Construction performs no requests. The first preload or run loads the selected family from `assetsBaseUrl`. The standard output checker compares whitespace-delimited tokens. Omit `expected` for ungraded input. Set it to `""` to check for empty output. Use the contract's `summarizeLocalRun` for the overall result.
+`runner.families` lists the supported toolchain families. Preloading is optional. Construction performs no requests. The first preload or run loads the selected family from `assetsBaseUrl`. The standard output checker compares whitespace-delimited tokens. Omit `expected` for ungraded input. Set it to `""` to check for empty output. Use the contract's `summarizeLocalRun` for the overall result. `job.onProgress` receives `download` with the compressed bytes received so far and `start` while the toolchain loads, also when the job waits for a preload that loads it, then `compile` and one `test` per test. The total size is not known in advance.
 
 The runner chooses flags from `language.toolchain`. GCC 4.4.3 maps to GNU89 or GNU++98, including the GNU C++ extension for `long long`. GCC 11–14 maps to GNU17 or GNU++17, and CPython 3.12 maps to Pyodide. The language metadata supplies a compiler and version. GNU extensions and diagnostics can differ between GCC and the browser compiler. Unknown toolchains in a supported family use the default profile and set `approximate` on both successful runs and compile errors. An optional contract `logger` receives phase names and compilation duration, without source, inputs or outputs.
 

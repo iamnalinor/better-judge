@@ -46,7 +46,10 @@ describe("runner asset downloads", () => {
       .mockResolvedValueOnce(response);
     vi.stubGlobal("fetch", fetch);
     await expect(
-      loadAssets("c", new URL("https://assets.example/runner/"), new AbortController().signal),
+      loadAssets("c", {
+        base: new URL("https://assets.example/runner/"),
+        signal: new AbortController().signal,
+      }),
     ).rejects.toMatchObject({
       kind: "protocol",
       retryable: false,
@@ -72,7 +75,10 @@ describe("runner asset downloads", () => {
       .mockImplementation(() => new Response(packed));
     vi.stubGlobal("fetch", fetcher);
     await expect(
-      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+      loadAssets("c", {
+        base: new URL("https://assets.example/"),
+        signal: new AbortController().signal,
+      }),
     ).rejects.toMatchObject({
       kind: "protocol",
       retryable: false,
@@ -96,15 +102,46 @@ describe("runner asset downloads", () => {
       );
     vi.stubGlobal("fetch", fetcher);
     await expect(
-      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+      loadAssets("c", {
+        base: new URL("https://assets.example/"),
+        signal: new AbortController().signal,
+      }),
     ).rejects.toThrow("protocol (runner-asset-size)");
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports the compressed bytes of every part as they arrive", async () => {
+    const part = gzipSync(new Uint8Array(8));
+    const hash = createHash("sha256").update(part).digest("hex").slice(0, 16);
+    const files = Object.fromEntries(
+      requiredAssets.native.map((name) => [name, [`native.${name}.${hash}.gz`]]),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL) => {
+        await Promise.resolve();
+        return url.pathname.endsWith(".json") ? Response.json(files) : new Response(part);
+      }),
+    );
+    const received: number[] = [];
+    await loadAssets("c", {
+      base: new URL("https://assets.example/"),
+      signal: new AbortController().signal,
+      onBytes: (bytes) => {
+        received.push(bytes);
+      },
+    });
+    expect(received).toHaveLength(requiredAssets.native.length);
+    expect(received.every((bytes) => bytes === part.byteLength)).toBe(true);
   });
 
   it("rejects an empty manifest before attempting to load the engine", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
     await expect(
-      loadAssets("c", new URL("https://assets.example/runner/"), new AbortController().signal),
+      loadAssets("c", {
+        base: new URL("https://assets.example/runner/"),
+        signal: new AbortController().signal,
+      }),
     ).rejects.toMatchObject({
       kind: "protocol",
       retryable: false,
@@ -121,7 +158,10 @@ describe("runner asset downloads", () => {
     });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
     await expect(
-      loadAssets("c", new URL("https://assets.example/runner/"), new AbortController().signal),
+      loadAssets("c", {
+        base: new URL("https://assets.example/runner/"),
+        signal: new AbortController().signal,
+      }),
     ).rejects.toMatchObject({
       kind: "offline",
       retryable: true,
@@ -141,7 +181,10 @@ describe("runner asset downloads", () => {
     const fetch = vi.fn().mockRejectedValue(new TypeError(message));
     vi.stubGlobal("fetch", fetch);
     await expect(
-      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+      loadAssets("c", {
+        base: new URL("https://assets.example/"),
+        signal: new AbortController().signal,
+      }),
     ).rejects.toMatchObject({ kind: "offline", userMessage });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       new URL("https://assets.example/native.json"),
@@ -163,7 +206,10 @@ describe("runner asset downloads", () => {
   it("reports malformed JSON without echoing the manifest body", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("private")));
     await expect(
-      loadAssets("c", new URL("https://assets.example/"), new AbortController().signal),
+      loadAssets("c", {
+        base: new URL("https://assets.example/"),
+        signal: new AbortController().signal,
+      }),
     ).rejects.toMatchObject({
       kind: "protocol",
       userMessage: `"native.json" — некорректный JSON при чтении списка файлов`,

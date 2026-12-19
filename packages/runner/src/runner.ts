@@ -12,6 +12,7 @@ import {
 
 import { compareOutput } from "./check/compare.ts";
 import { type CompilePlan, resolveCompileOptions } from "./compile/options.ts";
+import { formatBytes, formatOutputOverflow } from "./format.ts";
 import { abortError, TestTimeout, withWatchdog } from "./limits/watchdog.ts";
 import { FamilySlot } from "./pool/worker-pool.ts";
 import { type Execution, MAX_OUTPUT, type Program } from "./protocol.ts";
@@ -23,24 +24,6 @@ export type LocalRunner = Runner & {
 type Options = { assetsBaseUrl: string | URL; logger?: Logger };
 type Context = { logger: Logger | undefined; slot: FamilySlot; signal: AbortSignal; job: RunJob };
 const DEFAULT_MEMORY = 64 * 1024 * 1024;
-function formatOutputOverflow(overflow: NonNullable<Execution["overflow"]>): string {
-  const stream = overflow === "both" ? "stdout и stderr" : overflow;
-  return `Превышен лимит на ${stream} (${formatBytes(MAX_OUTPUT)})`;
-}
-
-function formatBytes(bytes: number): string {
-  for (const [scale, unit] of [
-    [1024 ** 3, "ГБ"],
-    [1024 ** 2, "МБ"],
-    [1024, "КБ"],
-  ] as const) {
-    if (bytes >= scale) {
-      return `${(bytes / scale).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ${unit}`;
-    }
-  }
-  return `${String(bytes)} байт`;
-}
-
 type TestExecution = Omit<Execution, "status"> & { status: "TL" | Execution["status"] };
 
 function failureText(execution: TestExecution, memoryBytes: number): string {
@@ -258,7 +241,7 @@ export function createRunner(options: Options): LocalRunner {
   const lifetime = new AbortController();
   const slots = new Map<LanguageFamily, FamilySlot>();
   async function use<T>(
-    family: LanguageFamily,
+    { family, onProgress }: { family: LanguageFamily; onProgress?: RunJob["onProgress"] },
     caller: AbortSignal | undefined,
     work: (slot: FamilySlot, signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
@@ -266,6 +249,7 @@ export function createRunner(options: Options): LocalRunner {
       caller === undefined ? lifetime.signal : AbortSignal.any([lifetime.signal, caller]);
     const slot = slots.get(family) ?? new FamilySlot(base, family);
     slots.set(family, slot);
+    const stopObserving = onProgress === undefined ? undefined : slot.observe(onProgress);
     try {
       return await slot.exclusive(signal, async () => await work(slot, signal));
     } catch (error) {
@@ -279,19 +263,24 @@ export function createRunner(options: Options): LocalRunner {
       throw providerError({ kind: "protocol", retryable: true }, error, {
         reason: "runner-infrastructure",
       });
+    } finally {
+      stopObserving?.();
     }
   }
   return {
     families: ["c", "cpp", "python"],
     preload: async (family, signal) => {
-      await use(family, signal, async (slot, active) => {
+      await use({ family }, signal, async (slot, active) => {
         await slot.prepare(DEFAULT_MEMORY, active);
       });
     },
     run: async (job, signal) => {
       const profile = planJob(job);
       return await use(
-        profile.family,
+        {
+          family: profile.family,
+          ...(job.onProgress !== undefined && { onProgress: job.onProgress }),
+        },
         signal,
         async (slot, active) =>
           await execute({ slot, signal: active, job, logger: options.logger }, profile),
