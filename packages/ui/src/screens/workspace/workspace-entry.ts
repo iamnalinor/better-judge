@@ -55,24 +55,42 @@ export const entryProblem = ({
   return problems.find((problem) => !solved.has(problem.id)) ?? problems[0];
 };
 
+/** A read that has not settled by then is let go, so a hung request is not kept forever. */
+const HOLD_LIMIT_MS = 30_000;
+
 /**
 Hosts may render the contest and problem routes with separate components, so the entry's redirect
 can unmount this workspace and cancel its reads just before the next one asks for the same data.
 Observing the reads still in flight until they settle lets the next workspace join them.
 */
-const holdReadsInFlight = (client: QueryClient, ref: ContestRef): void => {
-  const reads = client
-    .getQueryCache()
-    .findAll({ queryKey: contestQueryKeys.contestScope(ref), fetchStatus: "fetching" });
-  for (const { queryKey } of reads) {
-    const observer = new QueryObserver(client, { queryKey, enabled: false });
-    let isHeld = true;
-    const release = observer.subscribe((result) => {
-      if (isHeld && result.fetchStatus === "idle") {
-        isHeld = false;
+export const holdReadsInFlight = (client: QueryClient, ref: ContestRef): void => {
+  const cache = client.getQueryCache();
+  const reads = cache.findAll({
+    queryKey: contestQueryKeys.contestScope(ref),
+    fetchStatus: "fetching",
+  });
+  for (const query of reads) {
+    // The observer writes its options into the query, so it starts from the query's own ones.
+    const observer = new QueryObserver(client, {
+      ...query.options,
+      queryKey: query.queryKey,
+      enabled: false,
+    });
+    const stopHolding = observer.subscribe(() => undefined);
+    // The cache reports every state change, whatever the host's notifyOnChangeProps.
+    const stopWatching = cache.subscribe((event) => {
+      if (event.query === query && query.state.fetchStatus === "idle") {
         release();
       }
     });
+    const timer = setTimeout(() => {
+      release();
+    }, HOLD_LIMIT_MS);
+    function release(): void {
+      clearTimeout(timer);
+      stopWatching();
+      stopHolding();
+    }
   }
 };
 
