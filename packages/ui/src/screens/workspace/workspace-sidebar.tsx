@@ -220,7 +220,12 @@ const SidebarDiagnostics = ({
           title="Скопировать ошибку"
         />
       </div>
-      <RetryButton onClick={failure.retry} size="sm" variant="secondary" />
+      <RetryButton
+        onClick={failure.retry}
+        retryAt={failure.retryAt}
+        size="sm"
+        variant="secondary"
+      />
     </div>
   );
 };

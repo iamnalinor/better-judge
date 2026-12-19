@@ -7,6 +7,8 @@ export type SidebarFailure = {
   readonly headline: string;
   /** One line per failed read, for copying into a report. */
   readonly diagnostic: string;
+  /** The latest moment a server allows another attempt, when any of them said so. */
+  readonly retryAt?: number;
 };
 
 type FailedProblem = { readonly shortName: string; readonly error: unknown };
@@ -19,7 +21,7 @@ const problemsPhrase = (problems: readonly FailedProblem[]): string | undefined 
   if (problems.length === 0) {
     return undefined;
   }
-  return problems.length === 1 ? `результат задачи ${names}` : `результаты задач ${names}`;
+  return problems.length === 1 ? `результат по задаче ${names}` : `результаты по задачам ${names}`;
 };
 
 /** Describes what the problem list could not load, or nothing when every read succeeded. */
@@ -37,9 +39,10 @@ export const sidebarFailure = ({
     return undefined;
   }
   const errors = [runsError, ...problems.map(({ error }) => error)];
-  const hint = errors.some((error) => isConnectionLoss(error))
-    ? " Проверь соединение и повтори."
-    : "";
+  const hint = errors.some((error) => isConnectionLoss(error)) ? " Проверь соединение." : "";
+  const retryAt = Math.max(
+    ...errors.map((error) => (isProviderError(error) ? (error.retryAt ?? 0) : 0)),
+  );
   const lines = [
     ...(runsError === undefined ? [] : [`Посылки: ${formatInlineError(runsError)}`]),
     ...problems.map(({ shortName, error }) => `Задача ${shortName}: ${formatInlineError(error)}`),
@@ -47,5 +50,6 @@ export const sidebarFailure = ({
   return {
     headline: `Не удалось загрузить ${parts.join(" и ")}.${hint}`,
     diagnostic: lines.join("\n"),
+    ...(retryAt > 0 && { retryAt }),
   };
 };

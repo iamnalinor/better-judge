@@ -463,7 +463,7 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     expect(within(task("4")).getByRole("img", { name: "Результат недоступен" })).toBeVisible();
     const diagnostic = list.getByRole("alert");
     expect(
-      within(diagnostic).getByText("Не удалось загрузить результаты задач 4, 5."),
+      within(diagnostic).getByText("Не удалось загрузить результаты по задачам 4, 5."),
     ).toBeVisible();
     expect(diagnostic).toHaveTextContent(/Задача 4: .*HTTP 403/u);
     expect(diagnostic).toHaveTextContent(/Задача 5: .*protocol/u);

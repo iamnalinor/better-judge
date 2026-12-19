@@ -16,7 +16,7 @@ const forbidden = providerError({ kind: "forbidden", retryable: false }, null, {
 
 it("names the failed submissions plainly and keeps the cause in the diagnostic", () => {
   const failure = sidebarFailure({ runsError: offline, problems: [] });
-  expect(failure?.headline).toBe("Не удалось загрузить посылки. Проверь соединение и повтори.");
+  expect(failure?.headline).toBe("Не удалось загрузить посылки. Проверь соединение.");
   expect(failure?.headline).not.toMatch(/\d/u);
   expect(failure?.diagnostic).toMatch(/^Посылки: .*list-runs-json/u);
 });
@@ -27,7 +27,7 @@ it("groups failed problem results in one sentence", () => {
       runsError: undefined,
       problems: [{ shortName: "A", error: forbidden }],
     })?.headline,
-  ).toBe("Не удалось загрузить результат задачи A.");
+  ).toBe("Не удалось загрузить результат по задаче A.");
   const failure = sidebarFailure({
     runsError: undefined,
     problems: [
@@ -36,7 +36,7 @@ it("groups failed problem results in one sentence", () => {
     ],
   });
   expect(failure?.headline).toBe(
-    "Не удалось загрузить результаты задач A, B. Проверь соединение и повтори.",
+    "Не удалось загрузить результаты по задачам A, B. Проверь соединение.",
   );
   expect(failure?.diagnostic.split("\n")).toEqual([
     expect.stringMatching(/^Задача A: .*HTTP 403/u),
@@ -49,6 +49,6 @@ it("puts the submissions first when both fail and stays silent without failures"
     runsError: forbidden,
     problems: [{ shortName: "C", error: forbidden }],
   });
-  expect(failure?.headline).toBe("Не удалось загрузить посылки и результат задачи C.");
+  expect(failure?.headline).toBe("Не удалось загрузить посылки и результат по задаче C.");
   expect(sidebarFailure({ runsError: undefined, problems: [] })).toBeUndefined();
 });

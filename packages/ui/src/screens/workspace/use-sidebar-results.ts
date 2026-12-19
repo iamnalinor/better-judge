@@ -95,11 +95,15 @@ const collectDiagnostics = (
       error: query.error,
     })),
   });
-  const retry = async () =>
-    await Promise.all([
-      ...(allRuns.isError ? [allRuns.refetch()] : []),
-      ...failed.map(async ({ query }) => await query.refetch()),
-    ]);
+  // One read at a time, like the background scan, so a retry does not flood the server.
+  const retry = async () => {
+    if (allRuns.isError) {
+      await allRuns.refetch();
+    }
+    for (const { query } of failed) {
+      await query.refetch();
+    }
+  };
   return { unavailable, failure: failure === undefined ? undefined : { ...failure, retry } };
 };
 
