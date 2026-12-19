@@ -3,11 +3,9 @@ import clang from "browsercc/dist/clang.js";
 import lld from "browsercc/dist/lld.js";
 
 import { type Assets, type Command, MAX_OUTPUT, type Reply } from "../protocol.ts";
-import { type LinearMemory, linearMemory } from "./linear-memory.ts";
+import { linearMemory } from "./linear-memory.ts";
+import { linkerArgs, OBJECT, RESOURCE } from "./link-args.ts";
 
-const LIB = "/lib/wasm32-wasi";
-const RESOURCE = "/lib/clang/20";
-const OBJECT = "main.o";
 // The driver adds the target features for `-fwasm-exceptions`; in `-cc1` mode they are passed here.
 // The C++ runtime is built with threads and exceptions; the libc is single-threaded wasi-libc, whose
 // thread creation functions live behind `_WASI_EMULATED_PTHREAD` and a library of failing stubs.
@@ -27,7 +25,6 @@ const cppRuntimeFlags = [
   "-wasm-use-legacy-eh=false",
   "-D_WASI_EMULATED_PTHREAD",
 ];
-const allocators = ["malloc", "calloc", "realloc", "aligned_alloc"];
 type Compilation = Extract<Command, { kind: "compile" }>;
 export type NativeTools = {
   clang: WebAssembly.Module;
@@ -97,26 +94,6 @@ function clangArgs(job: Compilation): string[] {
     "main",
     "-o",
     OBJECT,
-  ];
-}
-function linkerArgs(job: Compilation, memory: LinearMemory): string[] {
-  return [
-    "-m",
-    "wasm32",
-    `-L${LIB}`,
-    `${LIB}/crt1-command.o`,
-    OBJECT,
-    "memory.o",
-    ...allocators.map((name) => `--wrap=${name}`),
-    `--max-memory=${String(memory.maximum)}`,
-    "-z",
-    `stack-size=${String(memory.stackBytes)}`,
-    ...(job.family === "cpp" ? ["-lc++", "-lc++abi", "-lunwind", "-lwasi-emulated-pthread"] : []),
-    "-lc",
-    ...(job.linkMath === true ? ["-lm"] : []),
-    `${RESOURCE}/lib/wasm32-unknown-wasi/libclang_rt.builtins.a`,
-    "-o",
-    "main.wasm",
   ];
 }
 function createLogBuffer() {
