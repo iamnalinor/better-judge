@@ -20,6 +20,7 @@ import {
 
 import { useContestApp, useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { catalogSeed } from "./catalog-seed.ts";
 import { refreshProblemResult } from "./refresh-problem-result.ts";
 import { useRunSummaryCache } from "./run-summary-cache.ts";
 import { useIsDocumentVisible } from "./use-now.ts";
@@ -39,7 +40,7 @@ const useSessionQueryContext = (ref: ContestRef | undefined) => {
     task: (session: ContestSession, signal?: AbortSignal) => Promise<T>,
     signal: AbortSignal,
   ): Promise<T> => app.runWithSession(safeRef, task, { retryOnSessionExpired: true, signal });
-  return { safeRef, read };
+  return { app, safeRef, read };
 };
 
 export const useContestStatusQuery = (
@@ -107,6 +108,7 @@ export const useRunsQuery = (
     queryKey: contestQueryKeys.runs(safeRef, userId ?? "", problemId),
     staleTime: RUNS_QUERY_STALE_MS,
     enabled: isEnabled,
+    ...(problemId === undefined && catalogSeed(app, { ref: safeRef, userId }, (seed) => seed.runs)),
     queryFn: async ({ signal }) => {
       const version = app.getLogoutEpoch(safeRef);
       const runs = await read(
@@ -127,13 +129,14 @@ export const useRunsQuery = (
 export const useDeadlinesQuery = (
   ref: ContestRef | undefined,
 ): UseQueryResult<readonly DeadlineNote[]> => {
-  const { safeRef, read } = useSessionQueryContext(ref);
+  const { app, safeRef, read } = useSessionQueryContext(ref);
   const session = useSession(safeRef);
   const isEnabled = ref !== undefined && session?.deadlines !== undefined;
   return useQuery({
     queryKey: contestQueryKeys.deadlines(safeRef, session?.user.id ?? ""),
     staleTime: META_QUERY_STALE_MS,
     enabled: isEnabled,
+    ...catalogSeed(app, { ref: safeRef, userId: session?.user.id }, (seed) => seed.loadedDeadlines),
     queryFn: async ({ signal }) =>
       await read(
         async (active, sig) =>

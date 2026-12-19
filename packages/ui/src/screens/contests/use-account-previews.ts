@@ -15,6 +15,8 @@ import {
   type UserIdentity,
 } from "@better-judge/contract";
 
+import type { CatalogSeed } from "../parts/catalog-seed.ts";
+
 import { computeBackoffDelay } from "../../app/connection-backoff.ts";
 import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
@@ -26,10 +28,11 @@ type Preview = {
   readonly deadlines: readonly DeadlineNote[];
 };
 
-type UnfilteredPreview = Preview & {
-  readonly variant: readonly ProblemId[] | undefined;
-  readonly requiresName: boolean;
-};
+type UnfilteredPreview = CatalogSeed &
+  Preview & {
+    readonly variant: readonly ProblemId[] | undefined;
+    readonly requiresName: boolean;
+  };
 
 export type ContestPreview = {
   readonly data: Preview | undefined;
@@ -146,7 +149,7 @@ const loadPreview = async (
   session: ContestSession,
   retryStatus: RetryCatalogStatus,
   signal?: AbortSignal,
-): Promise<UnfilteredPreview> => {
+): Promise<Omit<UnfilteredPreview, "logoutEpoch">> => {
   const requiresName = session.variant !== undefined && !hasName(session.user);
   const summary = session.status({ signal, summary: { retry: retryStatus } });
   const loadVariant = async () => {
@@ -162,11 +165,13 @@ const loadPreview = async (
   if (status.status === "rejected") {
     throw status.reason;
   }
+  const loadedDeadlines = deadlines.status === "fulfilled" ? deadlines.value : undefined;
   return {
     status: status.value,
     runs: settledRuns(runs),
     variant: variant.status === "fulfilled" ? variant.value : undefined,
-    deadlines: deadlines.status === "fulfilled" ? (deadlines.value ?? []) : [],
+    deadlines: loadedDeadlines ?? [],
+    loadedDeadlines,
     requiresName,
   };
 };
@@ -195,13 +200,17 @@ const loadAccountPreview = async (
   };
   signal.throwIfAborted();
   checkAccount();
+  const logoutEpoch = app.getLogoutEpoch(ref);
   const retry = catalogStatusRetry(signal, checkAccount);
   await app.account?.enter(ref, { retryCatalogStatus: retry.readStatus });
   signal.throwIfAborted();
   checkAccount();
   return await app.runWithSession(
     ref,
-    async (session, sig) => await loadPreview(session, retry.readStatus, sig),
+    async (session, sig) => ({
+      ...(await loadPreview(session, retry.readStatus, sig)),
+      logoutEpoch,
+    }),
     {
       signal,
       retryCatalogStatus: retry.readStatus,
