@@ -462,8 +462,12 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     expect(task("13")).toHaveTextContent("13/75");
     expect(within(task("4")).getByRole("img", { name: "Результат недоступен" })).toBeVisible();
     const diagnostic = list.getByRole("alert");
-    expect(diagnostic).toHaveTextContent(/задачи 4.*HTTP 403/u);
-    expect(diagnostic).toHaveTextContent(/задачи 5.*protocol/u);
+    expect(
+      within(diagnostic).getByText("Не удалось загрузить результаты задач 4, 5."),
+    ).toBeVisible();
+    expect(diagnostic).toHaveTextContent(/Задача 4: .*HTTP 403/u);
+    expect(diagnostic).toHaveTextContent(/Задача 5: .*protocol/u);
+    expect(within(diagnostic).getByRole("button", { name: "Повторить" })).toBeEnabled();
     const copy = within(diagnostic).getByRole("button", { name: "Скопировать ошибку" });
     await user.click(copy);
     const copied = await navigator.clipboard.readText();
@@ -471,7 +475,7 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     expect(copied).toContain("protocol");
     expect(copied).not.toMatch(/raw body|session token/u);
 
-    // The list holds the same messages without the line breaks of the copied text.
+    // The fallback selects the diagnostic, which holds the copied lines.
     const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
       "Clipboard locked by another app",
@@ -480,7 +484,7 @@ it("keeps the active task in its variant slot and reveals every remaining row to
     expect(alert).toHaveBeenCalledExactlyOnceWith(
       "Не удалось скопировать\n\nClipboard locked by another app",
     );
-    expect(document.getSelection()?.toString()).toBe(copied.replaceAll("\n", ""));
+    expect(document.getSelection()?.toString()).toBe(copied);
     await user.click(task("13"));
     expect(await screen.findByText("Statement 13")).toBeVisible();
     expect(placeholders()).toHaveLength(0);
