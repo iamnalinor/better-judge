@@ -304,6 +304,40 @@ describe("participant replies", () => {
     ).toEqual([{ id: "1", subject: "note", sentAt: 1000 }]);
   });
 });
+describe("failed test of a run", () => {
+  const report = {
+    tests: [
+      { num: 1, status: 0 },
+      { num: 2, status: 0 },
+      { num: 3, status: 5 },
+    ],
+  };
+  it("takes the first failing visible test when the judge reports only passed tests", () => {
+    expect(
+      decodeRun({
+        run: { run_id: 1, run_time: 1, prob_id: 1, status: 5, passed_tests: 2 },
+        testing_report: report,
+      }),
+    ).toMatchObject({ failedTest: 3, passedTests: 2 });
+  });
+  it("keeps the judge's own number and adds none to a run that did not fail a test", () => {
+    expect(
+      decodeRun({
+        run: { run_id: 1, run_time: 1, prob_id: 1, status: 5, failed_test: 7 },
+        testing_report: report,
+      }).failedTest,
+    ).toBe(7);
+    expect(
+      decodeRun({
+        run: { run_id: 1, run_time: 1, prob_id: 1, status: 0 },
+        testing_report: { tests: [{ num: 1, status: 0 }] },
+      }),
+    ).not.toHaveProperty("failedTest");
+    expect(
+      decodeRun({ run: { run_id: 1, run_time: 1, prob_id: 1, status: 5, passed_tests: 2 } }),
+    ).not.toHaveProperty("failedTest");
+  });
+});
 describe("submission transport", () => {
   it.each(["1e3", " 1", "01"])("rejects malformed ID %s before dispatch", async (bad) => {
     const send = vi.fn<Transport["send"]>();

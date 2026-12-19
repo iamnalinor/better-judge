@@ -14,8 +14,8 @@ import {
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
-import { formatInlineError } from "../parts/error-view.ts";
 import { type ProblemResult, problemResults } from "../parts/problem-results.ts";
+import { type SidebarFailure, sidebarFailure } from "./sidebar-failure.ts";
 
 type Options = {
   readonly ref: ContestRef;
@@ -34,7 +34,7 @@ export type SidebarResults = {
   readonly isActivePending: boolean;
   readonly unavailable: ReadonlySet<ProblemId>;
   readonly areRunsUnavailable: boolean;
-  readonly diagnostics: readonly { readonly key: string; readonly message: string }[];
+  readonly failure: (SidebarFailure & { readonly retry: () => Promise<unknown> }) | undefined;
 };
 
 export const useSidebarResults = (options: Options): SidebarResults => {
@@ -77,29 +77,30 @@ export const useSidebarResults = (options: Options): SidebarResults => {
 };
 
 const collectDiagnostics = (
-  { allRuns, problems, ref }: Options,
+  { allRuns, problems }: Options,
   queries: readonly UseQueryResult<ProblemDetails>[],
 ) => {
-  const unavailable = new Set<ProblemId>();
-  const diagnostics = [];
-  if (allRuns.isError) {
-    diagnostics.push({
-      key: "runs",
-      message: `Не удалось загрузить посылки контеста ${ref.contestId}. ${formatInlineError(allRuns.error)}`,
-    });
-  }
+  const failed: { problem: ProblemSummary; query: UseQueryResult<ProblemDetails> }[] = [];
   for (const [index, problem] of problems.entries()) {
     const query = queries[index];
-    if (query?.isError !== true) {
-      continue;
+    if (query?.isError === true) {
+      failed.push({ problem, query });
     }
-    unavailable.add(problem.id);
-    diagnostics.push({
-      key: `problem:${problem.id}`,
-      message: `Не удалось загрузить результат задачи ${problem.shortName}. ${formatInlineError(query.error)}`,
-    });
   }
-  return { unavailable, diagnostics };
+  const unavailable = new Set<ProblemId>(failed.map(({ problem }) => problem.id));
+  const failure = sidebarFailure({
+    runsError: allRuns.isError ? allRuns.error : undefined,
+    problems: failed.map(({ problem, query }) => ({
+      shortName: problem.shortName,
+      error: query.error,
+    })),
+  });
+  const retry = async () =>
+    await Promise.all([
+      ...(allRuns.isError ? [allRuns.refetch()] : []),
+      ...failed.map(async ({ query }) => await query.refetch()),
+    ]);
+  return { unavailable, failure: failure === undefined ? undefined : { ...failure, retry } };
 };
 
 const collectSidebarResults = (

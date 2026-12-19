@@ -5,6 +5,7 @@ import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 import type { ProblemResult } from "../parts/problem-results.ts";
 import type { SidebarResults } from "./use-sidebar-results.ts";
 
+import { RetryButton } from "../../kit/primitives/button.tsx";
 import { PanelClose, PanelOpen } from "../../kit/primitives/icons.tsx";
 import { CopyIcon } from "../parts/copy-icon.tsx";
 import { useProblemListGutter } from "./problem-list-gutter.ts";
@@ -117,8 +118,8 @@ export const WorkspaceSidebar = ({
           ref={isOpen ? listRef : undefined}
         >
           <ProblemEntries {...{ activeProblemId, sidebar, onPick, problems }} />
-          {!sidebar.isPending && sidebar.diagnostics.length > 0 && (
-            <SidebarDiagnostics messages={sidebar.diagnostics} />
+          {!sidebar.isPending && sidebar.failure !== undefined && (
+            <SidebarDiagnostics failure={sidebar.failure} />
           )}
         </section>
       </div>
@@ -197,27 +198,29 @@ const ProblemEntries = ({
 );
 
 const SidebarDiagnostics = ({
-  messages,
+  failure,
 }: {
-  readonly messages: SidebarResults["diagnostics"];
+  readonly failure: NonNullable<SidebarResults["failure"]>;
 }): JSX.Element => {
-  const listRef = useRef<HTMLUListElement>(null);
+  const diagnosticRef = useRef<HTMLElement>(null);
   return (
-    <div className="flex items-start gap-1 px-3 py-2 text-caption text-bad" role="alert">
-      <ul
-        className="m-0 min-w-0 flex-1 list-none space-y-1 p-0 wrap-break-word whitespace-pre-wrap"
-        ref={listRef}
-      >
-        {messages.map(({ key, message }) => (
-          <li key={key}>{message}</li>
-        ))}
-      </ul>
-      <CopyIcon
-        compact
-        copySource={listRef}
-        text={messages.map(({ message }) => message).join("\n")}
-        title="Скопировать ошибку"
-      />
+    <div className="space-y-2 px-3 py-2 text-caption" role="alert">
+      <p className="m-0 text-bad">{failure.headline}</p>
+      <div className="flex items-start gap-1">
+        <code
+          className="min-w-0 flex-1 font-mono wrap-break-word whitespace-pre-wrap text-muted"
+          ref={diagnosticRef}
+        >
+          {failure.diagnostic}
+        </code>
+        <CopyIcon
+          compact
+          copySource={diagnosticRef}
+          text={failure.diagnostic}
+          title="Скопировать ошибку"
+        />
+      </div>
+      <RetryButton onClick={failure.retry} size="sm" variant="secondary" />
     </div>
   );
 };

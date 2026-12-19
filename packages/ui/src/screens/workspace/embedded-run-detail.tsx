@@ -138,9 +138,7 @@ export const EmbeddedRunDetail = ({
         <ErrorPanel
           actions={
             <RetryButton
-              onClick={() => {
-                void runQuery.refetch();
-              }}
+              onClick={async () => await runQuery.refetch()}
               size="sm"
               {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
             />

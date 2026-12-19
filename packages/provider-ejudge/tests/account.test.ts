@@ -531,6 +531,7 @@ it("delegates the catalog's initial status retry without entering again or retry
     "main-page",
     "contest-status-json",
   ]);
-  expect(send.mock.calls[3]?.[0].isReadOnly).toBeUndefined();
-  expect(send.mock.calls[4]?.[0].isReadOnly).toBeUndefined();
+  expect(send.mock.calls[3]?.[0].isReadOnly).toBe(true);
+  expect(send.mock.calls[4]?.[0].isReadOnly).toBe(true);
+  expect(send.mock.calls[2]?.[0].isReadOnly).toBeUndefined();
 });

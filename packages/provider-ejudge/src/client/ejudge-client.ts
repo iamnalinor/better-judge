@@ -64,8 +64,7 @@ function request(url: URL, call: Call, pair?: SessionPair): HttpRequest {
     method: "POST",
     url: url.href,
     body,
-    ...(call.shouldUseSingleAttempt !== true &&
-      isReadOnlyAction(call.action) && { isReadOnly: true }),
+    ...(isReadOnlyAction(call.action) && { isReadOnly: true }),
   };
 }
 

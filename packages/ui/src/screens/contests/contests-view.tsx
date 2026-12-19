@@ -131,9 +131,7 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
     return (
       <PageQueryError
         error={catalogQuery.error}
-        onRetry={() => {
-          void catalogQuery.refetch();
-        }}
+        onRetry={async () => await catalogQuery.refetch()}
       />
     );
   }

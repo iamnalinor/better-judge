@@ -1,4 +1,4 @@
-import type { LanguageFamily } from "@better-judge/contract";
+import type { LanguageFamily, RunProgress } from "@better-judge/contract";
 
 import type { Assets } from "../protocol.ts";
 
@@ -6,7 +6,13 @@ import { abortError, withWatchdog } from "../limits/watchdog.ts";
 import { loadAssets, loadFrame } from "./assets.ts";
 import { Sandbox } from "./sandbox.ts";
 
+/** Download updates come at most once per this many bytes, besides the first and the last. */
+const DOWNLOAD_STEP = 256 * 1024;
+
+type LoadProgress = Extract<RunProgress, { phase: "download" | "start" }>;
+
 export class FamilySlot {
+  readonly #observers = new Set<(progress: LoadProgress) => void>();
   #sandbox: Sandbox | undefined;
   #bundle: undefined | { assets: Assets; bootstrap: string | URL };
   readonly #base: URL;
@@ -29,6 +35,32 @@ export class FamilySlot {
         turn.resolve(undefined);
       },
     };
+  }
+  #emit(progress: LoadProgress): void {
+    for (const observer of this.#observers) {
+      observer(progress);
+    }
+  }
+  async #download(signal: AbortSignal): Promise<Assets> {
+    let loadedBytes = 0;
+    let reported = 0;
+    this.#emit({ phase: "download", loadedBytes });
+    const assets = await loadAssets(this.#family, {
+      base: this.#base,
+      signal,
+      onBytes: (bytes) => {
+        loadedBytes += bytes;
+        if (loadedBytes - reported < DOWNLOAD_STEP) {
+          return;
+        }
+        reported = loadedBytes;
+        this.#emit({ phase: "download", loadedBytes });
+      },
+    });
+    if (reported !== loadedBytes) {
+      this.#emit({ phase: "download", loadedBytes });
+    }
+    return assets;
   }
   async exclusive<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
     const { previous, release } = this.#reserve();
@@ -54,6 +86,13 @@ export class FamilySlot {
       signal.removeEventListener("abort", cancel);
     }
   }
+  /** Loading serves every queued job, so each one that waits can show how it goes. */
+  observe(observer: (progress: LoadProgress) => void): () => void {
+    this.#observers.add(observer);
+    return () => {
+      this.#observers.delete(observer);
+    };
+  }
   async prepare(memoryBytes: number, signal: AbortSignal): Promise<Sandbox> {
     if (
       this.#sandbox !== undefined &&
@@ -66,13 +105,14 @@ export class FamilySlot {
     return await withWatchdog({ stage: "load" }, signal, async (deadline) => {
       if (this.#bundle === undefined) {
         const [assets, bootstrap] = await Promise.all([
-          loadAssets(this.#family, this.#base, deadline),
+          this.#download(deadline),
           loadFrame(this.#base, deadline),
         ]);
         this.#bundle = { assets, bootstrap };
       }
       const { assets, bootstrap } = this.#bundle;
       deadline.throwIfAborted();
+      this.#emit({ phase: "start" });
       const worker = new Sandbox();
       this.#sandbox = worker;
       const script = assets["engine.js"];

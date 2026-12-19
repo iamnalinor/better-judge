@@ -179,9 +179,7 @@ const WorkspaceContent = ({
     return (
       <PageQueryError
         error={model.statusQuery.error}
-        onRetry={() => {
-          void model.statusQuery.refetch();
-        }}
+        onRetry={async () => await model.statusQuery.refetch()}
       />
     );
   }

@@ -51,12 +51,8 @@ export const WorkspaceStatement = ({
       onChangeLeftTab={(tab) => {
         tabs.updateTabUrl(tab, null, true);
       }}
-      onRetryProblem={() => {
-        void model.problemQuery.refetch();
-      }}
-      onRetryStatement={() => {
-        void model.statementQuery.refetch();
-      }}
+      onRetryProblem={async () => await model.problemQuery.refetch()}
+      onRetryStatement={async () => await model.statementQuery.refetch()}
       onSelectRun={(id) => {
         tabs.updateTabUrl("subs", id);
       }}
@@ -70,9 +66,7 @@ export const WorkspaceStatement = ({
         problemRunsQuery.isError
           ? {
               error: problemRunsQuery.error,
-              retry: () => {
-                void problemRunsQuery.refetch();
-              },
+              retry: async () => await problemRunsQuery.refetch(),
             }
           : undefined
       }

@@ -1,4 +1,11 @@
-import { type ButtonHTMLAttributes, type JSX, type ReactNode, useEffect, useState } from "react";
+import {
+  type ButtonHTMLAttributes,
+  type JSX,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
 
 import { RotateCw, Spinner } from "./icons.tsx";
 
@@ -100,35 +107,76 @@ export const useRetryCountdown = (retryAt: number | undefined): number => {
   return seconds;
 };
 
-export type RetryButtonProps = Pick<ButtonProps, "onClick" | "size"> & {
+type RetryHandler = (event: MouseEvent<HTMLButtonElement>) => unknown;
+
+export type RetryButtonProps = Pick<ButtonProps, "size"> & {
+  /** A returned promise keeps the button busy until it settles. */
+  readonly onClick?: RetryHandler;
+  /** An attempt the caller started is still running. */
+  readonly isPending?: boolean;
   /** When the server allows another attempt. Until then the button counts down and stays disabled. */
   readonly retryAt?: number;
   /** Secondary when the screen offers a more reliable way forward, such as a new sign-in. */
   readonly variant?: ButtonVariant;
 };
 
-type RetryActionProps = Pick<ButtonProps, "onClick"> & {
+type RetryActionProps = {
+  readonly isPending: boolean;
+  readonly onClick: RetryHandler | undefined;
   readonly size: ButtonSize | undefined;
   readonly retryAt: number | undefined;
   readonly variant: ButtonVariant;
 };
 
-const RetryAction = ({ onClick, retryAt, size, variant }: RetryActionProps): JSX.Element => {
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  typeof value === "object" &&
+  value !== null &&
+  "then" in value &&
+  typeof (value as { readonly then: unknown }).then === "function";
+
+const RetryAction = ({
+  isPending,
+  onClick,
+  retryAt,
+  size,
+  variant,
+}: RetryActionProps): JSX.Element => {
   const seconds = useRetryCountdown(retryAt);
+  const [isRunning, setIsRunning] = useState(false);
+  const isBusy = isPending || isRunning;
+  const track = async (attempt: PromiseLike<unknown>): Promise<void> => {
+    setIsRunning(true);
+    try {
+      await attempt;
+    } catch {
+      // The screen shows the attempt's own failure.
+    } finally {
+      setIsRunning(false);
+    }
+  };
+  const handleClick = (event: MouseEvent<HTMLButtonElement>): void => {
+    const result = onClick?.(event);
+    if (isThenable(result)) {
+      void track(result);
+    }
+  };
   return (
     <Button
-      disabled={seconds > 0}
-      onClick={onClick}
+      aria-busy={isBusy}
+      disabled={seconds > 0 || isBusy}
+      onClick={handleClick}
       variant={variant}
       {...(size !== undefined && { size })}
     >
-      <RotateCw className="shrink-0" />
+      {/* .bj-spin slows down under prefers-reduced-motion. */}
+      <RotateCw className={isBusy ? "bj-spin shrink-0" : "shrink-0"} />
       {seconds > 0 ? `Повторить через ${String(seconds)} с` : "Повторить"}
     </Button>
   );
 };
 
 export const RetryButton = ({
+  isPending = false,
   onClick,
   retryAt,
   size,
@@ -136,6 +184,7 @@ export const RetryButton = ({
 }: RetryButtonProps): JSX.Element => (
   // A new moment mounts a new countdown, so the clock never mixes two waits.
   <RetryAction
+    isPending={isPending}
     key={retryAt ?? "ready"}
     onClick={onClick}
     retryAt={retryAt}
