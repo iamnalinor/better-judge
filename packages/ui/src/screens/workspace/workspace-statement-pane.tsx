@@ -38,9 +38,9 @@ export type WorkspaceStatementPaneProps = {
   readonly statement?: Statement | undefined;
   readonly isStatementPending: boolean;
   readonly problemError: Error | null;
-  readonly onRetryProblem: () => void;
+  readonly onRetryProblem: () => unknown;
   readonly statementError: unknown;
-  readonly onRetryStatement: () => void;
+  readonly onRetryStatement: () => unknown;
   readonly loadAttachment: AttachmentLoader;
   readonly phase?: ContestStatus["phase"];
   readonly hasDeadlines: boolean;
@@ -51,7 +51,7 @@ export type WorkspaceStatementPaneProps = {
   readonly onChangeLeftTab: (tab: "desc" | "subs") => void;
   readonly problemRuns: readonly RunSummary[];
   readonly areRunsPending: boolean;
-  readonly runsError: undefined | { readonly error: unknown; readonly retry: () => void };
+  readonly runsError: undefined | { readonly error: unknown; readonly retry: () => unknown };
   readonly openRunId: null | RunId;
   readonly onSelectRun: (id: null | RunId) => void;
   readonly languages: readonly Language[];
@@ -94,7 +94,7 @@ const PaneQueryError = ({
 }: {
   readonly context: string;
   readonly error: unknown;
-  readonly onRetry: () => void;
+  readonly onRetry: () => unknown;
   readonly resource?: "problem";
 }): JSX.Element => {
   const copy = describePageError(error, resource);

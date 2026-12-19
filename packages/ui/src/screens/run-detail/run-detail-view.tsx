@@ -44,7 +44,7 @@ const RunErrorState = ({
   readonly contestId: string;
   readonly rawRunId: string;
   readonly error: unknown;
-  readonly onRetry: () => void;
+  readonly onRetry: () => unknown;
 }): JSX.Element => {
   if (isProviderError(error) && error.kind === "notFound") {
     return (
@@ -226,9 +226,7 @@ const RunDetailBody = ({
         basePath={router.basePath}
         contestId={contestId}
         error={runQuery.error}
-        onRetry={() => {
-          void runQuery.refetch();
-        }}
+        onRetry={async () => await runQuery.refetch()}
         rawRunId={brandedRunId}
       />
     );

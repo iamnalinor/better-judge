@@ -171,12 +171,7 @@ const RunsScreenBody = ({
   }
   if (runsQuery.isError) {
     return (
-      <PageQueryError
-        error={runsQuery.error}
-        onRetry={() => {
-          void runsQuery.refetch();
-        }}
-      />
+      <PageQueryError error={runsQuery.error} onRetry={async () => await runsQuery.refetch()} />
     );
   }
 

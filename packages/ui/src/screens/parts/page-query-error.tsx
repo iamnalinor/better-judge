@@ -8,11 +8,14 @@ import { describePageError, errorPanelSummary } from "./error-view.ts";
 export const PageQueryError = ({
   as: Container = "main",
   error,
+  isRetrying = false,
   onRetry,
 }: {
   readonly as?: "div" | "main";
   readonly error: unknown;
-  readonly onRetry: () => void;
+  readonly isRetrying?: boolean;
+  /** A returned promise keeps the retry busy until it settles. */
+  readonly onRetry: () => unknown;
 }): JSX.Element => {
   const copy = describePageError(error);
   return (
@@ -20,6 +23,7 @@ export const PageQueryError = ({
       <ErrorPanel
         actions={
           <RetryButton
+            isPending={isRetrying}
             onClick={onRetry}
             {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
           />
