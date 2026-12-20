@@ -3,19 +3,49 @@ import { chromium, type Page, webkit } from "playwright";
 
 import { executed } from "./verdict.ts";
 
-export async function launchBrowser(engine: string | undefined) {
+export type Session = { page: Page; run: Window["judge"]["run"] };
+
+// Reloading a page can keep the same WebKit process alive across unrelated Wasm
+// workloads. Give each suite its own process while retaining warm runs inside it.
+export async function runSuite(
+  { engine, origin }: { engine: string | undefined; origin: string },
+  name: string,
+  check: (session: Session) => Promise<void>,
+): Promise<void> {
   assert.ok(engine === "chromium" || engine === "webkit");
   const browser =
     engine === "chromium" ? await chromium.launch({ channel: "chromium" }) : await webkit.launch();
-  const page = await browser.newPage();
-  process.stdout.write(`${engine} ${browser.version()}\n`);
-  page.on("pageerror", (error) => process.stderr.write(`${error.message}\n`));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      process.stderr.write(`${msg.text()}\n`);
-    }
-  });
-  return { browser, page };
+  try {
+    const page = await browser.newPage();
+    process.stdout.write(`${engine} ${browser.version()} — ${name}\n`);
+    page.on("pageerror", (error) => process.stderr.write(`${error.message}\n`));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        process.stderr.write(`${msg.text()}\n`);
+      }
+    });
+    await page.goto(origin);
+    await page.waitForFunction(() => Boolean(globalThis.window.judge));
+    const run: Session["run"] = async (job) => {
+      try {
+        return await page.evaluate(async (data) => await globalThis.window.judge.run(data), job);
+      } catch (error) {
+        const phase = await page.evaluate(() => globalThis.window.judge.timing.phase);
+        const memory = job.limits?.memoryBytes ?? "default";
+        throw new Error(
+          `${name}: ${phase} ${job.family} ${job.tests[0]?.id ?? "no tests"} (memory: ${String(memory)})`,
+          { cause: error },
+        );
+      }
+    };
+    await check({ page, run });
+    await page.evaluate(() => {
+      globalThis.window.judge.dispose();
+    });
+    assert.equal(await page.locator("iframe").count(), 0);
+  } finally {
+    await browser.close();
+  }
 }
 
 export async function checkIsolation(
