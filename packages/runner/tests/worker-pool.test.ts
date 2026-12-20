@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { RunProgress } from "@better-judge/contract";
 
-import { loadAssets } from "../src/pool/assets.ts";
+import { loadAssets, loadFrame } from "../src/pool/assets.ts";
 import { FamilySlot } from "../src/pool/worker-pool.ts";
 
 vi.mock(import("../src/pool/assets.ts"), () => ({
@@ -115,4 +115,44 @@ it("does not report a sandbox restart between tests as loading", async () => {
   slot.reset();
   await slot.prepare(64 * MIB, new AbortController().signal, { isRestart: true });
   expect(seen).toEqual([]);
+});
+
+it("ignores late Clang bytes after a failed frame while the next manifest is pending", async () => {
+  const slot = new FamilySlot(new URL("https://assets.example/"), "cpp");
+  const clang = Promise.withResolvers<void>();
+  const manifest = Promise.withResolvers<void>();
+  const assets = { "engine.js": new ArrayBuffer(1) };
+  vi.mocked(loadAssets)
+    .mockImplementationOnce(async (_family, { onBytes }) => {
+      // Simulate a stream that still delivers a queued chunk after cancellation.
+      await clang.promise;
+      onBytes?.(MIB);
+      onBytes?.(1);
+      return assets;
+    })
+    .mockImplementationOnce(async (_family, { onBytes }) => {
+      await manifest.promise;
+      onBytes?.(42);
+      return assets;
+    });
+  vi.mocked(loadFrame).mockRejectedValueOnce(new Error("sandbox.html HTTP 404"));
+  const signal = new AbortController().signal;
+  await expect(slot.prepare(64 * MIB, signal)).rejects.toThrow("sandbox.html HTTP 404");
+
+  const seen: RunProgress[] = [];
+  slot.observe((progress) => {
+    seen.push(progress);
+  });
+  const retry = slot.prepare(64 * MIB, signal);
+  clang.resolve();
+  await vi.mocked(loadAssets).mock.results[0]?.value;
+  expect(seen).toEqual([{ phase: "download", loadedBytes: 0 }]);
+  expect(vi.mocked(loadAssets).mock.calls[0]?.[1].signal.aborted).toBe(true);
+  manifest.resolve();
+  await retry;
+  expect(seen).toEqual([
+    { phase: "download", loadedBytes: 0 },
+    { phase: "download", loadedBytes: 42 },
+    { phase: "start" },
+  ]);
 });

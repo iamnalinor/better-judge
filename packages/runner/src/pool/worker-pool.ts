@@ -47,6 +47,21 @@ export class FamilySlot {
       subscription.notify(progress);
     }
   }
+  async #loadBundle(deadline: AbortSignal) {
+    // Each attempt owns both requests, including any chunks queued when its sibling fails.
+    const attempt = new AbortController();
+    const signal = AbortSignal.any([deadline, attempt.signal]);
+    try {
+      const [assets, bootstrap] = await Promise.all([
+        this.#download(signal),
+        loadFrame(this.#base, signal),
+      ]);
+      signal.throwIfAborted();
+      return { assets, bootstrap };
+    } finally {
+      attempt.abort();
+    }
+  }
   async #download(signal: AbortSignal): Promise<Assets> {
     let loadedBytes = 0;
     let reported = 0;
@@ -56,13 +71,14 @@ export class FamilySlot {
       signal,
       onBytes: (bytes) => {
         loadedBytes += bytes;
-        if (loadedBytes - reported < DOWNLOAD_STEP) {
+        if (signal.aborted || loadedBytes - reported < DOWNLOAD_STEP) {
           return;
         }
         reported = loadedBytes;
         this.#emit({ phase: "download", loadedBytes });
       },
     });
+    signal.throwIfAborted();
     if (reported !== loadedBytes) {
       this.#emit({ phase: "download", loadedBytes });
     }
@@ -120,11 +136,7 @@ export class FamilySlot {
     try {
       return await withWatchdog({ stage: "load" }, signal, async (deadline) => {
         if (this.#bundle === undefined) {
-          const [assets, bootstrap] = await Promise.all([
-            this.#download(deadline),
-            loadFrame(this.#base, deadline),
-          ]);
-          this.#bundle = { assets, bootstrap };
+          this.#bundle = await this.#loadBundle(deadline);
         }
         const { assets, bootstrap } = this.#bundle;
         deadline.throwIfAborted();
