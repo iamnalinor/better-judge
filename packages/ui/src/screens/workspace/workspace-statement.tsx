@@ -6,7 +6,30 @@ import type { WorkspaceModel } from "./use-workspace-state.ts";
 import type { WorkspaceTabState } from "./workspace-route.ts";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { WorkspaceStatementPane } from "./workspace-statement-pane.tsx";
+
+/** A retry keeps its error panel with a busy button instead of a skeleton, as on other screens. */
+const usePaneFailures = ({
+  activeProblemId,
+  problemQuery,
+  problemRunsQuery,
+  statementQuery,
+}: WorkspaceModel) => {
+  const statement = useRetainedFailure(statementQuery, activeProblemId);
+  const problem = useRetainedFailure(problemQuery, activeProblemId);
+  const runs = useRetainedFailure(problemRunsQuery, activeProblemId);
+  return {
+    isStatementPending: statementQuery.isPending && statement === undefined,
+    statementError: statement?.error ?? null,
+    problemError: (problem?.error as Error | undefined) ?? null,
+    areRunsPending: problemRunsQuery.isPending && runs === undefined,
+    runsError:
+      runs === undefined
+        ? undefined
+        : { error: runs.error, retry: async () => await problemRunsQuery.refetch() },
+  };
+};
 
 export const WorkspaceStatement = ({
   contestRef,
@@ -21,6 +44,7 @@ export const WorkspaceStatement = ({
 }): JSX.Element => {
   const app = useContestApp();
   const { activeProblemId, problemRunsQuery, statusQuery } = model;
+  const failures = usePaneFailures(model);
   const loadAttachment = useCallback(
     async (file: string, signal?: AbortSignal): Promise<Blob> => {
       if (activeProblemId === undefined) {
@@ -38,13 +62,13 @@ export const WorkspaceStatement = ({
   return (
     <WorkspaceStatementPane
       adjustedNow={model.adjustedNow}
-      areRunsPending={problemRunsQuery.isPending}
+      areRunsPending={failures.areRunsPending}
       clockOffsetMs={statusQuery.data?.clockOffsetMs}
       contestRef={contestRef}
       deadlineNotes={model.hasDeadlines ? (model.deadlinesQuery.data ?? []) : []}
       editorCode={model.draft.code}
       hasDeadlines={model.hasDeadlines}
-      isStatementPending={model.statementQuery.isPending}
+      isStatementPending={failures.isStatementPending}
       languages={statusQuery.data?.languages ?? []}
       leftTab={tabs.leftTab}
       loadAttachment={loadAttachment}
@@ -59,19 +83,12 @@ export const WorkspaceStatement = ({
       openRunId={tabs.openRunId}
       phase={statusQuery.data?.phase}
       problemDetails={model.problemQuery.data}
-      problemError={model.problemQuery.error}
+      problemError={failures.problemError}
       problemRuns={problemRunsQuery.data ?? []}
       problemSummary={model.activeProblemSummary}
-      runsError={
-        problemRunsQuery.isError
-          ? {
-              error: problemRunsQuery.error,
-              retry: async () => await problemRunsQuery.refetch(),
-            }
-          : undefined
-      }
+      runsError={failures.runsError}
       statement={model.statementQuery.data}
-      statementError={model.statementQuery.isError ? model.statementQuery.error : null}
+      statementError={failures.statementError}
       width={width}
     />
   );
