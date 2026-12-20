@@ -6,7 +6,8 @@ import { describePageError, errorPanelSummary } from "../screens/parts/error-vie
 
 export type AccountRestoreErrorProps = {
   readonly error: unknown;
-  readonly onRetry: () => void;
+  /** A returned promise keeps the retry busy until it settles. */
+  readonly onRetry: () => unknown;
   readonly onSignInAgain: () => void;
   readonly footnote?: ReactNode;
 };

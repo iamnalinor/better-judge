@@ -235,6 +235,29 @@ it.each([
 });
 
 it.each([
+  ["HTTP 429", () => new Response("busy", { status: 429 })],
+  ["HTTP 503", () => new Response("busy", { status: 503 })],
+  ["a lost connection", () => new TypeError("disconnected")],
+] as const)(
+  "marks a single-attempt status read as read-only and sends it once on %s",
+  async (_label, outcome) => {
+    const result = outcome();
+    const send = vi.fn<Transport["send"]>();
+    if (result instanceof Error) {
+      send.mockRejectedValue(result);
+    } else {
+      send.mockResolvedValue(result);
+    }
+    const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+    await expect(
+      api.json({ action: "contest-status-json", shouldUseSingleAttempt: true }, () => undefined),
+    ).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[0].isReadOnly).toBe(true);
+  },
+);
+
+it.each([
   ["3", 3000],
   ["Thu, 01 Jan 1970 00:00:05 GMT", 5000],
   ["Thu, 01 Jan 1970 00:00:00 GMT", 0],
@@ -318,6 +341,7 @@ it.each([
       ...(expectedDelay !== undefined && { retryAfterMs: expectedDelay }),
     });
     expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[0].isReadOnly).toBe(true);
     await expect(
       api.json({ action: "contest-status-json" }, () => undefined),
     ).rejects.toMatchObject({

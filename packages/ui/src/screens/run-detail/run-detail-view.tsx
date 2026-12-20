@@ -26,6 +26,7 @@ import { RunVerdict } from "../parts/run-detail/run-verdict.tsx";
 import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
+import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { findAdjacentRuns, RunNavigationFooter } from "./run-navigation.tsx";
 
 export type RunDetailViewProps = {
@@ -37,6 +38,7 @@ const RunErrorState = ({
   basePath,
   contestId,
   error,
+  isRetrying,
   onRetry,
   rawRunId,
 }: {
@@ -44,7 +46,8 @@ const RunErrorState = ({
   readonly contestId: string;
   readonly rawRunId: string;
   readonly error: unknown;
-  readonly onRetry: () => void;
+  readonly isRetrying: boolean;
+  readonly onRetry: () => unknown;
 }): JSX.Element => {
   if (isProviderError(error) && error.kind === "notFound") {
     return (
@@ -56,7 +59,7 @@ const RunErrorState = ({
       />
     );
   }
-  return <PageQueryError error={error} onRetry={onRetry} />;
+  return <PageQueryError error={error} isRetrying={isRetrying} onRetry={onRetry} />;
 };
 
 const useRunDocument = (run: RunDetails | undefined) => {
@@ -195,16 +198,16 @@ const RunDetailBody = ({
   const statusQuery = useContestStatusQuery(contestRef);
   const runs = useRunsQuery(contestRef).data ?? [];
   const runQuery = useRunQuery(contestRef, brandedRunId, { poll: true });
+  const failure = useRetainedFailure(runQuery, brandedRunId);
   const { nextRun, prevRun } = findAdjacentRuns(runs, brandedRunId);
-  const activeRun = runQuery.data;
-  const runCodeRef = useRunDocument(activeRun);
+  const runCodeRef = useRunDocument(runQuery.data);
 
   const goToRun = (targetId: RunId): void => {
     void navigate(contestHref.run(router.basePath, contestId, targetId));
   };
 
   useRunArrowShortcuts({
-    isActive: activeRun !== undefined,
+    isActive: runQuery.data !== undefined,
     ...(prevRun !== undefined && {
       onPrev: () => {
         goToRun(prevRun.id);
@@ -217,21 +220,20 @@ const RunDetailBody = ({
     }),
   });
 
-  if (runQuery.isPending) {
-    return <RunPageSkeleton />;
-  }
-  if (runQuery.isError) {
+  if (failure !== undefined) {
     return (
       <RunErrorState
         basePath={router.basePath}
         contestId={contestId}
-        error={runQuery.error}
-        onRetry={() => {
-          void runQuery.refetch();
-        }}
+        error={failure.error}
+        isRetrying={runQuery.isFetching}
+        onRetry={async () => await runQuery.refetch()}
         rawRunId={brandedRunId}
       />
     );
+  }
+  if (runQuery.data === undefined) {
+    return <RunPageSkeleton />;
   }
 
   return (

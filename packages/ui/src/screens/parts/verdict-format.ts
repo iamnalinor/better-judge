@@ -29,10 +29,14 @@ export const verdictDetailText = (run: RunVerdictSlice): null | string => {
   if (run.showScores !== false && run.verdict.kind === "PT" && run.score !== undefined) {
     return String(run.score);
   }
-  if (hasFailedTest(run.verdict) && run.failedTest !== undefined && run.failedTest > 0) {
-    return `тест ${run.failedTest}`;
+  if (!hasFailedTest(run.verdict)) {
+    return null;
   }
-  return null;
+  // Only a known test number goes into the verdict: judges that count passed tests run them all,
+  // so the count does not name the failed one. The count stays in the run's statistics.
+  return run.failedTest !== undefined && run.failedTest > 0
+    ? `тест ${String(run.failedTest)}`
+    : null;
 };
 
 export const verdictShortLabel = (run: RunVerdictSlice): string => {

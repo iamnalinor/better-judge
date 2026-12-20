@@ -218,13 +218,13 @@ describe("workspace shared LocalRunPanel integration", () => {
     const progress = screen.getByRole("progressbar", { name: "Ход локального запуска" });
     const movingFill = document.querySelector(".bj-workspace-run-fill-moving");
     expect(movingFill).toBeVisible();
-    expect(screen.getByText("Запуск")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Запуск$/u);
     expect(progress).not.toHaveAttribute("value");
 
     act(() => {
       notify?.({ phase: "compile" });
     });
-    expect(screen.getByText("Запуск")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Запуск$/u);
     expect(screen.queryByText("Компиляция")).not.toBeInTheDocument();
     expect(document.querySelector(".bj-workspace-run-fill-moving")).toBe(movingFill);
     expect(progress).not.toHaveAttribute("value");
@@ -243,6 +243,54 @@ describe("workspace shared LocalRunPanel integration", () => {
       await deferred.promise;
     });
     expect(screen.queryByRole("progressbar")).toBeNull();
+    app.dispose();
+  });
+
+  it("names the toolchain download, its start and a long compilation", async () => {
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run }, 1);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Запустить" }));
+    const notify = run.mock.calls[0]?.[0].onProgress;
+    act(() => {
+      notify?.({ phase: "download", loadedBytes: 0 });
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(/^Загрузка среды запуска$/u);
+    act(() => {
+      notify?.({ phase: "download", loadedBytes: 12.4 * 1024 * 1024 });
+    });
+    // The label counts megabytes; a screen reader hears only the phase, once.
+    expect(screen.getByText("Загрузка среды запуска: 12,4 МБ")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Загрузка среды запуска$/u);
+    act(() => {
+      notify?.({ phase: "start" });
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Подготовка среды запуска");
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        notify?.({ phase: "compile" });
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Запуск");
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Компиляция");
+      act(() => {
+        notify?.({ phase: "test", index: 1, total: 11 });
+      });
+      expect(screen.getByText("Тест 1 из 11")).toBeVisible();
+      act(() => {
+        notify?.({ phase: "test", index: 2, total: 11 });
+      });
+      expect(screen.getByRole("status")).toHaveTextContent(/^Проверка на 11 тестах$/u);
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => {
+      deferred.resolve({ kind: "executed", approximate: false, tests: [] });
+      await deferred.promise;
+    });
     app.dispose();
   });
 
@@ -353,7 +401,7 @@ describe("workspace shared LocalRunPanel integration", () => {
     expect(screen.getByRole("button", { name: "Остановить" })).toBe(button);
     expect(button).toBeEnabled();
     expect(button.querySelector(":scope svg rect")).not.toBeNull();
-    expect(screen.getByText("Запуск")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Запуск$/u);
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Редактор кода" }), {
       ctrlKey: true,
       key: "Enter",

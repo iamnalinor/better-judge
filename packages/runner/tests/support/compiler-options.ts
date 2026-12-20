@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { PUBLISHED } from "./published-options.ts";
+import { executed } from "./verdict.ts";
 
 const LEGACY_C = { family: "c", kind: "gcc", version: "4.4.3" } as const;
 const LOOP = `#include <stdio.h>
@@ -168,7 +169,21 @@ async function checkModernDowngrades(run: Run): Promise<void> {
   }
 }
 
+async function checkLongDouble(run: Run): Promise<void> {
+  const source = '#include <stdio.h>\nint main(void) { printf("%.2Lf", 1.25L); return 0; }';
+  for (const family of ["c", "cpp"] as const) {
+    const [test] = await executed(run, {
+      family,
+      source,
+      tests: [{ id: `${family}-long-double`, input: "", expected: "1.25" }],
+    });
+    assert.equal(test?.verdict, "OK", JSON.stringify(test));
+    assert.equal(test.stdout, "1.25");
+  }
+}
+
 export async function checkCompilerOptions(run: Run): Promise<void> {
+  await checkLongDouble(run);
   await checkStandards(run);
   await checkOverrides(run);
   await checkSwitchDefault(run);

@@ -18,6 +18,7 @@ import {
 import { computeBackoffDelay } from "../../app/connection-backoff.ts";
 import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { CATALOG_FRESH_MS, type CatalogSeed, shareCatalogSeed } from "../parts/catalog-seed.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 
 type Preview = {
@@ -26,10 +27,11 @@ type Preview = {
   readonly deadlines: readonly DeadlineNote[];
 };
 
-type UnfilteredPreview = Preview & {
-  readonly variant: readonly ProblemId[] | undefined;
-  readonly requiresName: boolean;
-};
+type UnfilteredPreview = CatalogSeed &
+  Preview & {
+    readonly variant: readonly ProblemId[] | undefined;
+    readonly requiresName: boolean;
+  };
 
 export type ContestPreview = {
   readonly data: Preview | undefined;
@@ -38,7 +40,6 @@ export type ContestPreview = {
   readonly isFetching: boolean;
 };
 
-const PREVIEW_FRESH_MS = 15_000;
 const STATUS_ATTEMPT_LIMIT = 3;
 const STATUS_BACKOFF = {
   initialDelayMs: 1000,
@@ -146,13 +147,14 @@ const loadPreview = async (
   session: ContestSession,
   retryStatus: RetryCatalogStatus,
   signal?: AbortSignal,
-): Promise<UnfilteredPreview> => {
+): Promise<Omit<UnfilteredPreview, "logoutEpoch">> => {
   const requiresName = session.variant !== undefined && !hasName(session.user);
   const summary = session.status({ signal, summary: { retry: retryStatus } });
   const loadVariant = async () => {
     const { problems } = await summary;
     return await session.variant?.load(signal, problems);
   };
+  const readStartedAt = Date.now();
   const [status, runs, variant, deadlines] = await Promise.allSettled([
     summary,
     session.runs({}, signal),
@@ -162,11 +164,14 @@ const loadPreview = async (
   if (status.status === "rejected") {
     throw status.reason;
   }
+  const loadedDeadlines = deadlines.status === "fulfilled" ? deadlines.value : undefined;
   return {
     status: status.value,
     runs: settledRuns(runs),
     variant: variant.status === "fulfilled" ? variant.value : undefined,
-    deadlines: deadlines.status === "fulfilled" ? (deadlines.value ?? []) : [],
+    deadlines: loadedDeadlines ?? [],
+    loadedDeadlines,
+    readStartedAt,
     requiresName,
   };
 };
@@ -195,13 +200,17 @@ const loadAccountPreview = async (
   };
   signal.throwIfAborted();
   checkAccount();
+  const logoutEpoch = app.getLogoutEpoch(ref);
   const retry = catalogStatusRetry(signal, checkAccount);
   await app.account?.enter(ref, { retryCatalogStatus: retry.readStatus });
   signal.throwIfAborted();
   checkAccount();
   return await app.runWithSession(
     ref,
-    async (session, sig) => await loadPreview(session, retry.readStatus, sig),
+    async (session, sig) => ({
+      ...(await loadPreview(session, retry.readStatus, sig)),
+      logoutEpoch,
+    }),
     {
       signal,
       retryCatalogStatus: retry.readStatus,
@@ -225,9 +234,14 @@ export const useAccountPreviews = (
         : contests.map(({ ref }) => ({
             queryKey: contestQueryKeys.catalogPreview(ref, user.id),
             retry: false,
-            staleTime: PREVIEW_FRESH_MS,
-            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> =>
-              await schedule(async () => await loadAccountPreview(app, { ref, user }, signal)),
+            staleTime: CATALOG_FRESH_MS,
+            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> => {
+              const preview = await schedule(
+                async () => await loadAccountPreview(app, { ref, user }, signal),
+              );
+              shareCatalogSeed(app, { ref, userId: user.id }, preview);
+              return preview;
+            },
           })),
   });
   // Earlier rows can finish before another contest supplies the same account's name.
@@ -243,7 +257,7 @@ export const useAccountPreviews = (
           name?.displayName ?? "",
         ],
         enabled: user !== undefined && hasName(name) && data?.requiresName === true,
-        staleTime: PREVIEW_FRESH_MS,
+        staleTime: CATALOG_FRESH_MS,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const variant = await app.runWithSession(
             ref,

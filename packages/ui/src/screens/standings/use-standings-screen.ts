@@ -12,6 +12,7 @@ import {
   useStandingsQuery,
   useVariantQuery,
 } from "../parts/session-queries.ts";
+import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 
 const isWaiting = (query: { readonly isPending: boolean }, isEnabled: boolean): boolean =>
   isEnabled && query.isPending;
@@ -43,14 +44,23 @@ const canReadTable = ({
 }: ReturnType<typeof useStandingsAvailabilityState>): boolean =>
   hasTable && !isPending && !availability.isLoadingError && !status.isLoadingError;
 
+type FailedQuery = {
+  readonly error: unknown;
+  readonly isRetrying: boolean;
+  readonly refetch: () => Promise<unknown>;
+};
+
+const toFailedQuery = (
+  failure: undefined | { readonly error: unknown },
+  query: { readonly isFetching: boolean; readonly refetch: () => Promise<unknown> },
+): FailedQuery | undefined =>
+  failure === undefined
+    ? undefined
+    : { error: failure.error, isRetrying: query.isFetching, refetch: query.refetch };
+
 type StandingsScreen = {
   readonly hasSession: boolean;
-  readonly failedQuery:
-    | undefined
-    | {
-        readonly error: unknown;
-        readonly refetch: () => Promise<unknown>;
-      };
+  readonly failedQuery: FailedQuery | undefined;
   readonly isPending: boolean;
   readonly isUnavailable: boolean;
   readonly table: Standings | undefined;
@@ -64,7 +74,11 @@ export const useStandingsScreen = (contestRef: ContestRef): StandingsScreen => {
   const tableRef = canLoadTable ? contestRef : undefined;
   const standings = useStandingsQuery(tableRef, status.data?.problems);
   const variant = useVariantQuery(tableRef);
-  const failedQuery = [availability, status, standings].find((query) => query.isError);
+  const failedQuery = [
+    toFailedQuery(useRetainedFailure(availability), availability),
+    toFailedQuery(useRetainedFailure(status), status),
+    toFailedQuery(useRetainedFailure(standings), standings),
+  ].find((query) => query !== undefined);
   const isLoading = !hasSession || isPending || isWaiting(standings, canLoadTable);
   return {
     hasSession,

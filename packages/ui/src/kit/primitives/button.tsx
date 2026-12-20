@@ -1,4 +1,12 @@
-import { type ButtonHTMLAttributes, type JSX, type ReactNode, useEffect, useState } from "react";
+import {
+  type ButtonHTMLAttributes,
+  type JSX,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { RotateCw, Spinner } from "./icons.tsx";
 
@@ -79,67 +87,85 @@ export const Button = ({
 const secondsUntil = (retryAt: number): number =>
   Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
 
-/** Whole seconds left until `retryAt`; stays at zero afterwards. The caller keys its element by `retryAt`. */
+/** Only the clock subscription changes when the server updates its deadline. */
 export const useRetryCountdown = (retryAt: number | undefined): number => {
-  const [seconds, setSeconds] = useState(() => secondsUntil(retryAt ?? 0));
-  useEffect(() => {
-    if (retryAt === undefined || secondsUntil(retryAt) === 0) {
-      return;
-    }
-    const timer = globalThis.setInterval(() => {
-      const left = secondsUntil(retryAt);
-      setSeconds(left);
-      if (left === 0) {
-        globalThis.clearInterval(timer);
+  const snapshot = useCallback(() => secondsUntil(retryAt ?? 0), [retryAt]);
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (snapshot() === 0) {
+        return () => undefined;
       }
-    }, 200);
-    return () => {
-      globalThis.clearInterval(timer);
-    };
-  }, [retryAt]);
-  return seconds;
+      const timer = globalThis.setInterval(() => {
+        if (snapshot() === 0) {
+          globalThis.clearInterval(timer);
+        }
+        notify();
+      }, 200);
+      return () => {
+        globalThis.clearInterval(timer);
+      };
+    },
+    [snapshot],
+  );
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 };
 
-export type RetryButtonProps = Pick<ButtonProps, "onClick" | "size"> & {
+type RetryHandler = (event: MouseEvent<HTMLButtonElement>) => unknown;
+
+export type RetryButtonProps = Pick<ButtonProps, "size"> & {
+  /** A returned promise keeps the button busy until it settles. */
+  readonly onClick?: RetryHandler | undefined;
+  /** An attempt the caller started is still running. */
+  readonly isPending?: boolean;
   /** When the server allows another attempt. Until then the button counts down and stays disabled. */
-  readonly retryAt?: number;
+  readonly retryAt?: number | undefined;
   /** Secondary when the screen offers a more reliable way forward, such as a new sign-in. */
   readonly variant?: ButtonVariant;
 };
 
-type RetryActionProps = Pick<ButtonProps, "onClick"> & {
-  readonly size: ButtonSize | undefined;
-  readonly retryAt: number | undefined;
-  readonly variant: ButtonVariant;
-};
-
-const RetryAction = ({ onClick, retryAt, size, variant }: RetryActionProps): JSX.Element => {
-  const seconds = useRetryCountdown(retryAt);
-  return (
-    <Button
-      disabled={seconds > 0}
-      onClick={onClick}
-      variant={variant}
-      {...(size !== undefined && { size })}
-    >
-      <RotateCw className="shrink-0" />
-      {seconds > 0 ? `Повторить через ${String(seconds)} с` : "Повторить"}
-    </Button>
-  );
-};
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  typeof value === "object" &&
+  value !== null &&
+  "then" in value &&
+  typeof (value as { readonly then: unknown }).then === "function";
 
 export const RetryButton = ({
+  isPending = false,
   onClick,
   retryAt,
   size,
   variant = "primary",
-}: RetryButtonProps): JSX.Element => (
-  // A new moment mounts a new countdown, so the clock never mixes two waits.
-  <RetryAction
-    key={retryAt ?? "ready"}
-    onClick={onClick}
-    retryAt={retryAt}
-    size={size}
-    variant={variant}
-  />
-);
+}: RetryButtonProps): JSX.Element => {
+  const seconds = useRetryCountdown(retryAt);
+  const [isRunning, setIsRunning] = useState(false);
+  const isBusy = isPending || isRunning;
+  const track = async (attempt: PromiseLike<unknown>): Promise<void> => {
+    setIsRunning(true);
+    try {
+      await attempt;
+    } catch {
+      // The screen shows the attempt's own failure.
+    } finally {
+      setIsRunning(false);
+    }
+  };
+  const handleClick = (event: MouseEvent<HTMLButtonElement>): void => {
+    const result = onClick?.(event);
+    if (isThenable(result)) {
+      void track(result);
+    }
+  };
+  return (
+    <Button
+      aria-busy={isBusy}
+      disabled={seconds > 0 || isBusy}
+      onClick={handleClick}
+      variant={variant}
+      {...(size !== undefined && { size })}
+    >
+      {/* .bj-spin slows down under prefers-reduced-motion. */}
+      <RotateCw className={isBusy ? "bj-spin shrink-0" : "shrink-0"} />
+      {seconds > 0 ? `Повторить через ${String(seconds)} с` : "Повторить"}
+    </Button>
+  );
+};

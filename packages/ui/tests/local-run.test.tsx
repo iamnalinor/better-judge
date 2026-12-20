@@ -529,7 +529,7 @@ describe("LocalRunPanel", () => {
     expect(runButton).toBeDisabled();
     expect(runButton).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("button", { name: "Остановить" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Запуск");
     unmount();
     expect(signals[0]?.aborted).toBe(true);
     app.dispose();

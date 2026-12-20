@@ -69,7 +69,24 @@ function invalidAsset(
     userMessage: `"${file}" — ${detail}`,
   });
 }
-type Source = { base: URL; signal: AbortSignal };
+/** Receives the size of each chunk of a toolchain part as it arrives. */
+type OnBytes = (bytes: number) => void;
+type Source = { base: URL; signal: AbortSignal; onBytes?: OnBytes };
+
+const counted = (response: Response, onBytes: OnBytes | undefined): Response =>
+  onBytes === undefined || response.body === null
+    ? response
+    : new Response(
+        response.body.pipeThrough(
+          new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+            transform: (chunk, controller) => {
+              onBytes(chunk.byteLength);
+              controller.enqueue(chunk);
+            },
+          }),
+        ),
+        { status: response.status, headers: response.headers },
+      );
 
 async function fetchAsset({ base, signal }: Source, file: string): Promise<Response> {
   try {
@@ -100,7 +117,7 @@ async function download(source: Source, file: string, limit: number): Promise<Ar
   }
   try {
     return await readBody(
-      response,
+      counted(response, source.onBytes),
       limit,
       invalidAsset("runner-asset-size", {
         file,
@@ -198,10 +215,11 @@ function parseManifest(data: ArrayBuffer, group: keyof typeof requiredAssets) {
   }
   return parsed.data;
 }
-export async function loadAssets(family: string, base: URL, signal: AbortSignal): Promise<Assets> {
+/** `onBytes` counts the compressed toolchain parts, not the manifest. */
+export async function loadAssets(family: string, source: Source): Promise<Assets> {
   const group = assetGroup(family);
-  const source = { base, signal };
-  const data = await download(source, `${group}.json`, MAX_MANIFEST);
+  const { base, signal } = source;
+  const data = await download({ base, signal }, `${group}.json`, MAX_MANIFEST);
   const files = parseManifest(data, group);
   let compressed = MAX_COMPRESSED_BUNDLE;
   let expanded = MAX_EXPANDED_BUNDLE;

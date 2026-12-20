@@ -20,8 +20,15 @@ export type AppliedCompileOptions = {
   readonly unsupported: readonly string[];
 };
 
+/**
+`download` counts the compressed toolchain bytes received so far; the total is not known in advance.
+`start` initializes the downloaded toolchain. Both happen only when the toolchain is not loaded yet,
+including while the job waits for another job or a preload that loads it.
+*/
 export type RunProgress =
   | { readonly phase: "compile" }
+  | { readonly phase: "download"; readonly loadedBytes: number }
+  | { readonly phase: "start" }
   | { readonly phase: "test"; readonly index: number; readonly total: number };
 
 export type RunJob = {

@@ -127,6 +127,38 @@ describe("screen errors", () => {
     },
   );
 
+  it("shows the retry as busy until the repeated read settles", async () => {
+    const user = userEvent.setup();
+    const attempt = Promise.withResolvers<undefined>();
+    const retry = vi.fn(async () => {
+      await attempt.promise;
+    });
+    const error = providerError({ kind: "offline", retryable: true }, null);
+    render(<PageQueryError error={error} onRetry={retry} />);
+    const retryButton = screen.getByRole("button", { name: "Повторить" });
+    await user.click(retryButton);
+    expect(retryButton).toBeDisabled();
+    expect(retryButton).toHaveAttribute("aria-busy", "true");
+    expect(retryButton.querySelector("svg")).toHaveClass("bj-spin");
+    await user.click(retryButton);
+    expect(retry).toHaveBeenCalledOnce();
+    await act(async () => {
+      attempt.resolve(undefined);
+      await attempt.promise;
+    });
+    expect(retryButton).toBeEnabled();
+    expect(retryButton).toHaveAttribute("aria-busy", "false");
+    expect(retryButton.querySelector("svg")).not.toHaveClass("bj-spin");
+  });
+
+  it("shows the retry as busy while the caller reports a pending attempt", () => {
+    const error = providerError({ kind: "offline", retryable: true }, null);
+    render(<PageQueryError error={error} isRetrying onRetry={vi.fn()} />);
+    const retryButton = screen.getByRole("button", { name: "Повторить" });
+    expect(retryButton).toBeDisabled();
+    expect(retryButton).toHaveAttribute("aria-busy", "true");
+  });
+
   it("keeps the server's wait out of the line and counts it down in the retry button", () => {
     vi.useFakeTimers();
     try {

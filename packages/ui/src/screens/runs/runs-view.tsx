@@ -18,6 +18,7 @@ import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
+import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { PaginationBar, RUN_TABLE_COLS, RunRow, RUNS_PER_PAGE } from "./runs-table.tsx";
 import { useSeenThrough } from "./use-seen-through.ts";
 
@@ -157,6 +158,7 @@ const RunsScreenBody = ({
 
   const statusQuery = useContestStatusQuery(contestRef);
   const runsQuery = useRunsQuery(contestRef);
+  const failure = useRetainedFailure(runsQuery);
   const orderedRuns = (runsQuery.data ?? []).toSorted(compareRunsDesc);
 
   const activeRun = findActiveRun(runsQuery.data);
@@ -166,16 +168,15 @@ const RunsScreenBody = ({
     poll: true,
   });
 
-  if (runsQuery.isPending) {
+  if (failure === undefined && runsQuery.isPending) {
     return <RunsSkeleton />;
   }
-  if (runsQuery.isError) {
+  if (failure !== undefined) {
     return (
       <PageQueryError
-        error={runsQuery.error}
-        onRetry={() => {
-          void runsQuery.refetch();
-        }}
+        error={failure.error}
+        isRetrying={runsQuery.isFetching}
+        onRetry={async () => await runsQuery.refetch()}
       />
     );
   }
