@@ -18,7 +18,7 @@ import {
 import { computeBackoffDelay } from "../../app/connection-backoff.ts";
 import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
-import { type CatalogSeed, shareCatalogSeed } from "../parts/catalog-seed.ts";
+import { CATALOG_FRESH_MS, type CatalogSeed, shareCatalogSeed } from "../parts/catalog-seed.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 
 type Preview = {
@@ -40,7 +40,6 @@ export type ContestPreview = {
   readonly isFetching: boolean;
 };
 
-const PREVIEW_FRESH_MS = 15_000;
 const STATUS_ATTEMPT_LIMIT = 3;
 const STATUS_BACKOFF = {
   initialDelayMs: 1000,
@@ -235,7 +234,7 @@ export const useAccountPreviews = (
         : contests.map(({ ref }) => ({
             queryKey: contestQueryKeys.catalogPreview(ref, user.id),
             retry: false,
-            staleTime: PREVIEW_FRESH_MS,
+            staleTime: CATALOG_FRESH_MS,
             queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> => {
               const preview = await schedule(
                 async () => await loadAccountPreview(app, { ref, user }, signal),
@@ -258,7 +257,7 @@ export const useAccountPreviews = (
           name?.displayName ?? "",
         ],
         enabled: user !== undefined && hasName(name) && data?.requiresName === true,
-        staleTime: PREVIEW_FRESH_MS,
+        staleTime: CATALOG_FRESH_MS,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const variant = await app.runWithSession(
             ref,

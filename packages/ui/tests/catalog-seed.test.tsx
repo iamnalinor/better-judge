@@ -110,12 +110,15 @@ const openScreen = (app: App) =>
     </ContestAppProvider>,
   );
 
-it("opens a contest right after the catalog without reading its runs and deadlines again", async () => {
+it("reuses runs and deadlines just before the catalog row turns one minute old", async () => {
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
   const { app, loadDeadlines, loadRuns } = setup();
   try {
     await openCatalog(app);
     expect(loadRuns).toHaveBeenCalledOnce();
     expect(loadDeadlines).toHaveBeenCalledOnce();
+    clock.mockReturnValue(start + 59_999);
     openScreen(app);
     // The seed keeps every run, not just the variant's: the screen filters on its own.
     expect(screen.getByLabelText("runs")).toHaveTextContent("7,9");
@@ -133,6 +136,7 @@ it("opens a contest right after the catalog without reading its runs and deadlin
     expect(loadRuns).toHaveBeenCalledOnce();
     expect(loadDeadlines).toHaveBeenCalledOnce();
   } finally {
+    clock.mockRestore();
     app.dispose();
   }
 });
@@ -222,10 +226,10 @@ it("does not reuse another user's preview", async () => {
 it("ages the seeded runs from when the row asked for them, not from when the row finished", async () => {
   const start = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(start);
-  // The variant answers 20 seconds after the runs, which were read at the start.
+  // The variant answers 60 seconds after the runs, which were read at the start.
   const { app, loadRuns } = setup({
     loadVariant: () => {
-      clock.mockReturnValue(start + 20_000);
+      clock.mockReturnValue(start + 60_000);
       return Promise.resolve([]);
     },
   });
@@ -264,8 +268,8 @@ it("shows the catalog's newer result when returning to a contest with older cach
     expect(screen.getByLabelText("runs")).toHaveTextContent("10");
     first.unmount();
 
-    // 25 seconds later the catalog reads again and sees the accepted run.
-    clock.mockReturnValue(start + 25_000);
+    // 65 seconds later the catalog reads again and sees the accepted run.
+    clock.mockReturnValue(start + 65_000);
     loadRuns.mockResolvedValue([wrong, accepted]);
     // Back in the catalog of the same session: its row is stale and reads again.
     const catalog = render(

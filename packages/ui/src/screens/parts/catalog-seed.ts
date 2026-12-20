@@ -20,7 +20,7 @@ type SeedOptions<T> = {
 };
 
 /** Matches the catalog's own freshness and the screen's runs. */
-const SEED_FRESH_MS = 15_000;
+export const CATALOG_FRESH_MS = 60_000;
 
 const usableState = (app: ContestApp, ref: ContestRef, userId: string) => {
   const state = app.queryClient.getQueryState<CatalogSeed>(
@@ -33,7 +33,7 @@ const usableState = (app: ContestApp, ref: ContestRef, userId: string) => {
   const updatedAt = Math.min(seed.readStartedAt, state.dataUpdatedAt);
   return state.isInvalidated ||
     seed.logoutEpoch !== app.getLogoutEpoch(ref) ||
-    Date.now() - updatedAt >= SEED_FRESH_MS
+    Date.now() - updatedAt >= CATALOG_FRESH_MS
     ? null
     : { seed, updatedAt };
 };
