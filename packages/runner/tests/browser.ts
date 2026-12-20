@@ -205,6 +205,14 @@ async function pythonLimits(): Promise<void> {
   assert.equal(out?.verdict, "ML");
 }
 
+async function resetRunner(): Promise<void> {
+  await page.evaluate(() => {
+    globalThis.window.judge.dispose();
+  });
+  assert.equal(await page.locator("iframe").count(), 0);
+  await page.reload();
+}
+
 try {
   await page.goto(origin);
   await page.waitForFunction(() => Boolean(globalThis.window.judge));
@@ -242,18 +250,19 @@ try {
   await checkLegacyCpp();
   await checkCppExceptions(run);
   await checkCompilerOptions(run);
+  // Keep the timeout, memory and output probes independent of earlier toolchain
+  // workloads. Preserve the warm worker within each batch and recovery scenario.
+  await resetRunner();
   await checkNativeLimits(run);
   await checkStackLimits(run);
+  await resetRunner();
   for (const family of ["c", "cpp", "python"] as const) {
     await checkOutputLimits(run, family);
   }
   await checkIsolation(page, origin, run);
   assert.equal(probe.requests, 0);
   await cancellation();
-  await page.evaluate(() => {
-    globalThis.window.judge.dispose();
-  });
-  assert.equal(await page.locator("iframe").count(), 0);
+  await resetRunner();
   await brokenAssets(page, (isEnabled) => {
     probe.redirectFrame = isEnabled;
   });

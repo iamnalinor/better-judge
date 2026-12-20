@@ -23,7 +23,6 @@ export async function brokenAssets(
   page: Page,
   redirectFrame: (isEnabled: boolean) => void,
 ): Promise<void> {
-  await page.reload();
   const manifestUrl = "**/assets/native.json";
   for (const [status, kind, retryable] of [
     [404, "notFound", false],
