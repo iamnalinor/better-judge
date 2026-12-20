@@ -15,11 +15,10 @@ import {
   type UserIdentity,
 } from "@better-judge/contract";
 
-import type { CatalogSeed } from "../parts/catalog-seed.ts";
-
 import { computeBackoffDelay } from "../../app/connection-backoff.ts";
 import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { type CatalogSeed, shareCatalogSeed } from "../parts/catalog-seed.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 
 type Preview = {
@@ -237,8 +236,13 @@ export const useAccountPreviews = (
             queryKey: contestQueryKeys.catalogPreview(ref, user.id),
             retry: false,
             staleTime: PREVIEW_FRESH_MS,
-            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> =>
-              await schedule(async () => await loadAccountPreview(app, { ref, user }, signal)),
+            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> => {
+              const preview = await schedule(
+                async () => await loadAccountPreview(app, { ref, user }, signal),
+              );
+              shareCatalogSeed(app, { ref, userId: user.id }, preview);
+              return preview;
+            },
           })),
   });
   // Earlier rows can finish before another contest supplies the same account's name.

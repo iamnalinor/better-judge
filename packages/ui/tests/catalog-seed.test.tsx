@@ -13,6 +13,7 @@ import {
 import { ContestAppProvider, contestQueryKeys, createContestApp } from "@better-judge/ui";
 import { ContestsView } from "@better-judge/ui/screens";
 
+import { shareCatalogSeed } from "../src/screens/parts/catalog-seed.ts";
 import { useDeadlinesQuery, useRunsQuery } from "../src/screens/parts/session-queries.ts";
 import {
   createMockProvider,
@@ -236,6 +237,83 @@ it("ages the seeded runs from when the row asked for them, not from when the row
     });
   } finally {
     clock.mockRestore();
+    app.dispose();
+  }
+});
+
+it("shows the catalog's newer result when returning to a contest with older cached runs", async () => {
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+  const wrong: RunSummary = {
+    id: runId("10"),
+    problemId: mine.id,
+    submittedAt: 1,
+    verdict: { kind: "WA" },
+  };
+  const accepted: RunSummary = {
+    id: runId("11"),
+    problemId: mine.id,
+    submittedAt: 2,
+    verdict: { kind: "OK" },
+  };
+  const { app, loadRuns } = setup();
+  loadRuns.mockResolvedValue([wrong]);
+  try {
+    await openCatalog(app);
+    const first = openScreen(app);
+    expect(screen.getByLabelText("runs")).toHaveTextContent("10");
+    first.unmount();
+
+    // 25 seconds later the catalog reads again and sees the accepted run.
+    clock.mockReturnValue(start + 25_000);
+    loadRuns.mockResolvedValue([wrong, accepted]);
+    // Back in the catalog of the same session: its row is stale and reads again.
+    const catalog = render(
+      <ContestAppProvider app={app} router={createMockRouter("/ejudge")}>
+        <ContestsView />
+      </ContestAppProvider>,
+    );
+    await waitFor(() => {
+      expect(loadRuns).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(app.queryClient.isFetching()).toBe(0);
+    });
+    catalog.unmount();
+
+    // The screen's own read is slow: the catalog's result is shown meanwhile.
+    loadRuns.mockReturnValue(new Promise(() => undefined));
+    openScreen(app);
+    expect(screen.getByLabelText("runs")).toHaveTextContent("10,11");
+  } finally {
+    clock.mockRestore();
+    app.dispose();
+  }
+});
+
+it("keeps a newer screen read or a submission's invalidation over the catalog row", () => {
+  const { app } = setup();
+  const key = contestQueryKeys.runs(ref, TEST_USER.id);
+  const seed = {
+    logoutEpoch: app.getLogoutEpoch(ref),
+    readStartedAt: 1000,
+    runs: runs.slice(0, 1),
+    loadedDeadlines: undefined,
+  };
+  try {
+    app.queryClient.setQueryData(key, runs, { updatedAt: 2000 });
+    shareCatalogSeed(app, { ref, userId: TEST_USER.id }, seed);
+    expect(app.queryClient.getQueryData(key)).toBe(runs);
+
+    app.queryClient.setQueryData(key, runs, { updatedAt: 500 });
+    void app.queryClient.invalidateQueries({ queryKey: key, refetchType: "none" });
+    shareCatalogSeed(app, { ref, userId: TEST_USER.id }, seed);
+    expect(app.queryClient.getQueryData(key)).toBe(runs);
+
+    app.queryClient.setQueryData(key, runs, { updatedAt: 500 });
+    shareCatalogSeed(app, { ref, userId: TEST_USER.id }, seed);
+    expect(app.queryClient.getQueryData(key)).toEqual(runs.slice(0, 1));
+  } finally {
     app.dispose();
   }
 });

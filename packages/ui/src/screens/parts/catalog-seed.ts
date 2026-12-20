@@ -56,3 +56,33 @@ export const catalogSeed = <T>(
         },
         initialDataUpdatedAt: () => usableState(app, ref, userId)?.updatedAt,
       };
+
+/**
+A catalog row read after the screen last loaded: its runs and deadlines replace the screen's older
+cache, so returning to the contest shows the result the catalog just showed. A newer screen read,
+one in flight, an invalidated cache (a submission) or a read from before a logout keeps its data.
+*/
+export const shareCatalogSeed = (
+  app: ContestApp,
+  { ref, userId }: { readonly ref: ContestRef; readonly userId: string },
+  seed: CatalogSeed,
+): void => {
+  if (seed.logoutEpoch !== app.getLogoutEpoch(ref)) {
+    return;
+  }
+  const write = (key: readonly unknown[], data: unknown): void => {
+    const state = app.queryClient.getQueryState(key);
+    if (
+      data === undefined ||
+      state?.data === undefined ||
+      state.isInvalidated ||
+      state.fetchStatus !== "idle" ||
+      state.dataUpdatedAt >= seed.readStartedAt
+    ) {
+      return;
+    }
+    app.queryClient.setQueryData(key, data, { updatedAt: seed.readStartedAt });
+  };
+  write(contestQueryKeys.runs(ref, userId), seed.runs);
+  write(contestQueryKeys.deadlines(ref, userId), seed.loadedDeadlines);
+};
