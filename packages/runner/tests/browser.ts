@@ -4,14 +4,14 @@ import { mkdir, readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Page } from "playwright";
 
 import type { LanguageFamily, RunReport } from "@better-judge/contract";
 
 import { brokenAssets, manifestRecovery, sandboxPolicy } from "./support/assets.ts";
+import { checkIsolation, runSuite, type Session } from "./support/browser.ts";
 import { checkCompilerOptions } from "./support/compiler-options.ts";
 import { checkCppExceptions } from "./support/cpp-exceptions.ts";
-import { checkNativeLimits, checkStackLimits } from "./support/native-limits.ts";
+import { checkNativeBatch, checkNativeLimits, checkStackLimits } from "./support/native-limits.ts";
 import { checkOutputLimits } from "./support/output-limits.ts";
 import { checkPythonTimeout } from "./support/python-timeout.ts";
 import { checkCustomFailures, checkPythonShutdown } from "./support/script-exit.ts";
@@ -32,7 +32,7 @@ execFileSync(process.execPath, [
   path.join(directory, "host.js"),
 ]);
 const hostPolicy = sandboxPolicy(await readFile(path.join(assets, "sandbox.html"), "utf8"));
-const probe = { requests: 0 };
+const probe = { requests: 0, redirectFrame: false };
 function serve(pathname: string, response: ServerResponse): void {
   if (pathname === "/probe") {
     probe.requests++;
@@ -69,35 +69,27 @@ async function sendFile(pathname: string, response: ServerResponse): Promise<voi
   }
 }
 const server = createServer((request, response) => {
+  if (request.url === "/assets/sandbox.html" && probe.redirectFrame) {
+    response.writeHead(302, { location: "/probe" }).end();
+    return;
+  }
   serve(request.url ?? "", response);
 });
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 const address = server.address();
 assert.ok(address !== null && typeof address === "object");
 const origin = `http://127.0.0.1:${address.port}`;
-const browser = await chromium.launch({ channel: "chromium" });
-const page = await browser.newPage();
-page.on("pageerror", (error) => process.stderr.write(`${error.message}\n`));
-page.on("console", (msg) => {
-  if (msg.type() === "error") {
-    process.stderr.write(`${msg.text()}\n`);
-  }
-});
-type Job = Parameters<Window["judge"]["run"]>[0];
 const sample = [{ id: "sample", input: "17 25\n", expected: "42" }];
 const sum: Record<LanguageFamily, string> = {
   c: '#include <stdio.h>\nint main(void){int a,b;scanf("%d%d",&a,&b);printf("%d\\n",a+b);}',
   cpp: '#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout<<a+b<<"\\n";}',
   python: "print(sum(map(int,input().split())))",
 };
-async function run(job: Job): Promise<RunReport> {
-  return await page.evaluate(async (data) => await globalThis.window.judge.run(data), job);
-}
 function executed(report: RunReport) {
   assert.equal(report.kind, "executed", JSON.stringify(report));
   return report.tests;
 }
-async function sums(family: LanguageFamily): Promise<void> {
+async function sums({ page, run }: Session, family: LanguageFamily): Promise<void> {
   for (const temperature of ["cold", "warm"]) {
     const start = performance.now();
     const [test] = executed(await run({ family, source: sum[family], tests: sample }));
@@ -108,7 +100,7 @@ async function sums(family: LanguageFamily): Promise<void> {
     );
   }
 }
-async function checkLegacyCpp(): Promise<void> {
+async function checkLegacyCpp(run: Session["run"]): Promise<void> {
   const language = { family: "cpp", kind: "gcc", version: "4.4.3" } as const;
   const report = await run({
     ...language,
@@ -125,7 +117,7 @@ async function checkLegacyCpp(): Promise<void> {
   assert.equal(modern.kind, "compileError");
   assert.equal(modern.approximate, false);
 }
-async function cancellation(): Promise<void> {
+async function cancellation({ page, run }: Session): Promise<void> {
   for (const stage of ["compile", "test"]) {
     await page.evaluate((value) => {
       globalThis.window.judge.cancelDuring(value);
@@ -155,10 +147,7 @@ async function cancellation(): Promise<void> {
     "OK",
   );
 }
-async function compilationCount(): Promise<number> {
-  return await page.evaluate(() => globalThis.window.judge.timing.compilations);
-}
-async function checkPythonScript(): Promise<void> {
+async function checkPythonScript({ page, run }: Session): Promise<void> {
   const source = `import sys
 from pathlib import Path
 # Привет, мир 🌍
@@ -169,6 +158,8 @@ Path(__file__).unlink()
 sys.argv.append("changed")`;
   const expected = `main.py ['main.py'] False\n${source}`;
   const tests = ["first", "second"].map((id) => ({ id, input: "", expected }));
+  const compilationCount = async () =>
+    await page.evaluate(() => globalThis.window.judge.timing.compilations);
   const before = await compilationCount();
   const report = executed(await run({ family: "python", source, tests }));
   assert.equal(await compilationCount(), before + 1);
@@ -178,7 +169,7 @@ sys.argv.append("changed")`;
   }
   assert.equal(report.length, 2);
 }
-async function pythonLimits(): Promise<void> {
+async function pythonLimits(run: Session["run"]): Promise<void> {
   const [mainModule, exception] = executed(
     await run({
       family: "python",
@@ -207,45 +198,9 @@ async function pythonLimits(): Promise<void> {
   );
   assert.equal(out?.verdict, "ML");
 }
-async function isolation(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    globalThis.localStorage.setItem("probe", "host");
-  });
-  const source = `from js import globalThis
-import asyncio
-async def inspect():
-    print(globalThis.origin)
-    for name in ("localStorage","indexedDB"):
-        try:
-            storage = getattr(globalThis, name)
-            if name == "indexedDB":
-                storage.open("probe")
-            else:
-                storage.getItem("probe")
-            print("accessible")
-        except Exception:
-            print("denied")
-    try:
-        await globalThis.fetch("${origin}/probe")
-        print("accessible")
-    except Exception:
-        print("denied")
-asyncio.get_event_loop().run_until_complete(inspect())`;
-  const [test] = executed(
-    await run({
-      family: "python",
-      source,
-      tests: [{ id: "opaque", input: "", expected: "null denied denied denied" }],
-    }),
-  );
-  assert.equal(test?.verdict, "OK", JSON.stringify(test));
-  assert.equal(probe.requests, 0);
-}
 
-try {
-  process.stdout.write(`Full Chromium ${browser.version()}\n`);
-  await page.goto(origin);
-  await page.waitForFunction(() => Boolean(globalThis.window.judge));
+async function checkLanguages(session: Session): Promise<void> {
+  const { page, run } = session;
   assert.equal(await page.locator("iframe").count(), 0);
   assert.equal(
     await page.evaluate(() =>
@@ -256,8 +211,9 @@ try {
     false,
   );
   for (const language of ["c", "cpp", "python"] as const) {
-    await sums(language);
+    await sums(session, language);
   }
+  await checkNativeBatch(run);
   const wa = await run({
     family: "c",
     source: sum.c,
@@ -271,35 +227,50 @@ try {
     assert.ok(ce.compilerLog.length > 0);
     assert.ok(ce.approximate);
   }
-  await checkPythonShutdown(run);
-  await checkCustomFailures(run);
-  await checkPythonScript();
-  await pythonLimits();
-  await checkPythonTimeout(run);
-  await checkLegacyCpp();
-  await checkCppExceptions(run);
-  await checkCompilerOptions(run);
-  await checkNativeLimits(run);
-  await checkStackLimits(run);
-  for (const family of ["c", "cpp", "python"] as const) {
-    await checkOutputLimits(run, family);
-  }
-  await isolation(page);
-  await cancellation();
-  await page.evaluate(() => {
-    globalThis.window.judge.dispose();
+}
+
+const target = { engine: process.argv[2], origin };
+try {
+  await runSuite(target, "languages and warm runs", checkLanguages);
+  await runSuite(target, "runtime failures and Python", async (session) => {
+    await checkPythonShutdown(session.run);
+    await checkCustomFailures(session.run);
+    await checkPythonScript(session);
+    await pythonLimits(session.run);
+    await checkPythonTimeout(session.run);
   });
-  assert.equal(await page.locator("iframe").count(), 0);
-  await brokenAssets(page);
-  assert.equal(probe.requests, 0);
-  assert.equal(
-    executed(await run({ family: "c", source: sum.c, tests: sample }))[0]?.verdict,
-    "OK",
-  );
-  await manifestRecovery(page);
+  await runSuite(target, "compiler profiles and exceptions", async ({ run }) => {
+    await checkLegacyCpp(run);
+    await checkCppExceptions(run);
+    await checkCompilerOptions(run);
+  });
+  await runSuite(target, "native limits", async ({ run }) => {
+    await checkNativeLimits(run);
+    await checkStackLimits(run);
+  });
+  await runSuite(target, "output limits", async ({ run }) => {
+    for (const family of ["c", "cpp", "python"] as const) {
+      await checkOutputLimits(run, family);
+    }
+  });
+  await runSuite(target, "isolation and cancellation", async (session) => {
+    await checkIsolation(session.page, origin, session.run);
+    assert.equal(probe.requests, 0);
+    await cancellation(session);
+  });
+  await runSuite(target, "asset recovery", async ({ page, run }) => {
+    await brokenAssets(page, (isEnabled) => {
+      probe.redirectFrame = isEnabled;
+    });
+    assert.equal(probe.requests, 0);
+    assert.equal(
+      executed(await run({ family: "c", source: sum.c, tests: sample }))[0]?.verdict,
+      "OK",
+    );
+    await manifestRecovery(page);
+  });
   process.stdout.write("Browser runner checks passed\n");
 } finally {
-  await browser.close();
   server.closeAllConnections();
   server.close();
 }

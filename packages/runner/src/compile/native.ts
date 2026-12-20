@@ -5,6 +5,7 @@ import lld from "browsercc/dist/lld.js";
 import { type Assets, type Command, MAX_OUTPUT, type Reply } from "../protocol.ts";
 import { linearMemory } from "./linear-memory.ts";
 import { linkerArgs, OBJECT, RESOURCE } from "./link-args.ts";
+import { linkWithRecovery } from "./link-with-recovery.ts";
 
 // The driver adds the target features for `-fwasm-exceptions`; in `-cc1` mode they are passed here.
 // The C++ runtime is built with threads and exceptions; the libc is single-threaded wasi-libc, whose
@@ -106,7 +107,7 @@ function createLogBuffer() {
   };
 }
 
-async function linkNative(
+async function linkOnce(
   job: Compilation,
   tools: NativeTools,
   objectBytes: Uint8Array,
@@ -132,7 +133,9 @@ export async function compileNative(job: Compilation, tools: NativeTools): Promi
   const clangLog = createLogBuffer();
   const compiler = await prepare(clang, tools, { name: "clang", log: clangLog.record });
   compiler.FS.writeFile("main", job.source);
-  return compiler.callMain(clangArgs(job)) === 0
-    ? await linkNative(job, tools, compiler.FS.readFile(OBJECT))
-    : { kind: "ce", log: clangLog.read() };
+  if (compiler.callMain(clangArgs(job)) !== 0) {
+    return { kind: "ce", log: clangLog.read() };
+  }
+  const object = compiler.FS.readFile(OBJECT);
+  return await linkWithRecovery(async () => await linkOnce(job, tools, object));
 }

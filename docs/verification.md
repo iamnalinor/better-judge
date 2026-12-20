@@ -21,16 +21,16 @@ bash .github/scripts/verify-release-archive.sh "$archive" "$integrity" "$release
 
 ## Собрать пакет локально
 
-Используй Node.js 24, npm и версию Bun из `.bun-version` выбранного коммита. На Linux для Chromium могут понадобиться системные библиотеки. В CI их устанавливают командой `bunx --no-install playwright install --with-deps chromium`.
+Используй Node.js 24, npm и версию Bun из `.bun-version` выбранного коммита. На Linux для Chromium и WebKit могут понадобиться системные библиотеки. В CI их устанавливают командой `bunx --no-install playwright install --with-deps chromium webkit`.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
-bunx --no-install playwright install chromium
+bunx --no-install playwright install chromium webkit
 bun run build
 bun run verify-pack /tmp/better-judge.tgz
 ```
 
-[verify-pack](../packages/better-judge/scripts/verify-pack.ts) объединяет зависимости модулей перед упаковкой. Прямой вызов `npm pack` в каталоге пакета пропустит этот шаг. Скрипт проверяет состав архива, лицензию и точки входа. Затем устанавливает архив в два временных проекта и проверяет API в Node.js и интерфейс в Chromium.
+[verify-pack](../packages/better-judge/scripts/verify-pack.ts) объединяет зависимости модулей перед упаковкой. Прямой вызов `npm pack` в каталоге пакета пропустит этот шаг. Скрипт проверяет состав архива, лицензию и точки входа. Затем устанавливает архив в два временных проекта и проверяет API в Node.js и интерфейс в Chromium и WebKit.
 
 ## Повторить сборку в двух чистых каталогах
 

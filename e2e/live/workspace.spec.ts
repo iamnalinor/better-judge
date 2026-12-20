@@ -2,12 +2,11 @@ import { expect, type Page, type Response } from "@playwright/test";
 import { createHash } from "node:crypto";
 
 import { alice, capabilities, type Contest, type Problem } from "../ejudge/stand-manifest";
-import { action, enter, expire, full, minimal, problemA, test } from "./participant";
+import { action, enter, expire, full, minimal, problemA, standTag, test } from "./participant";
 
 async function openStatement(page: Page, problem: Problem) {
   await page.getByRole("button", { name: `${problem.shortName} ${problem.name}` }).click();
-  const isMarkdown =
-    problem.attachment !== undefined && capabilities(full, test.info().project.name).markdown;
+  const isMarkdown = problem.attachment !== undefined && capabilities(full, standTag()).markdown;
   await expect(
     page
       .getByRole("article")
@@ -49,6 +48,7 @@ const compileError = "#error deliberate_failure";
 
 async function upload(page: Page, source: string) {
   const marker = crypto.randomUUID().slice(0, 8);
+  await expect(page.locator(".monaco-editor .view-lines").first()).toBeVisible();
   await page.getByLabel("Загрузить файл").setInputFiles({
     name: "solution.c",
     mimeType: "text/plain",
@@ -125,7 +125,7 @@ async function verdict(page: Page, kind: string) {
 async function checkProtocol(page: Page, contest: Contest) {
   const panel = details(page);
   const heading = panel.getByRole("heading", { name: "Протокол тестирования" });
-  const depth = capabilities(contest, test.info().project.name).protocolDepth;
+  const depth = capabilities(contest, standTag()).protocolDepth;
   if (depth === "verdict") {
     await expect(heading).toHaveCount(0);
     return;
@@ -167,7 +167,7 @@ for (const contest of [full, minimal]) {
     expect(await page.evaluate(() => globalThis.performance.timeOrigin)).toBe(origin);
     await checkProtocol(page, contest);
     const standings = page.getByRole("link", { name: "Результаты" });
-    if (capabilities(contest, test.info().project.name).standings) {
+    if (capabilities(contest, standTag()).standings) {
       await standings.click();
       await expect(page.getByRole("main")).toContainText(alice.login);
     } else {

@@ -13,6 +13,25 @@ function stdin(text: string): OpenFile {
   const data = new TextEncoder().encode(text);
   return new OpenFile(new File(data, { readonly: true }));
 }
+// JavaScriptCore appends the minified JS call site to Wasm traps. Keep the
+// diagnostic independent of the embedding script and consistent with V8.
+function trapMessage(message: string): string {
+  const [reason = message] = message.split(" (evaluating ", 1);
+  switch (reason) {
+    case "Unreachable code should not be executed": {
+      return "unreachable";
+    }
+    case "Out of bounds memory access": {
+      return "memory access out of bounds";
+    }
+    case "Division by zero": {
+      return "divide by zero";
+    }
+    default: {
+      return reason;
+    }
+  }
+}
 function trapDiagnostic(error: unknown, result: Execution): string {
   if (result.status !== "RT" || result.overflow !== undefined || result.stderr !== "") {
     return result.stderr;
@@ -20,9 +39,11 @@ function trapDiagnostic(error: unknown, result: Execution): string {
   if (error instanceof RangeError && /call stack/iu.test(error.message)) {
     return "WebAssembly: переполнение стека";
   }
-  return error instanceof WebAssembly.RuntimeError ? `WebAssembly: ${error.message}` : "";
+  return error instanceof WebAssembly.RuntimeError
+    ? `WebAssembly: ${trapMessage(error.message)}`
+    : "";
 }
-async function execute(program: ArrayBuffer, input: string): Promise<Execution> {
+function execute(program: ArrayBuffer, input: string): Execution {
   const output = new OutputCapture();
   // The program's allocator wrappers note the limit and trap right after: a trap passes every
   // handler in the program, so a `catch` can neither hide nor mistake the judge's memory limit.
@@ -33,7 +54,8 @@ async function execute(program: ArrayBuffer, input: string): Promise<Execution> 
     [],
     [stdin(input), new ConsoleStdout(output.stdout.write), new ConsoleStdout(output.stderr.write)],
   );
-  const { instance } = await WebAssembly.instantiate(program, {
+  // In this dedicated worker, async instantiation can stall between tests in WebKit.
+  const instance = new WebAssembly.Instance(new WebAssembly.Module(program), {
     wasi_snapshot_preview1: wasi.wasiImport,
     better_judge: {
       memory_limit: (bytes: number) => {
@@ -69,7 +91,7 @@ function startNative(): void {
       }
       return await compileNative(message, tools);
     }
-    return await execute(message.program, message.input);
+    return execute(message.program, message.input);
   });
 }
 startNative();

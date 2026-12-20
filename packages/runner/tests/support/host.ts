@@ -18,13 +18,14 @@ function host() {
     compileOptions?: LocalCompileOptions;
   };
   let phaseToAbort = "";
-  const timing = { compileMs: 0, compilations: 0 };
+  const timing = { phase: "load", compileMs: 0, compilations: 0 };
   const runner = createRunner({
     assetsBaseUrl: "/assets/",
     logger: {
       warn: () => undefined,
       error: () => undefined,
       debug: (phase, fields) => {
+        timing.phase = phase;
         if (phase === phaseToAbort) {
           const controller = active;
           setTimeout(() => {
@@ -61,6 +62,7 @@ function host() {
       version = "0",
       compileOptions,
     }: BrowserJob) => {
+      timing.phase = "load";
       active = new AbortController();
       const language = {
         id: languageId("local"),

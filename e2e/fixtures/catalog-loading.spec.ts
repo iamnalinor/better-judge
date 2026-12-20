@@ -208,10 +208,29 @@ test("shows the full submission number at desktop and mobile widths", async ({ p
 });
 
 test("shows a copyable restore failure and retries the same direct link", async ({
+  browserName,
   context,
   page,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  let copied = "";
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  } else {
+    // WebKit requires a user gesture for reads. Observe successful native writes.
+    await page.exposeFunction("recordCopy", (text: string) => {
+      copied = text;
+    });
+    await page.addInitScript(() => {
+      const { clipboard } = globalThis.navigator;
+      const write = clipboard.writeText.bind(clipboard);
+      clipboard.writeText = async (text) => {
+        await write(text);
+        await (
+          globalThis as typeof globalThis & { recordCopy: (value: string) => Promise<void> }
+        ).recordCopy(text);
+      };
+    });
+  }
   await mockContestResponses(page, { firstCatalogFailure: 503 });
   const path = `/contests/77/runs?provider=ejudge&target=${FIXTURE_TARGET}`;
   await page.goto(path);
@@ -224,8 +243,10 @@ test("shows a copyable restore failure and retries the same direct link", async 
   await expect(diagnostic).not.toContainText(PRIVATE_REPLY);
   await page.getByRole("button", { name: "Скопировать ошибку" }).click();
   await expect
-    .poll(
-      async () => await page.evaluate(async () => await globalThis.navigator.clipboard.readText()),
+    .poll(async () =>
+      browserName === "webkit"
+        ? copied
+        : await page.evaluate(async () => await globalThis.navigator.clipboard.readText()),
     )
     .toBe(await diagnostic.textContent());
   await expect(page).toHaveURL(/\/contests\/77\/runs\?/u);
