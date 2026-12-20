@@ -61,9 +61,10 @@ it("shows the run's PT code without its numeric score only when the adapter requ
 it.each([
   [{ kind: "WA" }, { failedTest: 7 }, "тест 7"],
   [{ kind: "TL" }, { failedTest: 7, passedTests: 6 }, "тест 7"],
-  [{ kind: "RT" }, { passedTests: 1 }, "пройден 1 тест"],
-  [{ kind: "WA" }, { passedTests: 3 }, "пройдено 3 теста"],
-  [{ kind: "ML" }, { passedTests: 11 }, "пройдено 11 тестов"],
+  [{ kind: "RT" }, { passedTests: 1 }, null],
+  [{ kind: "WA" }, { passedTests: 3 }, null],
+  [{ kind: "WT" }, { passedTests: 11 }, null],
+  [{ kind: "WA" }, { failedTest: 0, passedTests: 2 }, null],
   [{ kind: "WA" }, {}, null],
   [{ kind: "OK" }, { passedTests: 5 }, null],
   [{ kind: "CE" }, { failedTest: 1 }, null],

@@ -320,6 +320,17 @@ describe("failed test of a run", () => {
       }),
     ).toMatchObject({ failedTest: 3, passedTests: 2 });
   });
+  it("reads the protocol when the judge sends 0 instead of a test number", () => {
+    expect(
+      decodeRun({
+        run: { run_id: 1, run_time: 1, prob_id: 1, status: 5, failed_test: 0, passed_tests: 2 },
+        testing_report: report,
+      }),
+    ).toMatchObject({ failedTest: 3, passedTests: 2 });
+    expect(
+      decodeRun({ run: { run_id: 1, run_time: 1, prob_id: 1, status: 5, failed_test: 0 } }),
+    ).not.toHaveProperty("failedTest");
+  });
   it("keeps the judge's own number and adds none to a run that did not fail a test", () => {
     expect(
       decodeRun({

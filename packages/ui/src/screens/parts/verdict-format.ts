@@ -1,7 +1,6 @@
 import type { RunSummary, Verdict } from "@better-judge/contract";
 
 import { hasFailedTest, isTransitionalVerdict, verdictInfo } from "../../kit/display/verdict.tsx";
-import { plural } from "./format.ts";
 
 const TRANSITIONAL_BACKOFF_MS = [1500, 2250, 3000] as const;
 const SLOW_POLL_INTERVAL_MS = 20_000;
@@ -26,12 +25,8 @@ export const nextRunPollDelayMs = (verdict: Verdict, pollStep: number): RunPollD
 
 type RunVerdictSlice = Pick<
   RunSummary,
-  "failedTest" | "passedTests" | "score" | "showScores" | "verdict"
+  "failedTest" | "score" | "showScores" | "verdict"
 >;
-
-// Judges that count passed tests run them all, so the count does not name the failed test.
-const passedTestsText = (count: number): string =>
-  `${plural(count, ["пройден", "пройдено", "пройдено"])} ${String(count)} ${plural(count, ["тест", "теста", "тестов"])}`;
 
 export const verdictDetailText = (run: RunVerdictSlice): null | string => {
   if (run.showScores !== false && run.verdict.kind === "PT" && run.score !== undefined) {
@@ -40,12 +35,11 @@ export const verdictDetailText = (run: RunVerdictSlice): null | string => {
   if (!hasFailedTest(run.verdict)) {
     return null;
   }
-  if (run.failedTest !== undefined && run.failedTest > 0) {
-    return `тест ${String(run.failedTest)}`;
-  }
-  return run.passedTests === undefined || run.passedTests < 0
-    ? null
-    : passedTestsText(run.passedTests);
+  // Only a known test number goes into the verdict: judges that count passed tests run them all,
+  // so the count does not name the failed one. The count stays in the run's statistics.
+  return run.failedTest !== undefined && run.failedTest > 0
+    ? `тест ${String(run.failedTest)}`
+    : null;
 };
 
 export const verdictShortLabel = (run: RunVerdictSlice): string => {
