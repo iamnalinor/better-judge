@@ -119,8 +119,8 @@ it("does not report a sandbox restart between tests as loading", async () => {
 
 it("ignores late Clang bytes after a failed frame while the next manifest is pending", async () => {
   const slot = new FamilySlot(new URL("https://assets.example/"), "cpp");
-  const clang = Promise.withResolvers<void>();
-  const manifest = Promise.withResolvers<void>();
+  const clang = Promise.withResolvers<undefined>();
+  const manifest = Promise.withResolvers<undefined>();
   const assets = { "engine.js": new ArrayBuffer(1) };
   vi.mocked(loadAssets)
     .mockImplementationOnce(async (_family, { onBytes }) => {
@@ -144,11 +144,11 @@ it("ignores late Clang bytes after a failed frame while the next manifest is pen
     seen.push(progress);
   });
   const retry = slot.prepare(64 * MIB, signal);
-  clang.resolve();
+  clang.resolve(undefined);
   await vi.mocked(loadAssets).mock.results[0]?.value;
   expect(seen).toEqual([{ phase: "download", loadedBytes: 0 }]);
   expect(vi.mocked(loadAssets).mock.calls[0]?.[1].signal.aborted).toBe(true);
-  manifest.resolve();
+  manifest.resolve(undefined);
   await retry;
   expect(seen).toEqual([
     { phase: "download", loadedBytes: 0 },

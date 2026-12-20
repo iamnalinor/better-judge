@@ -15,7 +15,7 @@ it("accepts a handler and a retry moment that may be undefined", () => {
 });
 
 it("keeps a pending click locked when the retry deadline disappears", async () => {
-  const attempt = Promise.withResolvers<void>();
+  const attempt = Promise.withResolvers<undefined>();
   const onClick = vi.fn(() => attempt.promise);
   const view = render(<RetryButton onClick={onClick} retryAt={Date.now() - 1000} />);
   const button = screen.getByRole("button");
@@ -33,7 +33,7 @@ it("keeps a pending click locked when the retry deadline disappears", async () =
   expect(icon).toHaveClass("bj-spin");
 
   await act(async () => {
-    attempt.resolve();
+    attempt.resolve(undefined);
     await attempt.promise;
   });
   expect(current).toBeEnabled();
