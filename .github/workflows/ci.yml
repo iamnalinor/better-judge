@@ -53,7 +53,7 @@ jobs:
           test ! -e packages/better-judge/dist/contract/removed.js
           test ! -e packages/better-judge/dist/contract/removed.d.ts
       - run: bun run lint:bundle
-      - run: bunx --no-install playwright install --with-deps chromium
+      - run: bunx --no-install playwright install --with-deps chromium webkit
       - run: bun --cwd packages/runner test:browser
       - run: bun --cwd e2e test:fixtures
       - run: bun run verify-pack
@@ -163,7 +163,7 @@ jobs:
 
       - run: bun run tsc -b
       - run: bun run --cwd apps/mock assets
-      - run: bun run --cwd e2e playwright install --with-deps chromium
+      - run: bun run --cwd e2e playwright install --with-deps chromium webkit
       - name: Test the stand, provider and participant app
         env:
           IMAGE: ${{ steps.image.outputs.name }}

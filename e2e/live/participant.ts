@@ -26,8 +26,10 @@ export function problemA(contest: Contest) {
   return problem;
 }
 
+export const standTag = () => z.string().parse(base.info().project.metadata["tag"]);
+
 export function link(path: string) {
-  return `${path}?provider=ejudge&target=${test.info().project.name.slice(1)}`;
+  return `${path}?provider=ejudge&target=${standTag().slice(1)}`;
 }
 
 export const workspace = (contest: Contest) =>
@@ -85,10 +87,7 @@ export async function expire(page: Page) {
     throw new Error("Invalid session in browser storage");
   }
   const form = new URLSearchParams({ ...tokens.data.pair, action: "logout", json: "1" });
-  const endpoint = new URL(
-    `/ejudge/${test.info().project.name.slice(1)}/cgi-bin/new-client`,
-    page.url(),
-  );
+  const endpoint = new URL(`/ejudge/${standTag().slice(1)}/cgi-bin/new-client`, page.url());
   const response = await fetch(endpoint, {
     method: "POST",
     body: form,
@@ -107,18 +106,16 @@ type Traffic = { readonly endpoint: string; readonly headers: string[] };
 
 export const test = base.extend<{ traffic: Traffic }>({
   traffic: async ({ baseURL }, use) => {
-    const endpoint = `${baseURL}/ejudge/${base.info().project.name.slice(1)}/cgi-bin/new-client`;
+    const endpoint = `${baseURL}/ejudge/${standTag().slice(1)}/cgi-bin/new-client`;
     await use({ endpoint, headers: [] });
   },
   page: async ({ page, traffic }, use) => {
     const samples: string[] = [];
-    // Observe the actual outgoing headers, including cookies. Calling allHeaders()
-    // asynchronously from a request listener can outlive a short test.
-    const network = await page.context().newCDPSession(page);
-    network.on("Network.requestWillBeSentExtraInfo", ({ headers }) => {
-      traffic.headers.push(JSON.stringify(headers));
-    });
-    await network.send("Network.enable");
+    // allHeaders includes cookies. Drain every read before checking for leaked secrets.
+    const headers: Promise<void>[] = [];
+    const capture = async (request: Request) => {
+      traffic.headers.push(JSON.stringify(await request.allHeaders()));
+    };
     const logins: Promise<string[]>[] = [];
     page.on("console", (message) => {
       samples.push(message.text());
@@ -129,14 +126,16 @@ export const test = base.extend<{ traffic: Traffic }>({
     page.on("framenavigated", (frame) => {
       samples.push(frame.url());
     });
-    page.on("request", (req) => {
-      samples.push(req.url(), JSON.stringify(req.headers()));
+    const onRequest = (req: Request) => {
+      headers.push(capture(req));
+      samples.push(req.url());
       // Only a POST to this stand may carry credentials or the session pair.
       const register = traffic.endpoint.replace(/new-client$/u, "new-register");
       if (![traffic.endpoint, register].includes(req.url()) || req.method() !== "POST") {
         samples.push(req.postData() ?? "");
       }
-    });
+    };
+    page.on("request", onRequest);
     page.on("response", (response) => {
       if (!["login-json", "enter-contest-json"].includes(action(response.request()) ?? "")) {
         return;
@@ -144,7 +143,8 @@ export const test = base.extend<{ traffic: Traffic }>({
       logins.push(loginSecrets(response));
     });
     await use(page);
-    await network.detach();
+    page.off("request", onRequest);
+    await Promise.all(headers);
     samples.push(...traffic.headers);
     const secrets = (await Promise.all(logins)).flat();
     expect(secrets.length).toBeGreaterThan(0);

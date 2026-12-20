@@ -19,7 +19,10 @@ async function assetFailure(page: Page, family: "c" | "python" = "c") {
   assert.equal(await page.locator("iframe").count(), 0);
   return failure;
 }
-export async function brokenAssets(page: Page): Promise<void> {
+export async function brokenAssets(
+  page: Page,
+  redirectFrame: (isEnabled: boolean) => void,
+): Promise<void> {
   await page.reload();
   const manifestUrl = "**/assets/native.json";
   for (const [status, kind, retryable] of [
@@ -58,16 +61,14 @@ export async function brokenAssets(page: Page): Promise<void> {
   });
   await page.unroute(chunkUrl);
 
-  const frameUrl = "**/assets/sandbox.html";
-  await page.route(frameUrl, async (route) => {
-    await route.fulfill({ status: 302, headers: { location: "/probe" } });
-  });
+  // WebKit cannot synthesize a redirect with route.fulfill. Use the actual HTTP server.
+  redirectFrame(true);
   assert.deepEqual(await assetFailure(page, "python"), {
     kind: "offline",
     retryable: true,
     message: "offline (runner-asset-transport)",
   });
-  await page.unroute(frameUrl);
+  redirectFrame(false);
 }
 
 export async function manifestRecovery(page: Page): Promise<void> {

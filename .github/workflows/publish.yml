@@ -71,7 +71,7 @@ jobs:
       - if: steps.release.outputs.should-release == 'true'
         run: bun install --frozen-lockfile --ignore-scripts
       - if: steps.release.outputs.should-release == 'true'
-        run: bunx --no-install playwright install --with-deps chromium
+        run: bunx --no-install playwright install --with-deps chromium webkit
       - if: steps.release.outputs.should-release == 'true'
         run: bun run test --maxWorkers=1
       - if: steps.release.outputs.should-release == 'true'

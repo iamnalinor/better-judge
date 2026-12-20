@@ -31,14 +31,25 @@ async function verdict(run: Run, job: Job): Promise<LocalTestResult> {
   return test;
 }
 
+export async function checkNativeBatch(run: Run): Promise<void> {
+  // Exercise repeated Wasm instantiation in the same worker. WebKit could report
+  // a timeout partway through a batch even for an empty program.
+  const tests = Array.from({ length: 128 }, (_, i) => ({ id: String(i), input: "", expected: "" }));
+  const batch = await executed(run, { family: "c", source: "int main(void){return 0;}", tests });
+  assert.equal(batch.length, tests.length);
+  for (const test of batch) {
+    assert.equal(test.verdict, "OK", JSON.stringify(test));
+  }
+}
+
 export async function checkNativeLimits(run: Run): Promise<void> {
-  const limits = { timeMs: 250, memoryBytes: 8 * MIB };
+  // Only the infinite loop needs a short deadline. Give memory and output probes the normal budget.
   const check = async (source: string, expected: LocalTestResult["verdict"]) => {
     const test = await verdict(run, {
       family: "c",
       source,
       tests: [{ id: "case", input: "", expected: "" }],
-      limits,
+      limits: { timeMs: expected === "TL" ? 250 : 2000, memoryBytes: 8 * MIB },
     });
     assert.equal(test.verdict, expected, JSON.stringify(test).slice(0, 200));
     return test;

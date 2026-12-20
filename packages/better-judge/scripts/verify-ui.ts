@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { chromium, type Page } from "playwright";
+import { type BrowserType, chromium, type Page, webkit } from "playwright";
 import { preview } from "vite";
 import { z } from "zod";
 
@@ -197,11 +197,15 @@ const assertPreload = async (page: Page, url: string): Promise<void> => {
   const chunk = await response;
   assert.ok(chunk.ok());
   assert.equal(await chunk.finished(), null);
-  console.log(`Chromium loaded ${url} on preloadMonaco().`);
+  console.log(`Loaded ${url} on preloadMonaco().`);
 };
 
-const verifyBrowser = async (url: string, editor: string | undefined): Promise<void> => {
-  const browser = await chromium.launch();
+const verifyBrowser = async (
+  engine: BrowserType,
+  url: string,
+  editor: string | undefined,
+): Promise<void> => {
+  const browser = await engine.launch();
   try {
     const page = await browser.newPage();
     const errors: string[] = [];
@@ -209,7 +213,7 @@ const verifyBrowser = async (url: string, editor: string | undefined): Promise<v
       errors.push(error.message);
     });
     page.on("response", (response) => {
-      if (!response.ok()) {
+      if (!response.ok() && response.status() !== 304) {
         errors.push(`${response.status()} ${response.url()}`);
       }
     });
@@ -249,9 +253,12 @@ export const verifyUi = async (cwd: string): Promise<void> => {
   try {
     const url = server.resolvedUrls?.local[0];
     assert.ok(typeof url === "string" && url.length > 0);
-    await verifyBrowser(url, editorChunk(cwd));
+    const editor = editorChunk(cwd);
+    for (const engine of [chromium, webkit]) {
+      await verifyBrowser(engine, url, editor);
+    }
     console.log(
-      "Chromium verified the installed button, verdict chip, KaTeX fonts and lazy routes.",
+      "Chromium and WebKit verified the installed button, verdict chip, KaTeX fonts and lazy routes.",
     );
   } finally {
     await server.close();

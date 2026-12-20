@@ -15,11 +15,18 @@ if (selected !== undefined && !tags.includes(selected)) {
   throw new Error("Unknown eJudge tag");
 }
 
+export const browsers = [
+  { name: "chromium", use: { browserName: "chromium", channel: "chromium" } },
+  { name: "webkit", use: { browserName: "webkit" } },
+] as const;
+
 export default defineConfig({
   testDir: "./live",
   projects: tags
     .filter((tag) => selected === undefined || tag === selected)
-    .map((name) => ({ name })),
+    .flatMap((tag) =>
+      browsers.map(({ name, use }) => ({ name: `${tag}-${name}`, use, metadata: { tag } })),
+    ),
   workers: 1,
   retries: 0,
   timeout: 90_000,
@@ -27,7 +34,6 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
-    channel: "chromium",
     viewport: { width: 1440, height: 950 },
     screenshot: "off",
     trace: "off",
