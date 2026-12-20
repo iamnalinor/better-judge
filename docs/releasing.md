@@ -7,7 +7,7 @@
 Из корня репозитория запусти команды с новой версией. Подойдёт точная версия SemVer без суффикса сборки вроде `+build.7`.
 
 ```sh
-bun run version 0.1.2
+bun run version 0.1.3
 bun run test
 bun run build
 bun run verify-pack
