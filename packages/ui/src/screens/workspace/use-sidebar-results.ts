@@ -1,5 +1,5 @@
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import {
   type ContestRef,
@@ -73,13 +73,25 @@ export const useSidebarResults = (options: Options): SidebarResults => {
     }
   }, [next]);
 
-  return collectSidebarResults(options, queries, shouldFetch);
+  const diagnostics = useSidebarDiagnostics(options, queries, session?.user.id);
+  return collectSidebarResults(options, { queries, shouldFetch }, diagnostics);
 };
 
-const collectDiagnostics = (
-  { allRuns, problems }: Options,
+const useSidebarDiagnostics = (
+  { allRuns, problems, ref }: Options,
   queries: readonly UseQueryResult<ProblemDetails>[],
+  userId: string | undefined,
 ) => {
+  const app = useContestApp();
+  const scope = useRef<AbortSignal | undefined>(undefined);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    scope.current = controller.signal;
+    return () => {
+      controller.abort();
+    };
+  }, [app, ref.instance.origin, ref.instance.entryPath, ref.contestId, userId]);
+
   const failed: { problem: ProblemSummary; query: UseQueryResult<ProblemDetails> }[] = [];
   for (const [index, problem] of problems.entries()) {
     const query = queries[index];
@@ -97,10 +109,13 @@ const collectDiagnostics = (
   });
   // One read at a time, like the background scan, so a retry does not flood the server.
   const retry = async () => {
-    if (allRuns.isError) {
-      await allRuns.refetch();
-    }
-    for (const { query } of failed) {
+    // A cancelled refetch can resolve normally after its observer unmounts.
+    const signal = scope.current;
+    const queue = [...(allRuns.isError ? [allRuns] : []), ...failed.map(({ query }) => query)];
+    for (const query of queue) {
+      if (signal === undefined || signal.aborted || app.getSession(ref)?.user.id !== userId) {
+        return;
+      }
       await query.refetch();
     }
   };
@@ -109,12 +124,17 @@ const collectDiagnostics = (
 
 const collectSidebarResults = (
   options: Options,
-  queries: readonly UseQueryResult<ProblemDetails>[],
-  shouldFetch: (id: ProblemId) => boolean,
+  {
+    queries,
+    shouldFetch,
+  }: {
+    readonly queries: readonly UseQueryResult<ProblemDetails>[];
+    readonly shouldFetch: (id: ProblemId) => boolean;
+  },
+  errors: Pick<SidebarResults, "failure" | "unavailable">,
 ): SidebarResults => {
   const { activeProblemId, allRuns, problemRuns, problems } = options;
   const results = collectResults(options, queries, shouldFetch);
-  const errors = collectDiagnostics(options, queries);
   const activeResult = activeProblemId === undefined ? undefined : results.get(activeProblemId);
   const areActiveRunsPending = allRuns.isPending && problemRuns === undefined;
   return {
