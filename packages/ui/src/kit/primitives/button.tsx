@@ -3,8 +3,9 @@ import {
   type JSX,
   type MouseEvent,
   type ReactNode,
-  useEffect,
+  useCallback,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import { RotateCw, Spinner } from "./icons.tsx";
@@ -86,25 +87,27 @@ export const Button = ({
 const secondsUntil = (retryAt: number): number =>
   Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
 
-/** Whole seconds left until `retryAt`; stays at zero afterwards. The caller keys its element by `retryAt`. */
+/** Only the clock subscription changes when the server updates its deadline. */
 export const useRetryCountdown = (retryAt: number | undefined): number => {
-  const [seconds, setSeconds] = useState(() => secondsUntil(retryAt ?? 0));
-  useEffect(() => {
-    if (retryAt === undefined || secondsUntil(retryAt) === 0) {
-      return;
-    }
-    const timer = globalThis.setInterval(() => {
-      const left = secondsUntil(retryAt);
-      setSeconds(left);
-      if (left === 0) {
-        globalThis.clearInterval(timer);
+  const snapshot = useCallback(() => secondsUntil(retryAt ?? 0), [retryAt]);
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (snapshot() === 0) {
+        return () => undefined;
       }
-    }, 200);
-    return () => {
-      globalThis.clearInterval(timer);
-    };
-  }, [retryAt]);
-  return seconds;
+      const timer = globalThis.setInterval(() => {
+        if (snapshot() === 0) {
+          globalThis.clearInterval(timer);
+        }
+        notify();
+      }, 200);
+      return () => {
+        globalThis.clearInterval(timer);
+      };
+    },
+    [snapshot],
+  );
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 };
 
 type RetryHandler = (event: MouseEvent<HTMLButtonElement>) => unknown;
@@ -120,27 +123,19 @@ export type RetryButtonProps = Pick<ButtonProps, "size"> & {
   readonly variant?: ButtonVariant;
 };
 
-type RetryActionProps = {
-  readonly isPending: boolean;
-  readonly onClick: RetryHandler | undefined;
-  readonly size: ButtonSize | undefined;
-  readonly retryAt: number | undefined;
-  readonly variant: ButtonVariant;
-};
-
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
   typeof value === "object" &&
   value !== null &&
   "then" in value &&
   typeof (value as { readonly then: unknown }).then === "function";
 
-const RetryAction = ({
-  isPending,
+export const RetryButton = ({
+  isPending = false,
   onClick,
   retryAt,
   size,
-  variant,
-}: RetryActionProps): JSX.Element => {
+  variant = "primary",
+}: RetryButtonProps): JSX.Element => {
   const seconds = useRetryCountdown(retryAt);
   const [isRunning, setIsRunning] = useState(false);
   const isBusy = isPending || isRunning;
@@ -174,21 +169,3 @@ const RetryAction = ({
     </Button>
   );
 };
-
-export const RetryButton = ({
-  isPending = false,
-  onClick,
-  retryAt,
-  size,
-  variant = "primary",
-}: RetryButtonProps): JSX.Element => (
-  // A new moment mounts a new countdown, so the clock never mixes two waits.
-  <RetryAction
-    isPending={isPending}
-    key={retryAt ?? "ready"}
-    onClick={onClick}
-    retryAt={retryAt}
-    size={size}
-    variant={variant}
-  />
-);
