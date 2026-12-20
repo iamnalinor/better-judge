@@ -23,10 +23,7 @@ export const nextRunPollDelayMs = (verdict: Verdict, pollStep: number): RunPollD
   return isWaitingVerdict(verdict) ? SLOW_POLL_INTERVAL_MS : null;
 };
 
-type RunVerdictSlice = Pick<
-  RunSummary,
-  "failedTest" | "score" | "showScores" | "verdict"
->;
+type RunVerdictSlice = Pick<RunSummary, "failedTest" | "score" | "showScores" | "verdict">;
 
 export const verdictDetailText = (run: RunVerdictSlice): null | string => {
   if (run.showScores !== false && run.verdict.kind === "PT" && run.score !== undefined) {

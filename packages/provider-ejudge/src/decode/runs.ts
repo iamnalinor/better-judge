@@ -31,7 +31,10 @@ export const runSummary: z.ZodType<RunSummary> = row.transform((r) => ({
   ...optional("timeMs", r.time_ms),
   ...optional("memoryBytes", r.max_memory_used ?? r.max_rss),
   // 0 means the judge did not name a test, not a test number.
-  ...optional("failedTest", r.failed_test !== undefined && r.failed_test > 0 ? r.failed_test : undefined),
+  ...optional(
+    "failedTest",
+    r.failed_test !== undefined && r.failed_test > 0 ? r.failed_test : undefined,
+  ),
   ...optional("passedTests", r.passed_tests),
   ...optional("score", r.score),
 }));
