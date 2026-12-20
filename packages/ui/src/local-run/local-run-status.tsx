@@ -51,6 +51,27 @@ const progressLabel = (progress: RunProgress | undefined, isLongCompile: boolean
   }
 };
 
+/** What a screen reader announces: the phase only, not every megabyte or test of it. */
+const phaseAnnouncement = (progress: RunProgress | undefined, label: string): string => {
+  switch (progress?.phase) {
+    case "download": {
+      return "Загрузка среды запуска";
+    }
+    case "test": {
+      return `Проверка на ${String(progress.total)} ${testsLocative(progress.total)}`;
+    }
+    case "compile":
+    case "start":
+    case undefined: {
+      return label;
+    }
+  }
+};
+
+/** «на 1 тесте», «на 21 тесте», «на 11 тестах». */
+const testsLocative = (count: number): string =>
+  count % 10 === 1 && count % 100 !== 11 ? "тесте" : "тестах";
+
 const WorkspaceRunProgress = ({
   progress,
 }: {
@@ -60,8 +81,11 @@ const WorkspaceRunProgress = ({
   const label = progressLabel(progress, useIsLongCompile(progress));
   return (
     <div className="m-auto flex w-full flex-col items-center gap-3">
-      <span className="bj-workspace-run-label" role="status">
+      <span aria-hidden="true" className="bj-workspace-run-label">
         {label}
+      </span>
+      <span className="sr-only" role="status">
+        {phaseAnnouncement(progress, label)}
       </span>
       <progress
         aria-label="Ход локального запуска"
