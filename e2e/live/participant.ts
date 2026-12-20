@@ -102,6 +102,20 @@ async function loginSecrets(response: Response) {
   return parsed.success ? Object.values(parsed.data.result) : [];
 }
 
+async function drainHeaders(headers: Promise<void>[]): Promise<void> {
+  const deadline = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    deadline.reject(
+      new Error("Timed out reading outgoing request headers for the credential check"),
+    );
+  }, 10_000);
+  try {
+    await Promise.race([Promise.all(headers), deadline.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 type Traffic = { readonly endpoint: string; readonly headers: string[] };
 
 export const test = base.extend<{ traffic: Traffic }>({
@@ -144,7 +158,7 @@ export const test = base.extend<{ traffic: Traffic }>({
     });
     await use(page);
     page.off("request", onRequest);
-    await Promise.all(headers);
+    await drainHeaders(headers);
     samples.push(...traffic.headers);
     const secrets = (await Promise.all(logins)).flat();
     expect(secrets.length).toBeGreaterThan(0);
