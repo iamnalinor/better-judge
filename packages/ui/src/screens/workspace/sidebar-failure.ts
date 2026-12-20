@@ -1,6 +1,7 @@
 import { isProviderError } from "@better-judge/contract";
 
 import { formatInlineError } from "../parts/error-view.ts";
+import { plural } from "../parts/format.ts";
 
 export type SidebarFailure = {
   /** One plain sentence for the reader; the causes stay in the diagnostic. */
@@ -16,12 +17,19 @@ type FailedProblem = { readonly shortName: string; readonly error: unknown };
 const isConnectionLoss = (error: unknown): boolean =>
   isProviderError(error) && (error.kind === "offline" || error.kind === "timeout");
 
+/** Beyond this many, the sentence counts problems; the diagnostic still names each one. */
+const MAX_NAMED_PROBLEMS = 3;
+
 const problemsPhrase = (problems: readonly FailedProblem[]): string | undefined => {
-  const names = problems.map(({ shortName }) => shortName).join(", ");
-  if (problems.length === 0) {
+  const count = problems.length;
+  if (count === 0) {
     return undefined;
   }
-  return problems.length === 1 ? `результат по задаче ${names}` : `результаты по задачам ${names}`;
+  if (count > MAX_NAMED_PROBLEMS) {
+    return `результаты по ${String(count)} ${plural(count, ["задаче", "задачам", "задачам"])}`;
+  }
+  const names = problems.map(({ shortName }) => shortName).join(", ");
+  return count === 1 ? `результат по задаче ${names}` : `результаты по задачам ${names}`;
 };
 
 /** Describes what the problem list could not load, or nothing when every read succeeded. */

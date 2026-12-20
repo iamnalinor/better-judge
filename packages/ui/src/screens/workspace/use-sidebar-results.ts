@@ -1,5 +1,5 @@
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   type ContestRef,
@@ -73,8 +73,21 @@ export const useSidebarResults = (options: Options): SidebarResults => {
     }
   }, [next]);
 
-  const diagnostics = useSidebarDiagnostics(options, queries, session?.user.id);
-  return collectSidebarResults(options, { queries, shouldFetch }, diagnostics);
+  const { retrying, ...diagnostics } = useSidebarDiagnostics(options, queries, session?.user.id);
+  const isRetried = (id: ProblemId): boolean => retrying?.problems.has(id) === true;
+  return collectSidebarResults(
+    options,
+    { queries, shouldFetch, isRetried, areRunsRetried: retrying?.runs === true },
+    {
+      ...diagnostics,
+      unavailable: new Set([
+        ...diagnostics.unavailable,
+        ...problems
+          .filter(({ id }, index) => isRetried(id) && queries[index]?.isPending === true)
+          .map(({ id }) => id),
+      ]),
+    },
+  );
 };
 
 const useSidebarDiagnostics = (
@@ -83,10 +96,18 @@ const useSidebarDiagnostics = (
   userId: string | undefined,
 ) => {
   const app = useContestApp();
-  const scope = useRef<AbortSignal | undefined>(undefined);
+  const scopeRef = useRef<AbortSignal | undefined>(undefined);
+  // What failed when the reader pressed retry. A repeated read with nothing cached turns pending
+  // and clears its error: until the queue settles, those rows keep their names and the panel its button.
+  type RetrySnapshot = {
+    readonly failure: SidebarFailure;
+    readonly runs: boolean;
+    readonly problems: ReadonlySet<ProblemId>;
+  };
+  const [retrying, setRetrying] = useState<RetrySnapshot>();
   useLayoutEffect(() => {
     const controller = new AbortController();
-    scope.current = controller.signal;
+    scopeRef.current = controller.signal;
     return () => {
       controller.abort();
     };
@@ -110,50 +131,70 @@ const useSidebarDiagnostics = (
   // One read at a time, like the background scan, so a retry does not flood the server.
   const retry = async () => {
     // A cancelled refetch can resolve normally after its observer unmounts.
-    const signal = scope.current;
+    const signal = scopeRef.current;
     const queue = [...(allRuns.isError ? [allRuns] : []), ...failed.map(({ query }) => query)];
-    for (const query of queue) {
-      if (signal === undefined || signal.aborted || app.getSession(ref)?.user.id !== userId) {
-        return;
+    const snapshot =
+      failure === undefined ? undefined : { failure, runs: allRuns.isError, problems: unavailable };
+    setRetrying(snapshot);
+    try {
+      for (const query of queue) {
+        if (signal === undefined || signal.aborted || app.getSession(ref)?.user.id !== userId) {
+          return;
+        }
+        await query.refetch();
       }
-      await query.refetch();
+    } finally {
+      setRetrying((current) => (current === snapshot ? undefined : current));
     }
   };
-  return { unavailable, failure: failure === undefined ? undefined : { ...failure, retry } };
+  // While the queue runs, the panel keeps the sentence the reader acted on.
+  const shown = retrying?.failure ?? failure;
+  return {
+    unavailable,
+    retrying,
+    failure: shown === undefined ? undefined : { ...shown, retry },
+  };
 };
+
+type Scan = {
+  readonly queries: readonly UseQueryResult<ProblemDetails>[];
+  readonly shouldFetch: (id: ProblemId) => boolean;
+  /** Failed reads the reader is repeating: unavailable rows, not loading ones. */
+  readonly isRetried: (id: ProblemId) => boolean;
+  readonly areRunsRetried: boolean;
+};
+
+const isProblemLoading = (
+  { activeProblemId, problems }: Options,
+  { queries, shouldFetch, isRetried }: Scan,
+): boolean =>
+  activeProblemId !== undefined &&
+  queries.some((query, index) => {
+    const id = problems[index]?.id;
+    return query.isPending && id !== undefined && shouldFetch(id) && !isRetried(id);
+  });
 
 const collectSidebarResults = (
   options: Options,
-  {
-    queries,
-    shouldFetch,
-  }: {
-    readonly queries: readonly UseQueryResult<ProblemDetails>[];
-    readonly shouldFetch: (id: ProblemId) => boolean;
-  },
+  scan: Scan,
   errors: Pick<SidebarResults, "failure" | "unavailable">,
 ): SidebarResults => {
-  const { activeProblemId, allRuns, problemRuns, problems } = options;
-  const results = collectResults(options, queries, shouldFetch);
+  const { activeProblemId, allRuns, problemRuns } = options;
+  const results = collectResults(options, scan);
+  const areRunsPending = allRuns.isPending && !scan.areRunsRetried;
+  const isActiveWaitingForRuns = (id: ProblemId): boolean =>
+    areRunsPending && problemRuns === undefined && !errors.unavailable.has(id);
   const activeResult = activeProblemId === undefined ? undefined : results.get(activeProblemId);
-  const areActiveRunsPending = allRuns.isPending && problemRuns === undefined;
   return {
     ...errors,
     results,
-    isPending:
-      allRuns.isPending ||
-      (activeProblemId !== undefined &&
-        queries.some(
-          (query, index) =>
-            query.isPending && problems[index] !== undefined && shouldFetch(problems[index].id),
-        )),
+    isPending: areRunsPending || isProblemLoading(options, scan),
     isActivePending:
       activeResult === null ||
       (activeProblemId !== undefined &&
         activeResult === undefined &&
-        areActiveRunsPending &&
-        !errors.unavailable.has(activeProblemId)),
-    areRunsUnavailable: allRuns.isError && allRuns.data === undefined,
+        isActiveWaitingForRuns(activeProblemId)),
+    areRunsUnavailable: (allRuns.isError || scan.areRunsRetried) && allRuns.data === undefined,
   };
 };
 
@@ -165,8 +206,7 @@ const isPendingProblemQuery = (
 
 const collectResults = (
   { problems, status, active, allRuns, problemRuns }: Options,
-  queries: readonly UseQueryResult<ProblemDetails>[],
-  shouldFetch: (id: ProblemId) => boolean,
+  { queries, shouldFetch, isRetried }: Scan,
 ) => {
   const runs = [...(allRuns.data ?? []), ...(problemRuns ?? [])];
   const result = new Map<ProblemId, null | ProblemResult>();
@@ -182,7 +222,10 @@ const collectResults = (
     const query = queries[index];
     const value = credited.get(problem.id);
     if (isPendingProblemQuery(query, problem.id, shouldFetch)) {
-      result.set(problem.id, null);
+      // A repeated failed read stays unavailable until it settles, not a loading row.
+      if (!isRetried(problem.id)) {
+        result.set(problem.id, null);
+      }
     } else if (value !== undefined && query?.isError !== true) {
       result.set(problem.id, value);
     }

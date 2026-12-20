@@ -114,7 +114,18 @@ it("waits for the latest Retry-After and then repeats only the failed reads one 
       expect(readsOf("B")).toBe(2);
     });
     expect(readsOf("C")).toBe(1);
-    expect(retry).toHaveAttribute("aria-busy", "true");
+    // Look the panel up again: a removed and re-rendered button would pass on the old node.
+    const busy = within(list.getByRole("alert")).getByRole("button", { name: /Повторить/u });
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    expect(busy).toBeDisabled();
+    expect(list.getByRole("alert")).toHaveTextContent(
+      "Не удалось загрузить результаты по задачам B, C, D.",
+    );
+    for (const name of ["Task A", "Task B", "Task C", "Task D"]) {
+      expect(list.getByText(name)).toBeVisible();
+    }
+    await user.click(busy);
+    expect(readsOf("B")).toBe(2);
     retried.get(problemId("B"))?.resolve(details("B"));
     await waitFor(() => {
       expect(readsOf("C")).toBe(2);
