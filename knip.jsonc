@@ -56,7 +56,13 @@
       "ignoreDependencies": ["tailwindcss"]
     },
     "e2e": {
-      "entry": ["ejudge/browser-smoke.ts", "extension/playwright.config.ts"]
+      "entry": [
+        "ejudge/browser-smoke.ts",
+        "extension/playwright.config.ts",
+        "extension/firefox/playwright.config.ts"
+      ],
+      // The Firefox popup test moves the real mouse of the display.
+      "ignoreBinaries": ["xdotool"]
     }
   }
 }

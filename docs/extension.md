@@ -72,4 +72,26 @@ cd e2e && bunx playwright test --config extension/playwright.config.ts
 
 `EJUDGE_TAG=v3.14.0` оставляет один стенд. `BJ_CHROMIUM` задаёт путь к другому Chromium, `BJ_SCREENSHOTS` — каталог для снимков.
 
-Автоматические тесты работают только в Chromium и не нажимают кнопки в системном запросе доступа. Проверь его вручную: открой контест по адресу `http://localhost:8081/cgi-bin/new-client?contest_id=1`, для которого у тестовой версии нет права.
+Тест обрыва ставит перед eJudge прокси, который теряет ответ на `submit-run`. На сервере должна остаться одна посылка, а участник должен увидеть её вердикт.
+
+### Firefox
+
+Сборка Firefox из Playwright не загружает расширения, поэтому нужен обычный Firefox. Путь к нему задаёт `BJ_FIREFOX`:
+
+```sh
+WXT_E2E=1 bun run --cwd apps/extension build
+cd e2e && BJ_FIREFOX=/путь/к/firefox bunx playwright test --config extension/firefox/playwright.config.ts
+```
+
+Обрыв проверяется в трёх вариантах. Если сервер отвечает `100 Continue`, Firefox отправляет решение один раз. Без этого ответа Firefox сам повторяет POST, и прокси теряет либо первый ответ, либо все. Почему так, описано в [ADR 0001](adr/0001-extension-transport.md). Firefox 128 не повторяет POST даже с теми же настройками, поэтому два теста с повторами падают там на счётчике копий. Проверяй обрыв в текущем Firefox: тесты пройдены в 162.
+
+Тест popup нажимает кнопки настоящей мышью: значок, «Разрешить и открыть» и ответ в системном запросе. Поэтому ему нужны окно, `xdotool` и оконный менеджер. На Linux без экрана хватит Xvfb и openbox:
+
+```sh
+cd e2e && BJ_HEADED=1 BJ_FIREFOX=/путь/к/firefox xvfb-run -a -s "-screen 0 1500x1050x24" \
+  sh -c 'openbox & bunx playwright test --config extension/firefox/playwright.config.ts popup'
+```
+
+### Проверить вручную
+
+Тесты в Chromium не нажимают кнопки в системном запросе доступа. Открой контест по адресу `http://localhost:8081/cgi-bin/new-client?contest_id=1`, для которого у тестовой версии нет права, и пройди запрос из popup.

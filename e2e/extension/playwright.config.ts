@@ -13,6 +13,8 @@ const selected = env["EJUDGE_TAG"];
 /** Runs the test build of the extension against the local eJudge stands, see docs/extension.md. */
 export default defineConfig({
   testDir: ".",
+  // They drive an ordinary Firefox and have their own config.
+  testIgnore: "firefox/**",
   projects: stands
     .filter(({ tag }) => selected === undefined || tag === selected)
     .map(({ tag, port }) => ({ name: tag, metadata: { tag, origin: `http://127.0.0.1:${port}` } })),
