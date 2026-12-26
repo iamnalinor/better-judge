@@ -40,11 +40,6 @@ const createSend =
     window.parent.postMessage(message, origin);
   };
 
-/** Brings back the original page, which is hidden under this one. */
-export const returnToSite = ({ instance }: JudgeAddress): void => {
-  createSend(instance.origin)({ type: "better-judge:return" });
-};
-
 const readIcon = async (): Promise<string> => {
   const response = await fetch("/favicon.svg");
   if (!response.ok) {

@@ -37,7 +37,9 @@ export const parseAppAddress = (search: string): ParsedAppAddress => {
 
 /** Query of `app.html` for the address. It never carries anything but the server and contest. */
 export const appSearch = ({ contestId, instance }: JudgeAddress): string =>
-  `?${new URLSearchParams({
-    server: `${instance.origin}${instance.entryPath}`,
-    ...(contestId !== undefined && { contest: contestId }),
-  }).toString()}`;
+  [
+    `?server=${encodeURIComponent(instance.origin + instance.entryPath)}`
+      .replaceAll("%3A", ":")
+      .replaceAll("%2F", "/"),
+    ...(contestId === undefined ? [] : [`contest=${contestId}`]),
+  ].join("&");

@@ -9,7 +9,6 @@ export type AppMessage =
   | { readonly type: "better-judge:failed" }
   | { readonly type: "better-judge:look"; readonly icon: string; readonly title: string }
   | { readonly type: "better-judge:ready" }
-  | { readonly type: "better-judge:return" }
   | { readonly type: "better-judge:route"; readonly isNew: boolean; readonly route: string };
 
 /** Scripts on the site share window.parent with us. Only allow navigation here, never privileged actions. */
@@ -59,7 +58,6 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
   const { icon, isNew, route, title, type } = message;
   switch (type) {
     case "better-judge:failed":
-    case "better-judge:return":
     case "better-judge:ready": {
       return { type };
     }

@@ -40,7 +40,6 @@ type Listeners = {
   readonly frame: HTMLIFrameElement;
   readonly onFailure: () => void;
   readonly onReady: () => void;
-  readonly onReturn: () => void;
   readonly setLook: (title: string, icon: string) => void;
   readonly signal: AbortSignal;
 };
@@ -50,7 +49,6 @@ const connectFrame = ({
   frame,
   onFailure,
   onReady,
-  onReturn,
   setLook,
   signal,
 }: Listeners): void => {
@@ -78,10 +76,6 @@ const connectFrame = ({
       case "better-judge:route": {
         lastRoute = message.route;
         writeRoute(history, `${location.pathname}${message.route}`, message.isNew);
-        break;
-      }
-      case "better-judge:return": {
-        onReturn();
         break;
       }
       case undefined: {
@@ -168,7 +162,6 @@ export const replacePage = ({ cover, getReturnUrl, onReturn, src }: Options): ((
       forgetStay(tabMemory);
       frame.focus();
     },
-    onReturn: leave,
     setLook: createLook(),
     signal: cover.signal,
   });

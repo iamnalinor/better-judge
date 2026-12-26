@@ -1,5 +1,4 @@
-import type { BrowserContext, Page, Worker } from "@playwright/test";
-
+import { type BrowserContext, expect, type Page, type Worker } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -86,4 +85,15 @@ export const openPopup = async (
       await writeFile(path.join(directory, `${name}.png`), data, "base64");
     },
   };
+};
+
+/** Brings back the page under Better Judge. */
+export const returnToSite = async (
+  context: BrowserContext,
+  background: Worker,
+  page: Page,
+): Promise<void> => {
+  const popup = await openPopup(context, background, page);
+  await expect.poll(popup.text).toContain("Вернуться на сайт");
+  await popup.click();
 };

@@ -119,7 +119,7 @@ describe("route in the address", () => {
 describe("messages between the page and the frame", () => {
   test.each([
     { type: "better-judge:ready" },
-    { type: "better-judge:return" },
+    { type: "better-judge:failed" },
     { type: "better-judge:look", icon: "data:,", title: "A" },
     { type: "better-judge:route", isNew: true, route: "#/contests/7" },
   ])("accepts $type", (message) => {
