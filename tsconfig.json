@@ -19,7 +19,10 @@
     ".dependency-cruiser.mjs",
     "scripts/**/*.ts",
     "packages/better-judge/scripts/**/*.ts",
-    "packages/better-judge/tests/**/*.ts"
+    "packages/better-judge/tests/**/*.ts",
+    "spikes/**/*.d.ts",
+    "spikes/**/*.js",
+    "spikes/**/*.mjs"
   ],
   "references": [
     {

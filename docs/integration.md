@@ -21,6 +21,24 @@ import { providerError, summarizeLocalRun } from "@iamnalinor/better-judge/contr
 
 The package also exposes `/provider-ejudge`, `/auth`, `/adapters`, `/runner` and `/ui`. Installing the package for `/contract` does not install React, React DOM or TanStack Query.
 
+## Add the HSE course pages
+
+`createHseAdapter` connects Better Judge to the course pages at `https://contest.solutions/hse/`. It adds contest titles, the student's variant, deadlines and group results. Pass it to `withAdapters` together with a provider that exposes its anonymous `transport`. On other origins the adapter does nothing.
+
+```ts
+import { createHseAdapter } from "@iamnalinor/better-judge/adapters";
+import { withAdapters } from "@iamnalinor/better-judge/contract";
+
+const adapted = withAdapters(provider, [createHseAdapter({ describeError })]);
+```
+
+Use the optional `describeError` when your transport keeps failure details outside `ProviderError`. The adapter calls it when a course page request fails without an HTTP error status. It receives the original error and returns two strings.
+
+- `code` becomes part of the error message, which can reach logs. Return a known code or a numeric detail without request data.
+- `detail` is shown to the user, who can copy it. Remove credentials before returning it.
+
+Without this option the adapter uses the provider error's message or a known browser message as `code`, and the redacted error text as `detail`.
+
 ## Using the UI
 
 Install these dependencies in the host before importing `@iamnalinor/better-judge/ui`. Use the same version of React and React DOM.
