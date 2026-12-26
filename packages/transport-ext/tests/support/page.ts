@@ -12,13 +12,6 @@ import {
 
 type TestApi = ExtensionApi & {
   readonly tabs: { readonly create: (tab: { url: string }) => Promise<unknown> };
-  readonly privacy?: {
-    readonly network: {
-      readonly networkPredictionEnabled: {
-        readonly set: (setting: { value: boolean }) => Promise<unknown>;
-      };
-    };
-  };
 };
 
 const scope = globalThis as unknown as {
@@ -91,9 +84,6 @@ const checkPlainServer = async (origin: string): Promise<Readonly<Record<string,
 };
 
 const run = async (config: ExtensionConfig): Promise<PageReport> => {
-  if (config.isPredictionDisabled) {
-    await api.privacy?.network.networkPredictionEnabled.set({ value: false });
-  }
   // Sequential: the very first scenario also covers a browser that has no rules yet.
   const submissions: Record<string, Outcome> = {};
   for (const scenario of config.scenarios) {

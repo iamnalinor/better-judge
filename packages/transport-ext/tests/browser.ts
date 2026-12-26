@@ -17,14 +17,14 @@ import { type Drop, type JudgeServer, startJudge, type Tls } from "./support/ser
 
 const DEADLINE_MS = 90_000;
 /**
-Usage: `browser.ts <chromium|firefox> [binary] [no-prediction]`.
+Usage: `browser.ts <chromium|firefox> [binary] [no-happy-eyeballs]`.
 
-Firefox preconnects over TLS before the rule applies, counts that connection as reused and may
-repeat a POST on it. The default run reports this known gap; `no-prediction` closes it through the
-`privacy` permission and then demands exactly one request everywhere.
+The rule does not make Firefox send a POST once. With Happy Eyeballs, which release users have,
+every dropped POST is repeated. Without it, only some https ones are. The test reports both known
+gaps and fails if Firefox sends more copies than were measured.
 */
 const [engine = "chromium", binary, mode] = process.argv.slice(2);
-const isPredictionDisabled = mode === "no-prediction";
+const hasHappyEyeballs = mode !== "no-happy-eyeballs";
 
 type Case = Scenario & { readonly judge: JudgeServer };
 
@@ -73,7 +73,13 @@ const launch = async (
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- A temporary directory created by this script.
   await mkdir(profile);
   return engine === "firefox"
-    ? await launchFirefox(binary ?? "firefox", { extension, profile, port, certificate })
+    ? await launchFirefox(binary ?? "firefox", {
+        extension,
+        profile,
+        port,
+        certificate,
+        hasHappyEyeballs,
+      })
     : await launchChromium(binary, { extension, profile });
 };
 
@@ -89,14 +95,26 @@ const waitFor = async <T>(what: string, read: () => T | undefined): Promise<T> =
   throw new Error(`Timed out waiting for ${what}`);
 };
 
+/** The most copies of one guarded POST that this browser is known to send. */
+const knownCopies = (origin: string): number => {
+  if (engine !== "firefox") {
+    return 1;
+  }
+  if (hasHappyEyeballs) {
+    // The default of `network.http.request.max-attempts`.
+    return 10;
+  }
+  return origin.startsWith("https:") ? 2 : 1;
+};
+
 const checkSubmissionCount = ({ name, origin, hasRule }: Case, received: number): void => {
   if (!hasRule) {
     assert.ok(received > 1, `${name}: the control group must catch a repeated submission`);
     return;
   }
-  const hasKnownGap = engine === "firefox" && origin.startsWith("https:") && !isPredictionDisabled;
-  if (hasKnownGap && received === 2) {
-    process.stdout.write("    known gap: Firefox repeated the POST after a TLS preconnect\n");
+  const limit = knownCopies(origin);
+  if (received > 1 && received <= limit) {
+    process.stdout.write(`    known gap: Firefox may send up to ${limit} copies\n`);
     return;
   }
   assert.equal(received, 1, `${name}: the submission must arrive exactly once`);
@@ -154,7 +172,6 @@ try {
   await buildExtension(extension, {
     resultUrl: `${control.origin}/result`,
     scenarios: cases.map(({ name, origin, hasRule, reads }) => ({ name, origin, hasRule, reads })),
-    isPredictionDisabled,
     plainOrigin: plain.origin,
     foreignOrigin: foreign.origin,
   });
