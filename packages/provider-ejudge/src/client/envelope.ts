@@ -125,7 +125,7 @@ function knownRejection(
     {
       reason: code,
       code,
-      userMessage: isDeniedLogin ? "Сервер отказал во входе" : userMessage,
+      userMessage: isDeniedLogin ? "Сервер не принял логин или пароль" : userMessage,
       ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
     },
   );

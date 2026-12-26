@@ -250,7 +250,7 @@ describe("screen errors", () => {
   it.each([
     [undefined, "Неверный логин или пароль"],
     ["  ", "Неверный логин или пароль"],
-    ["Сервер отказал во входе", "Сервер отказал во входе"],
+    ["Сервер не принял логин или пароль", "Сервер не принял логин или пароль"],
   ])("shows the login error with provider copy %s", async (userMessage, expected) => {
     const user = userEvent.setup();
     const login = vi.fn().mockRejectedValue(
@@ -272,7 +272,7 @@ describe("screen errors", () => {
     await user.type(screen.getByLabelText("Пароль", { selector: "input" }), "example");
     await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    const diagnostic = `${expected}: invalidCredentials ERR_PERMISSION_DENIED`;
+    const diagnostic = `${expected}: ERR_PERMISSION_DENIED`;
     expect(await screen.findByText(diagnostic)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(diagnostic);

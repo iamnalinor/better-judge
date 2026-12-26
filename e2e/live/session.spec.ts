@@ -20,7 +20,7 @@ test("rejects a wrong password, restores an accepted login and forgets it on sig
 }) => {
   await page.goto(workspace(full));
   await signIn(page, alice, crypto.randomUUID());
-  await expect(page.getByText("Сервер отказал во входе")).toBeVisible();
+  await expect(page.getByText("Сервер не принял логин или пароль")).toBeVisible();
   await signIn(page);
   const logout = page.getByRole("button", { name: `Выйти (${alice.login})` });
   await expect(logout).toBeVisible();

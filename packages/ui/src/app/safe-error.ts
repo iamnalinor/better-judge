@@ -77,6 +77,10 @@ const failureHead = (
   if (detail === undefined) {
     return error.uiDiagnostic ?? error.kind;
   }
+  // The text next to the line already says this in words, so only the judge's own code is left.
+  if (error.kind === "invalidCredentials" || error.kind === "sessionExpired") {
+    return detail;
+  }
   // The browser's own text already names the failure; the kind would only repeat it.
   const { uiDiagnostic } = error;
   return uiDiagnostic !== undefined && uiDiagnostic !== detail && uiDiagnostic.endsWith(detail)
