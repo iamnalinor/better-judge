@@ -32,27 +32,41 @@ const DUPLICATE_NOTES = {
   unknown: "Такое же решение уже есть на сервере. Проверь список посылок.",
 };
 
+const DUPLICATE = "ERR_DUPLICATE_SUBMIT";
 /**
-A browser can repeat a POST after the server has read it. The page then sees only a duplicate rejection
-or a network error, although the first copy created a run.
+Rejections that a repeat can get although the first copy created a run. eJudge checks all of them
+before it looks for a duplicate. The first copy can use up the last attempt or the quota, and the
+deadline or the end of the contest can fall between the copies.
+*/
+const REPEAT_REJECTIONS: ReadonlySet<string | undefined> = new Set([
+  "ERR_CONTEST_ALREADY_FINISHED",
+  "ERR_RUN_QUOTA_EXCEEDED",
+  "ERR_PROB_DEADLINE_EXPIRED",
+  "ERR_PROB_TOO_MANY_ATTEMPTS",
+  DUPLICATE,
+]);
+
+/**
+A browser can repeat a POST after the server has read it. The page then sees only a rejection of the
+repeat or a network error, although the first copy created a run.
 */
 async function recoveredReceipt(
   api: Client,
-  { failure, ...attempt }: Omit<LostSubmission, "isDuplicate"> & { readonly failure: unknown },
+  { failure, ...attempt }: Omit<LostSubmission, "isRejected"> & { readonly failure: unknown },
   signal?: AbortSignal,
 ): Promise<SubmitReceipt> {
   if (!isProviderError(failure)) {
     throw failure;
   }
-  const isDuplicate = failure.code === "ERR_DUPLICATE_SUBMIT";
-  if (!isDuplicate && failure.kind !== "submitOutcomeUnknown") {
+  const isRejected = REPEAT_REJECTIONS.has(failure.code);
+  if (!isRejected && failure.kind !== "submitOutcomeUnknown") {
     throw failure;
   }
-  const recovery = await recoverSubmission(api, { ...attempt, isDuplicate }, signal);
+  const recovery = await recoverSubmission(api, { ...attempt, isRejected }, signal);
   if (recovery.kind === "found") {
     return { runId: recovery.runId };
   }
-  throw isDuplicate
+  throw failure.code === DUPLICATE
     ? Object.assign(failure, { userMessage: DUPLICATE_NOTES[recovery.kind] })
     : failure;
 }

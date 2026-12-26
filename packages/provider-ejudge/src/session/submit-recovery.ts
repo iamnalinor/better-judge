@@ -19,8 +19,8 @@ export type LostSubmission = {
   readonly input: SubmitInput;
   /** `performance.now()` just before the submission was sent. */
   readonly startedAt: number;
-  /** The judge named an identical run, so one look at the list settles whether that run is new. */
-  readonly isDuplicate: boolean;
+  /** The judge answered, so it is done with any earlier copy and one look at the list is enough. */
+  readonly isRejected: boolean;
   /** Runs that cannot belong to this submission: seen before it or already returned for another one. */
   readonly isTaken: (id: RunId) => boolean;
 };
@@ -192,7 +192,7 @@ async function attempt(
 ): Promise<{ readonly result: Recovery; readonly isFinal: boolean }> {
   try {
     const result = await look(api, lost, signal);
-    return { result, isFinal: result.kind !== "absent" || lost.isDuplicate };
+    return { result, isFinal: result.kind !== "absent" || lost.isRejected };
   } catch (error) {
     return { result: UNKNOWN, isFinal: !isProviderError(error) || !error.retryable };
   }

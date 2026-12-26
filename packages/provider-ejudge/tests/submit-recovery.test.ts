@@ -285,6 +285,90 @@ describe("a submission that cannot be confirmed", () => {
   });
 });
 
+describe.each([
+  {
+    num: 25,
+    symbol: "ERR_CONTEST_ALREADY_FINISHED",
+    kind: "contestNotRunning",
+    userMessage: "Контест уже завершён",
+  },
+  {
+    num: 78,
+    symbol: "ERR_RUN_QUOTA_EXCEEDED",
+    kind: "forbidden",
+    userMessage: "Квота на посылки исчерпана",
+  },
+  {
+    num: 80,
+    symbol: "ERR_PROB_DEADLINE_EXPIRED",
+    kind: "forbidden",
+    userMessage: "Срок сдачи задачи истёк",
+  },
+  {
+    num: 147,
+    symbol: "ERR_PROB_TOO_MANY_ATTEMPTS",
+    kind: "forbidden",
+    userMessage: "Лимит попыток по задаче исчерпан",
+  },
+])("a repeat rejected with $num $symbol", ({ num, symbol, kind, userMessage }) => {
+  const original = { kind, userMessage, message: `${kind} (${symbol})` };
+
+  it("returns the run that the first copy created", async () => {
+    const stand = judge();
+    stand.add(input.source, { age: 60_000 });
+    stand.add("print(0)\n", { age: 30_000 });
+    stand.replies["submit-run"] = async (request) => {
+      await stand.accept(request);
+      return failure(num, symbol);
+    };
+    await expect(settle(stand.api.submit(input))).resolves.toEqual({ runId: "2" });
+    expect(stand.actions()).toEqual([
+      "submit-run",
+      "list-runs-json",
+      "run-status-json",
+      "download-run",
+    ]);
+  });
+
+  it("stays an ordinary rejection at the cost of one read when the same source is older", async () => {
+    const stand = judge();
+    stand.add(input.source, { age: 60_000 });
+    stand.replies["submit-run"] = () => failure(num, symbol);
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject(original);
+    expect(stand.actions()).toEqual(["submit-run", "list-runs-json"]);
+    expect(stand.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not return the run of the previous submission again", async () => {
+    const stand = judge();
+    await stand.api.submit(input);
+    stand.replies["submit-run"] = () => failure(num, symbol);
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject(original);
+    expect(stand.actions()).toEqual(["submit-run", "submit-run", "list-runs-json"]);
+  });
+
+  it.each([
+    ["denied", 1],
+    ["lost", 3],
+  ] as const)("keeps the rejection when the search is %s", async (mode, reads) => {
+    const stand = judge();
+    stand.replies["submit-run"] = async (request) => {
+      await stand.accept(request);
+      return failure(num, symbol);
+    };
+
+    stand.replies["list-runs-json"] = () => {
+      if (mode === "lost") {
+        throw lost();
+      }
+      return failure(148, "ERR_INV_SESSION");
+    };
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject(original);
+    expect(stand.submitted()).toBe(1);
+    expect(stand.actions()).toHaveLength(1 + reads);
+  });
+});
+
 describe("limits of the search", () => {
   it("stops after ten requests", async () => {
     const stand = judge();
