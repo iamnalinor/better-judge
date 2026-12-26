@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 import { Moon, Sun } from "@better-judge/ui";
 
@@ -28,27 +28,36 @@ export const useTheme = () =>
 /** As on the site (web/src/shared/layout/theme-toggle.tsx): to dark the new theme grows from the button, to light the old one shrinks into it. */
 const SOFT_EDGE = 0.4;
 const REVEAL_MS = 450;
-const transition = { active: false };
+/** Clicks closer than this switch at once: snapshots of the whole page in a row are heavy. */
+const REST_MS = 850;
+
+type Point = { readonly x: number; readonly y: number };
+
+const centerOf = (element: HTMLElement): Point => {
+  const box = element.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+};
+
+const circle = ({ x, y }: Point, radius: number): Keyframe => ({
+  maskPosition: `${x - radius}px ${y - radius}px`,
+  maskSize: `${2 * radius}px ${2 * radius}px`,
+});
 
 const reveal = async (
-  tr: ViewTransition,
-  at: { readonly x: number; readonly y: number },
+  transition: ViewTransition,
+  origin: Point,
   isToDark: boolean,
-) => {
-  await tr.ready;
-  const { x, y } = at;
+): Promise<Animation> => {
+  await transition.ready;
+  const { x, y } = origin;
   const far = Math.max(
     Math.hypot(x, y),
     Math.hypot(innerWidth - x, y),
     Math.hypot(x, innerHeight - y),
     Math.hypot(innerWidth - x, innerHeight - y),
   );
-  const circle = (r: number): Keyframe => ({
-    maskPosition: `${x - r}px ${y - r}px`,
-    maskSize: `${2 * r}px ${2 * r}px`,
-  });
-  const frames = [circle(0), circle(far / (1 - SOFT_EDGE))];
-  document.documentElement.animate(isToDark ? frames : frames.toReversed(), {
+  const frames = [circle(origin, 0), circle(origin, far / (1 - SOFT_EDGE))];
+  return document.documentElement.animate(isToDark ? frames : frames.toReversed(), {
     duration: REVEAL_MS,
     easing: "cubic-bezier(0.455, 0.03, 0.515, 0.955)",
     fill: "both",
@@ -56,60 +65,98 @@ const reveal = async (
   });
 };
 
-const switchTheme = async (theme: Theme, x: number, y: number) => {
-  if (
-    transition.active ||
-    typeof document.startViewTransition !== "function" ||
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    apply(theme);
-    return;
-  }
+const canReveal = (): boolean =>
+  typeof document.startViewTransition === "function" &&
+  !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const startReveal = (theme: Theme, update: () => void): undefined | ViewTransition => {
   const root = document.documentElement;
-  transition.active = true;
   root.dataset["themeReveal"] = theme;
   try {
-    const tr = document.startViewTransition(() => {
-      apply(theme);
-    });
-    await Promise.allSettled([
-      reveal(tr, { x, y }, theme === "dark"),
-      tr.updateCallbackDone,
-      tr.finished,
-    ]);
+    return document.startViewTransition(update);
   } catch {
-    apply(theme);
-  } finally {
     delete root.dataset["themeReveal"];
-    transition.active = false;
+    return undefined;
   }
+};
+
+const playReveal = async (
+  transition: ViewTransition,
+  origin: Point,
+  isToDark: boolean,
+): Promise<void> => {
+  const [animation] = await Promise.allSettled([
+    reveal(transition, origin, isToDark),
+    transition.updateCallbackDone,
+    transition.finished,
+  ]);
+  // With `fill` it outlives its snapshot: the page would collect one more with every switch.
+  if (animation.status === "fulfilled") {
+    animation.value.cancel();
+  }
+  delete document.documentElement.dataset["themeReveal"];
+};
+
+/** While the snapshot lies over the page, a click on the button lands on the root: hand it over. */
+const passClicksTo = (button: HTMLElement): (() => void) => {
+  const root = document.documentElement;
+  const onClick = ({ clientX, clientY, target }: MouseEvent): void => {
+    const { bottom, left, right, top } = button.getBoundingClientRect();
+    const isInside = clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+    if (target === root && isInside) {
+      button.click();
+    }
+  };
+  root.addEventListener("click", onClick);
+  return () => {
+    root.removeEventListener("click", onClick);
+  };
+};
+
+/** One click, one switch: a click during a reveal cuts it short, and one soon after another plays none. */
+const useSwitchTheme = (theme: Theme) => {
+  const runningRef = useRef<ViewTransition>(undefined);
+  // The theme of the last click: a transition takes its snapshot, and calls the update, later.
+  const chosenRef = useRef<Theme>(theme);
+  const lastClickRef = useRef(-Infinity);
+
+  return async (button: HTMLElement): Promise<void> => {
+    const now = performance.now();
+    const isRested = now - lastClickRef.current > REST_MS;
+    lastClickRef.current = now;
+    const running = runningRef.current;
+    const current = running === undefined ? theme : chosenRef.current;
+    chosenRef.current = current === "dark" ? "light" : "dark";
+    running?.skipTransition();
+    const started =
+      running === undefined && isRested && canReveal()
+        ? startReveal(chosenRef.current, () => {
+            apply(chosenRef.current);
+          })
+        : undefined;
+    if (started === undefined) {
+      apply(chosenRef.current);
+      return;
+    }
+    runningRef.current = started;
+    const stopPassing = passClicksTo(button);
+    await playReveal(started, centerOf(button), chosenRef.current === "dark");
+    stopPassing();
+    runningRef.current = undefined;
+  };
 };
 
 export const ThemeToggle = () => {
   const theme = useTheme();
-  const [busy, setBusy] = useState(false);
-  const switchingRef = useRef(false);
+  const switchTheme = useSwitchTheme(theme);
   const isDark = theme === "dark";
   return (
     <button
       aria-label={isDark ? "Светлая тема" : "Тёмная тема"}
       className="hov press relative flex size-10 flex-none items-center justify-center rounded-lg border border-rule bg-card text-ink"
       data-dark={String(isDark)}
-      disabled={busy}
-      onClick={async (e) => {
-        // Synchronous ref guard: prevents rapid clicks from stacking overlapping startViewTransition calls.
-        if (transition.active || switchingRef.current) {
-          return;
-        }
-        switchingRef.current = true;
-        setBusy(true);
-        const b = e.currentTarget.getBoundingClientRect();
-        try {
-          await switchTheme(isDark ? "light" : "dark", b.left + b.width / 2, b.top + b.height / 2);
-        } finally {
-          switchingRef.current = false;
-          setBusy(false);
-        }
+      onClick={async (event) => {
+        await switchTheme(event.currentTarget);
       }}
       title={isDark ? "Светлая тема" : "Тёмная тема"}
       type="button"
