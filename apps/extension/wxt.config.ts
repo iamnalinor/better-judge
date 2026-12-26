@@ -18,6 +18,11 @@ export default defineConfig({
       Object.assign(config.imports, { presets: [], imports: [] });
     },
   },
+  zip: {
+    name: "better-judge",
+    // A copy of this directory cannot be built: the sources for a store are the whole repository.
+    zipSources: false,
+  },
   manifest: ({ browser }) => createManifest(browser === "firefox" ? "firefox" : "chrome", isE2e),
   vite: () => ({
     plugins: [react(), tailwindcss()],
