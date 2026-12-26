@@ -109,7 +109,9 @@ export const PopupView = () => {
     <main className="flex min-h-40 w-80 flex-col gap-4 bg-paper p-4 text-ink">
       <span className="flex items-center gap-2 text-[16px] leading-none font-bold tracking-[-0.01em]">
         <BrandMark />
-        <BrandWordmark />
+        <span>
+          <BrandWordmark />
+        </span>
       </span>
       {found === undefined && <NoContest />}
       {typeof found === "object" && <FoundContest address={found} />}

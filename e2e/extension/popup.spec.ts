@@ -1,0 +1,77 @@
+import { expect } from "@playwright/test";
+
+import { alice } from "../ejudge/stand-manifest";
+import { full } from "../live/participant";
+import { clickBanner, picture, test } from "./browser";
+import { openPopup } from "./popup";
+
+test("the popup opens the contest of the active tab", async ({ background, context, judge }) => {
+  const page = await context.newPage();
+  await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
+  const popup = await openPopup(context, background, page);
+  await expect.poll(popup.text).toContain(`Контест ${full.id}`);
+  await popup.picture("popup");
+  const opened = context.waitForEvent("page");
+  await popup.click();
+  await expect((await opened).getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+});
+
+test("the popup offers contest.solutions on other pages", async ({
+  background,
+  context,
+  judge,
+}) => {
+  const page = await context.newPage();
+  await page.goto(`${judge}/`);
+  await expect(page.locator("better-judge-banner")).toHaveCount(0);
+  const popup = await openPopup(context, background, page);
+  await expect.poll(popup.text).toContain("Контест не найден");
+  await popup.picture("popup-no-contest");
+});
+
+test("the banner keeps the contest number after sign-in on the judge", async ({
+  background: _ready,
+  context,
+  judge,
+}) => {
+  const page = await context.newPage();
+  await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
+  // Filled in the page: Playwright embeds fill() values in the titles of report steps.
+  await page.locator("form", { has: page.locator('input[type="password"]') }).evaluate(
+    (form, values) => {
+      for (const [name, value] of values) {
+        const field = form.querySelector(`input[name="${CSS.escape(name)}"]`);
+        if (field instanceof HTMLInputElement) {
+          field.value = value;
+        }
+      }
+    },
+    [
+      ["login", alice.login],
+      ["password", alice.password],
+    ] as const,
+  );
+  await page.locator('input[name="action_2"]').click();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.locator("better-judge-banner")).toBeVisible();
+  const opened = context.waitForEvent("page");
+  await clickBanner(page);
+  const app = await opened;
+  await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  const address = new URL(app.url());
+  expect([...address.searchParams.keys()]).toEqual(["server", "contest"]);
+  expect(address.searchParams.get("contest")).toBe(full.id);
+});
+
+test("app.html refuses a wrong address and asks for access to a new host", async ({
+  context,
+  extensionUrl,
+}) => {
+  const page = await context.newPage();
+  await page.goto(`${extensionUrl}app.html?server=javascript:alert(1)`);
+  await expect(page.getByRole("heading", { name: "Неверный адрес сервера" })).toBeVisible();
+  const server = encodeURIComponent("https://judge.example/cgi-bin/new-client");
+  await page.goto(`${extensionUrl}app.html?server=${server}`);
+  await expect(page.getByRole("heading", { name: "Нет доступа к judge.example" })).toBeVisible();
+  await picture(page, "access");
+});
