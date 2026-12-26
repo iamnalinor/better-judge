@@ -13,18 +13,21 @@ function stdin(text: string): OpenFile {
   const data = new TextEncoder().encode(text);
   return new OpenFile(new File(data, { readonly: true }));
 }
-// JavaScriptCore appends the minified JS call site to Wasm traps. Keep the
-// diagnostic independent of the embedding script and consistent with V8.
+// JavaScriptCore appends the minified JS call site to Wasm traps, and SpiderMonkey has words of its
+// own. Keep the diagnostic independent of the embedding script and consistent with V8.
 function trapMessage(message: string): string {
   const [reason = message] = message.split(" (evaluating ", 1);
   switch (reason) {
-    case "Unreachable code should not be executed": {
+    case "Unreachable code should not be executed":
+    case "unreachable executed": {
       return "unreachable";
     }
-    case "Out of bounds memory access": {
+    case "Out of bounds memory access":
+    case "index out of bounds": {
       return "memory access out of bounds";
     }
-    case "Division by zero": {
+    case "Division by zero":
+    case "integer divide by zero": {
       return "divide by zero";
     }
     default: {
@@ -36,7 +39,8 @@ function trapDiagnostic(error: unknown, result: Execution): string {
   if (result.status !== "RT" || result.overflow !== undefined || result.stderr !== "") {
     return result.stderr;
   }
-  if (error instanceof RangeError && /call stack/iu.test(error.message)) {
+  // V8 and JavaScriptCore throw a `RangeError` here, SpiderMonkey an `InternalError`.
+  if (error instanceof Error && /call stack|too much recursion/iu.test(error.message)) {
     return "WebAssembly: переполнение стека";
   }
   return error instanceof WebAssembly.RuntimeError
