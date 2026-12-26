@@ -87,7 +87,9 @@ test("the settings switch the banner off and on in open tabs", async ({
   await popup.settings();
   const settings = await opened;
   await expect(settings).toHaveURL(/\/options\.html$/u);
-  const toggle = settings.getByRole("checkbox", { name: "Показывать баннер на http://127.0.0.1" });
+  const toggle = settings.getByRole("checkbox", {
+    name: "Показывать кнопку открытия на сайте http://127.0.0.1",
+  });
   // The box follows the storage, so its state changes a moment after the click.
   await toggle.click();
   await expect(banner).toHaveCount(0);

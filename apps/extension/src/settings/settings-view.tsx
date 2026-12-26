@@ -27,24 +27,6 @@ const SiteRow = ({
           <p className="m-0 text-footnote text-muted">Доступ выдан при установке расширения</p>
         )}
       </div>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
-        <SiteCheckbox
-          isOn={isAutoOpen}
-          label={`Открывать автоматически контесты на ${name}`}
-          pattern={pattern}
-          setting="auto-open"
-        />
-        Автооткрытие
-      </label>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
-        <SiteCheckbox
-          isOn={hasBanner}
-          label={`Показывать баннер на ${name}`}
-          pattern={pattern}
-          setting="banner"
-        />
-        Баннер
-      </label>
       {!isBuiltIn && (
         <Button
           aria-label={`Отозвать доступ к ${name}`}
@@ -58,6 +40,26 @@ const SiteRow = ({
           Отозвать доступ
         </Button>
       )}
+      <div className="flex w-full flex-wrap gap-x-5">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
+          <SiteCheckbox
+            isOn={isAutoOpen}
+            label={`Открывать автоматически контесты на ${name}`}
+            pattern={pattern}
+            setting="auto-open"
+          />
+          Открывать автоматически
+        </label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
+          <SiteCheckbox
+            isOn={hasBanner}
+            label={`Показывать кнопку открытия на сайте ${name}`}
+            pattern={pattern}
+            setting="banner"
+          />
+          Показывать кнопку открытия на сайте
+        </label>
+      </div>
     </li>
   );
 };
@@ -92,9 +94,9 @@ const Settings = () => {
         Сайты с доступом
       </h1>
       <p className="m-0 mt-2 text-subhead text-muted">
-        На этих сайтах расширение открывает контесты. С автооткрытием страница входа в контест сразу
-        сменяется на Better Judge, а баннер предлагает открыть его кнопкой. Чтобы добавить сайт,
-        открой на нём контест и нажми на значок Better Judge.
+        На этих сайтах расширение открывает контесты: само вместо страницы входа или по кнопке
+        «Открыть в Better Judge» в углу страницы. Чтобы добавить сайт, открой на нём контест и нажми
+        на значок Better Judge.
       </p>
       {sites?.length === 0 && <Empty title="Пока ни одного сайта" />}
       {sites !== undefined && sites.length > 0 && (
