@@ -60,6 +60,18 @@ jobs:
           bun run build
           bun run check
           bun run lint:firefox
+      - uses: actions/upload-artifact@v7
+        with:
+          name: better-judge-chrome
+          path: apps/extension/dist/chrome-mv3/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: better-judge-firefox
+          path: apps/extension/dist/firefox-mv3/
+          if-no-files-found: error
+          retention-days: 14
       - run: bunx --no-install playwright install --with-deps chromium webkit
       - run: bun --cwd packages/runner test:browser
       - run: bun --cwd e2e test:fixtures

@@ -19,6 +19,8 @@ bun run --cwd apps/extension check
 
 `bun run --cwd apps/extension zip` собирает архивы в `apps/extension/dist`.
 
+Готовые сборки без локальной установки зависимостей есть в CI: открой запуск, скачай `better-judge-chrome` или `better-judge-firefox` из раздела Artifacts и распакуй. GitHub хранит их 14 дней и отдаёт только после входа в аккаунт.
+
 ## Открыть контест
 
 На странице участника появляется баннер «Открыть в Better Judge». То же делает кнопка в popup. Для нового сервера popup сначала просит доступ к его адресу.
