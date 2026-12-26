@@ -4,12 +4,9 @@
 - Date: 2026-12-26
 - Implementation: [`packages/transport-ext`](../../packages/transport-ext/src/index.ts)
 
-**The rule chosen here protects submissions in Chromium. It does not protect them in the current release of Firefox**, where a dropped POST arrives 10 times with or without it.
+**The rules chosen here made a dropped submission arrive exactly once in Chromium and Firefox**, measured through a local nginx 1.18.0. In Firefox this depends on the server answering `Expect: 100-continue`. nginx does. A server that ignores the header still receives up to 10 copies.
 
-The owner has to decide two things before this is accepted:
-
-1. Whether to add the `declarativeNetRequestWithHostAccess` permission, which the rule needs.
-2. Whether to add the `privacy` permission for Firefox. The measurements below show that it does not help current release users.
+The rules need the `declarativeNetRequestWithHostAccess` permission, which is in the plan. The `privacy` permission is not requested.
 
 ## Context
 
@@ -31,12 +28,13 @@ Sources: **S** is the earlier spike in Chromium 156 and Firefox 162. **T** is th
 | A binary body arrives intact                                                                    | Yes                      | Yes                       | S, T                       |
 | Without host permission the response is blocked, but a urlencoded POST still reaches the server | Yes                      | Yes                       | S                          |
 | Without the rule, a dropped POST on a reused connection is repeated                             | Yes, up to 5 copies in T | Yes, up to 10 copies in T | S, T                       |
-| With the rule, a dropped POST arrives exactly once                                              | Yes, 160 of 160          | **No**, see below         | T                          |
+| With `Connection: close` alone, a dropped POST arrives exactly once                             | Yes, 320 of 320          | **No**, see below         | T                          |
+| With `Expect: 100-continue` as well, through nginx 1.18.0                                       | Yes, but not needed      | Yes, 320 of 320           | T                          |
 | A streaming body (`duplex: "half"`) works over HTTP/1.1                                         | No                       | Not measured              | S                          |
 
 ### eJudge
 
-Measured by a separate session on live eJudge 3.10.3 and 3.14.0 in Docker. The requests came from Node, not from a browser.
+Measured by a separate session on live eJudge 3.10.3 and 3.14.0 in Docker. These requests came from Node. The checks from a browser are [below](#expect-100-continue-with-nginx-and-ejudge).
 
 - Sign-in, status, `get-file` with `json=1`, `run-test-json` and `submit-run` work without cookies and with the `Origin` of either extension.
 - `EJSID` in the body takes precedence over a different `EJSID` cookie.
@@ -45,9 +43,11 @@ Measured by a separate session on live eJudge 3.10.3 and 3.14.0 in Docker. The r
 - The check compares only with the participant's latest run for the problem. Submitting A, B and then A again creates a second run of A. Measured on both versions.
 - With `Connection: close` the replies are the same and the server closes the connection.
 
+**Questions to the jury have no duplicate check.** Two identical `submit-clar` requests created two questions on both versions. Ten requests created ten. Losing the replies changed nothing. This was also sent from Node.
+
 The source code also shows that `ignore_duplicated_runs` can turn the duplicate check off. That case was not measured.
 
-### Firefox repeats a POST despite the rule
+### Firefox repeats a POST despite `Connection: close`
 
 The result depends on `network.http.happy_eyeballs_enabled`:
 
@@ -55,7 +55,7 @@ The result depends on `network.http.happy_eyeballs_enabled`:
 - In Firefox 162 the built-in value is `false`. A Mozilla rollout, `happy-eyeballs-release-rollout`, sets it to `true` for all users of the release channel from version 157. It started on 2026-09-28. A profile receives it once the browser has been online.
 - In the current Firefox development source the built-in desktop value is `true`.
 
-Each row is a clean profile with 20 submissions for every combination of http or https, FIN or RST, and with or without two preceding reads. That is 80 runs per scheme. The server read each POST completely and dropped the connection. Every request in the rows with the rule arrived with `Connection: close`, repeats included.
+In this table "rule" means `Connection: close` alone. Each row is a clean profile with 20 submissions for every combination of http or https, FIN or RST, and with or without two preceding reads. That is 80 runs per scheme. The server read each POST completely and dropped the connection. Every request in the rows with the rule arrived with `Connection: close`, repeats included.
 
 | Firefox     | Happy Eyeballs                    | Setup                                    | http: copies       | https: copies              |
 | ----------- | --------------------------------- | ---------------------------------------- | ------------------ | -------------------------- |
@@ -77,42 +77,67 @@ Setting the preference to `true` by hand gave the same result as the rollout. Th
 
 **Why earlier results differed.** The first version of this ADR reported one copy over http and up to two over https. Its test set `network.proxy.type = 0`, so Firefox had no outside network and never received the rollout. It measured the "Off" rows, which current release users do not have. The spike's later runs, with up to 10 copies in a normal profile and mostly one with Happy Eyeballs off, match this table. Its first saved result shows one copy everywhere. That fits a profile without the rollout, but the preference was not recorded there.
 
+### `Expect: 100-continue` with nginx and eJudge
+
+Firefox does not repeat a request after it has received any bytes in reply. `Expect: 100-continue` asks the server for an interim `100 Continue`, which is enough. Firefox does not wait for it and sends the body at once.
+
+**Repeats.** nginx 1.18.0 ran locally, over http and over https with a self-signed certificate. It read each POST, passed it on, lost the upstream and dropped the connection. Each configuration had 20 runs for every combination of http or https, FIN or RST, a delay of 0 or 50 ms, and with or without two preceding reads. That is 160 runs per scheme. `Connection: close` was set in all of them.
+
+| Browser                             | Without `Expect`: http | Without `Expect`: https     | With `Expect`: http and https |
+| ----------------------------------- | ---------------------- | --------------------------- | ----------------------------- |
+| **Firefox 162.0.2, Happy Eyeballs** | **10 in 160 of 160**   | **10 in 160 of 160**        | **1 in 320 of 320**           |
+| Firefox 162.0.2, no Happy Eyeballs  | 1 in 160 of 160        | 2 in 51 of 160, otherwise 1 | 1 in 320 of 320               |
+| Firefox 128.0                       | 1 in 160 of 160        | 2 in 36 of 160, otherwise 1 | 1 in 320 of 320               |
+| Chromium 159                        | 1 in 160 of 160        | 1 in 160 of 160             | 1 in 320 of 320               |
+
+The Firefox results with `Expect` were measured twice: with the header on every request, and with the final rule, which sets it on POST only. Both gave the same numbers. Happy Eyeballs was set through its preference here.
+
+**Compatibility.** The test extension ran the real transport against eJudge 3.10.3 and 3.14.0, directly, through nginx 1.18.0 over http, and through it over https. It ran in Chromium 159 and Firefox 162, without `Expect`, with it on POST, and with it on every request. The scenario was sign-in, status, `get-file`, `submit-run`, an immediate duplicate, `run-status-json`, `run-test-json`, a GET, a 50 KB submission and two requests with 3 MB bodies.
+
+- Statuses, content types, JSON result fields, error codes and file bytes were the same in all variants.
+- Over http, every request with `Expect` got `100 Continue` first. Traffic over https was not inspected.
+- There were no `417` replies and no hangs. The slowest request took 217 ms.
+- One 3 MB submission was refused with `ERR_RUN_QUOTA_EXCEEDED` with and without the header. The other 3 MB request succeeded.
+
+**Limits.**
+
+- The server or proxy facing the browser has to answer the header. With a test server that ignores it, Firefox 162 still sent 10 copies.
+- A reset can overtake the interim reply. With a Node server that reset https connections immediately, 32 of 40 runs still had repeats. With a 50 ms delay none did. nginx showed no such case, with or without a delay.
+- If the network fails before `100 Continue` arrives, Firefox can still repeat the request.
+- HTTP allows a server to answer `417 Expectation Failed`. The transport returns that as an ordinary status and does not send the request again.
+
 ## Options
 
-| Option                                                                        | Result                                                                                 |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Plain `fetch`                                                                 | Rejected: repeats submissions in both browsers                                         |
-| Streaming body, which a browser cannot replay                                 | Rejected: does not work over HTTP/1.1 in Chromium                                      |
-| `Connection: close` on submissions only                                       | Rejected: a submission can take a connection left by a read                            |
-| **`Connection: close` on every request to the judge, through a session rule** | **Chosen**: enough in Chromium, not in Firefox                                         |
-| The rule plus `networkPredictionEnabled = false`                              | Does not help Firefox 162 with the rollout. Helps 128 and profiles without the rollout |
-| The rule plus `Expect: 100-continue`                                          | Promising in Firefox, not implemented, see below                                       |
-| A relay server                                                                | Rejected by the plan: the extension must work without one                              |
-
-### `Expect: 100-continue` in Firefox
-
-Firefox does not repeat a POST after it has received any bytes in reply. The same session rule can set `Expect: 100-continue`, which makes a supporting server send an interim `100 Continue`. In Firefox 162.0.2 with the rollout this gave exactly one copy in all 120 runs over http and over https with FIN.
-
-Over https with an immediate RST, 32 of 40 runs still had repeats, because the reset can overtake the interim reply. With the drop delayed by 50 ms, all 40 of those runs had one copy.
-
-The test server sent `100 Continue` itself. Whether nginx 1.18 in front of eJudge does so, and how eJudge and Chromium behave with this header, is not known. This needs its own check before it can be adopted.
+| Option                                                                        | Result                                                                   |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Plain `fetch`                                                                 | Rejected: repeats submissions in both browsers                           |
+| Streaming body, which a browser cannot replay                                 | Rejected: does not work over HTTP/1.1 in Chromium                        |
+| `Connection: close` on submissions only                                       | Rejected: a submission can take a connection left by a read              |
+| **`Connection: close` on every request to the judge, through a session rule** | **Chosen**: enough in Chromium, not in Firefox                           |
+| **`Expect: 100-continue` on POST, through a second rule in Firefox**          | **Chosen**: one copy if the server answers it                            |
+| The same header in Chromium                                                   | Not used: harmless in the measurements, but nothing to gain              |
+| `networkPredictionEnabled = false`                                            | Rejected: needs `privacy` and does not help Firefox 162 with the rollout |
+| A relay server                                                                | Rejected by the plan: the extension must work without one                |
 
 ## Decision
 
 `createExtTransport({ api, extensionOrigin })` returns a `Transport` with `kind: "ext"`. For each request it does the following.
 
 1. Checks `permissions.contains` for the host. Without permission it fails with `forbidden` and sends nothing.
-2. Installs a `declarativeNetRequest` session rule that sets `Connection: close`. The rule matches one origin, requests initiated by this extension, and the `xmlhttprequest` type. Parallel first requests share one installation. The rule id is derived from the origin, so several extension pages can install rules at once.
+2. Installs `declarativeNetRequest` session rules in one atomic update. They match one origin, requests initiated by this extension, and the `xmlhttprequest` type.
+   - Every request gets `Connection: close`.
+   - In Firefox, every POST also gets `Expect: 100-continue`. HTTP forbids this header on a request without a body, so a GET does not get it. Firefox is recognized by the `moz-extension:` scheme of `extensionOrigin`.
+   - Parallel first requests share one installation. Rule ids are derived from the origin, so several extension pages can install rules at once.
 3. Calls `fetch` once with `credentials: "omit"`, `redirect: "manual"` and `referrerPolicy: "no-referrer"`, and reads the whole body under the same timeout and signal.
 
-**If the rule cannot be installed, reads fail too, not only submissions.** A read without the rule leaves an open connection. Another extension page could then install the rule successfully and still submit over that connection.
+**If the rules cannot be installed, reads fail too, not only submissions.** A read without them leaves an open connection. Another extension page could then install them successfully and still submit over that connection.
 
 Failures map to the contract as follows.
 
 | Situation                                                    | Error                                                | `code`            |
 | ------------------------------------------------------------ | ---------------------------------------------------- | ----------------- |
 | No host permission, or the check failed                      | `forbidden`                                          | `host_permission` |
-| The rule was not installed                                   | `protocol`, retryable, nothing sent                  | `connection_rule` |
+| The rules were not installed                                 | `protocol`, retryable, nothing sent                  | `connection_rule` |
 | Redirect                                                     | `protocol`                                           | `redirect`        |
 | Not an absolute HTTP(S) URL, or it contains credentials      | `protocol`                                           | `invalid_url`     |
 | Timeout, including before sending and while reading the body | `timeout`                                            |                   |
@@ -133,9 +158,9 @@ Over http on loopback, eJudge 3.10.3 answered in a median of about 1.5 ms with `
 
 ### Manifest
 
-- `permissions`: `declarativeNetRequestWithHostAccess`. **This is a new permission and the owner has to confirm it.** The install warnings it causes have not been checked.
+- `permissions`: `declarativeNetRequestWithHostAccess`, which is in the plan. The install warnings it causes have not been checked.
 - Host access for each judge, for example `https://contest.solutions/*`. Users can revoke it, so the application has to request it from a click and handle `forbidden`.
-- `privacy` is not requested. It would change a setting of the whole browser and, as measured above, would not stop repeats for current Firefox release users. The owner decides.
+- `privacy` is not requested. It would change a setting of the whole browser and does not stop repeats for current Firefox release users.
 - For judges on plain `http:`, set `content_security_policy.extension_pages` explicitly. The Firefox MV3 default contains `upgrade-insecure-requests`.
 - Firefox 128 or later. In Chromium the code needs version 119 or later for `Promise.withResolvers` and 120 for `URL.canParse`.
 
@@ -143,18 +168,18 @@ Rule ids from 1,000,000,000 to 1,999,999,999 belong to this package. The applica
 
 ### Remaining risk in Firefox
 
-If the server drops a connection after reading a submission, Firefox can deliver the submission up to 10 times. eJudge then keeps one run, because the repeats follow immediately. Two runs remain possible in these cases:
+The limits of `Expect` listed above leave cases where Firefox delivers a POST up to 10 times.
 
-- the contest turns the duplicate check off;
-- another submission to the same problem lands between the copies, for example from a second tab.
+- **Submissions.** eJudge then keeps one run, because the repeats follow immediately. Two runs remain possible if the contest turns the duplicate check off, or if another submission to the same problem lands between the copies.
+- **Questions to the jury.** Every copy becomes a separate question. After a network failure the client must not send the question again by itself. It should reload the list of questions and let the participant decide.
 
-The duplicate check protects `submit-run` only. Other POSTs that change something, such as sending a clarification, have not been examined.
+Before supporting another judge, check that its front server answers `Expect: 100-continue`.
 
 ### Next task: treat a duplicate as a possible success
 
-When the first copy is accepted but its reply is lost, the browser's own repeat gets `ERR_DUPLICATE_SUBMIT`. The page sees only this error, although the solution was accepted. **After a dropped connection this code usually means success.**
+When the first copy is accepted but its reply is lost, a repeat by the browser or the participant gets `ERR_DUPLICATE_SUBMIT`. The page sees only this error, although the solution was accepted. **After a dropped connection this code usually means success.**
 
-The client should look for the run in the participant's list and show it. The error has no `run_id` on 3.14.0, so the list is the only source. The page cannot see that the browser repeated the request, so the lookup is needed after every such error. This belongs in `packages/provider-ejudge` and is not part of this change.
+The client should look for the run in the participant's list and show it. The error has no `run_id` on 3.14.0, so the list is the only source. The page cannot see whether the browser repeated the request, so the lookup is needed after every such error. This belongs in `packages/provider-ejudge` and is not part of this change.
 
 ## What E2E has to keep checking
 
@@ -168,21 +193,23 @@ bun run --cwd packages/transport-ext test:browser firefox /path/to/firefox no-ha
 
 The test sets the Happy Eyeballs preference explicitly, so its result does not depend on whether the profile has been online.
 
-- In Chromium a dropped submission arrives exactly once, after parallel reads and as the very first request, over http and https.
+- In both browsers a dropped submission arrives exactly once, after parallel reads and as the very first request, over http and https.
 - The same scenario without the rule repeats the POST. Otherwise the test proves nothing.
 - Every request of the extension, including the first parallel ones in a clean profile, carries `Connection: close`. An ordinary page of the same server does not.
+- In Firefox every POST of the extension carries `Expect: 100-continue`, and no GET does. In Chromium nothing does.
 - Without host permission the server receives nothing.
 - Cookies, `Referer`, redirects, binary bodies, timeouts and cancellation behave as described above.
 
-In Firefox the test prints `known gap` and passes with up to 10 copies. With `no-happy-eyeballs` it allows two copies over https and one over http. A passing Firefox run therefore does not mean that submissions are protected.
+The test server answers `100 Continue` and waits 50 ms before a reset, for the reason given in the limits above. Run Firefox in both modes, because they open connections differently.
 
 ## Not verified
 
-- Anything on `contest.solutions`. Live eJudge was tested from Node only, not with the extension in a browser.
-- `Expect: 100-continue` with a real nginx and eJudge, and in Chromium.
+- Anything on `contest.solutions`. Its nginx version was tested locally, but not its configuration or anything in front of it. **Whether it answers `100 Continue` is unknown.**
+- Proxies, CDNs and antivirus software that intercept traffic and may drop or reject `Expect`.
+- eJudge with the extension in Firefox 128. Only repeats were measured there.
 - Firefox ESR 153, Beta and Nightly. The release rollout does not target them.
 - Chromium with server-side field trials. Runs with `--enable-features=HappyEyeballsV3` gave one copy in 160 of 160, but it was not confirmed that the flag took effect.
-- HTTP/2 and HTTP/3. HTTP/2 has no `Connection` header, so the rule cannot be assumed to help there.
+- HTTP/2 and HTTP/3. HTTP/2 has no `Connection` header, so the rules cannot be assumed to help there.
 - Requests through an HTTP proxy. In Firefox 162 a proxy turns Happy Eyeballs off, according to the source.
 - A slow connection in Firefox that makes it open a backup connection.
 - A regular tab with the judge open at the same time as the extension.

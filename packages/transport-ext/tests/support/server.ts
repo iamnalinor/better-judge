@@ -21,12 +21,19 @@ export type JudgeServer = {
   readonly close: () => void;
 };
 
+/** An immediate reset can overtake the interim reply, so it waits as a real server would. */
+const RESET_DELAY_MS = 50;
+
 type Peer = { readonly raw: Socket; readonly socket: Socket; readonly drop: Drop };
 
-const parseRequest = (
-  buffer: Buffer,
-  connection: number,
-): undefined | { readonly request: ReceivedRequest; readonly rest: Buffer } => {
+type Head = {
+  readonly method: string;
+  readonly path: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly bodyStart: number;
+};
+
+const parseHead = (buffer: Buffer): Head | undefined => {
   const end = buffer.indexOf("\r\n\r\n");
   if (end === -1) {
     return undefined;
@@ -38,17 +45,8 @@ const parseRequest = (
       return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];
     }),
   );
-  const bodyStart = end + 4;
-  const bodyEnd = bodyStart + Number(headers["content-length"] ?? 0);
-  if (buffer.length < bodyEnd) {
-    return undefined;
-  }
   const [method = "", path = ""] = start.split(" ", 2);
-  const body = buffer.subarray(bodyStart, bodyEnd).toString();
-  return {
-    request: { connection, method, path, headers, body },
-    rest: buffer.subarray(bodyEnd),
-  };
+  return { method, path, headers, bodyStart: end + 4 };
 };
 
 const reply = (
@@ -72,7 +70,7 @@ const answer = (peer: Peer, request: ReceivedRequest): void => {
     case "/drop": {
       // `fin` closes TLS properly first, `cut` is a bare TCP FIN. They are the same over http.
       if (peer.drop === "rst") {
-        peer.raw.resetAndDestroy();
+        setTimeout(() => peer.raw.resetAndDestroy(), RESET_DELAY_MS);
       } else if (peer.drop === "cut") {
         peer.raw.end();
       } else {
@@ -126,20 +124,35 @@ export const startJudge = async (
     const socket = tls === undefined ? raw : new TLSSocket(raw, { isServer: true, ...tls });
     const peer = { raw, socket, drop };
     let buffer: Buffer = Buffer.alloc(0);
+    let hasContinued = false;
     sockets.add(raw);
     // Browsers drop connections on their own; the recorded requests are what matters.
     raw.on("error", () => undefined);
     socket.on("error", () => undefined);
     socket.on("data", (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
-      const parsed = parseRequest(buffer, connection);
-      if (parsed === undefined) {
+      const head = parseHead(buffer);
+      if (head === undefined) {
         return;
       }
-
-      buffer = parsed.rest;
-      requests.push(parsed.request);
-      answer(peer, parsed.request);
+      const { bodyStart, ...fields } = head;
+      if (!hasContinued && fields.headers["expect"] === "100-continue") {
+        hasContinued = true;
+        socket.write("HTTP/1.1 100 Continue\r\n\r\n");
+      }
+      const bodyEnd = bodyStart + Number(fields.headers["content-length"] ?? 0);
+      if (buffer.length < bodyEnd) {
+        return;
+      }
+      const request = {
+        ...fields,
+        connection,
+        body: buffer.subarray(bodyStart, bodyEnd).toString(),
+      };
+      buffer = buffer.subarray(bodyEnd);
+      hasContinued = false;
+      requests.push(request);
+      answer(peer, request);
     });
   });
   const port = await listen(server, host);

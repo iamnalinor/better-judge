@@ -1,4 +1,4 @@
-/** The session rule this package installs, in the shape both browsers accept. */
+/** A session rule this package installs, in the shape both browsers accept. */
 export type ConnectionRule = {
   id: number;
   priority: number;
@@ -10,6 +10,7 @@ export type ConnectionRule = {
     urlFilter: string;
     initiatorDomains: string[];
     resourceTypes: "xmlhttprequest"[];
+    requestMethods?: "post"[];
   };
 };
 

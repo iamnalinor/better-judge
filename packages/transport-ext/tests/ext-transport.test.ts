@@ -33,8 +33,8 @@ const api = {
   },
 };
 const fetchMock = vi.fn<typeof fetch>();
-const transport = (): Transport =>
-  createExtTransport({ api, extensionOrigin: "chrome-extension://abcdefgh" });
+const transport = (extensionOrigin = "chrome-extension://abcdefgh"): Transport =>
+  createExtTransport({ api, extensionOrigin });
 
 const submission = (overrides: Partial<HttpRequest> = {}): HttpRequest => ({
   method: "POST",
@@ -190,6 +190,27 @@ describe("connection rule", () => {
       },
     ]);
     expect(update?.removeRuleIds).toEqual([update?.addRules[0]?.id]);
+  });
+
+  it("also asks for 100 Continue in Firefox, only for requests with a body", async () => {
+    await transport("moz-extension://1234-abcd").send(submission());
+    const [update] = ruleUpdates();
+    expect(update?.addRules).toMatchObject([
+      { action: { requestHeaders: [{ header: "connection", value: "close" }] } },
+      {
+        action: { requestHeaders: [{ header: "expect", operation: "set", value: "100-continue" }] },
+        condition: {
+          urlFilter: `|${JUDGE}/`,
+          initiatorDomains: ["1234-abcd"],
+          resourceTypes: ["xmlhttprequest"],
+          requestMethods: ["post"],
+        },
+      },
+    ]);
+    expect(update?.addRules[0]?.condition).not.toHaveProperty("requestMethods");
+    const ids = update?.addRules.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(2);
+    expect(update?.removeRuleIds).toEqual(ids);
   });
 
   it("is installed once for parallel first requests, before any of them is sent", async () => {
