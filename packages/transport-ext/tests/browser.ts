@@ -19,9 +19,8 @@ const DEADLINE_MS = 90_000;
 /**
 Usage: `browser.ts <chromium|firefox> [binary] [no-happy-eyeballs]`.
 
-The rule does not make Firefox send a POST once. With Happy Eyeballs, which release users have,
-every dropped POST is repeated. Without it, only some https ones are. The test reports both known
-gaps and fails if Firefox sends more copies than were measured.
+Firefox release users have Happy Eyeballs, which treats every new connection as reused. Check both
+modes: they open connections in different ways.
 */
 const [engine = "chromium", binary, mode] = process.argv.slice(2);
 const hasHappyEyeballs = mode !== "no-happy-eyeballs";
@@ -95,29 +94,17 @@ const waitFor = async <T>(what: string, read: () => T | undefined): Promise<T> =
   throw new Error(`Timed out waiting for ${what}`);
 };
 
-/** The most copies of one guarded POST that this browser is known to send. */
-const knownCopies = (origin: string): number => {
-  if (engine !== "firefox") {
-    return 1;
-  }
-  if (hasHappyEyeballs) {
-    // The default of `network.http.request.max-attempts`.
-    return 10;
-  }
-  return origin.startsWith("https:") ? 2 : 1;
-};
+/** Firefox needs an interim reply to a POST; HTTP forbids asking for one without a body. */
+const expectation = (method: string, hasRule: boolean): string | undefined =>
+  engine === "firefox" && hasRule && method === "POST" ? "100-continue" : undefined;
 
-const checkSubmissionCount = ({ name, origin, hasRule }: Case, received: number): void => {
-  if (!hasRule) {
-    assert.ok(received > 1, `${name}: the control group must catch a repeated submission`);
-    return;
+const checkHeaders = ({ name, hasRule, judge: { requests } }: Case): void => {
+  for (const { method, headers } of requests) {
+    assert.equal(headers["cookie"], undefined, `${name}: no cookies`);
+    assert.equal(headers["referer"], undefined, `${name}: no referrer`);
+    assert.equal(headers["connection"]?.toLowerCase() === "close", hasRule, `${name}: header`);
+    assert.equal(headers["expect"], expectation(method, hasRule), `${name}: Expect of ${method}`);
   }
-  const limit = knownCopies(origin);
-  if (received > 1 && received <= limit) {
-    process.stdout.write(`    known gap: Firefox may send up to ${limit} copies\n`);
-    return;
-  }
-  assert.equal(received, 1, `${name}: the submission must arrive exactly once`);
 };
 
 const checkCase = (testCase: Case, report: PageReport): void => {
@@ -129,17 +116,17 @@ const checkCase = (testCase: Case, report: PageReport): void => {
     `  ${name}: POST received ${posts.length} time(s), ${requests.length} requests on ${connections} connections\n`,
   );
   assert.equal(report.submissions[name]?.kind, "offline", name);
-  for (const { headers } of requests) {
-    assert.equal(headers["cookie"], undefined, `${name}: no cookies`);
-    assert.equal(headers["referer"], undefined, `${name}: no referrer`);
-    assert.equal(headers["connection"]?.toLowerCase() === "close", hasRule, `${name}: header`);
-  }
+  checkHeaders(testCase);
   assert.ok(
     posts.every(({ body }) => body === SUBMISSION),
     `${name}: body`,
   );
-  assert.equal(connections === requests.length, hasRule, `${name}: connection reuse`);
-  checkSubmissionCount(testCase, posts.length);
+  if (hasRule) {
+    assert.equal(connections, requests.length, `${name}: connection reuse`);
+    assert.equal(posts.length, 1, `${name}: the submission must arrive exactly once`);
+  } else {
+    assert.ok(posts.length > 1, `${name}: the control group must catch a repeated submission`);
+  }
 };
 
 const checkPlain = (report: PageReport, plain: JudgeServer, foreign: JudgeServer): void => {
@@ -197,6 +184,7 @@ try {
     plain.requests.find(({ path: url }) => url === "/from-page"),
   );
   assert.notEqual(fromPage.headers["connection"]?.toLowerCase(), "close");
+  assert.equal(fromPage.headers["expect"], undefined);
   process.stdout.write("  redirect, timeout, cancellation, permission and ordinary page: ok\n");
 } finally {
   await running?.close();

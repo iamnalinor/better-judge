@@ -77,7 +77,7 @@ const ruleFailure = (error: unknown, { request, target }: Exchange): ProviderErr
     code: "connection_rule",
     reason: "connection_rule",
     userMessage: `Браузер не дал настроить безопасное соединение с ${target.host}. Запрос не отправлен.`,
-    uiDiagnostic: `Could not install the Connection: close rule: ${safeDiagnostic(error, request)}`,
+    uiDiagnostic: `Could not install the rules against repeated requests: ${safeDiagnostic(error, request)}`,
   });
 
 const redirectFailure = ({ target }: Exchange): ProviderError =>
@@ -160,11 +160,10 @@ const exchangeFailure = (
 
 /**
 Sends requests to a judge straight from an extension page. It never repeats a request, and sends
-nothing until the host permission is confirmed and the `Connection: close` rule is in place.
+nothing until the host permission is confirmed and the rules against browser repeats are in place.
 */
 export const createExtTransport = ({ api, extensionOrigin }: ExtTransportOptions): Transport => {
-  // `host` rather than `origin`: runtimes disagree on the origin of a `moz-extension:` URL.
-  const ensureConnectionRule = createConnectionRules(api, new URL(extensionOrigin).host);
+  const ensureConnectionRule = createConnectionRules(api, new URL(extensionOrigin));
 
   const run = async (exchange: Exchange): Promise<HttpResponse> => {
     await checkHostPermission(api, exchange);
