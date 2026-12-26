@@ -1,0 +1,34 @@
+{
+  "name": "@better-judge/app-shell",
+  "version": "0.1.3",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./src/styles.css"
+  },
+  "files": [
+    "dist",
+    "src/styles.css",
+    "src/fonts"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json"
+  },
+  "dependencies": {
+    "@better-judge/contract": "workspace:*",
+    "@better-judge/ui": "workspace:*",
+    "react": "19.3.1",
+    "react-router": "8.5.4"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "tailwindcss": "4.3.5"
+  }
+}

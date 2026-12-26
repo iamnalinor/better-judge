@@ -1,0 +1,90 @@
+import { describe, expect, test } from "vitest";
+
+import { appSearch, parseAppAddress } from "../src/domain/app-address.ts";
+import { hostPattern, parseContestId, parseEntryUrl } from "../src/domain/judge-address.ts";
+import { parseMessage } from "../src/domain/messages.ts";
+
+const judge = { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" };
+const query = (params: Record<string, string>) => `?${new URLSearchParams(params).toString()}`;
+
+describe("app.html parameters", () => {
+  test("reads the server and the contest", () => {
+    const search = query({ server: "https://judge.example/cgi-bin/new-client", contest: "17" });
+    expect(parseAppAddress(search)).toEqual({
+      kind: "ok",
+      address: { instance: judge, contestId: "17" },
+    });
+  });
+
+  test("opens contest.solutions without parameters", () => {
+    expect(parseAppAddress("")).toEqual({
+      kind: "ok",
+      address: {
+        instance: { origin: "https://contest.solutions", entryPath: "/cgi-bin/new-client" },
+      },
+    });
+  });
+
+  test.each([
+    "javascript:alert(1)//new-client",
+    "file:///new-client",
+    "ftp://judge.example/new-client",
+    "https://user:password@judge.example/new-client",
+    "https://judge.example/new-client?SID=1",
+    "https://judge.example/new-client#hash",
+    "https://judge.example/new-master",
+    "https://judge.example/a//new-client",
+    "https://judge.example/",
+    "//judge.example/new-client",
+    "judge.example/new-client",
+    "",
+    `https://judge.example/${"a".repeat(2048)}/new-client`,
+  ])("refuses the server %s", (server) => {
+    expect(parseAppAddress(query({ server }))).toEqual({ kind: "invalid", parameter: "server" });
+  });
+
+  test.each(["", "0", "01", "-1", "1.5", "1e3", " 1", "1/../2", "9999999999"])(
+    "refuses the contest %j",
+    (contest) => {
+      expect(parseContestId(contest)).toBeUndefined();
+      expect(parseAppAddress(query({ contest }))).toEqual({
+        kind: "invalid",
+        parameter: "contest",
+      });
+    },
+  );
+
+  test("refuses repeated parameters", () => {
+    const server = encodeURIComponent("https://judge.example/new-client");
+    expect(parseAppAddress(`?server=${server}&server=${server}`).kind).toBe("invalid");
+    expect(parseAppAddress("?contest=1&contest=2").kind).toBe("invalid");
+  });
+
+  test("survives a round trip", () => {
+    const address = { instance: judge, contestId: "3" };
+    expect(parseAppAddress(appSearch(address))).toEqual({ kind: "ok", address });
+  });
+});
+
+test("a host pattern has no port, which Firefox rejects", () => {
+  const instance = parseEntryUrl("http://127.0.0.1:8080/cgi-bin/new-client");
+  expect(instance).toBeDefined();
+  expect(instance === undefined ? "" : hostPattern(instance)).toBe("http://127.0.0.1/*");
+});
+
+describe("messages", () => {
+  test("validates the address in a message", () => {
+    expect(parseMessage({ type: "open-app", search: "?contest=5" })).toMatchObject({
+      type: "open-app",
+      address: { contestId: "5" },
+    });
+    expect(parseMessage({ type: "open-app", search: "?server=evil" })).toBeUndefined();
+  });
+
+  test.each([null, "open-app", {}, { type: "open-app" }, { type: "other", search: "" }])(
+    "ignores %j",
+    (message) => {
+      expect(parseMessage(message)).toBeUndefined();
+    },
+  );
+});

@@ -1,0 +1,39 @@
+import type { InstanceRef } from "@better-judge/contract";
+
+/** A judge and, when known, one of its contests. */
+export type JudgeAddress = {
+  readonly instance: InstanceRef;
+  readonly contestId?: string;
+};
+
+const MAX_ADDRESS_LENGTH = 2048;
+const CLIENT_PATH = /\/new-client(?:\.cgi)?$/u;
+
+/** Accepts only a clean address of the participant program: no credentials, query or fragment. */
+export const parseEntryUrl = (raw: string): InstanceRef | undefined => {
+  const url = raw.length <= MAX_ADDRESS_LENGTH ? URL.parse(raw) : null;
+  return url === null ||
+    !["http:", "https:"].includes(url.protocol) ||
+    `${url.origin}${url.pathname}` !== url.href ||
+    url.pathname.includes("//") ||
+    !CLIENT_PATH.test(url.pathname)
+    ? undefined
+    : { origin: url.origin, entryPath: url.pathname };
+};
+
+/** eJudge contest numbers are positive integers. */
+export const parseContestId = (raw: string): string | undefined =>
+  /^[1-9]\d{0,8}$/u.test(raw) ? raw : undefined;
+
+/** Match pattern for the host. Firefox rejects ports in patterns; one without a port covers all. */
+export const hostPattern = ({ origin }: InstanceRef): string => {
+  const { hostname, protocol } = new URL(origin);
+  return `${protocol}//${hostname}/*`;
+};
+
+export const judgeHost = ({ origin }: InstanceRef): string => new URL(origin).host;
+
+export const CONTEST_SOLUTIONS: InstanceRef = {
+  origin: "https://contest.solutions",
+  entryPath: "/cgi-bin/new-client",
+};

@@ -1,0 +1,69 @@
+import { useEffect, useState } from "react";
+import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
+
+import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-shell";
+import {
+  ContestAppProvider,
+  contestHref,
+  installClassicScrollbarFade,
+  LoginView,
+  useContestApp,
+} from "@better-judge/ui";
+import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
+
+import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
+import { createJudgeApp } from "./create-judge-app.ts";
+
+const routerAdapter = reactRouterAdapter("");
+
+const Shell = () => {
+  const { contestId } = useParams<{ contestId?: string }>();
+  return (
+    <AppFrame contestId={contestId}>
+      {contestId === undefined ? (
+        <Outlet />
+      ) : (
+        <ContestGate contestId={contestId}>
+          <Outlet />
+        </ContestGate>
+      )}
+    </AppFrame>
+  );
+};
+
+/** Names the server that receives the password: the address bar shows only the extension. */
+const Login = () => {
+  const { instance } = useContestApp();
+  return (
+    <LoginView
+      footnote={<span className="text-footnote text-muted">Вход на {judgeHost(instance)}</span>}
+    />
+  );
+};
+
+const ShellError = () => <RouteError header={<HeaderBar contestId={undefined} />} />;
+
+const createRouter = ({ contestId }: JudgeAddress) => {
+  if (contestId !== undefined && location.hash === "") {
+    history.replaceState(null, "", `#${contestHref.problem("", contestId)}`);
+  }
+  return createHashRouter(
+    createContestRoutes({ layout: Shell, login: Login }).map((route) => ({
+      ...route,
+      ErrorBoundary: ShellError,
+    })),
+  );
+};
+
+export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {
+  const [{ app, router }] = useState(() => ({
+    app: createJudgeApp(address.instance),
+    router: createRouter(address),
+  }));
+  useEffect(installClassicScrollbarFade, []);
+  return (
+    <ContestAppProvider app={app} router={routerAdapter}>
+      <RouterProvider router={router} />
+    </ContestAppProvider>
+  );
+};

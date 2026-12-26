@@ -46,8 +46,17 @@
       "project": ["src/**/*.{ts,tsx,css}", "scripts/*.ts", "tests/**/*.ts"],
       "ignoreDependencies": ["tailwindcss"]
     },
+    "packages/app-shell": {
+      "project": ["src/**/*.{ts,tsx,css}"],
+      // Imported by src/styles.css, which knip does not follow through `exports`.
+      "ignoreDependencies": ["tailwindcss"]
+    },
+    "apps/extension": {
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/*.ts", "tests/**/*.ts", "*.ts"],
+      "ignoreDependencies": ["tailwindcss"]
+    },
     "e2e": {
-      "entry": ["ejudge/browser-smoke.ts"]
+      "entry": ["ejudge/browser-smoke.ts", "extension/playwright.config.ts"]
     }
   }
 }
