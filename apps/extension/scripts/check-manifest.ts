@@ -25,6 +25,7 @@ const OPTIONAL_HOSTS = [
   "http://[::1]/*",
   "https://*/*",
 ];
+const COLLECTED_DATA = ["authenticationInfo", "websiteContent"];
 const PAGE_POLICY = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
 const COMMON_KEYS = [
   "action",
@@ -45,7 +46,11 @@ const KEYS = {
 } as const;
 
 const names = z.array(z.string());
-const gecko = z.looseObject({ id: z.string(), strict_min_version: z.string() });
+const gecko = z.looseObject({
+  id: z.string(),
+  strict_min_version: z.string(),
+  data_collection_permissions: z.strictObject({ required: names }),
+});
 const schema = z.looseObject({
   manifest_version: z.literal(3),
   action: z.object({ default_popup: z.literal("popup.html") }),
@@ -93,9 +98,14 @@ const firefoxProblems = (manifest: z.infer<typeof schema>): string[] => {
   const settings = manifest.browser_specific_settings?.gecko;
   return [
     ...difference("background.scripts", manifest.background.scripts ?? [], ["background.js"]),
-    ...(settings?.strict_min_version === "128.0" && settings.id !== ""
+    ...(settings?.strict_min_version === "140.0" && settings.id !== ""
       ? []
-      : ["Firefox needs a permanent id and strict_min_version 128.0"]),
+      : ["Firefox needs a permanent id and strict_min_version 140.0"]),
+    ...difference(
+      "data_collection_permissions",
+      settings?.data_collection_permissions.required ?? [],
+      COLLECTED_DATA,
+    ),
   ];
 };
 

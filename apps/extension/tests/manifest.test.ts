@@ -79,6 +79,16 @@ test("only Chrome asks for declarativeContent", () => {
   );
 });
 
+test("a change of the data that Firefox lists at install is reported", () => {
+  const manifest = built("firefox");
+  const gecko = {
+    ...manifest.browser_specific_settings?.gecko,
+    data_collection_permissions: { required: ["none"] },
+  };
+  const changed = { ...manifest, browser_specific_settings: { gecko } };
+  expect(manifestProblems(changed, "firefox").join("\n")).toContain("data_collection_permissions");
+});
+
 describe("remote code", () => {
   test.each([
     '<script src="https://example.com/a.js">',

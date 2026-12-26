@@ -25,7 +25,13 @@ const chromeOnly = (): UserManifest => ({
 
 const firefoxOnly = (): UserManifest => ({
   browser_specific_settings: {
-    gecko: { id: "better-judge@iamnalinor.github.io", strict_min_version: "128.0" },
+    gecko: {
+      id: "better-judge@iamnalinor.github.io",
+      // The first version that shows the data list below when the extension is installed.
+      strict_min_version: "140.0",
+      // Sent only to the judge the user signs in to: the login and password, then the solutions.
+      data_collection_permissions: { required: ["authenticationInfo", "websiteContent"] },
+    },
   },
 });
 
@@ -44,6 +50,7 @@ export const createManifest = (
     ...(browser === "chrome" ? ["declarativeContent" as const] : []),
   ],
   host_permissions: ["https://contest.solutions/*", ...(isE2e ? E2E_HOSTS : [])],
+  // No access until the user allows one host: the address of an eJudge server is not known in advance.
   optional_host_permissions: [
     "https://*/*",
     ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`).filter(

@@ -78,6 +78,50 @@ jobs:
       - run: bun --cwd e2e test:fixtures
       - run: bun run verify-pack
 
+  extension-sources:
+    needs: lint-and-unit-tests
+    # Mozilla rebuilds the extension on ARM64, the package itself comes from the x64 job above.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    env:
+      SOURCES: ${{ github.workspace }}/better-judge-sources.zip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Pack the sources for Firefox Add-ons
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --cwd apps/extension assets
+          apps/extension/scripts/pack-sources.sh "$SOURCES"
+      - name: Build from the archive as SOURCES.md describes
+        run: |
+          mkdir "$RUNNER_TEMP/sources"
+          cd "$RUNNER_TEMP/sources"
+          unzip -q "$SOURCES"
+          bun install --frozen-lockfile --ignore-scripts
+          bun run tsc -b
+          bun run --cwd apps/extension assets
+          bun run --cwd apps/extension build
+      - uses: actions/download-artifact@v8
+        with:
+          name: better-judge-firefox
+          path: ${{ runner.temp }}/package
+      - name: Compare with the package
+        run: diff -r "$RUNNER_TEMP/package" "$RUNNER_TEMP/sources/apps/extension/dist/firefox-mv3"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: better-judge-sources
+          path: ${{ env.SOURCES }}
+          if-no-files-found: error
+          retention-days: 3
+
   ejudge-e2e:
     name: ejudge-e2e (${{ matrix.EJUDGE_TAG }})
     runs-on: ubuntu-latest
