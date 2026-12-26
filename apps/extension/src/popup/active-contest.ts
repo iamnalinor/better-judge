@@ -1,6 +1,4 @@
-import type { JudgeAddress } from "../domain/judge-address.ts";
-
-import { parseAppAddress } from "../domain/app-address.ts";
+import { type ActivePage, parsePageReport } from "../domain/page-report.ts";
 
 export type ActiveTabApi = {
   readonly scripting: {
@@ -18,22 +16,19 @@ export type ActiveTabApi = {
 };
 
 /** Looks for a contest in the active tab, which `activeTab` opens for the popup. */
-export const findActiveContest = async (api: ActiveTabApi): Promise<JudgeAddress | undefined> => {
+export const findActivePage = async (api: ActiveTabApi): Promise<ActivePage> => {
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined) {
-    return undefined;
+    return { kind: "system" };
   }
-  let search: unknown;
   try {
     const [injection] = await api.scripting.executeScript({
       files: ["/detect.js"],
       target: { tabId: tab.id },
     });
-    search = injection?.result;
+    return parsePageReport(injection?.result);
   } catch {
     // Browser pages, extension stores and PDF files do not accept scripts.
-    return undefined;
+    return { kind: "system" };
   }
-  const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
-  return parsed?.kind === "ok" ? parsed.address : undefined;
 };

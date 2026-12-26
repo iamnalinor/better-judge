@@ -4,6 +4,7 @@ import { BANNER_SCRIPT_ID } from "../src/background/banner-registration.ts";
 import { INTENT_TTL_MS, saveIntent } from "../src/background/connection-intent.ts";
 import { startBackground } from "../src/background/start-background.ts";
 import { appSearch } from "../src/domain/app-address.ts";
+import { setBannerHidden } from "../src/domain/hidden-banners.ts";
 import { createFakeBrowser, EXTENSION_URL } from "./support/fake-browser.ts";
 
 const PATTERN = "https://judge.example/*";
@@ -39,6 +40,7 @@ test("attaches every listener in the first turn, so events can wake the backgrou
     api.runtime.onInstalled,
     api.runtime.onMessage,
     api.runtime.onStartup,
+    api.storage.local.onChanged,
   ]) {
     expect(event.listeners).toHaveLength(1);
   }
@@ -85,6 +87,40 @@ describe("banner registration", () => {
     await settle();
     expect(onError).toHaveBeenCalledOnce();
     expect(scripts.size).toBe(1);
+  });
+});
+
+describe("open tabs", () => {
+  const client = "https://judge.example/cgi-bin/new-client?contest_id=1";
+  test("get the banner without a reload when the extension is installed", async () => {
+    const { api, injected, onError, tabs } = start();
+    tabs.push(
+      { id: 1, url: client },
+      { id: 2, url: "https://judge.example/news" },
+      { id: 3 },
+      { id: 4, url: client, discarded: true },
+    );
+    vi.spyOn(api.scripting, "executeScript").mockRejectedValueOnce(new Error("closed"));
+    api.runtime.onInstalled.emit();
+    await settle();
+    expect(injected).toEqual([]);
+    api.permissions.onAdded.emit();
+    await settle();
+    expect(injected).toEqual([{ tabId: 1, script: "/banner.js" }]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test("lose the banner when the user switches it off and get it back", async () => {
+    const { api, injected, scripts, tabs } = start();
+    tabs.push({ id: 1, url: client });
+    await setBannerHidden(api, PATTERN, true);
+    await settle();
+    expect(injected).toEqual([{ tabId: 1, script: "removeBanner" }]);
+    expect(scripts.get(BANNER_SCRIPT_ID)?.excludeMatches).toEqual([PATTERN]);
+    await setBannerHidden(api, PATTERN, false);
+    await settle();
+    expect(injected.at(-1)).toEqual({ tabId: 1, script: "/banner.js" });
+    expect(scripts.get(BANNER_SCRIPT_ID)?.excludeMatches).toEqual([]);
   });
 });
 

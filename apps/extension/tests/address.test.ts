@@ -1,8 +1,14 @@
 import { describe, expect, test } from "vitest";
 
 import { appSearch, parseAppAddress } from "../src/domain/app-address.ts";
-import { hostPattern, parseContestId, parseEntryUrl } from "../src/domain/judge-address.ts";
+import {
+  hostPattern,
+  parseContestId,
+  parseEntryUrl,
+  participantPageUrl,
+} from "../src/domain/judge-address.ts";
 import { parseMessage } from "../src/domain/messages.ts";
+import { parsePageReport } from "../src/domain/page-report.ts";
 
 const judge = { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" };
 const query = (params: Record<string, string>) => `?${new URLSearchParams(params).toString()}`;
@@ -70,6 +76,61 @@ test("a host pattern has no port, which Firefox rejects", () => {
   const instance = parseEntryUrl("http://127.0.0.1:8080/cgi-bin/new-client");
   expect(instance).toBeDefined();
   expect(instance === undefined ? "" : hostPattern(instance)).toBe("http://127.0.0.1/*");
+});
+
+describe("typed address", () => {
+  const CLIENT = "https://judge.example/cgi-bin/new-client";
+  test.each([
+    [`${CLIENT}?contest_id=4`, `${CLIENT}?contest_id=4`],
+    [" judge.example/cgi-bin/new-client ", CLIENT],
+    [`${CLIENT}?SID=0123456789abcdef&action=2#top`, CLIENT],
+    ["https://user:password@judge.example/cgi-bin/new-client", CLIENT],
+    ["https://judge.example/cgi-bin/new-master?contest_id=4", `${CLIENT}?contest_id=4`],
+    [
+      "http://127.0.0.1:8080/cgi-bin/new-register.cgi",
+      "http://127.0.0.1:8080/cgi-bin/new-client.cgi",
+    ],
+  ])("%s leads to the participant page", (raw, expected) => {
+    expect(participantPageUrl(raw)).toBe(expected);
+  });
+
+  test.each([
+    "",
+    "judge",
+    "https://judge.example/",
+    "javascript:alert(1)//new-client",
+    "file:///new-client",
+  ])("refuses %j", (raw) => {
+    expect(participantPageUrl(raw)).toBeUndefined();
+  });
+});
+
+describe("page report", () => {
+  test("keeps only checked addresses", () => {
+    const search = query({ server: "https://judge.example/cgi-bin/new-client", contest: "17" });
+    expect(parsePageReport({ kind: "contest", search, name: "Graphs" })).toEqual({
+      kind: "contest",
+      address: { instance: judge, contestId: "17" },
+      name: "Graphs",
+    });
+    expect(
+      parsePageReport({ kind: "jury", url: "https://judge.example/new-client?SID=1" }),
+    ).toEqual({
+      kind: "jury",
+      url: "https://judge.example/new-client",
+    });
+  });
+
+  test.each([
+    null,
+    undefined,
+    "?contest=1",
+    { kind: "contest", search: "?server=evil", name: "" },
+    { kind: "jury", url: "javascript:alert(1)" },
+    { kind: "system" },
+  ])("%j is not eJudge", (report) => {
+    expect(parsePageReport(report)).toEqual({ kind: "unknown" });
+  });
 });
 
 describe("messages", () => {

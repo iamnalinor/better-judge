@@ -1,7 +1,18 @@
-export const BANNER_SCRIPT_ID = "better-judge-banner";
-const BANNER_FILE = "banner.js";
+import { BANNER_FILE } from "./open-tabs.ts";
 
-type BannerScript = { id: string; js: string[]; matches: string[]; runAt: "document_idle" };
+export const BANNER_SCRIPT_ID = "better-judge-banner";
+
+type BannerScript = {
+  excludeMatches: string[];
+  id: string;
+  js: string[];
+  matches: string[];
+  runAt: "document_idle";
+};
+type RegisteredScript = {
+  readonly excludeMatches?: string[] | undefined;
+  readonly matches?: string[] | undefined;
+};
 
 export type RegistrationApi = {
   readonly permissions: {
@@ -10,23 +21,29 @@ export type RegistrationApi = {
   readonly scripting: {
     readonly getRegisteredContentScripts: (filter: {
       ids: string[];
-    }) => Promise<readonly { readonly matches?: string[] | undefined }[]>;
+    }) => Promise<readonly RegisteredScript[]>;
     readonly registerContentScripts: (scripts: BannerScript[]) => Promise<void>;
     readonly unregisterContentScripts: (filter: { ids: string[] }) => Promise<void>;
     readonly updateContentScripts: (scripts: BannerScript[]) => Promise<void>;
   };
 };
 
-const webPatterns = (origins: readonly string[]): string[] =>
+export const webPatterns = (origins: readonly string[]): string[] =>
   [...new Set(origins.filter((origin) => /^(?:https?|\*):\/\//u.test(origin)))].toSorted((a, b) =>
     a.localeCompare(b),
   );
 
-/** Makes the registered banner script match the hosts granted now. A repeat changes nothing. */
-export const syncBannerScript = async ({
-  permissions,
-  scripting,
-}: RegistrationApi): Promise<void> => {
+const hostsKey = ({ excludeMatches = [], matches = [] }: RegisteredScript): string =>
+  [webPatterns(matches), webPatterns(excludeMatches)].join(" except ");
+
+/**
+Makes the registered banner script match the hosts granted now, except those in `hidden`. A repeat
+changes nothing.
+*/
+export const syncBannerScript = async (
+  { permissions, scripting }: RegistrationApi,
+  hidden: readonly string[],
+): Promise<void> => {
   const { origins = [] } = await permissions.getAll();
   const matches = webPatterns(origins);
   const [registered] = await scripting.getRegisteredContentScripts({ ids: [BANNER_SCRIPT_ID] });
@@ -40,11 +57,12 @@ export const syncBannerScript = async ({
     id: BANNER_SCRIPT_ID,
     js: [BANNER_FILE],
     matches,
+    excludeMatches: webPatterns(hidden),
     runAt: "document_idle",
   };
   if (registered === undefined) {
     await scripting.registerContentScripts([script]);
-  } else if (webPatterns(registered.matches ?? []).join(" ") !== matches.join(" ")) {
+  } else if (hostsKey(registered) !== hostsKey(script)) {
     await scripting.updateContentScripts([script]);
   }
 };

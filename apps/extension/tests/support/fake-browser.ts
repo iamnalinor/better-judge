@@ -28,6 +28,10 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const origins = new Set(initial);
   const session = new Map<string, unknown>();
   const scripts = new Map<string, Script>();
+  const local = new Map<string, unknown>();
+  const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
+  const injected: { tabId: number; script: string }[] = [];
+  const onLocalChanged = createEvent<[]>();
   const opened: string[] = [];
   const calls: string[] = [];
   const store = (script: Script | undefined, shouldExist: boolean) => {
@@ -52,6 +56,15 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       onStartup: createEvent<[]>(),
     },
     scripting: {
+      executeScript: async (injection: {
+        files?: string[];
+        func?: (tag: string) => void;
+        target: { tabId: number };
+      }) => {
+        await Promise.resolve();
+        const script = injection.files?.join(" ") ?? injection.func?.name ?? "";
+        injected.push({ tabId: injection.target.tabId, script });
+      },
       getRegisteredContentScripts: async ({ ids }: { ids: string[] }) =>
         await reply([...scripts.values()].filter(({ id }) => ids.includes(id))),
       registerContentScripts: async ([script]: Script[]) => {
@@ -73,6 +86,17 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     storage: {
+      local: {
+        get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
+        onChanged: onLocalChanged,
+        set: async (items: Record<string, unknown>) => {
+          await Promise.resolve();
+          for (const [key, value] of Object.entries(items)) {
+            local.set(key, value);
+          }
+          onLocalChanged.emit();
+        },
+      },
       session: {
         get: async (key: string) =>
           await reply(session.has(key) ? { [key]: session.get(key) } : {}),
@@ -89,11 +113,12 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     tabs: {
+      query: async () => await reply(tabs),
       create: async ({ url }: { url: string }) => {
         await Promise.resolve();
         opened.push(url);
       },
     },
   } satisfies BackgroundApi;
-  return { api, calls, opened, origins, scripts, session };
+  return { api, calls, injected, opened, origins, scripts, session, tabs };
 };

@@ -1,120 +1,71 @@
 import { browser } from "@wxt-dev/browser";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { BrandMark, BrandWordmark, Button } from "@better-judge/ui";
+import { BrandMark, BrandWordmark, Button, Sliders, Spinner } from "@better-judge/ui";
 
-import type { ExtensionMessage } from "../domain/messages.ts";
-import type { AccessDecision } from "../permissions/request-access.ts";
+import type { ActivePage } from "../domain/page-report.ts";
 
-import { clearIntent, saveIntent } from "../background/connection-intent.ts";
-import { appSearch } from "../domain/app-address.ts";
-import { CONTEST_SOLUTIONS, type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
-import { AccessButton } from "../permissions/access-button.tsx";
-import { useHostAccess } from "../permissions/use-host-access.ts";
-import { findActiveContest } from "./active-contest.ts";
+import { findActivePage } from "./active-contest.ts";
+import { ContestFound } from "./contest-found.tsx";
+import { JuryPage, SystemPage, UnknownPage } from "./no-contest.tsx";
+import { openSettings } from "./open-pages.ts";
 
-const send = async (message: ExtensionMessage): Promise<void> => {
-  await browser.runtime.sendMessage(message);
-};
-
-const openApp = async (address: JudgeAddress): Promise<void> => {
-  await send({ type: "open-app", search: appSearch(address) });
-  window.close();
-};
-
-/** The prompt can close the popup at any moment, so the background opens the contest. */
-const finishConnection = async (
-  address: JudgeAddress,
-  decision: Promise<AccessDecision>,
-): Promise<void> => {
-  const saved = saveIntent(browser, address);
-  const [answer] = await Promise.all([decision, saved]);
-  if (answer === "granted") {
-    await send({ type: "finish-connection" });
-    window.close();
-  } else {
-    await clearIntent(browser);
-  }
-};
-
-const Message = ({ children, title }: { readonly children: ReactNode; readonly title: string }) => (
-  <div>
-    <h1 className="m-0 text-subhead font-semibold text-ink">{title}</h1>
-    <p className="m-0 mt-1 text-footnote text-muted">{children}</p>
-  </div>
-);
-
-const OpenButton = ({
-  address,
-  children,
-}: {
-  readonly address: JudgeAddress;
-  readonly children: ReactNode;
-}) => (
-  <Button
-    className="w-full"
-    onClick={async () => {
-      await openApp(address);
-    }}
-    variant="primary"
+/** Usually lasts for a blink, so it fades in late. A page that is still loading takes longer. */
+const Searching = () => (
+  <p
+    className="m-0 flex flex-1 animate-[bj-fade-in_200ms_250ms_both] items-center justify-center gap-2 text-footnote text-muted"
+    role="status"
   >
-    {children}
-  </Button>
+    <Spinner size={16} />
+    Проверяю страницу
+  </p>
 );
 
-const FoundContest = ({ address }: { readonly address: JudgeAddress }) => {
-  const access = useHostAccess(address.instance);
-  if (access === "checking") {
-    return null;
+const PageScreen = ({ page }: { readonly page: ActivePage }) => {
+  switch (page.kind) {
+    case "contest": {
+      return <ContestFound page={page} />;
+    }
+    case "jury": {
+      return <JuryPage url={page.url} />;
+    }
+    case "system": {
+      return <SystemPage />;
+    }
+    case "unknown": {
+      return <UnknownPage />;
+    }
   }
-  const host = judgeHost(address.instance);
-  const title = address.contestId === undefined ? "eJudge" : `Контест ${address.contestId}`;
-  return access === "granted" ? (
-    <>
-      <Message title={title}>{host}</Message>
-      <OpenButton address={address}>Открыть в Better Judge</OpenButton>
-    </>
-  ) : (
-    <>
-      <Message title={title}>Чтобы открыть контест, разреши расширению доступ к {host}</Message>
-      <AccessButton
-        className="w-full"
-        instance={address.instance}
-        onDecision={async (decision) => {
-          await finishConnection(address, decision);
-        }}
-      >
-        Разрешить и открыть
-      </AccessButton>
-    </>
-  );
 };
-
-const NoContest = () => (
-  <>
-    <Message title="Контест не найден">Открой страницу контеста на сайте eJudge</Message>
-    <OpenButton address={{ instance: CONTEST_SOLUTIONS }}>Открыть contest.solutions</OpenButton>
-  </>
-);
 
 export const PopupView = () => {
-  const [found, setFound] = useState<"searching" | JudgeAddress | undefined>("searching");
+  const [page, setPage] = useState<ActivePage>();
   useEffect(() => {
     const search = async (): Promise<void> => {
-      setFound(await findActiveContest(browser));
+      setPage(await findActivePage(browser));
     };
     void search();
   }, []);
   return (
-    <main className="flex min-h-40 w-80 flex-col gap-4 bg-paper p-4 text-ink">
-      <span className="flex items-center gap-2 text-[16px] leading-none font-bold tracking-[-0.01em]">
-        <BrandMark />
-        <span>
-          <BrandWordmark />
+    <main className="flex min-h-44 w-80 flex-col gap-4 bg-paper p-4 text-ink">
+      <header className="-mt-1 -mr-2 flex items-center justify-between">
+        <span className="flex items-center gap-2 text-[16px] leading-none font-bold tracking-[-0.01em]">
+          <BrandMark />
+          <span>
+            <BrandWordmark />
+          </span>
         </span>
-      </span>
-      {found === undefined && <NoContest />}
-      {typeof found === "object" && <FoundContest address={found} />}
+        <Button
+          aria-label="Настройки"
+          onClick={openSettings}
+          size="icon"
+          title="Настройки"
+          variant="ghost"
+        >
+          <Sliders size={18} />
+        </Button>
+      </header>
+      {page === undefined ? <Searching /> : <PageScreen page={page} />}
     </main>
   );
 };

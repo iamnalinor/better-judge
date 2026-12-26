@@ -1,4 +1,5 @@
-const TAG = "better-judge-banner";
+import { BANNER_TAG } from "../background/open-tabs.ts";
+
 const DISMISSED_KEY = "better-judge:banner-closed";
 
 /** Styles go through CSSOM, which works under any content security policy of the judge. */
@@ -43,22 +44,64 @@ const createCard = (page: Document, onOpen: () => void, onClose: () => void): HT
   close.textContent = "×";
   close.ariaLabel = "Скрыть";
   close.addEventListener("click", onClose);
+  card.role = "region";
+  card.ariaLabel = "Better Judge";
   card.append(open, close);
   return card;
 };
 
-/** Shows the banner once per page. Closing it hides the banner until the tab is closed. */
+const MARGIN = 16;
+const CORNERS = [
+  ["bottom", "right"],
+  ["bottom", "left"],
+  ["top", "right"],
+  ["top", "left"],
+] as const;
+
+const isOverlapping = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+Puts the banner into the first corner where it does not cover the sign-in form. In a window with no
+such corner it goes below the content of the page.
+*/
+const placeBanner = (page: Document, host: HTMLElement): void => {
+  host.style.setProperty("position", "fixed");
+  const form = page.querySelector('input[type="password"]')?.closest("form");
+  for (const [vertical, horizontal] of CORNERS) {
+    host.style.setProperty("inset", "auto");
+    host.style.setProperty(vertical, `${MARGIN}px`);
+    host.style.setProperty(horizontal, `${MARGIN}px`);
+    if (
+      form === undefined ||
+      form === null ||
+      !isOverlapping(host.getBoundingClientRect(), form.getBoundingClientRect())
+    ) {
+      return;
+    }
+  }
+  host.style.setProperty("position", "absolute");
+  host.style.setProperty(
+    "inset",
+    `${page.documentElement.scrollHeight + MARGIN}px auto auto ${MARGIN}px`,
+  );
+};
+
+/**
+Shows the banner. Closing it hides the banner until the tab is closed. A second call replaces the
+banner: after an update of the extension the old one can no longer open anything.
+*/
 export const showBanner = (
   page: Document,
   memory: Pick<Storage, "getItem" | "setItem">,
   onOpen: () => void,
 ): void => {
-  if (page.querySelector(TAG) !== null || isDismissed(memory)) {
+  page.querySelector(BANNER_TAG)?.remove();
+  if (isDismissed(memory)) {
     return;
   }
-  const host = page.createElement(TAG);
-  host.style.cssText =
-    "all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;color-scheme:light";
+  const host = page.createElement(BANNER_TAG);
+  host.style.cssText = "all:initial;z-index:2147483647;color-scheme:light";
   const close = (): void => {
     host.remove();
     try {
@@ -69,4 +112,8 @@ export const showBanner = (
   };
   host.attachShadow({ mode: "closed" }).append(createCard(page, onOpen, close));
   page.documentElement.append(host);
+  placeBanner(page, host);
+  page.defaultView?.addEventListener("resize", () => {
+    placeBanner(page, host);
+  });
 };
