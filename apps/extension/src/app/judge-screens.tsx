@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, use, useEffect, useState } from "react";
 import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
 
 import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-shell";
@@ -12,15 +12,19 @@ import {
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
-import { createJudgeApp } from "./create-judge-app.ts";
+import { useCourse } from "./course.ts";
+import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { InsecureNotice } from "./insecure-notice.tsx";
 
 const routerAdapter = reactRouterAdapter("");
 
+const CourseContext = createContext<CoursePages | undefined>(undefined);
+
 const Shell = () => {
   const { contestId } = useParams<{ contestId?: string }>();
+  const { title } = useCourse(use(CourseContext), contestId);
   return (
-    <AppFrame contestId={contestId}>
+    <AppFrame contestId={contestId} contestTitle={title}>
       {contestId === undefined ? (
         <Outlet />
       ) : (
@@ -64,14 +68,16 @@ const createRouter = ({ contestId }: JudgeAddress) => {
 };
 
 export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {
-  const [{ app, router }] = useState(() => ({
-    app: createJudgeApp(address.instance),
+  const [{ app, course, router }] = useState(() => ({
+    ...createJudgeApp(address.instance),
     router: createRouter(address),
   }));
   useEffect(installClassicScrollbarFade, []);
   return (
     <ContestAppProvider app={app} router={routerAdapter}>
-      <RouterProvider router={router} />
+      <CourseContext value={course}>
+        <RouterProvider router={router} />
+      </CourseContext>
     </ContestAppProvider>
   );
 };

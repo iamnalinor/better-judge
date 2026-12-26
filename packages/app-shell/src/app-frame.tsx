@@ -9,13 +9,15 @@ import { useRouteScrollAndFocus } from "./route-focus.ts";
 export type AppFrameProps = {
   /** Contest shown in the header, or `undefined` outside a contest. */
   readonly contestId: string | undefined;
+  /** Course name of the contest. By default the header shows the title from the judge. */
+  readonly contestTitle?: string | undefined;
   readonly children: ReactNode;
   /** Host content after the page, such as a development panel. */
   readonly after?: ReactNode;
 };
 
 /** Page frame of a standalone host: skip link, header and focus handling around the routes. */
-export const AppFrame = ({ after, children, contestId }: AppFrameProps) => {
+export const AppFrame = ({ after, children, contestId, contestTitle }: AppFrameProps) => {
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLDivElement | null>(null);
   useRouteScrollAndFocus(pathname, mainRef);
@@ -28,7 +30,11 @@ export const AppFrame = ({ after, children, contestId }: AppFrameProps) => {
       >
         Перейти к содержимому
       </a>
-      {pathname === contestHref.login() ? <LoginHeader /> : <HeaderBar contestId={contestId} />}
+      {pathname === contestHref.login() ? (
+        <LoginHeader />
+      ) : (
+        <HeaderBar contestId={contestId} contestTitle={contestTitle} />
+      )}
       <div
         className="flex min-w-0 flex-1 flex-col outline-none"
         id="main-content"

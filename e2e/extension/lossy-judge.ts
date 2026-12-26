@@ -1,7 +1,6 @@
 import {
   createServer,
   type IncomingMessage,
-  request,
   type RequestListener,
   type ServerResponse,
 } from "node:http";
@@ -10,32 +9,12 @@ import { z } from "zod";
 
 import { alice } from "../ejudge/stand-manifest";
 import { full, problemA } from "../live/participant";
+import { forward, listen } from "./proxy";
 
 type Loss = {
   /** Whether the front server answers `Expect: 100-continue`. */
   readonly hasInterimReply: boolean;
   readonly lost: "every reply" | "first reply";
-};
-
-type Exchange = { readonly status: number; readonly headers: object; readonly body: Buffer };
-
-/** Passes a request to the judge and reads the whole answer, so the judge has finished with it. */
-const forward = async (
-  judge: string,
-  { method, url = "/", headers }: IncomingMessage,
-  body: Buffer,
-): Promise<Exchange> => {
-  const { promise, resolve, reject } = Promise.withResolvers<IncomingMessage>();
-  const { expect: _expectation, ...rest } = headers;
-  const upstream = request(new URL(url, judge), {
-    ...(method !== undefined && { method }),
-    headers: { ...rest, connection: "close" },
-  });
-  upstream.on("response", resolve);
-  upstream.on("error", reject);
-  upstream.end(body);
-  const reply = await promise;
-  return { status: reply.statusCode ?? 502, headers: reply.headers, body: await buffer(reply) };
 };
 
 /**
@@ -73,20 +52,7 @@ export const startLossyJudge = async (judge: string, { hasInterimReply, lost }: 
     }
     answer(req, res);
   });
-  const { promise, resolve } = Promise.withResolvers<undefined>();
-  server.listen(0, "127.0.0.1", () => {
-    resolve(undefined);
-  });
-  await promise;
-  const { port } = z.object({ port: z.number() }).parse(server.address());
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    copies: () => copies,
-    close: () => {
-      server.close();
-      server.closeAllConnections();
-    },
-  };
+  return { ...(await listen(server)), copies: () => copies };
 };
 
 const session = z.object({ result: z.object({ SID: z.string(), EJSID: z.string() }) });

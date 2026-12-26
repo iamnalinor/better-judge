@@ -1,21 +1,41 @@
 import { browser } from "@wxt-dev/browser";
 
-import { createHseAdapter } from "@better-judge/adapters";
+import { createHseAdapter, type HseAdapter } from "@better-judge/adapters";
 import { type InstanceRef, withAdapters } from "@better-judge/contract";
 import { createEjudgeProvider } from "@better-judge/provider-ejudge";
 import { createRunner } from "@better-judge/runner";
 import { createExtTransport } from "@better-judge/transport-ext";
 import { type ContestApp, createContestApp } from "@better-judge/ui";
 
+/** Set by `wxt.config.ts`, and only in the test build. */
+declare const COURSE_TEST_ORIGIN: string | undefined;
+
+const testOrigin = typeof COURSE_TEST_ORIGIN === "undefined" ? undefined : COURSE_TEST_ORIGIN;
+
+/** What the app itself needs from the course pages; the rest comes through the sessions. */
+export type CoursePages = {
+  readonly loadTitle: (contestId: string, signal: AbortSignal) => Promise<null | string>;
+  readonly isGroupExpired: HseAdapter["isGroupExpired"];
+};
+
 /**
 Wires the participant app to a judge. It gets no credential store and no session snapshots, so the
 password, SID and EJSID stay in the memory of this page and disappear with it.
 */
-export const createJudgeApp = (instance: InstanceRef): ContestApp => {
+export const createJudgeApp = (
+  instance: InstanceRef,
+): { readonly app: ContestApp; readonly course: CoursePages } => {
   const transport = createExtTransport({ api: browser, extensionOrigin: location.origin });
-  return createContestApp({
-    provider: withAdapters(createEjudgeProvider({ transport }), [createHseAdapter()]),
+  const hse = createHseAdapter(testOrigin === undefined ? {} : { testOrigin });
+  const app = createContestApp({
+    provider: withAdapters(createEjudgeProvider({ transport }), [hse]),
     instance,
     runner: createRunner({ assetsBaseUrl: browser.runtime.getURL("/bj/runner/") }),
   });
+  const course: CoursePages = {
+    loadTitle: async (contestId, signal) =>
+      await hse.loadTitle({ instance, contestId }, transport, signal),
+    isGroupExpired: hse.isGroupExpired,
+  };
+  return { app, course };
 };
