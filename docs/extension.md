@@ -49,7 +49,7 @@ bun run --cwd apps/extension check
 | `https://*/*`, `http://*/*` по запросу | Другие серверы eJudge, каждый с согласия пользователя      |
 | `activeTab`, `scripting`               | Распознать контест на активной вкладке и показать баннер   |
 | `storage`                              | Продолжить подключение, если запрос доступа закрыл popup   |
-| `declarativeNetRequestWithHostAccess`  | Транспорт, см. [ADR 0001](adr/0001-extension-transport.md) |
+| `declarativeNetRequestWithHostAccess`  | Не дать браузеру отправить решение повторно после обрыва   |
 | `declarativeContent`, только Chrome    | Отметить значок на страницах контестов без доступа к сайту |
 
 [`check-manifest.ts`](../apps/extension/scripts/check-manifest.ts) хранит этот список отдельно от [`manifest.ts`](../apps/extension/manifest.ts), поэтому новое разрешение надо добавить в оба файла. [`check-no-remote.ts`](../apps/extension/scripts/check-no-remote.ts) ищет в сборке удалённые скрипты и адреса CDN, в том числе внутри сжатых файлов runner.
@@ -85,7 +85,7 @@ WXT_E2E=1 bun run --cwd apps/extension build
 cd e2e && BJ_FIREFOX=/путь/к/firefox bunx playwright test --config extension/firefox/playwright.config.ts
 ```
 
-Обрыв проверяется в трёх вариантах. Если сервер отвечает `100 Continue`, Firefox отправляет решение один раз. Без этого ответа Firefox сам повторяет POST, и прокси теряет либо первый ответ, либо все. Почему так, описано в [ADR 0001](adr/0001-extension-transport.md). Firefox 128 не повторяет POST даже с теми же настройками, поэтому два теста с повторами падают там на счётчике копий. Проверяй обрыв в текущем Firefox: тесты пройдены в 162.
+Обрыв проверяется в трёх вариантах. Если сервер отвечает `100 Continue`, Firefox отправляет решение один раз. Без этого ответа Firefox сам повторяет POST, и прокси теряет либо первый ответ, либо все. Причина описана в [`connection-rule.ts`](../packages/transport-ext/src/connection-rule.ts). Firefox 128 не повторяет POST даже с теми же настройками, поэтому два теста с повторами падают там на счётчике копий. Проверяй обрыв в текущем Firefox: тесты пройдены в 162.
 
 Тест popup нажимает кнопки настоящей мышью: значок, «Разрешить и открыть» и ответ в системном запросе. Поэтому ему нужны окно, `xdotool` и оконный менеджер. На Linux без экрана хватит Xvfb и openbox:
 
