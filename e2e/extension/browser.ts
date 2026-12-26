@@ -1,18 +1,12 @@
-import {
-  test as base,
-  type BrowserContext,
-  chromium,
-  expect,
-  type Page,
-  type Worker,
-} from "@playwright/test";
+import { type BrowserContext, chromium, expect, type Page, type Worker } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
 
 import { manifest } from "../ejudge/stand-manifest";
+import { full, problemA } from "../live/participant";
+import { solution, standTest } from "./stand";
 
 const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
 const binary = process.env["BJ_CHROMIUM"];
@@ -31,7 +25,6 @@ const countBannerScripts = async (background: Worker): Promise<number> =>
   });
 
 type Fixtures = {
-  readonly judge: string;
   readonly context: BrowserContext;
   readonly background: Worker;
   readonly extensionUrl: string;
@@ -63,11 +56,7 @@ export const expectNoSecrets = async (background: Worker, page: Page): Promise<v
   expect(manifest.users.some((user) => data.includes(user.password))).toBe(false);
 };
 
-export const test = base.extend<Fixtures>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
-  judge: async ({}, use, info) => {
-    await use(z.string().parse(info.project.metadata["origin"]));
-  },
+export const test = standTest.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
   context: async ({}, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-"));
@@ -113,4 +102,20 @@ export const clickBanner = async (page: Page): Promise<void> => {
     throw new Error("Missing banner");
   }
   await page.mouse.click(box.x + 60, box.y + box.height / 2);
+};
+
+export const uploadSolution = async (app: Page): Promise<string> => {
+  const marker = crypto.randomUUID();
+  // The language list comes with the problem, and an upload before it cannot switch the language.
+  await expect(app.getByRole("heading", { name: problemA(full).name, exact: true })).toBeVisible();
+  const language = app.getByRole("button", { name: /^Язык: /u });
+  await expect(language).toBeVisible();
+  await expect(app.locator(".monaco-editor .view-lines").first()).toBeVisible();
+  await app.getByLabel("Загрузить файл").setInputFiles({
+    name: "solution.py",
+    mimeType: "text/plain",
+    buffer: Buffer.from(solution(marker)),
+  });
+  await expect(language).toHaveAccessibleName(/Python/u);
+  return marker;
 };

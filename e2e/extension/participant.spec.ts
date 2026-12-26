@@ -2,9 +2,7 @@ import { expect } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
 import { action, full, problemA, signIn } from "../live/participant";
-import { clickBanner, expectNoSecrets, picture, test } from "./browser";
-
-const solution = "a, b = map(int, input().split())\nprint(a + b)\n";
+import { clickBanner, expectNoSecrets, picture, test, uploadSolution } from "./browser";
 
 test("opens a contest from the banner and gets a verdict", async ({
   background,
@@ -42,12 +40,7 @@ test("opens a contest from the banner and gets a verdict", async ({
     ).toBeVisible();
   }
 
-  await expect(app.locator(".monaco-editor .view-lines").first()).toBeVisible();
-  await app.getByLabel("Загрузить файл").setInputFiles({
-    name: "solution.py",
-    mimeType: "text/plain",
-    buffer: Buffer.from(`# ${crypto.randomUUID()}\n${solution}`),
-  });
+  const marker = await uploadSolution(app);
   await app
     .getByRole("button", { name: /^Запустить/u })
     .first()
@@ -70,6 +63,7 @@ test("opens a contest from the banner and gets a verdict", async ({
   });
   await app.getByRole("button", { name: "Отправить", exact: true }).click();
   const run = app.getByRole("tabpanel", { name: /Посылки/u });
+  await expect(run).toContainText(marker);
   await expect(run.locator(".bj-vtext-head").first()).toHaveAttribute("data-v", "OK", {
     timeout: 45_000,
   });
