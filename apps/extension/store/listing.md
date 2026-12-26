@@ -18,7 +18,7 @@
 > • На contest.solutions видны дедлайны курсов ВШЭ и штрафы за опоздание.
 >
 > Как начать
-> Открой контест на contest.solutions и нажми «Открыть в Better Judge». На другом сервере eJudge нажми на значок расширения. Браузер спросит доступ только к этому серверу.
+> Открой страницу входа в контест на contest.solutions: вместо неё сразу появится Better Judge. На другом сервере eJudge нажми на значок расширения. Браузер спросит доступ только к этому серверу. Вернуться на исходный сайт можно в любой момент.
 >
 > Данные
 > Пароль и решения отправляются только по HTTPS на сервер eJudge, который ты открываешь (HTTP допускается только для локальных адресов вроде localhost). Своего сервера, рекламы и аналитики у расширения нет.
@@ -41,7 +41,7 @@
 > • On contest.solutions, see HSE course deadlines and late penalties.
 >
 > Getting started
-> Open a contest on contest.solutions and press “Открыть в Better Judge”. On another eJudge server, click the extension icon. The browser asks for access to that server only.
+> Open the sign-in page of a contest on contest.solutions, and Better Judge appears in its place. On another eJudge server, click the extension icon. The browser asks for access to that server only. You can return to the original site at any time.
 >
 > Your data
 > Your password and solutions are sent only over HTTPS to the eJudge server you open (HTTP is allowed only for local addresses such as localhost). The extension has no server, ads or analytics.
