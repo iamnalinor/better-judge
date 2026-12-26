@@ -53,6 +53,13 @@ jobs:
           test ! -e packages/better-judge/dist/contract/removed.js
           test ! -e packages/better-judge/dist/contract/removed.d.ts
       - run: bun run lint:bundle
+      - name: Build and check the extension for Chrome and Firefox
+        working-directory: apps/extension
+        run: |
+          bun run assets
+          bun run build
+          bun run check
+          bun run lint:firefox
       - run: bunx --no-install playwright install --with-deps chromium webkit
       - run: bun --cwd packages/runner test:browser
       - run: bun --cwd e2e test:fixtures

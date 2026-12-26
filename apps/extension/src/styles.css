@@ -1,2 +1,8 @@
 @import "@better-judge/app-shell/styles.css";
 @source "./";
+
+/* Chrome adds its own font family and size to the body of extension pages. */
+body {
+  font-family: inherit;
+  font-size: inherit;
+}
