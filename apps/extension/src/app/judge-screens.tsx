@@ -14,7 +14,6 @@ import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
-import { InsecureNotice } from "./insecure-notice.tsx";
 
 const routerAdapter = reactRouterAdapter("");
 
@@ -40,16 +39,13 @@ const Shell = () => {
 const Login = () => {
   const { instance } = useContestApp();
   return (
-    <>
-      <InsecureNotice instance={instance} />
-      <LoginView
-        footnote={
-          <span className="text-footnote wrap-anywhere text-muted">
-            Вход на {judgeHost(instance)}
-          </span>
-        }
-      />
-    </>
+    <LoginView
+      footnote={
+        <span className="text-footnote wrap-anywhere text-muted">
+          Вход на {judgeHost(instance)}
+        </span>
+      }
+    />
   );
 };
 
