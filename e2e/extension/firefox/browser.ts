@@ -20,7 +20,7 @@ const element = z.object({ [ELEMENT]: z.string() });
 
 /**
 Mozilla turns Happy Eyeballs on for release users through a remote rollout. With it Firefox repeats
-a dropped POST, so the tests always set it. See docs/adr/0001-extension-transport.md.
+a dropped POST, so the tests always set it. See packages/transport-ext/src/connection-rule.ts.
 */
 const preferences = (port: number): string =>
   Object.entries({
