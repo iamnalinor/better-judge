@@ -36,11 +36,14 @@ function completeRequest(data: Buffer): Buffer | undefined {
   return Buffer.concat([Buffer.from(`${headers}\r\nConnection: close\r\n\r\n`, "latin1"), body]);
 }
 
+/** `drop` loses the reply. A function also repeats the request once it settles. */
+type Fault = "drop" | "repeat" | (() => Promise<void>);
+
 type Stand = {
   readonly port: number;
   readonly submissions: string[];
   /** Hands over the fault chosen for the next submission, once. */
-  readonly takeFault: () => "drop" | "repeat" | undefined;
+  readonly takeFault: () => Fault | undefined;
 };
 
 async function relay(socket: Socket, request: Buffer, stand: Stand): Promise<void> {
@@ -52,7 +55,10 @@ async function relay(socket: Socket, request: Buffer, stand: Stand): Promise<voi
       socket.resetAndDestroy();
       return;
     }
-    if (fault === "repeat") {
+    if (fault !== undefined) {
+      if (fault !== "repeat") {
+        await fault();
+      }
       reply = await exchange(stand.port, request);
       stand.submissions.push(reply.toString("utf8"));
     }
@@ -92,12 +98,12 @@ after a lost connection, and returns only the second reply.
 export async function lostConnectionProxy(standPort: number): Promise<{
   readonly origin: string;
   /** Spoils the next submission only. */
-  readonly failNext: (fault: "drop" | "repeat") => void;
+  readonly failNext: (fault: Fault) => void;
   /** Raw replies eJudge gave since `failNext`, including the withheld one. */
   readonly submissions: readonly string[];
   readonly close: () => void;
 }> {
-  let fault: "drop" | "repeat" | undefined;
+  let fault: Fault | undefined;
   const submissions: string[] = [];
   const takeFault = () => {
     const current = fault;
