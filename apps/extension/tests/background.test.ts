@@ -127,7 +127,8 @@ describe("connection intent", () => {
     await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
     expect(session.size).toBe(0);
-    expect(local.get("auto-open")).toEqual({ [PATTERN]: true });
+    // Only a sign-in switches automatic opening on.
+    expect(local.has("auto-open")).toBe(false);
   });
 
   test("waits for the popup when access is granted before the intent is stored", async () => {
@@ -238,7 +239,7 @@ test("a saved draft does not touch the tabs", async () => {
   expect(injected).toEqual([]);
 });
 
-test("forgets another site without access but remembers the choice for the native one", async () => {
+test("forgets another site without access but remembers the choice for the built-in one", async () => {
   const { api, local, origins } = start([PATTERN]);
   await setAutoOpen(api, PATTERN, true);
   await setAutoOpen(api, "https://contest.solutions/*", false);

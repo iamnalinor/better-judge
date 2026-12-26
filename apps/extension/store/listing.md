@@ -18,7 +18,7 @@
 > • На contest.solutions видны дедлайны курсов ВШЭ и штрафы за опоздание.
 >
 > Как начать
-> Открой страницу входа в контест на contest.solutions: вместо неё сразу появится Better Judge. На другом сервере eJudge нажми на значок расширения. Браузер спросит доступ только к этому серверу. Вернуться на исходный сайт можно в любой момент.
+> Открой страницу входа в контест на contest.solutions: в углу появится кнопка «Открыть в Better Judge». После первого входа контесты этого сайта открываются в Better Judge сами, это можно выключить. На другом сервере eJudge нажми на значок расширения. Браузер спросит доступ только к этому серверу. Вернуться на исходный сайт можно в любой момент.
 >
 > Данные
 > Менеджер паролей браузера может отдельно сохранить пароль для страницы расширения и предложить его на другом сервере. Перед входом проверь адрес сервера.
@@ -43,7 +43,7 @@
 > • On contest.solutions, see HSE course deadlines and late penalties.
 >
 > Getting started
-> Open the sign-in page of a contest on contest.solutions, and Better Judge appears in its place. On another eJudge server, click the extension icon. The browser asks for access to that server only. You can return to the original site at any time.
+> Open the sign-in page of a contest on contest.solutions, and an “Open in Better Judge” button (in Russian) appears in the corner. After your first sign-in, contests on that site open in Better Judge automatically, and you can switch this off. On another eJudge server, click the extension icon. The browser asks for access to that server only. You can return to the original site at any time.
 >
 > Your data
 > The browser password manager may separately save a password for the extension page and suggest it on another server. Check the server address before signing in.

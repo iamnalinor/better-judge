@@ -36,8 +36,8 @@ type Fixtures = {
   readonly extensionUrl: string;
 };
 type Options = {
-  /** Starts the browser with third-party cookies blocked, as a user can do in its settings. */
-  readonly isBlockingCookies: boolean;
+  /** Starts the browser with these cookies blocked, as a user can do in its settings. */
+  readonly blockedCookies: "all" | "none" | "third-party";
 };
 
 /** Everything an extension keeps outside the memory of its pages. */
@@ -67,22 +67,28 @@ export const expectNoSecrets = async (
   expect(hasCleanSnapshot({ extension, top, frame }, tokens)).toBe(true);
 };
 
-const blockCookies = async (profile: string): Promise<void> => {
+const blockCookies = async (profile: string, isEvery: boolean): Promise<void> => {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- A temporary directory created by the caller.
   await mkdir(path.join(profile, "Default"));
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- The same directory.
   await writeFile(
     path.join(profile, "Default", "Preferences"),
-    JSON.stringify({ profile: { block_third_party_cookies: true, cookie_controls_mode: 1 } }),
+    JSON.stringify({
+      profile: {
+        block_third_party_cookies: true,
+        cookie_controls_mode: 1,
+        ...(isEvery && { default_content_setting_values: { cookies: 2 } }),
+      },
+    }),
   );
 };
 
 export const test = standTest.extend<Fixtures & Options>({
-  isBlockingCookies: [false, { option: true }],
-  context: async ({ isBlockingCookies }, use) => {
+  blockedCookies: ["none", { option: true }],
+  context: async ({ blockedCookies }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-"));
-    if (isBlockingCookies) {
-      await blockCookies(profile);
+    if (blockedCookies !== "none") {
+      await blockCookies(profile, blockedCookies === "all");
     }
     const context = await chromium.launchPersistentContext(profile, {
       ...(binary === undefined ? { channel: "chromium" } : { executablePath: binary }),

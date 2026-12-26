@@ -4,7 +4,6 @@ import type { TabTarget } from "../domain/messages.ts";
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
 import { appSearch } from "../domain/app-address.ts";
-import { setAutoOpen } from "../domain/auto-open.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { checkInjection } from "../injection-result.ts";
 import { detectContest } from "../popup/active-contest.ts";
@@ -53,7 +52,6 @@ const hasConnected = async (
   ) {
     return false;
   }
-  await setAutoOpen(api, hostPattern(address.instance), true);
   // A grant can be newer than the page. Wait for this listener only.
   checkInjection(await api.scripting.executeScript({ files: [PAGE_FILE], target: { tabId } }));
   await replaceInTab(api, { ...current, search });

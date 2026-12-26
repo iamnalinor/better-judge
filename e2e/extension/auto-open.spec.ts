@@ -7,7 +7,7 @@ import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-page
 import { openPopup, returnToSite } from "./popup";
 import { hasCleanSnapshot } from "./secrets";
 
-/** Enable automatic opening on the loopback stand. */
+/** What the first sign-in leaves in the extension. */
 const startAutoOpen = async (background: Worker): Promise<void> => {
   await background.evaluate(async () => {
     type Extension = {
@@ -49,7 +49,34 @@ const signInOnSite = async (page: Page, password: string): Promise<void> => {
   await page.locator('input[type="submit"]').click();
 };
 
-test("an enabled site turns into Better Judge and back in the same tab", async ({
+test("a site opens by itself after the first sign-in, until the user switches that off", async ({
+  background,
+  context,
+  judge,
+}) => {
+  const url = signInPage(judge);
+  const page = await visit(context, url);
+  await expectOriginal(page);
+  // Opening the app is not enough: nobody may have signed in yet.
+  await clickBanner(page);
+  const app = await expectApp(page);
+  await expectOriginal(await visit(context, url));
+  await signIn(app, alice);
+  await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
+  const second = await visit(context, url);
+  const secondApp = await expectApp(second);
+
+  const popup = await openPopup(context, background, second);
+  await expect.poll(popup.text).toContain("Открывать автоматически");
+  await popup.toggle();
+  await expectOriginal(await visit(context, url));
+  // Another sign-in does not switch it on again.
+  await signIn(secondApp, alice);
+  await expect(secondApp.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
+  await expectOriginal(await visit(context, url));
+});
+
+test("a site with automatic opening turns into Better Judge and back in the same tab", async ({
   background,
   context,
   judge,
@@ -109,6 +136,7 @@ test("the original page never shows before Better Judge", async ({
   context,
   judge,
 }) => {
+  await startAutoOpen(background);
   const page = await context.newPage();
   await page.addInitScript(() => {
     const seen: string[] = [];
@@ -122,7 +150,6 @@ test("the original page never shows before Better Judge", async ({
     };
     look();
   });
-  await startAutoOpen(background);
   await page.goto(signInPage(judge));
   await expectApp(page);
   const seen = await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen);
@@ -160,9 +187,8 @@ test("the history and a reload follow the screens of Better Judge", async ({
   judge,
 }) => {
   await startAutoOpen(background);
-  const site = judge;
-  const page = await visit(context, `${site}/`);
-  await page.goto(signInPage(site));
+  const page = await visit(context, `${judge}/`);
+  await page.goto(signInPage(judge));
   const app = await expectApp(page);
   await signIn(app, alice);
   await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
@@ -193,7 +219,7 @@ test("the history and a reload follow the screens of Better Judge", async ({
   await expect(reloaded.getByRole("heading", { name: "Результаты" })).toBeVisible();
   await returnToSite(context, background, page);
   await expectOriginal(page);
-  await expect(page).toHaveURL(signInPage(site));
+  await expect(page).toHaveURL(signInPage(judge));
 });
 
 test("does not disturb a user who signs in on the site itself", async ({
