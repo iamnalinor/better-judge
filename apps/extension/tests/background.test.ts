@@ -16,8 +16,8 @@ const address = {
 const message = { type: "open-app", search: appSearch(address) };
 const appUrl = `${EXTENSION_URL}/app.html${appSearch(address)}`;
 
-const start = () => {
-  const browser = createFakeBrowser();
+const start = (origins?: readonly string[]) => {
+  const browser = createFakeBrowser(origins);
   const execute = browser.api.scripting.executeScript;
   vi.spyOn(browser.api.scripting,"executeScript").mockImplementation(async (injection) =>
     injection.files?.[0] === "/detect.js" ? [{result:{kind:"contest",name:"",search:appSearch(address)}}] : await execute(injection));
@@ -126,7 +126,7 @@ describe("banner registration", () => {
 describe("open tabs", () => {
   const client = "https://judge.example/cgi-bin/new-client?contest_id=1";
   test("get the banner without a reload when the extension is installed", async () => {
-    const { api, injected, takeFailure, tabs } = start();
+    const { api, injected, takeFailure, tabs } = start([PATTERN]);
     tabs.push(
       { id: 1, url: client },
       { id: 2, url: "https://judge.example/news" },
@@ -144,7 +144,7 @@ describe("open tabs", () => {
   });
 
   test("lose the banner when the user switches it off and get it back", async () => {
-    const { api, injected, scripts, tabs } = start();
+    const { api, injected, scripts, tabs } = start([PATTERN]);
     tabs.push({ id: 1, url: client });
     await setBannerHidden(api, PATTERN, true);
     await settle();
@@ -154,6 +154,15 @@ describe("open tabs", () => {
     await settle();
     expect(injected.at(-1)).toEqual({ tabId: 1, script: "/banner.js" });
     expect(scripts.get(BANNER_SCRIPT_ID)?.excludeMatches).toEqual([]);
+  });
+
+  test("lose the banner with the access, even while a click keeps the tab open", async () => {
+    const { api, injected, origins, tabs } = start([PATTERN]);
+    tabs.push({ id: 1, url: client });
+    origins.clear();
+    api.permissions.onRemoved.emit({});
+    await settle();
+    expect(injected).toEqual([{ tabId: 1, script: "removeBanner" }]);
   });
 });
 

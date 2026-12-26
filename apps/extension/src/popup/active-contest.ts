@@ -16,7 +16,7 @@ export type ActiveTabApi = {
       active: boolean;
       currentWindow: boolean;
     }) => Promise<
-      readonly { readonly id?: number | undefined; readonly url?: string | undefined }[]
+      readonly { readonly id?: number | undefined; readonly status?: string | undefined; readonly url?: string | undefined }[]
     >;
   };
 };
@@ -65,6 +65,7 @@ export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
  const [tab] = await api.tabs.query({active:true,currentWindow:true});
  const source = URL.parse(tab?.url ?? "");
  if (tab?.id === undefined || (source !== null && isRestricted(source))) return {kind:"system"};
+ if(tab.status==="loading") return {kind:"loading"};
  const page = await detectPage(api,tab.id);
  if (page.kind !== "contest") return page;
  const {entryPath, origin} = page.address.instance;
