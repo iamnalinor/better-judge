@@ -15,7 +15,7 @@ import { readIntents } from "../storage/connection-intent.ts";
 import { CheckFailure, Checking } from "./checking.tsx";
 import { AutoOpenToggle } from "./auto-open-toggle.tsx";
 import { Message } from "./message.tsx";
-import { finishConnection, openApp } from "./open-pages.ts";
+import { finishConnection, openApp, returnToSite } from "./open-pages.ts";
 
 const contestTitle = ({ address, name }: FoundPage): string => {
   if (name !== "") {
@@ -91,7 +91,7 @@ export const ContestFound = ({
   readonly page: FoundPage;
   readonly retry: () => void;
 }) => {
-  const { address, name } = page;
+  const { address, name, tabId, isReplaced } = page;
   const run = useBrowserOperation();
   const access = useHostAccess(address.instance);
   if (access === "checking") {
@@ -120,11 +120,11 @@ export const ContestFound = ({
       <Button
         className="w-full"
         onClick={async () => {
-          await run("open-app", openApp(address));
+          await run("open-app", isReplaced ? returnToSite(tabId) : openApp(tabId));
         }}
-        variant="primary"
+        variant={isReplaced ? "secondary" : "primary"}
       >
-        Открыть в Better Judge
+        {isReplaced ? "Вернуться на сайт" : "Открыть в Better Judge"}
       </Button>
       <AutoOpenToggle pattern={hostPattern(address.instance)} />
     </>

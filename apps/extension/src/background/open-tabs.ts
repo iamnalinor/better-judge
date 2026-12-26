@@ -25,7 +25,7 @@ export type OpenTabsApi = {
   readonly tabs: { readonly query: (query: object) => Promise<readonly Tab[]> };
 };
 
-export const BANNER_FILE = "/banner.js";
+export const PAGE_FILE = "/page.js";
 export const BANNER_TAG = "better-judge-banner";
 
 const judgePattern = (address: string): string | undefined => {
@@ -63,7 +63,7 @@ export const updateOpenTabs = async (
       checkInjection(
         await api.scripting.executeScript(
           isShown
-            ? { files: [BANNER_FILE], target }
+            ? { files: [PAGE_FILE], target }
             : { args: [BANNER_TAG], func: removeBanner, target },
         ),
       );

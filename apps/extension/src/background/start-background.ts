@@ -1,8 +1,10 @@
+import type { ExtensionApi } from "@better-judge/transport-ext";
+import { createAnswer } from "./answer.ts";
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
-import { AUTO_OPEN_KEY, forgetAutoOpen, readAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
+import { AUTO_OPEN_KEY, forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
 import { appSearch } from "../domain/app-address.ts";
 import {
   BANNERS_KEY,
@@ -19,18 +21,18 @@ import {
   type IntentStorage,
   readIntents,
 } from "../storage/connection-intent.ts";
-import { type RegistrationApi, syncAutoOpenScript, syncBannerScript } from "./page-scripts.ts";
+import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 import { type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
-type Sender = { readonly id?: string; readonly tab?: {id?:number | undefined}; readonly url?: string };
-type Answer = true | { readonly error: string };
+type Sender = { readonly id?: string; readonly tab?: {url?:string | undefined}; readonly url?: string };
+type Answer = boolean | { readonly error: string };
 
 export type BackgroundApi = SettingsStorage &
   IntentStorage &
   OpenTabsApi &
   Pick<ActiveTabApi, "scripting"> &
-  RegistrationApi & {
+  RegistrationApi & Pick<ExtensionApi, "declarativeNetRequest"> & {
     readonly permissions: {
       readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
       readonly onAdded: Event<() => void>;
@@ -52,18 +54,12 @@ export type BackgroundApi = SettingsStorage &
       };
     };
     readonly tabs: {
-      readonly update: (id:number,tab:{url:string})=>Promise<unknown>;
       readonly create: (tab: { url: string }) => Promise<unknown>;
       readonly query: (query: object) => Promise<readonly { readonly id?: number | undefined }[]>;
       readonly sendMessage: (id: number, message: object) => Promise<unknown>;
       readonly get: (id: number) => Promise<{ readonly url?: string | undefined }>;
     };
   };
-
-/** A judge page may open only its own server; extension pages may open any. */
-const canOpen = ({ instance }: JudgeAddress, sender: Sender, extensionUrl: string): boolean =>
-  sender.url !== undefined &&
-  (sender.url.startsWith(extensionUrl) || URL.parse(sender.url)?.origin === instance.origin);
 
 /** Runs tasks one after another, so two events cannot read the same state and act twice. */
 const createQueue = (onError: (error: unknown) => void) => {
@@ -81,8 +77,8 @@ const createQueue = (onError: (error: unknown) => void) => {
   };
 };
 
-const openApp = async (api: BackgroundApi, address: JudgeAddress): Promise<void> => {
-  await api.tabs.create({ url: `${api.runtime.getURL("/app.html")}${appSearch(address)}` });
+const openApp = async (api: BackgroundApi, tabId: number): Promise<void> => {
+  await api.scripting.executeScript({files:["/replace.js"],target:{tabId}});
 };
 
 /** A changed or closed tab no longer authorizes opening the old contest. */
@@ -111,7 +107,7 @@ const finishConnections = async (
       await api.storage.session.remove(key);
       if (!opened.has(tabId) && (await isStillShown(api, { address, tabId }))) {
         await setAutoOpen(api, hostPattern(address.instance), true);
-        await openApp(api, address);
+        await openApp(api, tabId);
         opened.add(tabId);
       }
     } catch (error) {
@@ -155,9 +151,8 @@ const bindEvents = (
         async (pattern) => await api.permissions.contains({ origins: [pattern] }),
       );
       await forgetAutoOpen(api, async pattern => await api.permissions.contains({ origins: [pattern] }));
-      await syncAutoOpenScript(api, await readAutoOpen(api));
       const hidden = await readHiddenBanners(api);
-      await syncBannerScript(api, hidden);
+      await syncPageScript(api);
       // A tab that is still loading holds back its queue, so opening a contest has another one.
       enqueueTabs(async () => {
         await updateOpenTabs(api, hidden);
@@ -229,21 +224,18 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     if (parsed === undefined) {
       return false;
     }
-    const isAllowed =
-      parsed.type === "setting"
-        ? sender.url === api.runtime.getURL("/options.html") || sender.url === api.runtime.getURL("/popup.html")
-        : canOpen(parsed.address, sender, api.runtime.getURL("/"));
-    if (!isAllowed) {
-      return false;
-    }
+    if (!sender.url?.startsWith(api.runtime.getURL("/"))) {return false;}
+    const answer = createAnswer(api, {
+      openApp: async (tabId) => await openApp(api, tabId),
+      finishConnection: () => enqueue(async () => await finishConnections(api,onError)),
+    });
     const reply = async (): Promise<void> => {
       try {
         if (parsed.type === "setting") {
           await changeSetting(api, parsed);
-        } else if (parsed.type === "auto-open" && sender.tab?.id !== undefined) {
-          await api.tabs.update(sender.tab.id, { url: api.runtime.getURL("/app.html")+appSearch(parsed.address) });
         } else {
-          await openApp(api, parsed.address);
+          respond(await answer(parsed, sender));
+          return;
         }
         respond(true);
       } catch (error) {

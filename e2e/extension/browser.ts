@@ -1,4 +1,11 @@
-import { type BrowserContext, chromium, expect, type Page, type Worker } from "@playwright/test";
+import {
+  type BrowserContext,
+  chromium,
+  expect,
+  type Frame,
+  type Page,
+  type Worker,
+} from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,7 +38,7 @@ type Fixtures = {
 };
 
 /** Everything an extension keeps outside the memory of its pages. */
-const storedData = async (background: Worker, page: Page): Promise<string> => {
+const storedData = async (background: Worker, page: Frame | Page): Promise<string> => {
   const own = await background.evaluate(async () => {
     type ExtensionGlobal = {
       readonly chrome: {
@@ -50,7 +57,7 @@ const storedData = async (background: Worker, page: Page): Promise<string> => {
   return `${own}${web}${page.url()}`;
 };
 
-export const expectNoSecrets = async (background: Worker, page: Page): Promise<void> => {
+export const expectNoSecrets = async (background: Worker, page: Frame | Page): Promise<void> => {
   const data = await storedData(background, page);
   expect(hasStoredSession(data)).toBe(false);
   expect(manifest.users.some((user) => data.includes(user.password))).toBe(false);
@@ -77,8 +84,8 @@ export const test = standTest.extend<Fixtures>({
   },
   background: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-    // The banner and the automatic opening work only on pages opened after their registration.
-    await expect.poll(async () => await countPageScripts(worker)).toBe(2);
+    // The extension works only on pages opened after its registration.
+    await expect.poll(async () => await countPageScripts(worker)).toBe(1);
     await use(worker);
   },
   extensionUrl: async ({ background }, use) => {
@@ -104,7 +111,20 @@ export const clickBanner = async (page: Page): Promise<void> => {
   await page.mouse.click(box.x + BANNER_BUTTON_OFFSET, box.y + box.height / 2);
 };
 
-export const uploadSolution = async (app: Page): Promise<string> => {
+const appFrames = (page: Page): readonly Frame[] =>
+  page.frames().filter((frame) => URL.parse(frame.url())?.pathname === "/app.html");
+
+/** The frame with Better Judge. It is in a closed shadow root, so locators of the page miss it. */
+export const openedApp = async (page: Page): Promise<Frame> => {
+  await expect.poll(() => appFrames(page).length).toBe(1);
+  const [app] = appFrames(page);
+  if (app === undefined) {
+    throw new Error("Better Judge has closed");
+  }
+  return app;
+};
+
+export const uploadSolution = async (app: Frame | Page): Promise<string> => {
   const marker = crypto.randomUUID();
   // Exercise upload with the language picker and Monaco ready.
   await expect(app.getByRole("heading", { name: problemA(full).name, exact: true })).toBeVisible();

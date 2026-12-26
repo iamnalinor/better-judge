@@ -24,12 +24,24 @@ export const E2E_NATIVE_ORIGIN = "http://native.localhost";
 /** Test server with synthetic course pages, see `e2e/extension/course-site.ts`. */
 export const E2E_COURSE_ORIGIN = "http://127.0.0.1:8090";
 
+/** Judges live on any host, so the pages that may show the app cannot be listed; it checks them. */
+// eslint-disable-next-line sonarjs/no-clear-text-protocols -- Some judges have no HTTPS.
+const JUDGE_PAGES = ["http://*/*", "https://*/*"];
+
 const chromeOnly = (): UserManifest => ({
+  web_accessible_resources: [
+    // The address changes with every session, so other sites cannot guess it.
+    { resources: ["app.html"], matches: JUDGE_PAGES, use_dynamic_url: true },
+    // Chrome counts the frame that runs solutions as a part of the judge page too.
+    { resources: ["bj/runner/sandbox.html"], matches: JUDGE_PAGES },
+  ],
   minimum_chrome_version: "130",
   sandbox: { pages: ["bj/runner/sandbox.html"] },
 });
 
 const firefoxOnly = (): UserManifest => ({
+  // Firefox gives the extension a random address in every profile.
+  web_accessible_resources: [{ resources: ["app.html"], matches: JUDGE_PAGES }],
   browser_specific_settings: {
     gecko: {
       id: "better-judge@iamnalinor.github.io",

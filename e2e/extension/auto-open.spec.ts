@@ -1,8 +1,9 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
-import { full, signIn } from "../live/participant";
-import { expectNoSecrets, picture, test } from "./browser";
+import { full, problemA, signIn } from "../live/participant";
+import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browser";
+import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
 import { openPopup } from "./popup";
 
 /** The test build treats this name of the stand as a site that opens by itself. */
@@ -10,23 +11,25 @@ const nativeSite = (judge: string): string => judge.replace("127.0.0.1", () => "
 const signInPage = (site: string): string => `${site}/cgi-bin/new-client?contest_id=${full.id}`;
 
 const banner = (page: Page) => page.locator("better-judge-banner");
-const returnLink = (page: Page) => page.getByRole("link", { name: "Вернуться на сайт" });
 
-const expectApp = async (page: Page): Promise<void> => {
-  await expect(page).toHaveURL(/^chrome-extension:.*\/app\.html/u);
-  await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+/** Waits until the frame has the sign-in form. The address must stay on the site of the judge. */
+const expectApp = async (page: Page) => {
+  const app = await openedApp(page);
+  await expect(app.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/Better Judge/u);
+  expect(page.url()).toContain("/cgi-bin/new-client");
+  return app;
 };
 
-/** The banner comes after the script that opens Better Judge, so with it the page has settled. */
 const expectOriginal = async (page: Page): Promise<void> => {
   await expect(banner(page)).toBeVisible();
-  await expect(page).toHaveURL(/\/cgi-bin\/new-client/u);
+  await expect(page.locator("better-judge-app")).toHaveCount(0);
+  await expect(page.locator("body")).toBeVisible();
 };
 
-/** The page leaves for Better Judge while it is still loading, which Playwright reports. */
 const visit = async (context: BrowserContext, url: string): Promise<Page> => {
   const page = await context.newPage();
-  await page.goto(url, { waitUntil: "commit" });
+  await page.goto(url);
   return page;
 };
 
@@ -36,52 +39,87 @@ const signInOnSite = async (page: Page, password: string): Promise<void> => {
   await page.locator('input[type="submit"]').click();
 };
 
-test("a native site opens in the same tab and lets the user return", async ({
+test("a native site turns into Better Judge and back in the same tab", async ({
   background,
   context,
   judge,
 }) => {
   const url = signInPage(nativeSite(judge));
   const page = await visit(context, url);
-  await expectApp(page);
+  const app = await expectApp(page);
   await picture(page, "auto-open-login");
-  await returnLink(page).click();
+  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
   await expectOriginal(page);
   expect(page.url()).toBe(url);
   await page.reload();
   await expectOriginal(page);
   await expectNoSecrets(background, page);
 
-  // Another tab opens by itself again.
+  // The banner opens it again, and now a reload keeps it.
+  await clickBanner(page);
+  await expectApp(page);
+  await page.reload();
+  await expectApp(page);
   await expectApp(await visit(context, url));
 });
 
-test("«Back» shows the original page and keeps it after a reload", async ({
+test("the original page never shows before Better Judge", async ({
   background: _ready,
   context,
   judge,
 }) => {
-  const page = await visit(context, signInPage(nativeSite(judge)));
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(globalThis, { seen });
+    const look = (): void => {
+      const { body } = document;
+      if (body instanceof HTMLElement) {
+        seen.push(getComputedStyle(body).visibility);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.goto(signInPage(nativeSite(judge)));
   await expectApp(page);
-  await page.goBack();
-  await expectOriginal(page);
-  await page.reload();
-  await expectOriginal(page);
+  const seen = await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen);
+  expect(new Set(seen)).toEqual(new Set(["hidden"]));
 });
 
-test("the way back stays inside a contest", async ({ background: _ready, context, judge }) => {
-  const url = signInPage(nativeSite(judge));
-  const page = await visit(context, url);
-  await expectApp(page);
-  await signIn(page, alice);
-  await expect(page.getByRole("navigation").first()).toBeVisible();
+test("the history and a reload follow the screens of Better Judge", async ({
+  background: _ready,
+  context,
+  judge,
+}) => {
+  const site = nativeSite(judge);
+  const page = await visit(context, `${site}/`);
+  await page.goto(signInPage(site));
+  const app = await expectApp(page);
+  await signIn(app, alice);
+  const link = app.getByRole("link", { name: "Вернуться на сайт" });
+  await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
   for (const width of [1440, 1280, 768, 390]) {
     await page.setViewportSize({ width, height: 850 });
-    await expect(returnLink(page)).toBeInViewport();
+    await expect(link).toBeInViewport();
   }
-  await returnLink(page).click();
+  await page.setViewportSize({ width: 1440, height: 850 });
+  const { name, shortName } = problemA(full);
+  await app.getByRole("button", { name: `${shortName} ${name}` }).click();
+  await app.getByRole("link", { name: "Результаты" }).click();
+  await expect(page).toHaveURL(/new-client\?contest_id=\d+#\/contests\/\d+\/standings$/u);
+  await expect(app.getByRole("heading", { name: "Результаты" })).toBeVisible();
+  await page.goBack();
+  await expect(app.getByRole("heading", { name, exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(app.getByRole("heading", { name: "Результаты" })).toBeVisible();
+  await page.reload();
+  const reloaded = await expectApp(page);
+  await signIn(reloaded, alice);
+  await expect(reloaded.getByRole("heading", { name: "Результаты" })).toBeVisible();
+  await reloaded.getByRole("link", { name: "Вернуться на сайт" }).click();
   await expectOriginal(page);
-  expect(page.url()).toBe(url);
+  expect(page.url()).toBe(signInPage(site));
 });
 
 test("does not disturb a user who signs in on the site itself", async ({
@@ -89,10 +127,9 @@ test("does not disturb a user who signs in on the site itself", async ({
   context,
   judge,
 }) => {
-  const site = nativeSite(judge);
-  const page = await visit(context, signInPage(site));
-  await expectApp(page);
-  await returnLink(page).click();
+  const page = await visit(context, signInPage(nativeSite(judge)));
+  const app = await expectApp(page);
+  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
   await expectOriginal(page);
   await signInOnSite(page, "wrong");
   await expect(page).toHaveTitle(/Permission denied/u);
@@ -120,18 +157,52 @@ test("the popup and the settings switch it for a site", async ({
   const popup = await openPopup(context, background, page);
   await expect.poll(popup.text).toContain("Открывать автоматически");
   await popup.toggle();
-  // The background needs a moment to register its script for the site.
-  await expect(async () => {
-    await expect(await visit(context, url)).toHaveURL(/\/app\.html/u, { timeout: 2000 });
-  }).toPass();
-
-  const settings = await context.newPage();
-  await settings.goto(`${extensionUrl}options.html`);
+  const settings = await visit(context, `${extensionUrl}options.html`);
   const toggle = settings.getByRole("checkbox", {
     name: "Открывать автоматически контесты на http://127.0.0.1",
   });
   await expect(toggle).toBeChecked();
+  await expectApp(await visit(context, url));
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await expectOriginal(await visit(context, url));
+});
+
+test("a strict policy of the judge does not get in the way", async ({
+  background: _ready,
+  context,
+  judge,
+}) => {
+  const { close, origin } = await startStrictJudge(judge);
+  try {
+    const page = await visit(context, signInPage(origin));
+    await clickBanner(page);
+    await expectApp(page);
+  } finally {
+    close();
+  }
+});
+
+test("app.html does not work inside another site", async ({
+  background,
+  context,
+  extensionUrl,
+  judge,
+}) => {
+  const server = encodeURIComponent(`${judge}/cgi-bin/new-client`);
+  const search = `?server=${server}&contest=${full.id}`;
+  const { close, origin } = await startFramingSite(`${extensionUrl}app.html${search}`);
+  try {
+    const page = await visit(context, `${origin}/`);
+    // The address in the manifest is dynamic, so the usual one leads nowhere.
+    await expect.poll(() => page.frames()[1]?.url()).toBe("chrome-error://chromewebdata/");
+
+    // Even with the right address the app refuses: it was opened for another port.
+    await showAppInFrame(background, { search, url: `${origin}/` });
+    const app = page.frameLocator("iframe");
+    await expect(app.getByText("Better Judge здесь не открывается")).toBeVisible();
+    await expect(app.locator("input, button, a")).toHaveCount(0);
+  } finally {
+    close();
+  }
 });

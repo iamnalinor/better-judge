@@ -1,20 +1,21 @@
 import { expect } from "@playwright/test";
 
 import { full, problemA, signIn } from "../live/participant";
-import { test, uploadSolution } from "./browser";
+import { clickBanner, openedApp, test, uploadSolution } from "./browser";
 import { listRunIds, startLossyJudge } from "./lossy-judge";
 
 test("a submission with a lost reply arrives once and shows its verdict", async ({
   context,
-  extensionUrl,
+  background: _ready,
   judge,
 }) => {
   const proxy = await startLossyJudge(judge, { hasInterimReply: true, lost: "every reply" });
   try {
     const before = await listRunIds(judge);
-    const app = await context.newPage();
-    const server = encodeURIComponent(`${proxy.origin}/cgi-bin/new-client`);
-    await app.goto(`${extensionUrl}app.html?server=${server}&contest=${full.id}`);
+    const page = await context.newPage();
+    await page.goto(`${proxy.origin}/cgi-bin/new-client?contest_id=${full.id}`);
+    await clickBanner(page);
+    const app = await openedApp(page);
     await signIn(app);
     const { name, shortName } = problemA(full);
     await app.getByRole("button", { name: `${shortName} ${name}` }).click();

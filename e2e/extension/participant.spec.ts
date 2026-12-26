@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
 import { action, full, problemA, signIn } from "../live/participant";
-import { clickBanner, expectNoSecrets, picture, test, uploadSolution } from "./browser";
+import { clickBanner, expectNoSecrets, openedApp, picture, test, uploadSolution } from "./browser";
 import { ISOLATED, sandboxAccess } from "./isolation";
 
 test("opens a contest from the banner and gets a verdict", async ({
@@ -15,22 +15,18 @@ test("opens a contest from the banner and gets a verdict", async ({
   await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
   await expect(page.locator("better-judge-banner")).toBeVisible();
   await picture(page, "banner");
-  const opened = context.waitForEvent("page");
   await clickBanner(page);
-  const app = await opened;
-  app.on("console", (message) => {
-    if (
-      message.type() === "error" &&
-      !message.text().includes("data:text/plain,better-judge-csp-probe")
-    ) {
+  const app = await openedApp(page);
+  page.on("console", (message) => {
+    if (message.type() === "error") {
       failures.push(message.text());
     }
   });
-  app.on("pageerror", (error) => {
+  page.on("pageerror", (error) => {
     failures.push(error.message);
   });
   await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
-  await picture(app, "login");
+  await picture(page, "login");
   await signIn(app);
   await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
   // The app opens the first unsolved problem, which depends on earlier runs of the suite.
@@ -52,7 +48,9 @@ test("opens a contest from the banner and gets a verdict", async ({
   await expect(app.locator('iframe[src$="/bj/runner/sandbox.html"]')).toBeAttached();
   // Each Python test gets a new sandbox, and none is left after the last one.
   await expect(async () => {
-    const sandbox = app.frames().find((frame) => frame.url().endsWith("/bj/runner/sandbox.html"));
+    const sandbox = app
+      .childFrames()
+      .find((frame) => frame.url().endsWith("/bj/runner/sandbox.html"));
     expect(await sandbox?.evaluate(sandboxAccess)).toEqual(ISOLATED);
   }).toPass({ timeout: 40_000 });
   const output = app.getByRole("tabpanel", { name: "Вывод запуска" });
@@ -62,10 +60,10 @@ test("opens a contest from the banner and gets a verdict", async ({
       .or(output.locator('.bj-vtext[data-v="OK"]'))
       .first(),
   ).toBeVisible({ timeout: 40_000 });
-  await picture(app, "workspace");
+  await picture(page, "workspace");
 
   let writes = 0;
-  app.on("request", (request) => {
+  page.on("request", (request) => {
     if (action(request) === "submit-run") {
       writes += 1;
     }
@@ -77,7 +75,7 @@ test("opens a contest from the banner and gets a verdict", async ({
     timeout: 45_000,
   });
   expect(writes).toBe(1);
-  await picture(app, "verdict");
+  await picture(page, "verdict");
   await expectNoSecrets(background, app);
   expect(failures).toEqual([]);
 });

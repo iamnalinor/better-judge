@@ -18,6 +18,7 @@ import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
+import { followPage, isEmbedded } from "./embedding.ts";
 import { SiteLink } from "./site-link.tsx";
 
 const routerAdapter = reactRouterAdapter("");
@@ -63,7 +64,7 @@ const Shell = () => {
   );
 };
 
-/** Names the server that receives the password: the address bar shows only the extension. */
+/** Names the server that receives the password. */
 const Login = () => {
   const { instance } = useContestApp();
   return (
@@ -88,12 +89,16 @@ const createRouter = ({ contestId }: JudgeAddress) => {
   if (contestId !== undefined && location.hash === "") {
     history.replaceState(null, "", `#${contestHref.problem("", contestId)}`);
   }
-  return createHashRouter(
+  const router = createHashRouter(
     createContestRoutes({ layout: Shell, login: Login, contests: ContestList }).map((route) => ({
       ...route,
       ErrorBoundary: ShellError,
     })),
   );
+  if (isEmbedded) {
+    followPage(router);
+  }
+  return router;
 };
 
 export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {

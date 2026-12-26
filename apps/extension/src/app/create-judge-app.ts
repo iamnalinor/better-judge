@@ -7,6 +7,8 @@ import { createRunner } from "@better-judge/runner";
 import { createExtTransport } from "@better-judge/transport-ext";
 import { type ContestApp, createContestApp } from "@better-judge/ui";
 
+import { extensionApi } from "./embedding.ts";
+
 /** Set by `wxt.config.ts`, and only in the test build. */
 declare const COURSE_TEST_ORIGIN: string | undefined;
 
@@ -25,7 +27,7 @@ password, SID and EJSID stay in the memory of this page and disappear with it.
 export const createJudgeApp = (
   instance: InstanceRef,
 ): { readonly app: ContestApp; readonly course: CoursePages; readonly dispose: () => void } => {
-  const transport = createExtTransport({ api: browser, extensionOrigin: location.origin });
+  const transport = createExtTransport({ api: extensionApi, extensionOrigin: location.origin });
   const hse = createHseAdapter(testOrigin === undefined ? {} : { testOrigin });
   const runner = createRunner({ assetsBaseUrl: browser.runtime.getURL("/bj/runner/") });
   const app = createContestApp({

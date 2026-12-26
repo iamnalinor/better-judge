@@ -34,6 +34,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const injected: { tabId: number; script: string }[] = [];
   const onLocalChanged = createEvent<[object]>();
   const opened: string[] = [];
+  const rules: unknown[] = [];
   const calls: string[] = [];
   const store = (script: Script | undefined, shouldExist: boolean) => {
     if (script === undefined || scripts.has(script.id) !== shouldExist) {
@@ -42,6 +43,12 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     scripts.set(script.id, script);
   };
   const api = {
+    declarativeNetRequest: {
+      updateSessionRules: async (update: unknown) => {
+        await Promise.resolve();
+        rules.push(update);
+      },
+    },
     permissions: {
       contains: async (request: { origins: string[] }) =>
         await reply(request.origins.every((origin) => origins.has(origin))),
@@ -122,12 +129,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       query: async () => await reply(tabs),
       sendMessage: async (_id: number, _message: object) => await reply<unknown>(undefined),
       get: async (_id: number) => await reply({ url: "https://judge.example/cgi-bin/new-client" }),
-      update: async () => await reply(undefined),
       create: async ({ url }: { url: string }) => {
         await Promise.resolve();
         opened.push(url);
       },
     },
   } satisfies BackgroundApi;
-  return { api, calls, injected, opened, origins, scripts, session, tabs };
+  return { api, rules, calls, injected, opened, origins, scripts, session, tabs };
 };

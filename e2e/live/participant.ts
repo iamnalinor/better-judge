@@ -1,4 +1,11 @@
-import { test as base, expect, type Page, type Request, type Response } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Frame,
+  type Page,
+  type Request,
+  type Response,
+} from "@playwright/test";
 import { z } from "zod";
 
 import { alice, type Contest, manifest, type User } from "../ejudge/stand-manifest";
@@ -35,7 +42,7 @@ export function link(path: string) {
 export const workspace = (contest: Contest) =>
   link(`/contests/${contest.id}/problem/${problemA(contest).id}`);
 
-export async function signIn(page: Page, user: User = alice, password = user.password) {
+export async function signIn(page: Frame | Page, user: User = alice, password = user.password) {
   await page.getByLabel("Логин", { exact: true }).fill(user.login);
   // Playwright embeds fill() values in HTML report step titles.
   await page.locator("input[type=password]").evaluate((field, value) => {

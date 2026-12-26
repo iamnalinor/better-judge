@@ -48,10 +48,17 @@ const COMMON_KEYS = [
   "options_ui",
   "permissions",
   "version",
+  "web_accessible_resources",
 ];
 const KEYS = {
   chrome: [...COMMON_KEYS, "minimum_chrome_version", "sandbox"],
   firefox: [...COMMON_KEYS, "browser_specific_settings"],
+} as const;
+
+/** Everything that a page of a site may load. The dynamic address hides `app.html` from other sites. */
+const WEB_ACCESSIBLE = {
+  chrome: ["app.html (dynamic)", "bj/runner/sandbox.html"],
+  firefox: ["app.html"],
 } as const;
 
 const names = z.array(z.string());
@@ -59,6 +66,11 @@ const gecko = z.looseObject({
   id: z.literal(FIREFOX_ID),
   strict_min_version: z.literal(MIN_FIREFOX_VERSION),
   data_collection_permissions: z.strictObject({ required: names }),
+});
+const webAccessible = z.strictObject({
+  resources: names,
+  matches: names,
+  use_dynamic_url: z.boolean().optional(),
 });
 const schema = z.looseObject({
   manifest_version: z.literal(3),
@@ -76,6 +88,7 @@ const schema = z.looseObject({
   }),
   minimum_chrome_version: z.string().optional(),
   sandbox: z.object({ pages: names }).optional(),
+  web_accessible_resources: z.array(webAccessible),
   browser_specific_settings: z.object({ gecko }).optional(),
 });
 
@@ -145,6 +158,13 @@ export const manifestProblems = (value: unknown, browser: Browser): string[] => 
     ...difference("permissions", manifest.permissions, PERMISSIONS[browser]),
     ...difference("host_permissions", manifest.host_permissions, HOSTS),
     ...difference("optional_host_permissions", manifest.optional_host_permissions, OPTIONAL_HOSTS),
+    ...difference(
+      "web_accessible_resources",
+      manifest.web_accessible_resources.flatMap(({ resources, use_dynamic_url: isDynamic }) =>
+        resources.map((file) => (isDynamic === true ? `${file} (dynamic)` : file)),
+      ),
+      WEB_ACCESSIBLE[browser],
+    ),
     ...(pages === PAGE_POLICY ? [] : [`extension_pages policy: found "${pages}"`]),
     ...(browser === "chrome" ? chromeProblems(manifest) : firefoxProblems(manifest)),
   ];

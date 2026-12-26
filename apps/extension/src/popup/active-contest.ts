@@ -34,7 +34,7 @@ const detectPage = async (
   );
   return injection === null || injection === undefined
     ? { kind: "system" }
-    : parsePageReport(injection.result);
+    : parsePageReport(injection.result, tabId);
 };
 
 export const detectContest = async (

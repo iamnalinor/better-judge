@@ -1,41 +1,69 @@
+import type { ExtensionApi } from "@better-judge/transport-ext";
+
 import type { JudgeAddress } from "./judge-address.ts";
 
 import { parseAppAddress } from "./app-address.ts";
 
+export type RuleUpdate = Parameters<ExtensionApi["declarativeNetRequest"]["updateSessionRules"]>[0];
+
+/**
+`open-app` shows the contest in the given tab. `finish-connection` does the same for the connection
+the user has just allowed, unless the background has already done it.
+
+The rest comes from `app.html` inside a page of the judge: `embed` asks whether it may work there,
+and the other two stand for the calls that Firefox gives an extension page only in its own tab.
+*/
 export type BannerSetting = {
   readonly type: "setting";
-  readonly key: "banner" | "auto-open";
+  readonly key: "auto-open" | "banner";
   readonly pattern: string;
   readonly isOn: boolean;
 };
 export type ExtensionMessage =
   | BannerSetting
-  | { readonly type: "open-app" | "auto-open"; readonly search: string };
+  | { readonly type: "embed"; readonly search: string }
+  | { readonly type: "finish-connection" }
+  | { readonly type: "has-access"; readonly origins: string[] }
+  | { readonly type: "open-app"; readonly tabId: number }
+  | { readonly type: "update-rules"; readonly rules: RuleUpdate };
+
 export type ParsedMessage =
-  | BannerSetting
-  | { readonly type: "open-app" | "auto-open"; readonly address: JudgeAddress };
+  | Exclude<ExtensionMessage, { readonly type: "embed" }>
+  | { readonly type: "embed"; readonly address: JudgeAddress };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
-/** Messages also come from content scripts, so the address is checked like any page input. */
-export const parseMessage = (message: unknown): ParsedMessage | undefined => {
-  if (!isRecord(message)) {
-    return undefined;
-  }
-  const { type, key, pattern, isOn } = message;
-  if (
-    type === "setting" &&
-    (key === "banner" || key === "auto-open") &&
+type Fields = Readonly<Record<string, unknown>>;
+
+const parsers = {
+  embed: ({ search }: Fields) => {
+    const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
+    return parsed?.kind === "ok" ? { type: "embed", address: parsed.address } : undefined;
+  },
+  "finish-connection": () => ({ type: "finish-connection" }),
+  "has-access": ({ origins }: Fields) =>
+    Array.isArray(origins) ? { type: "has-access", origins: origins.map(String) } : undefined,
+  "open-app": ({ tabId }: Fields) =>
+    typeof tabId === "number" ? { type: "open-app", tabId } : undefined,
+  setting: ({ key, pattern, isOn }: Fields) =>
+    (key === "auto-open" || key === "banner") &&
     typeof pattern === "string" &&
     typeof isOn === "boolean"
-  ) {
-    return { type, key, pattern, isOn };
-  }
-  const search = message["search"];
-  if (typeof search !== "string" || (type !== "open-app" && type !== "auto-open")) {
-    return undefined;
-  }
-  const parsed = parseAppAddress(search);
-  return parsed.kind === "ok" ? { type, address: parsed.address } : undefined;
-};
+      ? { type: "setting", key, pattern, isOn }
+      : undefined,
+  "update-rules": ({ rules }: Fields) =>
+    isRecord(rules) ? { type: "update-rules", rules: rules as RuleUpdate } : undefined,
+} satisfies Record<ExtensionMessage["type"], (fields: Fields) => ParsedMessage | undefined>;
+
+const isKnownType = (type: unknown): type is keyof typeof parsers =>
+  typeof type === "string" && Object.hasOwn(parsers, type);
+
+/** The sender has been checked by now: only pages of the extension may send messages. */
+export const parseMessage = (message: unknown): ParsedMessage | undefined =>
+  isRecord(message) && isKnownType(message["type"]) ? parsers[message["type"]](message) : undefined;
+
+/** Goes to the script on a judge page: the popup asks it to bring the original page back. */
+export const RETURN_MESSAGE = { type: "return-to-site" } as const;
+export const isReturnMessage = (message: unknown): boolean =>
+  isRecord(message) && message["type"] === RETURN_MESSAGE.type;

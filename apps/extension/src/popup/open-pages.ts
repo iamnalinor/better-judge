@@ -2,15 +2,19 @@ import { browser } from "@wxt-dev/browser";
 
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
-import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import { appSearch } from "../domain/app-address.ts";
+import { RETURN_MESSAGE } from "../domain/messages.ts";
 import { askBackground } from "../domain/ask-background.ts";
 import { type Intent, saveIntent } from "../storage/connection-intent.ts";
 
-export const openApp = async (address: JudgeAddress): Promise<void> => {
-  await askBackground({ type: "open-app", search: appSearch(address) });
+export const openApp = async (tabId: number): Promise<void> => {
+  await askBackground({ type: "open-app", tabId });
+  window.close();
+};
+
+export const returnToSite = async (tabId: number): Promise<void> => {
+  await browser.tabs.sendMessage(tabId, RETURN_MESSAGE);
   window.close();
 };
 

@@ -56,6 +56,10 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     ["host_permissions", { host_permissions: ["https://*/*"] }],
     ["default_locale", { default_locale: "en" }],
     ["description", { description: "Hardcoded description" }],
+    [
+      "web_accessible_resources",
+      { web_accessible_resources: [{ resources: ["options.html"], matches: ["https://*/*"] }] },
+    ],
   ])("a change of %s is reported", (field, change) => {
     const problems = manifestProblems({ ...built(browser), ...change }, browser);
     expect(problems.join("\n")).toContain(field);
