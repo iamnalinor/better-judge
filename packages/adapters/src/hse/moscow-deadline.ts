@@ -1,0 +1,37 @@
+const months = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+];
+
+const moscowOffsetMs = 3 * 60 * 60 * 1000;
+
+export function parseMoscowDeadline(label: string): null | number {
+  const match = /^(\d{1,2}) (\p{L}+) (\d{4}) (\d{1,2}):([0-5]\d) MSK$/iu.exec(label);
+  if (match === null) {
+    return null;
+  }
+  const [, day = "", month = "", year, rawHour = "", minute = ""] = match;
+  const hour = Number(rawHour);
+  if (hour > 23) {
+    return null;
+  }
+  const monthNumber = months.indexOf(month.toLowerCase()) + 1;
+  if (monthNumber === 0) {
+    return null;
+  }
+  // The source explicitly labels current course dates MSK (UTC+03:00).
+  const at = Date.parse(
+    `${year}-${String(monthNumber).padStart(2, "0")}-${day.padStart(2, "0")}T${rawHour.padStart(2, "0")}:${minute}:00+03:00`,
+  );
+  return new Date(at + moscowOffsetMs).getUTCDate() === Number(day) ? at : null;
+}

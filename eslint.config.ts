@@ -87,6 +87,8 @@ const MONACO_DYNAMIC_IMPORT_RULES = [
 const HTML_BRANDING_ALLOWED = [
   "packages/contract/src/index.ts",
   "packages/provider-*/src/sanitize/sanitize-html.ts",
+  // Only removes sample blocks from HTML a provider has already sanitized.
+  "packages/adapters/src/hse/examples.ts",
 ];
 
 export default defineConfig([
