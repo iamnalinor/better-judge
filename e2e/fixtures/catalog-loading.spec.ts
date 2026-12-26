@@ -216,7 +216,7 @@ test("shows a copyable restore failure and retries the same direct link", async 
   if (browserName === "chromium") {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   } else {
-    // WebKit requires a user gesture for reads. Observe successful native writes.
+    // WebKit and Firefox require a user gesture for reads. Observe successful native writes.
     await page.exposeFunction("recordCopy", (text: string) => {
       copied = text;
     });
@@ -244,9 +244,9 @@ test("shows a copyable restore failure and retries the same direct link", async 
   await page.getByRole("button", { name: "Скопировать ошибку" }).click();
   await expect
     .poll(async () =>
-      browserName === "webkit"
-        ? copied
-        : await page.evaluate(async () => await globalThis.navigator.clipboard.readText()),
+      browserName === "chromium"
+        ? await page.evaluate(async () => await globalThis.navigator.clipboard.readText())
+        : copied,
     )
     .toBe(await diagnostic.textContent());
   await expect(page).toHaveURL(/\/contests\/77\/runs\?/u);

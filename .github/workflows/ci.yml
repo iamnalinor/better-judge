@@ -74,7 +74,7 @@ jobs:
           path: apps/extension/dist/better-judge-*-firefox.zip
           if-no-files-found: error
           retention-days: 14
-      - run: bunx --no-install playwright install --with-deps chromium webkit
+      - run: bunx --no-install playwright install --with-deps chromium webkit firefox
       - run: bun --cwd packages/runner test:browser
       - run: bun --cwd e2e test:fixtures
       - run: bun run verify-pack
@@ -234,13 +234,17 @@ jobs:
 
       - run: bun run tsc -b
       - run: bun run --cwd apps/mock assets
-      - run: bun run --cwd e2e playwright install --with-deps chromium webkit
+      - run: bun run --cwd e2e playwright install --with-deps chromium webkit firefox
       - name: Build the test version of the extension
         env:
           WXT_E2E: "1"
         run: |
           bun run --cwd apps/extension assets
-          bun run --cwd apps/extension wxt build --browser chrome
+          bun run --cwd apps/extension build
+      - name: Install what the real mouse needs in the popup test of Firefox
+        run: |
+          sudo apt-get install --yes --no-install-recommends openbox xdotool xvfb
+          firefox --version
       - name: Test the stand, provider, participant app and extension
         env:
           IMAGE: ${{ steps.image.outputs.name }}

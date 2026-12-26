@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chromium, type Page, webkit } from "playwright";
+import { chromium, firefox, type Page, webkit } from "playwright";
 
 import { executed } from "./verdict.ts";
 
@@ -12,9 +12,10 @@ export async function runSuite(
   name: string,
   check: (session: Session) => Promise<void>,
 ): Promise<void> {
-  assert.ok(engine === "chromium" || engine === "webkit");
-  const browser =
-    engine === "chromium" ? await chromium.launch({ channel: "chromium" }) : await webkit.launch();
+  assert.ok(engine === "chromium" || engine === "webkit" || engine === "firefox");
+  const browser = await { chromium, firefox, webkit }[engine].launch(
+    engine === "chromium" ? { channel: "chromium" } : {},
+  );
   try {
     const page = await browser.newPage();
     process.stdout.write(`${engine} ${browser.version()} — ${name}\n`);

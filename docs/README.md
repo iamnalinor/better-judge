@@ -38,4 +38,4 @@ bun run test
 bun run build
 ```
 
-Для изменений в интерфейсе пройди [сценарии в Chromium и WebKit](stand.md#проверка-в-chromium-и-webkit). Если меняешь состав пакета, [проверь собранный архив](verification.md). Порядок публикации описан в [инструкции по выпуску](releasing.md).
+Для изменений в интерфейсе пройди [сценарии в Chromium, WebKit и Firefox](stand.md#проверка-в-chromium-webkit-и-firefox). Если меняешь состав пакета, [проверь собранный архив](verification.md). Порядок публикации описан в [инструкции по выпуску](releasing.md).

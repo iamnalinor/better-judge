@@ -18,6 +18,7 @@ if (selected !== undefined && !tags.includes(selected)) {
 export const browsers = [
   { name: "chromium", use: { browserName: "chromium", channel: "chromium" } },
   { name: "webkit", use: { browserName: "webkit" } },
+  { name: "firefox", use: { browserName: "firefox" } },
 ] as const;
 
 export default defineConfig({

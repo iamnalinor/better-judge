@@ -51,4 +51,5 @@ fi
 
 if [[ ${BJ_EXTENSION_LIVE:-0} == 1 ]]; then
   bun run --cwd e2e test:extension
+  bun run --cwd e2e test:extension:firefox
 fi
