@@ -18,6 +18,18 @@ const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", 
 const binary = process.env["BJ_CHROMIUM"];
 const EXPOSED_SESSION = /\bSID[=:]|\bEJSID\b/u;
 
+const countBannerScripts = async (background: Worker): Promise<number> =>
+  await background.evaluate(async () => {
+    type Extension = {
+      readonly chrome: {
+        readonly scripting: { getRegisteredContentScripts: () => Promise<readonly object[]> };
+      };
+    };
+    const { scripting } = (globalThis as unknown as Extension).chrome;
+    const scripts = await scripting.getRegisteredContentScripts();
+    return scripts.length;
+  });
+
 type Fixtures = {
   readonly judge: string;
   readonly context: BrowserContext;
@@ -61,7 +73,12 @@ export const test = base.extend<Fixtures>({
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-"));
     const context = await chromium.launchPersistentContext(profile, {
       ...(binary === undefined ? { channel: "chromium" } : { executablePath: binary }),
-      args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`],
+      args: [
+        `--disable-extensions-except=${build}`,
+        `--load-extension=${build}`,
+        // The popup is outside the emulated viewport, so its pictures need the scale of the browser.
+        "--force-device-scale-factor=2",
+      ],
       viewport: { width: 1440, height: 950 },
       deviceScaleFactor: 2,
     });
@@ -70,7 +87,10 @@ export const test = base.extend<Fixtures>({
     await rm(profile, { recursive: true, force: true });
   },
   background: async ({ context }, use) => {
-    await use(context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker")));
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+    // The banner appears only on pages opened after its registration.
+    await expect.poll(async () => await countBannerScripts(worker)).toBe(1);
+    await use(worker);
   },
   extensionUrl: async ({ background }, use) => {
     await use(new URL("/", background.url()).href);
@@ -84,4 +104,13 @@ export const picture = async (page: Page, name: string): Promise<void> => {
   if (screenshots !== undefined) {
     await page.screenshot({ path: path.join(screenshots, `${name}.png`) });
   }
+};
+
+/** The banner has a closed shadow root, so the test clicks where its button is drawn. */
+export const clickBanner = async (page: Page): Promise<void> => {
+  const box = await page.locator("better-judge-banner").boundingBox();
+  if (box === null) {
+    throw new Error("Missing banner");
+  }
+  await page.mouse.click(box.x + 60, box.y + box.height / 2);
 };
