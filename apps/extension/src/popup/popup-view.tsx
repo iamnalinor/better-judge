@@ -7,7 +7,7 @@ import type { ActivePage } from "../domain/page-report.ts";
 
 import { findActivePage } from "./active-contest.ts";
 import { ContestFound } from "./contest-found.tsx";
-import { JuryPage, SystemPage, UnknownPage } from "./no-contest.tsx";
+import { JuryPage, LoadingPage, SystemPage, UnknownPage } from "./no-contest.tsx";
 import { openSettings } from "./open-pages.ts";
 
 /** Usually lasts for a blink, so it fades in late. A page that is still loading takes longer. */
@@ -28,6 +28,9 @@ const PageScreen = ({ page }: { readonly page: ActivePage }) => {
     }
     case "jury": {
       return <JuryPage url={page.url} />;
+    }
+    case "loading": {
+      return <LoadingPage />;
     }
     case "system": {
       return <SystemPage />;

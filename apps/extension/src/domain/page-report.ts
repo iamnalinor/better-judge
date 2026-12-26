@@ -12,8 +12,8 @@ export type ActivePage =
   | { readonly kind: "contest"; readonly address: JudgeAddress; readonly name: string }
   /** `url` leads to the participant page of the same contest. */
   | { readonly kind: "jury"; readonly url: string }
-  /** A page that the browser closes to extensions. */
-  | { readonly kind: "system" }
+  /** Pages closed to extensions: for good or until they load. */
+  | { readonly kind: "loading" | "system" }
   | { readonly kind: "unknown" };
 
 /** The report comes from a page, so its addresses are checked like any other input. */

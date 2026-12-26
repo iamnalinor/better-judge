@@ -60,6 +60,23 @@ export const UnknownPage = () => {
   );
 };
 
+export const LoadingPage = () => (
+  <>
+    <Message title="Страница ещё загружается">
+      Дождись загрузки и нажми на значок Better Judge ещё раз
+    </Message>
+    <Button
+      className="w-full"
+      onClick={() => {
+        close();
+      }}
+      variant="primary"
+    >
+      Понятно
+    </Button>
+  </>
+);
+
 export const SystemPage = () => (
   <>
     <Message title="Здесь нет контеста">

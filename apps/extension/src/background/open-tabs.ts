@@ -9,6 +9,9 @@ type Tab = {
 type JudgeTab = { readonly pattern: string; readonly tabId: number };
 
 export type OpenTabsApi = {
+  readonly permissions: {
+    readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
+  };
   readonly scripting: {
     readonly executeScript: (
       injection:
@@ -67,9 +70,12 @@ export const updateOpenTabs = async (
   // A tab can close or change its address meanwhile.
   await Promise.allSettled(
     targets.map(async ({ pattern, tabId }) => {
-      await (hidden.includes(pattern)
-        ? hideBanner(api, tabId)
-        : api.scripting.executeScript({ files: [BANNER_FILE], target: { tabId } }));
+      // A click on the icon opens the tab for a while even after the access has been revoked.
+      const isShown =
+        !hidden.includes(pattern) && (await api.permissions.contains({ origins: [pattern] }));
+      await (isShown
+        ? api.scripting.executeScript({ files: [BANNER_FILE], target: { tabId } })
+        : hideBanner(api, tabId));
     }),
   );
 };

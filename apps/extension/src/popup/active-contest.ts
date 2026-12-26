@@ -11,7 +11,9 @@ export type ActiveTabApi = {
     readonly query: (query: {
       active: boolean;
       currentWindow: boolean;
-    }) => Promise<readonly { readonly id?: number | undefined }[]>;
+    }) => Promise<
+      readonly { readonly id?: number | undefined; readonly status?: string | undefined }[]
+    >;
   };
 };
 
@@ -28,7 +30,8 @@ export const findActivePage = async (api: ActiveTabApi): Promise<ActivePage> => 
     });
     return parsePageReport(injection?.result);
   } catch {
-    // Browser pages, extension stores and PDF files do not accept scripts.
-    return { kind: "system" };
+    // Browser pages, extension stores and PDF files do not accept scripts. Chrome also gives no
+    // access for a click made before the page has loaded, and only another click helps.
+    return { kind: tab.status === "loading" ? "loading" : "system" };
   }
 };
