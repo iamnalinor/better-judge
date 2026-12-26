@@ -1,40 +1,87 @@
-import { type ChangeEvent, type JSX, useLayoutEffect, useRef } from "react";
+import {
+  type ChangeEvent,
+  type JSX,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
-import { type Language, type LanguageId, redactDiagnosticSecrets } from "@better-judge/contract";
+import {
+  type Language,
+  type LanguageFamily,
+  type LanguageId,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { Clip } from "../../kit/primitives/icons.tsx";
 import { formatLangDisplay } from "./compiler-settings.ts";
 import { detectLanguageFamily, languageForFile } from "./language-detect.ts";
 
+const useLanguageSwitchNote = (): ((language: Language) => void) => {
+  const { toasts } = useContestApp();
+  return (language) => {
+    toasts.push({ title: `Язык переключён на ${formatLangDisplay(language).label}` });
+  };
+};
+
+/**
+A file uploaded before the language list waits with its family in the draft. Once the list is here,
+the screen already uses the matching language; this stores the choice and shows the usual note.
+*/
+export const useSettledUpload = ({
+  isWaiting,
+  onSettle,
+  switchedTo,
+}: {
+  readonly isWaiting: boolean;
+  readonly onSettle: (id: LanguageId | undefined) => void;
+  readonly switchedTo: Language | undefined;
+}): void => {
+  const noteSwitch = useLanguageSwitchNote();
+  const settle = useEffectEvent(() => {
+    onSettle(switchedTo?.id);
+    if (switchedTo !== undefined) {
+      noteSwitch(switchedTo);
+    }
+  });
+  useEffect(() => {
+    if (isWaiting) {
+      settle();
+    }
+  }, [isWaiting]);
+};
+
 /** A loaded file replaces the code and, when its language differs, switches the picker with a note. */
 export const useLoadedFile = ({
   activeLanguage,
   languages,
   onCodeChange,
+  onHoldUpload,
   onSelectLang,
 }: {
   readonly activeLanguage: Language | undefined;
   readonly languages: readonly Language[];
   readonly onCodeChange: (value: string) => void;
+  readonly onHoldUpload: (code: string, family: LanguageFamily) => void;
   readonly onSelectLang: (id: LanguageId, code?: string) => void;
 }): ((content: string, fileName: string) => void) => {
-  const app = useContestApp();
+  const noteSwitch = useLanguageSwitchNote();
   return (content, fileName) => {
-    const next = languageForFile(
-      languages,
-      activeLanguage,
-      detectLanguageFamily(fileName, content),
-    );
+    const family = detectLanguageFamily(fileName, content);
+    if (family !== null && languages.length === 0) {
+      onHoldUpload(content, family);
+      return;
+    }
+    const next = languageForFile(languages, activeLanguage, family);
     if (next === undefined) {
       onCodeChange(content);
       return;
     }
 
     onSelectLang(next.id, content);
-    app.toasts.push({
-      title: `Язык переключён на ${formatLangDisplay(next).label}`,
-    });
+    noteSwitch(next);
   };
 };
 

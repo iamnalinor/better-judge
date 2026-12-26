@@ -86,6 +86,7 @@ const EditorCard = ({
       }}
       onCodeChange={model.setCode}
       onDismissSubmitError={submit.reset}
+      onHoldUpload={model.holdUpload}
       onRun={onRun}
       onSelectLang={model.setLanguageId}
       onStop={onStop}

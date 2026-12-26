@@ -14,6 +14,8 @@ import { readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
 export type ProblemDraft = {
   readonly code: string;
   readonly languageId?: LanguageId;
+  /** The language of a file uploaded before the language list. It outranks `languageId` until the list arrives. */
+  readonly uploadedFamily?: LanguageFamily;
 };
 
 export type SplitSizes = {
@@ -52,9 +54,11 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
       return null;
     }
     const rawLang = parsed["languageId"];
+    const rawFamily = parsed["uploadedFamily"];
     return {
       code: parsed["code"] === LEGACY_PYTHON_STARTER ? STARTER_TEMPLATES.python : parsed["code"],
       ...(typeof rawLang === "string" && rawLang.length > 0 && { languageId: languageId(rawLang) }),
+      ...(isLanguageFamily(rawFamily) && { uploadedFamily: rawFamily }),
     };
   } catch {
     return null;
@@ -107,6 +111,9 @@ const STARTER_TEMPLATES: Readonly<Record<LanguageFamily, string>> = {
   python: "def main():\n    pass\n\n\nmain()\n",
 };
 
+const isLanguageFamily = (value: unknown): value is LanguageFamily =>
+  typeof value === "string" && Object.hasOwn(STARTER_TEMPLATES, value);
+
 export const starterTemplate = (language: Language | undefined): string => {
   const family = language?.toolchain?.family;
   return family === undefined ? "" : STARTER_TEMPLATES[family];
@@ -115,49 +122,49 @@ export const starterTemplate = (language: Language | undefined): string => {
 export const isStarterTemplate = (code: string): boolean =>
   Object.values(STARTER_TEMPLATES).includes(code);
 
-export type WorkspaceDraftState = {
-  readonly key: string;
-  readonly code: string;
-  readonly languageId?: LanguageId;
-};
+export type WorkspaceDraftState = ProblemDraft & { readonly key: string };
+
+type StoredDraftState = Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined };
 
 export const useProblemDraft = (
   draftKey: string,
 ): {
-  readonly draft: Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined };
+  readonly draft: StoredDraftState;
   readonly setCode: (code: string) => void;
+  /** Keeps the family of a file uploaded before the language list until `settleUpload`. */
+  readonly holdUpload: (code: string, uploadedFamily: LanguageFamily) => void;
   readonly setLanguageId: (id: LanguageId, code: string) => void;
+  /** Ends the wait of an uploaded file for the language list; `id` is the language it switched to. */
+  readonly settleUpload: (id: LanguageId | undefined) => void;
 } => {
-  const [draft, setDraft] = useState<
-    Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined }
-  >({ key: "", code: undefined });
+  const [draft, setDraft] = useState<StoredDraftState>({ key: "", code: undefined });
   if (draftKey.length > 0 && draft.key !== draftKey) {
-    const restored = loadProblemDraft(draftKey);
-    setDraft({
-      key: draftKey,
-      code: restored?.code,
-      ...(restored?.languageId !== undefined && { languageId: restored.languageId }),
-    });
+    setDraft({ code: undefined, ...loadProblemDraft(draftKey), key: draftKey });
   }
+  const update = (change: (prev: Omit<StoredDraftState, "key">) => ProblemDraft): void => {
+    setDraft(({ key, ...prev }) => {
+      const next = change(prev);
+      if (draftKey.length > 0) {
+        saveProblemDraft(draftKey, next);
+      }
+      return { ...next, key };
+    });
+  };
   return {
     draft,
-    setCode: (nextCode) => {
-      setDraft((prev) => {
-        if (draftKey.length > 0) {
-          saveProblemDraft(draftKey, {
-            code: nextCode,
-            ...(prev.languageId !== undefined && { languageId: prev.languageId }),
-          });
-        }
-        return { ...prev, code: nextCode };
-      });
+    setCode: (code) => {
+      update((prev) => ({ ...prev, code }));
     },
-    setLanguageId: (nextLangId, code) => {
-      setDraft((prev) => {
-        if (draftKey.length > 0) {
-          saveProblemDraft(draftKey, { code, languageId: nextLangId });
-        }
-        return { ...prev, code, languageId: nextLangId };
+    holdUpload: (code, uploadedFamily) => {
+      update((prev) => ({ ...prev, code, uploadedFamily }));
+    },
+    setLanguageId: (id, code) => {
+      update(() => ({ code, languageId: id }));
+    },
+    settleUpload: (id) => {
+      update(({ code = "", languageId: previousId }) => {
+        const settledId = id ?? previousId;
+        return { code, ...(settledId !== undefined && { languageId: settledId }) };
       });
     },
   };
