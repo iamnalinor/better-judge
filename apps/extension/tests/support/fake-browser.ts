@@ -31,6 +31,8 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
 
+  const sent: unknown[] = [];
+  const page: { login: unknown } = { login: undefined };
   const rules: unknown[] = [];
   const calls: string[] = [];
   const store = (script: Script | undefined, shouldExist: boolean) => {
@@ -70,7 +72,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       id: "better-judge",
       onInstalled: createEvent<[]>(),
       onMessage: createEvent<
-        [unknown, { id?: string; tab?: { url?: string }; url?: string }, (answer: Answer) => void],
+        [
+          unknown,
+          { id?: string; tab?: { id?: number; url?: string }; url?: string },
+          (answer: Answer) => void,
+        ],
         boolean
       >(),
       onStartup: createEvent<[]>(),
@@ -127,12 +133,20 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     tabs: {
       get: async (id: number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
       query: async () => await reply(tabs),
-      sendMessage: async (tabId: number, message: unknown, _options?: { documentId?: string }) => {
+      sendMessage: async (
+        tabId: number,
+        message: unknown,
+        options?: { documentId?: string; frameId?: number },
+      ) => {
         const { type } = message as { type: string };
+        sent.push([tabId, message, options]);
+        if (type === "take-login") {
+          return await reply(page.login);
+        }
         injected.push({ tabId, script: type });
         return await reply(true);
       },
     },
   } satisfies BackgroundApi;
-  return { api, calls, injected, local, origins, rules, scripts, session, tabs };
+  return { api, page, sent, calls, injected, local, origins, rules, scripts, session, tabs };
 };

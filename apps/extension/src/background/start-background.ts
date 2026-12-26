@@ -3,7 +3,7 @@ import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 import { forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
-import { type Answer, parseMessage } from "../domain/messages.ts";
+import { type Answer, parseMessage, TAKE_LOGIN_MESSAGE } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
@@ -13,7 +13,7 @@ import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = {
   readonly id?: string;
-  readonly tab?: { readonly url?: string | undefined };
+  readonly tab?: { readonly id?: number | undefined; readonly url?: string | undefined };
   readonly url?: string;
 };
 
@@ -158,6 +158,8 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
   bindEvents(api, enqueue, { finish, report });
   const hasAnswered = createAnswer(api, {
     finishConnection: finish,
+    takeLogin: async (tabId) =>
+      await api.tabs.sendMessage(tabId, TAKE_LOGIN_MESSAGE, { frameId: 0 }),
     replaceInTab: async (message) => {
       await replaceInTab(api, message);
     },

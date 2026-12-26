@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { showBanner } from "../src/page/banner.ts";
 import { readJudgePage, readJuryPage } from "../src/page/judge-page.ts";
+import { readSignInForm } from "../src/page/sign-in-form.ts";
 
 const CLIENT = "https://judge.example/cgi-bin/new-client";
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" };
@@ -226,4 +227,39 @@ test("scroll and late layout remeasure only the live banner", async () => {
     form.remove();
     frame.mockRestore();
   }
+});
+
+const field = (type: string, name: string, value: string) =>
+  `<input type="${type}" name="${name}" value="${value}">`;
+
+describe("sign-in form", () => {
+  const form = (login: string, password: string) =>
+    `<form>${field("text", "login", login)}${field("password", "password", password)}</form>`;
+
+  test.each([
+    { name: "a filled form", body: form("student", " s3cret "), password: " s3cret " },
+    { name: "a form with the login only", body: form("student", ""), password: "" },
+    {
+      name: "the first of two forms",
+      body: `${form("student", "s3cret")}${form("other", "x")}`,
+      password: "s3cret",
+    },
+  ])("reads $name", ({ body, password }) => {
+    expect(readSignInForm(createPage("", body))).toEqual({ login: "student", password });
+  });
+
+  test.each([
+    { name: "an empty form", body: form("", "") },
+    { name: "a page without a form", body: "" },
+    {
+      name: "the form for a new password",
+      body: `<form>${field("password", "oldpasswd", "s3cret")}${field("password", "newpasswd1", "x")}</form>`,
+    },
+    {
+      name: "fields of different forms",
+      body: `<form>${field("text", "login", "student")}</form><form>${field("password", "password", "x")}</form>`,
+    },
+  ])("takes nothing from $name", ({ body }) => {
+    expect(readSignInForm(createPage("", body))).toBeUndefined();
+  });
 });

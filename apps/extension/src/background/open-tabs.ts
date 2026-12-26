@@ -23,7 +23,7 @@ export type OpenTabsApi = {
     readonly sendMessage: (
       id: number,
       message: unknown,
-      options?: { documentId?: string },
+      options?: { documentId?: string; frameId?: number },
     ) => Promise<unknown>;
   };
 };

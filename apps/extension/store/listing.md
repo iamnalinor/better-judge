@@ -23,7 +23,7 @@
 > Данные
 > Менеджер паролей браузера может отдельно сохранить пароль для страницы расширения и предложить его на другом сервере. Перед входом проверь адрес сервера.
 >
-> Пароль и решения отправляются только по HTTPS на сервер eJudge, который ты открываешь (HTTP допускается только для локальных адресов вроде localhost). Своего сервера, рекламы и аналитики у расширения нет.
+> Пароль и решения отправляются только по HTTPS на сервер eJudge, который ты открываешь (HTTP допускается только для локальных адресов вроде localhost). По кнопке «Открыть в Better Judge» расширение переносит логин и пароль из формы входа eJudge в свою. Оно их не сохраняет и не отправляет, пока ты не нажмёшь «Войти». Своего сервера, рекламы и аналитики у расширения нет.
 >
 > Нужна учётная запись eJudge. Запуск C++ требует Chrome 137 или Firefox 140. Это неофициальное расширение, авторы eJudge к нему не причастны.
 
@@ -48,7 +48,7 @@
 > Your data
 > The browser password manager may separately save a password for the extension page and suggest it on another server. Check the server address before signing in.
 >
-> Your password and solutions are sent only over HTTPS to the eJudge server you open (HTTP is allowed only for local addresses such as localhost). The extension has no server, ads or analytics.
+> Your password and solutions are sent only over HTTPS to the eJudge server you open (HTTP is allowed only for local addresses such as localhost). When you press the “Открыть в Better Judge” button, the extension copies the login and password from the eJudge sign-in form into its own. It does not save them or send them until you press “Войти” (Sign in). The extension has no server, ads or analytics.
 >
 > An eJudge account is required. Running C++ needs Chrome 137 or Firefox 140. This is an unofficial extension, not affiliated with the authors of eJudge.
 

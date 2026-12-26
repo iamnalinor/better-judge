@@ -1,17 +1,21 @@
 import { type ExtensionApi, installConnectionRules } from "@better-judge/transport-ext";
 
-import type { ParsedMessage } from "../domain/messages.ts";
+import type { Answer, ParsedMessage } from "../domain/messages.ts";
 
+import { parseFilledLogin } from "../domain/filled-login.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { hasAccess } from "./open-tabs.ts";
 
 type Actions = {
+  readonly takeLogin: (tabId: number) => Promise<unknown>;
   readonly finishConnection: (requestId: string) => Promise<void>;
   readonly replaceInTab: (message: Extract<ParsedMessage, { type: "open-app" }>) => Promise<void>;
   readonly changeSetting: (message: Extract<ParsedMessage, { type: "setting" }>) => Promise<void>;
 };
 
-type Sender = { readonly tab?: { readonly url?: string | undefined } };
+type Sender = {
+  readonly tab?: { readonly id?: number | undefined; readonly url?: string | undefined };
+};
 
 const isJudgeTab = (tab: Sender["tab"], origin: string): boolean =>
   URL.parse(tab?.url ?? "")?.origin === origin;
@@ -20,13 +24,19 @@ export const createAnswer =
   (
     api: ExtensionApi & { readonly runtime: { readonly getURL: (path: string) => string } },
     actions: Actions,
-  ): ((message: ParsedMessage, sender: Sender) => Promise<boolean>) =>
+  ): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) =>
   async (message, { tab }) => {
     switch (message.type) {
+      case "take-login":
       case "embed": {
         const { origin } = message.address.instance;
+        const allowed =
+          isJudgeTab(tab, origin) && (await hasAccess(api, hostPattern(message.address.instance)));
+        if (!allowed || message.type === "embed") {
+          return allowed;
+        }
         return (
-          isJudgeTab(tab, origin) && (await hasAccess(api, hostPattern(message.address.instance)))
+          tab?.id !== undefined && (parseFilledLogin(await actions.takeLogin(tab.id)) ?? false)
         );
       }
       case "has-access": {

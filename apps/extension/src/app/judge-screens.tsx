@@ -1,6 +1,8 @@
 import { createContext, use, useEffect, useState } from "react";
 import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
 
+import type { Credentials } from "@better-judge/contract";
+
 import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-shell";
 import {
   ContestAppProvider,
@@ -26,6 +28,8 @@ const routerAdapter = reactRouterAdapter("");
 const CourseContext = createContext<CoursePages | null>(null);
 /** The contest this page was opened for: some screens show none of their own. */
 const AddressContext = createContext<JudgeAddress | undefined>(undefined);
+/** The login from the page of the judge, for the first sign-in form that appears. */
+const LoginContext = createContext<(() => Credentials | undefined) | undefined>(undefined);
 
 const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) => {
   const { contestId } = useParams<{ contestId?: string }>();
@@ -68,8 +72,10 @@ const Shell = () => {
 /** Names the server that receives the password. */
 const Login = () => {
   const { instance } = useContestApp();
+  const takeLogin = use(LoginContext);
   return (
     <LoginView
+      {...(takeLogin !== undefined && { takeFilled: takeLogin })}
       footnote={isEmbedded ? undefined : <OriginalLink />}
       title={
         <>
@@ -98,7 +104,13 @@ const createRouter = ({ contestId }: JudgeAddress) => {
   return router;
 };
 
-export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {
+export const JudgeScreens = ({
+  address,
+  takeLogin,
+}: {
+  readonly address: JudgeAddress;
+  readonly takeLogin?: () => Credentials | undefined;
+}) => {
   const [screens, setScreens] = useState<{
     readonly course: CoursePages;
     readonly app: ReturnType<typeof createJudgeApp>["app"];
@@ -134,7 +146,9 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
     <ContestAppProvider app={app} router={routerAdapter}>
       <AddressContext value={address}>
         <CourseContext value={course}>
-          <RouterProvider router={router} />
+          <LoginContext value={takeLogin}>
+            <RouterProvider router={router} />
+          </LoginContext>
         </CourseContext>
       </AddressContext>
     </ContestAppProvider>

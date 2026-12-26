@@ -6,7 +6,7 @@ import {
   type Page,
   type Worker,
 } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,10 @@ type Fixtures = {
   readonly context: BrowserContext;
   readonly background: Worker;
   readonly extensionUrl: string;
+};
+type Options = {
+  /** Starts the browser with third-party cookies blocked, as a user can do in its settings. */
+  readonly isBlockingCookies: boolean;
 };
 
 /** Everything an extension keeps outside the memory of its pages. */
@@ -63,10 +67,23 @@ export const expectNoSecrets = async (
   expect(hasCleanSnapshot({ extension, top, frame }, tokens)).toBe(true);
 };
 
-export const test = standTest.extend<Fixtures>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
-  context: async ({}, use) => {
+const blockCookies = async (profile: string): Promise<void> => {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- A temporary directory created by the caller.
+  await mkdir(path.join(profile, "Default"));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- The same directory.
+  await writeFile(
+    path.join(profile, "Default", "Preferences"),
+    JSON.stringify({ profile: { block_third_party_cookies: true, cookie_controls_mode: 1 } }),
+  );
+};
+
+export const test = standTest.extend<Fixtures & Options>({
+  isBlockingCookies: [false, { option: true }],
+  context: async ({ isBlockingCookies }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-"));
+    if (isBlockingCookies) {
+      await blockCookies(profile);
+    }
     const context = await chromium.launchPersistentContext(profile, {
       ...(binary === undefined ? { channel: "chromium" } : { executablePath: binary }),
       args: [

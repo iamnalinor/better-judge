@@ -1,22 +1,30 @@
 import { browser } from "@wxt-dev/browser";
 
+import type { Credentials } from "@better-judge/contract";
+
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { isRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
-import { isRecord, isReturnMessage } from "../domain/messages.ts";
+import { isRecord, isReturnMessage, isTakeLoginMessage } from "../domain/messages.ts";
 import { originalPageUrl } from "../domain/original-page.ts";
+import { createOnce } from "../storage/once.ts";
 import { showBanner } from "./banner.ts";
 import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
 import { APP_TAG, coverPage, type PageCover } from "./page-cover.ts";
 import { replacePage } from "./replace-page.ts";
+import { readSignInForm } from "./sign-in-form.ts";
 import { tabMemory } from "./tab-memory.ts";
 
 export const isReplaced = (): boolean => document.querySelector(APP_TAG) !== null;
 
-const tab: { active?: PageCover | undefined; leave?: (() => void) | undefined; revision: number } =
-  { revision: 0 };
+const tab: {
+  takeLogin?: (() => Credentials | undefined) | undefined;
+  active?: PageCover | undefined;
+  leave?: (() => void) | undefined;
+  revision: number;
+} = { revision: 0 };
 const lifetime = new AbortController();
 export const beginOpening = (): PageCover => {
   tab.active?.restore();
@@ -63,7 +71,7 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
     !hidden.includes(hostPattern(address.instance))
   ) {
     showBanner(document, tabMemory, () => {
-      replaceWithApp(address);
+      replaceWithApp(address, beginOpening(), readSignInForm(document));
     });
   }
 };
@@ -87,13 +95,19 @@ export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
   };
 };
 
-export const replaceWithApp = (address: JudgeAddress, cover = beginOpening()): void => {
+export const replaceWithApp = (
+  address: JudgeAddress,
+  cover = beginOpening(),
+  filled?: Credentials,
+): void => {
   tab.active = cover;
+  tab.takeLogin = createOnce(filled);
   tab.leave = replacePage({
     cover,
     src: appPageUrl(address),
     getReturnUrl: createReturnUrl(address),
     onReturn: () => {
+      tab.takeLogin = undefined;
       tab.leave = undefined;
       if (tab.active !== cover) {
         return;
@@ -120,7 +134,7 @@ const hasReplaced = (search: unknown): boolean => {
     return false;
   }
   if (!isReplaced()) {
-    replaceWithApp(address);
+    replaceWithApp(address, beginOpening(), readSignInForm(document));
   }
   return true;
 };
@@ -128,8 +142,12 @@ const hasReplaced = (search: unknown): boolean => {
 export const handleTabMessage = (
   message: unknown,
   _sender: unknown,
-  respond: (isDone: boolean) => void,
+  respond: (answer: boolean | Credentials | undefined) => void,
 ): void => {
+  if (isTakeLoginMessage(message)) {
+    respond(tab.takeLogin?.());
+    return;
+  }
   if (isReturnMessage(message)) {
     const restore = tab.leave;
     restore?.();

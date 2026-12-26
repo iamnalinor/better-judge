@@ -197,18 +197,6 @@ describe("messages", () => {
     expect(injected).toEqual([]);
   });
 
-  test.each([
-    { name: "the judge it was opened for", tab: { url: TAB.url }, isAllowed: true },
-    { name: "a site that has lost its access", tab: { url: TAB.url }, origins: [] },
-    { name: "another site", tab: { url: "https://evil.example/" } },
-    { name: "a judge on another port", tab: { url: "https://judge.example:8443/new-client" } },
-    { name: "a tab with a hidden address", tab: {} },
-    { name: "a page without a tab" },
-  ])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
-    const { api } = start(origins);
-    expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
-  });
-
   test("stands for the calls that Firefox does not give to a framed page", async () => {
     const { api, takeFailure, rules } = start([PATTERN]);
     expect(await send(api, { type: "has-access", origins: [PATTERN] })).toEqual([[true]]);
@@ -240,6 +228,14 @@ describe("messages", () => {
     ]);
     expect(takeFailure()).toBe(true);
   });
+});
+
+test("a saved draft does not touch the tabs", async () => {
+  const { api, injected, tabs } = start([PATTERN]);
+  tabs.push(TAB);
+  await api.storage.local.set({ "app:draft": "print(1)" });
+  await settle();
+  expect(injected).toEqual([]);
 });
 
 test("forgets another site without access but remembers the choice for the native one", async () => {

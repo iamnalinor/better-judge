@@ -17,7 +17,7 @@ import {
 } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
-import { LoginView } from "@better-judge/ui/screens";
+import { LoginView, type LoginViewProps } from "@better-judge/ui/screens";
 
 import { createMockCredentialStore, createMockLogger } from "./support/mock-credentials.ts";
 import {
@@ -36,11 +36,15 @@ const LocationLine = (): JSX.Element => {
 };
 
 /** The login form inside a host that can drop it the way leaving the screen does. */
-const LoginHost = (): JSX.Element => {
+const LoginHost = ({
+  takeFilled,
+}: {
+  readonly takeFilled: LoginViewProps["takeFilled"];
+}): JSX.Element => {
   const [isShown, setIsShown] = useState(true);
   return (
     <>
-      {isShown && <LoginView />}
+      {isShown && <LoginView {...(takeFilled !== undefined && { takeFilled })} />}
       <button
         onClick={() => {
           setIsShown(false);
@@ -48,6 +52,14 @@ const LoginHost = (): JSX.Element => {
         type="button"
       >
         Покинуть вход
+      </button>
+      <button
+        onClick={() => {
+          setIsShown(true);
+        }}
+        type="button"
+      >
+        Открыть вход
       </button>
     </>
   );
@@ -57,16 +69,17 @@ type MountOptions = {
   readonly canLeave?: boolean;
   readonly credentials?: CredentialStore;
   readonly logger?: Logger;
+  readonly takeFilled?: LoginViewProps["takeFilled"];
 };
 
 const mountLogin = (provider: ContestProvider, entry: string, options: MountOptions = {}) => {
-  const { canLeave, ...config } = options;
+  const { canLeave, takeFilled, ...config } = options;
   const app = createContestApp({ provider, instance: TEST_INSTANCE, ...config });
   const view = render(
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={[entry]}>
         <LocationLine />
-        {canLeave === true ? <LoginHost /> : <LoginView />}
+        {canLeave === true ? <LoginHost takeFilled={takeFilled} /> : <LoginView />}
       </MemoryRouter>
     </ContestAppProvider>,
     { reactStrictMode: true },
@@ -144,6 +157,34 @@ describe("login screen", () => {
     );
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(text);
+  });
+
+  it("puts a login from the host into the form once and waits for the user", async () => {
+    const user = userEvent.setup();
+    const login = vi.fn<ContestProvider["login"]>().mockResolvedValue(createMockSession());
+    const logger = createMockLogger();
+    const takeFilled = vi
+      .fn<() => undefined | { login: string; password: string }>()
+      .mockReturnValueOnce({ login: "hse26111", password: "s3cret" });
+    const { app } = mountLogin(createMockProvider({ login }), "/ejudge/login?contestId=2401", {
+      canLeave: true,
+      logger,
+      takeFilled,
+    });
+    const filled = passwordInput();
+    expect(
+      [screen.getByLabelText("Логин"), filled].map((field) => "value" in field && field.value),
+    ).toEqual(["hse26111", "s3cret"]);
+    expect(screen.getByRole("button", { name: "Войти" })).toBeEnabled();
+    expect(login).not.toHaveBeenCalled();
+    // The password is only a property of the field: neither the markup nor the cache has it.
+    expect(document.documentElement.outerHTML).not.toContain("s3cret");
+    await user.click(screen.getByRole("button", { name: "Покинуть вход" }));
+    expect(filled.value).toBe("");
+    await user.click(screen.getByRole("button", { name: "Открыть вход" }));
+    expect(passwordInput().value).toBe("");
+    expect(hasPasswordInMutationCache(app)).toBe(false);
+    expect(logger.text()).not.toContain("s3cret");
   });
 
   it("opens the contest catalog if sign-in was opened without a contest link", async () => {
