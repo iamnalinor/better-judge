@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Tab transport spike",
+  "version": "0.0.1",
+  "permissions": ["activeTab", "scripting", "declarativeNetRequestWithHostAccess"],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" },
+  "action": { "default_title": "Open in the spike" },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "browser_specific_settings": {
+    "gecko": { "id": "tab-transport@spike.invalid", "strict_min_version": "128.0" }
+  }
+}

@@ -1,0 +1,581 @@
+{
+  "requests": {
+    "judgeTab": {
+      "active": false,
+      "visibility": "hidden"
+    },
+    "requests": {
+      "signIn": true,
+      "status": true,
+      "getFile": {
+        "bytes": 457,
+        "isPng": true,
+        "isExact": true
+      },
+      "submit": {
+        "verdict": 0,
+        "isSourceExact": true
+      },
+      "runTest": {
+        "bytes": 4,
+        "isExact": true
+      }
+    },
+    "omit": {
+      "headers": {
+        "host": "judge.test:41371",
+        "origin": "http://judge.test:41371",
+        "connection": "keep-alive",
+        "expect": null,
+        "sec-fetch-site": null,
+        "sec-fetch-mode": null,
+        "sec-fetch-dest": null
+      },
+      "referer": null,
+      "cookies": []
+    },
+    "include": {
+      "headers": {
+        "host": "judge.test:41371",
+        "origin": "http://judge.test:41371",
+        "connection": "keep-alive",
+        "expect": null,
+        "sec-fetch-site": null,
+        "sec-fetch-mode": null,
+        "sec-fetch-dest": null
+      },
+      "referer": null,
+      "cookies": ["EJSID"]
+    },
+    "pastTab": {
+      "headers": {
+        "host": "judge.test:41371",
+        "origin": "moz-extension://2bcbdd7b-e4bd-4c73-96eb-e50aa6b9a707",
+        "connection": "keep-alive",
+        "expect": null,
+        "sec-fetch-site": null,
+        "sec-fetch-mode": null,
+        "sec-fetch-dest": null
+      },
+      "referer": null,
+      "cookies": []
+    },
+    "policyWithoutConnections": {
+      "pageFetch": "blocked",
+      "fetch": {
+        "outcome": "error",
+        "isArrived": false
+      },
+      "xhr": {
+        "outcome": "error",
+        "isArrived": false
+      }
+    },
+    "policyWithOwnConnections": {
+      "pageFetch": "allowed",
+      "fetch": {
+        "outcome": "reply",
+        "isArrived": true,
+        "origin": "http://judge.test:41371"
+      },
+      "xhr": {
+        "outcome": "reply",
+        "isArrived": true,
+        "origin": "http://judge.test:41371"
+      }
+    },
+    "policyWithSandbox": {
+      "pageFetch": "blocked",
+      "fetch": {
+        "outcome": "error",
+        "isArrived": true,
+        "origin": "null"
+      },
+      "xhr": {
+        "outcome": "error",
+        "isArrived": true,
+        "origin": "null"
+      }
+    }
+  },
+  "lifetime": {
+    "before": {
+      "tab": "reply",
+      "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+    },
+    "reload": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Missing host permission for the tab",
+      "afterInject": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      }
+    },
+    "samePage": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Missing host permission for the tab",
+      "afterInject": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      }
+    },
+    "historyBack": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Missing host permission for the tab",
+      "afterInject": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      }
+    },
+    "otherSite": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Missing host permission for the tab",
+      "afterInject": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      }
+    },
+    "backFromOtherSite": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Missing host permission for the tab",
+      "afterInject": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      }
+    },
+    "reloadDuringRequest": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource.",
+    "background": {
+      "afterStop": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "isRestarted": true,
+      "afterRestart": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "inject": "ok",
+      "rules": [2, 2]
+    },
+    "connectionHeaderWithRules": {
+      "beforeReload": "keep-alive",
+      "afterReload": "no request"
+    },
+    "freezeWithHandshake": "not supported",
+    "freezeWithoutHandshake": "not supported",
+    "discard": {
+      "isSameId": "no tab",
+      "discarded": {
+        "events": ["updated"],
+        "afterChange": {
+          "tab": "disconnected, sent: false, ",
+          "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+        },
+        "tab": {
+          "status": "complete",
+          "discarded": true,
+          "hasUrl": false
+        },
+        "inject": "Error: An unexpected error occurred",
+        "afterInject": {
+          "tab": "disconnected, sent: false, ",
+          "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+        }
+      }
+    },
+    "showDiscarded": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Missing host permission for the tab",
+      "afterInject": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      }
+    },
+    "close": {
+      "events": ["removed"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      },
+      "tab": "missing",
+      "inject": "Error: Invalid tab ID: 1",
+      "afterInject": {
+        "tab": "disconnected, sent: false, ",
+        "pastTab": "error, sent: yes, TypeError: NetworkError when attempting to fetch resource."
+      }
+    }
+  },
+  "no-grant": {
+    "registerBanner": "ok",
+    "bannerInNewTab": false,
+    "bannerInClickedTab": false,
+    "injectWithoutClick": "Error: Missing host permission for the tab",
+    "fetchFromClickedServer": {
+      "type": "error",
+      "isArrived": true,
+      "origin": "moz-extension://886df871-5166-4a4e-9421-091622b5d16b"
+    },
+    "fetchFromOtherServer": {
+      "type": "error",
+      "isArrived": true,
+      "origin": "moz-extension://886df871-5166-4a4e-9421-091622b5d16b"
+    }
+  },
+  "isolation": {
+    "pageScript": {
+      "ownRequest": true,
+      "password": false,
+      "session": false,
+      "source": false
+    },
+    "pageWorker": {
+      "ownRequest": true,
+      "password": true,
+      "session": true,
+      "source": true
+    },
+    "relaySeesWorker": true,
+    "relayTimings": [
+      "timing: fetch | http://127.0.0.1:39507/cgi-bin/new-client | 0 | 0",
+      "timing: fetch | http://127.0.0.1:39507/cgi-bin/new-client | 0 | 0",
+      "timing: fetch | http://127.0.0.1:39507/cgi-bin/new-client | 0 | 0"
+    ],
+    "extensionApiInPage": ["extension API: undefined | undefined"],
+    "newGlobalsInPage": ["new globals: spikeProbe"]
+  },
+  "drops-without-rules": {
+    "rules": 0,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 2,
+      "outcome": "HTTP 200",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 2,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  },
+  "drops-with-rules": {
+    "rules": 2,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 2,
+      "outcome": "HTTP 200",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 2,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  },
+  "drops-with-rules-and-host": {
+    "rules": 2,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "100-continue": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "100-continue": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "100-continue": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "100-continue": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  }
+}

@@ -1,0 +1,881 @@
+{
+  "requests": {
+    "judgeTab": {
+      "active": false,
+      "visibility": "hidden"
+    },
+    "requests": {
+      "signIn": true,
+      "status": true,
+      "getFile": {
+        "bytes": 457,
+        "isPng": true,
+        "isExact": true
+      },
+      "submit": {
+        "verdict": 0,
+        "isSourceExact": true
+      },
+      "runTest": {
+        "bytes": 4,
+        "isExact": true
+      }
+    },
+    "omit": {
+      "headers": {
+        "host": "judge.test:38225",
+        "origin": "http://judge.test:38225",
+        "connection": "keep-alive",
+        "expect": null,
+        "sec-fetch-site": null,
+        "sec-fetch-mode": null,
+        "sec-fetch-dest": null
+      },
+      "referer": null,
+      "cookies": []
+    },
+    "include": {
+      "headers": {
+        "host": "judge.test:38225",
+        "origin": "http://judge.test:38225",
+        "connection": "keep-alive",
+        "expect": null,
+        "sec-fetch-site": null,
+        "sec-fetch-mode": null,
+        "sec-fetch-dest": null
+      },
+      "referer": null,
+      "cookies": ["EJSID"]
+    },
+    "pastTab": {
+      "headers": {
+        "host": "judge.test:38225",
+        "origin": "chrome-extension://feloclmeaanljimgleknlbdeabllopml",
+        "connection": "keep-alive",
+        "expect": null,
+        "sec-fetch-site": null,
+        "sec-fetch-mode": null,
+        "sec-fetch-dest": null
+      },
+      "referer": null,
+      "cookies": []
+    },
+    "policyWithoutConnections": {
+      "pageFetch": "blocked",
+      "fetch": {
+        "outcome": "reply",
+        "isArrived": true,
+        "origin": "http://judge.test:38225"
+      },
+      "xhr": {
+        "outcome": "reply",
+        "isArrived": true,
+        "origin": "http://judge.test:38225"
+      }
+    },
+    "policyWithOwnConnections": {
+      "pageFetch": "allowed",
+      "fetch": {
+        "outcome": "reply",
+        "isArrived": true,
+        "origin": "http://judge.test:38225"
+      },
+      "xhr": {
+        "outcome": "reply",
+        "isArrived": true,
+        "origin": "http://judge.test:38225"
+      }
+    },
+    "policyWithSandbox": {
+      "pageFetch": "blocked",
+      "fetch": {
+        "outcome": "error",
+        "isArrived": true,
+        "origin": "null"
+      },
+      "xhr": {
+        "outcome": "error",
+        "isArrived": true,
+        "origin": "null"
+      }
+    }
+  },
+  "lifetime": {
+    "before": {
+      "tab": "reply",
+      "pastTab": "reply"
+    },
+    "reload": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "reply"
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": false,
+        "hasUrl": true
+      },
+      "inject": "ok",
+      "afterInject": {
+        "tab": "reply",
+        "pastTab": "reply"
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "reply"
+      }
+    },
+    "samePage": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "reply"
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": false,
+        "hasUrl": true
+      },
+      "inject": "ok",
+      "afterInject": {
+        "tab": "reply",
+        "pastTab": "reply"
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "reply"
+      }
+    },
+    "historyBack": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "reply",
+        "pastTab": "reply"
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": false,
+        "hasUrl": true
+      },
+      "inject": "ok",
+      "afterInject": {
+        "tab": "reply",
+        "pastTab": "reply"
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "reply"
+      }
+    },
+    "otherSite": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "error, sent: yes, TypeError: Failed to fetch"
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Cannot access contents of the page. Extension manifest must request permission to access the respective host.",
+      "afterInject": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "error, sent: yes, TypeError: Failed to fetch"
+      }
+    },
+    "backFromOtherSite": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "error, sent: yes, TypeError: Failed to fetch"
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": false,
+        "hasUrl": false
+      },
+      "inject": "Error: Cannot access contents of the page. Extension manifest must request permission to access the respective host.",
+      "afterInject": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "error, sent: yes, TypeError: Failed to fetch"
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "reply"
+      }
+    },
+    "reloadDuringRequest": "disconnected, sent: true, ",
+    "background": {
+      "afterStop": {
+        "tab": "reply",
+        "pastTab": "reply"
+      },
+      "isRestarted": true,
+      "afterRestart": {
+        "tab": "reply",
+        "pastTab": "reply"
+      },
+      "inject": "ok",
+      "rules": [1, 1]
+    },
+    "connectionHeaderWithRules": {
+      "beforeReload": "close",
+      "afterReload": "close"
+    },
+    "freezeWithHandshake": {
+      "outcome": "timeout, sent: false, ",
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": true,
+        "hasUrl": true
+      },
+      "whileFrozen": {
+        "tab": "timeout, sent: false, ",
+        "pastTab": "reply"
+      },
+      "copiesAfterWake": 0,
+      "afterWake": {
+        "tab": "reply",
+        "pastTab": "reply"
+      }
+    },
+    "freezeWithoutHandshake": {
+      "outcome": "timeout, sent: true, ",
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": true,
+        "hasUrl": true
+      },
+      "whileFrozen": {
+        "tab": "timeout, sent: false, ",
+        "pastTab": "reply"
+      },
+      "copiesAfterWake": 0,
+      "afterWake": {
+        "tab": "reply",
+        "pastTab": "reply"
+      }
+    },
+    "discard": {
+      "isSameId": true,
+      "discarded": {
+        "events": ["updated"],
+        "afterChange": {
+          "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+          "pastTab": "reply"
+        },
+        "tab": {
+          "status": "unloaded",
+          "discarded": true,
+          "frozen": false,
+          "hasUrl": true
+        },
+        "inject": "ok",
+        "afterInject": {
+          "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+          "pastTab": "reply"
+        }
+      }
+    },
+    "showDiscarded": {
+      "events": ["updated"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "reply"
+      },
+      "tab": {
+        "status": "complete",
+        "discarded": false,
+        "frozen": false,
+        "hasUrl": true
+      },
+      "inject": "ok",
+      "afterInject": {
+        "tab": "reply",
+        "pastTab": "reply"
+      },
+      "afterClick": {
+        "tab": "reply",
+        "pastTab": "reply"
+      }
+    },
+    "close": {
+      "events": ["removed"],
+      "afterChange": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "error, sent: yes, TypeError: Failed to fetch"
+      },
+      "tab": "missing",
+      "inject": "Error: No tab with id: 521448953",
+      "afterInject": {
+        "tab": "disconnected, sent: false, Could not establish connection. Receiving end does not exist.",
+        "pastTab": "error, sent: yes, TypeError: Failed to fetch"
+      }
+    }
+  },
+  "no-grant": {
+    "registerBanner": "ok",
+    "bannerInNewTab": false,
+    "bannerInClickedTab": true,
+    "injectWithoutClick": "Error: Cannot access contents of the page. Extension manifest must request permission to access the respective host.",
+    "fetchFromClickedServer": {
+      "type": "reply",
+      "isArrived": true,
+      "origin": "chrome-extension://fdclliojmanfdcleknobnembediaokbe"
+    },
+    "fetchFromOtherServer": {
+      "type": "error",
+      "isArrived": true,
+      "origin": "chrome-extension://fdclliojmanfdcleknobnembediaokbe"
+    }
+  },
+  "isolation": {
+    "pageScript": {
+      "ownRequest": true,
+      "password": false,
+      "session": false,
+      "source": false
+    },
+    "pageWorker": {
+      "ownRequest": true,
+      "password": false,
+      "session": false,
+      "source": false
+    },
+    "relaySeesWorker": true,
+    "relayTimings": [],
+    "extensionApiInPage": ["extension API: undefined | undefined"],
+    "newGlobalsInPage": ["new globals: spikeProbe"]
+  },
+  "drops-without-rules": {
+    "rules": 0,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 2,
+      "outcome": "HTTP 200",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 2,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  },
+  "drops-with-rules": {
+    "rules": 1,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  },
+  "drops-with-rules-and-host": {
+    "rules": 1,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  },
+  "drops-past-tab-without-rules": {
+    "rules": 0,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 2,
+      "outcome": "HTTP 200",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 2,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  },
+  "drops-past-tab-with-rules": {
+    "rules": 1,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "2": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "true": 20
+      },
+      "connection": {
+        "keep-alive": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 2,
+      "outcome": "HTTP 200",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 2,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  },
+  "drops-past-tab-with-rules-and-host": {
+    "rules": 1,
+    "fin, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "fin, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "rst, no interim reply": {
+      "trials": 20,
+      "copies": {
+        "1": 20
+      },
+      "outcomes": {
+        "error": 20
+      },
+      "reusedConnection": {
+        "false": 20
+      },
+      "connection": {
+        "close": 20
+      },
+      "expect": {
+        "null": 20
+      }
+    },
+    "judgeLosesFirstReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    },
+    "judgeLosesEveryReply": {
+      "copies": 1,
+      "outcome": "error",
+      "runs": 1,
+      "nextRequest": "reply"
+    }
+  }
+}
