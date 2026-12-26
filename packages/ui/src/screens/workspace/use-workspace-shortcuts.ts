@@ -39,13 +39,15 @@ export const useWorkspaceShortcuts = (actions: WorkspaceShortcutActions): void =
       return;
     }
     event.preventDefault();
+    // Monaco ignores `preventDefault` and would also insert an empty line on Mod+Enter.
+    event.stopPropagation();
     action();
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent): void => {
       handle(event);
     };
-    // Capture phase: Monaco consumes Mod+Enter itself, so listen before it does.
+    // Capture phase: the listener must run before Monaco's own.
     globalThis.addEventListener("keydown", listener, { capture: true });
     return () => {
       globalThis.removeEventListener("keydown", listener, true);

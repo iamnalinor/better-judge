@@ -1,4 +1,5 @@
-import type { JSX, ReactNode } from "react";
+import { type JSX, type ReactNode, useCallback, useState } from "react";
+import { createPortal } from "react-dom";
 
 import type { ContestRef, ProblemId } from "@better-judge/contract";
 
@@ -61,6 +62,28 @@ const useProblemDocumentTitle = (
   useDocumentTitle(resolveProblemTitle(summary, isNotFound));
 };
 
+/**
+The wide and the narrow layout put the panel in different places. It lives in an element of its own
+that moves between them, so a resized window keeps the running solution and its result.
+*/
+const useMovablePanel = (panel: ReactNode) => {
+  const [host] = useState(() => {
+    const element = document.createElement("div");
+    element.className = "contents";
+    return element;
+  });
+  const slotRef = useCallback(
+    (slot: HTMLDivElement | null) => {
+      slot?.append(host);
+    },
+    [host],
+  );
+  return {
+    portal: createPortal(panel, host),
+    slot: <div className="contents" ref={slotRef} />,
+  };
+};
+
 const WorkspaceLayout = ({
   bottomCard,
   contestRef,
@@ -84,28 +107,34 @@ const WorkspaceLayout = ({
       tabs.leftTab === "subs" ? new URLSearchParams({ tab: "runs" }) : new URLSearchParams();
     void navigate(buildQueryHref(href, params));
   };
+  const { portal, slot } = useMovablePanel(bottomCard);
   const shared = {
-    bottomCard,
+    bottomCard: slot,
     editorCard,
     onPickProblem: handlePickProblem,
     problems: model.problems,
     ...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId }),
   };
 
-  return isWide ? (
-    <WorkspaceDesktopLayout
-      {...shared}
-      renderStatement={(width) => (
-        <WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} width={width} />
+  return (
+    <>
+      {isWide ? (
+        <WorkspaceDesktopLayout
+          {...shared}
+          renderStatement={(width) => (
+            <WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} width={width} />
+          )}
+          sidebar={model.sidebar}
+        />
+      ) : (
+        <WorkspaceMobileLayout
+          {...shared}
+          results={model.sidebar.results}
+          statementPane={<WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} />}
+        />
       )}
-      sidebar={model.sidebar}
-    />
-  ) : (
-    <WorkspaceMobileLayout
-      {...shared}
-      results={model.sidebar.results}
-      statementPane={<WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} />}
-    />
+      {portal}
+    </>
   );
 };
 

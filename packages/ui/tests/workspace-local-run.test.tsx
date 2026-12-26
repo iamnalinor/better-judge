@@ -384,6 +384,66 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("keeps the shortcut from the editor, which would insert an empty line", async () => {
+    const { app } = await mountWorkspace({
+      families: ["c"],
+      run: () => Promise.resolve({ kind: "executed", approximate: false, tests: [] }),
+    });
+    await screen.findByRole("button", { name: "Запустить" });
+    const editor = screen.getByRole("textbox", { name: "Редактор кода" });
+    const onKeyDown = vi.fn();
+    editor.addEventListener("keydown", onKeyDown);
+    fireEvent.keyDown(editor, { ctrlKey: true, key: "Enter" });
+    fireEvent.keyDown(editor, { ctrlKey: true, key: "Enter", shiftKey: true });
+    expect(onKeyDown).not.toHaveBeenCalled();
+    fireEvent.keyDown(editor, { key: "Enter" });
+    expect(onKeyDown).toHaveBeenCalledOnce();
+    app.dispose();
+  });
+
+  it("keeps the result when the window becomes narrow and wide again", async () => {
+    let isWide = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      get matches() {
+        return isWide && query === "(min-width: 1024px)";
+      },
+      media: query,
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const resize = (willBeWide: boolean): void => {
+      act(() => {
+        isWide = willBeWide;
+        for (const listener of listeners) {
+          listener();
+        }
+      });
+    };
+    const user = userEvent.setup();
+    const { app } = await mountWorkspace({
+      families: ["c"],
+      run: () =>
+        Promise.resolve({
+          kind: "executed",
+          approximate: false,
+          tests: [{ id: "sample-1", verdict: "WA", stdout: "4\n", expected: "5\n", stderr: "" }],
+        }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Запустить" }));
+    const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+    expect(await within(output).findByText("4")).toBeVisible();
+    for (const hasWideWindow of [false, true]) {
+      resize(hasWideWindow);
+      expect(
+        screen.getByRole("button", { name: "Запустить" }).closest("[data-dock]") === null,
+      ).toBe(hasWideWindow);
+      expect(screen.getByRole("tabpanel", { name: "Вывод запуска" })).toBe(output);
+      expect(within(output).getByText("4")).toBeVisible();
+    }
+    app.dispose();
+  });
+
   it.each([false, true])("disables repeat runs and shows the verdict (wide: %s)", async (wide) => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       addEventListener: () => undefined,
