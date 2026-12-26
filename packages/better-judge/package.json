@@ -18,7 +18,8 @@
     "better-judge-runner": "./dist/bin/copy-assets.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE"
   ],
   "sideEffects": [
     "**/*.css"

@@ -15,6 +15,7 @@ come from the production dependencies, so a new one gets into the list by itself
 npm packages leave out are in `licenses/`.
 */
 const EXTENSION = path.join(import.meta.dirname, "..");
+const ROOT = path.join(EXTENSION, "../..");
 const TEXTS = path.join(EXTENSION, "licenses");
 const OUTPUT = path.join(EXTENSION, "public/licenses.txt");
 
@@ -97,7 +98,10 @@ const section = (title: string, text: string): string =>
 const libraries = new Map<string, string>();
 collect(EXTENSION, libraries);
 const sections = [
-  section("Better Judge", readText(path.join(EXTENSION, "../../LICENSE"))),
+  section(
+    "Better Judge",
+    `${readText(path.join(ROOT, "NOTICE"))}\n\n${readText(path.join(ROOT, "LICENSE"))}`,
+  ),
   ...BUNDLED.map(([title, file]) => section(title, readText(path.join(TEXTS, `${file}.txt`)))),
   ...[...libraries]
     .filter(([, text]) => text !== "")

@@ -32,6 +32,14 @@ Better Judge — интерфейс для решения задач в конт
 | Отправить  | `Ctrl+Shift+Enter` | `Cmd+Shift+Enter` |
 | Новый тест | `Ctrl+Alt+N`       | `Ctrl+N`          |
 
+## Лицензия
+
+Коротко: использовать, менять и встраивать Better Judge можно только в личных и других некоммерческих проектах. Коммерческое использование, в том числе в компаниях, сначала согласуй с автором: [iamnalinor](https://github.com/iamnalinor).
+
+Если публикуешь проект с Better Judge или передаёшь кому-то копию, целиком, частично или с изменениями, укажи автора, ссылку на [репозиторий](https://github.com/iamnalinor/better-judge) и на [лицензию](https://polyformproject.org/licenses/noncommercial/1.0.0) и сохрани строку `Required Notice` из [NOTICE](NOTICE).
+
+Условия определяет полный текст [PolyForm Noncommercial 1.0.0](LICENSE). Сторонние библиотеки и шрифты сохраняют свои лицензии.
+
 ---
 
-[Документация для разработчиков](docs/README.md) · [Лицензия PolyForm Noncommercial 1.0.0](LICENSE)
+[Документация для разработчиков](docs/README.md)
