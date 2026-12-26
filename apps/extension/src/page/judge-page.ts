@@ -4,6 +4,7 @@ import {
   parseContestId,
   participantPageUrl,
 } from "../domain/judge-address.ts";
+import { APP_TAG } from "./replace-page.ts";
 
 const MEMORY_KEY = "better-judge:contest";
 const CONTEST_FIELD = 'input[name="contest_id"]';
@@ -56,8 +57,10 @@ const hasJuryMarkup = (page: Document, url: URL): boolean =>
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type Seen = { readonly contestId: string; readonly entry: string; readonly name: string };
 
-/** eJudge puts the contest name in brackets: `login [Name]: section`. */
-export const contestName = (title: string): string => {
+/** eJudge puts the contest name in the title, in brackets: `login [Name]: section`. */
+export const contestName = (page: Document): string => {
+  // Better Judge changes the title of the page that it covers.
+  const title = page.querySelector<HTMLElement>(APP_TAG)?.dataset["title"] ?? page.title;
   const start = title.indexOf("[");
   const end = title.lastIndexOf("]");
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
@@ -112,7 +115,7 @@ export const readJudgePage = (
     return undefined;
   }
   const entry = `${instance.origin}${instance.entryPath}`;
-  const name = contestName(page.title);
+  const name = contestName(page);
   const visible = visibleContestId(page, url);
   if (visible === null) {
     return undefined;

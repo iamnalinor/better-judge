@@ -46,6 +46,16 @@ describe("judge page", () => {
     });
   });
 
+  test("reads the name of the page that Better Judge covers", () => {
+    const page = signedIn("Graphs");
+    readJudgePage(signIn("Graphs"), CLIENT, memory);
+    const cover = page.createElement("better-judge-app");
+    cover.dataset["title"] = page.title;
+    page.body.append(cover);
+    page.title = "A. Paths [hard] · Better Judge";
+    expect(readJudgePage(page, `${CLIENT}?SID=0123`, memory)).toEqual({ instance, contestId: "4" });
+  });
+
   test("remembers the contest after sign-in while its name stays the same", () => {
     readJudgePage(signIn("Graphs [2]"), CLIENT, memory);
     const url = `${CLIENT}?SID=0123&action=2`;

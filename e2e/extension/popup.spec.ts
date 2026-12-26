@@ -20,6 +20,7 @@ test("the popup opens the contest of the active tab", async ({ background, conte
   // The same place brings the original page back.
   const other = await openPopup(context, background, page);
   await expect.poll(other.text).toContain("Вернуться на сайт");
+  expect(await other.text()).toContain(full.name);
   await other.click();
   await expect(page.locator("better-judge-banner")).toBeVisible();
 });

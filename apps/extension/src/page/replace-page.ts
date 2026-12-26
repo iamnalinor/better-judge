@@ -52,6 +52,7 @@ const createFrame = (src: string) => {
   const isDark = matchMedia("(prefers-color-scheme: dark)").matches;
   const host = document.createElement(APP_TAG);
   host.style.cssText = `all:initial;position:fixed;inset:0;z-index:2147483647;visibility:visible;background:${isDark ? "#141414" : "#fafaf8"}`;
+  host.dataset["title"] = document.title;
   const frame = document.createElement("iframe");
   frame.style.cssText = "display:block;width:100%;height:100%;border:0";
   // A title would pop up as a hint over the whole app.

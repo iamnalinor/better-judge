@@ -15,7 +15,7 @@ export default defineUnlistedScript((): PageReport => {
     return {
       kind: "contest",
       isReplaced: document.querySelector(APP_TAG) !== null,
-      name: contestName(document.title),
+      name: contestName(document),
       search: appSearch(address),
     };
   }
