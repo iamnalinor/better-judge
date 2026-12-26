@@ -42,7 +42,7 @@ const detectPage = async (
   if (injection?.error !== undefined) {
     throw injectionError(injection.error);
   }
-  return parsePageReport(injection?.result);
+  return injection == null ? {kind:"system"} : parsePageReport(injection.result);
 };
 
 export const detectContest = async (
