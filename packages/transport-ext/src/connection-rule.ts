@@ -57,8 +57,8 @@ extension to the origin when the server drops the connection without a response.
 request, including a read, may leave a connection open for a later submission.
 
 Firefox can treat a new connection as reused, so there a POST also asks for `100 Continue`. Firefox
-never repeats a request once the server has sent anything back.
-See docs/adr/0001-extension-transport.md.
+never repeats a request once the server has sent anything back. If the server ignores the header or
+drops the connection before that reply, current Firefox can still send a POST up to 10 times.
 */
 export const createConnectionRules = (
   api: ExtensionApi,
