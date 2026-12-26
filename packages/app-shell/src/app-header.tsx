@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { ContestStatus } from "@better-judge/contract";
 
 import {
@@ -38,6 +40,8 @@ type HeaderBarProps = {
   readonly contestId: string | undefined;
   /** Course name of the contest. By default the header shows the title from the judge. */
   readonly contestTitle?: string | undefined;
+  /** Link to the original site next to the account. */
+  readonly siteLink?: ReactNode;
 };
 
 const BrandLink = ({ compact }: { readonly compact: boolean }) => {
@@ -101,7 +105,7 @@ const ContestLink = ({
   );
 };
 
-export const HeaderBar = ({ contestId, contestTitle }: HeaderBarProps) => {
+export const HeaderBar = ({ contestId, contestTitle, siteLink }: HeaderBarProps) => {
   const contestProps = contestId === undefined ? {} : { contestId };
 
   const app = useContestApp();
@@ -139,6 +143,7 @@ export const HeaderBar = ({ contestId, contestTitle }: HeaderBarProps) => {
         <div className="contents xl:col-start-3 xl:row-start-1 xl:flex xl:items-center xl:gap-x-5 xl:justify-self-end">
           <DeadlineBadge className="col-span-full flex pb-1 xl:pb-0" {...contestProps} />
           <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end md:col-start-3">
+            {siteLink}
             <AccountMenu {...contestProps} />
             <ThemeToggle />
           </div>

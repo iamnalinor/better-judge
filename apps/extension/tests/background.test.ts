@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { BANNER_SCRIPT_ID } from "../src/background/banner-registration.ts";
+import { BANNER_SCRIPT_ID } from "../src/background/page-scripts.ts";
 import { updateIconRules } from "../src/background/contest-icon.ts";
 import { startBackground } from "../src/background/start-background.ts";
 import { appSearch } from "../src/domain/app-address.ts";

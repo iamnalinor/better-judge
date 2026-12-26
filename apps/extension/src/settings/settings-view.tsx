@@ -11,7 +11,7 @@ import { type Site, useSites } from "./use-sites.ts";
 
 const SiteRow = ({
   onRevoke,
-  site: { hasBanner, isBuiltIn, pattern },
+  site: { hasBanner, isAutoOpen, isBuiltIn, pattern },
 }: {
   readonly onRevoke: () => Promise<void>;
   readonly site: Site;
@@ -28,7 +28,21 @@ const SiteRow = ({
         )}
       </div>
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
-        <SiteCheckbox isOn={hasBanner} label={`Показывать баннер на ${name}`} pattern={pattern} />
+        <SiteCheckbox
+          label={`Открывать автоматически контесты на ${name}`}
+          isOn={isAutoOpen}
+          pattern={pattern}
+          setting="auto-open"
+        />
+        Автооткрытие
+      </label>
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
+        <SiteCheckbox
+          label={`Показывать баннер на ${name}`}
+          isOn={hasBanner}
+          pattern={pattern}
+          setting="banner"
+        />
         Баннер
       </label>
       {!isBuiltIn && (
@@ -78,8 +92,9 @@ const Settings = () => {
         Сайты с доступом
       </h1>
       <p className="m-0 mt-2 text-subhead text-muted">
-        На этих сайтах расширение открывает контесты. Баннер предлагает открыть контест прямо на
-        странице eJudge. Чтобы добавить сайт, открой на нём контест и нажми на значок Better Judge.
+        На этих сайтах расширение открывает контесты. С автооткрытием страница входа в контест сразу
+        сменяется на Better Judge, а баннер предлагает открыть его кнопкой. Чтобы добавить сайт,
+        открой на нём контест и нажми на значок Better Judge.
       </p>
       {sites?.length === 0 && <Empty title="Пока ни одного сайта" />}
       {sites !== undefined && sites.length > 0 && (

@@ -4,16 +4,16 @@ import { parseAppAddress } from "./app-address.ts";
 
 export type BannerSetting = {
   readonly type: "setting";
-  readonly key: "banner";
+  readonly key: "banner" | "auto-open";
   readonly pattern: string;
   readonly isOn: boolean;
 };
 export type ExtensionMessage =
   | BannerSetting
-  | { readonly type: "open-app"; readonly search: string };
+  | { readonly type: "open-app" | "auto-open"; readonly search: string };
 export type ParsedMessage =
   | BannerSetting
-  | { readonly type: "open-app"; readonly address: JudgeAddress };
+  | { readonly type: "open-app" | "auto-open"; readonly address: JudgeAddress };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
@@ -26,16 +26,16 @@ export const parseMessage = (message: unknown): ParsedMessage | undefined => {
   const { type, key, pattern, isOn } = message;
   if (
     type === "setting" &&
-    key === "banner" &&
+    (key === "banner" || key === "auto-open") &&
     typeof pattern === "string" &&
     typeof isOn === "boolean"
   ) {
     return { type, key, pattern, isOn };
   }
   const search = message["search"];
-  if (typeof search !== "string" || message["type"] !== "open-app") {
+  if (typeof search !== "string" || (type !== "open-app" && type !== "auto-open")) {
     return undefined;
   }
   const parsed = parseAppAddress(search);
-  return parsed.kind === "ok" ? { type: "open-app", address: parsed.address } : undefined;
+  return parsed.kind === "ok" ? { type, address: parsed.address } : undefined;
 };

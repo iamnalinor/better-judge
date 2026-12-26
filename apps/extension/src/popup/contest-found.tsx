@@ -13,6 +13,7 @@ import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { readIntents } from "../storage/connection-intent.ts";
 import { CheckFailure, Checking } from "./checking.tsx";
+import { AutoOpenToggle } from "./auto-open-toggle.tsx";
 import { Message } from "./message.tsx";
 import { finishConnection, openApp } from "./open-pages.ts";
 
@@ -66,7 +67,8 @@ const ConnectSite = ({ page, retry }: { readonly page: FoundPage; readonly retry
         </Message>
       ) : (
         <Message title={contestTitle(page)}>
-          Чтобы открыть контест, разреши расширению доступ к {host}
+          Разреши доступ к {host}, и контесты этого сайта будут сами открываться в Better Judge.
+          Выключить это можно в любой момент
         </Message>
       )}
       <AccessButton
@@ -124,6 +126,7 @@ export const ContestFound = ({
       >
         Открыть в Better Judge
       </Button>
+      <AutoOpenToggle pattern={hostPattern(address.instance)} />
     </>
   );
 };

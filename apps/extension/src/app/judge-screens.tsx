@@ -18,10 +18,26 @@ import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
+import { SiteLink } from "./site-link.tsx";
 
 const routerAdapter = reactRouterAdapter("");
 
 const CourseContext = createContext<CoursePages | null>(null);
+/** The contest this page was opened for: some screens show none of their own. */
+const AddressContext = createContext<JudgeAddress | undefined>(undefined);
+
+const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) => {
+  const { contestId } = useParams<{ contestId?: string }>();
+  const address = use(AddressContext);
+  return (
+    address !== undefined && (
+      <SiteLink
+        address={contestId === undefined ? address : { ...address, contestId }}
+        isCompact={isCompact}
+      />
+    )
+  );
+};
 
 const Shell = () => {
   const { contestId } = useParams<{ contestId?: string }>();
@@ -32,7 +48,7 @@ const Shell = () => {
   const { title, failure } = useCourse(course, contestId);
   const copy = failure === undefined ? undefined : describeUiError(failure);
   return (
-    <AppFrame contestId={contestId} contestTitle={title}>
+    <AppFrame contestId={contestId} contestTitle={title} siteLink={<OriginalLink isCompact />}>
       {copy !== undefined && (
         <ErrorPanel compact summary={errorPanelSummary(copy)} title={copy.title} />
       )}
@@ -53,15 +69,20 @@ const Login = () => {
   return (
     <LoginView
       footnote={
-        <span className="text-footnote wrap-anywhere text-muted">
-          Вход на {judgeHost(instance)}
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <span className="text-footnote wrap-anywhere text-muted">
+            Вход на {judgeHost(instance)}
+          </span>
+          <OriginalLink />
+        </div>
       }
     />
   );
 };
 
-const ShellError = () => <RouteError header={<HeaderBar contestId={undefined} />} />;
+const ShellError = () => (
+  <RouteError header={<HeaderBar contestId={undefined} siteLink={<OriginalLink isCompact />} />} />
+);
 
 const createRouter = ({ contestId }: JudgeAddress) => {
   if (contestId !== undefined && location.hash === "") {
@@ -98,9 +119,11 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
   const { app, course, router } = screens;
   return (
     <ContestAppProvider app={app} router={routerAdapter}>
-      <CourseContext value={course}>
-        <RouterProvider router={router} />
-      </CourseContext>
+      <AddressContext value={address}>
+        <CourseContext value={course}>
+          <RouterProvider router={router} />
+        </CourseContext>
+      </AddressContext>
     </ContestAppProvider>
   );
 };

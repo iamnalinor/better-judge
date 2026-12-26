@@ -12,7 +12,7 @@ import { hasStoredSession } from "./stored-secrets";
 const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
 const binary = process.env["BJ_CHROMIUM"];
 
-const countBannerScripts = async (background: Worker): Promise<number> =>
+const countPageScripts = async (background: Worker): Promise<number> =>
   await background.evaluate(async () => {
     type Extension = {
       readonly chrome: {
@@ -77,8 +77,8 @@ export const test = standTest.extend<Fixtures>({
   },
   background: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-    // The banner appears only on pages opened after its registration.
-    await expect.poll(async () => await countBannerScripts(worker)).toBe(1);
+    // The banner and the automatic opening work only on pages opened after their registration.
+    await expect.poll(async () => await countPageScripts(worker)).toBe(2);
     await use(worker);
   },
   extensionUrl: async ({ background }, use) => {

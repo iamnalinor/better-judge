@@ -16,7 +16,10 @@ const sandboxPolicy = (html: string): string => {
 };
 
 /** Hosts of the local eJudge stands. `localhost` stays optional to test the permission request. */
-export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
+export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*", "http://native.localhost/*"];
+
+/** The same stands in the role of a site that opens in Better Judge by itself, on any port. */
+export const E2E_NATIVE_ORIGIN = "http://native.localhost";
 
 /** Test server with synthetic course pages, see `e2e/extension/course-site.ts`. */
 export const E2E_COURSE_ORIGIN = "http://127.0.0.1:8090";

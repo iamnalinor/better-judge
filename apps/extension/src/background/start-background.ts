@@ -2,6 +2,7 @@ import { safeDiagnostic } from "@better-judge/transport-ext";
 
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
+import { AUTO_OPEN_KEY, forgetAutoOpen, readAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
 import { appSearch } from "../domain/app-address.ts";
 import {
   BANNERS_KEY,
@@ -18,11 +19,11 @@ import {
   type IntentStorage,
   readIntents,
 } from "../storage/connection-intent.ts";
-import { type RegistrationApi, syncBannerScript } from "./banner-registration.ts";
+import { type RegistrationApi, syncAutoOpenScript, syncBannerScript } from "./page-scripts.ts";
 import { type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
-type Sender = { readonly id?: string; readonly url?: string };
+type Sender = { readonly id?: string; readonly tab?: {id?:number | undefined}; readonly url?: string };
 type Answer = true | { readonly error: string };
 
 export type BackgroundApi = SettingsStorage &
@@ -51,6 +52,7 @@ export type BackgroundApi = SettingsStorage &
       };
     };
     readonly tabs: {
+      readonly update: (id:number,tab:{url:string})=>Promise<unknown>;
       readonly create: (tab: { url: string }) => Promise<unknown>;
       readonly query: (query: object) => Promise<readonly { readonly id?: number | undefined }[]>;
       readonly sendMessage: (id: number, message: object) => Promise<unknown>;
@@ -108,6 +110,7 @@ const finishConnections = async (
       }
       await api.storage.session.remove(key);
       if (!opened.has(tabId) && (await isStillShown(api, { address, tabId }))) {
+        await setAutoOpen(api, hostPattern(address.instance), true);
         await openApp(api, address);
         opened.add(tabId);
       }
@@ -151,6 +154,8 @@ const bindEvents = (
         api,
         async (pattern) => await api.permissions.contains({ origins: [pattern] }),
       );
+      await forgetAutoOpen(api, async pattern => await api.permissions.contains({ origins: [pattern] }));
+      await syncAutoOpenScript(api, await readAutoOpen(api));
       const hidden = await readHiddenBanners(api);
       await syncBannerScript(api, hidden);
       // A tab that is still loading holds back its queue, so opening a contest has another one.
@@ -165,7 +170,7 @@ const bindEvents = (
     });
   };
   api.storage.local.onChanged.addListener((changes) => {
-    if (Object.hasOwn(changes, BANNERS_KEY)) {
+    if (Object.hasOwn(changes, BANNERS_KEY) || Object.hasOwn(changes, AUTO_OPEN_KEY)) {
       sync();
     }
   });
@@ -192,13 +197,13 @@ const bindEvents = (
 
 const changeSetting = async (
   api: BackgroundApi,
-  { pattern, isOn }: BannerSetting,
+  { key, pattern, isOn }: BannerSetting,
 ): Promise<void> => {
   const { origins = [] } = await api.permissions.getAll();
   if (!origins.includes(pattern)) {
     throw new Error(`permissions.contains(${pattern}): false`);
   }
-  await setBannerHidden(api, pattern, !isOn);
+  if (key === "auto-open") { await setAutoOpen(api, pattern,isOn); } else { await setBannerHidden(api, pattern, !isOn); }
 };
 
 /** Attach listeners synchronously so the browser can wake the background for any event. */
@@ -226,7 +231,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     }
     const isAllowed =
       parsed.type === "setting"
-        ? sender.url === api.runtime.getURL("/options.html")
+        ? sender.url === api.runtime.getURL("/options.html") || sender.url === api.runtime.getURL("/popup.html")
         : canOpen(parsed.address, sender, api.runtime.getURL("/"));
     if (!isAllowed) {
       return false;
@@ -235,6 +240,8 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       try {
         if (parsed.type === "setting") {
           await changeSetting(api, parsed);
+        } else if (parsed.type === "auto-open" && sender.tab?.id !== undefined) {
+          await api.tabs.update(sender.tab.id, { url: api.runtime.getURL("/app.html")+appSearch(parsed.address) });
         } else {
           await openApp(api, parsed.address);
         }

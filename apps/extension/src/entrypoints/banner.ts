@@ -5,12 +5,14 @@ import type { ExtensionMessage } from "../domain/messages.ts";
 
 import { appSearch } from "../domain/app-address.ts";
 import { hostPattern } from "../domain/judge-address.ts";
+import { keepReturn } from "../page/auto-open.ts";
 import { showBanner } from "../page/banner.ts";
 import { readJudgePage } from "../page/judge-page.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript(() => {
+  keepReturn(location, history, tabMemory);
   const address = readJudgePage(document, location.href, tabMemory);
   if (address === undefined) {
     return;

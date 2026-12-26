@@ -122,6 +122,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       query: async () => await reply(tabs),
       sendMessage: async (_id: number, _message: object) => await reply<unknown>(undefined),
       get: async (_id: number) => await reply({ url: "https://judge.example/cgi-bin/new-client" }),
+      update: async () => await reply(undefined),
       create: async ({ url }: { url: string }) => {
         await Promise.resolve();
         opened.push(url);
