@@ -21,32 +21,68 @@ const isDismissed = (memory: Pick<Storage, "getItem">): boolean => {
   }
 };
 
+const SVG = "http://www.w3.org/2000/svg";
+
+const createIcon = (page: Document, viewBox: number, size: number, line: string): SVGSVGElement => {
+  const icon = page.createElementNS(SVG, "svg");
+  icon.setAttribute("viewBox", `0 0 ${viewBox} ${viewBox}`);
+  icon.setAttribute("aria-hidden", "true");
+  icon.style.cssText = `display:block;flex:none;width:${size}px;height:${size}px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round`;
+  const path = page.createElementNS(SVG, "path");
+  path.setAttribute("d", line);
+  icon.append(path);
+  return icon;
+};
+
+/** One surface in the color of the logo, `--brand-mark`: the judge's page has none of our styles. */
+const CARD =
+  "display:flex;align-items:center;border-radius:12px;background:#a14e17;color:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .1),0 10px 28px rgb(0 0 0 / .2);font:600 14px/20px system-ui,sans-serif";
+const BUTTON =
+  "display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;outline-offset:-4px";
+
+/** Inline styles have no `:hover`. */
+const addHover = (button: HTMLElement): void => {
+  button.addEventListener("pointerenter", () => {
+    button.style.setProperty("background", "rgb(255 255 255 / .12)");
+  });
+  button.addEventListener("pointerleave", () => {
+    button.style.setProperty("background", "transparent");
+  });
+};
+
 const createCard = (page: Document, onOpen: () => void, onClose: () => void): HTMLElement => {
-  const card = createStyled(
-    page,
-    "div",
-    "display:flex;align-items:center;gap:4px;padding:6px;border:1px solid #e4e4e1;border-radius:12px;background:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .06),0 12px 32px rgb(0 0 0 / .16);font:600 14px/20px system-ui,sans-serif",
-  );
+  const card = createStyled(page, "div", CARD);
   const open = createStyled(
     page,
     "button",
-    "margin:0;padding:8px 14px;border:0;border-radius:8px;background:#1c1c1e;color:#fff;font:inherit;cursor:pointer",
+    `${BUTTON};gap:8px;padding:0 13px 0 11px;border-radius:12px 0 0 12px;white-space:nowrap`,
   );
   open.type = "button";
-  open.textContent = "Открыть в Better Judge";
+  const logo = createIcon(page, 32, 26, "M8.5 11.2L14.2 16L8.5 20.8M16.5 21H23.5");
+  logo.style.setProperty("stroke-width", "3");
+  open.append(logo, "Открыть в Better Judge");
   open.addEventListener("click", onOpen);
+  addHover(open);
+  const divider = createStyled(
+    page,
+    "span",
+    "width:1px;height:20px;background:rgb(255 255 255 / .22)",
+  );
   const close = createStyled(
     page,
     "button",
-    "margin:0;width:32px;height:36px;padding:0;border:0;border-radius:8px;background:transparent;color:#5f5f63;font:400 20px/1 system-ui,sans-serif;cursor:pointer",
+    `${BUTTON};padding:0 14px;border-radius:0 12px 12px 0`,
   );
   close.type = "button";
-  close.textContent = "×";
+  const cross = createIcon(page, 14, 14, "M3 3l8 8M11 3l-8 8");
+  cross.style.setProperty("stroke-width", "1.7");
+  close.append(cross);
   close.ariaLabel = "Скрыть";
   close.addEventListener("click", onClose);
+  addHover(close);
   card.role = "region";
   card.ariaLabel = "Better Judge";
-  card.append(open, close);
+  card.append(open, divider, close);
   return card;
 };
 
