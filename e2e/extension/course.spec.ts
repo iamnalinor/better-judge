@@ -2,19 +2,15 @@ import { expect, type Page } from "@playwright/test";
 
 import { full, problemA, signIn } from "../live/participant";
 import { picture, test, uploadSolution } from "./browser";
-import { type CoursePage, DEADLINES, startCourseSite, student } from "./course-site";
+import {
+  type CoursePage,
+  DEADLINE_STATES,
+  DEADLINES,
+  LABELS,
+  startCourseSite,
+  student,
+} from "./course-site";
 
-const LABELS: Record<keyof typeof DEADLINES, RegExp | undefined> = {
-  "more-than-a-day": /^До \d+ \p{L}+, \d\d:\d\d$/u,
-  "less-than-a-day": /^Осталось \d:\d\d:\d\d$/u,
-  "penalty-075": /^До \d+ \p{L}+, \d\d:\d\d со штрафом ×0,75$/u,
-  "penalty-075-last-day": /^Осталось \d+:\d\d:\d\d для загрузки со штрафом ×0,75$/u,
-  "penalty-05": /^Загрузка со штрафом ×0,5$/u,
-  "no-deadline": undefined,
-  "course-pages-down": undefined,
-};
-
-const names = Object.keys(DEADLINES) as (keyof typeof DEADLINES)[];
 const visibleDeadline = (app: Page) =>
   app.locator("header span[title^='Дедлайн']").filter({ visible: true });
 
@@ -23,10 +19,10 @@ const openCourse = async (app: Page, extensionUrl: string, origin: string): Prom
   await app.goto(`${extensionUrl}app.html?server=${server}&contest=${full.id}`);
   await signIn(app, student);
   await expect(app.getByRole("button", { name: `Выйти (${student.name})` })).toBeVisible();
-  await expect(app.getByRole("tabpanel", { name: "Описание" })).toContainText("Input format");
+  await expect(app.getByRole("tabpanel", { name: "Описание" })).toContainText("Память 64");
 };
 
-for (const name of names) {
+for (const name of DEADLINE_STATES) {
   test(`shows the course pages: ${name}`, async ({ context, extensionUrl, judge }) => {
     const state: CoursePage = DEADLINES[name];
     const site = await startCourseSite(judge, state);

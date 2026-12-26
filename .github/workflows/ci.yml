@@ -235,11 +235,18 @@ jobs:
       - run: bun run tsc -b
       - run: bun run --cwd apps/mock assets
       - run: bun run --cwd e2e playwright install --with-deps chromium webkit
-      - name: Test the stand, provider and participant app
+      - name: Build the test version of the extension
+        env:
+          WXT_E2E: "1"
+        run: |
+          bun run --cwd apps/extension assets
+          bun run --cwd apps/extension wxt build --browser chrome
+      - name: Test the stand, provider, participant app and extension
         env:
           IMAGE: ${{ steps.image.outputs.name }}
           BJ_PROVIDER_LIVE: "1"
           BJ_APP_LIVE: "1"
+          BJ_EXTENSION_LIVE: "1"
         run: |
           bash e2e/ejudge/run-stand.sh "$IMAGE"
           EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"

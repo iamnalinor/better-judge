@@ -48,3 +48,7 @@ fi
 if [[ ${BJ_APP_LIVE:-0} == 1 ]]; then
   bun run --cwd e2e test:live
 fi
+
+if [[ ${BJ_EXTENSION_LIVE:-0} == 1 ]]; then
+  bun run --cwd e2e test:extension
+fi

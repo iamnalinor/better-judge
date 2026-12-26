@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:live": "playwright test",
+    "test:extension": "playwright test --config extension/playwright.config.ts",
     "test:fixtures": "playwright test --config fixtures/playwright.config.ts"
   },
   "devDependencies": {

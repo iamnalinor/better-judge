@@ -64,7 +64,8 @@ export const openPopup = async (
     evaluated.parse(await send("Runtime.evaluate", { expression })).result.value ?? "";
   return {
     click: async () => {
-      await evaluate("document.querySelector('button').click()");
+      // The first button opens the settings, the main one is at the bottom.
+      await evaluate("[...document.querySelectorAll('button')].at(-1).click()");
     },
     text: async () => await evaluate("document.body.innerText"),
     picture: async (name) => {

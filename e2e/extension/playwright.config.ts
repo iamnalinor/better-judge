@@ -9,6 +9,8 @@ const stands = [
   { tag: "v3.14.0", port: 8081 },
 ];
 const selected = env["EJUDGE_TAG"];
+/** The address of the selected stand, when it is not from docker/compose.yml. */
+const address = env["EJUDGE_URL"];
 
 /** Runs the test build of the extension against the local eJudge stands, see docs/extension.md. */
 export default defineConfig({
@@ -17,7 +19,10 @@ export default defineConfig({
   testIgnore: "firefox/**",
   projects: stands
     .filter(({ tag }) => selected === undefined || tag === selected)
-    .map(({ tag, port }) => ({ name: tag, metadata: { tag, origin: `http://127.0.0.1:${port}` } })),
+    .map(({ tag, port }) => ({
+      name: tag,
+      metadata: { tag, origin: address ?? `http://127.0.0.1:${port}` },
+    })),
   workers: 1,
   retries: 0,
   timeout: 90_000,

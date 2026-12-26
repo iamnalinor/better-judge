@@ -83,7 +83,7 @@ for (const answer of ["allow", "refuse"] as const) {
   }) => {
     const local = judge.replace("127.0.0.1", "localhost");
     await openPopup(firefox, extensionUrl, local);
-    await expect.poll(async () => await popupText(firefox)).toContain(`Контест ${full.id}`);
+    await expect.poll(async () => await popupText(firefox)).toContain(full.name);
     expect(await popupText(firefox)).toContain(new URL(local).host);
     // The button is at the bottom of the popup.
     await clickBrowser(firefox, "browser.webextension-popup-browser", 36);

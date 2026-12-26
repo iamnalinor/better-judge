@@ -32,6 +32,19 @@ export const DEADLINES = {
   "course-pages-down": { isDown: true },
 } as const satisfies Record<string, CoursePage>;
 
+export const DEADLINE_STATES = Object.keys(DEADLINES) as (keyof typeof DEADLINES)[];
+
+/** What the header says in each state, or nothing at all. */
+export const LABELS: Record<keyof typeof DEADLINES, RegExp | undefined> = {
+  "more-than-a-day": /^До \d+ \p{L}+, \d\d:\d\d$/u,
+  "less-than-a-day": /^Осталось \d:\d\d:\d\d$/u,
+  "penalty-075": /^До \d+ \p{L}+, \d\d:\d\d со штрафом ×0,75$/u,
+  "penalty-075-last-day": /^Осталось \d+:\d\d:\d\d для загрузки со штрафом ×0,75$/u,
+  "penalty-05": /^Загрузка со штрафом ×0,5$/u,
+  "no-deadline": undefined,
+  "course-pages-down": undefined,
+};
+
 /** A synthetic student: the stand knows this login as `bj-alice`. */
 export const student = { ...alice, login: "hse26101991", name: "Тестов Альфа Бета" };
 const TASKS = ["02-7", "02-8", "02-11", "02-12"];

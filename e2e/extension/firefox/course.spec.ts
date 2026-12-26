@@ -1,0 +1,46 @@
+import { expect } from "@playwright/test";
+
+import { full } from "../../live/participant";
+import {
+  type CoursePage,
+  DEADLINE_STATES,
+  DEADLINES,
+  LABELS,
+  startCourseSite,
+  student,
+} from "../course-site";
+import { appUrl, signIn, test } from "./browser";
+
+const DEADLINE =
+  "return [...document.querySelectorAll('header span[title^=\"Дедлайн\"]')].filter((e) => e.offsetWidth > 0).map((e) => e.innerText.trim()).join('|');";
+
+for (const name of DEADLINE_STATES) {
+  test(`shows the course pages: ${name}`, async ({ extensionUrl, firefox, judge }) => {
+    const state: CoursePage = DEADLINES[name];
+    const site = await startCourseSite(judge, state);
+    const isUp = state.isDown !== true;
+    try {
+      await firefox.open(appUrl(extensionUrl, site.origin));
+      await signIn(firefox, student);
+      await expect.poll(firefox.text).toContain("Память 64");
+      await expect.poll(firefox.text).toContain(isUp ? "ДЗ 2. Массивы и строки" : full.name);
+      for (const width of [1440, 900, 500]) {
+        await firefox.command("WebDriver:SetWindowRect", { width, height: 900 });
+        await expect
+          .poll(async () => String(await firefox.run(DEADLINE)))
+          .toMatch(LABELS[name] ?? /^$/u);
+        expect(
+          await firefox.run(
+            "const page = document.documentElement; return page.scrollWidth - page.clientWidth;",
+          ),
+        ).toBe(0);
+      }
+      await firefox.click("header a", "Результаты");
+      await expect
+        .poll(firefox.text)
+        .toContain(isUp ? "Примеров Х. Я." : "Неожиданный ответ сервера");
+    } finally {
+      site.close();
+    }
+  });
+}
