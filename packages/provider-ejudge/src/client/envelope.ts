@@ -128,6 +128,7 @@ function reject(value: unknown, action: string, requiresJudgeRejection = false):
     "judge rejected request",
     {
       reason: row[1],
+      code: row[1],
       userMessage: isDeniedLogin ? "Сервер отказал во входе" : row[3],
       ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
     },
