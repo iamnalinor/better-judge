@@ -3,6 +3,7 @@ import type { JSX, ReactNode } from "react";
 import type {
   ContestRef,
   Language,
+  LanguageFamily,
   LanguageId,
   ProblemId,
   ResourceLimits,
@@ -78,6 +79,7 @@ export type WorkspaceEditorCardProps = {
   readonly onSelectLang: (id: LanguageId, code?: string) => void;
   readonly code: string;
   readonly onCodeChange: (value: string) => void;
+  readonly onHoldUpload: (code: string, family: LanguageFamily) => void;
   readonly draftKey: string;
   readonly submittable: boolean;
   readonly running: boolean;
@@ -181,6 +183,7 @@ export const WorkspaceEditorCard = ({
   onCheckRuns,
   onCodeChange,
   onDismissSubmitError,
+  onHoldUpload,
   onSelectLang,
   onSubmit,
   onRun,
@@ -190,7 +193,13 @@ export const WorkspaceEditorCard = ({
   ...actionProps
 }: WorkspaceEditorCardProps): JSX.Element => {
   const activeLanguage = languages.find((item) => item.id === selectedLangId) ?? languages[0];
-  const handleLoaded = useLoadedFile({ activeLanguage, languages, onCodeChange, onSelectLang });
+  const handleLoaded = useLoadedFile({
+    activeLanguage,
+    languages,
+    onCodeChange,
+    onHoldUpload,
+    onSelectLang,
+  });
   useWorkspaceShortcuts({ isEnabled: renderEditor === undefined, onAddTest, onRun, onSubmit });
 
   const actions = (
