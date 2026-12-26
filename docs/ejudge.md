@@ -57,6 +57,41 @@ The publication workflow runs these checks on the built image before uploading i
 
 The weekly run and a manual dispatch on `main` both pull the current Debian base and rerun all build steps, including APT installation. Ordinary pushes to `main` reuse cached build layers. The workflow summary lists the registry reference with the digest of each image that passed the stand tests. Pass that exact reference to `docker run` to reproduce the tested setup.
 
+## Lost submission receipts
+
+If a connection drops after the server has read a POST, the browser can send it again without telling the page. Current Firefox makes up to 10 attempts. The page sees only the last reply or a network error. On 3.10.3 and 3.14.0 the first copy of `submit-run` creates a run. An immediate repeat gets HTTP 200 with `ERR_DUPLICATE_SUBMIT` (82) and creates nothing. The error does not name the existing run. eJudge compares a submission only with the participant's last run on the same problem, by language, size and SHA-1. After A and B, another A is accepted as new.
+
+[The provider](../packages/provider-ejudge/src/session/submit-recovery.ts) looks for the run after error 82, a network error or an unreadable reply to `submit-run`. It only reads and never sends the solution again.
+
+1. `list-runs-json` with `prob_id` returns run IDs, times in whole seconds and `server_time`. It has no language.
+2. `run-status-json` adds `lang_id` and `run_time_us`.
+3. `download-run` returns the stored source byte for byte. The provider also accepts the source without its byte order mark, because `ignore_bom` removes it.
+
+A run belongs to the submission if its problem, language and source match and it appeared after the submission started. The start is `server_time` minus the time elapsed in the browser, so a wrong clock on the participant's computer does not matter. Runs that this session listed before the submission or already returned for another one are excluded.
+
+| What the search shows                                          | Result of `submit`                                                                                                |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Exactly one such run                                           | Its ID, as in an ordinary receipt                                                                                 |
+| Error 82 and no such run                                       | `ERR_DUPLICATE_SUBMIT`. The message says that the same solution was sent earlier and no other run was created     |
+| Error 82 and a failed or inconclusive search                   | `ERR_DUPLICATE_SUBMIT`. The message says that the server already has the same solution and points to the run list |
+| No receipt and no such run, or a failed or inconclusive search | `submitOutcomeUnknown`                                                                                            |
+| The caller cancelled                                           | `AbortError`, with no further requests                                                                            |
+
+After error 82 one successful read of the list is enough. After a lost connection the server can still be working, so the provider reads the list at once, then after pauses of 1 and 2 seconds. Failed reads follow the same schedule. The whole search takes at most 10 seconds and 10 requests. It gives up when more than three recent runs need checking or several of them match.
+
+Some cases stay out of reach.
+
+- `server_time` has no fraction. An identical run sent from another tab or the eJudge site during the submission or up to about a second before it looks like the submission's own, unless this session has already listed it. It is still the participant's run with the same source.
+- Sources are hidden when `team_enable_src_view` is off, as in BJ Minimal. The provider then does not guess and reports the original error.
+- eJudge checks the contest end, deadline, run quota and attempt limit before it looks for duplicates. If the first copy used the last attempt, the repeat gets `ERR_PROB_TOO_MANY_ATTEMPTS` instead of error 82. The provider does not search after such errors.
+
+[The live tests](../packages/provider-ejudge/tests/live/submit-recovery.test.ts) put a TCP proxy in front of the stand. It withholds eJudge's reply to an accepted submission, then either resets the connection or sends the same bytes again. With both containers running, use this command.
+
+```sh
+EJ_BASE_3_10_3=http://127.0.0.1:8080 EJ_BASE_3_14_0=http://127.0.0.1:8081 \
+  bun --cwd packages/provider-ejudge test:live
+```
+
 ## Sandbox and runtime
 
 On a stock Linux Docker Engine, the images use Docker's default capabilities and security profiles. Here is the equivalent 3.10.3 invocation with the same resource limits as Compose. For 3.14.0 use `better-judge-ejudge:3.14.0` and port 8081.

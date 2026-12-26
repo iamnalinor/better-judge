@@ -149,11 +149,24 @@ describe("public provider retry policy", () => {
 
   it.each([false, true])("never resends a submission when retryable=%s", async (retryable) => {
     const { session, send } = await opened();
-    send.mockRejectedValue(providerError({ kind: "offline", retryable }, undefined));
-    await expect(
-      session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
-    ).rejects.toMatchObject({ kind: "submitOutcomeUnknown", retryable: false });
-    expect(send).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    try {
+      send.mockRejectedValue(providerError({ kind: "offline", retryable }, undefined));
+      const [result] = await Promise.allSettled([
+        session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
+        vi.runAllTimersAsync(),
+      ]);
+      expect(result).toMatchObject({
+        status: "rejected",
+        reason: { kind: "submitOutcomeUnknown", retryable: false },
+      });
+      expect(send.mock.calls.map(([{ body }]) => body?.get("action"))).toEqual([
+        "submit-run",
+        ...Array.from({ length: retryable ? 3 : 1 }, () => "list-runs-json"),
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a timeout before sending as timeout without retrying or claiming unknown outcome", async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 
 import {
   type HttpResponse,
@@ -27,6 +27,8 @@ const input = { problemId: problemId("1"), languageId: languageId("2"), source: 
 function response(body: string, type = "text/json"): HttpResponse {
   return new Response(body, { status: 200, headers: { "content-type": type } });
 }
+const sentActions = (send: Mock<Transport["send"]>) =>
+  send.mock.calls.map(([request]) => request.body?.get("action"));
 describe("participant replies", () => {
   it.each([
     ["ERR_CONTEST_NOT_STARTED", "contestNotRunning"],
@@ -372,22 +374,15 @@ describe("submission transport", () => {
         prob_id: 1,
         status: 0,
       }));
-      const send = vi.fn<Transport["send"]>();
+      // eslint-disable-next-line @typescript-eslint/require-await -- The stand computes replies synchronously.
+      const send = vi.fn<Transport["send"]>(async () =>
+        response(JSON.stringify({ ok: true, result: { runs } })),
+      );
       if (mode === "timeout") {
         send.mockRejectedValueOnce(providerError({ kind: "timeout", retryable: true }, undefined));
       } else {
         send.mockResolvedValueOnce(response('{"ok":true,"result":'));
       }
-      send.mockResolvedValueOnce(
-        response(
-          JSON.stringify({
-            ok: true,
-            result: {
-              runs,
-            },
-          }),
-        ),
-      );
       const api = submissions(
         client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() }),
       );
@@ -395,7 +390,7 @@ describe("submission transport", () => {
         kind: "submitOutcomeUnknown",
         retryable: false,
       });
-      expect(send).toHaveBeenCalledTimes(1);
+      expect(sentActions(send).filter((action) => action === "submit-run")).toHaveLength(1);
       expect(
         (await reconcileSubmit(api, { problemId: input.problemId, from: 2001, to: 3000 })).map(
           (r) => r.id,
@@ -429,11 +424,14 @@ describe("submission transport", () => {
       ]) {
         send.mockClear();
         send.mockResolvedValueOnce(new Response(body, { status }));
+        send.mockResolvedValueOnce(
+          response('{"ok":false,"error":{"num":148,"symbol":"ERR_INV_SESSION"}}'),
+        );
         await expect(submit()).rejects.toMatchObject({
           kind: "submitOutcomeUnknown",
           retryable: false,
         });
-        expect(send).toHaveBeenCalledTimes(1);
+        expect(sentActions(send)).toEqual([action, "list-runs-json"]);
       }
       send.mockResolvedValueOnce(
         Response.json(
