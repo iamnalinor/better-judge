@@ -1,3 +1,5 @@
+import type { ContestStatus } from "@better-judge/contract";
+
 import {
   AccountMenu,
   BrandMark,
@@ -34,6 +36,8 @@ export const LoginHeader = () => (
 
 type HeaderBarProps = {
   readonly contestId: string | undefined;
+  /** Course name of the contest. By default the header shows the title from the judge. */
+  readonly contestTitle?: string | undefined;
 };
 
 const BrandLink = ({ compact }: { readonly compact: boolean }) => {
@@ -59,16 +63,51 @@ const BrandLink = ({ compact }: { readonly compact: boolean }) => {
   );
 };
 
-export const HeaderBar = ({ contestId }: HeaderBarProps) => {
+const ContestLink = ({
+  contestId,
+  status: { problems },
+  title,
+}: {
+  readonly contestId: string;
+  readonly status: ContestStatus;
+  readonly title: string;
+}) => {
   const router = useRouterAdapter();
   const Link = router.Link;
+  const first = problems[0];
+  return (
+    <>
+      <span aria-hidden="true" className="hidden text-faint lg:inline">
+        /
+      </span>
+      <span className="flex min-w-0 items-baseline gap-2 text-subhead">
+        <Link
+          className="flex min-w-0 items-baseline gap-2 rounded-md transition-opacity hover:opacity-75"
+          onFocus={preloadMonaco}
+          onMouseEnter={preloadMonaco}
+          title={first === undefined ? title : `К задаче ${first.shortName}. ${first.title}`}
+          to={
+            first === undefined
+              ? contestHref.runs(router.basePath, contestId)
+              : contestHref.problem(router.basePath, contestId, first.id)
+          }
+        >
+          <span className="hidden font-semibold text-muted lg:inline">{contestId}</span>
+          <FadingText className="min-w-0 text-ink">{title}</FadingText>
+        </Link>
+        <ContestProgressBadge contestId={contestId} />
+      </span>
+    </>
+  );
+};
+
+export const HeaderBar = ({ contestId, contestTitle }: HeaderBarProps) => {
   const contestProps = contestId === undefined ? {} : { contestId };
 
   const app = useContestApp();
   const status = useContestStatusQuery(
     contestId === undefined ? undefined : { instance: app.instance, contestId },
   ).data;
-  const first = status?.problems[0];
 
   return (
     <header
@@ -77,37 +116,16 @@ export const HeaderBar = ({ contestId }: HeaderBarProps) => {
     >
       <ConnectionBanner />
       <div
-        className={`${LAYOUT_EDGE} grid min-h-15 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:gap-x-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-6`}
+        className={`${LAYOUT_EDGE} grid min-h-15 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:gap-x-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <BrandLink compact={contestId !== undefined} />
           {status !== undefined && contestId !== undefined && (
-            <>
-              <span aria-hidden="true" className="hidden text-faint lg:inline">
-                /
-              </span>
-              <span className="flex min-w-0 items-baseline gap-2 text-subhead">
-                <Link
-                  className="flex min-w-0 items-baseline gap-2 rounded-md transition-opacity hover:opacity-75"
-                  onFocus={preloadMonaco}
-                  onMouseEnter={preloadMonaco}
-                  title={
-                    first === undefined
-                      ? status.title
-                      : `К задаче ${first.shortName}. ${first.title}`
-                  }
-                  to={
-                    first === undefined
-                      ? contestHref.runs(router.basePath, contestId)
-                      : contestHref.problem(router.basePath, contestId, first.id)
-                  }
-                >
-                  <span className="hidden font-semibold text-muted lg:inline">{contestId}</span>
-                  <FadingText className="min-w-0 text-ink">{status.title}</FadingText>
-                </Link>
-                <ContestProgressBadge contestId={contestId} />
-              </span>
-            </>
+            <ContestLink
+              contestId={contestId}
+              status={status}
+              title={contestTitle ?? status.title}
+            />
           )}
         </div>
         {status !== undefined && (
@@ -119,13 +137,14 @@ export const HeaderBar = ({ contestId }: HeaderBarProps) => {
           </div>
         )}
         <div className="flex items-center gap-x-3 justify-self-end md:col-start-3 md:row-start-1 lg:gap-x-5">
-          <DeadlineBadge className="hidden md:flex xl:hidden" compact {...contestProps} />
           <DeadlineBadge className="hidden xl:flex" {...contestProps} />
           <div className="flex items-center gap-2">
             <AccountMenu {...contestProps} />
             <ThemeToggle />
           </div>
         </div>
+        {/* A penalty label is too long to share a narrow row with the tabs and the account. */}
+        <DeadlineBadge className="col-span-full flex pb-1 xl:hidden" {...contestProps} />
       </div>
     </header>
   );

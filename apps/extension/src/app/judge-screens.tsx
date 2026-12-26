@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, use, useEffect, useState } from "react";
 import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
 
 import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-shell";
@@ -12,15 +12,19 @@ import {
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
-import { createJudgeApp } from "./create-judge-app.ts";
+import { useCourse } from "./course.ts";
+import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { InsecureNotice } from "./insecure-notice.tsx";
 
 const routerAdapter = reactRouterAdapter("");
 
+const CourseContext = createContext<CoursePages | undefined>(undefined);
+
 const Shell = () => {
   const { contestId } = useParams<{ contestId?: string }>();
+  const { title } = useCourse(use(CourseContext), contestId);
   return (
-    <AppFrame contestId={contestId}>
+    <AppFrame contestId={contestId} contestTitle={title}>
       {contestId === undefined ? (
         <Outlet />
       ) : (
@@ -65,14 +69,15 @@ const createRouter = ({ contestId }: JudgeAddress) => {
 
 export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {
   const [screens, setScreens] = useState<{
+    readonly course: CoursePages;
     readonly app: ReturnType<typeof createJudgeApp>["app"];
     readonly router: ReturnType<typeof createRouter>;
   }>();
   useEffect(() => {
-    const { app, dispose } = createJudgeApp(address.instance);
+    const { app, course, dispose } = createJudgeApp(address.instance);
     const router = createRouter(address);
     // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
-    setScreens({ app, router });
+    setScreens({ app, course, router });
     return () => {
       router.dispose();
       dispose();
@@ -82,10 +87,12 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
   if (screens === undefined) {
     return null;
   }
-  const { app, router } = screens;
+  const { app, course, router } = screens;
   return (
     <ContestAppProvider app={app} router={routerAdapter}>
-      <RouterProvider router={router} />
+      <CourseContext value={course}>
+        <RouterProvider router={router} />
+      </CourseContext>
     </ContestAppProvider>
   );
 };
