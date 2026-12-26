@@ -64,12 +64,15 @@ const readMessages = async function* (socket: Socket): AsyncGenerator<unknown, v
   }
 };
 
-const preferences = (port: number): string =>
+/**
+Mozilla turns Happy Eyeballs on for release users through a remote rollout, so a profile gets it
+only after the browser has been online. The test sets it explicitly and changes nothing else.
+*/
+const preferences = (port: number, hasHappyEyeballs: boolean): string =>
   Object.entries({
     "marionette.port": port,
-    "browser.shell.checkDefaultBrowser": false,
-    "datareporting.policy.dataSubmissionEnabled": false,
-    "network.proxy.type": 0,
+    "remote.prefs.recommended": false,
+    "network.http.happy_eyeballs_enabled": hasHappyEyeballs,
   })
     .map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`)
     .join("");
@@ -96,10 +99,17 @@ export const launchFirefox = async (
     profile,
     port,
     certificate,
-  }: { extension: string; profile: string; port: number; certificate: FirefoxCertificate },
+    hasHappyEyeballs,
+  }: {
+    extension: string;
+    profile: string;
+    port: number;
+    certificate: FirefoxCertificate;
+    hasHappyEyeballs: boolean;
+  },
 ): Promise<RunningBrowser> => {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- The profile is a temporary directory created by the test.
-  await writeFile(path.join(profile, "user.js"), preferences(port));
+  await writeFile(path.join(profile, "user.js"), preferences(port, hasHappyEyeballs));
   const firefox = spawn(binary, ["--headless", "--marionette", "--profile", profile], {
     stdio: "ignore",
     // Newer versions let Marionette run privileged scripts only with this variable.

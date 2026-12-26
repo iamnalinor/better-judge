@@ -33,10 +33,7 @@ export const buildExtension = async (directory: string, config: ExtensionConfig)
     path.join(directory, "page.js"),
   ]);
   const files = {
-    "manifest.json": JSON.stringify({
-      ...MANIFEST,
-      permissions: [...MANIFEST.permissions, ...(config.isPredictionDisabled ? ["privacy"] : [])],
-    }),
+    "manifest.json": JSON.stringify(MANIFEST),
     "config.json": JSON.stringify(config),
     "app.html": '<!doctype html><script type="module" src="page.js"></script>',
     "background.js":

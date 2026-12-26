@@ -13,8 +13,6 @@ export type ExtensionConfig = {
   readonly scenarios: readonly Scenario[];
   /** Answers normally: bodies, redirects, timeouts. */
   readonly plainOrigin: string;
-  /** Turns off the browser's preconnects, which the rule cannot cover in Firefox. */
-  readonly isPredictionDisabled: boolean;
   /** Has no host permission. */
   readonly foreignOrigin: string;
 };

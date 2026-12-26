@@ -35,6 +35,9 @@ const connectionRule = (origin: string, extensionHost: string): ConnectionRule =
 Returns a function that resolves once every request from this extension to the origin asks the
 server to close the connection. Browsers silently repeat a POST when a reused connection drops,
 so no request, including a read, may leave a connection open for a later submission.
+
+This is enough in Chromium but not in Firefox, which can repeat a POST on a new connection too.
+See docs/adr/0001-extension-transport.md.
 */
 export const createConnectionRules = (
   api: ExtensionApi,
