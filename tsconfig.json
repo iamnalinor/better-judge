@@ -45,6 +45,9 @@
     },
     {
       "path": "./packages/ui/tsconfig.build.json"
+    },
+    {
+      "path": "./packages/app-shell/tsconfig.build.json"
     }
   ]
 }

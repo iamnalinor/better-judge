@@ -1,0 +1,87 @@
+import {
+  test as base,
+  type BrowserContext,
+  chromium,
+  expect,
+  type Page,
+  type Worker,
+} from "@playwright/test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+
+import { manifest } from "../ejudge/stand-manifest";
+
+const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
+const binary = process.env["BJ_CHROMIUM"];
+const EXPOSED_SESSION = /\bSID[=:]|\bEJSID\b/u;
+
+type Fixtures = {
+  readonly judge: string;
+  readonly context: BrowserContext;
+  readonly background: Worker;
+  readonly extensionUrl: string;
+};
+
+/** Everything an extension keeps outside the memory of its pages. */
+const storedData = async (background: Worker, page: Page): Promise<string> => {
+  const own = await background.evaluate(async () => {
+    type ExtensionGlobal = {
+      readonly chrome: {
+        readonly storage: Record<"local" | "session", { get: (keys: null) => Promise<object> }>;
+      };
+    };
+    const { storage } = (globalThis as unknown as ExtensionGlobal).chrome;
+    return JSON.stringify(await Promise.all([storage.local.get(null), storage.session.get(null)]));
+  });
+  const web = JSON.stringify(
+    await page.evaluate(() => [
+      Object.entries(globalThis.localStorage),
+      Object.entries(globalThis.sessionStorage),
+    ]),
+  );
+  return `${own}${web}${page.url()}`;
+};
+
+export const expectNoSecrets = async (background: Worker, page: Page): Promise<void> => {
+  const data = await storedData(background, page);
+  expect(EXPOSED_SESSION.test(data)).toBe(false);
+  expect(manifest.users.some((user) => data.includes(user.password))).toBe(false);
+};
+
+export const test = base.extend<Fixtures>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
+  judge: async ({}, use, info) => {
+    await use(z.string().parse(info.project.metadata["origin"]));
+  },
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
+  context: async ({}, use) => {
+    const profile = await mkdtemp(path.join(tmpdir(), "better-judge-"));
+    const context = await chromium.launchPersistentContext(profile, {
+      ...(binary === undefined ? { channel: "chromium" } : { executablePath: binary }),
+      args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`],
+      viewport: { width: 1440, height: 950 },
+      deviceScaleFactor: 2,
+    });
+    await use(context);
+    await context.close();
+    await rm(profile, { recursive: true, force: true });
+  },
+  background: async ({ context }, use) => {
+    await use(context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker")));
+  },
+  extensionUrl: async ({ background }, use) => {
+    await use(new URL("/", background.url()).href);
+  },
+});
+
+const screenshots = process.env["BJ_SCREENSHOTS"];
+
+/** Saves a picture for the docs when `BJ_SCREENSHOTS` names a directory. */
+export const picture = async (page: Page, name: string): Promise<void> => {
+  if (screenshots !== undefined) {
+    await page.screenshot({ path: path.join(screenshots, `${name}.png`) });
+  }
+};

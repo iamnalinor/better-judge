@@ -161,7 +161,7 @@ async function copyAssets(dir: string): Promise<void> {
   const script = Buffer.concat([
     glue["pyodide.asm.js"] ?? Buffer.alloc(0),
     Buffer.from("\n"),
-    glue["pyodide.js"] ?? Buffer.alloc(0),
+    withoutPackageCdn(glue["pyodide.js"] ?? Buffer.alloc(0)),
     Buffer.from(`\n${adapter}\n`),
     build(runnerEntry("engine/python"), engineBanner),
   ]);
@@ -173,6 +173,15 @@ async function copyAssets(dir: string): Promise<void> {
       throw new Error("Oversized bootstrap file");
     }
   }
+}
+/** Pyodide would load extra packages from a CDN. The runner has none, so no build names the CDN. */
+function withoutPackageCdn(glue: Uint8Array): Buffer {
+  const source = Buffer.from(glue).toString();
+  const local = source.replace("https://cdn.jsdelivr.net/pyodide/", "https://packages.invalid/");
+  if (local === source) {
+    throw new Error("Pyodide no longer names its package CDN here. Check where it does.");
+  }
+  return Buffer.from(local);
 }
 const [action, destination] = process.argv.slice(2);
 if (action !== "copy-assets" || destination === undefined || destination === "") {
