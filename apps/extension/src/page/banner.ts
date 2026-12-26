@@ -23,11 +23,31 @@ const isDismissed = (memory: Pick<Storage, "getItem">): boolean => {
 
 const SVG = "http://www.w3.org/2000/svg";
 
-const createIcon = (page: Document, viewBox: number, size: number, line: string): SVGSVGElement => {
+type Icon = {
+  readonly line: string;
+  readonly size: number;
+  readonly thickness: number;
+  readonly viewBox: string;
+};
+
+const LOGO: Icon = {
+  line: "M8.5 11.2L14.2 16L8.5 20.8M16.5 21H23.5",
+  size: 26,
+  thickness: 3,
+  viewBox: "0 0 32 32",
+};
+const CROSS: Icon = {
+  line: "M3 3l8 8M11 3l-8 8",
+  size: 14,
+  thickness: 1.7,
+  viewBox: "0 0 14 14",
+};
+
+const createIcon = (page: Document, { line, size, thickness, viewBox }: Icon): SVGSVGElement => {
   const icon = page.createElementNS(SVG, "svg");
-  icon.setAttribute("viewBox", `0 0 ${viewBox} ${viewBox}`);
+  icon.setAttribute("viewBox", viewBox);
   icon.setAttribute("aria-hidden", "true");
-  icon.style.cssText = `display:block;flex:none;width:${size}px;height:${size}px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round`;
+  icon.style.cssText = `display:block;flex:none;width:${size}px;height:${size}px;fill:none;stroke:currentColor;stroke-width:${thickness};stroke-linecap:round;stroke-linejoin:round`;
   const path = page.createElementNS(SVG, "path");
   path.setAttribute("d", line);
   icon.append(path);
@@ -40,46 +60,36 @@ const CARD =
 const BUTTON =
   "display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;outline-offset:-4px";
 
-/** Inline styles have no `:hover`. */
-const addHover = (button: HTMLElement): void => {
+const createButton = (page: Document, css: string, onClick: () => void): HTMLButtonElement => {
+  const button = createStyled(page, "button", `${BUTTON};${css}`);
+  button.type = "button";
+  button.addEventListener("click", onClick);
+  // Inline styles have no `:hover`.
   button.addEventListener("pointerenter", () => {
     button.style.setProperty("background", "rgb(255 255 255 / .12)");
   });
   button.addEventListener("pointerleave", () => {
     button.style.setProperty("background", "transparent");
   });
+  return button;
 };
 
 const createCard = (page: Document, onOpen: () => void, onClose: () => void): HTMLElement => {
   const card = createStyled(page, "div", CARD);
-  const open = createStyled(
+  const open = createButton(
     page,
-    "button",
-    `${BUTTON};gap:8px;padding:0 13px 0 11px;border-radius:12px 0 0 12px;white-space:nowrap`,
+    "gap:8px;padding:0 13px 0 11px;border-radius:12px 0 0 12px;white-space:nowrap",
+    onOpen,
   );
-  open.type = "button";
-  const logo = createIcon(page, 32, 26, "M8.5 11.2L14.2 16L8.5 20.8M16.5 21H23.5");
-  logo.style.setProperty("stroke-width", "3");
-  open.append(logo, "Открыть в Better Judge");
-  open.addEventListener("click", onOpen);
-  addHover(open);
+  open.append(createIcon(page, LOGO), "Открыть в Better Judge");
   const divider = createStyled(
     page,
     "span",
     "width:1px;height:20px;background:rgb(255 255 255 / .22)",
   );
-  const close = createStyled(
-    page,
-    "button",
-    `${BUTTON};padding:0 14px;border-radius:0 12px 12px 0`,
-  );
-  close.type = "button";
-  const cross = createIcon(page, 14, 14, "M3 3l8 8M11 3l-8 8");
-  cross.style.setProperty("stroke-width", "1.7");
-  close.append(cross);
+  const close = createButton(page, "padding:0 14px;border-radius:0 12px 12px 0", onClose);
+  close.append(createIcon(page, CROSS));
   close.ariaLabel = "Скрыть";
-  close.addEventListener("click", onClose);
-  addHover(close);
   card.role = "region";
   card.ariaLabel = "Better Judge";
   card.append(open, divider, close);

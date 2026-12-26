@@ -65,6 +65,8 @@ const reveal = async (
   });
 };
 
+const opposite = (theme: Theme): Theme => (theme === "dark" ? "light" : "dark");
+
 const canReveal = (): boolean =>
   typeof document.startViewTransition === "function" &&
   !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -120,20 +122,21 @@ const useSwitchTheme = (theme: Theme) => {
   const chosenRef = useRef<Theme>(theme);
   const lastClickRef = useRef(-Infinity);
 
+  const begin = (isRested: boolean): undefined | ViewTransition =>
+    isRested && canReveal()
+      ? startReveal(chosenRef.current, () => {
+          apply(chosenRef.current);
+        })
+      : undefined;
+
   return async (button: HTMLElement): Promise<void> => {
     const now = performance.now();
     const isRested = now - lastClickRef.current > REST_MS;
     lastClickRef.current = now;
     const running = runningRef.current;
-    const current = running === undefined ? theme : chosenRef.current;
-    chosenRef.current = current === "dark" ? "light" : "dark";
+    chosenRef.current = opposite(running === undefined ? theme : chosenRef.current);
     running?.skipTransition();
-    const started =
-      running === undefined && isRested && canReveal()
-        ? startReveal(chosenRef.current, () => {
-            apply(chosenRef.current);
-          })
-        : undefined;
+    const started = running === undefined ? begin(isRested) : undefined;
     if (started === undefined) {
       apply(chosenRef.current);
       return;
