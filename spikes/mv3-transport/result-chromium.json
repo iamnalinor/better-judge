@@ -1,0 +1,464 @@
+{
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+  "hasPermission": true,
+  "get": {
+    "method": "GET",
+    "headers": {
+      "host": "127.0.0.1:9101",
+      "connection": "keep-alive",
+      "sec-ch-ua-platform": "\"Linux\"",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+      "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\"",
+      "sec-ch-ua-mobile": "?0",
+      "accept": "*/*",
+      "sec-fetch-site": "none",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      "accept-encoding": "gzip, deflate, br, zstd",
+      "accept-language": "en-US,en;q=0.9"
+    },
+    "bytes": 0
+  },
+  "postForm": {
+    "method": "POST",
+    "headers": {
+      "host": "127.0.0.1:9101",
+      "connection": "keep-alive",
+      "content-length": "24",
+      "sec-ch-ua-platform": "\"Linux\"",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+      "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\"",
+      "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+      "sec-ch-ua-mobile": "?0",
+      "accept": "*/*",
+      "origin": "chrome-extension://lgleeeededchlognapnjnlgjhgmegodm",
+      "sec-fetch-site": "none",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      "accept-encoding": "gzip, deflate, br, zstd",
+      "accept-language": "en-US,en;q=0.9"
+    },
+    "bytes": 24
+  },
+  "postMultipart": {
+    "method": "POST",
+    "headers": {
+      "host": "127.0.0.1:9101",
+      "connection": "keep-alive",
+      "content-length": "300",
+      "sec-ch-ua-platform": "\"Linux\"",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+      "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\"",
+      "content-type": "multipart/form-data; boundary=----WebKitFormBoundary1cFhkKaxP362nDOj",
+      "sec-ch-ua-mobile": "?0",
+      "accept": "*/*",
+      "origin": "chrome-extension://lgleeeededchlognapnjnlgjhgmegodm",
+      "sec-fetch-site": "none",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "empty",
+      "accept-encoding": "gzip, deflate, br, zstd",
+      "accept-language": "en-US,en;q=0.9"
+    },
+    "bytes": 300
+  },
+  "cookie-http": {
+    "omit": null,
+    "include": "EJSID=00000000000000aa"
+  },
+  "cookie-https": {
+    "omit": null,
+    "include": "EJSID=00000000000000aa"
+  },
+  "redirect": {
+    "status": 0,
+    "type": "opaqueredirect",
+    "body": ""
+  },
+  "binary": true,
+  "withoutPermission": {
+    "result": {
+      "error": "TypeError: Failed to fetch"
+    },
+    "arrivals": [
+      {
+        "origin": "chrome-extension://lgleeeededchlognapnjnlgjhgmegodm"
+      }
+    ]
+  },
+  "drops": {
+    "http fin POST form, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 4,
+          "requestOnSocket": 6,
+          "bytes": 24
+        },
+        {
+          "socket": 11,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http fin POST multipart, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 12,
+          "requestOnSocket": 3,
+          "bytes": 300
+        },
+        {
+          "socket": 13,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    },
+    "http fin POST form, not warmed": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 14,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 15,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http fin GET, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 16,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 17,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    },
+    "http rst POST form, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 18,
+          "requestOnSocket": 3,
+          "bytes": 24
+        },
+        {
+          "socket": 19,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http rst POST multipart, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 20,
+          "requestOnSocket": 3,
+          "bytes": 300
+        },
+        {
+          "socket": 21,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    },
+    "http rst POST form, not warmed": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 22,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 23,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http rst GET, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 24,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 25,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    },
+    "https fin POST form, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 8,
+          "requestOnSocket": 3,
+          "bytes": 24
+        },
+        {
+          "socket": 27,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https fin POST multipart, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 28,
+          "requestOnSocket": 3,
+          "bytes": 300
+        },
+        {
+          "socket": 29,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    },
+    "https fin POST form, not warmed": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 30,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 31,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https fin GET, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 32,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 33,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    },
+    "https rst POST form, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 34,
+          "requestOnSocket": 3,
+          "bytes": 24
+        },
+        {
+          "socket": 35,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https rst POST multipart, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 36,
+          "requestOnSocket": 3,
+          "bytes": 300
+        },
+        {
+          "socket": 37,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    },
+    "https rst POST form, not warmed": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 38,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 39,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https rst GET, reused": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 40,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 41,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    }
+  },
+  "streaming": {
+    "error": "TypeError: Failed to fetch"
+  },
+  "closeHeader": "close",
+  "dropsWithClose": {
+    "http fin POST form": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 60,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http fin POST multipart": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 63,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    },
+    "http rst POST form": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 66,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http rst POST multipart": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 69,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    },
+    "https fin POST form": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 72,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https fin POST multipart": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 75,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    },
+    "https rst POST form": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 78,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https rst POST multipart": {
+      "result": {
+        "error": "TypeError: Failed to fetch"
+      },
+      "arrivals": [
+        {
+          "socket": 81,
+          "requestOnSocket": 1,
+          "bytes": 300
+        }
+      ]
+    }
+  }
+}

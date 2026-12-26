@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Better Judge transport spike",
+  "version": "0.0.1",
+  "permissions": [
+    "tabs",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "transport-spike@better-judge.test",
+      "strict_min_version": "128.0"
+    }
+  }
+}

@@ -1,0 +1,617 @@
+{
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+  "hasPermission": true,
+  "get": {
+    "method": "GET",
+    "headers": {
+      "host": "127.0.0.1:9101",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "accept": "*/*",
+      "accept-language": "en-US,en;q=0.9",
+      "accept-encoding": "gzip, deflate, br, zstd",
+      "connection": "keep-alive",
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "same-origin"
+    },
+    "bytes": 0
+  },
+  "postForm": {
+    "method": "POST",
+    "headers": {
+      "host": "127.0.0.1:9101",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "accept": "*/*",
+      "accept-language": "en-US,en;q=0.9",
+      "accept-encoding": "gzip, deflate, br, zstd",
+      "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+      "content-length": "24",
+      "origin": "moz-extension://2801102f-f601-4460-bf73-152d47199464",
+      "connection": "keep-alive",
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "same-origin"
+    },
+    "bytes": 24
+  },
+  "postMultipart": {
+    "method": "POST",
+    "headers": {
+      "host": "127.0.0.1:9101",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "accept": "*/*",
+      "accept-language": "en-US,en;q=0.9",
+      "accept-encoding": "gzip, deflate, br, zstd",
+      "content-type": "multipart/form-data; boundary=----geckoformboundaryfae261d7faae97bb13e5a9f502e0bf33",
+      "content-length": "345",
+      "origin": "moz-extension://2801102f-f601-4460-bf73-152d47199464",
+      "connection": "keep-alive",
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "same-origin"
+    },
+    "bytes": 345
+  },
+  "cookie-http": {
+    "omit": null,
+    "include": "EJSID=00000000000000aa"
+  },
+  "cookie-https": {
+    "omit": null,
+    "include": "EJSID=00000000000000aa"
+  },
+  "redirect": {
+    "status": 0,
+    "type": "opaqueredirect",
+    "body": ""
+  },
+  "binary": true,
+  "withoutPermission": {
+    "result": {
+      "error": "TypeError: NetworkError when attempting to fetch resource."
+    },
+    "arrivals": [
+      {
+        "origin": "moz-extension://2801102f-f601-4460-bf73-152d47199464"
+      }
+    ]
+  },
+  "drops": {
+    "http fin POST form, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 1,
+          "requestOnSocket": 9,
+          "bytes": 24
+        },
+        {
+          "socket": 9,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http fin POST multipart, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 10,
+          "requestOnSocket": 3,
+          "bytes": 345
+        },
+        {
+          "socket": 11,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    },
+    "http fin POST form, not warmed": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 12,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 13,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http fin GET, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 14,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 15,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 16,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 17,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 18,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 19,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 20,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 21,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 22,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 23,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    },
+    "http rst POST form, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 24,
+          "requestOnSocket": 3,
+          "bytes": 24
+        },
+        {
+          "socket": 25,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http rst POST multipart, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 26,
+          "requestOnSocket": 3,
+          "bytes": 345
+        },
+        {
+          "socket": 27,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    },
+    "http rst POST form, not warmed": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 28,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 29,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http rst GET, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 30,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 31,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 32,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 33,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 34,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 35,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 36,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 37,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 38,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 39,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    },
+    "https fin POST form, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 6,
+          "requestOnSocket": 3,
+          "bytes": 24
+        },
+        {
+          "socket": 41,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https fin POST multipart, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 42,
+          "requestOnSocket": 3,
+          "bytes": 345
+        },
+        {
+          "socket": 43,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    },
+    "https fin POST form, not warmed": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 44,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 45,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https fin GET, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 46,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 47,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 48,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 49,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 50,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 51,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 52,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 53,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 54,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 55,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    },
+    "https rst POST form, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 56,
+          "requestOnSocket": 3,
+          "bytes": 24
+        },
+        {
+          "socket": 57,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https rst POST multipart, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 58,
+          "requestOnSocket": 3,
+          "bytes": 345
+        },
+        {
+          "socket": 59,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    },
+    "https rst POST form, not warmed": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 60,
+          "requestOnSocket": 2,
+          "bytes": 24
+        },
+        {
+          "socket": 61,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https rst GET, reused": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 62,
+          "requestOnSocket": 3,
+          "bytes": 0
+        },
+        {
+          "socket": 63,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 64,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 65,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 66,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 67,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 68,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 69,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 70,
+          "requestOnSocket": 1,
+          "bytes": 0
+        },
+        {
+          "socket": 71,
+          "requestOnSocket": 1,
+          "bytes": 0
+        }
+      ]
+    }
+  },
+  "streaming": {
+    "status": 200,
+    "type": "basic",
+    "body": "{\"method\":\"POST\",\"headers\":{\"host\":\"127.0.0.1:9102\",\"user-agent\":\"Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0\",\"accept\":\"*/*\",\"accept-language\":\"en-US,en;q=0.9\",\"accept-encoding\":\"gzip, deflate, br, zstd\",\"content-type\":\"text/plain;charset=UTF-8\",\"content-length\":\"23\",\"origin\":\"moz-extension://2801102f-f601-4460-bf73-152d47199464\",\"connection\":\"keep-alive\",\"sec-fetch-dest\":\"empty\",\"sec-fetch-mode\":\"cors\",\"sec-fetch-site\":\"same-origin\"},\"bytes\":23}"
+  },
+  "closeHeader": "close",
+  "dropsWithClose": {
+    "http fin POST form": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 90,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http fin POST multipart": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 93,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    },
+    "http rst POST form": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 96,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "http rst POST multipart": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 99,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    },
+    "https fin POST form": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 102,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https fin POST multipart": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 105,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    },
+    "https rst POST form": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 108,
+          "requestOnSocket": 1,
+          "bytes": 24
+        }
+      ]
+    },
+    "https rst POST multipart": {
+      "result": {
+        "error": "TypeError: NetworkError when attempting to fetch resource."
+      },
+      "arrivals": [
+        {
+          "socket": 111,
+          "requestOnSocket": 1,
+          "bytes": 345
+        }
+      ]
+    }
+  }
+}
