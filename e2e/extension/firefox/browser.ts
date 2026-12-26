@@ -127,12 +127,17 @@ export const appUrl = (extensionUrl: string, origin: string): string => {
   return `${extensionUrl}app.html?server=${server}&contest=${full.id}`;
 };
 
+/** Signs in on the open app page. */
+export const signIn = async (firefox: Firefox, { login, password } = alice): Promise<void> => {
+  await firefox.click('input[type="password"]');
+  await firefox.type('input:not([type="password"])', login);
+  await firefox.type('input[type="password"]', password);
+  await firefox.click("button", "Войти");
+};
+
 /** Signs in on the open app page and opens the first problem. */
 export const enterProblem = async (firefox: Firefox): Promise<void> => {
-  await firefox.click('input[type="password"]');
-  await firefox.type('input:not([type="password"])', alice.login);
-  await firefox.type('input[type="password"]', alice.password);
-  await firefox.click("button", "Войти");
+  await signIn(firefox);
   const { name, shortName } = problemA(full);
   await expect.poll(firefox.text).toContain(name);
   await firefox.click("button", `${shortName}${name}`);
