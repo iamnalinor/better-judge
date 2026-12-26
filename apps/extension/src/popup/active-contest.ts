@@ -5,7 +5,7 @@ export type ActiveTabApi = {
     readonly executeScript: (injection: {
       files: string[];
       target: { tabId: number };
-    }) => Promise<readonly { readonly result?: unknown }[]>;
+    }) => Promise<readonly (null | { readonly result?: unknown })[]>;
   };
   readonly tabs: {
     readonly query: (query: {
@@ -28,7 +28,10 @@ export const findActivePage = async (api: ActiveTabApi): Promise<ActivePage> => 
       files: ["/detect.js"],
       target: { tabId: tab.id },
     });
-    return parsePageReport(injection?.result);
+    // Firefox does not refuse a script on its own pages: it answers with `[null]`.
+    return injection === undefined || injection === null
+      ? { kind: "system" }
+      : parsePageReport(injection.result);
   } catch {
     // Browser pages, extension stores and PDF files do not accept scripts. Chrome also gives no
     // access for a click made before the page has loaded, and only another click helps.
