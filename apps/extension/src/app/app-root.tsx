@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { ERROR_PAGE_LAYOUT, ErrorPanel } from "@better-judge/ui";
+import { BrandMark, BrandWordmark, ERROR_PAGE_LAYOUT, ErrorPanel } from "@better-judge/ui";
 
 import type { ParsedAppAddress } from "../domain/app-address.ts";
 
@@ -11,6 +11,12 @@ import { JudgeScreens } from "./judge-screens.tsx";
 
 const Notice = ({ children }: { readonly children: ReactNode }) => (
   <div className="flex min-h-dvh flex-col bg-paper text-ink">
+    <header className="flex items-center gap-2 px-4 py-3 text-[18px] leading-none font-bold tracking-[-0.01em] sm:px-6">
+      <BrandMark />
+      <span>
+        <BrandWordmark />
+      </span>
+    </header>
     <main className={ERROR_PAGE_LAYOUT}>{children}</main>
   </div>
 );
