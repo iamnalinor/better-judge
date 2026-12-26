@@ -1,6 +1,7 @@
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
 import { appSearch } from "../domain/app-address.ts";
+import { type BannerSettingsApi, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { parseMessage } from "../domain/messages.ts";
 import { type ActiveTabApi, detectContest } from "../popup/active-contest.ts";
@@ -11,12 +12,15 @@ import {
   readIntents,
 } from "../storage/connection-intent.ts";
 import { type RegistrationApi, syncBannerScript } from "./banner-registration.ts";
+import { type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = { readonly id?: string; readonly url?: string };
 type Answer = true | { readonly error: string };
 
-export type BackgroundApi = IntentStorage &
+export type BackgroundApi = BannerSettingsApi &
+  IntentStorage &
+  OpenTabsApi &
   Pick<ActiveTabApi, "scripting"> &
   RegistrationApi & {
     readonly permissions: {
@@ -34,6 +38,7 @@ export type BackgroundApi = IntentStorage &
       readonly onStartup: Event<() => void>;
     };
     readonly storage: {
+      readonly local: { readonly onChanged: Event<() => void> };
       readonly session: {
         readonly onChanged: Event<(changes: Record<string, { newValue?: unknown }>) => void>;
       };
@@ -125,9 +130,15 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     pending = safeDiagnostic(error);
   };
   const enqueue = createQueue(onError);
+  const enqueueTabs = createQueue(onError);
   const sync = (): void => {
     enqueue(async () => {
-      await syncBannerScript(api);
+      const hidden = await readHiddenBanners(api);
+      await syncBannerScript(api, hidden);
+      // A tab that is still loading holds back its queue, so opening a contest has another one.
+      enqueueTabs(async () => {
+        await updateOpenTabs(api, hidden);
+      });
     });
   };
   const finish = (): void => {
@@ -135,6 +146,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       await finishConnections(api, onError);
     });
   };
+  api.storage.local.onChanged.addListener(sync);
   api.runtime.onInstalled.addListener(sync);
   api.runtime.onStartup.addListener(sync);
   api.permissions.onAdded.addListener(() => {

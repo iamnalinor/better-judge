@@ -45,6 +45,7 @@ const COMMON_KEYS = [
   "manifest_version",
   "name",
   "optional_host_permissions",
+  "options_ui",
   "permissions",
   "version",
 ];

@@ -67,5 +67,6 @@ export const createManifest = (
     default_title: "Better Judge",
     default_icon: { 16: "icon/16.png", 32: "icon/32.png" },
   },
+  options_ui: { page: "options.html", open_in_tab: true },
   ...(browser === "chrome" ? chromeOnly() : firefoxOnly()),
 });

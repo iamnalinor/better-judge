@@ -5,7 +5,7 @@ import { parseAppAddress } from "./app-address.ts";
 export type ExtensionMessage = { readonly type: "open-app"; readonly search: string };
 export type ParsedMessage = { readonly type: "open-app"; readonly address: JudgeAddress };
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
 /** Messages also come from content scripts, so the address is checked like any page input. */

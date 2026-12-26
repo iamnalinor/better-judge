@@ -1,7 +1,8 @@
 import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { Intent } from "../storage/connection-intent.ts";
 
-import { parseAppAddress } from "../domain/app-address.ts";
+
+import { type ActivePage, parsePageReport } from "../domain/page-report.ts";
 
 export type ActiveTabApi = {
   readonly scripting: {
@@ -30,10 +31,10 @@ const injectionError = (error: unknown): Error => {
   return new Error(typeof reason === "string" ? reason : "Unknown error");
 };
 
-export const detectContest = async (
+const detectPage = async (
   api: Pick<ActiveTabApi, "scripting">,
   tabId: number,
-): Promise<JudgeAddress | undefined> => {
+): Promise<ActivePage> => {
   const [injection] = await api.scripting.executeScript({
     files: ["/detect.js"],
     target: { tabId },
@@ -41,31 +42,33 @@ export const detectContest = async (
   if (injection?.error !== undefined) {
     throw injectionError(injection.error);
   }
-  const search = injection?.result;
-  const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
-  return parsed?.kind === "ok" ? parsed.address : undefined;
+  return parsePageReport(injection?.result);
 };
 
-export type ActiveContest = Intent & { readonly originalPath: string };
+export const detectContest = async (
+ api: Pick<ActiveTabApi, "scripting">, tabId: number
+): Promise<JudgeAddress | undefined> => {
+ const page = await detectPage(api,tabId);
+ return page.kind === "contest" ? page.address : undefined;
+};
 
-/** Browsers refuse scripts on their own pages: that is no contest, not a failure. */
-const isWebPage = (url: string | undefined): boolean => url === undefined || /^https?:/u.test(url);
+export type FoundPage = Extract<ActivePage, {kind:"contest"}> & Intent & {readonly originalPath: string};
+export type PopupPage = Exclude<ActivePage, {kind:"contest"}> | FoundPage;
 
-/** Looks for a contest in the active tab, which `activeTab` opens for the popup. */
-export const findActiveContest = async (api: ActiveTabApi): Promise<ActiveContest | undefined> => {
-  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id === undefined || !isWebPage(tab.url)) {
-    return undefined;
-  }
-  const address = await detectContest(api, tab.id);
-  if (address === undefined) {
-    return undefined;
-  }
-  // The participant program also handles contests detected on the registration page.
-  const source = URL.parse(tab.url ?? "");
-  const { entryPath, origin } = address.instance;
-  const registration = entryPath.replace(/\/new-client(\.cgi)?$/u, "/new-register$1");
-  const originalPath =
-    source?.origin === origin && source.pathname === registration ? registration : entryPath;
-  return { address, tabId: tab.id, originalPath };
+const isRestricted = (url: URL): boolean =>
+ !["https:", "http:"].includes(url.protocol) ||
+ ["chromewebstore.google.com","addons.mozilla.org","microsoftedge.microsoft.com"].includes(url.hostname) ||
+ (url.hostname === "chrome.google.com" && url.pathname.startsWith("/webstore")) ||
+ /\.pdf$/iu.test(url.pathname);
+
+export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
+ const [tab] = await api.tabs.query({active:true,currentWindow:true});
+ const source = URL.parse(tab?.url ?? "");
+ if (tab?.id === undefined || (source !== null && isRestricted(source))) return {kind:"system"};
+ const page = await detectPage(api,tab.id);
+ if (page.kind !== "contest") return page;
+ const {entryPath, origin} = page.address.instance;
+ const registration = entryPath.replace(/\/new-client(\.cgi)?$/u, "/new-register$1");
+ const originalPath = source?.origin === origin && source.pathname === registration ? registration : entryPath;
+ return {...page,tabId:tab.id,originalPath};
 };

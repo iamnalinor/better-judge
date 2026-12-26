@@ -22,6 +22,10 @@ export const parseEntryUrl = (raw: string): InstanceRef | undefined => {
     : { origin: url.origin, entryPath: url.pathname };
 };
 
+/** Turns the address of a sister program, such as the jury's, into the participant one. */
+export const participantPath = (path: string): string =>
+  path.replace(/\/new-(?:judge|master|register)(\.cgi)?$/u, "/new-client$1");
+
 /** eJudge contest numbers are positive integers. */
 export const parseContestId = (raw: string): string | undefined =>
   /^[1-9]\d{0,8}$/u.test(raw) ? raw : undefined;
@@ -33,6 +37,25 @@ export const hostPattern = ({ origin }: InstanceRef): string => {
 };
 
 export const judgeHost = ({ origin }: InstanceRef): string => new URL(origin).host;
+
+/**
+Address of the participant page for a typed or copied one. The scheme can be missing. Everything but
+the server and the contest is dropped, so a copied session identifier goes nowhere.
+*/
+export const participantPageUrl = (raw: string): string | undefined => {
+  const text = raw.trim();
+  const url = URL.parse(/^[a-z]+:\/\//iu.test(text) ? text : `https://${text}`);
+  if (url === null) {
+    return undefined;
+  }
+  const instance = parseEntryUrl(`${url.origin}${participantPath(url.pathname)}`);
+  if (instance === undefined) {
+    return undefined;
+  }
+  const contestId = parseContestId(url.searchParams.get("contest_id") ?? "");
+  const query = contestId === undefined ? "" : `?contest_id=${contestId}`;
+  return `${instance.origin}${instance.entryPath}${query}`;
+};
 
 export const CONTEST_SOLUTIONS: InstanceRef = {
   origin: "https://contest.solutions",
