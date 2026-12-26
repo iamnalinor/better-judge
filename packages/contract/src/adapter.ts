@@ -51,6 +51,7 @@ const decorateSession = async (
   }
 };
 
+/** The site lists the contests of its courses. Whoever takes none of them sees all their contests. */
 const accountCatalog = (
   native: ContestCatalogFeature,
   published: ContestCatalogFeature,
@@ -59,12 +60,13 @@ const accountCatalog = (
     const [accessible, listing] = await Promise.all([native.load(signal), published.load(signal)]);
     const byId = new Map(accessible.map((contest) => [contest.ref.contestId, contest]));
     const publishedById = new Map(listing.map((contest) => [contest.ref.contestId, contest]));
-    return [...publishedById.values()]
+    const matching = [...publishedById.values()]
       .map((contest) => {
         const match = byId.get(contest.ref.contestId);
         return match === undefined ? undefined : { ...match, ...contest, ref: match.ref };
       })
       .filter((contest) => contest !== undefined);
+    return matching.length === 0 ? accessible : matching;
   },
 });
 
