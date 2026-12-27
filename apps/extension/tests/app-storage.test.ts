@@ -225,3 +225,45 @@ test("separately injected scripts share tab notes when the browser denies sessio
     vi.resetModules();
   }
 });
+
+test.each([true, false])(
+  "all current failures survive in either order (theme first: %s)",
+  async (themeFirst) => {
+    const { open, report, writes } = createLocal();
+    const storage = await open();
+    storage.setItem("bej-theme", "dark");
+    storage.setItem("bj:draft:private", "source");
+    const theme = () => {
+      writes[0]?.reject(new Error("theme denied"));
+    };
+    const draft = () => {
+      writes[1]?.reject(new Error("draft refused"));
+    };
+    for (const fail of themeFirst ? [theme, draft] : [draft, theme]) {
+      fail();
+      await settle();
+    }
+    const both = report.mock.lastCall?.[0];
+    expect(both).toContain("theme storage.local.set: Error: theme denied");
+    expect(both).toContain("draft storage.local.set: Error: draft refused");
+    expect(both).not.toContain("private");
+    storage.setItem("bj:draft:private", "edited");
+    writes[2]?.resolve(undefined);
+    await settle();
+    expect(report).toHaveBeenLastCalledWith("theme storage.local.set: Error: theme denied");
+  },
+);
+
+test("groups one cause across operations without hiding read failures", async () => {
+  const { api, echo, open, report, writes } = createLocal();
+  const storage = await open();
+  api.storage.local.get.mockRejectedValueOnce(new Error("denied"));
+  echo("app:bj:draft:1:tests");
+  await settle();
+  storage.removeItem("bj:local-compile:2");
+  writes[0]?.reject(new Error("denied"));
+  await settle();
+  expect(report).toHaveBeenLastCalledWith(
+    "tests storage.local.get, local-compile storage.local.remove: Error: denied",
+  );
+});

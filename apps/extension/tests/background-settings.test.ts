@@ -87,10 +87,8 @@ test("app writes are namespaced and failures survive the originating frame", asy
   expect(local.has("auto-open")).toBe(false);
   vi.spyOn(api.storage.local, "remove").mockRejectedValueOnce(new Error("quota"));
   const remove = { ...message, value: null };
-  expect(await send(api, remove, app)).toEqual([
-    [{ error: expect.stringContaining("storage.local.remove") as unknown }],
-  ]);
-  expect(await takeFailure()).toEqual({ error: expect.stringContaining("quota") as unknown });
+  expect(await send(api, remove, app)).toEqual([[{ error: "Error: quota" }]]);
+  expect(await takeFailure()).toEqual({ error: "app storage.local.remove: Error: quota" });
   expect(await send(api, remove, app)).toEqual([[true]]);
   expect(local.has("app:auto-open")).toBe(false);
 });
@@ -110,4 +108,19 @@ test("a return waits only for accepted writes from the requested tab, including 
   await settle();
   expect(reply).toEqual([[true]]);
   expect(save).toEqual([[{ error: expect.stringContaining("quota") as unknown }]]);
+});
+
+test("only the same writer can clear a popup failure by saving the key", async () => {
+  const { api, takeFailure } = start();
+  const app = { url: api.runtime.getURL("/app.html") };
+  const message = { type: "app-write", name: "bj:draft:1", value: "code", writer: "a" };
+  const set = vi.spyOn(api.storage.local, "set");
+  for (const writer of ["b", "a"]) {
+    set.mockRejectedValueOnce(new Error("quota"));
+    await send(api, message, app);
+    await send(api, { ...message, writer }, app);
+    expect(await takeFailure()).toEqual(
+      writer === "a" ? true : { error: "draft storage.local.set: Error: quota" },
+    );
+  }
 });

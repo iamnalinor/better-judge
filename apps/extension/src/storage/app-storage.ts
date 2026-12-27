@@ -1,5 +1,5 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
-import { diagnostic } from "../domain/diagnostic.ts";
+import { failureSummary, storageFailure, type StorageFailure } from "./storage-failures.ts";
 import { createStorage } from "./web-storage.ts";
 
 type Changes = Readonly<Record<string, { readonly newValue?: unknown }>>;
@@ -65,14 +65,14 @@ export const openAppStorage = async (
   const items = new Map<string, string>();
   const pending = new Map<string, symbol>();
   const reading = new Map<string, symbol>();
-  const failures = new Map<string, string>();
-  const status = (key: string, failure?: string): void => {
+  const failures = new Map<string, StorageFailure>();
+  const status = (key: string, failure?: StorageFailure): void => {
     if (failure !== undefined) {
       failures.set(key, failure);
     } else if (!failures.delete(key)) {
       return;
     }
-    report(failures.values().next().value);
+    report(failureSummary(failures.values()));
   };
   const refresh = async (key: string): Promise<void> => {
     if (pending.has(key)) {
@@ -88,7 +88,7 @@ export const openAppStorage = async (
       }
     } catch (error) {
       if (reading.get(key) === revision) {
-        status(key, diagnostic("storage.local.get", error));
+        status(key, storageFailure(key, "get", error));
       }
     }
   };
@@ -104,7 +104,7 @@ export const openAppStorage = async (
       await write(name, value);
     } catch (error) {
       if (pending.get(key) === revision) {
-        status(key, diagnostic("storage.local", error));
+        status(key, storageFailure(key, value === null ? "remove" : "set", error));
       }
       return;
     }

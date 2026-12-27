@@ -1,4 +1,4 @@
-import type { ExtensionApi } from "@better-judge/transport-ext";
+import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 
 import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
@@ -164,7 +164,7 @@ const reply = async (
   try {
     respond(await result);
   } catch (error) {
-    respond({ error: diagnostic(operation, error) });
+    respond({ error: operation === "app-write" || operation === "first-sign-in" ? safeDiagnostic(error) : diagnostic(operation, error) });
   }
 };
 
@@ -238,7 +238,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
   const finish = createConnections(api, errors.reportTab);
   bindEvents(api, enqueue, { finish, report });
   const answer = createAnswer(api, {
-    write: createAppWrites(api.storage.local, report),
+    write: createAppWrites(api.storage.local, errors.reportWrite),
     finishConnection: finish,
     takeLogin: async (tabId, request) => {
       try {

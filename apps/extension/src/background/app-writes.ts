@@ -1,5 +1,5 @@
 import { APP_PREFIX } from "../domain/app-keys.ts";
-import { diagnostic } from "../domain/diagnostic.ts";
+import { storageFailure, type StorageFailure } from "../storage/storage-failures.ts";
 
 type Local = {
   readonly set: (items: Record<string, unknown>) => Promise<void>;
@@ -8,7 +8,10 @@ type Local = {
 
 /** The background owns outstanding work, including when a popup removes the originating frame.
 Only adjacent pending edits by the same document may share a result. */
-export const createAppWrites = (local: Local, report: (error: unknown) => void) => {
+export const createAppWrites = (
+  local: Local,
+  report: (id: string, failure?: StorageFailure) => void,
+) => {
   type Batch = {
     readonly writer: string;
     value: null | string;
@@ -21,15 +24,15 @@ export const createAppWrites = (local: Local, report: (error: unknown) => void) 
     waiting.set(key, queue);
     let batch: Batch | undefined = first;
     while (batch !== undefined) {
-      const { value, done } = batch;
+      const { value, done, writer } = batch;
+      const id = JSON.stringify([writer, key]);
       try {
         await (value === null ? local.remove(key) : local.set({ [key]: value }));
+        report(id);
         done.resolve(undefined);
       } catch (error) {
-        const operation = value === null ? "storage.local.remove" : "storage.local.set";
-        const failure = new Error(diagnostic(operation, error));
-        report(failure);
-        done.reject(failure);
+        report(id, storageFailure(key, value === null ? "remove" : "set", error));
+        done.reject(error);
       }
       batch = queue.shift();
     }

@@ -3,6 +3,7 @@ import { safeDiagnostic } from "@better-judge/transport-ext";
 import type { IntentStorage } from "../storage/connection-intent.ts";
 
 import { type Answer, isRecord } from "../domain/messages.ts";
+import { failureSummary, type StorageFailure } from "../storage/storage-failures.ts";
 
 const GLOBAL_KEY = "startup-error:global";
 const TAB_PREFIX = "startup-error:tab:";
@@ -74,12 +75,20 @@ const takeTabError = async (api: ErrorStorageApi, errors: Map<number, string>): 
 
 export const createBackgroundErrors = (api: ErrorStorageApi) => {
   let pending: string | undefined;
+  const failures = new Map<string, StorageFailure>();
   const errors = new Map<number, string>();
   return {
     report: (error: unknown) => {
       const text = safeDiagnostic(error);
       pending = text;
       void persist(api, GLOBAL_KEY, text);
+    },
+    reportWrite: (id: string, failure?: StorageFailure) => {
+      if (failure === undefined) {
+        failures.delete(id);
+      } else {
+        failures.set(id, failure);
+      }
     },
     reportTab: (tabId: number, error: unknown) => {
       const text = safeDiagnostic(error);
@@ -91,14 +100,15 @@ export const createBackgroundErrors = (api: ErrorStorageApi) => {
       void removeQuietly(api, tabKey(tabId));
     },
     take: async (): Promise<Answer> => {
-      if (pending !== undefined) {
-        const error = pending;
+      const storedGlobal = await takeStored(api, GLOBAL_KEY);
+      const general = pending ?? storedGlobal;
+      if (general !== undefined || failures.size > 0) {
+        const error = [general, failureSummary(failures.values())].filter(Boolean).join("\n");
+        failures.clear();
         pending = undefined;
-        await removeQuietly(api, GLOBAL_KEY);
         return { error };
       }
-      const storedGlobal = await takeStored(api, GLOBAL_KEY);
-      return storedGlobal === undefined ? await takeTabError(api, errors) : { error: storedGlobal };
+      return await takeTabError(api, errors);
     },
   };
 };
