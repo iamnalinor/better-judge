@@ -249,13 +249,17 @@ const hasRunTarget = (
 // being observed (the workspace panel under the polled run) shows them without asking again.
 const RUN_DETAILS_FRESH_MS = 1500;
 
-const mergePolledRunDetails = (
-  previous: RunDetails | undefined,
-  details: RunDetails,
-): RunDetails | undefined =>
-  previous === undefined
-    ? undefined
-    : { ...details, ...(details.source === undefined && { source: previous.source }) };
+const mergePolledRunDetails = (previous: RunDetails, details: RunDetails): RunDetails => {
+  if (details.source !== undefined || details.sourceError !== undefined) {
+    return details;
+  }
+  // A status-only response says nothing about the last attempt to read the source.
+  return {
+    ...details,
+    ...(previous.source !== undefined && { source: previous.source }),
+    ...(previous.sourceError !== undefined && { sourceError: previous.sourceError }),
+  };
+};
 
 export const useRunQuery = (
   ref: ContestRef | undefined,
@@ -305,7 +309,7 @@ export const useRunQuery = (
       if (userId !== undefined && !signal.aborted) {
         if (!shouldIncludeSource) {
           app.queryClient.setQueryData<RunDetails>(baseKey, (previous) =>
-            mergePolledRunDetails(previous, details),
+            previous === undefined ? undefined : mergePolledRunDetails(previous, details),
           );
         }
         void refreshProblemResult(app, { ref: safeRef, userId, version }, details);
