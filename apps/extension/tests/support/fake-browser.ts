@@ -70,7 +70,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       contains: async (request: { origins: string[] }) =>
         await reply(request.origins.every((origin) => origins.has(origin))),
       getAll: async () => await reply({ origins: [...origins] }),
-      onAdded: createEvent<[]>(),
+      onAdded: createEvent<[{ origins: string[] }]>(),
       onRemoved: createEvent<[{ origins: string[] }]>(),
     },
     runtime: {

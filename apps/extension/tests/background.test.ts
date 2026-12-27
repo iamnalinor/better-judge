@@ -47,7 +47,7 @@ describe("banner registration", () => {
     const { api, origins, scripts } = start();
     api.runtime.onInstalled.emit();
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*", PATTERN]);
     origins.delete(PATTERN);
@@ -88,7 +88,7 @@ describe("open tabs", () => {
     await settle();
     expect(injected).toEqual([]);
     expect(await takeFailure()).toEqual({ error: "Error: closed" });
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(injected).toEqual([{ tabId: 1, script: "/page.js" }]);
     expect(await takeFailure()).toBe(true);
@@ -123,7 +123,7 @@ describe("connection intent", () => {
     tabs.push(TAB);
     const requestId = await saveIntent(api, intent);
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
     expect(session.get(requestId)).toEqual({ done: true, expiresAt: Date.now() + INTENT_TTL_MS });
@@ -135,7 +135,7 @@ describe("connection intent", () => {
     const { api, injected, origins, tabs } = start();
     tabs.push(TAB);
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(replacements({ injected })).toEqual([]);
     await saveIntent(api, intent);
@@ -154,7 +154,7 @@ describe("connection intent", () => {
     tabs.push(TAB);
     session.set("connection-intent:old", entry);
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(replacements({ injected })).toEqual([]);
     expect(session.size).toBe(0);
@@ -169,7 +169,7 @@ describe("connection intent", () => {
     await saveIntent(api, intent);
     origins.add(granted);
     vi.setSystemTime(Date.now() + delay);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [granted] });
     await settle();
     expect(replacements({ injected })).toEqual([]);
   });
@@ -263,7 +263,7 @@ test("waits for the inspected document to acknowledge the connection", async () 
   tabs.push(TAB);
   const requestId = await saveIntent(api, { ...intent, documentId: "first" });
   const delivery = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
-  api.permissions.onAdded.emit();
+  api.permissions.onAdded.emit({ origins: [PATTERN] });
   expect(await send(api, { type: "finish-connection", requestId })).toEqual([
     [{ error: expect.stringContaining("tabs.sendMessage") as unknown }],
   ]);

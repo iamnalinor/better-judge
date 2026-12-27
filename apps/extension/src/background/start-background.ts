@@ -5,7 +5,7 @@ import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
-import { hasNewIntent } from "../storage/connection-intent.ts";
+import { hasNewIntent, readIntents } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
 import { type ConnectionApi, createConnections } from "./connections.ts";
@@ -24,7 +24,7 @@ export type BackgroundApi = ConnectionApi &
   RegistrationApi &
   Pick<ExtensionApi, "declarativeNetRequest"> & {
     readonly permissions: {
-      readonly onAdded: Event<() => void>;
+      readonly onAdded: Event<(added: { origins?: string[] | undefined }) => void>;
       readonly onRemoved: Event<(removed: { origins?: string[] | undefined }) => void>;
     };
     readonly runtime: {
@@ -64,7 +64,10 @@ type Enqueue = ReturnType<typeof createQueue>;
 const bindEvents = (
   api: BackgroundApi,
   enqueue: Enqueue,
-  { finish, report }: { finish: () => Promise<void>; report: (error: unknown) => void },
+  {
+    finish,
+    report,
+  }: { finish: ReturnType<typeof createConnections>; report: (error: unknown) => void },
 ): void => {
   const unattended = async (operation: Promise<void>): Promise<void> => {
     try {
@@ -86,20 +89,30 @@ const bindEvents = (
       }),
     );
   };
-  void unattended(finish());
+  const resume = async (): Promise<void> => {
+    const { waiting, approved } = await readIntents(api);
+    for (const { key } of waiting) {
+      if (approved.has(key)) {
+        void unattended(finish(key));
+      }
+    }
+  };
+  void unattended(resume());
   api.runtime.onInstalled.addListener(() => {
     sync();
   });
   api.runtime.onStartup.addListener(() => {
     sync();
   });
-  api.permissions.onAdded.addListener(() => {
+  api.permissions.onAdded.addListener((added) => {
     sync();
-    void unattended(finish());
+    void unattended(
+      finish(({ address }) => added.origins?.includes(hostPattern(address.instance)) === true),
+    );
   });
   api.storage.session.onChanged.addListener((changes) => {
     if (hasNewIntent(changes)) {
-      void unattended(finish());
+      void unattended(finish(({ key }) => Object.hasOwn(changes, key)));
     }
   });
   api.permissions.onRemoved.addListener(({ origins = [] }) => {

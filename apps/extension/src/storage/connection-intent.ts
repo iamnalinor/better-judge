@@ -5,6 +5,9 @@ import { isJudgeServer } from "../domain/judge-address.ts";
 import { isRecord } from "../domain/messages.ts";
 
 const PREFIX = "connection-intent:";
+// Separate from the request so a concurrent cancellation cannot be overwritten by approval.
+const APPROVED = "approved:";
+export const approvalKey = (key: string): string => APPROVED + key;
 export const INTENT_TTL_MS = 120_000;
 
 export type IntentStorage = {
@@ -76,6 +79,23 @@ const parseIntent = (key: string, value: unknown): Intent | undefined | { done: 
   return target === undefined ? undefined : { ...target, key, expiresAt: value["expiresAt"] };
 };
 
+const readApprovals = async (
+  session: IntentStorage["storage"]["session"],
+  items: Record<string, unknown>,
+) => {
+  const approved = new Set<string>();
+  for (const [key, value] of Object.entries(items)) {
+    if (key.startsWith(APPROVED + PREFIX)) {
+      if (typeof value !== "number" || value <= Date.now()) {
+        await session.remove(key);
+      } else {
+        approved.add(key.slice(APPROVED.length));
+      }
+    }
+  }
+  return approved;
+};
+
 /** A completed request retains only an acknowledgement until the original deadline. */
 export const readIntents = async (api: IntentStorage) => {
   const session = api.storage.session;
@@ -95,5 +115,5 @@ export const readIntents = async (api: IntentStorage) => {
       waiting.push(item);
     }
   }
-  return { waiting, completed };
+  return { waiting, completed, approved: await readApprovals(session, items) };
 };

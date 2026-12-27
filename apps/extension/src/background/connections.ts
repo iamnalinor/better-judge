@@ -4,7 +4,12 @@ import { detectPage } from "../detect-page.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { checkInjection } from "../injection-result.ts";
-import { type Intent, type IntentStorage, readIntents } from "../storage/connection-intent.ts";
+import {
+  approvalKey,
+  type Intent,
+  type IntentStorage,
+  readIntents,
+} from "../storage/connection-intent.ts";
 import { sendTabCommand } from "../tab-command.ts";
 import { hasAccess, type OpenTabsApi, PAGE_FILE } from "./open-tabs.ts";
 
@@ -74,6 +79,7 @@ const deliver = async (api: ConnectionApi, intent: Intent): Promise<void> => {
     }, expiresAt - Date.now());
   });
   try {
+    await api.storage.session.set({ [approvalKey(key)]: expiresAt });
     await Promise.race([connect(api, intent), deadline]);
     const { waiting } = await readIntents(api);
     const receipts = waiting
@@ -85,6 +91,7 @@ const deliver = async (api: ConnectionApi, intent: Intent): Promise<void> => {
     throw error;
   } finally {
     clearTimeout(timer);
+    await api.storage.session.remove(approvalKey(key));
   }
 };
 
@@ -92,21 +99,24 @@ const deliver = async (api: ConnectionApi, intent: Intent): Promise<void> => {
 const granted = async (
   api: ConnectionApi,
   waiting: readonly Intent[],
+  isMatch: (item: Intent) => boolean,
 ): Promise<Intent | undefined> => {
   const [active] = await api.tabs.query({ active: true, lastFocusedWindow: true });
   const candidates = waiting.filter(({ tabId }) => tabId === active?.id);
   const [latest] = candidates.toSorted((a, b) => b.expiresAt - a.expiresAt);
   if (latest === undefined) {
     await Promise.all(
-      waiting.map(async (item) => {
-        if (await hasAccess(api, hostPattern(item.address.instance))) {
-          await api.storage.session.remove(item.key);
-        }
-      }),
+      waiting
+        .filter((item) => isMatch(item))
+        .map(async (item) => {
+          if (await hasAccess(api, hostPattern(item.address.instance))) {
+            await api.storage.session.remove(item.key);
+          }
+        }),
     );
     return undefined;
   }
-  if (!(await hasAccess(api, hostPattern(latest.address.instance)))) {
+  if (!isMatch(latest) || !(await hasAccess(api, hostPattern(latest.address.instance)))) {
     return undefined;
   }
   const pattern = hostPattern(latest.address.instance);
@@ -129,26 +139,22 @@ export const createConnections = (
   api: ConnectionApi,
   report?: (tabId: number, error: unknown) => void,
 ) => {
+  type Request = ((item: Intent) => boolean) | string;
   const running = new Map<string, Promise<void>>();
-  const find = async (requestId?: string): Promise<Intent | undefined> => {
-    const { waiting, completed } = await readIntents(api);
-    if (requestId === undefined && waiting.length === 0) {
-      return undefined;
+  const find = async (request: Request): Promise<Intent | undefined> => {
+    const { waiting, completed, approved } = await readIntents(api);
+    if (typeof request === "string") {
+      const current = waiting.find(({ key }) => key === request);
+      if (current === undefined && !completed.has(request)) {
+        throw new Error("storage.session: connection-intent missing");
+      }
+      return current;
     }
-    const intent =
-      requestId === undefined
-        ? await granted(
-            api,
-            waiting.filter(({ key }) => !running.has(key)),
-          )
-        : waiting.find(({ key }) => key === requestId);
-    if (intent === undefined && requestId !== undefined && !completed.has(requestId)) {
-      throw new Error("storage.session: connection-intent missing");
-    }
-    return intent;
+    const candidates = waiting.filter((item) => !running.has(item.key) && !approved.has(item.key));
+    return candidates.length === 0 ? undefined : await granted(api, candidates, request);
   };
-  return async (requestId?: string): Promise<void> => {
-    const intent = await find(requestId);
+  return async (request: Request): Promise<void> => {
+    const intent = await find(request);
     if (intent === undefined) {
       return;
     }
@@ -158,7 +164,7 @@ export const createConnections = (
     try {
       await task;
     } catch (error) {
-      if (requestId !== undefined) {
+      if (typeof request === "string") {
         throw error;
       }
       report?.(intent.tabId, error);

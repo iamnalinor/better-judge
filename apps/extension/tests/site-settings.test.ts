@@ -64,7 +64,7 @@ test.each(["startup", "removed"])(
       event === "removed" ? [3, 4].map((id) => [id, { type: "revoke", pattern: first }]) : [],
     );
     origins.add(first);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [first] });
     await vi.waitFor(() => {
       expect(injected).toContainEqual({ tabId: 3, script: "/page.js" });
       expect(scripts.get(PAGE_SCRIPT_ID)).toMatchObject({

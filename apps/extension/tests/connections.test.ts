@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createConnections } from "../src/background/connections.ts";
 import { updateIconRules } from "../src/background/contest-icon.ts";
+import { startBackground } from "../src/background/start-background.ts";
 import { saveIntent } from "../src/storage/connection-intent.ts";
 import { address, intent, PATTERN, send, settle, start, TAB } from "./support/background.ts";
 
@@ -17,7 +18,7 @@ const replacedTabs = ({ injected }: ReturnType<typeof start>) =>
 const finish = (requestId: string) => ({ type: "finish-connection", requestId });
 const grant = async ({ api, origins }: ReturnType<typeof start>) => {
   origins.add(PATTERN);
-  api.permissions.onAdded.emit();
+  api.permissions.onAdded.emit({ origins: [PATTERN] });
   await settle();
 };
 
@@ -271,4 +272,35 @@ test("the browser delivers replacements only to a document with a listener", asy
   });
   await expect(send("other")).rejects.toThrow();
   await expect(send("first")).resolves.toBe(true);
+});
+
+test.each([true, false])(
+  "waking a worker resumes only an acknowledged grant (started %s)",
+  async (isStarted) => {
+    const state = start();
+    state.tabs.push(TAB);
+    await saveIntent(state.api, intent);
+    await settle();
+    if (isStarted) {
+      vi.spyOn(state.api.tabs, "get").mockReturnValueOnce(new Promise(() => undefined));
+      await grant(state);
+      state.tabs.push({ id: 9, url: "about:blank" });
+    } else {
+      state.origins.add(PATTERN);
+    }
+    startBackground(state.api);
+    await settle();
+    expect(replacedTabs(state)).toEqual(isStarted ? [TAB.id] : []);
+  },
+);
+
+test("an unrelated grant cannot confirm a stale request", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  await saveIntent(state.api, intent);
+  await settle();
+  state.origins.add(PATTERN);
+  state.api.permissions.onAdded.emit({ origins: ["https://elsewhere.test/*"] });
+  await settle();
+  expect(replacedTabs(state)).toEqual([]);
 });
