@@ -8,6 +8,7 @@ import { gunzipSync } from "node:zlib";
 
 import { readBody } from "../src/limits/read-body.ts";
 import { readTar, type TarEntry } from "./tarball.ts";
+import releaseInfo from "./wasi-sdk.json" with { type: "json" };
 
 export type Release = {
   readonly tag: string;
@@ -18,11 +19,7 @@ export type Release = {
 type Fetch = typeof globalThis.fetch;
 
 // Digest published on the release page; bump all three fields together.
-export const WASI_SDK_33: Release = {
-  tag: "wasi-sdk-33",
-  archive: "wasi-sysroot-33.0+m.tar.gz",
-  sha256: "063bc1b56582b9923e08ac9b89e58789618d851763f01530b3ff20b9e5df0ca3",
-};
+export const WASI_SDK_33: Release = releaseInfo;
 
 // Layout inside the archive: the top-level directory and the wasm32-wasip1 variant built with
 // exceptions enabled.

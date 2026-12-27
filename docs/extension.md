@@ -101,7 +101,7 @@ Firefox показывает при установке, какие данные 
 
 [`check-manifest.ts`](../apps/extension/scripts/check-manifest.ts) хранит этот список отдельно от [`manifest.ts`](../apps/extension/manifest.ts), поэтому новое разрешение надо добавить в оба файла. [`check-no-remote.ts`](../apps/extension/scripts/check-no-remote.ts) ищет в сборке удалённые скрипты и адреса CDN, в том числе внутри сжатых файлов runner.
 
-Тексты лицензий лежат в сборке, в файле `licenses.txt`. Его собирает [`collect-licenses.ts`](../apps/extension/scripts/collect-licenses.ts) вместе с файлами runner. Библиотеки из npm попадают туда сами, а тексты для компиляторов и шрифта JetBrains Mono лежат в `apps/extension/licenses`. При смене версии Pyodide или wasi-sdk обнови их вручную.
+Тексты лицензий лежат в сборке, в файле `licenses.txt`. Его собирает [`collect-licenses.ts`](../apps/extension/scripts/collect-licenses.ts) при подготовке ресурсов, сборке и создании ZIP. Проверки сборки и ZIP сравнивают файл с заново собранным текстом. Библиотеки из npm попадают туда сами, а тексты для компиляторов, WXT и шрифтов JetBrains Mono, KaTeX и Codicons лежат в `apps/extension/licenses`. При смене версии Pyodide, CPython или wasi-sdk обнови их вручную.
 
 Страницы сайтов могут загрузить только файлы из `web_accessible_resources`: `app.html`, а в Chrome ещё `bj/runner/sandbox.html`. Без второго Chrome не запускает решения внутри iframe.
 
