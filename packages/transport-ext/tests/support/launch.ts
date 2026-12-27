@@ -8,6 +8,13 @@ import { chromium } from "playwright";
 
 export type RunningBrowser = { readonly version: string; readonly close: () => Promise<void> };
 
+export type MarionetteClient = {
+  readonly command: (name: string, parameters: object) => Promise<unknown>;
+  readonly close: () => void;
+};
+
+const MARIONETTE_TIMEOUT_MS = 30_000;
+
 /** Starts the full Chromium: Playwright's headless shell has no extensions. */
 export const launchChromium = async (
   binary: string | undefined,
@@ -26,13 +33,19 @@ export const launchChromium = async (
   };
 };
 
-const connectMarionette = async (port: number, firefox: ChildProcess): Promise<Socket> => {
-  for (let attempt = 0; attempt < 150 && firefox.exitCode === null; attempt++) {
+const connectMarionette = async (
+  port: number,
+  firefox: ChildProcess,
+  timeoutMs: number,
+): Promise<Socket> => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && firefox.exitCode === null && firefox.signalCode === null) {
     const socket = connect(port, "127.0.0.1");
     try {
       await once(socket, "connect");
       return socket;
     } catch {
+      socket.destroy();
       await delay(200);
     }
   }
@@ -61,6 +74,59 @@ const readMessages = async function* (socket: Socket): AsyncGenerator<unknown, v
       buffer = next.rest;
       next = takeMessage(buffer);
     }
+  }
+};
+
+const nextMessage = async (
+  messages: AsyncGenerator<unknown, void, undefined>,
+  socket: Socket,
+  timeoutMs: number,
+): Promise<unknown> => {
+  const onTimeout = (): void => {
+    socket.destroy(new Error(`Marionette did not answer within ${timeoutMs} ms`));
+  };
+  socket.setTimeout(timeoutMs, onTimeout);
+  try {
+    const result = await messages.next();
+    if (result.done === true) {
+      throw new Error("Marionette closed the connection unexpectedly");
+    }
+    return result.value;
+  } finally {
+    socket.setTimeout(0);
+    socket.off("timeout", onTimeout);
+  }
+};
+
+/** Connects to Marionette and bounds both the greeting and each command reply with a socket timeout. */
+export const openMarionette = async (
+  port: number,
+  firefox: ChildProcess,
+  timeoutMs: number = MARIONETTE_TIMEOUT_MS,
+): Promise<MarionetteClient> => {
+  const socket = await connectMarionette(port, firefox, timeoutMs);
+  try {
+    const messages = readMessages(socket);
+    await nextMessage(messages, socket, timeoutMs);
+    const command = async (name: string, parameters: object): Promise<unknown> => {
+      const message = JSON.stringify([0, 1, name, parameters]);
+      socket.write(`${Buffer.byteLength(message)}:${message}`);
+      const reply = (await nextMessage(messages, socket, timeoutMs)) as unknown[];
+      const error = reply[2];
+      if (error !== null) {
+        throw new Error(`${name}: ${JSON.stringify(error)}`);
+      }
+      return reply[3];
+    };
+    return {
+      command,
+      close: () => {
+        socket.destroy();
+      },
+    };
+  } catch (error) {
+    socket.destroy();
+    throw error;
   }
 };
 
@@ -115,37 +181,27 @@ export const launchFirefox = async (
     // Newer versions let Marionette run privileged scripts only with this variable.
     env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
   });
+  await once(firefox, "spawn");
+  let marionette: MarionetteClient | undefined;
   const close = async (): Promise<void> => {
-    if (!(firefox.exitCode === null && firefox.signalCode === null)) {
+    marionette?.close();
+    if (firefox.pid === undefined || firefox.exitCode !== null || firefox.signalCode !== null) {
       return;
     }
-
     firefox.kill();
     await once(firefox, "exit");
   };
   try {
-    const socket = await connectMarionette(port, firefox);
-    const messages = readMessages(socket);
-    await messages.next();
-    const command = async (name: string, parameters: object): Promise<unknown> => {
-      const message = JSON.stringify([0, 1, name, parameters]);
-      socket.write(`${Buffer.byteLength(message)}:${message}`);
-      const reply = (await messages.next()).value as unknown[];
-      const error = reply[2];
-      if (error !== null) {
-        throw new Error(`${name}: ${JSON.stringify(error)}`);
-      }
-      return reply[3];
-    };
-    const session = (await command("WebDriver:NewSession", {})) as {
+    marionette = await openMarionette(port, firefox);
+    const session = (await marionette.command("WebDriver:NewSession", {})) as {
       capabilities: { browserVersion: string };
     };
-    await command("Marionette:SetContext", { value: "chrome" });
-    await command("WebDriver:ExecuteScript", {
+    await marionette.command("Marionette:SetContext", { value: "chrome" });
+    await marionette.command("WebDriver:ExecuteScript", {
       script: TRUST_CERTIFICATE,
       args: [certificate.pem, certificate.ports],
     });
-    await command("Addon:Install", { path: extension, temporary: true });
+    await marionette.command("Addon:Install", { path: extension, temporary: true });
     return { version: `Firefox ${session.capabilities.browserVersion}`, close };
   } catch (error) {
     await close();

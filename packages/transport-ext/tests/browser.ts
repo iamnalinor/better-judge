@@ -26,6 +26,10 @@ const [engine = "chromium", binary, mode] = process.argv.slice(2);
 const hasHappyEyeballs = mode !== "no-happy-eyeballs";
 
 type Case = Scenario & { readonly judge: JudgeServer };
+type StartJudge = (
+  drop: Drop,
+  options?: { readonly tls?: Tls; readonly host?: string },
+) => Promise<JudgeServer>;
 
 const createTls = async (directory: string): Promise<Tls> => {
   const key = path.join(directory, "key.pem");
@@ -39,7 +43,7 @@ const createTls = async (directory: string): Promise<Tls> => {
   return { key: await readFile(key), cert: await readFile(cert) };
 };
 
-const createCases = async (tls: Tls): Promise<readonly Case[]> => {
+const createCases = async (tls: Tls, start: StartJudge): Promise<readonly Case[]> => {
   const drops = ["fin", "cut", "rst"] satisfies Drop[];
   const servers = ["http", "https"].flatMap((scheme) => drops.map((drop) => ({ scheme, drop })));
   // Guarded cases go first, while the browser still has no rules at all.
@@ -49,7 +53,7 @@ const createCases = async (tls: Tls): Promise<readonly Case[]> => {
   ];
   return await Promise.all(
     plans.map(async ({ scheme, drop, reads, hasRule }) => {
-      const judge = await startJudge(drop, scheme === "https" ? { tls } : {});
+      const judge = await start(drop, scheme === "https" ? { tls } : {});
       const name = `${scheme} ${drop}, ${reads} reads before, ${hasRule ? "with" : "no"} rule`;
       return { name, origin: judge.origin, hasRule, reads, judge };
     }),
@@ -148,13 +152,20 @@ const checkPlain = (report: PageReport, plain: JudgeServer, foreign: JudgeServer
 };
 
 const directory = await mkdtemp(path.join(tmpdir(), "bj-transport-ext-"));
-const tls = await createTls(directory);
-const cases = await createCases(tls);
-const plain = await startJudge("fin");
-const foreign = await startJudge("fin", { host: "127.0.0.2" });
-const control = await startJudge("fin");
+const servers: JudgeServer[] = [];
+const start: StartJudge = async (drop, options) => {
+  const judge = await startJudge(drop, options);
+  servers.push(judge);
+  return judge;
+};
 let running: RunningBrowser | undefined;
 try {
+  const tls = await createTls(directory);
+  const cases = await createCases(tls, start);
+  const plain = await start("fin");
+  // Uses HTTPS so the transport reaches the host-permission check instead of refusing plain HTTP.
+  const foreign = await start("fin", { host: "127.0.0.2", tls });
+  const control = await start("fin");
   const extension = path.join(directory, "extension");
   await buildExtension(extension, {
     resultUrl: `${control.origin}/result`,
@@ -162,7 +173,7 @@ try {
     plainOrigin: plain.origin,
     foreignOrigin: foreign.origin,
   });
-  const marionette = await startJudge("fin");
+  const marionette = await start("fin");
   marionette.close();
   const secure = cases
     .map(({ origin }) => new URL(origin))
@@ -187,9 +198,12 @@ try {
   assert.equal(fromPage.headers["expect"], undefined);
   process.stdout.write("  redirect, timeout, cancellation, permission and ordinary page: ok\n");
 } finally {
-  await running?.close();
-  for (const { close } of [...cases.map(({ judge }) => judge), plain, foreign, control]) {
-    close();
+  try {
+    await running?.close();
+  } finally {
+    for (const server of servers) {
+      server.close();
+    }
+    await rm(directory, { recursive: true, force: true, maxRetries: 5 });
   }
-  await rm(directory, { recursive: true, force: true, maxRetries: 5 });
 }
