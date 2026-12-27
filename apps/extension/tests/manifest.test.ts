@@ -43,6 +43,9 @@ test("only Chrome asks for declarativeContent", () => {
 describe("remote code", () => {
   test.each([
     '<script src="https://example.com/a.js">',
+    '<script src = "https://example.com/a.js">',
+    '<link href = "HTTPS://example.com/style.css">',
+    "<iframe src = //example.com/page>",
     "<script src=//example.com/a.js>",
     'import("https://example.com/a.js")',
     'import x from"https://example.com/a.js"',

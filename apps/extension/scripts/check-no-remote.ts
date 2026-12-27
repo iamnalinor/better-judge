@@ -7,7 +7,7 @@ const TEXT_FILE = /\.(?:css|html|js|json|mjs|svg)$/u;
 
 /** Tested against text with the scheme cut off, so `https://host` and `//host` look the same. */
 const REMOTE_CODE: readonly (readonly [string, RegExp])[] = [
-  ["remote script, style or frame", /<(?:iframe|link|script)\s[^>]*(?:href|src)=["']?\/\//iu],
+  ["remote script, style or frame", /<(?:iframe|link|script)\s[^>]*(?:href|src)\s*=\s*["']?\/\//iu],
   ["remote dynamic import", /\bimport\s*\(\s*["'`]\/\//u],
   ["remote import", /\b(?:from|import)\s*["']\/\//u],
   ["remote importScripts", /\bimportScripts\s*\(\s*["'`]\/\//u],
@@ -33,7 +33,7 @@ const excerpt = (text: string, index: number): string =>
 
 /** Lists remote code and CDN addresses in one text file of the build. */
 export const remoteReferences = (source: string): string[] => {
-  const text = source.replaceAll(/https?:\/\//gu, "//");
+  const text = source.replaceAll(/https?:\/\//giu, "//");
   const code = REMOTE_CODE.filter(([, pattern]) => pattern.test(text)).map(
     ([label, pattern]) => `${label}: ${excerpt(text, text.search(pattern))}`,
   );
