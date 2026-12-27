@@ -187,13 +187,19 @@ const groupCache = () => {
   };
 };
 
-type PendingGroup = {
-  readonly controller: AbortController;
-  readonly result: Promise<GroupResult>;
-  readers: number;
+const publishedPage = (result: GroupResult): GroupPage | null => {
+  if (result.kind === "failed") {
+    throw result.error;
+  }
+  return result.kind === "found" ? result.page : null;
 };
 
 export function loadSessionGroup(lookup: GroupLookup): SessionGroup {
+  type PendingGroup = {
+    readonly controller: AbortController;
+    readonly result: Promise<GroupResult>;
+    readers: number;
+  };
   const cache = groupCache();
   let pending: PendingGroup | undefined;
 
@@ -236,10 +242,7 @@ export function loadSessionGroup(lookup: GroupLookup): SessionGroup {
     refresh: async () => {
       if (cache.isExpired()) {
         cache.advanceRetry();
-        const result = await read();
-        if (result.kind === "failed") {
-          throw result.error;
-        }
+        publishedPage(await read());
       }
       return cache.takeChange();
     },
@@ -247,12 +250,6 @@ export function loadSessionGroup(lookup: GroupLookup): SessionGroup {
       const result = await read(signal);
       return result.kind === "found" ? result.page : cache.fallback();
     },
-    loadPublished: async (signal) => {
-      const result = await read(signal);
-      if (result.kind === "failed") {
-        throw result.error;
-      }
-      return result.kind === "found" ? result.page : null;
-    },
+    loadPublished: async (signal) => publishedPage(await read(signal)),
   };
 }
