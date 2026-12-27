@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { appSearch } from "../src/domain/app-address.ts";
+import { parsePageReport } from "../src/domain/page-report.ts";
+import detect from "../src/entrypoints/detect.ts";
 import { pageState } from "../src/page/document-state.ts";
 import {
   beginOpening,
@@ -42,6 +44,12 @@ const target = { tabId: 12, address, token: pageState.token };
 const message = { token: pageState.token, type: "replace", search: appSearch(address) };
 
 beforeEach(() => {
+  hasSent.mockClear().mockImplementation(
+    async (_, data) =>
+      await new Promise<boolean>((resolve) => {
+        handleTabMessage(data, {}, resolve);
+      }),
+  );
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   document.body.innerHTML =
     '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
@@ -71,12 +79,6 @@ test("the popup closes only after the tab restores the original address and reco
   history.replaceState(null, "", original);
   handleTabMessage(message, {}, vi.fn());
   expect(document.querySelector("better-judge-app")).not.toBeNull();
-  hasSent.mockImplementation(
-    async (_, data) =>
-      await new Promise<boolean>((resolve) => {
-        handleTabMessage(data, {}, resolve);
-      }),
-  );
   await returnToSite(target);
   expect(hasSent).toHaveBeenCalledWith(12, { ...message, type: "return-to-site" }, { frameId: 0 });
   expect(location.href).toBe(location.origin + original);
@@ -170,16 +172,26 @@ test("manual return asks the live frame after flushing and only leaves on confir
     .spyOn(globalThis, "confirm")
     .mockReturnValueOnce(false)
     .mockReturnValueOnce(true);
-  const current = { ...target, writer: "frame" };
-  hasSent.mockClear().mockResolvedValue(true);
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  handleTabMessage(message, {}, vi.fn());
+  const frame = pageState.host;
+  pageState.writer = "frame";
+  const current = parsePageReport(await detect.main(), target.tabId);
+  if (current.kind !== "contest" || current.writer !== "frame") {
+    throw new Error("Missing the writer of the detected frame");
+  }
   hasFlushed.mockClear().mockResolvedValueOnce(false);
   await returnToSite(current);
   expect(hasFlushed.mock.calls).toEqual([
     [{ type: "flush-app", tabId: target.tabId, writer: current.writer }],
   ]);
-  expect(hasConfirmed).toHaveBeenCalledExactlyOnceWith("Есть несохранённые изменения. Всё равно уйти?");
+  expect(hasConfirmed).toHaveBeenCalledExactlyOnceWith(
+    "Есть несохранённые изменения. Всё равно уйти?",
+  );
   expect(hasSent).not.toHaveBeenCalled();
   expect(close).not.toHaveBeenCalled();
+  expect(frame?.isConnected).toBe(true);
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
   hasFlushed.mockResolvedValueOnce(false);
   await returnToSite(current);
   expect(hasConfirmed).toHaveBeenCalledTimes(2);
@@ -189,7 +201,11 @@ test("manual return asks the live frame after flushing and only leaves on confir
     { frameId: 0 },
   );
   expect(close).toHaveBeenCalledOnce();
-  await returnToSite(current);
+  expect(frame?.isConnected).toBe(false);
+  expect(pageState.writer).toBeUndefined();
+  handleTabMessage(message, {}, vi.fn());
+  pageState.writer = "next";
+  await returnToSite({ ...current, writer: "next" });
   expect(hasConfirmed).toHaveBeenCalledTimes(2);
   expect(close).toHaveBeenCalledTimes(2);
 });
