@@ -35,19 +35,19 @@ Extension pages share session rules but not memory. This package reserves sessio
 
 ## Error codes
 
-| Situation | `kind` | `retryable` | `code` |
-| --- | --- | --- | --- |
-| Relative URL, non-HTTP(S) scheme, or URL credentials | `protocol` | `false` | `invalid_url` |
-| Plain `http:` to a non-loopback host | `protocol` | `false` | `insecure_url` |
-| Non-positive, non-integer, or overflowing `timeoutMs` | `protocol` | `false` | `invalid_timeout` |
-| Missing host permission | `forbidden` | `false` | `host_permission` |
-| `permissions.contains` threw | `forbidden` | `false` | `host_permission_check_failed` |
-| `declarativeNetRequest.updateSessionRules` failed | `protocol` | `true` | `connection_rule` |
-| Timeout before `fetch` (permission or rule step) | `timeout` | `true` | `before_send_timeout` |
-| Hidden redirect (`opaqueredirect` / status `0`) | `protocol` | `false` | `redirect` |
-| Timeout waiting for response or reading body | `timeout` | `true` | — |
-| Network failure / truncated body | `offline` | `true` | — |
-| Caller `AbortSignal` cancelled | — (`AbortError`) | — | — |
+| Situation                                             | `kind`           | `retryable` | `code`                         |
+| ----------------------------------------------------- | ---------------- | ----------- | ------------------------------ |
+| Relative URL, non-HTTP(S) scheme, or URL credentials  | `protocol`       | `false`     | `invalid_url`                  |
+| Plain `http:` to a non-loopback host                  | `protocol`       | `false`     | `insecure_url`                 |
+| Non-positive, non-integer, or overflowing `timeoutMs` | `protocol`       | `false`     | `invalid_timeout`              |
+| Missing host permission                               | `forbidden`      | `false`     | `host_permission`              |
+| `permissions.contains` threw                          | `forbidden`      | `false`     | `host_permission_check_failed` |
+| `declarativeNetRequest.updateSessionRules` failed     | `protocol`       | `true`      | `connection_rule`              |
+| Timeout before `fetch` (permission or rule step)      | `timeout`        | `true`      | `before_send_timeout`          |
+| Hidden redirect (`opaqueredirect` / status `0`)       | `protocol`       | `false`     | `redirect`                     |
+| Timeout waiting for response or reading body          | `timeout`        | `true`      | —                              |
+| Network failure / truncated body                      | `offline`        | `true`      | —                              |
+| Caller `AbortSignal` cancelled                        | — (`AbortError`) | —           | —                              |
 
 ## Not verified
 
