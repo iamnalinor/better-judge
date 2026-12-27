@@ -19,14 +19,15 @@ export function parseStreamPage(document: Document, pageUrl: URL): readonly HseC
   const contests = new Map<string, Set<string>>();
   for (const link of document.querySelectorAll("a[href]")) {
     const contestId = participantContestId(link, pageUrl);
-    const title = textOf(link);
-    if (contestId !== null) {
-      const names = contests.get(contestId) ?? new Set<string>();
-      if (title !== "") {
-        names.add(title);
-      }
-      contests.set(contestId, names);
+    if (contestId === null) {
+      continue;
     }
+    const title = textOf(link);
+    const names = contests.get(contestId) ?? new Set<string>();
+    if (title !== "") {
+      names.add(title);
+    }
+    contests.set(contestId, names);
   }
   return [...contests].map(([contestId, names]) => ({
     contestId,

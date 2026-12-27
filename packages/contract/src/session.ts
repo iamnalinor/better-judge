@@ -53,6 +53,8 @@ The provider owns scoring tiers, penalties and formulas. New rules need only new
 wording here, so the UI can present them without interpreting the scoring model.
 */
 export type DeadlineNote = {
+  /** Present only for deadlines from a separate publication, never for native judge notes. */
+  readonly publication?: { readonly confirmedAt: number; readonly stale: boolean };
   /** Milliseconds since the Unix epoch. */
   readonly at: number;
   /** A missing ID makes this a contest-wide deadline. */

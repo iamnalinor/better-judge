@@ -18,13 +18,15 @@ const tab = (id: string, number: string, day = "12") => `
 
 const setup = () => {
   const page = { status: 200, html: tab("1", "7") + tab("2", "8"), retry: "" };
-  const send = vi.fn<AdapterContext["transport"]["send"]>(async ({ url }) => ({
-    status: page.status,
-    url,
-    headers: new Headers({ "Retry-After": page.retry }),
-    text: async () => page.html,
-    bytes: vi.fn(),
-  }));
+  const send = vi.fn<AdapterContext["transport"]["send"]>(({ url }) =>
+    Promise.resolve({
+      status: page.status,
+      url,
+      headers: new Headers({ "Retry-After": page.retry }),
+      text: () => Promise.resolve(page.html),
+      bytes: vi.fn(),
+    }),
+  );
   const context: AdapterContext = { instance, user, transport: { kind: "fetch", send } };
   const adapter = createHseAdapter({ testOrigin: instance.origin, logger: { warn: vi.fn() } });
   const session = (contestId: string, student = user) =>
@@ -32,9 +34,9 @@ const setup = () => {
       ...context,
       user: student,
     });
-  const variant = (id = "1") => session(id).variant?.load(undefined, problems);
-  const title = (contestId: string) =>
-    adapter.loadTitle({ instance, contestId }, context.transport);
+  const variant = async (id = "1") => await session(id).variant?.load(undefined, problems);
+  const title = async (contestId: string) =>
+    await adapter.loadTitle({ instance, contestId }, context.transport);
   return { adapter, page, send, session, variant, title, catalog: adapter.catalog(context) };
 };
 
@@ -71,4 +73,70 @@ test("keeps known numbers with absent or conflicting titles without guessing a t
   expect((await catalog.load()).map(({ ref }) => ref.contestId)).toEqual(["1", "2"]);
   expect(await title("1")).toBeNull();
   expect(await title("2")).toBeNull();
+});
+test("one backoff per completed attempt across features and simultaneous timers", async () => {
+  const { adapter, page, send, variant, session } = setup();
+  page.status = 503;
+  await variant();
+  await variant("2");
+  await session("2").deadlines?.load();
+  await expect(session("1").standings?.isAvailable?.()).rejects.toMatchObject({ httpStatus: 503 });
+  expect(send).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(60_000);
+  await Promise.allSettled([
+    adapter.refreshGroup(instance, user),
+    adapter.refreshGroup(instance, user),
+  ]);
+  vi.setSystemTime(179_999);
+  await variant();
+  expect(send).toHaveBeenCalledTimes(2);
+  vi.setSystemTime(180_000);
+  page.status = 200;
+  expect(await variant()).toEqual(["7"]);
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+test("incomplete tabs keep only this student's confirmed values and recover", async () => {
+  const { adapter, page, send, variant, session } = setup();
+  const deadlines = async () => (await session("1").deadlines?.load()) ?? [];
+  const first = (await deadlines())[0];
+  vi.setSystemTime(3_600_000);
+  page.html = `<a href="#hw1">ДЗ</a>${tab("2", "7")}`;
+  expect(await variant()).toEqual(["7"]);
+  expect(await variant("2")).toEqual(["7"]);
+  expect((await deadlines())[0]).toMatchObject({
+    at: first?.at,
+    publication: { confirmedAt: 0, stale: true },
+  });
+  expect(await adapter.refreshGroup(instance, user)).toBe(false);
+  expect(send).toHaveBeenCalledTimes(2);
+  vi.setSystemTime(3_660_000);
+  page.html = tab("1", "–", "?") + tab("2", "7");
+  expect((await deadlines())[0]?.at).toBe(first?.at);
+  expect(await variant()).toEqual(["7"]);
+  const stranger = session("1", { ...user, id: "2", displayName: "Другой Студент" });
+  expect(await stranger.variant?.load(undefined, problems)).toEqual(["7", "8"]);
+  expect(await stranger.deadlines?.load()).toEqual([]);
+  vi.setSystemTime(3_780_000);
+  page.html = tab("1", "8", "13") + tab("2", "7");
+  expect(await variant()).toEqual(["8"]);
+  expect((await deadlines())[0]).toMatchObject({
+    at: Number(first?.at) + 86_400_000,
+    publication: { confirmedAt: 3_780_000, stale: false },
+  });
+});
+
+test("clears an explicitly removed deadline and forgets a lost membership", async () => {
+  const { session, page, variant } = setup();
+  const view = session("1");
+  await variant();
+  vi.setSystemTime(3_600_000);
+  page.html = tab("1", "7").replace("12 декабря 2026 10:00 MSK", "Без срока");
+  expect(await view.deadlines?.load()).toEqual([]);
+  vi.setSystemTime(7_200_000);
+  page.html = tab("1", "8").replace("Тестов", "Другой");
+  expect(await variant()).toEqual(["7", "8"]);
+  vi.setSystemTime(10_800_000);
+  page.status = 503;
+  expect(await variant()).toEqual(["7", "8"]);
 });

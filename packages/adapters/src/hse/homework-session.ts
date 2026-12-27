@@ -6,9 +6,9 @@ import type {
   StandingsFeature,
 } from "@better-judge/contract";
 
+import type { ConfirmedGroup } from "./confirmed-homework.ts";
 import type { SessionGroup } from "./load-session-group.ts";
 import type { AdapterLogger } from "./page-diagnostic.ts";
-import type { Homework } from "./parse-group-page.ts";
 
 import { assignmentIndex } from "./assignment-numbers.ts";
 import { hseDeadlineHeaderLabel } from "./deadline-label.ts";
@@ -70,9 +70,15 @@ const deadline = ({ at, problemId }: Pick<DeadlineNote, "at" | "problemId">): De
   formatHeaderLabel: (nowMs) => hseDeadlineHeaderLabel(at, nowMs),
 });
 
-const publishedDeadline = (entry: Homework | undefined): readonly DeadlineNote[] => {
+const publishedDeadline = (
+  entry: ConfirmedGroup["homeworks"][number] | undefined,
+  isStale: boolean,
+): readonly DeadlineNote[] => {
   const at = entry?.deadlineAt ?? null;
-  return at === null ? [] : [deadline({ at })];
+  const confirmedAt = entry?.deadlineConfirmedAt;
+  return at === null || confirmedAt === undefined
+    ? []
+    : [{ ...deadline({ at }), publication: { confirmedAt, stale: isStale } }];
 };
 
 export function decorateHomework(
@@ -80,7 +86,8 @@ export function decorateHomework(
 ): Required<Pick<ContestSession, "deadlines" | "standings" | "variant">> {
   const { session, loadGroup, logger } = source;
   const homework = async (signal?: AbortSignal) => {
-    const group = (await loadGroup()?.load(signal)) ?? null;
+    const state = await loadGroup()?.read(signal);
+    const group = state?.value ?? null;
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
     if (entry === undefined && group !== null) {
       logger.warn("Unable to read the HSE homework for this contest.");
@@ -113,7 +120,9 @@ export function decorateHomework(
           homework(signal),
           session.deadlines?.load(signal) ?? [],
         ]);
-        return native.length > 0 ? native.map((note) => deadline(note)) : publishedDeadline(entry);
+        return native.length > 0
+          ? native.map((note) => deadline(note))
+          : publishedDeadline(entry, loadGroup()?.snapshot().error !== undefined);
       },
     },
   };

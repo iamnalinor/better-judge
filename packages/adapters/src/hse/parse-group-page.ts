@@ -58,6 +58,7 @@ export type PublishedRow = {
 };
 
 export type Homework = HseContest & {
+  readonly noDeadline?: true;
   readonly deadlineAt: null | number;
   readonly problemNumbers: null | readonly string[];
   readonly publishedRows: readonly PublishedRow[];
@@ -111,7 +112,8 @@ function readHomework(
   const heading = [...main.querySelectorAll("h2")].find(
     (element) => textOf(element) === "Крайний срок загрузки в систему",
   );
-  const deadlineAt = parseMoscowDeadline(textOf(heading?.nextElementSibling));
+  const label = textOf(heading?.nextElementSibling);
+  const deadlineAt = parseMoscowDeadline(label);
   const entries = students.map((student) => ({ student, problems: scheduleProblems(student) }));
   const publishedRows = entries.flatMap(({ student, problems }) => {
     const displayName = textOf(student);
@@ -124,6 +126,7 @@ function readHomework(
     contestId,
     title,
     deadlineAt,
+    ...(/^без срока$/iu.test(label) && { noDeadline: true as const }),
     problemNumbers: ownProblems?.map(({ number }) => number) ?? null,
     publishedRows,
   };
@@ -177,10 +180,7 @@ export function parseGroupPage(
     return null;
   }
   const membership = groupMembership(validTabs);
-  if (isPartial) {
-    return membership === "unique" ? { homeworks, membership, partial: true } : null;
-  }
-  return { homeworks, membership };
+  return isPartial ? { homeworks, membership, partial: true } : { homeworks, membership };
 }
 
 function groupMembership(

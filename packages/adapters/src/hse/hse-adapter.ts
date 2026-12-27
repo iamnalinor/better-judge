@@ -9,7 +9,6 @@ import type {
   UserIdentity,
 } from "@better-judge/contract";
 
-import { pageStore } from "./page-store.ts";
 import { displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import { decorateHomework } from "./homework-session.ts";
@@ -20,6 +19,7 @@ import {
   describeTransportError,
   type Reporting,
 } from "./page-diagnostic.ts";
+import { pageStore, type PageStore } from "./page-store.ts";
 import { streamCatalog } from "./stream-catalog.ts";
 
 export type HseAdapterOptions = {
@@ -37,7 +37,7 @@ const defaultLogger: AdapterLogger = {
 
 const hseOrigin = "https://contest.solutions";
 const createStreams = (reporting: Reporting, notify: () => void) => {
-  const streams = new Map<string, ReturnType<typeof pageStore<readonly ContestSummary[]>>>();
+  const streams = new Map<string, PageStore<readonly ContestSummary[]>>();
   const get = (context: CatalogContext) => {
     const { origin } = context.instance;
     const existing = streams.get(origin);
@@ -52,7 +52,7 @@ const createStreams = (reporting: Reporting, notify: () => void) => {
   const load = async (context: CatalogContext, signal?: AbortSignal) => {
     const state = await get(context).read(signal);
     if (state.value === undefined || state.error !== undefined) {
-      throw state.error;
+      throw state.error ?? new Error("Missing stream");
     }
     return state.value;
   };
@@ -63,9 +63,11 @@ const groupKey = (origin: string, user: UserIdentity) =>
   JSON.stringify([origin, user.id, user.login, user.displayName]);
 
 /** One student's group page serves every contest session of that student. */
-const createGroupCache = ({ describeError, logger }: Reporting) => {
+const createGroupCache = ({ describeError, logger }: Reporting, notify: () => void) => {
   const groups = new Map<string, SessionGroup>();
   return {
+    snapshot: (instance: InstanceRef, user: UserIdentity) =>
+      groups.get(groupKey(instance.origin, user))?.snapshot(),
     refresh: async (instance: InstanceRef, user: UserIdentity) =>
       (await groups.get(groupKey(instance.origin, user))?.refresh()) ?? false,
     isExpired: (instance: InstanceRef, user: UserIdentity) =>
@@ -80,12 +82,15 @@ const createGroupCache = ({ describeError, logger }: Reporting) => {
       if (existing !== undefined) {
         return existing;
       }
-      const group = loadSessionGroup({
-        context: { ...context, user },
-        candidates,
-        describeError,
-        logger,
-      });
+      const group = loadSessionGroup(
+        {
+          context: { ...context, user },
+          candidates,
+          describeError,
+          logger,
+        },
+        notify,
+      );
       groups.set(key, group);
       return group;
     },
@@ -95,16 +100,18 @@ const createGroupCache = ({ describeError, logger }: Reporting) => {
 export type HseAdapter = SiteAdapter & {
   readonly catalog: NonNullable<SiteAdapter["catalog"]>;
   readonly subscribe: (listener: () => void) => () => void;
-  readonly stream: (context: CatalogContext) => {
-    readonly snapshot: () => {
-      readonly value?: readonly ContestSummary[];
-      readonly error?: unknown;
-      readonly version: number;
-    };
-    readonly read: (signal?: AbortSignal, manual?: boolean) => Promise<unknown>;
-    readonly isExpired: () => boolean;
-  };
-  /** Refresh a group when another attempt is due. */
+  readonly stream: (context: CatalogContext) => PageStore<readonly ContestSummary[]>;
+  readonly groupSnapshot: (
+    instance: InstanceRef,
+    user: UserIdentity,
+  ) =>
+    | undefined
+    | {
+        readonly error?: unknown;
+        readonly version: number;
+        readonly confirmedAt?: number;
+        readonly nextAttemptAt: number;
+      };
   readonly refreshGroup: (instance: InstanceRef, user: UserIdentity) => Promise<boolean>;
   readonly isGroupExpired: (instance: InstanceRef, user: UserIdentity) => boolean;
   /** The title on the course page, or `null` if the page does not list the contest. Rejects if it cannot be read. */
@@ -129,7 +136,7 @@ export function createHseAdapter({
     }
   };
   const titles = createStreams(reporting, notify);
-  const groups = createGroupCache(reporting);
+  const groups = createGroupCache(reporting, notify);
   const adapter = {
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
@@ -165,6 +172,7 @@ export function createHseAdapter({
       const title = published.find(({ ref }) => ref.contestId === contestId)?.title;
       return title === "" ? null : (title ?? null);
     },
+    groupSnapshot: groups.snapshot,
     refreshGroup: groups.refresh,
     isGroupExpired: (instance: InstanceRef, user: UserIdentity) => groups.isExpired(instance, user),
   });
