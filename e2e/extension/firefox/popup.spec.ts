@@ -21,12 +21,26 @@ const clickBrowser = async (firefox: Firefox, selector: string, fromBottom = 0):
       selector,
       fromBottom,
     );
-  await expect.poll(async () => point.safeParse(await locate()).success).toBe(true);
-  // The browser ignores clicks on a prompt that has only just appeared, and panels slide in.
-  await firefox.run("await new Promise((resolve) => setTimeout(resolve, 1000));");
-  const [x, y] = point.parse(await locate());
-  // eslint-disable-next-line sonarjs/no-os-command-from-path -- A tool of the developer's own system, see docs/extension.md.
-  execFileSync("xdotool", ["mousemove", String(x), String(y), "sleep", "0.2", "click", "1"]);
+  const position = async () => point.safeParse(await locate());
+  await expect
+    .poll(async () => {
+      const { success } = await position();
+      return success;
+    })
+    .toBe(true);
+  // Firefox ignores early clicks on the permission prompt. Retry only while it is still visible.
+  await expect
+    .poll(async () => {
+      const current = await position();
+      if (!current.success) {
+        return true;
+      }
+      const [x, y] = current.data;
+      // eslint-disable-next-line sonarjs/no-os-command-from-path -- A tool of the developer's own system, see docs/extension.md.
+      execFileSync("xdotool", ["mousemove", "--sync", String(x), String(y), "click", "1"]);
+      return !selector.startsWith(PROMPT);
+    })
+    .toBe(true);
 };
 
 /** The first tab keeps an extension page: from there the test can see the popup and the scripts. */
@@ -52,7 +66,7 @@ const popupText = async (firefox: Firefox) =>
   );
 const appTabs = async (firefox: Firefox) =>
   await firefox.runInChrome(
-    "return gBrowser.tabs.filter((t) => t.linkedBrowser.currentURI.spec.includes('/app.html')).length;",
+    "return gBrowser.tabs.map((t) => t.linkedBrowser.currentURI.spec.split('#')[0]).filter((url) => url.includes('/app.html'));",
   );
 const bannerHosts = async (firefox: Firefox) =>
   String(
@@ -77,14 +91,19 @@ for (const answer of ["allow", "refuse"] as const) {
     const button = answer === "allow" ? "primary" : "secondary";
     await clickBrowser(firefox, `${PROMPT} .popup-notification-${button}-button`);
     await expect
-      .poll(async () => (await bannerHosts(firefox)).includes("http://localhost/*"))
+      .poll(async () => {
+        const hosts = await bannerHosts(firefox);
+        return hosts.includes("http://localhost/*");
+      })
       .toBe(answer === "allow");
     // One app tab was open before, and an allowed connection adds exactly one more.
-    await firefox.run("await new Promise((resolve) => setTimeout(resolve, 1500));");
-    expect(await appTabs(firefox)).toBe(answer === "allow" ? 2 : 1);
+    const expected = appUrl(extensionUrl, local);
+    await expect
+      .poll(async () => await appTabs(firefox))
+      .toEqual(answer === "allow" ? [expected, expected] : [expected]);
 
     await firefox.run("await browser.permissions.remove({ origins: ['http://localhost/*'] });");
     await expect.poll(async () => await bannerHosts(firefox)).not.toContain("localhost");
-    expect(await firefox.text()).toContain(`Нет доступа к ${new URL(local).host}`);
+    await expect.poll(firefox.text).toContain(`Нет доступа к ${new URL(local).host}`);
   });
 }

@@ -13,7 +13,8 @@ test("the popup opens the contest of the active tab", async ({ background, conte
   await popup.picture("popup");
   const opened = context.waitForEvent("page");
   await popup.click();
-  await expect((await opened).getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  const app = await opened;
+  await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
 });
 
 test("the popup offers contest.solutions on other pages", async ({
@@ -27,6 +28,15 @@ test("the popup offers contest.solutions on other pages", async ({
   const popup = await openPopup(context, background, page);
   await expect.poll(popup.text).toContain("Контест не найден");
   await popup.picture("popup-no-contest");
+  const opened = context.waitForEvent("page");
+  await popup.click();
+  const app = await opened;
+  await expect(app).toHaveURL(
+    (url) =>
+      url.pathname === "/app.html" &&
+      url.searchParams.get("server") === "https://contest.solutions/cgi-bin/new-client" &&
+      !url.searchParams.has("contest"),
+  );
 });
 
 test("the banner keeps the contest number after sign-in on the judge", async ({
@@ -75,4 +85,26 @@ test("app.html refuses a wrong address and never requests access from an unverif
   await expect(page.getByRole("heading", { name: "Нет доступа к judge.example" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Разрешить/u })).toHaveCount(0);
   await picture(page, "access");
+});
+
+test("plain HTTP returns to the contest without forwarding a session", async ({
+  context,
+  extensionUrl,
+}) => {
+  const page = await context.newPage();
+  const server = "http://judge.test/cgi-bin/new-client";
+  const requests: string[] = [];
+  await page.route("http://judge.test/**", async (route) => {
+    requests.push(route.request().url());
+    await route.fulfill({ body: "Original page" });
+  });
+  await page.goto(
+    `${extensionUrl}app.html?server=${encodeURIComponent(server)}&contest=7&SID=secret`,
+  );
+  await expect(page.getByRole("heading", { name: "У judge.test нет HTTPS" })).toBeVisible();
+  await expect(page.locator("form, input, button")).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await page.getByRole("link", { name: "Вернуться обратно" }).click();
+  await expect(page).toHaveURL(`${server}?contest_id=7`);
+  expect(requests).toEqual([`${server}?contest_id=7`]);
 });
