@@ -56,11 +56,24 @@ const createRouter = ({ contestId }: JudgeAddress) => {
 };
 
 export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {
-  const [{ app, router }] = useState(() => ({
-    app: createJudgeApp(address.instance),
-    router: createRouter(address),
-  }));
+  const [screens, setScreens] = useState<{
+    readonly app: ReturnType<typeof createJudgeApp>["app"];
+    readonly router: ReturnType<typeof createRouter>;
+  }>();
+  useEffect(() => {
+    const { app, dispose } = createJudgeApp(address.instance);
+    const router = createRouter(address);
+    setScreens({ app, router });
+    return () => {
+      router.dispose();
+      dispose();
+    };
+  }, [address]);
   useEffect(installClassicScrollbarFade, []);
+  if (screens === undefined) {
+    return null;
+  }
+  const { app, router } = screens;
   return (
     <ContestAppProvider app={app} router={routerAdapter}>
       <RouterProvider router={router} />
