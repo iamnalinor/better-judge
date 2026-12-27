@@ -30,6 +30,8 @@ describe("app.html parameters", () => {
     "file:///new-client",
     "ftp://judge.example/new-client",
     "https://user:password@judge.example/new-client",
+    "https://*/cgi-bin/new-client",
+    "https://*.example.org/cgi-bin/new-client",
     "https://judge.example/new-client?SID=1",
     "https://judge.example/new-client#hash",
     "https://judge.example/new-master",
