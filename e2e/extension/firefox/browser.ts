@@ -18,6 +18,8 @@ const value = z.object({ value: z.unknown() });
 const scriptResult = z.union([z.object({ error: z.string() }), z.object({ result: z.unknown() })]);
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const element = z.object({ [ELEMENT]: z.string() });
+const FIND =
+  "return [...document.querySelectorAll(args[0])].find((e) => e.textContent.trim().startsWith(args[1]))";
 const SHADOW = "shadow-6066-11e4-a52e-4f735466cecf";
 const shadow = z.object({ [SHADOW]: z.string() });
 
@@ -66,11 +68,7 @@ const createFirefox = (command: Command) => {
     }
   };
   const find = async (selector: string, text = ""): Promise<string> => {
-    const found = await run(
-      "return [...document.querySelectorAll(args[0])].find((e) => e.textContent.trim().startsWith(args[1]));",
-      selector,
-      text,
-    );
+    const found = await run(`${FIND};`, selector, text);
     return element.parse(found)[ELEMENT];
   };
   const moveHistory = async (step: "goBack" | "goForward"): Promise<void> => {
@@ -115,10 +113,8 @@ const createFirefox = (command: Command) => {
     open: async (url: string) => {
       await command("WebDriver:Navigate", { url });
     },
-    click: async (selector: string, text?: string) => {
-      await expect
-        .poll(async () => await run("return document.querySelector(args[0]) !== null", selector))
-        .toBe(true);
+    click: async (selector: string, text = "") => {
+      await expect.poll(async () => await run(`${FIND} !== undefined;`, selector, text)).toBe(true);
       await command("WebDriver:ElementClick", { id: await find(selector, text) });
     },
     type: async (selector: string, text: string) => {
