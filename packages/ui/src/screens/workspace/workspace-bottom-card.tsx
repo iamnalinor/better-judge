@@ -7,22 +7,16 @@ import { LocalRunPanel } from "../../local-run/local-run-panel.tsx";
 
 type WorkspaceBottomCardProps = {
   readonly slotProps: WorkspaceLocalRunSlotProps;
-  readonly manualOverride: null | string;
   readonly onRunningChange: (isRunning: boolean) => void;
   readonly draftKey: string;
   readonly controls: RefObject<null | WorkspaceRunControls>;
-  readonly rawLoadPublishedCompilerOptions?:
-    | ((signal: AbortSignal) => Promise<string | undefined>)
-    | undefined;
   readonly renderLocalRun?: ((props: WorkspaceLocalRunSlotProps) => ReactNode) | undefined;
 };
 
 export const WorkspaceBottomCard = ({
   controls,
   draftKey,
-  manualOverride,
   onRunningChange,
-  rawLoadPublishedCompilerOptions,
   renderLocalRun,
   slotProps,
 }: WorkspaceBottomCardProps): JSX.Element => (
@@ -40,10 +34,12 @@ export const WorkspaceBottomCard = ({
         workspaceControls={controls}
         workspaceDraftKey={draftKey}
         {...(slotProps.contestRef !== undefined && { contestRef: slotProps.contestRef })}
-        {...(rawLoadPublishedCompilerOptions !== undefined && {
-          loadPublishedCompilerOptions: rawLoadPublishedCompilerOptions,
+        {...(slotProps.loadPublishedCompilerOptions !== undefined && {
+          loadPublishedCompilerOptions: slotProps.loadPublishedCompilerOptions,
         })}
-        {...(manualOverride !== null && { manualCompilerOptions: manualOverride })}
+        {...(slotProps.manualCompilerOptions !== undefined && {
+          manualCompilerOptions: slotProps.manualCompilerOptions,
+        })}
       />
     ) : (
       renderLocalRun(slotProps)

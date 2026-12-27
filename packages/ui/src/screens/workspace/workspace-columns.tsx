@@ -131,10 +131,9 @@ function useContestPublishedOptionsLoader(
 }
 
 function usePublishedCompilerOptions(
-  contestRef: ContestRef,
+  loadByLang: LangCompileOptionsConfig["loadPublished"],
   languageId: LanguageId | undefined,
 ): WorkspaceLocalRunSlotProps["loadPublishedCompilerOptions"] {
-  const loadByLang = useContestPublishedOptionsLoader(contestRef);
   const load = useCallback(
     async (signal: AbortSignal) =>
       languageId === undefined || loadByLang === undefined
@@ -210,7 +209,10 @@ export const useWorkspaceEditorColumn = (
   const [running, setRunning] = useState(false);
   const controlsRef = useRef<WorkspaceRunControls>(null);
   const loadPublishedByLang = useContestPublishedOptionsLoader(contestRef);
-  const rawLoadPublishedCompilerOptions = usePublishedCompilerOptions(contestRef, selectedLangId);
+  const rawLoadPublishedCompilerOptions = usePublishedCompilerOptions(
+    loadPublishedByLang,
+    selectedLangId,
+  );
   const { getOverride, setOverride } = useContestCompileOverrides(contestRef);
   const manualOverride = selectedLangId === undefined ? null : getOverride(selectedLangId);
   const submit = useSubmitAction({
@@ -265,9 +267,7 @@ export const useWorkspaceEditorColumn = (
       <WorkspaceBottomCard
         controls={controlsRef}
         draftKey={model.draftKey}
-        manualOverride={manualOverride}
         onRunningChange={setRunning}
-        rawLoadPublishedCompilerOptions={rawLoadPublishedCompilerOptions}
         renderLocalRun={renderLocalRun}
         slotProps={slotProps}
       />
