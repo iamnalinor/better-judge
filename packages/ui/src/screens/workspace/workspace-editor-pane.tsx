@@ -3,7 +3,6 @@ import type { JSX, ReactNode } from "react";
 import type {
   ContestRef,
   Language,
-  LanguageFamily,
   LanguageId,
   ProblemId,
   ResourceLimits,
@@ -15,7 +14,7 @@ import type { ErrorCopy } from "../parts/error-view.ts";
 import { CodeEditor } from "../../editor/code-editor.tsx";
 import { Play, Spinner, Stop } from "../../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
-import { EditorFileUpload, useLoadedFile } from "./editor-file-upload.tsx";
+import { EditorFileUpload } from "./editor-file-upload.tsx";
 import { type LangCompileOptionsConfig, LangPicker } from "./lang-picker.tsx";
 import { SubmitButtonGroup, SubmitErrorBanner } from "./submit-section.tsx";
 import { useWorkspaceShortcuts } from "./use-workspace-shortcuts.ts";
@@ -76,10 +75,10 @@ const DefaultWorkspaceEditor = ({
 export type WorkspaceEditorCardProps = {
   readonly languages: readonly Language[];
   readonly selectedLangId?: LanguageId | undefined;
-  readonly onSelectLang: (id: LanguageId, code?: string) => void;
+  readonly onSelectLang: (id: LanguageId) => void;
   readonly code: string;
   readonly onCodeChange: (value: string) => void;
-  readonly onHoldUpload: (code: string, family: LanguageFamily) => void;
+  readonly onUploadFile: (file: File) => void;
   readonly draftKey: string;
   readonly submittable: boolean;
   readonly running: boolean;
@@ -183,23 +182,16 @@ export const WorkspaceEditorCard = ({
   onCheckRuns,
   onCodeChange,
   onDismissSubmitError,
-  onHoldUpload,
   onSelectLang,
   onSubmit,
   onRun,
+  onUploadFile,
   renderEditor,
   selectedLangId,
   submitError,
   ...actionProps
 }: WorkspaceEditorCardProps): JSX.Element => {
   const activeLanguage = languages.find((item) => item.id === selectedLangId) ?? languages[0];
-  const handleLoaded = useLoadedFile({
-    activeLanguage,
-    languages,
-    onCodeChange,
-    onHoldUpload,
-    onSelectLang,
-  });
   useWorkspaceShortcuts({ isEnabled: renderEditor === undefined, onAddTest, onRun, onSubmit });
 
   const actions = (
@@ -216,12 +208,12 @@ export const WorkspaceEditorCard = ({
           {...(selectedLangId !== undefined && { value: selectedLangId })}
         />
         <div className="flex-1" />
-        {!embedded && <EditorFileUpload key={draftKey} onLoaded={handleLoaded} />}
+        {!embedded && <EditorFileUpload onSelectFile={onUploadFile} />}
         {!embedded && actions}
       </div>
       {embedded && (
         <MobileEditorDock status={mobileStatus}>
-          <EditorFileUpload key={draftKey} onLoaded={handleLoaded} tall />
+          <EditorFileUpload onSelectFile={onUploadFile} tall />
           {actions}
         </MobileEditorDock>
       )}

@@ -9,7 +9,6 @@ import {
   type DeadlineNote,
   hasDeferredDiscovery,
   type Language,
-  type LanguageFamily,
   type LanguageId,
   type ProblemDetails,
   type ProblemId,
@@ -40,8 +39,8 @@ import {
   useProblemDraft,
   type WorkspaceDraftState,
 } from "./drafts.ts";
-import { useSettledUpload } from "./editor-file-upload.tsx";
-import { languageForFile } from "./language-detect.ts";
+import { useFileUpload, useSettledUpload } from "./editor-file-upload.tsx";
+import { resolveUploadLanguage } from "./language-detect.ts";
 import { type SidebarResults, useSidebarResults } from "./use-sidebar-results.ts";
 import { entryProblem } from "./workspace-entry.ts";
 
@@ -60,11 +59,12 @@ export type WorkspaceModel = {
   readonly problemRunsQuery: UseQueryResult<readonly RunSummary[]>;
   readonly sidebar: SidebarResults;
   readonly problems: readonly ProblemSummary[];
+  readonly isReadingFile: boolean;
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
-  readonly holdUpload: (code: string, uploadedFamily: LanguageFamily) => void;
   readonly setCode: (code: string) => void;
-  readonly setLanguageId: (id: LanguageId, code?: string) => void;
+  readonly setLanguageId: (id: LanguageId) => void;
+  readonly uploadFile: (file: File) => void;
   readonly statementQuery: UseQueryResult<Statement>;
   readonly statusQuery: UseQueryResult<ContestStatus>;
   readonly user: undefined | UserIdentity;
@@ -114,18 +114,18 @@ const useWorkspaceLanguages = (
   const draftedLanguage =
     availableLanguages.find((item) => item.id === draftLanguage) ?? availableLanguages[0];
   // Resolved while rendering, so the default language is never on screen or submitted for the file.
-  const uploadedLanguage = languageForFile(
-    availableLanguages,
-    draftedLanguage,
-    uploadedFamily ?? null,
-  );
-  const selectedLanguage = uploadedLanguage ?? draftedLanguage;
+  const uploadMatch =
+    availableLanguages.length > 0 && uploadedFamily !== undefined
+      ? resolveUploadLanguage(availableLanguages, draftedLanguage, uploadedFamily)
+      : undefined;
+  const selectedLanguage =
+    uploadMatch?.kind === "switched" ? uploadMatch.language : draftedLanguage;
 
   return {
     availableLanguages,
     selectedLangId: selectedLanguage?.id,
     selectedLanguage,
-    uploadedLanguage,
+    uploadMatch,
   };
 };
 
@@ -159,17 +159,26 @@ const useProblemWorkspaceData = ({
     activeProblemId === undefined || userId === undefined
       ? ""
       : buildDraftKey(contestRef, activeProblemId, userId);
-  const { draft, holdUpload, setCode, setLanguageId, settleUpload } = useProblemDraft(draftKey);
+  const { draft, replaceWithUpload, setCode, setLanguageId, settleUpload } = useProblemDraft(
+    contestRef,
+    draftKey,
+  );
 
-  const { uploadedLanguage, ...languages } = useWorkspaceLanguages(
+  const { uploadMatch, ...languages } = useWorkspaceLanguages(
     status?.languages,
     problemQuery.data?.languages,
     draft,
   );
+  const upload = useFileUpload({
+    availableLanguages: languages.availableLanguages,
+    draftKey,
+    onApplyUpload: replaceWithUpload,
+    selectedLanguage: languages.selectedLanguage,
+  });
   useSettledUpload({
-    isWaiting: draft.uploadedFamily !== undefined && languages.availableLanguages.length > 0,
+    draftKey,
+    match: upload.isReading ? undefined : uploadMatch,
     onSettle: settleUpload,
-    switchedTo: uploadedLanguage,
   });
 
   const code = draft.code ?? starterTemplate(languages.selectedLanguage);
@@ -179,17 +188,22 @@ const useProblemWorkspaceData = ({
     ...languages,
     draft: { ...draft, code },
     draftKey,
-    holdUpload,
+    isReadingFile: upload.isReading,
     problemQuery,
     problems,
-    setCode,
-    setLanguageId: (id: LanguageId, uploadedSource?: string) => {
+    setCode: (nextCode: string) => {
+      upload.cancelRead();
+      setCode(nextCode);
+    },
+    setLanguageId: (id: LanguageId) => {
+      upload.markManualLanguage();
       const language = languages.availableLanguages.find((item) => item.id === id);
       const isReplaceable =
         code.trim() === "" || isStarterTemplate(code) || draft.code === undefined;
-      setLanguageId(id, uploadedSource ?? (isReplaceable ? starterTemplate(language) : code));
+      setLanguageId(id, isReplaceable ? starterTemplate(language) : code);
     },
     statementQuery,
+    uploadFile: upload.selectFile,
   };
 };
 

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   type ContestRef,
@@ -9,6 +10,8 @@ import {
   type ProblemId,
 } from "@better-judge/contract";
 
+import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { contestQueryKeys } from "../../app/query-keys.ts";
 import { readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
 
 export type ProblemDraft = {
@@ -65,11 +68,12 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
   }
 };
 
-export const saveProblemDraft = (storageKey: string, draft: ProblemDraft): void => {
+export const saveProblemDraft = (storageKey: string, draft: ProblemDraft): boolean => {
   try {
     localStorage.setItem(storageKey, JSON.stringify(draft));
+    return true;
   } catch {
-    // Ignore storage quota or privacy-mode errors so editing stays uninterrupted.
+    return false;
   }
 };
 
@@ -124,45 +128,125 @@ export const isStarterTemplate = (code: string): boolean =>
 
 export type WorkspaceDraftState = ProblemDraft & { readonly key: string };
 
+export type UploadDraftUpdate = {
+  readonly code: string;
+  readonly languageId?: LanguageId;
+  readonly uploadedFamily?: LanguageFamily;
+};
+
 type StoredDraftState = Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined };
 
+type PendingPersist = { readonly key: string; readonly draft: ProblemDraft };
+
+type DraftState = StoredDraftState & { readonly pending?: PendingPersist };
+
+type UnsavedDraftMap = Readonly<Record<string, ProblemDraft>>;
+
+// Scoped under contestScope so logout removes in-memory unsaved drafts with the rest of private data.
+const unsavedDraftsKey = (ref: ContestRef) =>
+  [...contestQueryKeys.contestScope(ref), "unsavedDrafts"] as const;
+
+const useDraftStorage = (contestRef: ContestRef) => {
+  const { queryClient } = useContestApp();
+  const cacheKey = useMemo(() => unsavedDraftsKey(contestRef), [contestRef]);
+  useQuery<UnsavedDraftMap>({ queryKey: cacheKey, queryFn: skipToken, gcTime: Infinity });
+
+  const readDraft = (key: string): null | ProblemDraft => {
+    const cached = queryClient.getQueryData<UnsavedDraftMap>(cacheKey);
+    if (cached !== undefined && Object.hasOwn(cached, key)) {
+      return cached[key] ?? null;
+    }
+    return loadProblemDraft(key);
+  };
+
+  const persistDraft = useEffectEvent((key: string, next: ProblemDraft): void => {
+    const current = queryClient.getQueryData<UnsavedDraftMap>(cacheKey);
+    if (saveProblemDraft(key, next)) {
+      if (current !== undefined && Object.hasOwn(current, key)) {
+        const { [key]: _removed, ...rest } = current;
+        queryClient.setQueryData<UnsavedDraftMap>(cacheKey, rest);
+      }
+      return;
+    }
+    queryClient.setQueryData<UnsavedDraftMap>(cacheKey, { ...current, [key]: next });
+  });
+
+  return { persistDraft, readDraft };
+};
+
 export const useProblemDraft = (
+  contestRef: ContestRef,
   draftKey: string,
 ): {
   readonly draft: StoredDraftState;
   readonly setCode: (code: string) => void;
-  /** Keeps the family of a file uploaded before the language list until `settleUpload`. */
-  readonly holdUpload: (code: string, uploadedFamily: LanguageFamily) => void;
+  /** Replaces the draft with an uploaded file, clearing any earlier pending family unless set. */
+  readonly replaceWithUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
   readonly setLanguageId: (id: LanguageId, code: string) => void;
-  /** Ends the wait of an uploaded file for the language list; `id` is the language it switched to. */
+  /** Ends the wait of an uploaded file for the language list; `id` is the resolved language. */
   readonly settleUpload: (id: LanguageId | undefined) => void;
 } => {
-  const [draft, setDraft] = useState<StoredDraftState>({ key: "", code: undefined });
+  const { persistDraft, readDraft } = useDraftStorage(contestRef);
+  const [draft, setDraft] = useState<DraftState>({ key: "", code: undefined });
+  const persistedRef = useRef<null | PendingPersist>(null);
+
   if (draftKey.length > 0 && draft.key !== draftKey) {
-    setDraft({ code: undefined, ...loadProblemDraft(draftKey), key: draftKey });
+    setDraft({
+      code: undefined,
+      ...readDraft(draftKey),
+      key: draftKey,
+      ...(draft.pending !== undefined && { pending: draft.pending }),
+    });
   }
-  const update = (change: (prev: Omit<StoredDraftState, "key">) => ProblemDraft): void => {
-    setDraft(({ key, ...prev }) => {
-      const next = change(prev);
-      if (draftKey.length > 0) {
-        saveProblemDraft(draftKey, next);
+
+  useLayoutEffect(() => {
+    const pending = draft.pending;
+    if (pending === undefined || persistedRef.current === pending) {
+      return;
+    }
+    persistedRef.current = pending;
+    persistDraft(pending.key, pending.draft);
+  }, [draft.pending]);
+
+  const update = (
+    targetKey: string,
+    change: (prev: Omit<StoredDraftState, "key">) => ProblemDraft,
+  ): void => {
+    setDraft((prev) => {
+      if (prev.key !== targetKey) {
+        return prev;
       }
-      return { ...next, key };
+      const { key, pending: _pending, ...rest } = prev;
+      const next = change(rest);
+      return {
+        ...next,
+        key,
+        ...(key.length > 0 && { pending: { key, draft: next } }),
+      };
     });
   };
+
+  const { pending: _pending, ...publicDraft } = draft;
   return {
-    draft,
+    draft: publicDraft,
     setCode: (code) => {
-      update((prev) => ({ ...prev, code }));
+      update(draftKey, (prev) => ({ ...prev, code }));
     },
-    holdUpload: (code, uploadedFamily) => {
-      update((prev) => ({ ...prev, code, uploadedFamily }));
+    replaceWithUpload: (targetKey, upload) => {
+      update(targetKey, ({ languageId: previousId }) => {
+        const resolvedId = upload.languageId ?? previousId;
+        return {
+          code: upload.code,
+          ...(resolvedId !== undefined && { languageId: resolvedId }),
+          ...(upload.uploadedFamily !== undefined && { uploadedFamily: upload.uploadedFamily }),
+        };
+      });
     },
     setLanguageId: (id, code) => {
-      update(() => ({ code, languageId: id }));
+      update(draftKey, () => ({ code, languageId: id }));
     },
     settleUpload: (id) => {
-      update(({ code = "", languageId: previousId }) => {
+      update(draftKey, ({ code = "", languageId: previousId }) => {
         const settledId = id ?? previousId;
         return { code, ...(settledId !== undefined && { languageId: settledId }) };
       });

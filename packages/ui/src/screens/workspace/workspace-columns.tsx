@@ -62,6 +62,7 @@ const EditorCard = ({
   const canSubmit =
     selectedLangId !== undefined &&
     isSubmittable &&
+    !model.isReadingFile &&
     draft.code.trim().length > 0 &&
     !submit.isJustSent &&
     !submit.isPending;
@@ -86,7 +87,6 @@ const EditorCard = ({
       }}
       onCodeChange={model.setCode}
       onDismissSubmitError={submit.reset}
-      onHoldUpload={model.holdUpload}
       onRun={onRun}
       onSelectLang={model.setLanguageId}
       onStop={onStop}
@@ -99,6 +99,7 @@ const EditorCard = ({
           });
         }
       }}
+      onUploadFile={model.uploadFile}
       renderEditor={renderEditor}
       running={running}
       selectedLangId={selectedLangId}
