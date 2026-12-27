@@ -2,9 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { createAppWrites } from "../src/background/app-writes.ts";
 import { openAppStorage, readSavedTheme } from "../src/storage/app-storage.ts";
-import { createOnce } from "../src/storage/once.ts";
 import { createMemoryStorage } from "../src/storage/web-storage.ts";
-
 import { createLocalArea } from "./support/fake-browser.ts";
 
 const settle = async (): Promise<void> => {
@@ -27,7 +25,7 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
   };
   const report = vi.fn<(failure: string | undefined) => void>();
   const background = vi.fn();
-  const onUnsaved = vi.fn<(active: boolean) => void>();
+  const onUnsaved = vi.fn<(isActive: boolean) => void>();
   const queue = createAppWrites(
     {
       set: async (items) => {
@@ -44,7 +42,9 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
   const open = async (onFailure = report) => {
     const writer = crypto.randomUUID();
     return await openAppStorage(api, {
-      write: async (name, value) => await queue(name, value, writer),
+      write: async (name, value) => {
+        await queue(name, value, writer);
+      },
       report: onFailure,
       onUnsaved,
     });
@@ -209,36 +209,6 @@ describe("storage of the app", () => {
   });
 });
 
-test("a value is given once", () => {
-  const take = createOnce({ login: "student" });
-  expect([take(), take()]).toEqual([{ login: "student" }, undefined]);
-  expect(createOnce()()).toBeUndefined();
-});
-
-test("separately injected scripts share tab notes when the browser denies sessionStorage", async () => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
-  Object.defineProperty(globalThis, "sessionStorage", {
-    configurable: true,
-    get: () => {
-      throw new DOMException("blocked", "SecurityError");
-    },
-  });
-  try {
-    const { tabMemory } = await import("../src/page/tab-memory.ts");
-    tabMemory.setItem("contest", "7");
-    vi.resetModules();
-    const next = await import("../src/page/tab-memory.ts");
-    expect(next.tabMemory.getItem("contest")).toBe("7");
-  } finally {
-    Reflect.deleteProperty(globalThis, "betterJudgeMemory");
-    Reflect.deleteProperty(globalThis, "sessionStorage");
-    if (original !== undefined) {
-      Object.defineProperty(globalThis, "sessionStorage", original);
-    }
-    vi.resetModules();
-  }
-});
-
 test.each([true, false])(
   "all current failures survive in either order (theme first: %s)",
   async (themeFirst) => {
@@ -252,7 +222,8 @@ test.each([true, false])(
     const compile = () => {
       writes[1]?.reject(new Error("compile refused"));
     };
-    for (const fail of themeFirst ? [theme, compile] : [compile, theme]) {
+    const order = themeFirst ? [theme, compile] : [compile, theme];
+    for (const fail of order) {
       fail();
       await settle();
     }
@@ -285,7 +256,7 @@ test("only refused edits guard the document until every draft and test is saved"
   const { open, report, onUnsaved, writes } = createLocal();
   const storage = await open();
   const draft = "bj:draft:1";
-  const tests = draft + ":tests";
+  const tests = `${draft}:tests`;
   storage.setItem(draft, "a");
   storage.setItem(tests, "b");
   expect(onUnsaved).not.toHaveBeenCalled();

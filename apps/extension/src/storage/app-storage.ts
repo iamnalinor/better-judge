@@ -1,7 +1,7 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
 import {
-  isDraftKey,
   failureSummary,
+  writeFailure,
   storageFailure,
   type StorageFailure,
 } from "./storage-failures.ts";
@@ -20,7 +20,7 @@ export type AppStorageApi = {
 
 type Operations = {
   readonly write: (name: string, value: null | string) => Promise<void>;
-  readonly onUnsaved: (active: boolean) => void;
+  readonly onUnsaved: (isActive: boolean) => void;
   readonly report: (failure: string | undefined) => void;
 };
 
@@ -81,6 +81,19 @@ export const openAppStorage = async (
     }
     report(failureSummary(failures.values()));
   };
+  const writeStatus = (key: string, failure?: StorageFailure | "unsaved"): void => {
+    const wasUnsaved = unsaved.size > 0;
+    if (failure === "unsaved") {
+      unsaved.add(key);
+    } else {
+      unsaved.delete(key);
+    }
+    const hasUnsaved = unsaved.size > 0;
+    if (wasUnsaved !== hasUnsaved) {
+      onUnsaved(hasUnsaved);
+    }
+    status(key, failure === "unsaved" ? undefined : failure);
+  };
   const refresh = async (key: string): Promise<void> => {
     if (pending.has(key)) {
       return;
@@ -110,17 +123,8 @@ export const openAppStorage = async (
     try {
       await write(name, value);
     } catch (error) {
-      if (pending.get(key) !== revision) {
-        return;
-      }
-      if (isDraftKey(key)) {
-        if (unsaved.size === 0) {
-          onUnsaved(true);
-        }
-        unsaved.add(key);
-        status(key);
-      } else {
-        status(key, storageFailure(key, value === null ? "remove" : "set", error));
+      if (pending.get(key) === revision) {
+        writeStatus(key, writeFailure(key, value, error) ?? "unsaved");
       }
       return;
     }
@@ -129,10 +133,7 @@ export const openAppStorage = async (
     }
 
     pending.delete(key);
-    if (unsaved.delete(key) && unsaved.size === 0) {
-      onUnsaved(false);
-    }
-    status(key);
+    writeStatus(key);
     await refresh(key);
   };
   return createStorage(items, (name, value) => {

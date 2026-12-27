@@ -19,15 +19,14 @@ const reply = async <Value>(value: Value): Promise<Value> => {
 
 export const EXTENSION_URL = "chrome-extension://better-judge";
 
-type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
-
 export const createLocalArea = (initial: Record<string, unknown> = {}) => {
+  type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
   const saved = new Map(Object.entries(initial));
   const onChanged = createEvent<[Changes]>();
   const delayed: Changes[] = [];
-  let paused = false;
+  let isPaused = false;
   const notify = (changes: Changes): void => {
-    if (paused) {
+    if (isPaused) {
       delayed.push(changes);
     } else {
       onChanged.emit(changes);
@@ -35,10 +34,12 @@ export const createLocalArea = (initial: Record<string, unknown> = {}) => {
   };
   const local = {
     onChanged,
-    get: async (key: null | string): Promise<Record<string, unknown>> =>
-      await reply(
-        key === null ? Object.fromEntries(saved) : saved.has(key) ? { [key]: saved.get(key) } : {},
-      ),
+    get: async (key: null | string): Promise<Record<string, unknown>> => {
+      if (key === null) {
+        return await reply(Object.fromEntries(saved));
+      }
+      return await reply(saved.has(key) ? { [key]: saved.get(key) } : {});
+    },
     remove: async (key: string) => {
       await Promise.resolve();
       const oldValue = saved.get(key);
@@ -60,10 +61,10 @@ export const createLocalArea = (initial: Record<string, unknown> = {}) => {
     local,
     saved,
     pauseEvents: () => {
-      paused = true;
+      isPaused = true;
     },
     resumeEvents: () => {
-      paused = false;
+      isPaused = false;
       for (const changes of delayed.splice(0)) {
         onChanged.emit(changes);
       }

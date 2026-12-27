@@ -12,7 +12,7 @@ vi.mock("@wxt-dev/browser", () => ({
 }));
 vi.mock("@better-judge/runner", () => ({ createRunner: () => ({ dispose: vi.fn() }) }));
 vi.mock("@better-judge/ui", async (original) => ({
-  ...(await original<typeof import("@better-judge/ui")>()),
+  ...(await original<Record<string, unknown>>()),
   createContestApp: () => ({
     getActiveUser: () => ({ id: "1" }),
     subscribeSessions: (listener: () => void) => {
