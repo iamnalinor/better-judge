@@ -197,7 +197,7 @@ test("banner buttons highlight a mouse and keyboard focus, but not a touch", () 
     button.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
     expect(button.style.backgroundColor).toBe("transparent");
     button.focus();
-    expect(button.style.outline).toContain("2px solid");
+    expect(button.style.outline).toMatch(/2px solid (#fff|rgb\(255, 255, 255\))/u);
     button.blur();
     expect(button.style.outline).toBe("");
   }
