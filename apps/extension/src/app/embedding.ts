@@ -8,7 +8,7 @@ import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { ExtensionMessage } from "../domain/messages.ts";
 
 import { appSearch } from "../domain/app-address.ts";
-import { type AppMessage, parsePageMessage } from "../domain/frame-messages.ts";
+import { type AppMessage, parsePageMessage, visibleRoute } from "../domain/frame-messages.ts";
 
 /** Whether another page shows this one. Usually it is the page of the judge. */
 export const isEmbedded = globalThis.parent !== globalThis.self;
@@ -72,7 +72,7 @@ export const connectToPage = async ({ instance }: JudgeAddress): Promise<void> =
     (isNew: boolean): History["pushState"] =>
     (state, unused, url) => {
       replace(state, unused, url);
-      send({ type: "better-judge:route", isNew, route: location.hash });
+      send({ type: "better-judge:route", isNew, route: visibleRoute(location.hash) });
     };
   history.pushState = write(true);
   history.replaceState = write(false);

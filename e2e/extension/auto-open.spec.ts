@@ -107,7 +107,7 @@ test("the history and a reload follow the screens of Better Judge", async ({
   const { name, shortName } = problemA(full);
   await app.getByRole("button", { name: `${shortName} ${name}` }).click();
   await app.getByRole("link", { name: "Результаты" }).click();
-  await expect(page).toHaveURL(/new-client\?contest_id=\d+#\/contests\/\d+\/standings$/u);
+  await expect(page).toHaveURL(/new-client#\/contests\/\d+\/standings$/u);
   await expect(app.getByRole("heading", { name: "Результаты" })).toBeVisible();
   await page.goBack();
   await expect(app.getByRole("heading", { name, exact: true })).toBeVisible();

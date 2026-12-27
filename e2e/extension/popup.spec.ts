@@ -125,6 +125,7 @@ test("the banner keeps the contest number after sign-in on the judge", async ({
   await clickBanner(page);
   const app = await openedApp(page);
   await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  await expect.poll(() => new URL(page.url()).search === "").toBe(true);
   const address = new URL(app.url());
   expect([...address.searchParams.keys()]).toEqual(["server", "contest"]);
   expect(address.searchParams.get("contest")).toBe(full.id);

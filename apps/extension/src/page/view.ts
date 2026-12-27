@@ -35,12 +35,15 @@ const hasStayed = (memory: Memory): boolean => {
   }
 };
 
-/** Shows the route of the app in the address of the judge page. */
-export const writeRoute = (history: PageHistory, route: string, isNew: boolean): void => {
-  history[isNew ? "pushState" : "replaceState"](APP_STATE, "", route);
+/**
+Shows the route of the app in the address of the judge page. The parameters of the judge go away: the
+route has the contest number.
+*/
+export const writeRoute = (history: PageHistory, address: string, isNew: boolean): void => {
+  history[isNew ? "pushState" : "replaceState"](APP_STATE, "", address);
 };
 
-/** Takes the route away: from now on the address belongs to the original page. */
+/** Gives the original page its own address back. */
 export const clearRoute = (
   history: PageHistory,
   { pathname, search }: Pick<Location, "pathname" | "search">,
@@ -48,15 +51,15 @@ export const clearRoute = (
   history.replaceState(null, "", `${pathname}${search}`);
 };
 
-const isSignInPage = ({ hash, origin, pathname, searchParams }: URL): boolean =>
+const isContestAddress = ({ hash, origin, pathname, searchParams }: URL): boolean =>
   !searchParams.has("SID") &&
-  (hash === "" || isRoute(hash)) &&
   parseEntryUrl(`${origin}${pathname}`) !== undefined &&
-  parseContestId(searchParams.get("contest_id") ?? "") !== undefined;
+  (isRoute(hash) ||
+    (hash === "" && parseContestId(searchParams.get("contest_id") ?? "") !== undefined));
 
 /**
 - `app`: this history entry has shown Better Judge before, and the page is being loaded again;
-- `sign-in`: a sign-in page of a contest, which opens in Better Judge where the user allows it;
+- `sign-in`: a sign-in page of a contest or an address with a route of the app, which opens in Better Judge where the user allows it;
 - `site`: the original page.
 */
 export type View = "app" | "sign-in" | "site";
@@ -85,5 +88,5 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
   if (isApp) {
     return "app";
   }
-  return isSignInPage(url) ? "sign-in" : "site";
+  return isContestAddress(url) ? "sign-in" : "site";
 };

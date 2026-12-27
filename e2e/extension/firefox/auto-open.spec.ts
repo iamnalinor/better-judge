@@ -49,7 +49,7 @@ test("a native site turns into Better Judge and back in the same tab", async ({
   const url = nativePage(judge);
   await openNative(firefox, url);
   await expect.poll(firefox.text).toContain("Вернуться на сайт");
-  expect(await address(firefox)).toContain(`${url}#/login`);
+  expect(await address(firefox)).toContain(`/cgi-bin/new-client#/contests/${full.id}`);
   await firefox.click('a[href*="#better-judge-return"]');
   await expectOriginal(firefox, url);
   await firefox.command("WebDriver:Refresh");

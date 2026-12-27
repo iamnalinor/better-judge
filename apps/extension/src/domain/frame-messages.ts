@@ -1,3 +1,4 @@
+import { parseContestId } from "./judge-address.ts";
 import { isRecord } from "./messages.ts";
 
 /**
@@ -6,15 +7,30 @@ messages, so they carry nothing but the title and the route.
 */
 export type AppMessage =
   | { readonly type: "better-judge:look"; readonly icon: string; readonly title: string }
-  | { readonly type: "better-judge:ready" }
   | { readonly type: "better-judge:return" }
+  | { readonly type: "better-judge:ready" }
   | { readonly type: "better-judge:route"; readonly isNew: boolean; readonly route: string };
 
-/** The other way: the user has moved through the history of the tab. */
+/** Scripts on the site share window.parent with us. Only allow navigation here, never privileged actions. */
 export type PageMessage = { readonly type: "better-judge:go"; readonly route: string };
 
 /** Routes of the app start with a slash, unlike the anchors of an ordinary page. */
 export const isRoute = (mark: string): boolean => /^#\/(?!\/)/u.test(mark);
+
+/** Contest that a route of the app belongs to. */
+export const routeContestId = (mark: string): string | undefined =>
+  parseContestId(/^#\/contests\/(\d+)(?=[/?]|$)/u.exec(mark)?.[1] ?? "");
+
+/**
+Route for the address of the tab. The sign-in form gives way to the screen that it leads to: without
+a session that screen asks to sign in anyway.
+*/
+export const visibleRoute = (mark: string): string => {
+  const [path, query] = mark.split("?", 2);
+  const next = path === "#/login" ? new URLSearchParams(query).get("next") : null;
+  const target = `#${next ?? ""}`;
+  return isRoute(target) ? target : mark;
+};
 
 export const parseAppMessage = (message: unknown): AppMessage | undefined => {
   if (!isRecord(message)) {
@@ -22,8 +38,8 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
   }
   const { icon, isNew, route, title, type } = message;
   switch (type) {
-    case "better-judge:ready":
-    case "better-judge:return": {
+    case "better-judge:return":
+    case "better-judge:ready": {
       return { type };
     }
     case "better-judge:look": {

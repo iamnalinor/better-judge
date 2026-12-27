@@ -1,3 +1,4 @@
+import { tabMemory } from "./tab-memory.ts";
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { isRoute, type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
 import { clearRoute, forgetStay, rememberStay, writeRoute } from "./view.ts";
@@ -89,7 +90,7 @@ const connectFrame = ({ frame, onReady, onReturn, setLook, signal }: Listeners):
         break;
       }
       case "better-judge:route": {
-        writeRoute(history, message.route, message.isNew);
+        writeRoute(history, `${location.pathname}${message.route}`, message.isNew);
         break;
       }
       case "better-judge:return": {
@@ -115,6 +116,7 @@ const connectFrame = ({ frame, onReady, onReturn, setLook, signal }: Listeners):
 
 type Options = {
   /** Called when the original page is back. */
+  readonly getReturnUrl: () => string | undefined;
   readonly onReturn: () => void;
   /** Address of `app.html` with the contest. */
   readonly src: string;
@@ -125,22 +127,28 @@ Shows Better Judge over the whole judge page, which stays loaded and hidden unde
 and the history remain those of the judge; the app keeps its route in the part after `#`. Returns
 the way back, or nothing if the page has already been replaced.
 */
-export const replacePage = ({ onReturn, src }: Options): (() => void) | undefined => {
+export const replacePage = ({ getReturnUrl, onReturn, src }: Options): (() => void) | undefined => {
   if (document.querySelector(APP_TAG) !== null) {
     return undefined;
   }
   document.querySelector(BANNER_TAG)?.remove();
+  const { pathname, search } = location;
   const { frame, host } = createFrame(src);
   const look = createLook();
   const listeners = new AbortController();
   const restore = (): void => {
     clearTimeout(timer);
     listeners.abort();
+    const url = getReturnUrl();
     host.remove();
     look.restore();
     showPage();
-    clearRoute(history, location);
-    rememberStay(sessionStorage);
+    clearRoute(history, { pathname, search });
+    if (url !== undefined) {
+      location.replace(url);
+      return;
+    }
+    rememberStay(tabMemory);
     onReturn();
   };
   const timer = setTimeout(restore, START_TIMEOUT_MS);
@@ -154,7 +162,7 @@ export const replacePage = ({ onReturn, src }: Options): (() => void) | undefine
     setLook: look.set,
     signal: listeners.signal,
   });
-  forgetStay(sessionStorage);
+  forgetStay(tabMemory);
   hidePage();
   document.documentElement.append(host);
   return restore;

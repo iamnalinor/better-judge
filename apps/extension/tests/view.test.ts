@@ -1,6 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { parseAppMessage, parsePageMessage } from "../src/domain/frame-messages.ts";
+import {
+  parseAppMessage,
+  parsePageMessage,
+  routeContestId,
+  visibleRoute,
+} from "../src/domain/frame-messages.ts";
 import { chooseView, clearRoute, forgetStay, rememberStay, writeRoute } from "../src/page/view.ts";
 
 const createMemory = () => {
@@ -40,6 +45,9 @@ describe("choice between the site and Better Judge", () => {
     [`${SIGN_IN}#better-judge-return`, "site"],
     [`${SIGN_IN}&SID=0123`, "site"],
     ["https://judge.example/cgi-bin/new-client", "site"],
+    ["https://judge.example/cgi-bin/new-client#/contests/7", "sign-in"],
+    ["https://judge.example/cgi-bin/new-client?SID=0123#/contests/7", "site"],
+    ["https://judge.example/news#/contests/7", "site"],
     ["https://judge.example/cgi-bin/new-client/S0123?contest_id=7", "site"],
     ["https://judge.example/news?contest_id=7", "site"],
   ])("%s", (href, view) => {
@@ -50,7 +58,7 @@ describe("choice between the site and Better Judge", () => {
     const history = createHistory();
     const memory = createMemory();
     const href = "https://judge.example/cgi-bin/new-client?SID=0123";
-    writeRoute(history, "#/contests/7", false);
+    writeRoute(history, "/cgi-bin/new-client#/contests/7", false);
     expect(chooseView({ history, href, memory })).toBe("app");
     clearRoute(history, { pathname: "/cgi-bin/new-client", search: "?SID=0123" });
     rememberStay(memory);
@@ -72,6 +80,29 @@ describe("choice between the site and Better Judge", () => {
     rememberStay(memory);
     forgetStay(memory);
     expect(chooseView({ history: createHistory(), href: SIGN_IN, memory })).toBe("sign-in");
+  });
+});
+
+describe("route in the address", () => {
+  test.each([
+    ["#/login?next=%2Fcontests%2F7%2Fstandings", "#/contests/7/standings"],
+    ["#/login?next=%2F%2Fevil.example", "#/login?next=%2F%2Fevil.example"],
+    ["#/login", "#/login"],
+    ["#/contests/7/runs?tab=1", "#/contests/7/runs?tab=1"],
+  ])("%s is shown as %s", (route, shown) => {
+    expect(visibleRoute(route)).toBe(shown);
+  });
+
+  test.each([
+    ["#/contests/7", "7"],
+    ["#/contests/7/problem/1", "7"],
+    ["#/contests/7?next=1", "7"],
+    ["#/contests/7a", undefined],
+    ["#/contests/0", undefined],
+    ["#/", undefined],
+    ["#contests/7", undefined],
+  ])("%s belongs to contest %s", (route, contestId) => {
+    expect(routeContestId(route)).toBe(contestId);
   });
 });
 
