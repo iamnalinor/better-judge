@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { useMemo } from "react";
+import { type RefObject, useMemo, useRef } from "react";
 
 import {
   problemId as brandProblemId,
@@ -18,6 +18,8 @@ import {
   type Statement,
   type UserIdentity,
 } from "@better-judge/contract";
+
+import type { WorkspaceRunControls } from "../../local-run/workspace-run-tabs.tsx";
 
 import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { useWorkspaceRunPolling } from "../parts/active-run.ts";
@@ -60,6 +62,7 @@ export type WorkspaceModel = {
   readonly sidebar: SidebarResults;
   readonly problems: readonly ProblemSummary[];
   readonly isReadingFile: boolean;
+  readonly controlsRef: RefObject<null | WorkspaceRunControls>;
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
   readonly setCode: (code: string) => void;
@@ -151,7 +154,9 @@ const useProblemWorkspaceData = ({
     problemQuery.data?.languages,
     draft,
   );
+  const controlsRef = useRef<WorkspaceRunControls>(null);
   const upload = useFileUpload({
+    stopRun: () => controlsRef.current?.stopIfRunning?.() ?? false,
     availableLanguages: languages.availableLanguages,
     draftKey,
     onApplyUpload: replaceWithUpload,
@@ -170,6 +175,7 @@ const useProblemWorkspaceData = ({
     ...languages,
     draft: { ...draft, code },
     draftKey,
+    controlsRef,
     isReadingFile: upload.isReading,
     problemQuery,
     problems,

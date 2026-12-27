@@ -1,8 +1,7 @@
-import { type JSX, type ReactNode, useCallback, useRef, useState } from "react";
+import { type JSX, type ReactNode, useCallback, useState } from "react";
 
 import type { ContestRef, LanguageId, ProblemId, RunId } from "@better-judge/contract";
 
-import type { WorkspaceRunControls } from "../../local-run/workspace-run-tabs.tsx";
 import type { LangCompileOptionsConfig } from "./lang-picker.tsx";
 import type { WorkspaceModel } from "./use-workspace-state.ts";
 
@@ -204,10 +203,9 @@ export const useWorkspaceEditorColumn = (
   props: WorkspaceEditorColumnProps,
 ): { readonly editorCard: ReactNode; readonly bottomCard: ReactNode } => {
   const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
-  const { activeProblemId, selectedLangId, user, isDeferred } = model;
+  const { activeProblemId, selectedLangId, user, isDeferred, controlsRef } = model;
   const { runner } = useContestApp();
   const [running, setRunning] = useState(false);
-  const controlsRef = useRef<WorkspaceRunControls>(null);
   const loadPublishedByLang = useContestPublishedOptionsLoader(contestRef);
   const rawLoadPublishedCompilerOptions = usePublishedCompilerOptions(
     loadPublishedByLang,

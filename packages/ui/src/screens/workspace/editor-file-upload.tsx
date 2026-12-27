@@ -22,10 +22,13 @@ import {
   type UploadLanguageMatch,
 } from "./language-detect.ts";
 
-const useLanguageSwitchNote = (): ((language: Language) => void) => {
+type LanguageSwitchNote = (language: Language, wasStopped: boolean) => void;
+
+const useLanguageSwitchNote = (): LanguageSwitchNote => {
   const { toasts } = useContestApp();
-  return (language) => {
-    toasts.push({ title: `Язык переключён на ${formatLangDisplay(language).label}` });
+  return (language, wasStopped) => {
+    const suffix = wasStopped ? ". Запуск остановлен" : "";
+    toasts.push({ title: `Язык переключён на ${formatLangDisplay(language).label}${suffix}` });
   };
 };
 
@@ -51,7 +54,7 @@ export const useSettledUpload = ({
       match.kind === "matched" || match.kind === "switched" ? match.language.id : undefined;
     onSettle(id);
     if (match.kind === "switched") {
-      noteSwitch(match.language);
+      noteSwitch(match.language, false);
     }
   });
   const isReady = match !== undefined;
@@ -85,7 +88,8 @@ type PendingRead = {
 
 type UploadContext = {
   readonly availableLanguages: readonly Language[];
-  readonly noteSwitch: (language: Language) => void;
+  readonly noteSwitch: LanguageSwitchNote;
+  readonly stopRun: () => boolean;
   readonly onApplyUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
   readonly selectedLanguage: Language | undefined;
 };
@@ -110,8 +114,9 @@ const applyUploadedContent = (
   }
   const match = resolveUploadLanguage(availableLanguages, selectedLanguage, family);
   if (match.kind === "switched") {
+    const wasStopped = context.stopRun();
     onApplyUpload(read.draftKey, { code: file.content, languageId: match.language.id });
-    noteSwitch(match.language);
+    noteSwitch(match.language, wasStopped);
     return;
   }
   onApplyUpload(read.draftKey, {
@@ -145,21 +150,14 @@ Owns the async file-read lifecycle for one problem draft: blocks stale completio
 switches, preserves manual language picks made mid-read, and drops the read if the user starts typing.
 */
 export const useFileUpload = ({
-  availableLanguages,
   draftKey,
-  onApplyUpload,
-  selectedLanguage,
-}: {
-  readonly availableLanguages: readonly Language[];
-  readonly draftKey: string;
-  readonly onApplyUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
-  readonly selectedLanguage: Language | undefined;
-}): FileUploadController => {
+  ...options
+}: Omit<UploadContext, "noteSwitch"> & { readonly draftKey: string }): FileUploadController => {
   const noteSwitch = useLanguageSwitchNote();
   const [pendingRead, setPendingRead] = useState<null | PendingRead>(null);
   const activeReadRef = useRef<null | PendingRead>(null);
   const nextIdRef = useRef(0);
-  const context = { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage };
+  const context = { ...options, noteSwitch };
   const latestRef = useRef<UploadContext>(context);
 
   if (pendingRead !== null && pendingRead.draftKey !== draftKey) {

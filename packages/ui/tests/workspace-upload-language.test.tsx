@@ -13,6 +13,7 @@ import {
   problemId,
   runId,
   type Runner,
+  type RunReport,
 } from "@better-judge/contract";
 
 import {
@@ -27,6 +28,11 @@ import {
 } from "../src/screens/workspace/language-detect.ts";
 import { createMockSession, TEST_CONTEST_REF, TEST_USER } from "./support/mock-provider.ts";
 import { mountWorkspace, problem, trackStatementScroll } from "./support/submission-workspace.tsx";
+
+// Keep the editable textarea in jsdom. Monaco requires browser canvas and clipboard APIs.
+vi.mock("../src/editor/monaco-loader.ts", () => ({
+  loadMonaco: () => Promise.withResolvers<never>().promise,
+}));
 
 const GCC: Language = {
   id: languageId("2"),
@@ -594,6 +600,53 @@ it("switches the language at once when the list is already here", async () => {
   expect(page.notes()).toEqual(["Язык переключён на Python 3"]);
   page.close();
 });
+
+const switched = "Язык переключён на Python 3";
+it.each([
+  { state: "running", aborted: true, notes: [`${switched}. Запуск остановлен`] },
+  { state: "finished", aborted: false, notes: [switched] },
+  { state: "stopped", aborted: true, notes: [switched] },
+  { state: "same language", aborted: false, notes: [] },
+])(
+  "reports an upload cancellation only when the file stops a run ($state)",
+  async ({ state, aborted, notes }) => {
+    const job = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => job.promise);
+    const page = await openSlowWorkspace({
+      languages: [GPP, PYTHON3],
+      runner: { families: ["cpp", "python"], run },
+    });
+    await page.deliverLanguages();
+    await page.user.click(screen.getByRole("button", { name: "Добавить тест" }));
+    await page.user.click(screen.getByRole("button", { name: "Запустить" }));
+    const signal = run.mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(false);
+    const isSame = state === "same language";
+    const file = new File([], isSame ? "answer.cpp" : "answer.py");
+    const reading = Promise.withResolvers<string>();
+    vi.spyOn(file, "text").mockReturnValue(reading.promise);
+    await page.user.upload(screen.getByLabelText("Загрузить файл"), file);
+    expect(page.notes()).toEqual([]);
+    if (state === "finished") {
+      await act(async () => {
+        job.resolve({ kind: "executed", approximate: false, tests: [] });
+        await job.promise;
+      });
+    } else if (state === "stopped") {
+      await page.user.click(screen.getByRole("button", { name: "Остановить" }));
+    }
+    const source = isSame ? CPP : PYTHON;
+    await act(async () => {
+      reading.resolve(source);
+      await reading.promise;
+    });
+    expect(signal?.aborted).toBe(aborted);
+    expect(page.notes()).toEqual(notes);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(source);
+    expect(languageButton()).toHaveAccessibleName(isSame ? "Язык: GNU C++" : "Язык: Python 3");
+    page.close();
+  },
+);
 
 it("advertises all detectable file extensions in the upload file filter", async () => {
   const page = await openSlowWorkspace();

@@ -101,7 +101,7 @@ const runJob = async (
 export type LocalRunExecution = {
   readonly state: LocalRunState;
   readonly start: (job: RunJob, loadPublishedOptions?: LoadPublishedOptions) => void;
-  readonly stop: () => void;
+  readonly stop: () => boolean;
 };
 
 /**
@@ -114,7 +114,6 @@ export const useLocalRunExecution = (
 ): LocalRunExecution => {
   const [state, setState] = useState<LocalRunState>(INITIAL_RUN_STATE);
   const [prevScope, setPrevScope] = useState({ resetKey, runner });
-  const runningRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -134,34 +133,31 @@ export const useLocalRunExecution = (
     return () => {
       abortRef.current?.abort();
       abortRef.current = null;
-      runningRef.current = false;
     };
   }, [resetKey, runner]);
 
-  const stop = (): void => {
-    if (!runningRef.current) {
-      return;
+  const stop: LocalRunExecution["stop"] = () => {
+    if (abortRef.current === null) {
+      return false;
     }
-    abortRef.current?.abort();
+    abortRef.current.abort();
     abortRef.current = null;
-    runningRef.current = false;
     setState((prev) => ({ ...prev, running: false, cancelled: true }));
+    return true;
   };
 
   const start = (job: RunJob, loadPublishedOptions?: LoadPublishedOptions): void => {
-    if (runner === undefined || runningRef.current) {
+    if (runner === undefined || abortRef.current !== null) {
       return;
     }
     const controller = new AbortController();
     abortRef.current = controller;
-    runningRef.current = true;
     setState({ ...INITIAL_RUN_STATE, running: true, submittedTests: job.tests });
 
     const finish = (next: LocalRunState): void => {
       if (!mountedRef.current || abortRef.current !== controller) {
         return;
       }
-      runningRef.current = false;
       abortRef.current = null;
       setState(next);
     };
