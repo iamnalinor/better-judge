@@ -98,6 +98,7 @@ test.each([
   ["?session_id=a&token=b&password=c#/contests/7?sid=x&tab=1", "#/contests/7?tab=1"],
   ["#/login?next=%2Ftasks%3FSID%3Dsecret&lang=ru", "#/login?lang=ru"],
   ["?contest_id=7#anchor", "?contest_id=7#anchor"],
+  ["?session_token=secret&lang=ru#token", "?lang=ru#token"],
 ])("prefills an editable address without session data from %s", async (suffix, expected) => {
   const user = userEvent.setup();
   query.mockResolvedValue([{ id: 1, url: `https://user:pass@judge.example:8443/path${suffix}` }]);

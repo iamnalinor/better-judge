@@ -25,11 +25,15 @@ export type PopupPage =
   | { readonly kind: "unknown"; readonly url?: string };
 
 const isPrivate = (pair: string): boolean => {
-  const name = pair.split("=", 1)[0]?.toLowerCase().replaceAll(/[-_]/gu, "") ?? "";
+  const separator = pair.indexOf("=");
+  if (separator === -1) {
+    return false;
+  }
+  const name = pair.slice(0, separator).toLowerCase().replaceAll(/[-_]/gu, "");
   return (
     /^(?:ejsid|sid|session|sessionid|phpsessid|jsessionid|password|passwd|secret|auth|cookie|hseallowance)$/u.test(
       name,
-    ) || /^(?:access|refresh|id|auth|csrf)?token$/u.test(name)
+    ) || /^(?:session|access|refresh|id|auth|csrf)?token$/u.test(name)
   );
 };
 
