@@ -100,9 +100,9 @@ export const describePageError = (error: unknown, resource?: "problem"): ErrorCo
     copy.description === copy.title ||
     (isForbidden && copy.description === "Эта задача недоступна");
   const description = isDuplicate ? "" : copy.description;
-  const useMessage =
+  const isUseMessage =
     description !== "" && copy.userMessage !== undefined && visibleSummary(copy) === undefined;
-  return useMessage
+  return isUseMessage
     ? { ...copy, title, description: "", summary: description }
     : { ...copy, title, description };
 };

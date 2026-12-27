@@ -88,6 +88,8 @@ export const WorkspaceStatement = ({
       problemRuns={problemRunsQuery.data ?? []}
       problemSummary={model.activeProblemSummary}
       runsError={failures.runsError}
+      statement={model.statementQuery.data}
+      statementError={failures.statementError}
       statusFailure={
         statusQuery.isError &&
         statusQuery.data !== undefined && (
@@ -101,8 +103,6 @@ export const WorkspaceStatement = ({
           </div>
         )
       }
-      statement={model.statementQuery.data}
-      statementError={failures.statementError}
       width={width}
     />
   );
