@@ -39,9 +39,7 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
   test("checks the matches of each individual resource", () => {
     const manifest = built(browser);
     const resources = manifest.web_accessible_resources?.map((entry, index) =>
-      index === 0 && typeof entry !== "string"
-        ? { ...entry, matches: ["https://*/*", "http://*/*"] }
-        : entry,
+      index === 0 && typeof entry !== "string" ? { ...entry, matches: ["https://*/*"] } : entry,
     );
     expect(
       manifestProblems({ ...manifest, web_accessible_resources: resources }, browser).join(" "),
@@ -60,8 +58,8 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     ["options_ui", { options_ui: { page: "options.html", open_in_tab: false } }],
     ["background", { background: {} }],
     ["background", { background: { service_worker: "missing.js", scripts: ["missing.js"] } }],
-    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- The wide access that the check must reject.
-    ["optional_host_permissions", { optional_host_permissions: ["https://*/*", "http://*/*"] }],
+
+    ["optional_host_permissions", { optional_host_permissions: ["https://*/*"] }],
     ["permissions", { permissions: ["activeTab", "cookies"] }],
     ["extension_pages", { content_security_policy: { extension_pages: "script-src 'self'" } }],
     ["keys", { externally_connectable: { matches: ["https://*/*"] } }],

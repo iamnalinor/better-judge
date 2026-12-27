@@ -1,5 +1,5 @@
 import { isRoute } from "../domain/frame-messages.ts";
-import { parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
+import { isJudgeServer, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
 import { RETURN_HASH } from "../domain/original-page.ts";
 
 const STAY_KEY = "better-judge:stay";
@@ -68,6 +68,7 @@ the pages after a successful one have no contest number in the address.
 export const chooseView = ({ history, href, memory }: Visit): View => {
   const url = new URL(href);
   if (
+    !isJudgeServer(url) ||
     parseEntryUrl(`${url.origin}${url.pathname}`) === undefined ||
     url.hash === RETURN_HASH ||
     hasStayed(memory)

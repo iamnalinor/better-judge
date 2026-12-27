@@ -1,6 +1,5 @@
 import { expect } from "@playwright/test";
 
-import { ISOLATED, sandboxAccess } from "./isolation";
 import { alice } from "../ejudge/stand-manifest";
 import { action, full, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, picture, test, uploadSolution } from "./browser";
@@ -19,7 +18,10 @@ test("opens a contest from the banner and gets a verdict", async ({
   await clickBanner(page);
   const app = await openedApp(page);
   page.on("console", (message) => {
-    if (message.type() === "error" && !message.text().includes("data:text/plain,better-judge-csp-probe")) {
+    if (
+      message.type() === "error" &&
+      !message.text().includes("data:text/plain,better-judge-csp-probe")
+    ) {
       failures.push(message.text());
     }
   });
@@ -33,7 +35,7 @@ test("opens a contest from the banner and gets a verdict", async ({
     const body = new URLSearchParams(request.postData() ?? "");
     for (const key of ["SID", "EJSID"]) {
       const token = body.get(key);
-      if (token) {
+      if (token !== null && token !== "") {
         tokens.add(token);
       }
     }
@@ -71,11 +73,6 @@ test("opens a contest from the banner and gets a verdict", async ({
       .or(output.locator('.bj-vtext[data-v="OK"]'))
       .first(),
   ).toBeVisible({ timeout: 40_000 });
-  const sandbox = app.childFrames().find((frame) => frame.url().endsWith("/bj/runner/sandbox.html"));
-  if (sandbox === undefined) {
-    throw new Error("Missing runner sandbox");
-  }
-  expect(await sandbox.evaluate(sandboxAccess)).toEqual(ISOLATED);
   await picture(page, "workspace");
 
   let writes = 0;

@@ -1,9 +1,9 @@
-import { installConnectionRules, type ExtensionApi } from "@better-judge/transport-ext";
+import { type ExtensionApi, installConnectionRules } from "@better-judge/transport-ext";
 
 import type { ParsedMessage } from "../domain/messages.ts";
 
-import { hasAccess } from "./open-tabs.ts";
 import { hostPattern } from "../domain/judge-address.ts";
+import { hasAccess } from "./open-tabs.ts";
 
 type Actions = {
   readonly finishConnection: (requestId: string) => Promise<void>;
@@ -12,6 +12,9 @@ type Actions = {
 };
 
 type Sender = { readonly tab?: { readonly url?: string | undefined } };
+
+const isJudgeTab = (tab: Sender["tab"], origin: string): boolean =>
+  URL.parse(tab?.url ?? "")?.origin === origin;
 
 export const createAnswer =
   (
@@ -23,8 +26,7 @@ export const createAnswer =
       case "embed": {
         const { origin } = message.address.instance;
         return (
-          URL.parse(tab?.url ?? "")?.origin === origin &&
-          (await hasAccess(api, hostPattern(message.address.instance)))
+          isJudgeTab(tab, origin) && (await hasAccess(api, hostPattern(message.address.instance)))
         );
       }
       case "has-access": {

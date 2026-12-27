@@ -1,5 +1,5 @@
-import type { Answer } from "../../src/domain/messages.ts";
 import type { BackgroundApi } from "../../src/background/start-background.ts";
+import type { Answer } from "../../src/domain/messages.ts";
 
 const createEvent = <Arguments extends unknown[], Result = void>() => {
   const listeners: ((...args: Arguments) => Result)[] = [];
@@ -25,7 +25,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const origins = new Set(initial);
   const session = new Map<string, unknown>();
   const scripts = new Map<string, Script>();
-  const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>() ;
+  const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
   const onLocalChanged = createEvent<[object]>();
   const local = new Map<string, unknown>();
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
@@ -123,7 +123,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     tabs: {
-      get: async (id:number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
+      get: async (id: number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
       query: async () => await reply(tabs),
       sendMessage: async (tabId: number, message: unknown, _options?: { documentId?: string }) => {
         const { type } = message as { type: string };

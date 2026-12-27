@@ -1,18 +1,13 @@
 import { browser } from "@wxt-dev/browser";
 
-import { backgroundReply } from "../background-reply.ts";
 import type { ExtensionMessage } from "./messages.ts";
 
+import { backgroundReply } from "../background-reply.ts";
+
 export const hasConfirmed = async (message: ExtensionMessage): Promise<boolean> => {
-  const answer = backgroundReply(await browser.runtime.sendMessage(message));
-  if (typeof answer !== "boolean") {
-    throw new TypeError(`${message.type}: ${String(answer)}`);
-  }
-  return answer;
+  return backgroundReply(await browser.runtime.sendMessage(message));
 };
 
 export const askBackground = async (message: ExtensionMessage): Promise<void> => {
-  if (!(await hasConfirmed(message))) {
-    throw new Error(`${message.type}: false`);
-  }
+  backgroundReply(await browser.runtime.sendMessage(message), true);
 };

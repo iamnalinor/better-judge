@@ -1,7 +1,7 @@
-import { appSearch } from "../../src/domain/app-address.ts";
 import { vi } from "vitest";
 
 import { startBackground } from "../../src/background/start-background.ts";
+import { appSearch } from "../../src/domain/app-address.ts";
 import { createFakeBrowser, EXTENSION_URL } from "./fake-browser.ts";
 
 export const PATTERN = "https://judge.example/*";
@@ -16,7 +16,7 @@ export const start = (origins?: readonly string[]) => {
   const execute = browser.api.scripting.executeScript;
   vi.spyOn(browser.api.scripting, "executeScript").mockImplementation(async (injection) =>
     injection.files?.[0] === "/detect.js"
-      ? [{ documentId:"first", result: { kind: "contest", name: "", search: appSearch(address) } }]
+      ? [{ documentId: "first", result: { kind: "contest", name: "", search: appSearch(address) } }]
       : await execute(injection),
   );
   startBackground(browser.api);

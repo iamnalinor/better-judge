@@ -40,7 +40,7 @@ test.each([true, false])("a failed start releases the host (allowed: %s)", async
 
 test("the system theme still applies when the localStorage getter throws", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+  vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
   const { default: early } = await import("../src/entrypoints/early.ts");

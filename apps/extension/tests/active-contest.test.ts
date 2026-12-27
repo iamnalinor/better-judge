@@ -54,5 +54,6 @@ test("passes the document id and reports actual detection errors", async () => {
   await expect(find(Promise.resolve([{ documentId: "first", result }]))).resolves.toMatchObject({
     documentId: "first",
   });
-  await expect(find(Promise.resolve([{ error: new Error("busy") }]))).rejects.toThrow("busy");
+  const failure = Promise.resolve([{ error: new Error("busy") }]);
+  await expect(find(failure)).rejects.toThrow("busy");
 });

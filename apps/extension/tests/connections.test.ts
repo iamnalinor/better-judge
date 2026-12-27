@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { updateIconRules } from "../src/background/contest-icon.ts";
+import { saveIntent } from "../src/storage/connection-intent.ts";
+import { address, intent, PATTERN, send, settle, start, TAB } from "./support/background.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const replacedTabs = ({ injected }: ReturnType<typeof start>) =>
+  injected.filter(({ script }) => script === "replace").map(({ tabId }) => tabId);
+const finish = (requestId: string) => ({ type: "finish-connection", requestId });
+const grant = async ({ api, origins }: ReturnType<typeof start>) => {
+  origins.add(PATTERN);
+  api.permissions.onAdded.emit();
+  await settle();
+};
+
+test("a refusal only cancels its own window, even if the second popup closes", async () => {
+  const state = start();
+  state.tabs.push(TAB, { ...TAB, id: 8 });
+  const first = await saveIntent(state.api, intent);
+  await saveIntent(state.api, { ...intent, tabId: 8 });
+  await state.api.storage.session.remove(first);
+  await grant(state);
+  expect(replacedTabs(state)).toEqual([8]);
+  expect(state.session.size).toBe(0);
+});
+
+test("the grant can precede the write without a popup to finish the request", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  await grant(state);
+  await saveIntent(state.api, intent);
+  await settle();
+  expect(replacedTabs(state)).toEqual([TAB.id]);
+});
+
+test("only identical retries share a result in the same tab", async () => {
+  const state = start();
+  const { api, tabs } = state;
+  tabs.push(TAB);
+  const first = await saveIntent(api, intent);
+  const retry = await saveIntent(api, intent);
+  const stale = await saveIntent(api, { ...intent, documentId: "previous" });
+  await grant(state);
+  expect(await send(api, finish(first))).toEqual([[true]]);
+  expect(await send(api, finish(retry))).toEqual([[true]]);
+  expect(await send(api, finish(stale))).toMatchObject([
+    [{ error: "finish-connection: Error: The inspected contest is no longer open" }],
+  ]);
+  expect(replacedTabs(state)).toEqual([TAB.id]);
+});
+
+test.each([
+  { name: "contest", address: { ...address, contestId: "8" } },
+  {
+    name: "entry point",
+    address: { ...address, instance: { ...address.instance, entryPath: "/other/new-client" } },
+  },
+  { name: "document", address, documentId: "old" },
+])(
+  "checks the $name again after permission is granted",
+  async ({ address: expected, documentId }) => {
+    const state = start();
+    state.tabs.push(TAB);
+    await saveIntent(state.api, {
+      address: expected,
+      tabId: TAB.id,
+      ...(documentId !== undefined && { documentId }),
+    });
+    await grant(state);
+    expect(replacedTabs(state)).toEqual([]);
+    expect(state.local.has("auto-open")).toBe(false);
+    expect(state.session.size).toBe(0);
+  },
+);
+
+test.each(["closed", "other origin"])(
+  "a tab that changed (%s) cannot cancel another window",
+  async (change) => {
+    const state = start();
+    const { api, tabs } = state;
+    tabs.push({ ...TAB, id: 8 });
+    if (change === "closed") {
+      vi.spyOn(api.tabs, "get").mockRejectedValueOnce(new Error("Tab closed"));
+    } else {
+      tabs.push({ ...TAB, url: "https://other.example/" });
+    }
+    const first = await saveIntent(api, intent);
+    const second = await saveIntent(api, { ...intent, tabId: 8 });
+    await grant(state);
+    expect(await send(api, finish(first))).not.toEqual([[true]]);
+    expect(await send(api, finish(second))).toEqual([[true]]);
+    expect(replacedTabs(state)).toEqual([8]);
+  },
+);
+
+test("reports a script error next to a successful injection only once", async () => {
+  const { api, injected, tabs, takeFailure } = start([PATTERN]);
+  tabs.push(TAB, { ...TAB, id: 2 });
+  vi.mocked(api.scripting.executeScript).mockResolvedValueOnce([
+    { error: { message: "Banner failed" } },
+  ]);
+  api.runtime.onStartup.emit();
+  await settle();
+  expect(injected).toEqual([{ tabId: 2, script: "/page.js" }]);
+  expect(takeFailure()).toEqual({ error: "Error: Banner failed" });
+  expect(takeFailure()).toBe(true);
+});
+
+test("declarative icon rules report lastError inside their callback", async () => {
+  const runtime: { lastError?: { message: string } } = {};
+  const result = updateIconRules(runtime, (done) => {
+    runtime.lastError = { message: "Duplicate rule" };
+    done();
+    delete runtime.lastError;
+  });
+  await expect(result).rejects.toThrow("Duplicate rule");
+});
+
+test("never checks access for an insecure tab or a stored insecure address", async () => {
+  const { api, tabs, session } = start();
+  const hasAccess = vi.spyOn(api.permissions, "contains");
+  tabs.push({ id: 1, url: TAB.url.replace("https:", "http:") });
+  const instance = { ...address.instance, origin: "http://judge.example" };
+  await saveIntent(api, { address: { instance }, tabId: 1 });
+  api.runtime.onStartup.emit();
+  await settle();
+  expect(hasAccess).not.toHaveBeenCalled();
+  expect(session.size).toBe(0);
+});

@@ -2,9 +2,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { hostPattern } from "../src/domain/judge-address.ts";
+import page from "../src/entrypoints/page.ts";
 import { handleTabMessage } from "../src/page/judge-tab.ts";
 import { APP_STATE } from "../src/page/view.ts";
-import page from "../src/entrypoints/page.ts";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn<() => Promise<Record<string, unknown>>>() }));
 
@@ -48,7 +48,8 @@ test("reinjection replaces the previous extension's frame but preserves a live o
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   get.mockResolvedValue({});
   history.replaceState(APP_STATE, "", "/new-client#/contests/7");
-  document.body.innerHTML = '<input name="contest_id" value="7">';
+  document.body.innerHTML =
+    '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
   const stale = document.createElement("better-judge-app");
   stale.dataset["title"] = "Original";
   document.documentElement.append(stale);
@@ -61,7 +62,7 @@ test("reinjection replaces the previous extension's frame but preserves a live o
   const live = document.querySelector("better-judge-app");
   await page.main();
   expect(document.querySelector("better-judge-app")).toBe(live);
-  const respond = vi.fn<(ok: boolean) => void>();
+  const respond = vi.fn<(isDone: boolean) => void>();
   handleTabMessage({ type: "return-to-site" }, {}, respond);
   expect(respond).toHaveBeenCalledWith(true);
   expect(document.title).toBe("Original");

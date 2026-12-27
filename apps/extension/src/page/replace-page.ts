@@ -1,9 +1,8 @@
-import { tabMemory } from "./tab-memory.ts";
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { isRoute, type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
-import { APP_STATE, forgetStay, rememberStay, writeRoute } from "./view.ts";
-
 import { APP_TAG, type PageCover } from "./page-cover.ts";
+import { tabMemory } from "./tab-memory.ts";
+import { APP_STATE, forgetStay, rememberStay, writeRoute } from "./view.ts";
 
 /** Appending a new icon leaves the site's own links intact, even across an extension update. */
 const createLook = () => {
@@ -12,10 +11,12 @@ const createLook = () => {
   icon.dataset["betterJudgeIcon"] = "";
   return (title: string, href: string): void => {
     document.title = title;
-    if (href !== "" && icon.href !== href) {
-      icon.href = href;
-      document.head.append(icon);
+    if (href === "" || icon.href === href) {
+      return;
     }
+
+    icon.href = href;
+    document.head.append(icon);
   };
 };
 
@@ -59,7 +60,7 @@ const connectFrame = ({
   const receive = ({ data, origin, source }: MessageEvent): void => {
     // Only the frame itself: the page could send the same messages.
     const message =
-      source !== null && source === frame.contentWindow ? parseAppMessage(data) : undefined;
+      source !== null && Object.is(source, frame.contentWindow) ? parseAppMessage(data) : undefined;
     switch (message?.type) {
       case "better-judge:failed": {
         onFailure();
@@ -108,16 +109,16 @@ const connectFrame = ({
 
 type Options = {
   readonly cover: PageCover;
-  readonly getReturnUrl: () => undefined | string;
+  readonly getReturnUrl: () => string | undefined;
   readonly onReturn: () => void;
   readonly src: string;
 };
 
-let afterReturn: AbortController | undefined;
+const cleanup: { afterReturn?: AbortController } = {};
 
 /** Never copy the original URL (which may contain SID) into the app history or storage. */
 const rememberPage = () => {
-  afterReturn?.abort();
+  cleanup.afterReturn?.abort();
   const { href } = location;
   const state: unknown = history.state;
   const restore = (): void => {
@@ -127,8 +128,8 @@ const rememberPage = () => {
   };
   return (): void => {
     restore();
-    afterReturn = new AbortController();
-    globalThis.addEventListener("popstate", restore, { signal: afterReturn.signal });
+    cleanup.afterReturn = new AbortController();
+    globalThis.addEventListener("popstate", restore, { signal: cleanup.afterReturn.signal });
   };
 };
 

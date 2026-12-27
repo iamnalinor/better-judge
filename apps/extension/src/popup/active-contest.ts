@@ -44,7 +44,7 @@ const detectPage = async (
 export const detectContest = async (
   api: Pick<ActiveTabApi, "scripting">,
   tabId: number,
-): Promise<Extract<ActivePage, {kind:"contest"}> | undefined> => {
+): Promise<Extract<ActivePage, { kind: "contest" }> | undefined> => {
   const page = await detectPage(api, tabId);
   return page.kind === "contest" ? page : undefined;
 };

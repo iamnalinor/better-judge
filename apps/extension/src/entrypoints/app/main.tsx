@@ -6,8 +6,8 @@ import { createRoot } from "react-dom/client";
 
 import { AppRoot, ForeignPage } from "../../app/app-root.tsx";
 import { connectToPage, isEmbedded, isFrameAllowed, notifyPage } from "../../app/embedding.ts";
-import { reportFailure } from "../../domain/diagnostic.ts";
 import { parseAppAddress } from "../../domain/app-address.ts";
+import { reportFailure } from "../../domain/diagnostic.ts";
 
 const container = document.querySelector("#root");
 if (container === null) {

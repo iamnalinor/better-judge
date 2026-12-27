@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
 import { PAGE_SCRIPT_ID } from "../src/background/page-scripts.ts";
-import { address, PATTERN, TAB, intent, send, settle, start } from "./support/background.ts";
 import { appSearch } from "../src/domain/app-address.ts";
 import { setAutoOpen } from "../src/domain/auto-open.ts";
 import { setBannerHidden } from "../src/domain/hidden-banners.ts";
+import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
+import { address, intent, PATTERN, send, settle, start, TAB } from "./support/background.ts";
 import { EXTENSION_URL } from "./support/fake-browser.ts";
 
 const replaced = [{ tabId: TAB.id, script: "replace" }];
@@ -67,7 +67,7 @@ describe("banner registration", () => {
     api.runtime.onInstalled.emit();
     api.runtime.onStartup.emit();
     await settle();
-    expect(takeFailure()).toEqual({error:"Error: busy"});
+    expect(takeFailure()).toEqual({ error: "Error: busy" });
     expect(takeFailure()).toBe(true);
     expect(scripts.size).toBe(1);
   });
@@ -87,7 +87,7 @@ describe("open tabs", () => {
     api.runtime.onInstalled.emit();
     await settle();
     expect(injected).toEqual([]);
-    expect(takeFailure()).toEqual({error:"Error: closed"});
+    expect(takeFailure()).toEqual({ error: "Error: closed" });
     api.permissions.onAdded.emit();
     await settle();
     expect(injected).toEqual([{ tabId: 1, script: "/page.js" }]);
@@ -228,14 +228,10 @@ describe("messages", () => {
     expect(await send(api, { type: "update-rules", origin: address.instance.origin })).toEqual([
       [true],
     ]);
-    expect(rules).toEqual([
+    expect(rules).toMatchObject([
       {
         removeRuleIds: [expect.any(Number)],
-        addRules: [
-          expect.objectContaining({
-            condition: expect.objectContaining({ urlFilter: "|https://judge.example/" }),
-          }),
-        ],
+        addRules: [{ condition: { urlFilter: "|https://judge.example/" } }],
       },
     ]);
     vi.spyOn(api.permissions, "contains").mockRejectedValueOnce(new Error("busy"));
@@ -262,14 +258,13 @@ test("waits for the inspected document to acknowledge the connection", async () 
   const { api, session, tabs } = start([PATTERN]);
   tabs.push(TAB);
   const requestId = await saveIntent(api, { ...intent, documentId: "first" });
-  const deliver = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
+  const hasDelivered = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
   api.permissions.onAdded.emit();
   expect(await send(api, { type: "finish-connection", requestId })).toEqual([
-    [{ error: expect.stringContaining("tabs.sendMessage") }],
+    [{ error: expect.stringContaining("tabs.sendMessage") as unknown }],
   ]);
   expect(session.size).toBe(0);
-  expect(deliver).toHaveBeenCalledOnce();
-  expect(deliver).toHaveBeenCalledWith(
+  expect(hasDelivered).toHaveBeenCalledExactlyOnceWith(
     TAB.id,
     { type: "replace", search: appSearch(address) },
     { documentId: "first" },

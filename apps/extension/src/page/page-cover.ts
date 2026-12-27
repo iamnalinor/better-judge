@@ -34,23 +34,32 @@ const showPage = (): void => {
   delete dataset["betterJudgeStyles"];
 };
 
+const clearLegacyCover = (): void => {
+  // A previous release did not record the inline styles.
+  if (document.documentElement.dataset["betterJudgeStyles"] !== undefined) {
+    return;
+  }
+
+  const { style } = document.documentElement;
+  for (const name of ["visibility", "overflow"]) {
+    if (
+      style.getPropertyValue(name) === "hidden" &&
+      style.getPropertyPriority(name) === "important"
+    ) {
+      style.removeProperty(name);
+    }
+  }
+};
+
+export const originalTitle = (page: Document): string =>
+  page.querySelector<HTMLElement>(APP_TAG)?.dataset["title"] ?? page.title;
+
 /** After a reload the closed shadow root belongs to the old, unreachable extension context. */
 export const uncoverPage = (): void => {
   const host = document.querySelector<HTMLElement>(APP_TAG);
   if (host !== null) {
-    // A previous release did not record the inline styles.
-    if (document.documentElement.dataset["betterJudgeStyles"] === undefined) {
-      const { style } = document.documentElement;
-      for (const name of ["visibility", "overflow"]) {
-        if (
-          style.getPropertyValue(name) === "hidden" &&
-          style.getPropertyPriority(name) === "important"
-        ) {
-          style.removeProperty(name);
-        }
-      }
-    }
-    document.title = host.dataset["title"] ?? document.title;
+    clearLegacyCover();
+    document.title = originalTitle(document);
     host.remove();
     document.querySelector("link[data-better-judge-icon]")?.remove();
   }
@@ -60,7 +69,8 @@ export const uncoverPage = (): void => {
 const preventRefresh = (signal: AbortSignal): void => {
   // Removing a parsed meta refresh cannot unschedule it. Cancel automatic document navigations
   // where the browser exposes them, leaving user actions and same-document history alone.
-  window.navigation?.addEventListener(
+  const navigationApi = (globalThis as { navigation?: Navigation }).navigation;
+  navigationApi?.addEventListener(
     "navigate",
     (event) => {
       if (
@@ -80,11 +90,13 @@ const preventRefresh = (signal: AbortSignal): void => {
 export const coverPage = () => {
   const controller = new AbortController();
   const restore = (): void => {
-    if (!controller.signal.aborted) {
-      clearTimeout(timer);
-      uncoverPage();
-      controller.abort();
+    if (controller.signal.aborted) {
+      return;
     }
+
+    clearTimeout(timer);
+    uncoverPage();
+    controller.abort();
   };
   const timer = setTimeout(restore, 10_000);
   preventRefresh(controller.signal);

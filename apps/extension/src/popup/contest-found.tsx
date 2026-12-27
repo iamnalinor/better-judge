@@ -12,10 +12,10 @@ import { AccessButton } from "../permissions/access-button.tsx";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { readIntents } from "../storage/connection-intent.ts";
-import { CheckFailure, Checking } from "./checking.tsx";
 import { AutoOpenToggle } from "./auto-open-toggle.tsx";
+import { CheckFailure, Checking } from "./checking.tsx";
 import { Message } from "./message.tsx";
-import { finishConnection, askToReplaceTab, returnToSite } from "./open-pages.ts";
+import { askToReplaceTab, finishConnection, returnToSite } from "./open-pages.ts";
 
 const contestTitle = ({ address, name }: FoundPage): string => {
   if (name !== "") {

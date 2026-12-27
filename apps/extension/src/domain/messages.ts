@@ -1,6 +1,5 @@
-import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
-
 import { parseAppAddress } from "./app-address.ts";
+import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
 export type Answer = boolean | { readonly error: string };
 export type TabTarget = { readonly tabId: number; readonly documentId?: string };
@@ -10,13 +9,13 @@ export type TabTarget = { readonly tabId: number; readonly documentId?: string }
 the user has just allowed, unless the background has already done it.
 
 The rest comes from `app.html` inside a page of the judge: `embed` asks whether it may work there,
-and the other two stand for the calls that Firefox gives an extension page only in its own tab.
+and the other two check access and install connection rules in the background.
 */
 export type ExtensionMessage =
+  | (TabTarget & { readonly type: "open-app"; readonly search: string })
   | { readonly type: "embed"; readonly search: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "has-access"; readonly origins: string[] }
-  | ({ readonly type: "open-app"; readonly search: string } & TabTarget)
   | {
       readonly type: "setting";
       readonly key: "auto-open" | "banner";
@@ -34,23 +33,30 @@ export const isRecord = (value: unknown): value is Readonly<Record<string, unkno
 
 type Fields = Readonly<Record<string, unknown>>;
 
+const parseTarget = (search: unknown): JudgeAddress | undefined => {
+  const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
+  return parsed?.kind === "ok" && isJudgeServer(new URL(parsed.address.instance.origin))
+    ? parsed.address
+    : undefined;
+};
+
 const parsers = {
   embed: ({ search }: Fields) => {
-    const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
-    return parsed?.kind === "ok" && isJudgeServer(new URL(parsed.address.instance.origin)) ? { type: "embed", address: parsed.address } : undefined;
+    const address = parseTarget(search);
+    return address === undefined ? undefined : { type: "embed", address };
   },
   "finish-connection": ({ requestId }: Fields) =>
     typeof requestId === "string" ? { type: "finish-connection", requestId } : undefined,
   "has-access": ({ origins }: Fields) =>
     Array.isArray(origins) ? { type: "has-access", origins: origins.map(String) } : undefined,
   "open-app": ({ tabId, documentId, search }: Fields) =>
-    typeof tabId === "number" && typeof search === "string" && parseAppAddress(search).kind === "ok"
+    typeof tabId === "number" && typeof search === "string" && parseTarget(search) !== undefined
       ? { type: "open-app", tabId, search, ...(typeof documentId === "string" && { documentId }) }
       : undefined,
   setting: ({ key, pattern, isOn }: Fields) =>
-    (key === "auto-open" || key === "banner") &&
     typeof pattern === "string" &&
-    typeof isOn === "boolean"
+    typeof isOn === "boolean" &&
+    (key === "auto-open" || key === "banner")
       ? { type: "setting", key, pattern, isOn }
       : undefined,
   "update-rules": ({ origin }: Fields) => {

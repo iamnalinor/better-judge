@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 test("installing history does not signal a mounted screen, and a failed icon still sends titles", async () => {
-  const post = vi.spyOn(window, "postMessage").mockImplementation(() => undefined);
+  const post = vi.spyOn(globalThis, "postMessage").mockImplementation(() => undefined);
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("blocked")));
   const address = { instance: { origin: location.origin, entryPath: "/new-client" } };

@@ -1,9 +1,10 @@
-import { tabMemory } from "../page/tab-memory.ts";
 import { browser } from "@wxt-dev/browser";
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
-import { reportFailure } from "../domain/diagnostic.ts";
+import { isInsecureUrl } from "@better-judge/transport-ext";
+
 import { readAutoOpen } from "../domain/auto-open.ts";
+import { reportFailure } from "../domain/diagnostic.ts";
 import { isRoute } from "../domain/frame-messages.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { originalPageUrl } from "../domain/original-page.ts";
@@ -13,10 +14,11 @@ import {
   handleTabMessage,
   isReplaced,
   offerApp,
-  watchBanner,
   replaceWithApp,
+  watchBanner,
 } from "../page/judge-tab.ts";
-import { uncoverPage } from "../page/page-cover.ts";
+import { type PageCover, uncoverPage } from "../page/page-cover.ts";
+import { tabMemory } from "../page/tab-memory.ts";
 import { chooseView, noteSiteVisit, type View } from "../page/view.ts";
 
 const untilParsed = async (): Promise<void> => {
@@ -42,7 +44,7 @@ const canOpen = (view: View): boolean =>
   document.querySelector('input[type="password"]') !== null;
 
 const initialView = (wasReplaced: boolean): View =>
-  document.readyState === "loading" || wasReplaced
+  wasReplaced || document.readyState === "loading"
     ? chooseView({ history, href: location.href, memory: tabMemory })
     : "site";
 
@@ -57,6 +59,22 @@ const showSite = async (address: JudgeAddress, isWanted: boolean): Promise<void>
   await offerApp(address);
 };
 
+const show = async (view: View, cover: PageCover | undefined, isWanted: boolean): Promise<void> => {
+  if (isWanted && cover?.signal.aborted === true) {
+    return;
+  }
+  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  if (address === undefined) {
+    return;
+  }
+  if (isWanted && cover !== undefined && canOpen(view)) {
+    replaceWithApp(address, cover);
+    return;
+  }
+  cover?.restore();
+  await showSite(address, isWanted);
+};
+
 const run = async (view: View): Promise<void> => {
   const cover = view === "site" ? undefined : beginOpening();
   try {
@@ -65,19 +83,11 @@ const run = async (view: View): Promise<void> => {
       cover?.restore();
     }
     await untilParsed();
-    if (isReplaced() || (isWanted && cover?.signal.aborted === true)) {
-      return;
+    if (!isReplaced()) {
+      await show(view, cover, isWanted);
     }
-    const address = readJudgePage(document, location.href, tabMemory)?.address;
-    if (address === undefined) {
-      return;
-    }
-    if (isWanted && cover !== undefined && canOpen(view)) {
-      replaceWithApp(address, cover);
-      return;
-    }
-    cover?.restore();
-    await showSite(address, isWanted);
+  } catch (error) {
+    reportFailure("page.js", error);
   } finally {
     if (!isReplaced()) {
       cover?.restore();
@@ -90,27 +100,27 @@ const start = (): void => {
   uncoverPage();
   browser.runtime.onMessage.addListener(handleTabMessage);
   watchBanner();
-  void run(initialView(wasReplaced)).catch((error: unknown) => {
-    reportFailure("page.js", error);
-  });
+  void run(initialView(wasReplaced));
 };
 
 /** Repeated injections share the isolated world. A reloaded extension gets a fresh one. */
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript(() => {
-  if ("betterJudgePage" in globalThis) {
+  if ("betterJudgePage" in globalThis || isInsecureUrl(new URL(location.href))) {
     return;
   }
   Object.assign(globalThis, { betterJudgePage: true });
-  if (document.documentElement !== null) {
+  if (document.firstElementChild !== null) {
     start();
     return;
   }
   const observer = new MutationObserver(() => {
-    if (document.documentElement !== null) {
-      observer.disconnect();
-      start();
+    if (document.firstElementChild === null) {
+      return;
     }
+
+    observer.disconnect();
+    start();
   });
   observer.observe(document, { childList: true });
 });

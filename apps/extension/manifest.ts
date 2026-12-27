@@ -66,7 +66,9 @@ export const createManifest = (
   ],
   host_permissions: ["https://contest.solutions/*", ...(isE2e ? E2E_HOSTS : [])],
   // No access until the user allows one host: the address of an eJudge server is not known in advance.
-  optional_host_permissions: JUDGE_PAGES.filter((pattern) => !isE2e || !E2E_HOSTS.includes(pattern)),
+  optional_host_permissions: JUDGE_PAGES.filter(
+    (pattern) => !isE2e || !E2E_HOSTS.includes(pattern),
+  ),
   content_security_policy: {
     extension_pages: EXTENSION_PAGES_POLICY,
     ...(browser === "chrome" && { sandbox: sandboxPolicy(sandboxHtml) }),

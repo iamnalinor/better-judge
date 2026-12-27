@@ -50,7 +50,7 @@ test.each(["startup", "removed"])(
       expect(reply).toHaveBeenCalledWith(true);
     });
     tabs.push({ id: 3 }, { id: 4 });
-    const send = vi.spyOn(api.tabs, "sendMessage");
+    const hasSent = vi.spyOn(api.tabs, "sendMessage");
     origins.delete(first);
     if (event === "startup") {
       api.runtime.onStartup.emit();
@@ -60,10 +60,8 @@ test.each(["startup", "removed"])(
     await vi.waitFor(async () => {
       expect(await readHiddenBanners(api)).toEqual([]);
     });
-    expect(send.mock.calls).toEqual(
-      event === "removed"
-        ? [3, 4].map((id) => [id, { type: "revoke", pattern: first }])
-        : [],
+    expect(hasSent.mock.calls).toEqual(
+      event === "removed" ? [3, 4].map((id) => [id, { type: "revoke", pattern: first }]) : [],
     );
     origins.add(first);
     api.permissions.onAdded.emit();

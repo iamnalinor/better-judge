@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { hasStoredSession } from "./stored-secrets";
 import { manifest } from "../ejudge/stand-manifest";
+import { hasStoredSession } from "./stored-secrets";
 
 const records = z.record(z.string(), z.unknown());
 const web = z.tuple([records, records, z.string().min(1)]);
@@ -19,5 +19,5 @@ export const hasCleanSnapshot = (data: unknown, tokens: readonly string[] = []):
   }
   const text = JSON.stringify(result.data);
   const credentials = [...tokens, ...manifest.users.map(({ password }) => password)];
-  return !hasStoredSession(text) && !credentials.some((value) => text.includes(value));
+  return !hasStoredSession(text) && credentials.every((value) => !text.includes(value));
 };

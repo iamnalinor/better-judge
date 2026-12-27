@@ -26,7 +26,7 @@ vi.mock("@wxt-dev/browser", () => {
   return {
     browser: {
       permissions: {
-        getAll: vi.fn().mockResolvedValue({origins: ["https://judge.example/*"]}),
+        getAll: vi.fn().mockResolvedValue({ origins: ["https://judge.example/*"] }),
         contains: api.contains,
         request: api.request,
         onAdded: change,
@@ -34,8 +34,15 @@ vi.mock("@wxt-dev/browser", () => {
       },
       scripting: { executeScript: api.executeScript },
       tabs: { query: api.query, create: api.create },
-      runtime: { getManifest: () => ({}),sendMessage: api.sendMessage, openOptionsPage: api.openOptionsPage },
-      storage: { local: { get: api.get, onChanged: change },session: { set: api.set, remove: api.remove, get: api.get } },
+      runtime: {
+        getManifest: () => ({}),
+        sendMessage: api.sendMessage,
+        openOptionsPage: api.openOptionsPage,
+      },
+      storage: {
+        local: { get: api.get, onChanged: change },
+        session: { set: api.set, remove: api.remove, get: api.get },
+      },
     },
   };
 });

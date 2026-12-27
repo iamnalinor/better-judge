@@ -5,7 +5,7 @@ import {
   parseContestId,
   participantPageUrl,
 } from "../domain/judge-address.ts";
-import { APP_TAG } from "./page-cover.ts";
+import { originalTitle } from "./page-cover.ts";
 
 const MEMORY_KEY = "better-judge:contest";
 const CONTEST_FIELD = 'input[name="contest_id"]';
@@ -61,7 +61,7 @@ type Seen = { readonly contestId: string; readonly entry: string; readonly name:
 /** eJudge puts the contest name in the title, in brackets: `login [Name]: section`. */
 const contestName = (page: Document): string => {
   // Better Judge changes the title of the page that it covers.
-  const title = page.querySelector<HTMLElement>(APP_TAG)?.dataset["title"] ?? page.title;
+  const title = originalTitle(page);
   const start = title.indexOf("[");
   const end = title.lastIndexOf("]");
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
@@ -137,7 +137,11 @@ export const readJudgePage = (
 ): JudgePage | undefined => {
   const url = new URL(href);
   const instance = judgeInstance(url);
-  if (instance === undefined || JURY_PATH.test(url.pathname) || !(hasJudgeMarkup(page, url) || isRoute(url.hash))) {
+  if (
+    instance === undefined ||
+    JURY_PATH.test(url.pathname) ||
+    !(hasJudgeMarkup(page, url) || isRoute(url.hash))
+  ) {
     return undefined;
   }
   const entry = `${instance.origin}${instance.entryPath}`;

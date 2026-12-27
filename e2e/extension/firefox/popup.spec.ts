@@ -97,7 +97,9 @@ for (const answer of ["allow", "refuse"] as const) {
         return hosts.includes("http://localhost/*");
       })
       .toBe(answer === "allow");
-    await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual(answer === "allow" ? ["/app.html"] : []);
+    await expect
+      .poll(async () => await framesOfJudgeTab(firefox))
+      .toEqual(answer === "allow" ? ["/app.html"] : []);
     expect(await firefox.runInChrome("return gBrowser.tabs.length;")).toBe(2);
 
     if (answer === "refuse") {

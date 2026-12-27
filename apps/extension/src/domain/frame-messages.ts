@@ -6,10 +6,10 @@ What `app.html` tells the script on the judge page that shows it. The judge page
 messages, so they carry nothing but the title and the route.
 */
 export type AppMessage =
-  | { readonly type: "better-judge:look"; readonly icon: string; readonly title: string }
   | { readonly type: "better-judge:failed" }
-  | { readonly type: "better-judge:return" }
+  | { readonly type: "better-judge:look"; readonly icon: string; readonly title: string }
   | { readonly type: "better-judge:ready" }
+  | { readonly type: "better-judge:return" }
   | { readonly type: "better-judge:route"; readonly isNew: boolean; readonly route: string };
 
 /** Scripts on the site share window.parent with us. Only allow navigation here, never privileged actions. */
@@ -33,6 +33,9 @@ export const visibleRoute = (mark: string): string => {
   return isRoute(target) ? target : mark;
 };
 
+const isValidRoute = (route: unknown): route is string =>
+  typeof route === "string" && isRoute(route);
+
 export const parseAppMessage = (message: unknown): AppMessage | undefined => {
   if (!isRecord(message)) {
     return undefined;
@@ -50,9 +53,7 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
         : undefined;
     }
     case "better-judge:route": {
-      return typeof route === "string" && isRoute(route)
-        ? { type, isNew: isNew === true, route }
-        : undefined;
+      return isValidRoute(route) ? { type, isNew: isNew === true, route } : undefined;
     }
     default: {
       return undefined;
@@ -61,9 +62,6 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
 };
 
 export const parsePageMessage = (message: unknown): PageMessage | undefined =>
-  isRecord(message) &&
-  message["type"] === "better-judge:go" &&
-  typeof message["route"] === "string" &&
-  isRoute(message["route"])
+  isRecord(message) && message["type"] === "better-judge:go" && isValidRoute(message["route"])
     ? { type: "better-judge:go", route: message["route"] }
     : undefined;

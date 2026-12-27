@@ -8,7 +8,7 @@ export const SiteCheckbox = ({
   pattern,
   setting,
 }: {
-  readonly isOn: undefined | boolean;
+  readonly isOn: boolean | undefined;
   readonly label?: string;
   readonly pattern: string;
   readonly setting: "auto-open" | "banner";

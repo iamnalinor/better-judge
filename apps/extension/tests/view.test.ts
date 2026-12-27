@@ -8,8 +8,8 @@ import {
 } from "../src/domain/frame-messages.ts";
 import {
   chooseView,
-  noteSiteVisit,
   forgetStay,
+  noteSiteVisit,
   rememberStay,
   writeRoute,
 } from "../src/page/view.ts";

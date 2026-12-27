@@ -1,4 +1,3 @@
-import { reportFailure } from "../domain/diagnostic.ts";
 import type { createHashRouter } from "react-router";
 
 import { browser } from "@wxt-dev/browser";
@@ -6,9 +5,10 @@ import { browser } from "@wxt-dev/browser";
 import type { TransportApi } from "@better-judge/transport-ext";
 
 import type { JudgeAddress } from "../domain/judge-address.ts";
-import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
 
 import { appSearch } from "../domain/app-address.ts";
+import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
+import { reportFailure } from "../domain/diagnostic.ts";
 import { type AppMessage, parsePageMessage, visibleRoute } from "../domain/frame-messages.ts";
 
 /** Whether another page shows this one. Usually it is the page of the judge. */
@@ -22,18 +22,17 @@ export const isFrameAllowed = async (address: JudgeAddress): Promise<boolean> =>
   window.parent === window.top &&
   (await hasConfirmed({ type: "embed", search: appSearch(address) }));
 
-/** Firefox keeps these calls from an extension page inside another one, so the background makes them. */
-export const extensionApi: TransportApi =
-  "declarativeNetRequest" in browser
-    ? browser
-    : {
-        permissions: {
-          contains: async ({ origins }) => await hasConfirmed({ type: "has-access", origins }),
-        },
-        installConnectionRules: async (origin) => {
-          await askBackground({ type: "update-rules", origin });
-        },
-      };
+/** In a frame, let the background build the rules for the given origin with its own extension URL. */
+export const extensionApi: TransportApi = !isEmbedded
+  ? browser
+  : {
+      permissions: {
+        contains: async ({ origins }) => await hasConfirmed({ type: "has-access", origins }),
+      },
+      installConnectionRules: async (origin) => {
+        await askBackground({ type: "update-rules", origin });
+      },
+    };
 
 const createSend =
   (origin: string) =>
@@ -100,7 +99,7 @@ export const connectToPage = (address: JudgeAddress): void => {
 
 export const notifyPage = (
   { instance }: JudgeAddress,
-  type: "better-judge:ready" | "better-judge:failed",
+  type: "better-judge:failed" | "better-judge:ready",
 ): void => {
   createSend(instance.origin)({ type });
 };

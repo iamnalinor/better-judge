@@ -29,8 +29,8 @@ const SiteRow = ({
       </div>
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
         <SiteCheckbox
-          label={`Открывать автоматически контесты на ${name}`}
           isOn={isAutoOpen}
+          label={`Открывать автоматически контесты на ${name}`}
           pattern={pattern}
           setting="auto-open"
         />
@@ -38,8 +38,8 @@ const SiteRow = ({
       </label>
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
         <SiteCheckbox
-          label={`Показывать баннер на ${name}`}
           isOn={hasBanner}
+          label={`Показывать баннер на ${name}`}
           pattern={pattern}
           setting="banner"
         />

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { PATTERN, TAB, intent, send, settle, start } from "./support/background.ts";
-
 import { saveIntent } from "../src/storage/connection-intent.ts";
+import { intent, PATTERN, send, settle, start, TAB } from "./support/background.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();

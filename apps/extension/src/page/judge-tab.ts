@@ -1,6 +1,6 @@
-import { tabMemory } from "./tab-memory.ts";
 import { browser } from "@wxt-dev/browser";
 
+import { BANNER_TAG } from "../background/open-tabs.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { isRoute, routeContestId } from "../domain/frame-messages.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
@@ -9,42 +9,38 @@ import { isRecord, isReturnMessage } from "../domain/messages.ts";
 import { originalPageUrl } from "../domain/original-page.ts";
 import { showBanner } from "./banner.ts";
 import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
-import { replacePage } from "./replace-page.ts";
-
 import { APP_TAG, coverPage, type PageCover } from "./page-cover.ts";
-
-import { BANNER_TAG } from "../background/open-tabs.ts";
-
-let active: PageCover | undefined;
-let leave: (() => void) | undefined;
+import { replacePage } from "./replace-page.ts";
+import { tabMemory } from "./tab-memory.ts";
 
 export const isReplaced = (): boolean => document.querySelector(APP_TAG) !== null;
 
-let revision = 0;
+const tab: { active?: PageCover | undefined; leave?: (() => void) | undefined; revision: number } =
+  { revision: 0 };
 const lifetime = new AbortController();
 export const beginOpening = (): PageCover => {
-  active?.restore();
-  active = coverPage();
-  return active;
+  tab.active?.restore();
+  tab.active = coverPage();
+  return tab.active;
+};
+const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>): void => {
+  const change = changes[BANNERS_KEY];
+  if (change === undefined) {
+    return;
+  }
+  const pattern = hostPattern(location);
+  const hasPattern = (items: unknown): boolean => Array.isArray(items) && items.includes(pattern);
+  if (hasPattern(change.oldValue) === hasPattern(change.newValue)) {
+    return;
+  }
+  tab.revision += 1;
+  document.querySelector(BANNER_TAG)?.remove();
+  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  if (address !== undefined && !hasPattern(change.newValue) && !isReplaced()) {
+    void offerApp(address);
+  }
 };
 export const watchBanner = (): void => {
-  const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>): void => {
-    const change = changes[BANNERS_KEY];
-    if (change === undefined) {
-      return;
-    }
-    const pattern = hostPattern(location);
-    const hasPattern = (items: unknown): boolean => Array.isArray(items) && items.includes(pattern);
-    if (hasPattern(change.oldValue) === hasPattern(change.newValue)) {
-      return;
-    }
-    revision += 1;
-    document.querySelector(BANNER_TAG)?.remove();
-    const address = readJudgePage(document, location.href, tabMemory)?.address;
-    if (!hasPattern(change.newValue) && address !== undefined && !isReplaced()) {
-      void offerApp(address);
-    }
-  };
   browser.storage.local.onChanged.addListener(changed);
   lifetime.signal.addEventListener(
     "abort",
@@ -58,11 +54,11 @@ export const watchBanner = (): void => {
 };
 
 export const offerApp = async (address: JudgeAddress): Promise<void> => {
-  const current = revision;
+  const current = tab.revision;
   const hidden = await readHiddenBanners(browser);
   if (
+    current === tab.revision &&
     !lifetime.signal.aborted &&
-    current === revision &&
     !isReplaced() &&
     !hidden.includes(hostPattern(address.instance))
   ) {
@@ -92,29 +88,50 @@ const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
 };
 
 export const replaceWithApp = (address: JudgeAddress, cover = beginOpening()): void => {
-  active = cover;
-  leave = replacePage({
+  tab.active = cover;
+  tab.leave = replacePage({
     cover,
     src: appPageUrl(address),
     getReturnUrl: createReturnUrl(address),
     onReturn: () => {
-      leave = undefined;
-      if (active === cover) {
-        active = undefined;
-        void offerApp(address);
+      tab.leave = undefined;
+      if (tab.active !== cover) {
+        return;
       }
+
+      tab.active = undefined;
+      void offerApp(address);
     },
   });
 };
 
+const revoke = (): void => {
+  lifetime.abort();
+  const cover = tab.active;
+  tab.active = undefined;
+  cover?.restore();
+  document.querySelector(BANNER_TAG)?.remove();
+};
+
 /** Re-read the actual document, even when the browser can pin a message to its documentId. */
+const hasReplaced = (search: unknown): boolean => {
+  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  if (address === undefined || appSearch(address) !== search || lifetime.signal.aborted) {
+    return false;
+  }
+  if (!isReplaced()) {
+    replaceWithApp(address);
+  }
+  return true;
+};
+
 export const handleTabMessage = (
   message: unknown,
   _sender: unknown,
-  respond: (ok: boolean) => void,
+  respond: (isDone: boolean) => void,
 ): void => {
   if (isReturnMessage(message)) {
-    const restore = leave;
+    const restore = tab.leave;
     restore?.();
     respond(restore !== undefined);
     return;
@@ -123,23 +140,9 @@ export const handleTabMessage = (
     return;
   }
   if (message["type"] === "revoke" && message["pattern"] === hostPattern(location)) {
-    lifetime.abort();
-    const cover = active;
-    active = undefined;
-    cover?.restore();
-    document.querySelector(BANNER_TAG)?.remove();
+    revoke();
     respond(true);
-    return;
-  }
-  if (message["type"] === "replace") {
-    const address = readJudgePage(document, location.href, tabMemory)?.address;
-    if (address === undefined || appSearch(address) !== message["search"]) {
-      respond(false);
-      return;
-    }
-    if (!isReplaced()) {
-      replaceWithApp(address);
-    }
-    respond(true);
+  } else if (message["type"] === "replace") {
+    respond(hasReplaced(message["search"]));
   }
 };

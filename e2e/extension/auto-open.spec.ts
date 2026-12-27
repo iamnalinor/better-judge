@@ -4,8 +4,8 @@ import { alice } from "../ejudge/stand-manifest";
 import { fillPassword, full, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browser";
 import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
-import { hasCleanSnapshot } from "./secrets";
 import { openPopup } from "./popup";
+import { hasCleanSnapshot } from "./secrets";
 
 /** Enable automatic opening on the loopback stand. */
 const startAutoOpen = async (background: Worker): Promise<void> => {
@@ -107,13 +107,13 @@ test("the hidden judge cannot refresh away the active app", async ({
   const page = await visit(context, signInPage(judge));
   const app = await expectApp(page);
   const isCancelled = await page.evaluate(async () => {
-    const refresh = document.createElement("meta");
+    const refresh = globalThis.document.createElement("meta");
     refresh.httpEquiv = "refresh";
     refresh.content = "0; url=/after-refresh";
     const attempt = new Promise<NavigateEvent>((resolve) => {
-      navigation.addEventListener("navigate", resolve, { once: true });
+      globalThis.navigation.addEventListener("navigate", resolve, { once: true });
     });
-    document.head.append(refresh);
+    globalThis.document.head.append(refresh);
     const event = await attempt;
     return event.defaultPrevented;
   });
@@ -148,7 +148,7 @@ test("the history and a reload follow the screens of Better Judge", async ({
   await skip.focus();
   await skip.press("Enter");
   await expect(app.locator("#main-content")).toBeFocused();
-  expect(page.url() === beforeSkip).toBe(true);
+  expect(page.url()).toBe(beforeSkip);
   await app.getByRole("link", { name: "Результаты" }).click();
   await expect(page).toHaveURL(/new-client#\/contests\/\d+\/standings$/u);
   await expect(app.getByRole("heading", { name: "Результаты" })).toBeVisible();

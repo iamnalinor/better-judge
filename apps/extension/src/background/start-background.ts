@@ -41,12 +41,17 @@ export type BackgroundApi = ConnectionApi &
   };
 
 const createQueue = () => {
-  let tail = Promise.resolve();
-  return (task: () => Promise<void>): Promise<void> => {
-    const run = tail.then(task);
-    // Each caller handles its own result. A failure must not block later work.
-    tail = run.catch(() => undefined);
-    return run;
+  let tail: Promise<void> = Promise.resolve();
+  return async (task: () => Promise<void>): Promise<void> => {
+    const previous = tail;
+    const next = Promise.withResolvers<undefined>();
+    tail = next.promise;
+    await previous;
+    try {
+      await task();
+    } finally {
+      next.resolve(undefined);
+    }
   };
 };
 
@@ -55,35 +60,47 @@ type Enqueue = ReturnType<typeof createQueue>;
 const bindEvents = (
   api: BackgroundApi,
   enqueue: Enqueue,
-  finish: () => Promise<void>,
-  report: (error: unknown) => void,
+  { finish, report }: { finish: () => Promise<void>; report: (error: unknown) => void },
 ): void => {
-  const sync = (inject = true): void => {
-    void enqueue(async () => {
-      const allowed = async (pattern: string) => await hasAccess(api, pattern);
-      await syncPageScript(api);
-      if (inject) {
-        void updateOpenTabs(api).catch(report);
-      }
-      await forgetAutoOpen(api, allowed);
-      await forgetHiddenBanners(api, allowed);
-    }).catch(report);
+  const unattended = async (operation: Promise<void>): Promise<void> => {
+    try {
+      await operation;
+    } catch (error) {
+      report(error);
+    }
   };
-  api.runtime.onInstalled.addListener(() => { sync(); });
-  api.runtime.onStartup.addListener(() => { sync(); });
+  const sync = (shouldInject = true): void => {
+    void unattended(
+      enqueue(async () => {
+        const isAllowed = async (pattern: string) => await hasAccess(api, pattern);
+        await syncPageScript(api);
+        if (shouldInject) {
+          void unattended(updateOpenTabs(api));
+        }
+        await forgetAutoOpen(api, isAllowed);
+        await forgetHiddenBanners(api, isAllowed);
+      }),
+    );
+  };
+  api.runtime.onInstalled.addListener(() => {
+    sync();
+  });
+  api.runtime.onStartup.addListener(() => {
+    sync();
+  });
   api.permissions.onAdded.addListener(() => {
     sync();
-    void finish().catch(report);
+    void unattended(finish());
   });
   api.storage.session.onChanged.addListener((changes) => {
     if (hasNewIntent(changes)) {
-      void finish().catch(report);
+      void unattended(finish());
     }
   });
   api.permissions.onRemoved.addListener(({ origins = [] }) => {
     // Never block removal on tab loads, settings or a connection in progress.
     for (const pattern of origins) {
-      void revokeTabs(api, pattern).catch(report);
+      void unattended(revokeTabs(api, pattern));
     }
     sync(false);
   });
@@ -97,7 +114,7 @@ const bindMessages = (
   const extensionUrl = api.runtime.getURL("/");
   const popup = api.runtime.getURL("/popup.html");
   api.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== api.runtime.id || !sender.url?.startsWith(extensionUrl)) {
+    if (sender.id !== api.runtime.id || sender.url?.startsWith(extensionUrl) !== true) {
       return false;
     }
     if (message === "take-background-error" && sender.url === popup) {
@@ -105,8 +122,12 @@ const bindMessages = (
       return false;
     }
     const parsed = parseMessage(message);
-    if (parsed === undefined ||
-      (parsed.type === "setting" && sender.url !== popup && sender.url !== api.runtime.getURL("/options.html"))) {
+    if (
+      parsed === undefined ||
+      (parsed.type === "setting" &&
+        sender.url !== popup &&
+        sender.url !== api.runtime.getURL("/options.html"))
+    ) {
       return false;
     }
     const reply = async (): Promise<void> => {
@@ -129,11 +150,17 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
   };
   const enqueue = createQueue();
   const processConnections = createConnections(api, report);
-  const finish = async (requestId?: string) => await enqueue(async () => await processConnections(requestId));
-  bindEvents(api, enqueue, finish, report);
-  const answer = createAnswer(api, {
+  const finish = async (requestId?: string) => {
+    await enqueue(async () => {
+      await processConnections(requestId);
+    });
+  };
+  bindEvents(api, enqueue, { finish, report });
+  const hasAnswered = createAnswer(api, {
     finishConnection: finish,
-    replaceInTab: async (message) => await replaceInTab(api, message),
+    replaceInTab: async (message) => {
+      await replaceInTab(api, message);
+    },
     changeSetting: async ({ key, isOn, pattern }) => {
       await enqueue(async () => {
         const { origins = [] } = await api.permissions.getAll();
@@ -148,7 +175,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       });
     },
   });
-  bindMessages(api, answer, () => {
+  bindMessages(api, hasAnswered, () => {
     const error = pending;
     pending = undefined;
     return error === undefined ? true : { error };

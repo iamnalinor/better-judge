@@ -68,11 +68,14 @@ describe("app.html parameters", () => {
     expect(parseAppAddress("?contest=1&contest=2").kind).toBe("invalid");
   });
 
-  test.each(["judge.example", "native.localhost"])("recognizes %s but refuses embedding over HTTP", (host) => {
-    const search = query({ server: `http://${host}/new-client` });
-    expect(parseAppAddress(search).kind).toBe("ok");
-    expect(parseMessage({ type: "embed", search })).toBeUndefined();
-  });
+  test.each(["judge.example", "native.localhost"])(
+    "recognizes %s but refuses embedding over HTTP",
+    (host) => {
+      const search = query({ server: `http://${host}/new-client` });
+      expect(parseAppAddress(search).kind).toBe("ok");
+      expect(parseMessage({ type: "embed", search })).toBeUndefined();
+    },
+  );
 
   test("survives a round trip", () => {
     const address = { instance: judge, contestId: "3" };

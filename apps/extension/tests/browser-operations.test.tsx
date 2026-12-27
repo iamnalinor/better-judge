@@ -19,7 +19,7 @@ vi.mock("@wxt-dev/browser", () => {
     browser: {
       permissions: {
         request,
-        getAll: async () => await Promise.resolve({ origins: ["https://judge.example/*"] }),
+        getAll: vi.fn().mockResolvedValue({ origins: ["https://judge.example/*"] }),
         onAdded: event,
         onRemoved: event,
       },

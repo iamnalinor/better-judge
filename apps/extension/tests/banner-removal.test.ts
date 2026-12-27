@@ -1,61 +1,81 @@
 // @vitest-environment jsdom
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const { addListener, removeListener } = vi.hoisted(() => ({
-  addListener: vi.fn<(listener: (message: unknown) => void) => void>(),
-  removeListener: vi.fn(),
+import { hostPattern } from "../src/domain/judge-address.ts";
+
+type Message = (message: unknown, sender: object, respond: (isDone: boolean) => void) => void;
+const { messages, changes, get } = vi.hoisted(() => ({
+  messages: { addListener: vi.fn<(listen: Message) => void>(), removeListener: vi.fn() },
+  changes: {
+    addListener: vi.fn<(listen: (changes: object) => void) => void>(),
+    removeListener: vi.fn(),
+  },
+  get: vi.fn<() => Promise<object>>(),
 }));
 vi.mock("@wxt-dev/browser", () => ({
-  browser: { runtime: { onMessage: { addListener, removeListener } } },
-}));
-vi.mock("wxt/utils/define-unlisted-script", () => ({
-  defineUnlistedScript: (run: () => void) => run,
-}));
-vi.mock("../src/page/judge-page.ts", () => ({
-  readJudgePage: () => ({
-    instance: { origin: "https://judge.example", entryPath: "/new-client" },
-  }),
+  browser: { runtime: { onMessage: messages }, storage: { local: { get, onChanged: changes } } },
 }));
 
-test("an injected script removes only its own revoked banner without dismissing it", async () => {
-  const { default: run } = await import("../src/entrypoints/banner.ts");
-  (run as unknown as () => void)();
-  const remove = addListener.mock.calls[0]?.[0];
-  const banner = document.querySelector("better-judge-banner");
-  expect(banner).not.toBeNull();
-  remove?.({ type: "remove-banner", origins: ["https://other.example/*"] });
-  expect(banner?.isConnected).toBe(true);
-  remove?.({ type: "remove-banner", origins: ["https://judge.example/*"] });
-  expect(banner?.isConnected).toBe(false);
-  expect(removeListener).toHaveBeenCalledExactlyOnceWith(remove);
+const banner = () => document.querySelector("better-judge-banner");
+const inject = async () => {
+  const { default: page } = await import("../src/entrypoints/page.ts");
+  await page.main();
+  await vi.waitFor(() => {
+    expect(banner()).not.toBeNull();
+  });
+};
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  get.mockResolvedValue({});
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  document.body.innerHTML =
+    '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  banner()?.remove();
+  sessionStorage.clear();
+  Reflect.deleteProperty(globalThis, "betterJudgePage");
+});
+
+test("reinjection keeps one listener and revocation only removes its own banner without dismissing it", async () => {
+  await inject();
+  await inject();
+  expect(messages.addListener).toHaveBeenCalledOnce();
+  const receive = messages.addListener.mock.calls[0]?.[0];
+  const respond = vi.fn();
+  receive?.({ type: "revoke", pattern: "https://other.example/*" }, {}, respond);
+  expect(banner()).not.toBeNull();
+  receive?.({ type: "revoke", pattern: hostPattern(location) }, {}, respond);
+  expect(banner()).toBeNull();
+  expect(messages.removeListener).toHaveBeenCalledExactlyOnceWith(receive);
+  expect(changes.removeListener).toHaveBeenCalledExactlyOnceWith(
+    changes.addListener.mock.calls[0]?.[0],
+  );
   expect(sessionStorage).toHaveLength(0);
 });
 
-test("reinjection and external removal release old listeners", async () => {
-  const { default: run } = await import("../src/entrypoints/banner.ts");
-  const inject = run as unknown as () => void;
-  const count = removeListener.mock.calls.length;
-  inject();
-  inject();
-  await Promise.resolve();
-  expect(removeListener).toHaveBeenCalledTimes(count + 1);
-  document.querySelector("better-judge-banner")?.remove();
-  await Promise.resolve();
-  expect(removeListener).toHaveBeenCalledTimes(count + 2);
+test("only this site's preference updates its banner without reinjection", async () => {
+  await inject();
+  const first = banner();
+  const change = changes.addListener.mock.calls[0]?.[0];
+  change?.({ "hidden-banners": { newValue: ["https://other.example/*"] } });
+  expect(banner()).toBe(first);
+  const local = [hostPattern(location)];
+  change?.({ "hidden-banners": { newValue: local } });
+  expect(banner()).toBeNull();
+  change?.({ "hidden-banners": { oldValue: local, newValue: [] } });
+  await vi.waitFor(() => {
+    expect(banner()).not.toBeNull();
+  });
+  expect(banner()).not.toBe(first);
 });
 
 test("a throwing sessionStorage getter cannot stop the injected script", async () => {
   const storage = vi.spyOn(globalThis, "sessionStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
-  try {
-    vi.resetModules();
-    const { default: run } = await import("../src/entrypoints/banner.ts");
-    (run as unknown as () => void)();
-    expect(storage).toHaveBeenCalled();
-    expect(document.querySelector("better-judge-banner")).not.toBeNull();
-  } finally {
-    storage.mockRestore();
-    document.querySelector("better-judge-banner")?.remove();
-  }
+  await inject();
+  expect(storage).toHaveBeenCalled();
 });

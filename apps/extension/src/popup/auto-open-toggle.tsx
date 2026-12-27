@@ -6,7 +6,7 @@ export const AutoOpenToggle = ({ pattern }: { readonly pattern: string }) => {
   const isOn = useSites()?.find((site) => site.pattern === pattern)?.isAutoOpen;
   return (
     <label className="-my-2 flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
-      <SiteCheckbox setting="auto-open" pattern={pattern} isOn={isOn} />
+      <SiteCheckbox isOn={isOn} pattern={pattern} setting="auto-open" />
       Открывать автоматически
     </label>
   );

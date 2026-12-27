@@ -2,10 +2,10 @@ import { browser } from "@wxt-dev/browser";
 
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import { diagnostic } from "../domain/diagnostic.ts";
 import { appSearch } from "../domain/app-address.ts";
-import { RETURN_MESSAGE } from "../domain/messages.ts";
 import { askBackground } from "../domain/ask-background.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
+import { RETURN_MESSAGE } from "../domain/messages.ts";
 import { type Intent, saveIntent } from "../storage/connection-intent.ts";
 
 /** Request the very document inspected by the popup. */

@@ -1,9 +1,9 @@
 import { expect } from "@playwright/test";
 
-import { hasCleanSnapshot } from "../secrets";
 import { full } from "../../live/participant";
 import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
+import { hasCleanSnapshot } from "../secrets";
 import {
   clickBanner,
   enterProblem,

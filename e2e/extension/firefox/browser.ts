@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { alice } from "../../ejudge/stand-manifest";
 import { full, problemA } from "../../live/participant";
-import { solution, standTest } from "../stand";
+import { BANNER_BUTTON_OFFSET, solution, standTest } from "../stand";
 import { type Command, freePort, startFirefox } from "./marionette";
 
 const build = fileURLToPath(
@@ -40,7 +40,6 @@ const preferences = (port: number): string =>
   })
     .map(([name, setting]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(setting)});\n`)
     .join("");
-
 
 const createFirefox = (command: Command) => {
   /** Runs a function body in the page of the first tab. Its arguments are in `args`. */
@@ -178,7 +177,8 @@ export const clickBanner = async (firefox: Firefox, judge: string): Promise<void
   // The shadow root is closed, so the test clicks where the button is drawn.
   const [x, y] = (await firefox.run(
     `const box = document.querySelector("better-judge-banner").getBoundingClientRect();
-     return [Math.round(box.x + 60), Math.round(box.y + box.height / 2)];`,
+     return [Math.round(box.x + args[0]), Math.round(box.y + box.height / 2)];`,
+    BANNER_BUTTON_OFFSET,
   )) as [number, number];
   await firefox.command("WebDriver:PerformActions", {
     actions: [

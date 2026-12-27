@@ -55,11 +55,14 @@ export const ForeignPage = () => (
 
 export const AppRoot = ({ parsed }: { readonly parsed: ParsedAppAddress }) => {
   if (parsed.kind === "ok") {
-    return isInsecureUrl(new URL(parsed.address.instance.origin)) ? (
-      <Notice>
-        <HttpsRequired address={parsed.address} />
-      </Notice>
-    ) : isEmbedded ? (
+    if (isInsecureUrl(new URL(parsed.address.instance.origin))) {
+      return (
+        <Notice>
+          <HttpsRequired address={parsed.address} />
+        </Notice>
+      );
+    }
+    return isEmbedded ? (
       <JudgeScreens address={parsed.address} />
     ) : (
       <ConnectedJudge address={parsed.address} />

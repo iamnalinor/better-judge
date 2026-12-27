@@ -54,7 +54,11 @@ export const syncPageScript = async ({
     }
   } else if (registered === undefined) {
     await scripting.registerContentScripts([script]);
-  } else if (registered.runAt !== script.runAt || registered.js?.join(" ") !== PAGE_FILE || webPatterns(registered.matches ?? []).join(" ") !== script.matches.join(" ")) {
+  } else if (
+    registered.runAt !== script.runAt ||
+    registered.js?.join(" ") !== PAGE_FILE ||
+    webPatterns(registered.matches ?? []).join(" ") !== script.matches.join(" ")
+  ) {
     await scripting.updateContentScripts([script]);
   }
 };
