@@ -114,13 +114,13 @@ test("a stale read failure cannot replace a newer successful read", async () => 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-const removeRefused = async (granted: boolean) => {
+const removeRefused = async (isGranted: boolean) => {
   const user = userEvent.setup();
   remove.mockResolvedValue(false);
-  contains.mockResolvedValue(granted);
+  contains.mockResolvedValue(isGranted);
   render(<SettingsView />);
   const button = await screen.findByRole("button", { name: /Отозвать/u });
-  if (!granted) {
+  if (!isGranted) {
     getAll.mockResolvedValue({ origins: [] });
   }
   await user.click(button);
