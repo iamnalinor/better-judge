@@ -224,7 +224,13 @@ function readAttempt(
           );
         } catch (error) {
           throw isProviderError(error)
-            ? await requestFailure(error, { call, req, pair, url, response })
+            ? await requestFailure(error, {
+                action: call.action,
+                req,
+                sessionSecrets: pair === undefined ? [] : [pair.SID, pair.EJSID],
+                url,
+                response,
+              })
             : error;
         }
       },

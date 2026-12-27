@@ -6,8 +6,6 @@ import {
   redactDiagnosticSecrets,
 } from "@better-judge/contract";
 
-import type { Call, SessionPair } from "./ejudge-client.ts";
-
 import { isSubmission } from "./retry-policy.ts";
 
 const BOM = "\u{FEFF}";
@@ -88,10 +86,10 @@ function scrubSubmittedSource(diagnostic: string, source: string): string | unde
 function diagnosticWithoutCredentials(
   diagnostic: string,
   requestBody: HttpRequest["body"],
-  pair?: SessionPair,
+  sessionSecrets: readonly string[],
 ): string {
   let text = diagnostic;
-  for (const secret of [requestBody?.get("password"), pair?.SID, pair?.EJSID]) {
+  for (const secret of [requestBody?.get("password"), ...sessionSecrets]) {
     if (typeof secret === "string" && secret !== "") {
       text = text.replaceAll(secret, "[скрыто]");
     }
@@ -118,15 +116,15 @@ function retryDetails(
 function redactedUiDiagnostic(
   diagnostic: string | undefined,
   {
-    call,
+    action,
     req,
-    pair,
+    sessionSecrets,
     submittedSource,
   }: {
-    readonly call: Call;
+    readonly action: string;
     readonly req: HttpRequest;
-    readonly pair?: SessionPair;
-    readonly submittedSource?: string;
+    readonly sessionSecrets: readonly string[];
+    readonly submittedSource: string | undefined;
   },
 ): string | undefined {
   if (diagnostic === undefined) {
@@ -138,15 +136,15 @@ function redactedUiDiagnostic(
     return undefined;
   }
   const masked =
-    call.action === "login-json" || call.action === "enter-contest-json"
+    action === "login-json" || action === "enter-contest-json"
       ? withoutSource.replaceAll(AUTH_CODE, "$1[скрыто]")
       : withoutSource;
-  const cleaned = diagnosticWithoutCredentials(masked, req.body, pair);
+  const cleaned = diagnosticWithoutCredentials(masked, req.body, sessionSecrets);
   return cleaned.trim() === "" || cleaned.trim() === "[скрыто]" ? undefined : cleaned;
 }
 
-async function submittedFileText(call: Call, req: HttpRequest): Promise<string | undefined> {
-  if (!isSubmission(call.action) || !(req.body instanceof FormData)) {
+async function submittedFileText(action: string, req: HttpRequest): Promise<string | undefined> {
+  if (!isSubmission(action) || !(req.body instanceof FormData)) {
     return undefined;
   }
   const file = req.body.get("file");
@@ -156,32 +154,33 @@ async function submittedFileText(call: Call, req: HttpRequest): Promise<string |
 export async function requestFailure(
   error: ProviderError,
   {
-    call,
+    action,
     req,
-    pair,
+    sessionSecrets,
     url,
     response,
   }: {
-    readonly call: Call;
+    readonly action: string;
     readonly req: HttpRequest;
-    readonly pair: SessionPair | undefined;
+    /** Values of the session that must never reach a diagnostic. */
+    readonly sessionSecrets: readonly string[];
     readonly url: URL;
     readonly response: HttpResponse | undefined;
   },
 ): Promise<ProviderError> {
   const status = response?.status;
   const submittedSource =
-    error.uiDiagnostic === undefined ? undefined : await submittedFileText(call, req);
+    error.uiDiagnostic === undefined ? undefined : await submittedFileText(action, req);
   const uiDiagnostic = redactedUiDiagnostic(error.uiDiagnostic, {
-    call,
+    action,
     req,
-    ...(pair !== undefined && { pair }),
-    ...(submittedSource !== undefined && { submittedSource }),
+    sessionSecrets,
+    submittedSource,
   });
   Object.assign(error, {
     ...retryDetails(error, response),
     requestDiagnostic: {
-      operation: call.action,
+      operation: action,
       resource: `${url.origin}${url.pathname}`,
       ...(status !== undefined && status > 0 && { status }),
     },
