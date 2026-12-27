@@ -29,6 +29,7 @@
       "entry": [
         "src/index.ts",
         "src/brand.ts",
+        "src/brand-mark.ts",
         "src/not-found.ts",
         "src/skeletons.ts",
         "src/scrollbar-fade.ts",
@@ -47,7 +48,7 @@
       "ignoreDependencies": ["tailwindcss"]
     },
     "packages/app-shell": {
-      "project": ["src/**/*.{ts,tsx,css}"],
+      "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"],
       // Imported by src/styles.css, which knip does not follow through `exports`.
       "ignoreDependencies": ["tailwindcss"]
     },

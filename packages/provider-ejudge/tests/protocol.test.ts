@@ -550,7 +550,7 @@ describe("submission transport", () => {
     if (!isProviderError(error)) {
       throw new Error("Missing provider error");
     }
-    expect(error.userMessage).toBe("Сервер отказал во входе");
+    expect(error.userMessage).toBe("Сервер не принял логин или пароль");
     expect(error.message).toBe("invalidCredentials (ERR_PERMISSION_DENIED)");
     const values = [
       error.message,

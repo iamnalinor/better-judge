@@ -16,6 +16,8 @@ vi.mock("@better-judge/ui", async (importOriginal) => {
     ContestProgressBadge: () => null,
     DeadlineBadge: () => <span>Срок</span>,
     FadingText: ({ children }: { readonly children: string }) => <span>{children}</span>,
+    useAccountUser: () => undefined,
+    useCatalogQuery: () => ({ data: { available: false }, isError: false }),
     useContestApp: () => ({ instance: {} }),
     useRouterAdapter: () => ({
       basePath: "",

@@ -77,11 +77,9 @@ const failureHead = (
   if (detail === undefined) {
     return error.uiDiagnostic ?? error.kind;
   }
-  // The browser's own text already names the failure; the kind would only repeat it.
+  // The label already describes the kind. Keep the judge's code and any more specific browser text.
   const { uiDiagnostic } = error;
-  return uiDiagnostic !== undefined && uiDiagnostic !== detail && uiDiagnostic.endsWith(detail)
-    ? uiDiagnostic
-    : `${error.kind} ${detail}`;
+  return uiDiagnostic?.endsWith(detail) === true ? uiDiagnostic : detail;
 };
 
 /** The head of the line says a part that repeats it, ends with it, or restates its status. */
@@ -132,12 +130,20 @@ const providerSummary = (error: ProviderError, detail: string | undefined): stri
     // The provider spells a transport's refusal `transport HTTP 503` in its own code.
     restated: http === undefined ? [] : [http, `transport ${http}`],
   }).map((part) => (part === undefined ? undefined : redactDiagnosticSecrets(part)));
+  return formatProviderLine(error, head, details);
+};
+
+const formatProviderLine = (
+  error: ProviderError,
+  head: string,
+  details: readonly (string | undefined)[],
+): string => {
+  const request = error.requestDiagnostic;
+  const isBare = head === error.kind;
   const diagnostic = formatFailureLine({
-    head: redactDiagnosticSecrets(head),
-    ...(request?.resource !== undefined && { request: redactDiagnosticSecrets(request.resource) }),
-    ...(request?.operation !== undefined && {
-      operation: redactDiagnosticSecrets(request.operation),
-    }),
+    head: redactDiagnosticSecrets(request !== undefined && isBare ? request.resource : head),
+    ...(request !== undefined && !isBare && { request: redactDiagnosticSecrets(request.resource) }),
+    ...(request !== undefined && { operation: redactDiagnosticSecrets(request.operation) }),
     details,
   });
   return redactDiagnosticSecrets(diagnostic);

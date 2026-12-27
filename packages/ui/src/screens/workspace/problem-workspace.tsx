@@ -25,7 +25,7 @@ import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
 import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
 import { useWorkspaceEntry } from "./workspace-entry.ts";
-import { WorkspaceDesktopLayout, WorkspaceMobileLayout } from "./workspace-layout.tsx";
+import { WorkspacePanes } from "./workspace-layout.tsx";
 import { useWorkspaceTabState } from "./workspace-route.ts";
 import { WorkspaceStatement } from "./workspace-statement.tsx";
 
@@ -84,27 +84,23 @@ const WorkspaceLayout = ({
       tabs.leftTab === "subs" ? new URLSearchParams({ tab: "runs" }) : new URLSearchParams();
     void navigate(buildQueryHref(href, params));
   };
-  const shared = {
-    bottomCard,
-    editorCard,
-    onPickProblem: handlePickProblem,
-    problems: model.problems,
-    ...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId }),
-  };
-
-  return isWide ? (
-    <WorkspaceDesktopLayout
-      {...shared}
+  return (
+    <WorkspacePanes
+      bottomCard={bottomCard}
+      editorCard={editorCard}
+      isWide={isWide}
+      onPickProblem={handlePickProblem}
+      problems={model.problems}
       renderStatement={(width) => (
-        <WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} width={width} />
+        <WorkspaceStatement
+          contestRef={contestRef}
+          model={model}
+          tabs={tabs}
+          {...(width !== undefined && { width })}
+        />
       )}
       sidebar={model.sidebar}
-    />
-  ) : (
-    <WorkspaceMobileLayout
-      {...shared}
-      results={model.sidebar.results}
-      statementPane={<WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} />}
+      {...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId })}
     />
   );
 };

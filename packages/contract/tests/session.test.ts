@@ -215,6 +215,8 @@ it("intersects an account catalog with the matching site publication before open
   expect(enter).not.toHaveBeenCalled();
   await account?.enter(ref.contestId);
   expect(decorate).toHaveBeenCalledOnce();
+  published.shift();
+  await expect(account?.catalog.load()).resolves.toEqual(accessible);
   const unmatched = await provider.account?.login(other, credentials);
   await expect(unmatched?.catalog.load()).resolves.toEqual(accessible);
 });

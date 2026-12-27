@@ -1,10 +1,10 @@
 import { type BrowserContext, expect, type Page, type Worker } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
-import { fillPassword, full, problemA, signIn } from "../live/participant";
+import { fillPassword, full, minimal, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browser";
 import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
-import { openPopup } from "./popup";
+import { openPopup, returnToSite } from "./popup";
 import { hasCleanSnapshot } from "./secrets";
 
 /** Enable automatic opening on the loopback stand. */
@@ -26,7 +26,8 @@ const expectApp = async (page: Page) => {
   const app = await openedApp(page);
   await expect(app.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
   await expect(page).toHaveTitle(/Better Judge/u);
-  expect(page.url()).toContain("/cgi-bin/new-client");
+  await expect(app.getByRole("link", { name: "Вернуться на сайт" })).toHaveCount(0);
+  await expect.poll(() => page.url()).toContain(`/cgi-bin/new-client#/contests/${full.id}`);
   return app;
 };
 
@@ -56,9 +57,9 @@ test("an enabled site turns into Better Judge and back in the same tab", async (
   await startAutoOpen(background);
   const url = signInPage(judge);
   const page = await visit(context, url);
-  const app = await expectApp(page);
+  await expectApp(page);
   await picture(page, "auto-open-login");
-  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
+  await returnToSite(context, background, page);
   await expectOriginal(page);
   expect(page.url()).toBe(url);
   await page.reload();
@@ -71,6 +72,36 @@ test("an enabled site turns into Better Judge and back in the same tab", async (
   await page.reload();
   await expectApp(page);
   await expectApp(await visit(context, url));
+  // The short address works in a new tab too, and the way back finds the contest.
+  const short = await visit(context, page.url());
+  await expectApp(short);
+  await returnToSite(context, background, short);
+  await expectOriginal(short);
+  await expect(short).toHaveURL(url);
+});
+
+test("the popup returns to the current contest or the site root after a catalog reload", async ({
+  background,
+  context,
+  judge,
+}) => {
+  await startAutoOpen(background);
+  const page = await visit(context, signInPage(judge));
+  await expectApp(page);
+  await page.evaluate((id) => {
+    globalThis.location.hash = `#/contests/${id}`;
+  }, minimal.id);
+  await returnToSite(context, background, page);
+  await expectOriginal(page);
+  await expect(page).toHaveURL(`${judge}/cgi-bin/new-client?contest_id=${minimal.id}`);
+
+  const catalog = await visit(context, `${judge}/cgi-bin/new-client#/`);
+  await openedApp(catalog);
+  await catalog.reload();
+  await openedApp(catalog);
+  await returnToSite(context, background, catalog);
+  await expect(catalog).toHaveURL(`${judge}/#better-judge-return`);
+  await expect(catalog.locator("better-judge-app")).toHaveCount(0);
 });
 
 test("the original page never shows before Better Judge", async ({
@@ -119,7 +150,7 @@ test("the hidden judge cannot refresh away the active app", async ({
   });
   expect(isCancelled).toBe(true);
   await expect(app.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
-  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
+  await returnToSite(context, background, page);
   await expectOriginal(page);
 });
 
@@ -134,13 +165,7 @@ test("the history and a reload follow the screens of Better Judge", async ({
   await page.goto(signInPage(site));
   const app = await expectApp(page);
   await signIn(app, alice);
-  const link = app.getByRole("link", { name: "Вернуться на сайт" });
   await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
-  for (const width of [1440, 1280, 768, 390]) {
-    await page.setViewportSize({ width, height: 850 });
-    await expect(link).toBeInViewport();
-  }
-  await page.setViewportSize({ width: 1440, height: 850 });
   const { name, shortName } = problemA(full);
   await app.getByRole("button", { name: `${shortName} ${name}` }).click();
   const beforeSkip = page.url();
@@ -160,9 +185,15 @@ test("the history and a reload follow the screens of Better Judge", async ({
   const reloaded = await expectApp(page);
   await signIn(reloaded, alice);
   await expect(reloaded.getByRole("heading", { name: "Результаты" })).toBeVisible();
-  await reloaded.getByRole("link", { name: "Вернуться на сайт" }).click();
+  // The logo leads to the list of contests.
+  await reloaded.getByRole("link", { name: /better.judge/iu }).click();
+  await expect(reloaded.getByRole("heading", { name: "Контесты" })).toBeVisible();
+  await expect(page).toHaveURL(/new-client#\/$/u);
+  await page.goBack();
+  await expect(reloaded.getByRole("heading", { name: "Результаты" })).toBeVisible();
+  await returnToSite(context, background, page);
   await expectOriginal(page);
-  expect(page.url()).toBe(signInPage(site));
+  await expect(page).toHaveURL(signInPage(site));
 });
 
 test("does not disturb a user who signs in on the site itself", async ({
@@ -172,8 +203,8 @@ test("does not disturb a user who signs in on the site itself", async ({
 }) => {
   await startAutoOpen(background);
   const page = await visit(context, signInPage(judge));
-  const app = await expectApp(page);
-  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
+  await expectApp(page);
+  await returnToSite(context, background, page);
   await expectOriginal(page);
   await signInOnSite(page, "wrong");
   await expect(page).toHaveTitle(/Permission denied/u);
@@ -195,9 +226,10 @@ test("the popup and the settings switch it for a site", async ({
   judge,
 }) => {
   const url = signInPage(judge);
-  // This host has access, but nobody has agreed to open it automatically.
-  const page = await visit(context, url);
+  // Falling back from a shared address is not an explicit choice to stay on the site.
+  const page = await visit(context, `${judge}/cgi-bin/new-client#/contests/${full.id}`);
   await expectOriginal(page);
+  await expect(page).toHaveURL(url);
   const popup = await openPopup(context, background, page);
   await expect.poll(popup.text).toContain("Открывать автоматически");
   await popup.toggle();
@@ -206,6 +238,8 @@ test("the popup and the settings switch it for a site", async ({
     name: "Открывать автоматически контесты на http://127.0.0.1",
   });
   await expect(toggle).toBeChecked();
+  await page.reload();
+  await expectApp(page);
   await expectApp(await visit(context, url));
   await toggle.click();
   await expect(toggle).not.toBeChecked();

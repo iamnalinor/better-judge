@@ -44,7 +44,9 @@ test.each(["read", "write", "remove"])("shows and copies a %s failure", async (s
   sendMessage.mockResolvedValue({ error: message });
   render(<SettingsView />);
   if (stage === "write") {
-    await user.click(await screen.findByRole("checkbox", { name: /Показывать баннер/u }));
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Показывать кнопку открытия на сайте/u }),
+    );
   } else if (stage === "remove") {
     await user.click(await screen.findByRole("button", { name: /Отозвать/u }));
   }
@@ -65,7 +67,9 @@ test("an older read cannot overwrite the confirmed checkbox", async () => {
     addListener.mock.calls[0]?.[0]?.({ "hidden-banners": {} });
     await Promise.resolve();
   });
-  const toggle = await screen.findByRole("checkbox", { name: /Показывать баннер/u });
+  const toggle = await screen.findByRole("checkbox", {
+    name: /Показывать кнопку открытия на сайте/u,
+  });
   expect(toggle).toHaveProperty("checked", false);
   await act(async () => {
     slow.resolve({});
@@ -98,7 +102,7 @@ test("a stale read failure cannot replace a newer successful read", async () => 
     addListener.mock.calls[0]?.[0]?.({ "hidden-banners": {} });
     await Promise.resolve();
   });
-  await screen.findByRole("checkbox", { name: /Показывать баннер/u });
+  await screen.findByRole("checkbox", { name: /Показывать кнопку открытия на сайте/u });
   await act(async () => {
     slow.reject(new Error("Old failure"));
     await Promise.resolve();

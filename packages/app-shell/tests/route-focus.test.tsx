@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { useRef } from "react";
+import { afterEach, expect, it } from "vitest";
+
+import { useRouteScrollAndFocus } from "../src/route-focus.ts";
+
+const Page = ({ heading, path }: { readonly path: string; readonly heading?: string }) => {
+  const mainRef = useRef<HTMLDivElement>(null);
+  useRouteScrollAndFocus(path, mainRef);
+  return (
+    <>
+      <button type="button">Меню</button>
+      <div data-testid="main" ref={mainRef} tabIndex={-1}>
+        {heading !== undefined && <h1>{heading}</h1>}
+      </div>
+    </>
+  );
+};
+
+/** Lets the frame after the navigation pass, so that the hook starts to wait for the heading. */
+const nextFrame = async (): Promise<void> => {
+  await new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+};
+
+afterEach(cleanup);
+
+it("focuses the heading that arrives after the navigation", async () => {
+  const { rerender } = render(<Page path="/a" />);
+  rerender(<Page path="/b" />);
+  await nextFrame();
+  rerender(<Page heading="B" path="/b" />);
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "B" }));
+  });
+});
+
+it.each(["main", "menu"])("leaves the focus that the user has moved to the %s", async (target) => {
+  const { rerender } = render(<Page path="/a" />);
+  rerender(<Page path="/b" />);
+  await nextFrame();
+  const chosen = target === "main" ? screen.getByTestId("main") : screen.getByRole("button");
+  chosen.focus();
+  rerender(<Page heading="B" path="/b" />);
+  await nextFrame();
+  expect(document.activeElement).toBe(chosen);
+});

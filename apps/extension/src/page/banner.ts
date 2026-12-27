@@ -1,3 +1,5 @@
+import { BRAND_MARK_COLOR, BRAND_MARK_PATH } from "@better-judge/ui/brand-mark";
+
 import { BANNER_TAG } from "../background/open-tabs.ts";
 
 const DISMISSED_KEY = "better-judge:banner-closed";
@@ -21,32 +23,89 @@ const isDismissed = (memory: Pick<Storage, "getItem">): boolean => {
   }
 };
 
+const SVG = "http://www.w3.org/2000/svg";
+
+type Icon = {
+  readonly line: string;
+  readonly size: number;
+  readonly thickness: number;
+  readonly viewBox: string;
+};
+
+const LOGO: Icon = {
+  line: BRAND_MARK_PATH,
+  size: 26,
+  thickness: 3,
+  viewBox: "0 0 32 32",
+};
+const CROSS: Icon = {
+  line: "M3 3l8 8M11 3l-8 8",
+  size: 14,
+  thickness: 1.7,
+  viewBox: "0 0 14 14",
+};
+
+const createIcon = (page: Document, { line, size, thickness, viewBox }: Icon): SVGSVGElement => {
+  const icon = page.createElementNS(SVG, "svg");
+  icon.setAttribute("viewBox", viewBox);
+  icon.setAttribute("aria-hidden", "true");
+  icon.style.cssText = `display:block;flex:none;width:${size}px;height:${size}px;fill:none;stroke:currentColor;stroke-width:${thickness};stroke-linecap:round;stroke-linejoin:round`;
+  const path = page.createElementNS(SVG, "path");
+  path.setAttribute("d", line);
+  icon.append(path);
+  return icon;
+};
+
+/** One surface in the color of the logo, `--brand-mark`: the judge's page has none of our styles. */
+const CARD = `display:flex;align-items:center;border-radius:12px;background:${BRAND_MARK_COLOR};color:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .1),0 10px 28px rgb(0 0 0 / .2);font:600 14px/20px system-ui,sans-serif`;
+const BUTTON =
+  "display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;outline-offset:-4px";
+
+const createButton = (page: Document, css: string, onClick: () => void): HTMLButtonElement => {
+  const button = createStyled(page, "button", `${BUTTON};${css}`);
+  button.type = "button";
+  button.addEventListener("click", onClick);
+  // Inline styles have no `:hover`.
+  button.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse") {
+      button.style.background = "rgb(255 255 255 / .12)";
+    }
+  });
+  button.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse") {
+      button.style.background = "transparent";
+    }
+  });
+  button.addEventListener("focus", () => {
+    if (button.matches(":focus-visible")) {
+      button.style.outline = "2px solid #fff";
+    }
+  });
+  button.addEventListener("blur", () => {
+    button.style.removeProperty("outline");
+  });
+  return button;
+};
+
 const createCard = (page: Document, onOpen: () => void, onClose: () => void): HTMLElement => {
-  const card = createStyled(
+  const card = createStyled(page, "div", CARD);
+  const open = createButton(
     page,
-    "div",
-    "display:flex;align-items:center;gap:4px;padding:6px;border:1px solid #e4e4e1;border-radius:12px;background:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .06),0 12px 32px rgb(0 0 0 / .16);font:600 14px/20px system-ui,sans-serif",
+    "gap:8px;padding:0 13px 0 11px;border-radius:12px 0 0 12px;white-space:nowrap",
+    onOpen,
   );
-  const open = createStyled(
+  open.append(createIcon(page, LOGO), "Открыть в Better Judge");
+  const divider = createStyled(
     page,
-    "button",
-    "margin:0;padding:8px 14px;border:0;border-radius:8px;background:#1c1c1e;color:#fff;font:inherit;cursor:pointer",
+    "span",
+    "width:1px;height:20px;background:rgb(255 255 255 / .22)",
   );
-  open.type = "button";
-  open.textContent = "Открыть в Better Judge";
-  open.addEventListener("click", onOpen);
-  const close = createStyled(
-    page,
-    "button",
-    "margin:0;width:32px;height:36px;padding:0;border:0;border-radius:8px;background:transparent;color:#5f5f63;font:400 20px/1 system-ui,sans-serif;cursor:pointer",
-  );
-  close.type = "button";
-  close.textContent = "×";
+  const close = createButton(page, "padding:0 14px;border-radius:0 12px 12px 0", onClose);
+  close.append(createIcon(page, CROSS));
   close.ariaLabel = "Скрыть";
-  close.addEventListener("click", onClose);
   card.role = "region";
   card.ariaLabel = "Better Judge";
-  card.append(open, close);
+  card.append(open, divider, close);
   return card;
 };
 

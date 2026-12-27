@@ -1201,7 +1201,7 @@ it("updates capability subscribers without replacing the session or churning sna
 
 it.each([
   ["forbidden", "PASSWORD_CHANGE_REQUIRED", "Смените пароль на сайте eJudge."],
-  ["invalidCredentials", "ERR_PERMISSION_DENIED", "Сервер отказал во входе"],
+  ["invalidCredentials", "ERR_PERMISSION_DENIED", "Сервер не принял логин или пароль"],
 ] as const)(
   "displays provider instructions for %s on reauthentication",
   async (kind, reason, userMessage) => {

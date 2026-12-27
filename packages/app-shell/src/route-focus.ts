@@ -39,34 +39,27 @@ export const useRouteScrollAndFocus = (
       return;
     }
 
-    let isCancelled = false;
-    let observer: MutationObserver | null = null;
-    const rafId = globalThis.requestAnimationFrame(() => {
-      if (
-        isCancelled ||
-        isTextEntryElement(document.activeElement) ||
-        didFocusPageHeading(mainEl)
-      ) {
-        return;
+    const start = document.activeElement;
+    /** Ends the wait once the heading has the focus, or the user has moved it elsewhere. */
+    const isSettled = (): boolean => {
+      const active = document.activeElement;
+      const isMoved = active !== start && active !== document.body;
+      return isMoved || isTextEntryElement(active) || didFocusPageHeading(mainEl);
+    };
+    const observer = new MutationObserver(() => {
+      if (isSettled()) {
+        observer.disconnect();
       }
-      observer = new MutationObserver(() => {
-        if (
-          isCancelled ||
-          isTextEntryElement(document.activeElement) ||
-          !didFocusPageHeading(mainEl)
-        ) {
-          return;
-        }
-        observer?.disconnect();
-        observer = null;
-      });
-      observer.observe(mainEl, { childList: true, subtree: true });
+    });
+    const rafId = globalThis.requestAnimationFrame(() => {
+      if (!isSettled()) {
+        observer.observe(mainEl, { childList: true, subtree: true });
+      }
     });
 
     return () => {
-      isCancelled = true;
       globalThis.cancelAnimationFrame(rafId);
-      observer?.disconnect();
+      observer.disconnect();
     };
   }, [mainRef, pathname]);
 };

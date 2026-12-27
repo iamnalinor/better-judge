@@ -1,5 +1,6 @@
 import { BANNER_TAG } from "../background/open-tabs.ts";
-import { isRoute, type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
+import { isRoute } from "../domain/app-route.ts";
+import { type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
 import { APP_TAG, type PageCover } from "./page-cover.ts";
 import { tabMemory } from "./tab-memory.ts";
 import { APP_STATE, forgetStay, rememberStay, writeRoute } from "./view.ts";
@@ -40,20 +41,12 @@ type Listeners = {
   readonly frame: HTMLIFrameElement;
   readonly onFailure: () => void;
   readonly onReady: () => void;
-  readonly onReturn: () => void;
   readonly setLook: (title: string, icon: string) => void;
   readonly signal: AbortSignal;
 };
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
-const connectFrame = ({
-  frame,
-  onFailure,
-  onReady,
-  onReturn,
-  setLook,
-  signal,
-}: Listeners): void => {
+const connectFrame = ({ frame, onFailure, onReady, setLook, signal }: Listeners): void => {
   // Chrome loads the frame from a temporary address, and only the frame knows its real origin.
   let appOrigin: string | undefined;
   let lastRoute = location.hash;
@@ -78,10 +71,6 @@ const connectFrame = ({
       case "better-judge:route": {
         lastRoute = message.route;
         writeRoute(history, `${location.pathname}${message.route}`, message.isNew);
-        break;
-      }
-      case "better-judge:return": {
-        onReturn();
         break;
       }
       case undefined: {
@@ -168,7 +157,6 @@ export const replacePage = ({ cover, getReturnUrl, onReturn, src }: Options): ((
       forgetStay(tabMemory);
       frame.focus();
     },
-    onReturn: leave,
     setLook: createLook(),
     signal: cover.signal,
   });

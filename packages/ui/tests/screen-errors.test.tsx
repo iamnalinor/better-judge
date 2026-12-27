@@ -49,6 +49,24 @@ const rateLimited = (waitMs: number | undefined): ReturnType<typeof providerFail
 };
 
 describe("screen errors", () => {
+  it.each([
+    ["forbidden", "ERR_DISQUALIFIED", "Доступ запрещён"],
+    ["rateLimited", "ERR_RATE_EXCEEDED", "Слишком много запросов"],
+  ] as const)("shows the judge code without the internal %s name", (kind, reason, label) => {
+    const error = providerError({ kind, retryable: false }, null, { reason });
+    expect(formatInlineError(error)).toBe(`${label}: ${reason}`);
+  });
+
+  it.each(["sessionExpired", "notFound", "forbidden"] as const)(
+    "omits bare %s from the panel and inline text",
+    (kind) => {
+      const error = providerError({ kind, retryable: false }, null);
+      render(<PageQueryError error={error} onRetry={vi.fn()} />);
+      expect(screen.getByRole("alert").querySelector("code")).toBeNull();
+      expect(formatInlineError(error)).toBe(describeUiError(error).title);
+    },
+  );
+
   it.each(["Доступ запрещён", "Эта задача недоступна."])(
     "uses the forbidden title alone while preserving the concrete copyable cause (%s)",
     async (userMessage) => {
@@ -60,7 +78,7 @@ describe("screen errors", () => {
       render(<PageQueryError error={error} onRetry={vi.fn()} />);
       const panel = screen.getByRole("alert");
       // The judge's code stays; the token it named leaves the line with its separator.
-      const diagnostic = "forbidden ERR_PROB_UNAVAILABLE";
+      const diagnostic = "ERR_PROB_UNAVAILABLE";
       expect(screen.getByRole("heading", { name: "Нет доступа к ресурсу" })).toBeVisible();
       expect(screen.queryByText(userMessage, { exact: true })).not.toBeInTheDocument();
       expect(panel).toHaveTextContent(diagnostic);
@@ -77,7 +95,7 @@ describe("screen errors", () => {
     expect(describePageError(error, "problem")).toMatchObject({
       title: "Эта задача недоступна",
       description: "",
-      summary: "forbidden ERR_PROB_UNAVAILABLE",
+      summary: "ERR_PROB_UNAVAILABLE",
     });
     expect(describePageError(error)).toMatchObject({
       title: "Нет доступа к ресурсу",
@@ -250,7 +268,7 @@ describe("screen errors", () => {
   it.each([
     [undefined, "Неверный логин или пароль"],
     ["  ", "Неверный логин или пароль"],
-    ["Сервер отказал во входе", "Сервер отказал во входе"],
+    ["Сервер не принял логин или пароль", "Сервер не принял логин или пароль"],
   ])("shows the login error with provider copy %s", async (userMessage, expected) => {
     const user = userEvent.setup();
     const login = vi.fn().mockRejectedValue(
@@ -272,7 +290,7 @@ describe("screen errors", () => {
     await user.type(screen.getByLabelText("Пароль", { selector: "input" }), "example");
     await user.click(screen.getByRole("button", { name: "Показать пароль" }));
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    const diagnostic = `${expected}: invalidCredentials ERR_PERMISSION_DENIED`;
+    const diagnostic = `${expected}: ERR_PERMISSION_DENIED`;
     expect(await screen.findByText(diagnostic)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
     expect(await navigator.clipboard.readText()).toBe(diagnostic);
@@ -357,7 +375,7 @@ describe("screen errors", () => {
     });
     render(<PageQueryError error={error} onRetry={vi.fn()} />);
     const expected =
-      "protocol ERR_OPERATION_FAILED on https://judge.example/cgi-bin/new-client by contest-status-json, Server rejected";
+      "ERR_OPERATION_FAILED on https://judge.example/cgi-bin/new-client by contest-status-json, Server rejected";
     const alert = screen.getByRole("alert");
     expect(alert.querySelector("code")?.textContent).toBe(expected);
     expect(alert).not.toHaveTextContent(/testA|testB|testC|Cookie|Authorization|api_token/u);
@@ -443,7 +461,7 @@ describe("screen errors", () => {
     expect(describeUiError(error)).toMatchObject({
       title: "Контест недоступен",
       description: "Контест ещё не начался или уже завершён",
-      summary: "contestNotRunning CONTEST_STATE",
+      summary: "CONTEST_STATE",
     });
   });
 

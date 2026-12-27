@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
 
+import { appSearch } from "../src/domain/app-address.ts";
 import { hostPattern } from "../src/domain/judge-address.ts";
+import * as original from "../src/domain/original-page.ts";
 import page from "../src/entrypoints/page.ts";
 import { handleTabMessage } from "../src/page/judge-tab.ts";
 import { APP_STATE } from "../src/page/view.ts";
@@ -42,6 +44,32 @@ test("a hung preference read cannot leave a hidden form or replace it after the 
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(style.visibility).toBe("");
+});
+
+test("a late injection on grant keeps the short address until the popup replaces the document", async () => {
+  vi.useFakeTimers();
+  get.mockResolvedValue({});
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const fallback = vi.spyOn(original, "sitePageUrl");
+  const url = "/new-client#/contests/7";
+  history.replaceState(null, "", url);
+  document.body.textContent = "Invalid contest";
+  await page.main();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fallback).not.toHaveBeenCalled();
+  expect(location.href).toBe(location.origin + url);
+  const search = appSearch({
+    instance: { origin: location.origin, entryPath: "/new-client" },
+    contestId: "7",
+  });
+  const reply = vi.fn();
+  handleTabMessage({ type: "replace", search }, {}, reply);
+  expect(reply).toHaveBeenCalledWith(true);
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
 });
 
 test("reinjection replaces the previous extension's frame but preserves a live one", async () => {

@@ -100,9 +100,19 @@ export const describePageError = (error: unknown, resource?: "problem"): ErrorCo
   };
 };
 
+const visibleSummary = (copy: ErrorCopy): string | undefined =>
+  copy.summary === copy.kind ? undefined : copy.summary;
+
 export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =>
   redactDiagnosticSecrets(
-    [operation, copy.summary ?? copy.diagnostic ?? copy.description].filter(Boolean).join(". "),
+    [
+      operation,
+      visibleSummary(copy) ??
+        copy.diagnostic ??
+        (copy.kind === undefined ? copy.description : undefined),
+    ]
+      .filter(Boolean)
+      .join(". "),
   );
 
 /** Formats one copyable diagnostic for compact forms and inline panels, after a label and a colon. */
@@ -110,8 +120,8 @@ export const formatInlineError = (error: unknown, title?: string): string => {
   const copy = describeUiError(error);
   // A sentence of one ends before the colon without its period, as it does in a panel's description.
   const label = omitTerminalPeriod(title ?? copy.userMessage ?? copy.title);
-  const diagnostic = copy.summary === "invalidCredentials" ? undefined : copy.summary;
   // The summary is already redacted. Redacting the joined line would take the cause after "или пароль:" for a password.
   const safeLabel = redactDiagnosticSecrets(label);
-  return diagnostic === undefined ? safeLabel : `${safeLabel}: ${diagnostic}`;
+  const summary = visibleSummary(copy);
+  return summary === undefined ? safeLabel : `${safeLabel}: ${summary}`;
 };

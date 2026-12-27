@@ -14,6 +14,8 @@ import {
   FadingText,
   LAYOUT_EDGE,
   preloadMonaco,
+  useAccountUser,
+  useCatalogQuery,
   useContestApp,
   useContestStatusQuery,
   useRouterAdapter,
@@ -44,15 +46,25 @@ type HeaderBarProps = {
   readonly siteLink?: ReactNode;
 };
 
-const BrandLink = ({ compact }: { readonly compact: boolean }) => {
+/** A failed catalog still has a destination: the list shows its error and the retry action. */
+const useHasCatalogLink = (): boolean => {
+  const app = useContestApp();
+  const user = useAccountUser();
+  const isEnabled = app.account === undefined || user !== undefined;
+  const { data, isError } = useCatalogQuery(isEnabled);
+  return isEnabled && (isError || (data?.available === true && data.contests.length > 0));
+};
+
+const BRAND =
+  "relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink";
+
+/** The logo leads to the list of contests, if there is one. */
+const Brand = ({ compact }: { readonly compact: boolean }) => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  return (
-    <Link
-      className="quiet hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink"
-      title="Все контесты"
-      to={contestHref.list(router.basePath)}
-    >
+  const hasLink = useHasCatalogLink();
+  const content = (
+    <>
       <BrandMark />
       <span
         className={
@@ -63,7 +75,18 @@ const BrandLink = ({ compact }: { readonly compact: boolean }) => {
       >
         <BrandWordmark />
       </span>
+    </>
+  );
+  return hasLink ? (
+    <Link
+      className={`quiet hit-44 ${BRAND}`}
+      title="Все контесты"
+      to={contestHref.list(router.basePath)}
+    >
+      {content}
     </Link>
+  ) : (
+    <span className={BRAND}>{content}</span>
   );
 };
 
@@ -123,7 +146,7 @@ export const HeaderBar = ({ contestId, contestTitle, siteLink }: HeaderBarProps)
         className={`${LAYOUT_EDGE} grid min-h-15 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:gap-x-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <BrandLink compact={contestId !== undefined} />
+          <Brand compact={contestId !== undefined} />
           {status !== undefined && contestId !== undefined && (
             <ContestLink
               contestId={contestId}

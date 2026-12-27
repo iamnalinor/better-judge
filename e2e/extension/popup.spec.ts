@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { alice } from "../ejudge/stand-manifest";
 import { fillPassword, full } from "../live/participant";
 import { clickBanner, openedApp, picture, test } from "./browser";
-import { openPopup } from "./popup";
+import { openPopup, returnToSite } from "./popup";
 
 test("the popup opens the contest of the active tab", async ({ background, context, judge }) => {
   const page = await context.newPage();
@@ -87,7 +87,9 @@ test("the settings switch the banner off and on in open tabs", async ({
   await popup.settings();
   const settings = await opened;
   await expect(settings).toHaveURL(/\/options\.html$/u);
-  const toggle = settings.getByRole("checkbox", { name: "Показывать баннер на http://127.0.0.1" });
+  const toggle = settings.getByRole("checkbox", {
+    name: "Показывать кнопку открытия на сайте http://127.0.0.1",
+  });
   // The box follows the storage, so its state changes a moment after the click.
   await toggle.click();
   await expect(banner).toHaveCount(0);
@@ -97,7 +99,7 @@ test("the settings switch the banner off and on in open tabs", async ({
 });
 
 test("the banner keeps the contest number after sign-in on the judge", async ({
-  background: _ready,
+  background,
   context,
   judge,
 }) => {
@@ -118,7 +120,7 @@ test("the banner keeps the contest number after sign-in on the judge", async ({
   expect(address.searchParams.get("contest")).toBe(full.id);
   // The page of the signed-in user waits under the app and comes back as it was.
   await expect(page).toHaveTitle(/Better Judge/u);
-  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
+  await returnToSite(context, background, page);
   await expect(page.locator("better-judge-banner")).toBeVisible();
   await expect(page).toHaveTitle(title);
 });

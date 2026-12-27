@@ -1,0 +1,5 @@
+{
+  "tag": "wasi-sdk-33",
+  "archive": "wasi-sysroot-33.0+m.tar.gz",
+  "sha256": "063bc1b56582b9923e08ac9b89e58789618d851763f01530b3ff20b9e5df0ca3"
+}

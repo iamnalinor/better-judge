@@ -50,10 +50,17 @@ const assertExportTargets = (files: ReadonlySet<string>): void => {
   }
 };
 
+/** The package carries copies of these files from the repository root. */
+const LEGAL_FILES = ["LICENSE", "NOTICE"];
+
 const assertArchiveLayout = (tarball: string): void => {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- The local or CI toolchain supplies tar.
   const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).trim().split("\n");
-  const metadata = new Set(["package/package.json", "package/README.md", "package/LICENSE"]);
+  const metadata = new Set([
+    "package/package.json",
+    "package/README.md",
+    ...LEGAL_FILES.map((name) => `package/${name}`),
+  ]);
   for (const file of files) {
     if (metadata.has(file)) {
       continue;
@@ -64,10 +71,14 @@ const assertArchiveLayout = (tarball: string): void => {
     }
   }
   assertExportTargets(new Set(files));
-  // eslint-disable-next-line sonarjs/no-os-command-from-path -- The local or CI toolchain supplies tar.
-  const license = execFileSync("tar", ["-xOzf", tarball, "package/LICENSE"]);
-  assert.deepEqual(license, readFileSync(path.join(repo, "LICENSE")));
-  console.log(`Validated ${files.length} archive files, including all export targets and LICENSE.`);
+  for (const name of LEGAL_FILES) {
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- The local or CI toolchain supplies tar.
+    const packed = execFileSync("tar", ["-xOzf", tarball, `package/${name}`]);
+    assert.deepEqual(packed, readFileSync(path.join(repo, name)));
+  }
+  console.log(
+    `Validated ${files.length} archive files, including all export targets, ${LEGAL_FILES.join(" and ")}.`,
+  );
 };
 
 const assertNoUiPeers = (cwd: string): void => {
@@ -177,7 +188,7 @@ const stagePackage = (cwd: string): string => {
   // Stage the merged manifest without modifying tracked files or the workspace lockfile.
   const stage = path.join(cwd, "package");
   mkdirSync(stage);
-  for (const entry of ["dist", "README.md", "LICENSE"]) {
+  for (const entry of ["dist", "README.md", ...LEGAL_FILES]) {
     cpSync(path.join(packageDir, entry), path.join(stage, entry), { recursive: true });
   }
   writeFileSync(path.join(stage, "package.json"), JSON.stringify(manifest));

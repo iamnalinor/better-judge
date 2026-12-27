@@ -16,6 +16,7 @@ import {
   type MountedMonaco,
   mountMonacoInstance,
   type TextareaHandoff,
+  viewportOptions,
 } from "./monaco-instance.ts";
 import { loadMonaco } from "./monaco-loader.ts";
 
@@ -127,7 +128,6 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
 
   useEffect(() => {
     let isAlive = true;
-    let stopHeightSync: (() => void) | undefined;
 
     const init = async (): Promise<void> => {
       try {
@@ -141,9 +141,6 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
           latestRef,
           syncingRef,
         });
-        if (latestRef.current.embedded === true) {
-          stopHeightSync = observeContentHeight(mountedRef.current, setHeight);
-        }
         setLoadError(null);
         setIsReady(true);
       } catch (error) {
@@ -157,7 +154,6 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
 
     return () => {
       isAlive = false;
-      stopHeightSync?.();
       mountedRef.current?.dispose();
       mountedRef.current = null;
     };
@@ -182,6 +178,15 @@ const useMonacoEditor = (hostRef: RefObject<HTMLDivElement | null>, props: Lates
   }, [draftKey, isReady, language, value]);
 
   useSyncEditorOptions(mountedRef, { isReady, props });
+
+  useEffect(() => {
+    const mounted = mountedRef.current;
+    if (!isReady || mounted === null) {
+      return;
+    }
+    mounted.editor.updateOptions(viewportOptions(embedded));
+    return embedded === true ? observeContentHeight(mounted, setHeight) : undefined;
+  }, [embedded, isReady]);
 
   const textareaRef = useTextareaHandoff(mountedRef, isReady);
 

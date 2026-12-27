@@ -3,9 +3,8 @@ import { External } from "@better-judge/ui";
 import type { JudgeAddress } from "../domain/judge-address.ts";
 
 import { originalPageUrl } from "../domain/original-page.ts";
-import { isEmbedded, returnToSite } from "./embedding.ts";
 
-/** Leads back to the original page of the contest, in the same tab. */
+/** Leads back to the original page of the contest, in the same tab. Over that page the popup does it. */
 export const SiteLink = ({
   address,
   isCompact = false,
@@ -22,13 +21,6 @@ export const SiteLink = ({
         : "flex min-h-11 items-center gap-2 text-subhead text-ink underline underline-offset-3"
     }
     href={originalPageUrl(address)}
-    onClick={(event) => {
-      if (!isEmbedded || event.ctrlKey || event.metaKey || event.shiftKey) {
-        return;
-      }
-      event.preventDefault();
-      returnToSite(address);
-    }}
     title="Показать исходную страницу eJudge"
   >
     <External size={16} />

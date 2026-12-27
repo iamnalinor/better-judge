@@ -152,6 +152,37 @@ describe("CodeEditor", () => {
     expect(fake.createEditor).not.toHaveBeenCalled();
   });
 
+  it("changes wrapping, scrolling and height without replacing Monaco", async () => {
+    const props = { ariaLabel: "Код", language: "c", onChange: vi.fn(), value: "code" };
+    const { container, rerender } = render(<CodeEditor {...props} />);
+    await act(async () => {
+      loaderHarness.deferred.resolve(fake.api);
+      await loaderHarness.deferred.promise;
+    });
+    const dispose = vi.fn();
+    const editor = fake.lastEditor();
+    if (editor === null) {
+      throw new Error("Missing editor");
+    }
+    Object.assign(editor, {
+      getContentHeight: () => 400,
+      onDidContentSizeChange: () => ({ dispose }),
+      onDidChangeModel: () => ({ dispose }),
+    });
+    rerender(<CodeEditor {...props} embedded />);
+    expect(container.firstElementChild).toHaveStyle({ height: "404px" });
+    expect(editor.updateOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wordWrap: "on" }),
+    );
+    rerender(<CodeEditor {...props} />);
+    expect(dispose).toHaveBeenCalledTimes(2);
+    expect(editor.updateOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wordWrap: "off" }),
+    );
+    expect(fake.createEditor).toHaveBeenCalledOnce();
+    expect(fake.createModel).toHaveBeenCalledOnce();
+  });
+
   it("updates language and readOnly options after Monaco mounts", async () => {
     const { rerender } = render(
       <CodeEditor ariaLabel="Код решения" language="c" onChange={vi.fn()} value="int main(){}" />,

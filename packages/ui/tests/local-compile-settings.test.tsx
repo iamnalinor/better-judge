@@ -345,7 +345,7 @@ describe("local compilation settings and reload persistence", () => {
     });
 
     const dialog = await openCompilerModal(user);
-    expect(await within(dialog).findByText("Нет связи с сервером: offline")).toBeVisible();
+    expect(await within(dialog).findByText("Нет связи с сервером")).toBeVisible();
     const save = within(dialog).getByRole("button", { name: "Сохранить" });
     const input = within(dialog).getByRole("textbox", { name: "Аргументы компилятора" });
     expect(save).toBeDisabled();

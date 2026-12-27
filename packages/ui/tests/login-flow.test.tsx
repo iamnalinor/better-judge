@@ -127,7 +127,7 @@ describe("login screen", () => {
     {
       kind: "offline",
       detail: { reason: "curl_60" },
-      text: "Нет связи с сервером: offline curl_60",
+      text: "Нет связи с сервером: curl_60",
     },
   ] as const)("copies the safe login diagnostic after $kind", async ({ kind, detail, text }) => {
     const user = userEvent.setup();

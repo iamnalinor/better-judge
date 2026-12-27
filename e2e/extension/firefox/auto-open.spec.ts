@@ -34,16 +34,16 @@ const openEnabled = async (firefox: Firefox, extensionUrl: string, url: string):
   }).toPass();
 };
 
-test("an enabled site turns into Better Judge and back in the same tab", async ({
+test("a return link keeps the original site on reload", async ({
   extensionUrl,
   firefox,
   judge,
 }) => {
   const url = signInPage(judge);
   await openEnabled(firefox, extensionUrl, url);
-  await expect.poll(firefox.text).toContain("Вернуться на сайт");
   expect(await address(firefox)).toContain(`/cgi-bin/new-client#/contests/${full.id}`);
-  await firefox.click('a[href*="#better-judge-return"]');
+  await firefox.leaveFrame();
+  await firefox.open(`${url}#better-judge-return`);
   await expectOriginal(firefox, url);
   await firefox.command("WebDriver:Refresh");
   await expectOriginal(firefox, url);

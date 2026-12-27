@@ -2,10 +2,14 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { appSearch } from "../src/domain/app-address.ts";
-import { handleTabMessage, offerApp } from "../src/page/judge-tab.ts";
+import { RETURN_MESSAGE } from "../src/domain/messages.ts";
+import { createReturnUrl, handleTabMessage, offerApp } from "../src/page/judge-tab.ts";
+import { returnToSite } from "../src/popup/open-pages.ts";
 
+const hasSent = vi.hoisted(() => vi.fn<(id: number, data: unknown) => Promise<boolean>>());
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
+    tabs: { sendMessage: hasSent },
     runtime: { getURL: () => "about:blank" },
     storage: { local: { get: vi.fn().mockResolvedValue({}) } },
   },
@@ -20,7 +24,10 @@ beforeEach(() => {
     '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
+  document.querySelector("better-judge-banner")?.remove();
 });
 
 test.each(["/new-client?contest_id=8", "/other/new-client?contest_id=7"])(
@@ -33,6 +40,39 @@ test.each(["/new-client?contest_id=8", "/other/new-client?contest_id=7"])(
     expect(document.querySelector("better-judge-app")).toBeNull();
   },
 );
+
+test("the popup closes only after the tab restores the original address and records stay", async () => {
+  const close = vi.spyOn(globalThis, "close").mockImplementation(() => undefined);
+  const original = "/new-client?contest_id=7#rules";
+  history.replaceState(null, "", original);
+  handleTabMessage(message, {}, vi.fn());
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  hasSent.mockImplementation(
+    async (_, data) =>
+      await new Promise<boolean>((resolve) => {
+        handleTabMessage(data, {}, resolve);
+      }),
+  );
+  await returnToSite(12);
+  expect(hasSent).toHaveBeenCalledWith(12, RETURN_MESSAGE);
+  expect(location.href).toBe(location.origin + original);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBe("1");
+  await expect(returnToSite(12)).rejects.toThrow("return-to-site");
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("return follows the current contest and uses the front page after reloading the catalog", () => {
+  const { instance } = address;
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  const fromSeven = createReturnUrl(address);
+  expect(fromSeven()).toBeUndefined();
+  history.replaceState(null, "", "/new-client#/contests/9");
+  expect(fromSeven()).toBe(`${location.origin}/new-client?contest_id=9#better-judge-return`);
+  document.body.textContent = "Invalid contest";
+  history.replaceState(null, "", "/new-client#/");
+  expect(createReturnUrl({ instance })()).toBe(`${location.origin}/#better-judge-return`);
+});
 
 test("a late banner cannot cover the app and revocation restores the site without a banner", async () => {
   history.replaceState(null, "", "/new-client?contest_id=7");

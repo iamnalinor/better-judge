@@ -31,6 +31,7 @@ const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) =
   const { contestId } = useParams<{ contestId?: string }>();
   const address = use(AddressContext);
   return (
+    !isEmbedded &&
     address !== undefined && (
       <SiteLink
         address={contestId === undefined ? address : { ...address, contestId }}
@@ -69,7 +70,7 @@ const Login = () => {
   const { instance } = useContestApp();
   return (
     <LoginView
-      footnote={<OriginalLink />}
+      footnote={isEmbedded ? undefined : <OriginalLink />}
       title={
         <>
           Вход на <span className="text-thm">{judgeHost(instance)}</span>

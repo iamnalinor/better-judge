@@ -18,6 +18,7 @@ import {
   sandboxPolicyProblems,
 } from "../scripts/check-no-remote.ts";
 import { checkPackageZip } from "../scripts/check-zips.ts";
+import { collectLicenses, libraryText } from "../scripts/collect-licenses.ts";
 
 const bootstrap = `<meta content="script-src 'sha256-${"A".repeat(43)}='">`;
 
@@ -229,6 +230,7 @@ describe("store ZIP verification", () => {
     }
   });
 
+  const licenses = collectLicenses();
   const makeZip = (browser: TargetBrowser, overrides: Record<string, Buffer | null | string>) => {
     const root = mkdtempSync(path.join(tmpdir(), "bj-zip-test-"));
     dirs.push(root);
@@ -237,6 +239,7 @@ describe("store ZIP verification", () => {
     const files: Record<string, Buffer | null | string> = {
       ...Object.fromEntries(ENTRYPOINTS.map((file) => [file, ""])),
       "manifest.json": JSON.stringify(built(browser)),
+      "licenses.txt": licenses,
       "_locales/ru/messages.json": JSON.stringify({
         extensionDescription: { message: "Решай контесты eJudge в удобном интерфейсе" },
       }),
@@ -271,6 +274,30 @@ describe("store ZIP verification", () => {
     expect(() => {
       checkPackageZip(zipPath, browser, { runWebExtLint: false });
     }).not.toThrow();
+  });
+
+  test.each([null, "", "Required Notice: only"])("rejects incomplete licenses (%s)", (content) => {
+    const zipPath = makeZip("chrome", { "licenses.txt": content });
+    expect(() => {
+      checkPackageZip(zipPath, "chrome", { runWebExtLint: false });
+    }).toThrow("licenses.txt");
+  });
+
+  test("includes the notice and font licenses", () => {
+    expect(licenses).toContain("Required Notice: Copyright iamnalinor");
+    expect(licenses).toContain("Reserved Font Names KaTeX_AMS");
+    expect(licenses).toContain("SIL OPEN FONT LICENSE");
+    expect(licenses).toContain("Codicons, Copyright (c) Microsoft Corporation");
+    expect(licenses).toContain("Attribution 4.0 International");
+  });
+
+  test("fails on a missing dependency license and recognizes lowercase names", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "bj-licenses-"));
+    dirs.push(dir);
+    expect(() => libraryText("fixture", dir)).toThrow("fixture has no license");
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Synthetic test directory under tmpdir.
+    writeFileSync(path.join(dir, "license.md"), "fixture terms");
+    expect(libraryText("fixture", dir)).toBe("fixture terms");
   });
 
   test("rejects a ZIP missing a locale", () => {

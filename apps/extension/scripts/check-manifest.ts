@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 
+import { collectLicenses } from "./collect-licenses.ts";
+
 const RELEASE = path.join(import.meta.dirname, "../dist");
 
 /**
@@ -223,6 +225,10 @@ export const checkManifestDir = (directory: string, browser: Browser): void => {
   ];
   if (problems.length > 0) {
     throw new Error(`Unexpected ${browser} manifest\n${problems.join("\n")}`);
+  }
+  const licenses = path.join(directory, "licenses.txt");
+  if (!existsSync(licenses) || readFileSync(licenses, "utf8") !== collectLicenses()) {
+    throw new Error(`${browser}: licenses.txt is missing or out of date`);
   }
   console.log(`${browser}: the manifest and locales match the agreed permissions and policies`);
 };
