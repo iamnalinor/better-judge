@@ -4,18 +4,18 @@ import type { PageReport } from "../domain/page-report.ts";
 
 import { appSearch } from "../domain/app-address.ts";
 import { readJudgePage, readJuryPage } from "../page/judge-page.ts";
-import { APP_TAG } from "../page/page-cover.ts";
+import { isReplaced } from "../page/document-state.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 
 /** The popup runs this file in the active tab and gets its result. */
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript((): PageReport => {
-  const isReplaced = document.querySelector(APP_TAG) !== null;
-  const contest = readJudgePage(document, location.href, tabMemory, isReplaced);
+  const active = isReplaced();
+  const contest = readJudgePage(document, location.href, tabMemory, active);
   if (contest !== undefined) {
     return {
       kind: "contest",
-      isReplaced,
+      isReplaced: active,
       name: contest.name,
       search: appSearch(contest.address),
     };

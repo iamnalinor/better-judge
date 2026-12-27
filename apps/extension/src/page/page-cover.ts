@@ -1,3 +1,4 @@
+import { pageState } from "./document-state.ts";
 export const APP_TAG = "better-judge-app";
 
 const properties = ["visibility", "overflow-x", "overflow-y"] as const;
@@ -56,10 +57,10 @@ export const originalTitle = (page: Document): string =>
 
 /** After a reload the closed shadow root belongs to the old, unreachable extension context. */
 export const uncoverPage = (): void => {
-  const host = document.querySelector<HTMLElement>(APP_TAG);
+  const host = pageState.host ?? document.querySelector<HTMLElement>(APP_TAG);
   if (host !== null) {
     clearLegacyCover();
-    document.title = originalTitle(document);
+    document.title = host.dataset["title"] ?? document.title;
     host.remove();
     document.querySelector("link[data-better-judge-icon]")?.remove();
   }

@@ -1,10 +1,11 @@
 import { BANNER_TAG } from "../background/open-tabs.ts";
-import { publicRoute } from "../domain/app-route.ts";
+import { startHistory } from "./app-history.ts";
+import { pageState } from "./document-state.ts";
 import { type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
 import { isRecord } from "../domain/messages.ts";
 import { APP_TAG, type PageCover } from "./page-cover.ts";
 import { tabMemory } from "./tab-memory.ts";
-import { APP_STATE, forgetStay, rememberStay, writeRoute } from "./view.ts";
+import { forgetStay, rememberStay } from "./view.ts";
 
 /** Appending a new icon leaves the site's own links intact, even across an extension update. */
 const createLook = () => {
@@ -45,6 +46,7 @@ const isIdentity = (data: unknown, origin: string): data is { nonce: string } =>
   typeof data["nonce"] === "string";
 
 type Listeners = {
+  readonly routes: ReturnType<typeof startHistory>;
   readonly frame: HTMLIFrameElement;
   readonly onIdentify: (nonce: string) => void;
   readonly onFailure: () => void;
@@ -55,16 +57,13 @@ type Listeners = {
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
 const connectFrame = ({
-  frame,
+  frame, routes,
   onIdentify,
   onFailure,
   onReady,
   setLook,
   signal,
 }: Listeners): void => {
-  // Chrome loads the frame from a temporary address, and only the frame knows its real origin.
-  let appOrigin: string | undefined;
-  let lastRoute = location.hash;
   const receive = ({ data, origin, source }: MessageEvent): void => {
     // Only the frame itself: the page could send the same messages.
     if (source === null || !Object.is(source, frame.contentWindow)) {
@@ -77,7 +76,10 @@ const connectFrame = ({
         break;
       }
       case "better-judge:ready": {
-        appOrigin = origin;
+        routes.ready((route) => {
+          const go: PageMessage = { type: "better-judge:go", route };
+          frame.contentWindow?.postMessage(go, origin);
+        });
         onReady();
         break;
       }
@@ -86,31 +88,13 @@ const connectFrame = ({
         break;
       }
       case "better-judge:route": {
-        lastRoute = message.route;
-        writeRoute(history, `${location.pathname}${message.route}`, message.isNew);
+        routes.write(message.route, message.isNew);
         break;
       }
       case undefined: {
         break;
       }
     }
-  };
-  const follow = (): void => {
-    if (
-      appOrigin === undefined ||
-      publicRoute(location.hash) === undefined ||
-      location.hash === lastRoute
-    ) {
-      return;
-    }
-
-    lastRoute = location.hash;
-    // Editing the fragment in the address bar creates an entry without our history state.
-    if (history.state === null) {
-      writeRoute(history, `${location.pathname}${lastRoute}`, false);
-    }
-    const go: PageMessage = { type: "better-judge:go", route: location.hash };
-    frame.contentWindow?.postMessage(go, appOrigin);
   };
   const identify = ({ data, origin, source, isTrusted }: MessageEvent): void => {
     if (
@@ -126,44 +110,21 @@ const connectFrame = ({
   };
   globalThis.addEventListener("message", identify, { signal });
   globalThis.addEventListener("message", receive, { signal });
-  globalThis.addEventListener("popstate", follow, { signal });
-  globalThis.addEventListener("hashchange", follow, { signal });
 };
 
 type Options = {
   readonly cover: PageCover;
+  readonly lifetime?: AbortSignal;
   readonly onIdentify?: (nonce: string) => void;
   readonly onReady?: () => void;
-  readonly getReturnUrl: () => string | undefined;
+  readonly getReturnUrl: (explicit: boolean) => string | undefined;
   readonly onReturn: () => void;
   readonly src: string;
 };
 
-const cleanup: { afterReturn?: AbortController } = {};
-
-/** Never copy the original URL (which may contain SID) into the app history or storage. */
-const rememberPage = () => {
-  cleanup.afterReturn?.abort();
-  const { href } = location;
-  const state: unknown = history.state;
-  // The catalog can mount without a router write. Drop eJudge parameters before inserting the frame.
-  const route = publicRoute(location.hash) ?? "#/";
-  writeRoute(history, `${location.pathname}${route}`, false);
-  const restore = (): void => {
-    if (history.state === APP_STATE) {
-      history.replaceState(state, "", href);
-    }
-  };
-  return (): void => {
-    restore();
-    cleanup.afterReturn = new AbortController();
-    globalThis.addEventListener("popstate", restore, { signal: cleanup.afterReturn.signal });
-  };
-};
-
 /** Returns the explicit way back. A failed start must not opt the user out of automatic opening. */
 export const replacePage = ({
-  cover,
+  cover, lifetime,
   getReturnUrl,
   onReturn,
   src,
@@ -171,29 +132,39 @@ export const replacePage = ({
   onReady,
 }: Options): (() => void) => {
   document.querySelector(BANNER_TAG)?.remove();
-  const restoreHistory = rememberPage();
+  const routes = startHistory(src, cover.signal, cover.restore, lifetime);
+  let explicit = false;
   const { frame, host } = createFrame(src);
   const leave = (): void => {
     if (cover.signal.aborted) {
       return;
     }
-    const url = getReturnUrl();
+    explicit = true;
     rememberStay(tabMemory);
     cover.restore();
-    if (url !== undefined) {
-      location.replace(url);
-    }
+
   };
+  const observer = new MutationObserver(() => {
+    if (!host.isConnected) {
+      cover.restore();
+    }
+  });
   cover.signal.addEventListener(
     "abort",
     () => {
-      restoreHistory();
+      observer.disconnect();
+      pageState.host = undefined;
+      const url = routes.owns() ? getReturnUrl(explicit) : undefined;
+      routes.restore(url === undefined);
+      if (url !== undefined) {
+        location.replace(url);
+      }
       onReturn();
     },
     { once: true },
   );
   connectFrame({
-    frame,
+    routes, frame,
     onIdentify: onIdentify ?? (() => undefined),
     onFailure: cover.restore,
     onReady: () => {
@@ -205,6 +176,9 @@ export const replacePage = ({
     setLook: createLook(),
     signal: cover.signal,
   });
+  pageState.host = host;
   document.documentElement.append(host);
+  observer.observe(document.documentElement, { childList: true });
+  observer.observe(document, { childList: true });
   return leave;
 };

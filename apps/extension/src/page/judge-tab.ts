@@ -12,12 +12,13 @@ import { originalPageUrl } from "../domain/original-page.ts";
 import { showBanner } from "./banner.ts";
 import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
 import { createHandover } from "./login-handover.ts";
-import { APP_TAG, coverPage, type PageCover } from "./page-cover.ts";
+import { isReplaced } from "./document-state.ts";
+import { coverPage, type PageCover } from "./page-cover.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
 import { tabMemory } from "./tab-memory.ts";
 
-export const isReplaced = (): boolean => document.querySelector(APP_TAG) !== null;
+
 
 const tab: {
   active?: PageCover | undefined;
@@ -128,7 +129,7 @@ export const replaceWithApp = (
   };
   cover.signal.addEventListener("abort", discard, { once: true });
   tab.leave = replacePage({
-    cover,
+    cover, lifetime:lifetime.signal,
     onIdentify: handover.identify,
     onReady: discard,
     src: appPageUrl(address),

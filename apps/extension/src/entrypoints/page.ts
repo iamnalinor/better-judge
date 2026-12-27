@@ -12,12 +12,12 @@ import { hasJudgeMarkup, readJudgePage } from "../page/judge-page.ts";
 import {
   beginOpening,
   handleTabMessage,
-  isReplaced,
   offerApp,
   replaceWithApp,
   watchBanner,
 } from "../page/judge-tab.ts";
-import { type PageCover, uncoverPage } from "../page/page-cover.ts";
+import { isReplaced } from "../page/document-state.ts";
+import { APP_TAG, type PageCover, uncoverPage } from "../page/page-cover.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 import { chooseView, noteSiteVisit, type View } from "../page/view.ts";
 
@@ -103,7 +103,7 @@ const run = async (view: InitialView): Promise<void> => {
 };
 
 const start = (): void => {
-  const wasReplaced = isReplaced();
+  const wasReplaced = document.querySelector(APP_TAG) !== null;
   uncoverPage();
   browser.runtime.onMessage.addListener(handleTabMessage);
   watchBanner();

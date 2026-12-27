@@ -1,10 +1,14 @@
 import { publicRoute } from "../domain/app-route.ts";
 import { isJudgeServer, judgeInstance, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
+import { isRecord } from "../domain/messages.ts";
 import { RETURN_HASH } from "../domain/original-page.ts";
 
 const STAY_KEY = "better-judge:stay";
 /** Marks the entries of the tab history that show Better Judge. It outlives a reload. */
 export const APP_STATE = "better-judge";
+
+export const isAppEntry = (state: unknown): boolean =>
+  state === APP_STATE || (isRecord(state) && state["app"] === APP_STATE && typeof state["opening"] === "string");
 
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type PageHistory = Pick<History, "pushState" | "replaceState" | "state">;
@@ -39,8 +43,8 @@ const hasStayed = (memory: Memory): boolean => {
 Shows the route of the app in the address of the judge page. The parameters of the judge go away: the
 route has the contest number.
 */
-export const writeRoute = (history: PageHistory, address: string, isNew: boolean): void => {
-  history[isNew ? "pushState" : "replaceState"](APP_STATE, "", address);
+export const writeRoute = (history: PageHistory, address: string, isNew: boolean, opening = crypto.randomUUID(), initial = false): void => {
+  history[isNew ? "pushState" : "replaceState"]({app: APP_STATE, opening, initial}, "", address);
 };
 
 const isContestAddress = ({ hash, searchParams }: URL): boolean =>
@@ -76,7 +80,7 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
     return "site";
   }
   const isClient = parseEntryUrl(url.origin + url.pathname) !== undefined;
-  if (history.state === APP_STATE && (isClient || /\/new-register(?:\.cgi)?$/u.test(url.pathname))) {
+  if (isAppEntry(history.state) && (isClient || /\/new-register(?:\.cgi)?$/u.test(url.pathname))) {
     return "app";
   }
   return isClient && isContestAddress(url) ? "sign-in" : "site";
