@@ -195,6 +195,77 @@ describe("participant session", () => {
     expect(actions().slice(2)).toEqual(["run-status-json", "download-run", "run-status-json"]);
   });
 
+  it.each([
+    [403, "forbidden"],
+    [503, "protocol"],
+  ] as const)(
+    "keeps the verdict on download-run HTTP %i and recovers the source without re-login",
+    async (status, kind) => {
+      const { send, provider } = fixture();
+      const run = { run_id: 15, prob_id: 1, run_time: 1, status: 0 };
+      const source = "print(42)\n";
+      send
+        .mockResolvedValueOnce(running())
+        .mockResolvedValueOnce(ok({ run }))
+        .mockResolvedValueOnce(new Response("gateway failure", { status }))
+        .mockResolvedValueOnce(ok({ run }))
+        .mockResolvedValueOnce(new Response(source, { headers: { "content-type": "text/plain" } }));
+      const session = await provider.login(ref, credentials);
+      const firstRead = await session.run(runId("15"));
+      expect(firstRead).toMatchObject({
+        verdict: { kind: "OK" },
+        sourceError: {
+          kind,
+          httpStatus: status,
+          requestDiagnostic: { operation: "download-run", status },
+        },
+      });
+      expect(firstRead.source).toBeUndefined();
+      const secondRead = await session.run(runId("15"));
+      expect(secondRead).toMatchObject({ verdict: { kind: "OK" }, source });
+      expect(secondRead.sourceError).toBeUndefined();
+    },
+  );
+
+  it("excludes runs previously read through session.run from duplicate recovery", async () => {
+    const { send, provider, actions } = fixture();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const run = {
+      run_id: 7,
+      prob_id: 1,
+      lang_id: 2,
+      status: 0,
+      run_time: nowSec,
+      run_time_us: nowSec * 1_000_000,
+    };
+    send
+      .mockResolvedValueOnce(running())
+      .mockResolvedValueOnce(Response.json({ ok: true, server_time: nowSec, result: { run } }))
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: false,
+          server_time: nowSec,
+          error: { num: 82, symbol: "ERR_DUPLICATE_SUBMIT" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          server_time: nowSec,
+          result: { runs: [{ run_id: 7, prob_id: 1, status: 0, run_time: nowSec }] },
+        }),
+      );
+    const session = await provider.login(ref, credentials);
+    await session.run(runId("7"), { includeSource: false });
+    await expect(
+      session.submit({ problemId: first, languageId: gcc, source: "print(1)\n" }),
+    ).rejects.toMatchObject({
+      message: "protocol (ERR_DUPLICATE_SUBMIT)",
+      userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+    });
+    expect(actions().slice(2)).toEqual(["run-status-json", "submit-run", "list-runs-json"]);
+  });
+
   it("posts both tokens for get-file and returns only the binary payload", async () => {
     const { send, provider } = fixture();
     const header = new TextEncoder().encode(

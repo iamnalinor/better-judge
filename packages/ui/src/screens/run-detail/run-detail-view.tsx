@@ -22,6 +22,7 @@ import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
 import { RunCode } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
 import { RunFacts } from "../parts/run-detail/run-facts.tsx";
+import { RunSourceError } from "../parts/run-detail/run-source-error.tsx";
 import { RunVerdict } from "../parts/run-detail/run-verdict.tsx";
 import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
@@ -70,11 +71,15 @@ const useRunDocument = (run: RunDetails | undefined) => {
 
 const RunSourceBlock = ({
   contestRef,
+  isRetrying,
+  onRetry,
   run,
   runs,
   runCodeRef,
 }: {
   readonly contestRef: ContestRef;
+  readonly isRetrying: boolean;
+  readonly onRetry: () => unknown;
   readonly run: RunDetails;
   readonly runs: readonly RunSummary[];
   readonly runCodeRef: ReturnType<typeof useRunDocument>;
@@ -87,26 +92,64 @@ const RunSourceBlock = ({
           run.id,
         ).prevRun;
   const previousSource = useRunQuery(contestRef, previous?.id, { poll: false }).data?.source;
-  return run.source === undefined ? null : (
+  if (run.source !== undefined) {
+    return (
+      <div className="mt-10">
+        <RunCode
+          code={run.source}
+          key={run.id}
+          ref={runCodeRef}
+          size="page"
+          {...(previousSource !== undefined && {
+            against: { code: previousSource, label: "предыдущей посылкой", older: true },
+          })}
+        />
+      </div>
+    );
+  }
+  return run.sourceError === undefined ? null : (
     <div className="mt-10">
-      <RunCode
-        code={run.source}
-        key={run.id}
-        ref={runCodeRef}
-        size="page"
-        {...(previousSource !== undefined && {
-          against: { code: previousSource, label: "предыдущей посылкой", older: true },
-        })}
-      />
+      <RunSourceError error={run.sourceError} isRetrying={isRetrying} onRetry={onRetry} />
     </div>
+  );
+};
+
+const RunBreadcrumbs = ({
+  contestId,
+  runId,
+}: {
+  readonly contestId: string;
+  readonly runId: RunId;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  return (
+    <nav
+      aria-label="Навигация"
+      className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
+    >
+      <Link
+        className="quiet flex items-center gap-1 text-inherit not-disabled:hover:text-ink"
+        to={contestHref.runs(router.basePath, contestId)}
+      >
+        <ChevronLeft size={14} />
+        Мои посылки
+      </Link>
+      <span aria-hidden="true" className="text-faint">
+        /
+      </span>
+      <span className="text-ink">{runId}</span>
+    </nav>
   );
 };
 
 const RunDetailContent = ({
   contestId,
   contestRef,
+  isRetrying,
   neighbours,
   onNavigate,
+  onRetry,
   run,
   runs,
   runCodeRef,
@@ -114,39 +157,24 @@ const RunDetailContent = ({
 }: {
   readonly contestId: string;
   readonly contestRef: ContestRef;
+  readonly isRetrying: boolean;
   readonly neighbours: {
     readonly nextRun: ReturnType<typeof findAdjacentRuns>["nextRun"];
     readonly prevRun: ReturnType<typeof findAdjacentRuns>["prevRun"];
   };
   readonly onNavigate: (id: RunId) => void;
+  readonly onRetry: () => unknown;
   readonly run: RunDetails;
   readonly runs: readonly RunSummary[];
   readonly runCodeRef: ReturnType<typeof useRunDocument>;
   readonly status: ReturnType<typeof useContestStatusQuery>["data"];
 }): JSX.Element => {
-  const router = useRouterAdapter();
-  const Link = router.Link;
   const problem = status?.problems.find((item) => item.id === run.problemId);
   const language = status?.languages.find((item) => item.id === run.languageId);
 
   return (
     <main className={`${LAYOUT_PAGE} pt-4 pb-24 sm:pt-8`}>
-      <nav
-        aria-label="Навигация"
-        className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
-      >
-        <Link
-          className="quiet flex items-center gap-1 text-inherit not-disabled:hover:text-ink"
-          to={contestHref.runs(router.basePath, contestId)}
-        >
-          <ChevronLeft size={14} />
-          Мои посылки
-        </Link>
-        <span aria-hidden="true" className="text-faint">
-          /
-        </span>
-        <span className="text-ink">{run.id}</span>
-      </nav>
+      <RunBreadcrumbs contestId={contestId} runId={run.id} />
       <h1 className="m-0 mt-2 mb-6 sm:mt-3">
         <span className="sr-only">Посылка {run.id}: </span>
         <RunVerdict
@@ -173,7 +201,14 @@ const RunDetailContent = ({
           size="page"
         />
       </div>
-      <RunSourceBlock contestRef={contestRef} run={run} runCodeRef={runCodeRef} runs={runs} />
+      <RunSourceBlock
+        contestRef={contestRef}
+        isRetrying={isRetrying}
+        onRetry={onRetry}
+        run={run}
+        runCodeRef={runCodeRef}
+        runs={runs}
+      />
       <RunNavigationFooter
         onNavigate={onNavigate}
         {...(neighbours.nextRun !== undefined && { nextRun: neighbours.nextRun })}
@@ -240,8 +275,10 @@ const RunDetailBody = ({
     <RunDetailContent
       contestId={contestId}
       contestRef={contestRef}
+      isRetrying={runQuery.isFetching}
       neighbours={{ nextRun, prevRun }}
       onNavigate={goToRun}
+      onRetry={async () => await runQuery.refetch()}
       run={runQuery.data}
       runCodeRef={runCodeRef}
       runs={runs}

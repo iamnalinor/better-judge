@@ -149,11 +149,24 @@ describe("public provider retry policy", () => {
 
   it.each([false, true])("never resends a submission when retryable=%s", async (retryable) => {
     const { session, send } = await opened();
-    send.mockRejectedValue(providerError({ kind: "offline", retryable }, undefined));
-    await expect(
-      session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
-    ).rejects.toMatchObject({ kind: "submitOutcomeUnknown", retryable: false });
-    expect(send).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    try {
+      send.mockRejectedValue(providerError({ kind: "offline", retryable }, undefined));
+      const [result] = await Promise.allSettled([
+        session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
+        vi.runAllTimersAsync(),
+      ]);
+      expect(result).toMatchObject({
+        status: "rejected",
+        reason: { kind: "submitOutcomeUnknown", retryable: false },
+      });
+      expect(send.mock.calls.map(([{ body }]) => body?.get("action"))).toEqual([
+        "submit-run",
+        ...Array.from({ length: retryable ? 3 : 1 }, () => "list-runs-json"),
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a timeout before sending as timeout without retrying or claiming unknown outcome", async () => {
@@ -189,7 +202,8 @@ describe("public provider retry policy", () => {
     await expect(
       session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
     ).rejects.toMatchObject({ kind: "submitOutcomeUnknown", retryable: false });
-    expect(send).toHaveBeenCalledTimes(1);
+    const actions = send.mock.calls.map(([{ body }]) => body?.get("action"));
+    expect(actions.filter((action) => action === "submit-run")).toHaveLength(1);
   });
 
   it.each(["login", "probe"] as const)("never automatically repeats %s", async (action) => {
@@ -383,6 +397,28 @@ it.each([
     ).rejects.toMatchObject({
       kind: "protocol",
       retryable: true,
+    });
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it("keeps HTTP 503 Retry-After when an ambiguous submit reply is malformed JSON", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const send = vi.fn<Transport["send"]>().mockResolvedValueOnce(
+      new Response("{}", {
+        status: 503,
+        headers: { "content-type": "application/json", "Retry-After": "12" },
+      }),
+    );
+    const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+    await expect(api.json({ action: "submit-run" }, () => undefined)).rejects.toMatchObject({
+      kind: "submitOutcomeUnknown",
+      retryable: false,
+      httpStatus: 503,
+      retryAfterMs: 12_000,
+      retryAt: 13_000,
     });
   } finally {
     now.mockRestore();

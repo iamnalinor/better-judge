@@ -193,7 +193,7 @@ it.each(["Ваш пароль: FAKE", "Введите пароль: FAKE", "logi
 );
 
 it("keeps ordinary words that only contain a credential name", () => {
-  for (const text of ["inside=3", "беспароль=3", "mytoken=3", "cookies=3"]) {
+  for (const text of ["inside=3", "беспароль=3", "mytoken=3", "cookies=3", "mycookie=3"]) {
     expect(redactDiagnosticSecrets(text)).toBe(text);
   }
 });

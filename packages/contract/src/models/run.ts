@@ -1,3 +1,4 @@
+import type { ProviderError } from "../errors.ts";
 import type { LanguageId, ProblemId, RunId } from "../refs.ts";
 import type { Verdict } from "./verdict.ts";
 
@@ -51,4 +52,6 @@ export type RunDetails = RunProtocol &
   RunSummary & {
     readonly compilerLog?: string;
     readonly source?: string;
+    /** Sanitized failure from reading the source while keeping the verdict usable. */
+    readonly sourceError?: ProviderError;
   };

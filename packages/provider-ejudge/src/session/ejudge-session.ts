@@ -26,7 +26,7 @@ import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
 import { pageDiscovery } from "./page-discovery.ts";
-import { parseRunRequest, runSource } from "./run-source.ts";
+import { parseRunRequest, runSource, withRunSource } from "./run-source.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
@@ -120,9 +120,11 @@ function sessionReads(
   context: Context,
   {
     auth,
+    knownRuns,
     problemSummary,
   }: {
     readonly auth: ReturnType<typeof credentials>;
+    readonly knownRuns: Set<RunId>;
     readonly problemSummary: (
       id: ProblemId,
     ) => undefined | { readonly shortName: string; readonly title?: string };
@@ -143,6 +145,7 @@ function sessionReads(
     if (result.id !== id) {
       throw malformed();
     }
+    knownRuns.add(result.id);
     if (depth === "verdict" || result.protocolDepth === "testData") {
       depth = result.protocolDepth;
     }
@@ -150,11 +153,7 @@ function sessionReads(
     if (inline !== "unknown") {
       context.observe("inlineTests", inline);
     }
-    if (!includeSource) {
-      return result;
-    }
-    const source = await readSource(id, signal);
-    return source === undefined ? result : { ...result, source };
+    return includeSource ? withRunSource(result, await readSource(id, signal)) : result;
   };
   return {
     run,
@@ -265,8 +264,10 @@ export async function openSession(
   try {
     const data = await contestData(api, ctx, signal);
     const user = await sessionUser(ctx, { api, pair, title: data.current().status.title }, signal);
+    const knownRuns = new Set<RunId>();
     const reads = sessionReads(api, ctx, {
       auth,
+      knownRuns,
       problemSummary: (id) => data.current().status.problems.find((problem) => problem.id === id),
     });
     const binary = files(api);
@@ -286,7 +287,7 @@ export async function openSession(
       ...(ctx.shouldDeferDiscovery === true && { hasDeferredDiscovery: true as const }),
       compilerOptions: compilerOptions(api, data.languages, auth.read),
       problem: data.problem,
-      ...submissions(api, data.forgetResults),
+      ...submissions(api, data.forgetResults, knownRuns),
       run: reads.run,
       statement: reads.statement,
       attachment: binary.attachment,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { providerError, type ProviderErrorKind } from "@better-judge/contract";
+import { type ProviderError, providerError, type ProviderErrorKind } from "@better-judge/contract";
 
 import { inertHtml } from "./inert-html.ts";
 import { decode, malformed } from "./validation.ts";
@@ -71,8 +71,15 @@ const failure = z
   .loose();
 function rejectUnmapped(
   error: z.infer<typeof failure>,
-  requiresJudgeRejection: boolean,
-  diagnostic: string | undefined,
+  {
+    requiresJudgeRejection,
+    diagnostic,
+    onValidated,
+  }: {
+    readonly requiresJudgeRejection: boolean;
+    readonly diagnostic: string | undefined;
+    readonly onValidated: (() => void) | undefined;
+  },
 ): never {
   // During an ambiguous submission, an unmapped number could be a gateway's error code.
   if (
@@ -81,6 +88,7 @@ function rejectUnmapped(
   ) {
     throw malformed();
   }
+  onValidated?.();
   // A server-controlled symbol can contain request data. Only publish known symbols or a numeric code.
   const detail =
     diagnostic === undefined && error.num === undefined
@@ -100,14 +108,40 @@ function assertJudgeRejection(error: z.infer<typeof failure>, expectedNum?: numb
   }
 }
 
-// Structured messages from submission and logout can echo source or credentials.
+// Logout errors can echo earlier credentials; submit-run source echoes are scrubbed in the client.
 function judgeDiagnostic(action: string, message: unknown): string | undefined {
-  return typeof message === "string" && action !== "submit-run" && action !== "logout"
-    ? message
-    : undefined;
+  return typeof message === "string" && action !== "logout" ? message : undefined;
 }
 
-function reject(value: unknown, action: string, requiresJudgeRejection = false): never {
+function knownRejection(
+  [, code, kind, userMessage]: (typeof reasons)[number],
+  action: string,
+  diagnostic: string | undefined,
+): ProviderError {
+  const isDeniedLogin = action === "login-json" && code === "ERR_PERMISSION_DENIED";
+  return providerError(
+    { kind: isDeniedLogin ? "invalidCredentials" : kind, retryable: false },
+    "judge rejected request",
+    {
+      reason: code,
+      code,
+      userMessage: isDeniedLogin ? "Сервер отказал во входе" : userMessage,
+      ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
+    },
+  );
+}
+
+function reject(
+  value: unknown,
+  action: string,
+  {
+    requiresJudgeRejection = false,
+    onValidated,
+  }: {
+    readonly requiresJudgeRejection?: boolean;
+    readonly onValidated?: () => void;
+  } = {},
+): never {
   const error = decode(failure, value);
   if (requiresJudgeRejection) {
     assertJudgeRejection(error);
@@ -117,22 +151,15 @@ function reject(value: unknown, action: string, requiresJudgeRejection = false):
     error.symbol === undefined ? num === error.num : symbol === error.symbol,
   );
   if (row === undefined) {
-    rejectUnmapped(error, requiresJudgeRejection, diagnostic);
+    rejectUnmapped(error, { requiresJudgeRejection, diagnostic, onValidated });
   }
   if (requiresJudgeRejection) {
     assertJudgeRejection(error, row[0]);
   }
-  const isDeniedLogin = action === "login-json" && row[1] === "ERR_PERMISSION_DENIED";
-  throw providerError(
-    { kind: isDeniedLogin ? "invalidCredentials" : row[2], retryable: false },
-    "judge rejected request",
-    {
-      reason: row[1],
-      userMessage: isDeniedLogin ? "Сервер отказал во входе" : row[3],
-      ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
-    },
-  );
+  onValidated?.();
+  throw knownRejection(row, action, diagnostic);
 }
+
 const envelope = z
   .object({
     ok: z.boolean(),
@@ -190,45 +217,108 @@ export function checkLoginPage(text: string, isBareFile = false): void {
   throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
 }
 
-/** Recognizes a CGI error envelope without claiming ordinary JSON file contents. */
-export function checkJsonError(text: string, action: string): void {
+function parseOptionalEnvelope(text: string): undefined | z.infer<typeof envelope> {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    return;
+    return undefined;
   }
   const parsed = envelope.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** Recognizes a CGI error envelope without claiming ordinary JSON file contents. */
+export function checkJsonError(text: string, action: string): void {
+  const data = parseOptionalEnvelope(text);
   if (
-    parsed.success &&
-    !parsed.data.ok &&
-    parsed.data.server_time !== undefined &&
-    parsed.data.error !== undefined
+    data !== undefined &&
+    !data.ok &&
+    data.server_time !== undefined &&
+    data.error !== undefined
   ) {
-    reject(parsed.data.error, action);
+    reject(data.error, action);
   }
 }
 
-export function unwrap(text: string, action: string, requiresJudgeRejection = false): Reply {
+const isJudgeErrorShape = (value: unknown): boolean => {
+  const parsed = failure.safeParse(value);
+  if (!parsed.success) {
+    return false;
+  }
+  const { symbol, num } = parsed.data;
+  return (
+    (symbol !== undefined && /^ERR_[A-Z0-9_]+$/u.test(symbol)) ||
+    (num !== undefined && reasons.some(([known]) => known === num))
+  );
+};
+
+/**
+Recognizes a CGI error envelope in an ambiguous JSON download without claiming ordinary JSON files
+or gateway error bodies. Returns `"okEnvelope"` if the body is an unexpected `ok: true` CGI envelope.
+*/
+export function checkDownloadJson(text: string, action: string): "okEnvelope" | undefined {
+  const data = parseOptionalEnvelope(text);
+  if (data === undefined || (data.action !== undefined && data.action !== action)) {
+    return undefined;
+  }
+  const { ok, server_time: serverTime, error, result } = data;
+  if (ok) {
+    return [data.action, serverTime, result].some((field) => field !== undefined)
+      ? "okEnvelope"
+      : undefined;
+  }
+  if (error !== undefined && (serverTime !== undefined || isJudgeErrorShape(error))) {
+    reject(error, action);
+  }
+  return undefined;
+}
+
+function reportServerTime(
+  serverTime: number | undefined,
+  onServerTime: ((serverTimeMs: number) => void) | undefined,
+): void {
+  if (serverTime !== undefined && Number.isFinite(serverTime)) {
+    onServerTime?.(serverTime * 1000);
+  }
+}
+
+function parseJson(text: string): unknown {
   if (text.trimStart().startsWith("<")) {
     checkLoginPage(text);
     throw malformed();
   }
-  let value: unknown;
   try {
-    value = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     throw malformed();
   }
-  const parsed = decode(envelope, value);
+}
+
+export function unwrap(
+  text: string,
+  action: string,
+  {
+    requiresJudgeRejection = false,
+    onServerTime,
+  }: {
+    readonly requiresJudgeRejection?: boolean;
+    readonly onServerTime?: (serverTimeMs: number) => void;
+  } = {},
+): Reply {
+  const parsed = decode(envelope, parseJson(text));
   if (parsed.action !== undefined && parsed.action !== action) {
     throw malformed();
   }
+  const onValidated = () => {
+    reportServerTime(parsed.server_time, onServerTime);
+  };
   if (!parsed.ok) {
     if (requiresJudgeRejection && parsed.server_time === undefined) {
       throw malformed();
     }
-    reject(parsed.error, action, requiresJudgeRejection);
+    reject(parsed.error, action, { requiresJudgeRejection, onValidated });
   }
+  onValidated();
   return { result: parsed.result, action: parsed.action, server_time: parsed.server_time };
 }

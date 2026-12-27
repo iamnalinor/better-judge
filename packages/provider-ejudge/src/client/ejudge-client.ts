@@ -5,14 +5,14 @@ import {
   isProviderError,
   parseRetryAfterMs,
   providerError,
-  type ProviderError,
-  redactDiagnosticSecrets,
   type Transport,
 } from "@better-judge/contract";
 
 import type { Observe } from "../profile/instance-profile.ts";
 
+import { type ServerClock, serverClock } from "../session/server-clock.ts";
 import { checkPasswordChangePage, type Reply, unwrap } from "./envelope.ts";
+import { requestFailure } from "./request-failure.ts";
 import { execute, isReadOnlyAction, isSubmission, transportOperation } from "./retry-policy.ts";
 import { entryUrl, mediaType } from "./validation.ts";
 
@@ -30,7 +30,9 @@ export type Client = {
     signal?: AbortSignal,
   ) => Promise<T>;
   readonly json: <T>(call: Call, parse: (reply: Reply) => T, signal?: AbortSignal) => Promise<T>;
+  readonly clock?: ServerClock;
 };
+
 function anonymousRequest(url: URL, call: Call): HttpRequest {
   const target = new URL(url);
   if (
@@ -100,7 +102,17 @@ function isAmbiguousSubmission(action: string, status: number): boolean {
   return isSubmission(action) && (status === 408 || (status >= 500 && status < 600));
 }
 
-export function jsonReply(text: string, status: number, action: string): Reply {
+function parseJsonReply({
+  text,
+  status,
+  action,
+  onServerTime,
+}: {
+  readonly text: string;
+  readonly status: number;
+  readonly action: string;
+  readonly onServerTime?: (serverTimeMs: number) => void;
+}): Reply {
   const isAmbiguous = isAmbiguousSubmission(action, status);
   if (!text.trimStart().startsWith("{")) {
     if (isAmbiguous) {
@@ -115,7 +127,10 @@ export function jsonReply(text: string, status: number, action: string): Reply {
   }
   let reply: Reply;
   try {
-    reply = unwrap(text, action, isSubmission(action));
+    reply = unwrap(text, action, {
+      requiresJudgeRejection: isSubmission(action),
+      ...(onServerTime !== undefined && { onServerTime }),
+    });
   } catch (error) {
     if (!isAmbiguous && isProviderError(error) && error.cause === "invalid reply") {
       checkStatus(status);
@@ -129,9 +144,25 @@ export function jsonReply(text: string, status: number, action: string): Reply {
   return reply;
 }
 
-function readJsonReply(res: HttpResponse, text: string, call: Call): Reply {
+export function jsonReply(text: string, status: number, action: string): Reply {
+  return parseJsonReply({ text, status, action });
+}
+
+function readJsonReply(
+  res: HttpResponse,
+  text: string,
+  {
+    action,
+    onServerTime,
+  }: { readonly action: string; readonly onServerTime?: (serverTimeMs: number) => void },
+): Reply {
   try {
-    return jsonReply(text, res.status, call.action);
+    return parseJsonReply({
+      text,
+      status: res.status,
+      action,
+      ...(onServerTime !== undefined && { onServerTime }),
+    });
   } catch (error) {
     if (!isProviderError(error) || (res.status !== 429 && res.status !== 503)) {
       throw error;
@@ -148,95 +179,17 @@ type Connection = {
   readonly transport: Transport;
   readonly observe: Observe;
 };
-// Only interpret an unqualified code as an authorization code during sign-in.
-const AUTH_CODE = /(\bcode["']?[ \t]*[=:][ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&"']+)/giu;
 
-function diagnosticWithoutCredentials(
-  diagnostic: string,
-  requestBody: HttpRequest["body"],
-  pair?: SessionPair,
-): string {
-  let text = diagnostic;
-  for (const secret of [requestBody?.get("password"), pair?.SID, pair?.EJSID]) {
-    if (typeof secret === "string" && secret !== "") {
-      text = text.replaceAll(secret, "[скрыто]");
-    }
-  }
-  return redactDiagnosticSecrets(text);
-}
-
-function retryDetails(
-  error: ProviderError,
-  response: HttpResponse | undefined,
-): { readonly retryAfterMs?: number; readonly retryAt?: number } {
-  const retryHeader =
-    response?.status === 429 || response?.status === 503
-      ? parseRetryAfterMs(response.headers.get("retry-after"))
-      : undefined;
-  const delay = error.retryAfterMs ?? retryHeader;
-  const retryAt = error.retryAt ?? (delay === undefined ? undefined : Date.now() + delay);
-  return {
-    ...(delay !== undefined && { retryAfterMs: delay }),
-    ...(retryAt !== undefined && { retryAt }),
-  };
-}
-
-function redactedUiDiagnostic(
-  diagnostic: string | undefined,
-  {
-    call,
-    req,
-    pair,
-  }: { readonly call: Call; readonly req: HttpRequest; readonly pair?: SessionPair },
-): { readonly uiDiagnostic?: string } {
-  if (diagnostic === undefined) {
-    return {};
-  }
-  const masked =
-    call.action === "login-json" || call.action === "enter-contest-json"
-      ? diagnostic.replaceAll(AUTH_CODE, "$1[скрыто]")
-      : diagnostic;
-  return { uiDiagnostic: diagnosticWithoutCredentials(masked, req.body, pair) };
-}
-
-function requestFailure(
-  error: ProviderError,
-  {
-    call,
-    req,
-    pair,
-    url,
-    response,
-  }: {
-    readonly call: Call;
-    readonly req: HttpRequest;
-    readonly pair: SessionPair | undefined;
-    readonly url: URL;
-    readonly response: HttpResponse | undefined;
-  },
-): ProviderError {
-  const status = response?.status;
-  return Object.assign(error, {
-    ...retryDetails(error, response),
-    requestDiagnostic: {
-      operation: call.action,
-      resource: `${url.origin}${url.pathname}`,
-      ...(status !== undefined && status > 0 && { status }),
-    },
-    ...redactedUiDiagnostic(error.uiDiagnostic, {
-      call,
-      req,
-      ...(pair !== undefined && { pair }),
-    }),
-  });
-}
-
-function readWithClient(
+function readAttempt(
   { instance, transport }: Connection,
   session: (() => SessionPair) | undefined,
-): Client["read"] {
+) {
   const url = entryUrl(instance);
-  return async (call, consume, signal) =>
+  return async <T>(
+    call: Call,
+    consume: (response: HttpResponse, sentAt: number) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> =>
     await execute(
       {
         action: call.action,
@@ -250,23 +203,34 @@ function readWithClient(
         // A logout exception can echo credentials from an earlier request. Only the safe
         // transport classification and status are needed for session cleanup.
         const shouldExposeDiagnostic = call.action !== "logout";
+        const sentAt = performance.now();
         try {
           const res = await transportOperation(
             async () => await transport.send(req, signal),
             shouldExposeDiagnostic,
           );
           response = res;
-          return await consume({
-            status: res.status,
-            headers: res.headers,
-            url: res.url,
-            text: async () => await transportOperation(res.text.bind(res), shouldExposeDiagnostic),
-            bytes: async () =>
-              await transportOperation(res.bytes.bind(res), shouldExposeDiagnostic),
-          });
+          return await consume(
+            {
+              status: res.status,
+              headers: res.headers,
+              url: res.url,
+              text: async () =>
+                await transportOperation(res.text.bind(res), shouldExposeDiagnostic),
+              bytes: async () =>
+                await transportOperation(res.bytes.bind(res), shouldExposeDiagnostic),
+            },
+            sentAt,
+          );
         } catch (error) {
           throw isProviderError(error)
-            ? requestFailure(error, { call, req, pair, url, response })
+            ? await requestFailure(error, {
+                action: call.action,
+                req,
+                sessionSecrets: pair === undefined ? [] : [pair.SID, pair.EJSID],
+                url,
+                response,
+              })
             : error;
         }
       },
@@ -274,18 +238,27 @@ function readWithClient(
 }
 
 export function client(connection: Connection, session?: () => SessionPair): Client {
-  const read = readWithClient(connection, session);
+  const send = readAttempt(connection, session);
+  const clock = serverClock();
   let requested = 0;
   let observed = 0;
   return {
-    read,
+    clock,
+    read: async (call, consume, signal) =>
+      await send(call, async (res) => await consume(res), signal),
     json: async (call, parse, signal) => {
       const sequence = ++requested;
-      const { mime, result } = await read(
+      const { mime, result } = await send(
         call,
-        async (res) => {
+        async (res, sentAt) => {
           const text = await res.text();
-          const reply = readJsonReply(res, text, call);
+          const receivedAt = performance.now();
+          const reply = readJsonReply(res, text, {
+            action: call.action,
+            onServerTime: (serverTimeMs) => {
+              clock.observe({ sentAt, receivedAt, serverTimeMs });
+            },
+          });
           return { mime: mediaType(res.headers.get("content-type")), result: parse(reply) };
         },
         signal,

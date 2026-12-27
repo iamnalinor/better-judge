@@ -20,6 +20,7 @@ import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
 import { RunCode, type RunCodeHandle } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
 import { RunFacts } from "../parts/run-detail/run-facts.tsx";
+import { RunSourceError } from "../parts/run-detail/run-source-error.tsx";
 import { RunVerdict } from "../parts/run-detail/run-verdict.tsx";
 import { useRunQuery } from "../parts/session-queries.ts";
 
@@ -27,22 +28,25 @@ const EmbeddedRunContent = ({
   activeRun,
   contestRef,
   editorCode,
+  isRetrying,
   language,
   onBack,
+  onRetry,
   problem,
   runCodeRef,
 }: {
   readonly activeRun: RunDetails;
   readonly contestRef: ContestRef;
   readonly editorCode: string;
+  readonly isRetrying: boolean;
   readonly language?: Language;
   readonly onBack: () => void;
+  readonly onRetry: () => unknown;
   readonly problem?: ProblemSummary;
   readonly runCodeRef: RefObject<null | RunCodeHandle>;
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  const shouldShowCode = activeRun.source !== undefined;
 
   return (
     <div className="bj-fade-in flex flex-col gap-5 px-5 pt-3 pb-5">
@@ -85,7 +89,7 @@ const EmbeddedRunContent = ({
         run={activeRun}
         size="panel"
       />
-      {shouldShowCode && (
+      {activeRun.source !== undefined && (
         <RunCode
           against={{ code: editorCode, label: "редактором", older: false }}
           code={activeRun.source}
@@ -93,6 +97,9 @@ const EmbeddedRunContent = ({
           ref={runCodeRef}
           size="panel"
         />
+      )}
+      {activeRun.source === undefined && activeRun.sourceError !== undefined && (
+        <RunSourceError error={activeRun.sourceError} isRetrying={isRetrying} onRetry={onRetry} />
       )}
     </div>
   );
@@ -159,7 +166,9 @@ export const EmbeddedRunDetail = ({
       activeRun={activeRun}
       contestRef={contestRef}
       editorCode={editorCode}
+      isRetrying={runQuery.isFetching}
       onBack={onBack}
+      onRetry={async () => await runQuery.refetch()}
       runCodeRef={runCodeRef}
       {...(language !== undefined && { language })}
       {...(problem !== undefined && { problem })}
