@@ -39,5 +39,6 @@ export const safeDiagnostic = (error: unknown, request?: HttpRequest): string =>
   for (const secret of secrets) {
     text = text.replaceAll(secret, "[скрыто]");
   }
-  return redactDiagnosticSecrets(text);
+  const safe = redactDiagnosticSecrets(text);
+  return safe.trim() === "" ? "Unknown error" : safe;
 };
