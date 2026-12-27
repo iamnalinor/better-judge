@@ -10,10 +10,10 @@ import {
 
 import type { Observe } from "../profile/instance-profile.ts";
 
-import { type ServerClock, serverClock } from "../session/server-clock.ts";
 import { checkPasswordChangePage, type Reply, unwrap } from "./envelope.ts";
 import { requestFailure } from "./request-failure.ts";
 import { execute, isReadOnlyAction, isSubmission, transportOperation } from "./retry-policy.ts";
+import { type ServerClock, serverClock } from "./server-clock.ts";
 import { entryUrl, mediaType } from "./validation.ts";
 
 export type SessionPair = { readonly SID: string; readonly EJSID: string };
@@ -30,7 +30,7 @@ export type Client = {
     signal?: AbortSignal,
   ) => Promise<T>;
   readonly json: <T>(call: Call, parse: (reply: Reply) => T, signal?: AbortSignal) => Promise<T>;
-  readonly clock?: ServerClock;
+  readonly clock: ServerClock;
 };
 
 function anonymousRequest(url: URL, call: Call): HttpRequest {

@@ -100,11 +100,17 @@ export const downloadRun = async <T>(
     signal,
   );
 
-function decodeSourceText({ bytes, mime, isAttachment }: DownloadedRun): string {
-  if (!isAttachment && mime === "text/html") {
-    checkLoginPage(new TextDecoder().decode(bytes));
-    throw malformed();
+export function rejectHtmlPage({ bytes, mime, isAttachment }: DownloadedRun): void {
+  if (isAttachment || mime !== "text/html") {
+    return;
   }
+  checkLoginPage(new TextDecoder().decode(bytes));
+  throw malformed();
+}
+
+function decodeSourceText(file: DownloadedRun): string {
+  rejectHtmlPage(file);
+  const { bytes, mime, isAttachment } = file;
   if (isAttachment || mime === "text/plain" || JSON_MIME.test(mime) || mime.startsWith("text/")) {
     return new TextDecoder().decode(bytes);
   }

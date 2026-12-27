@@ -28,6 +28,16 @@ const success = (result: unknown) =>
     result,
   });
 
+const runStatus = (run: { id: number; lang: number; time: number }) => ({
+  run_id: run.id,
+  prob_id: 1,
+  status: 0,
+  lang_id: run.lang,
+  run_time: Math.floor(run.time / 1000),
+  run_time_us: run.time * 1000,
+  is_src_enabled: true,
+});
+
 /** Stores runs the way eJudge does: a copy of the participant's last run on the problem is a duplicate. */
 function judge() {
   type Reply = (request: HttpRequest, signal?: AbortSignal) => Promise<Response> | Response;
@@ -61,18 +71,7 @@ function judge() {
       }),
     "run-status-json": ({ body }) => {
       const run = runs[Number(body?.get("run_id"))];
-      return run === undefined
-        ? failure(70, "ERR_INV_RUN_ID")
-        : success({
-            run: {
-              run_id: run.id,
-              prob_id: 1,
-              status: 0,
-              lang_id: run.lang,
-              run_time: Math.floor(run.time / 1000),
-              run_time_us: run.time * 1000,
-            },
-          });
+      return run === undefined ? failure(70, "ERR_INV_RUN_ID") : success({ run: runStatus(run) });
     },
     "download-run": ({ body }) =>
       new Response(runs[Number(body?.get("run_id"))]?.source, {
@@ -258,6 +257,69 @@ describe("a submission that cannot be confirmed", () => {
     expect(stand.onSubmit).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["missing run_time_us", { run_time_us: undefined }],
+    ["different run_id", { run_id: 1 }],
+  ] as const)("cannot confirm a candidate with a %s in its status", async (_reason, override) => {
+    const stand = judge();
+    const run = stand.add(input.source);
+    stand.replies["submit-run"] = () => {
+      throw lost();
+    };
+    stand.replies["run-status-json"] = () => success({ run: { ...runStatus(run), ...override } });
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      kind: "submitOutcomeUnknown",
+    });
+    expect(stand.actions()).toEqual(["submit-run", "list-runs-json", "run-status-json"]);
+  });
+
+  it("does not use a previous time sample to validate a list missing server_time", async () => {
+    const stand = judge();
+    stand.replies["submit-run"] = () => failure(82, "ERR_DUPLICATE_SUBMIT");
+    stand.replies["list-runs-json"] = () => Response.json({ ok: true, result: { runs: [] } });
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+    });
+  });
+
+  it("does not mistake an HTML error page for proof that the source differs", async () => {
+    const stand = judge();
+    stand.add(input.source);
+    stand.replies["download-run"] = () =>
+      new Response("<h1>Maintenance</h1>", { headers: { "content-type": "text/html" } });
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+    });
+    expect(stand.actions().at(-1)).toBe("download-run");
+  });
+
+  it("skips a hidden source when a full status omits is_src_enabled", async () => {
+    const stand = judge();
+    const run = stand.add(input.source);
+    stand.replies["submit-run"] = () => failure(82, "ERR_DUPLICATE_SUBMIT");
+    stand.replies["run-status-json"] = () =>
+      success({ run: { ...runStatus(run), is_src_enabled: undefined } });
+    stand.replies["download-run"] = () => failure(87, "ERR_SOURCE_VIEW_DISABLED");
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+    });
+    expect(stand.actions()).toEqual(["submit-run", "list-runs-json", "run-status-json"]);
+  });
+
+  it("checks the source while a minimal status omits is_src_enabled", async () => {
+    const stand = judge();
+    const run = stand.add(input.source);
+    stand.replies["submit-run"] = () => {
+      throw lost();
+    };
+    stand.replies["run-status-json"] = () =>
+      success({
+        run: { ...runStatus(run), status: 98, is_minimal_report: true, is_src_enabled: undefined },
+      });
+    await expect(settle(stand.api.submit(input))).resolves.toEqual({ runId: "0" });
+    expect(stand.actions().at(-1)).toBe("download-run");
+  });
+
   it("reports the participant's own repeat instead of returning the older run", async () => {
     const stand = judge();
     stand.add(input.source, { age: 60_000 });
@@ -357,6 +419,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
               status: 0,
               lang_id: PYTHON,
               run_time: Math.floor(oldTime / 1000),
+              is_src_enabled: true,
               run_time_us: oldTime * 1000,
             },
           },
@@ -368,6 +431,22 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
       expect(stand.onSubmit).not.toHaveBeenCalled();
     },
   );
+
+  it("narrows the start window with server_time samples from before the submission", async () => {
+    vi.setSystemTime(100_215);
+    const stand = judge();
+    // At 900 ms into the second, the latest reply alone would admit a run from 400 ms.
+    for (let sample = 0; sample < 5; sample++) {
+      await stand.api.runs({});
+      vi.advanceTimersByTime(137);
+    }
+    stand.add(input.source, { age: 500 });
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      code: "ERR_DUPLICATE_SUBMIT",
+      userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+    });
+    expect(stand.actions().at(-1)).toBe("run-status-json");
+  });
 
   it("uses server_time from the submit rejection to reject an older run even when the list is delayed", async () => {
     vi.setSystemTime(100_100);
@@ -430,6 +509,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
             status: 0,
             lang_id: PYTHON,
             run_time: Math.floor(oldTime / 1000),
+            is_src_enabled: true,
             run_time_us: oldTime * 1000,
           },
         },
@@ -521,6 +601,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
           prob_id: 1,
           status: 0,
           run_time: Math.floor((one.runs[0]?.time ?? 0) / 1000),
+          is_src_enabled: true,
           run_time_us: (one.runs[0]?.time ?? 0) * 1000,
         },
       });
@@ -546,6 +627,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
           status: 0,
           ...(id === 1 && { lang_id: PYTHON }),
           run_time: Math.floor(run.time / 1000),
+          is_src_enabled: true,
           run_time_us: run.time * 1000,
         },
       });
