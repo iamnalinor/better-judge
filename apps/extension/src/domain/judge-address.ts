@@ -46,7 +46,7 @@ export const judgeHost = ({ origin }: InstanceRef): string => new URL(origin).ho
 export const judgeInstance = (url: URL): InstanceRef | undefined =>
   parseEntryUrl(`${url.origin}${participantPath(url.pathname)}`);
 
-type ParticipantPage = { readonly address: JudgeAddress; readonly url: string };
+export type ParticipantPage = { readonly address: JudgeAddress; readonly url: string };
 export type AddressProblem = "contest" | "path" | "scheme";
 
 /** Never forward credentials, the session, or unrelated parameters from a pasted link. */

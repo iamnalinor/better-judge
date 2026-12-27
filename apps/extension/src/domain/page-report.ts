@@ -1,5 +1,5 @@
 import { parseAppAddress } from "./app-address.ts";
-import { type JudgeAddress, participantPageUrl } from "./judge-address.ts";
+import { type JudgeAddress, parseParticipantPage, type ParticipantPage } from "./judge-address.ts";
 import { isRecord } from "./messages.ts";
 
 /** What `detect.js` says about the active tab. `null` means the page is not eJudge. */
@@ -29,7 +29,7 @@ export type ActivePage =
       readonly name: string;
     })
   /** `url` leads to the participant page of the same contest. */
-  | { readonly kind: "jury"; readonly url: string }
+  | ({ readonly kind: "jury" } & ParticipantPage)
   /** Pages closed to extensions: for good or until they load. */
   | { readonly kind: "loading" }
   | { readonly kind: "system" }
@@ -61,7 +61,11 @@ export const parsePageReport = (report: unknown, tabId: number): ActivePage => {
         }
       : { kind: "unknown" };
   }
-  const participantUrl =
-    kind === "jury" && typeof url === "string" ? participantPageUrl(url) : undefined;
-  return participantUrl === undefined ? { kind: "unknown" } : { kind: "jury", url: participantUrl };
+  if (kind === "jury" && typeof url === "string") {
+    const page = parseParticipantPage(url);
+    if (!("problem" in page)) {
+      return { kind: "jury", ...page };
+    }
+  }
+  return { kind: "unknown" };
 };

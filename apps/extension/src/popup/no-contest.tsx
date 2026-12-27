@@ -6,7 +6,7 @@ import { Button, Field, TextInput } from "@better-judge/ui";
 import {
   type AddressProblem,
   CONTEST_SOLUTIONS,
-  type JudgeAddress,
+  type ParticipantPage,
   parseParticipantPage,
 } from "../domain/judge-address.ts";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
@@ -24,23 +24,20 @@ const problems: Record<AddressProblem, string> = {
 export const UnknownPage = () => {
   const [address, setAddress] = useState("");
   const run = useBrowserOperation();
-  const [problem, setProblem] = useState<AddressProblem>();
-  const [blocked, setBlocked] = useState<JudgeAddress>();
-  const hasError = problem !== undefined;
+  const [failure, setFailure] = useState<ReturnType<typeof parseParticipantPage>>();
   const id = useId();
-  if (blocked !== undefined) {
+  if (failure !== undefined && "address" in failure) {
+    const blocked = failure.address;
     return <HttpsRequired address={blocked} originalPath={blocked.instance.entryPath} />;
   }
+  const problem = failure?.problem;
+  const hasError = problem !== undefined;
   const errorId = `${id}-error`;
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const page = parseParticipantPage(address);
-    if ("problem" in page) {
-      setProblem(page.problem);
-      return;
-    }
-    if (isInsecureUrl(new URL(page.url))) {
-      setBlocked(page.address);
+    if ("problem" in page || isInsecureUrl(new URL(page.url))) {
+      setFailure(page);
       return;
     }
     await run("tabs.create", openPage(page.url));
@@ -70,7 +67,7 @@ export const UnknownPage = () => {
             invalid={hasError}
             onChange={(event) => {
               setAddress(event.target.value);
-              setProblem(undefined);
+              setFailure(undefined);
             }}
             spellCheck={false}
             value={address}
@@ -125,13 +122,9 @@ export const SystemPage = () => (
   </>
 );
 
-export const JuryPage = ({ url }: { readonly url: string }) => {
-  const page = parseParticipantPage(url);
-  if ("problem" in page) {
-    return <UnknownPage />;
-  }
+export const JuryPage = ({ url, address }: ParticipantPage) => {
   if (isInsecureUrl(new URL(url))) {
-    return <HttpsRequired address={page.address} originalPath={page.address.instance.entryPath} />;
+    return <HttpsRequired address={address} originalPath={address.instance.entryPath} />;
   }
   return (
     <>

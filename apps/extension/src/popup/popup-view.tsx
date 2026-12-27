@@ -25,7 +25,7 @@ const PageScreen = ({ page, retry }: { readonly page: PopupPage; readonly retry:
       );
     }
     case "jury": {
-      return <JuryPage url={page.url} />;
+      return <JuryPage address={page.address} url={page.url} />;
     }
     case "loading": {
       return <LoadingPage />;
@@ -73,7 +73,7 @@ const Popup = () => {
       try {
         backgroundReply(await browser.runtime.sendMessage("take-background-error"));
       } catch (error) {
-        setBackgroundFailure(diagnostic("take-background-error",error));
+        setBackgroundFailure(diagnostic("take-background-error", error));
       }
     };
     void readFailure();
