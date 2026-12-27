@@ -1,9 +1,8 @@
 import { browser } from "@wxt-dev/browser";
 
-import { safeDiagnostic } from "@better-judge/transport-ext";
-
 import type { AccessDecision } from "../permissions/request-access.ts";
 
+import { diagnostic } from "../domain/diagnostic.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { RETURN_MESSAGE } from "../domain/messages.ts";
 import { askBackground } from "../domain/ask-background.ts";
@@ -45,18 +44,19 @@ export const finishConnection = async (
   decision: Promise<AccessDecision>,
 ): Promise<AccessDecision> => {
   const saved = saveIntent(browser, intent);
-  const [answer, key] = await Promise.allSettled([decision, saved]);
-  if (key.status === "rejected") {
-    throw key.reason instanceof Error ? key.reason : new Error(safeDiagnostic(key.reason));
+  const [result, stored] = await Promise.allSettled([decision, saved] as const);
+  if (stored.status === "rejected") {
+    throw new Error(diagnostic("storage.session.set", stored.reason));
   }
-  if (answer.status === "fulfilled" && answer.value === "granted") {
-    await askBackground({ type: "finish-connection", requestId: key.value });
-    window.close();
-    return "granted";
+  const requestId = stored.value;
+  if (result.status === "rejected" || result.value !== "granted") {
+    await browser.storage.session.remove(requestId);
+    if (result.status === "rejected") {
+      throw new Error(diagnostic("permissions.request", result.reason));
+    }
+    return result.value;
   }
-  await browser.storage.session.remove(key.value);
-  if (answer.status === "rejected") {
-    throw answer.reason instanceof Error ? answer.reason : new Error(safeDiagnostic(answer.reason));
-  }
-  return "denied";
+  await askBackground({ type: "finish-connection", requestId });
+  window.close();
+  return result.value;
 };

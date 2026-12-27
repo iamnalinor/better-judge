@@ -1,3 +1,4 @@
+import { safeDiagnostic } from "@better-judge/transport-ext";
 import type { TabTarget } from "../domain/messages.ts";
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
@@ -6,7 +7,7 @@ import { setAutoOpen } from "../domain/auto-open.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { checkInjection } from "../injection-result.ts";
 import { detectContest } from "../popup/active-contest.ts";
-import { type Intent, type IntentStorage, readIntents } from "../storage/connection-intent.ts";
+import { type Intent, INTENT_TTL_MS, type IntentStorage, readIntents } from "../storage/connection-intent.ts";
 import { hasAccess, type OpenTabsApi, PAGE_FILE } from "./open-tabs.ts";
 
 export type ConnectionApi = OpenTabsApi & IntentStorage & SettingsStorage & {
@@ -48,22 +49,46 @@ const connect = async (api: ConnectionApi, { address, tabId, documentId }: Inten
   return true;
 };
 
-export const finishConnections = async (
-  api: ConnectionApi,
-  onError: (error: unknown) => void,
-): Promise<void> => {
-  const opened = new Set<number>();
-  for (const intent of await readIntents(api)) {
+type Receipt = { readonly expires: number; readonly error?: string };
+
+/** A grant, a write and an explicit popup request may arrive in any order. */
+export const createConnections = (api: ConnectionApi, report: (error: unknown) => void) => {
+  const receipts = new Map<string, Receipt>();
+  const process = async (intent: Intent & { key: string }, opened: Set<number>): Promise<void> => {
+    const { address, key, tabId } = intent;
+    const expires = Date.now() + INTENT_TTL_MS;
     try {
-      if (!(await hasAccess(api, hostPattern(intent.address.instance)))) {
-        continue;
+      if (!(await hasAccess(api, hostPattern(address.instance)))) {
+        return;
       }
-      await api.storage.session.remove(intent.key);
-      if (!opened.has(intent.tabId) && (await connect(api, intent))) {
-        opened.add(intent.tabId);
+      await api.storage.session.remove(key);
+      if (!opened.has(tabId) && !(await connect(api, intent))) {
+        receipts.set(key, { expires, error: "The inspected contest is no longer open" });
+        return;
       }
+      opened.add(tabId);
+      receipts.set(key, { expires });
     } catch (error) {
-      onError(error);
+      receipts.set(key, { expires, error: safeDiagnostic(error) });
+      report(error);
     }
-  }
+  };
+
+  return async (requestId?: string): Promise<void> => {
+    for (const [key, receipt] of receipts) {
+      if (receipt.expires <= Date.now()) {
+        receipts.delete(key);
+      }
+    }
+    const opened = new Set<number>();
+    for (const intent of await readIntents(api)) {
+      await process(intent, opened);
+    }
+    if (requestId !== undefined) {
+      const receipt = receipts.get(requestId);
+      if (receipt === undefined || receipt.error !== undefined) {
+        throw new Error(receipt?.error ?? "storage.session: connection-intent missing");
+      }
+    }
+  };
 };

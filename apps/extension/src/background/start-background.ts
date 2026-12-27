@@ -6,7 +6,7 @@ import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.t
 import { type Answer, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
-import { type ConnectionApi, finishConnections, replaceInTab } from "./connections.ts";
+import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
 import { hasAccess, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 
@@ -128,7 +128,8 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     pending = safeDiagnostic(error);
   };
   const enqueue = createQueue();
-  const finish = async () => await enqueue(async () => await finishConnections(api, report));
+  const processConnections = createConnections(api, report);
+  const finish = async (requestId?: string) => await enqueue(async () => await processConnections(requestId));
   bindEvents(api, enqueue, finish, report);
   const answer = createAnswer(api, {
     finishConnection: finish,

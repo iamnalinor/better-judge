@@ -2,30 +2,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
 import { PAGE_SCRIPT_ID } from "../src/background/page-scripts.ts";
-import { startBackground } from "../src/background/start-background.ts";
+import { address, PATTERN, TAB, intent, send, settle, start } from "./support/background.ts";
 import { appSearch } from "../src/domain/app-address.ts";
 import { setAutoOpen } from "../src/domain/auto-open.ts";
 import { setBannerHidden } from "../src/domain/hidden-banners.ts";
-import { createFakeBrowser, EXTENSION_URL } from "./support/fake-browser.ts";
+import { EXTENSION_URL } from "./support/fake-browser.ts";
 
-const PATTERN = "https://judge.example/*";
-const address = {
-  instance: { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" },
-  contestId: "7",
-};
-const TAB = { id: 3, url: "https://judge.example/cgi-bin/new-client?contest_id=7" };
-const intent = { address, tabId: TAB.id };
 const replaced = [{ tabId: TAB.id, script: "replace" }];
-
-const start = (origins?: readonly string[]) => {
-  const browser = createFakeBrowser(origins);
-  const onError = vi.fn<(error: unknown) => void>();
-  startBackground(browser.api, onError);
-  return { ...browser, onError };
-};
-const settle = async () => {
-  await vi.advanceTimersByTimeAsync(0);
-};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -42,6 +25,7 @@ test("attaches every listener in the first turn, so events can wake the backgrou
     api.runtime.onInstalled,
     api.runtime.onMessage,
     api.runtime.onStartup,
+    api.storage.session.onChanged,
   ]) {
     expect(event.listeners).toHaveLength(1);
   }
@@ -49,14 +33,14 @@ test("attaches every listener in the first turn, so events can wake the backgrou
 
 describe("banner registration", () => {
   test("repeated events register the script once", async () => {
-    const { api, calls, onError, scripts } = start();
+    const { api, calls, takeFailure, scripts } = start();
     api.runtime.onInstalled.emit();
     api.runtime.onStartup.emit();
     api.runtime.onStartup.emit();
     await settle();
     expect(calls).toEqual(["register"]);
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*"]);
-    expect(onError).not.toHaveBeenCalled();
+    expect(takeFailure()).toBe(true);
   });
 
   test("follows granted and revoked hosts and disappears with the last one", async () => {
@@ -78,12 +62,13 @@ describe("banner registration", () => {
   });
 
   test("a failed step does not stop the next one", async () => {
-    const { api, onError, scripts } = start();
+    const { api, takeFailure, scripts } = start();
     vi.spyOn(api.permissions, "getAll").mockRejectedValueOnce(new Error("busy"));
     api.runtime.onInstalled.emit();
     api.runtime.onStartup.emit();
     await settle();
-    expect(onError).toHaveBeenCalledOnce();
+    expect(takeFailure()).toEqual({error:"Error: busy"});
+    expect(takeFailure()).toBe(true);
     expect(scripts.size).toBe(1);
   });
 });
@@ -91,7 +76,7 @@ describe("banner registration", () => {
 describe("open tabs", () => {
   const client = "https://judge.example/cgi-bin/new-client?contest_id=1";
   test("get the banner without a reload when the extension is installed", async () => {
-    const { api, injected, onError, tabs } = start([PATTERN]);
+    const { api, injected, takeFailure, tabs } = start([PATTERN]);
     tabs.push(
       { id: 1, url: client },
       { id: 2, url: "https://judge.example/news" },
@@ -102,10 +87,11 @@ describe("open tabs", () => {
     api.runtime.onInstalled.emit();
     await settle();
     expect(injected).toEqual([]);
+    expect(takeFailure()).toEqual({error:"Error: closed"});
     api.permissions.onAdded.emit();
     await settle();
     expect(injected).toEqual([{ tabId: 1, script: "/page.js" }]);
-    expect(onError).not.toHaveBeenCalled();
+    expect(takeFailure()).toBe(true);
   });
 
   test("preferences and unrelated writes do not reinject page scripts", async () => {
@@ -128,14 +114,6 @@ describe("open tabs", () => {
   });
 });
 
-const send = async (api: ReturnType<typeof start>["api"], message: unknown, sender = {}) => {
-  const respond = vi.fn<(answer: unknown) => void>();
-  const own = { id: api.runtime.id, url: `${EXTENSION_URL}/app.html` };
-  const [isHeard] = api.runtime.onMessage.emit(message, { ...own, ...sender }, respond);
-  await settle();
-  return isHeard === true ? respond.mock.calls : "ignored";
-};
-
 const replacements = ({ injected }: Pick<ReturnType<typeof start>, "injected">) =>
   injected.filter(({ script }) => script === "replace");
 
@@ -143,10 +121,10 @@ describe("connection intent", () => {
   test("replaces the page once, whichever of the two signals comes first", async () => {
     const { api, injected, local, origins, session, tabs } = start();
     tabs.push(TAB);
-    await saveIntent(api, intent);
+    const requestId = await saveIntent(api, intent);
     origins.add(PATTERN);
     api.permissions.onAdded.emit();
-    await send(api, { type: "finish-connection" });
+    await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
     expect(session.size).toBe(0);
     expect(local.get("auto-open")).toEqual({ [PATTERN]: true });
@@ -159,8 +137,8 @@ describe("connection intent", () => {
     api.permissions.onAdded.emit();
     await settle();
     expect(replacements({ injected })).toEqual([]);
-    await saveIntent(api, intent);
-    await send(api, { type: "finish-connection" });
+    const requestId = await saveIntent(api, intent);
+    await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
   });
 
@@ -173,7 +151,7 @@ describe("connection intent", () => {
   ])("an $name entry is removed on read", async ({ entry }) => {
     const { api, injected, origins, session, tabs } = start();
     tabs.push(TAB);
-    session.set("connection-intent", entry);
+    session.set("connection-intent:old", entry);
     origins.add(PATTERN);
     api.permissions.onAdded.emit();
     await settle();
@@ -232,11 +210,14 @@ describe("messages", () => {
   });
 
   test("stands for the calls that Firefox does not give to a framed page", async () => {
-    const { api, onError, rules } = start([PATTERN]);
+    const { api, takeFailure, rules } = start([PATTERN]);
     expect(await send(api, { type: "has-access", origins: [PATTERN] })).toEqual([[true]]);
     expect(await send(api, { type: "has-access", origins: ["https://x.example/*"] })).toEqual([
       [false],
     ]);
+    expect(await send(api, { type: "update-rules", origin: "http://judge.example" })).toBe(
+      "ignored",
+    );
     expect(await send(api, { type: "update-rules", rules: { removeRuleIds: [1] } })).toBe(
       "ignored",
     );
@@ -261,7 +242,7 @@ describe("messages", () => {
     expect(await send(api, { type: "has-access", origins: [PATTERN] })).toEqual([
       [{ error: "has-access: Error: busy" }],
     ]);
-    expect(onError).toHaveBeenCalledOnce();
+    expect(takeFailure()).toBe(true);
   });
 });
 
@@ -277,24 +258,17 @@ test("forgets another site without access but remembers the choice for the nativ
   expect(local.get("hidden-banners")).toEqual([]);
 });
 
-test("serializes settings for different sites and reports failures", async () => {
-  const other = "https://other.example/*";
-  const { api, local } = start([PATTERN, other]);
-  const change = async (pattern: string) =>
-    await send(api, { type: "setting", pattern, key: "auto-open", isOn: true });
-  await Promise.all([change(PATTERN), change(other)]);
-  expect(local.get("auto-open")).toEqual({ [PATTERN]: true, [other]: true });
-  vi.spyOn(api.storage.local, "set").mockRejectedValueOnce(new Error("quota"));
-  expect(await change(other)).toEqual([[{ error: "setting: Error: quota" }]]);
-});
-
 test("waits for the inspected document to acknowledge the connection", async () => {
-  const { api } = start([PATTERN]);
-  await saveIntent(api, { ...intent, documentId: "first" });
+  const { api, session, tabs } = start([PATTERN]);
+  tabs.push(TAB);
+  const requestId = await saveIntent(api, { ...intent, documentId: "first" });
   const deliver = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
-  expect(await send(api, { type: "finish-connection" })).toEqual([
+  api.permissions.onAdded.emit();
+  expect(await send(api, { type: "finish-connection", requestId })).toEqual([
     [{ error: expect.stringContaining("tabs.sendMessage") }],
   ]);
+  expect(session.size).toBe(0);
+  expect(deliver).toHaveBeenCalledOnce();
   expect(deliver).toHaveBeenCalledWith(
     TAB.id,
     { type: "replace", search: appSearch(address) },

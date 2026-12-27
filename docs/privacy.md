@@ -23,7 +23,7 @@ _Действует с 26 декабря 2026 года. [English version](#priva
 - Отметка последней просмотренной посылки (с привязкой к серверу, контесту и ID участника) хранится в `sessionStorage` вкладки расширения до её закрытия.
 - Список сайтов, где ты выключил кнопку «Открыть в Better Judge», хранится до её включения или отзыва доступа.
 - Выбор, на каких сайтах Better Judge открывается сам, хранится до отзыва доступа, а для `contest.solutions` до удаления расширения.
-- Для каждого запроса доступа расширение сохраняет адрес контеста и номер вкладки в `storage.session`. Запрос действует две минуты. Расширение удаляет запись при обработке ответа. Если окно закрылось раньше, просроченная запись удалится при следующем чтении или при завершении сеанса браузера.
+- Для каждого запроса доступа расширение сохраняет адрес контеста, номер вкладки, идентификатор запроса и, если доступен, идентификатор документа в `storage.session`. Запрос действует две минуты. Расширение удаляет запись при обработке ответа. Если окно закрылось раньше, просроченная запись удалится при следующем чтении или при завершении сеанса браузера.
 - Номер и название контеста, отметка о закрытой кнопке и отметка о возврате на исходный сайт хранятся в `sessionStorage` вкладки eJudge до её закрытия.
 - Открытый экран Better Judge записывается в адрес страницы после `#` и остаётся в истории браузера. Серверу эта часть адреса не отправляется.
 
@@ -66,7 +66,7 @@ The browser password manager may separately save a password for the extension pa
 - A mark of the latest seen submission (keyed by server, contest and participant ID) is kept in `sessionStorage` of the extension tab until you close it.
 - The list of sites where you turned off the “Открыть в Better Judge” button is kept until you turn it on again or revoke the access.
 - Your choice of sites where Better Judge opens by itself is kept until you revoke the access, and for `contest.solutions` until you remove the extension.
-- For each access request the extension saves the contest address and tab ID in `storage.session`. A request is valid for two minutes. The extension removes the record when it handles the response. If the popup closes first, the expired record is cleared on the next read or when the browser session ends.
+- For each access request the extension saves the contest address, tab ID, request ID and, when available, document ID in `storage.session`. A request is valid for two minutes. The extension removes the record when it handles the response. If the popup closes first, the expired record is cleared on the next read or when the browser session ends.
 - The number and title of the contest, a mark that you closed the button and a mark that you returned to the original site stay in `sessionStorage` of the eJudge tab until you close it.
 - The open screen of Better Judge is written to the page address after `#` and stays in the browser history. This part of the address is not sent to the server.
 
