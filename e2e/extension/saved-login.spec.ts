@@ -128,7 +128,7 @@ test("the page of the judge cannot read the login or send its own", async ({
     globalThis.addEventListener(
       "message",
       ({ data, ports, source }) => {
-        if (source === globalThis) {
+        if (Object.is(source, globalThis)) {
           return;
         }
         heard.push(`${JSON.stringify(data)} ${ports.length}`);
@@ -238,10 +238,10 @@ test("the popup copies exactly what Chrome exposes without a click on the judge"
   await popup.click();
   const app = await openForm(page);
   // A toolbar click need not release a password in the document. Read only presence bits.
-  const exposed = async (selector: string) =>
+  const isExposed = async (selector: string) =>
     (await look(`document.querySelector('${selector}').value !== ""`)) === true;
-  const login = (await exposed(SITE_FORM[0])) ? alice.login : "";
-  const password = (await exposed(SITE_FORM[1])) ? alice.password : "";
+  const login = (await isExposed(SITE_FORM[0])) ? alice.login : "";
+  const password = (await isExposed(SITE_FORM[1])) ? alice.password : "";
   expect(await hasLogin(app, { login, password })).toBe(true);
   await expectNoSecrets(background, app);
 });
@@ -256,6 +256,8 @@ test("the leak check sees secrets held only in the frame's replacement sessionSt
   const app = await openForm(page);
   await expectNoSecrets(background, app);
   const marker = crypto.randomUUID();
-  await app.evaluate((value) => globalThis.sessionStorage.setItem("probe", value), marker);
+  await app.evaluate((value) => {
+    globalThis.sessionStorage.setItem("probe", value);
+  }, marker);
   await expect(expectNoSecrets(background, app, [marker])).rejects.toThrow();
 });

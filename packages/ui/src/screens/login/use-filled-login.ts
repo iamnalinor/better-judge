@@ -13,10 +13,13 @@ export const useFilledLogin = (
     const filled = takeFilled?.();
     const login = loginRef.current;
     const password = passwordRef.current;
-    if (login === null || password === null || login.value !== "" || password.value !== "") {
-      return;
-    }
-    if (filled === undefined) {
+    if (
+      filled === undefined ||
+      login === null ||
+      password === null ||
+      login.value !== "" ||
+      password.value !== ""
+    ) {
       return;
     }
     login.value = filled.login;

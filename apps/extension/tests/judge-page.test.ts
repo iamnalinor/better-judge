@@ -241,12 +241,13 @@ describe("sign-in form", () => {
     { name: "a form with the login only", body: form("student", ""), password: "" },
     {
       name: "only visible inputs of the contest form",
-      body:
-        '<form><input name="login"><input type="password" name="password"></form>' +
-        form("student", "s3cret").replace(
-          '<input type="text"',
-          '<input type="hidden" name="login" value="x"><input type="text"',
-        ),
+      body: `<form><input name="login"><input type="password" name="password"></form>${form(
+        "student",
+        "s3cret",
+      ).replace(
+        '<input type="text"',
+        '<input type="hidden" name="login" value="x"><input type="text"',
+      )}`,
       password: "s3cret",
     },
   ])("reads $name", ({ body, password }) => {

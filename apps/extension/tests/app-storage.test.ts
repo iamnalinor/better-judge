@@ -155,11 +155,11 @@ describe("storage of the app", () => {
   test("enumerates the complete memory store and clears it", () => {
     const storage = createMemoryStorage();
     storage.setItem("marker", "value");
-    expect(storage.length).toBe(1);
+    expect(storage).toHaveLength(1);
     expect(storage.key(0)).toBe("marker");
     expect(storage.key(1)).toBeNull();
     storage.clear();
-    expect(storage.length).toBe(0);
+    expect(storage).toHaveLength(0);
     expect(storage.getItem("marker")).toBeNull();
   });
 

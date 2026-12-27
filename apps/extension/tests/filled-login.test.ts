@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
 import { appSearch } from "../src/domain/app-address.ts";
 import { createHandover } from "../src/page/login-handover.ts";
 import { address, PATTERN, send, start, TAB } from "./support/background.ts";
 import { EXTENSION_URL } from "./support/fake-browser.ts";
+
 const frame = { url: `${EXTENSION_URL}/app.html`, frameId: 2 };
 const LOGIN = { login: "student", password: "s3cret" };
 beforeEach(() => {

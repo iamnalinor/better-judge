@@ -267,13 +267,13 @@ test("waits for the inspected document to acknowledge the connection", async () 
   const { api, session, tabs } = start([PATTERN]);
   tabs.push(TAB);
   const requestId = await saveIntent(api, { ...intent, documentId: "first" });
-  const hasDelivered = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
+  const delivery = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
   api.permissions.onAdded.emit();
   expect(await send(api, { type: "finish-connection", requestId })).toEqual([
     [{ error: expect.stringContaining("tabs.sendMessage") as unknown }],
   ]);
   expect(session.size).toBe(0);
-  expect(hasDelivered).toHaveBeenCalledExactlyOnceWith(
+  expect(delivery).toHaveBeenCalledExactlyOnceWith(
     TAB.id,
     { type: "replace", search: appSearch(address) },
     { documentId: "first" },
