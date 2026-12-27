@@ -63,6 +63,16 @@ export const parseParticipantPage = (
     return { problem: "path" };
   }
   const numbers = new Set(url.searchParams.getAll("contest_id"));
+  // A pasted Better Judge link can carry the contest only in its route.
+  const route =
+    /^#\/contests\/(\d+)(?:\/(?:standings|(?:problem|runs)(?:\/\d+)?))?\/?(?:\?.*)?$/u.exec(
+      url.hash,
+    );
+  if (route?.[1] !== undefined) {
+    numbers.add(route[1]);
+  } else if (url.hash.startsWith("#/contests/")) {
+    return { problem: "contest" };
+  }
   const [contestId] = numbers;
   if (numbers.size > 1 || (contestId !== undefined && parseContestId(contestId) === undefined)) {
     return { problem: "contest" };

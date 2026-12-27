@@ -65,3 +65,22 @@ test("the loading screen offers to close the popup", async () => {
   await user.click(screen.getByRole("button", { name: "Понятно" }));
   expect(close).toHaveBeenCalledOnce();
 });
+
+test("opens only the contest number from a short route and rejects conflicting numbers", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("close", vi.fn());
+  render(
+    <BrowserOperations>
+      <UnknownPage />
+    </BrowserOperations>,
+  );
+  const input = screen.getByRole("textbox");
+  await user.type(input, "judge.example/new-client?contest_id=8#/contests/7/problem/2{Enter}");
+  await screen.findByText(/Проверь номер/u);
+  expect(create).not.toHaveBeenCalled();
+  await user.clear(input);
+  await user.type(input, "judge.example/new-client?SID=private#/contests/7/problem/2{Enter}");
+  expect(create).toHaveBeenCalledExactlyOnceWith({
+    url: "https://judge.example/new-client?contest_id=7",
+  });
+});
