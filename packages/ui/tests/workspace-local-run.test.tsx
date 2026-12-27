@@ -1,7 +1,6 @@
-import { hydrateRoot } from "react-dom/client";
-import { useIsWideViewport } from "../src/screens/workspace/use-workspace-state.ts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +10,7 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { ProblemWorkspace } from "@better-judge/ui/screens";
 
+import { useIsWideViewport } from "../src/screens/workspace/use-workspace-state.ts";
 import { WorkspacePanes } from "../src/screens/workspace/workspace-layout.tsx";
 import {
   createMockProvider,
@@ -435,7 +435,9 @@ describe("workspace shared LocalRunPanel integration", () => {
     });
     expect(await within(output).findByText("4")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Повторить" }));
-    await waitFor(() => expect(screen.queryByText("Error: HTTP 503")).toBeNull());
+    await waitFor(() => {
+      expect(screen.queryByText("Error: HTTP 503")).toBeNull();
+    });
     expect(status).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("textbox", { name: "Редактор кода" })).toBe(editor);
     expect(within(output).getByText("4")).toBeVisible();
@@ -636,7 +638,7 @@ const mockWidth = (initial: number) => {
     resize: (next: number) => {
       act(() => {
         width = next;
-        for (const listener of [...listeners]) {
+        for (const listener of listeners) {
           listener();
         }
       });
@@ -653,15 +655,17 @@ it("reserves editor space without overwriting the preferred width", async () => 
     fireEvent.click(screen.getByRole("button", { name: "Свернуть список задач" }));
     fireEvent.click(screen.getByRole("button", { name: "Развернуть список задач" }));
     const list = () => screen.getByRole("separator", { name: "Изменить ширину списка задач" });
-    for (const width of [1024, 1023, 1024, 1440]) {
+    const checkDesktop = (width: number, size: string) => {
       viewport.resize(width);
       expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
-      if (width >= 1024) {
-        const size = width === 1024 ? "356" : "480";
-        expect(list()).toHaveAttribute("aria-valuemax", size);
-        expect(list()).toHaveAttribute("aria-valuenow", size);
-      }
-    }
+      expect(list()).toHaveAttribute("aria-valuemax", size);
+      expect(list()).toHaveAttribute("aria-valuenow", size);
+    };
+    checkDesktop(1024, "356");
+    viewport.resize(1023);
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
+    checkDesktop(1024, "356");
+    checkDesktop(1440, "480");
     app.dispose();
   } finally {
     viewport.restore();
@@ -699,7 +703,7 @@ it.each([390, 1400])(
         isWide={useIsWideViewport()}
         onPickProblem={vi.fn()}
         problems={[]}
-        renderStatement={(size) => String(size)}
+        renderStatement={String}
         sidebar={{
           results: new Map(),
           unavailable: new Set(),
@@ -720,12 +724,12 @@ it.each([390, 1400])(
       vi.stubGlobal("localStorage", storage);
       storage.setItem("bj:workspace-split", JSON.stringify({ stmtW: 390 }));
       mockWidth(width);
-      const root = await act(async () =>
-        hydrateRoot(container, <Layout />, { onRecoverableError }),
-      );
+      const root = await act(() => hydrateRoot(container, <Layout />, { onRecoverableError }));
       expect(onRecoverableError).not.toHaveBeenCalled();
       expect(container.textContent).toContain(width === 390 ? "undefined" : "390");
-      act(() => root.unmount());
+      act(() => {
+        root.unmount();
+      });
     } finally {
       vi.unstubAllGlobals();
       vi.restoreAllMocks();

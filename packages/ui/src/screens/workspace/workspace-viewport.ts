@@ -2,25 +2,25 @@ import { useMemo, useSyncExternalStore } from "react";
 
 const noop = (): void => undefined;
 
-const mediaStore = (query: string, fallback: boolean) => {
+const mediaStore = (query: string, isDefault: boolean) => {
   const media = typeof matchMedia === "function" ? matchMedia(query) : undefined;
   return {
     subscribe: (notify: () => void) => {
       media?.addEventListener("change", notify);
       return () => media?.removeEventListener("change", notify);
     },
-    snapshot: () => media?.matches ?? fallback,
-    server: () => fallback,
+    snapshot: () => media?.matches ?? isDefault,
+    server: () => isDefault,
   };
 };
 
-export const useWorkspaceMedia = (query: string, fallback: boolean): boolean => {
-  const store = useMemo(() => mediaStore(query, fallback), [query, fallback]);
+export const useMatchesWorkspaceMedia = (query: string, isDefault: boolean): boolean => {
+  const store = useMemo(() => mediaStore(query, isDefault), [query, isDefault]);
   return useSyncExternalStore(store.subscribe, store.snapshot, store.server);
 };
 
 const subscribe = () => noop;
-export const useClientLayout = (): boolean =>
+export const useIsClientLayout = (): boolean =>
   useSyncExternalStore(
     subscribe,
     () => true,

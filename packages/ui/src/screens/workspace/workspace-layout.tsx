@@ -14,8 +14,8 @@ import {
   type SplitSizes,
 } from "./drafts.ts";
 import { useWorkspaceHeight, workspaceBounds } from "./workspace-bounds.ts";
-import { useClientLayout, useWorkspaceMedia } from "./workspace-viewport.ts";
 import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
+import { useIsClientLayout, useMatchesWorkspaceMedia } from "./workspace-viewport.ts";
 
 type WorkspacePanesProps = {
   readonly isWide: boolean;
@@ -122,13 +122,13 @@ const ResizableSidebar = ({
       {isListOpen ? (
         <BoundSplitter
           ariaLabel="Изменить ширину списка задач"
+          maxSize={maxWidth}
           onChange={onChange}
           onCommit={onCommit}
           onDragState={setIsResizing}
           onReset={onReset}
           orientation="vertical"
           pane="listW"
-          maxSize={maxWidth}
           value={width}
         />
       ) : (
@@ -200,7 +200,7 @@ const useSplitSizes = () => {
     };
   };
 
-  const isClient = useClientLayout();
+  const isClient = useIsClientLayout();
   return { split: isClient ? split : DEFAULT_SPLIT, controls };
 };
 
@@ -217,8 +217,8 @@ export const WorkspacePanes = ({
 }: WorkspacePanesProps): JSX.Element => {
   const { dimensions, mainRef } = useWorkspaceHeight(isWide);
   const [listChoice, setListChoice] = useState<boolean>();
-  const defaultOpen = useWorkspaceMedia("(min-width: 1280px)", false);
-  const isListOpen = listChoice ?? defaultOpen;
+  const isDefaultOpen = useMatchesWorkspaceMedia("(min-width: 1280px)", false);
+  const isListOpen = listChoice ?? isDefaultOpen;
   const { split, controls } = useSplitSizes();
   const { maxStatement, maxBottom, maxList, listWidth } = workspaceBounds(
     dimensions,
@@ -240,6 +240,7 @@ export const WorkspacePanes = ({
         <ResizableSidebar
           isListOpen={isListOpen}
           {...controls("listW")}
+          maxWidth={maxList}
           onPickProblem={onPickProblem}
           onToggle={() => {
             setListChoice(!isListOpen);
@@ -247,7 +248,6 @@ export const WorkspacePanes = ({
           problems={problems}
           sidebar={sidebar}
           width={listWidth}
-          maxWidth={maxList}
           {...(activeProblemId !== undefined && { activeProblemId })}
         />
       ) : (

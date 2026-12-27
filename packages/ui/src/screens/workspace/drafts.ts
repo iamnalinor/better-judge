@@ -47,6 +47,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const buildDraftKey = (ref: ContestRef, problemId: ProblemId, userId: string): string =>
   workspaceKey("draft", ref, problemId, userId);
 
+const storedCode = (code: string, record: Record<string, unknown>): ProblemDraft => {
+  if (record["version"] === undefined && code === LEGACY_PYTHON_STARTER) {
+    return { code: STARTER_TEMPLATES.python, isStarter: true };
+  }
+  return { code, ...(record["isStarter"] === true && { isStarter: true }) };
+};
+
 export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
   try {
     const raw = readWorkspaceItem(storageKey);
@@ -59,11 +66,8 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
     }
     const rawLang = parsed["languageId"];
     const rawFamily = parsed["uploadedFamily"];
-    const isLegacyStarter =
-      parsed["version"] === undefined && parsed["code"] === LEGACY_PYTHON_STARTER;
     return {
-      code: isLegacyStarter ? STARTER_TEMPLATES.python : parsed["code"],
-      ...((isLegacyStarter || parsed["isStarter"] === true) && { isStarter: true }),
+      ...storedCode(parsed["code"], parsed),
       ...(typeof rawLang === "string" && rawLang.length > 0 && { languageId: languageId(rawLang) }),
       ...(isLanguageFamily(rawFamily) && { uploadedFamily: rawFamily }),
     };
