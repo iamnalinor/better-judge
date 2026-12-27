@@ -1,6 +1,6 @@
 // Usage: node run.mjs chromium|firefox <browser binary>. See README.md.
 import { Buffer } from "node:buffer";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -10,11 +10,12 @@ import path from "node:path";
 import process from "node:process";
 import { clearTimeout, setTimeout } from "node:timers";
 
+import { launchChromium, launchFirefox } from "./browsers.mjs";
+
 /** @typedef {import("node:http").IncomingMessage} Request */
 /** @typedef {import("node:http").ServerResponse} Response */
 /** @typedef {{ url: URL, id: string, body: Buffer, request: Request, response: Response }} Context */
 /** @typedef {{ id: number, requests: number }} SocketRecord */
-/** @typedef {{ id?: number, type?: string, message?: string }} BidiMessage */
 
 const [name, binary] = process.argv.slice(2);
 if (binary === undefined || (name !== "chromium" && name !== "firefox")) {
@@ -234,94 +235,22 @@ secure.listen(9102, "127.0.0.1");
 
 /** @type {(() => void)[]} */
 const cleanups = [];
-/** @type {(child: import("node:child_process").ChildProcess) => void} */
-const watch = (child) => {
-  child.once("error", report.reject);
-  child.once("exit", (code) => {
-    report.reject(new Error(`The browser exited with code ${String(code)} before the report`));
-  });
-  cleanups.push(() => {
-    child.kill();
-  });
-};
-
-/** @type {(endpoint: string) => Promise<(method: string, params: unknown) => Promise<void>>} */
-const connectBidi = async (endpoint) => {
-  const socket = new WebSocket(`${endpoint}/session`);
-  cleanups.push(() => {
-    socket.close();
-  });
-  socket.addEventListener("close", () => {
-    report.reject(new Error("Firefox closed the WebDriver BiDi connection"));
-  });
-  await new Promise((resolve) => {
-    socket.addEventListener("open", resolve);
-  });
-  /** @type {Map<number | undefined, PromiseWithResolvers<BidiMessage>>} */
-  const pending = new Map();
-  socket.addEventListener("message", ({ data }) => {
-    /** @type {unknown} */
-    const value = JSON.parse(String(data));
-    const message = /** @type {BidiMessage} */ (value);
-    pending.get(message.id)?.resolve(message);
-  });
-  return async (method, params) => {
-    const id = pending.size + 1;
-    /** @type {PromiseWithResolvers<BidiMessage>} */
-    const reply = Promise.withResolvers();
-    pending.set(id, reply);
-    socket.send(JSON.stringify({ id, method, params }));
-    const { type, message = "unknown error" } = await reply.promise;
-    if (type === "error") {
-      throw new Error(`${method}: ${message}`);
-    }
-  };
-};
-
-const launchFirefox = async () => {
-  const child = spawn(
-    binary,
-    ["--headless", "--no-remote", "--profile", work, "--remote-debugging-port", "9222"],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
-  watch(child);
-  /** @type {PromiseWithResolvers<string>} */
-  const endpoint = Promise.withResolvers();
-  let text = "";
-  child.stderr.on("data", (data) => {
-    text += String(data);
-    const match = /WebDriver BiDi listening on (ws:\S+)/u.exec(text);
-    if (match?.[1] !== undefined) {
-      endpoint.resolve(match[1]);
-    }
-  });
-  const call = await connectBidi(await endpoint.promise);
-  await call("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
-  await call("webExtension.install", { extensionData: { type: "path", path: extension } });
-};
-
-const launchChromium = () => {
-  const child = spawn(
-    binary,
-    [
-      "--headless=new",
-      "--no-first-run",
-      `--user-data-dir=${work}/profile`,
-      "--ignore-certificate-errors",
-      `--disable-extensions-except=${extension}`,
-      `--load-extension=${extension}`,
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
-  watch(child);
-};
 
 const launch = async () => {
+  const options = {
+    binary,
+    extension,
+    fail: report.reject,
+    /** @type {(cleanup: () => void) => void} */
+    onCleanup: (cleanup) => {
+      cleanups.push(cleanup);
+    },
+    work,
+  };
   if (name === "firefox") {
-    await launchFirefox();
+    await launchFirefox(options);
   } else {
-    launchChromium();
+    launchChromium(options);
   }
   return await report.promise;
 };

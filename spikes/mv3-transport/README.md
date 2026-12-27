@@ -34,7 +34,7 @@ Each drop uses HTTP or HTTPS and ends with FIN or RST. The `arrivals` array has 
 
 ## Results
 
-The committed files come from Chromium 156 and Firefox 162.0 on Linux. They were recorded before the scripts were split into smaller functions and before the cookie and binary checks became stricter, so their `cookie-*` fields hold the header itself. Later runs used Chrome for Testing 159 and the official Firefox 162.0 build on Linux.
+The committed files come from Chromium 156 and Firefox 162.0 on Linux. The Chromium file comes from the current scripts. The Firefox file was recorded before they were split into smaller functions and before the cookie and binary checks became stricter, so its `cookie-*` fields hold the header itself. Later runs used Chrome for Testing 159 and the official Firefox 162.0 build on Linux.
 
 These results are the same in the committed files and the later runs.
 
