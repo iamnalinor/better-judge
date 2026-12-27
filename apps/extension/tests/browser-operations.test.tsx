@@ -29,12 +29,6 @@ vi.mock("@wxt-dev/browser", () => {
   };
 });
 
-vi.mock("@better-judge/ui", async () => ({
-  // eslint-disable-next-line import-x/no-relative-packages -- Exercise the real panel without loading the editor and runner in jsdom.
-  ...(await import("../../../packages/ui/src/kit/feedback/error-panel.tsx")),
-  Button: "button",
-}));
-
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
