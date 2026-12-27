@@ -61,6 +61,16 @@ const useIsHorizontal = (layout: {
 
 type PinTargets = Pick<StandingsPins, "headRef" | "meRef" | "tableRef">;
 
+const watchHeaders = (head: HTMLElement | null, schedule: () => void): ResizeObserver => {
+  const observer = new ResizeObserver(schedule);
+  for (const element of [siteHeader(), head]) {
+    if (element !== null) {
+      observer.observe(element);
+    }
+  }
+  return observer;
+};
+
 const useFixedCopies = (
   isHorizontal: boolean,
   { headRef, meRef, tableRef }: PinTargets,
@@ -107,10 +117,12 @@ const useFixedCopies = (
         frame = requestAnimationFrame(measure);
       }
     };
+    const observer = watchHeaders(headRef.current, schedule);
     schedule();
     globalThis.addEventListener("scroll", schedule, { passive: true });
     globalThis.addEventListener("resize", schedule);
     return () => {
+      observer.disconnect();
       cancelAnimationFrame(frame);
       globalThis.removeEventListener("scroll", schedule);
       globalThis.removeEventListener("resize", schedule);

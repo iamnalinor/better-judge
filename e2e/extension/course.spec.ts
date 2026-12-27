@@ -133,3 +133,25 @@ test("the first course failure recovers deadlines, title and variant without rel
     site.close();
   }
 });
+
+test("the course title leaves the choice of task to the variant", async ({
+  context,
+  extensionUrl,
+  judge,
+}) => {
+  const site = await startCourseSite(judge, { ...DEADLINES["more-than-a-day"], skipFirst: true });
+  try {
+    const app = await context.newPage();
+    await openCourse(app, extensionUrl, site.origin);
+    await expect(app.getByRole("button", { name: /^8 /u })).toBeVisible();
+    await app.getByRole("link", { name: "Результаты" }).click();
+    const header = app.locator("[data-site-header]");
+    const title = header.getByRole("link", { name: /Массивы и строки/u });
+    await expect(title).toHaveAttribute("href", `#/contests/${full.id}`);
+    await title.click();
+    await expect(app.getByRole("tabpanel", { name: "Описание" })).toBeVisible();
+    await expect(app.getByRole("button", { name: /^7 /u })).toHaveCount(0);
+  } finally {
+    site.close();
+  }
+});

@@ -15,6 +15,7 @@ export type CoursePage = {
   /** Time to the deadline in milliseconds, negative once it has passed. */
   readonly untilDeadline?: number;
   readonly isDown?: boolean;
+  readonly skipFirst?: boolean;
   /** Name of the homework in the list of contests. */
   readonly title?: string;
   /** Adds a student to the group. */
@@ -55,8 +56,8 @@ const moscowTime = (at: number): string => {
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""} ${date.getUTCFullYear()} ${time} MSK`;
 };
 
-const row = (name: string, marks: readonly (string | undefined)[]): string => {
-  const cells = ["7", "11"].map((task, index) => {
+const row = (name: string, marks: readonly (string | undefined)[], first = "7"): string => {
+  const cells = [first, "11"].map((task, index) => {
     const mark = marks[index];
     const icon = mark === undefined ? "" : `<abbr><img src="/img/${mark}.svg"></abbr>`;
     return `<td>${task}</td><td class="dot">${icon}</td>`;
@@ -88,7 +89,7 @@ const coursePage = (url: string, state: CoursePage): string | undefined => {
     case "/hse/2610/": {
       return groupPage(
         state,
-        row("Тестов А. Б.", ["ok"]) +
+        row("Тестов А. Б.", ["ok"], state.skipFirst === true ? "8" : "7") +
           row("Примеров Х. Я.", ["ac", "rj"]) +
           row("Образцова В. Г.", ["ok", "ok"]) +
           (state.newcomer === undefined ? "" : row(state.newcomer, [])),

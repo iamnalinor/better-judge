@@ -74,7 +74,7 @@ const ContestLink = ({
 }) => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  const first = problems[0];
+
   return (
     <>
       <span aria-hidden="true" className="hidden text-faint lg:inline">
@@ -85,11 +85,11 @@ const ContestLink = ({
           className="flex min-w-0 items-baseline gap-2 rounded-md transition-opacity hover:opacity-75"
           onFocus={preloadMonaco}
           onMouseEnter={preloadMonaco}
-          title={first === undefined ? title : `К задаче ${first.shortName}. ${first.title}`}
+          title={title}
           to={
-            first === undefined
+            problems.length === 0
               ? contestHref.runs(router.basePath, contestId)
-              : contestHref.problem(router.basePath, contestId, first.id)
+              : contestHref.problem(router.basePath, contestId)
           }
         >
           <span className="hidden font-semibold text-muted lg:inline">{contestId}</span>
@@ -136,15 +136,13 @@ export const HeaderBar = ({ contestId, contestTitle }: HeaderBarProps) => {
             />
           </div>
         )}
-        <div className="flex items-center gap-x-3 justify-self-end md:col-start-3 md:row-start-1 lg:gap-x-5">
-          <DeadlineBadge className="hidden xl:flex" {...contestProps} />
-          <div className="flex items-center gap-2">
+        <div className="contents xl:col-start-3 xl:row-start-1 xl:flex xl:items-center xl:justify-self-end xl:gap-x-5">
+          <DeadlineBadge className="col-span-full flex pb-1 xl:pb-0" {...contestProps} />
+          <div className="col-start-2 row-start-1 flex items-center justify-self-end gap-2 md:col-start-3">
             <AccountMenu {...contestProps} />
             <ThemeToggle />
           </div>
         </div>
-        {/* A penalty label is too long to share a narrow row with the tabs and the account. */}
-        <DeadlineBadge className="col-span-full flex pb-1 xl:hidden" {...contestProps} />
       </div>
     </header>
   );
