@@ -141,7 +141,9 @@ const clickReturn = async (firefox: Firefox, helper: string) => {
   await clickBrowser(firefox, "#judge-tab");
   await expect.poll(async () => await popupText(firefox)).toBe("");
   await clickBrowser(firefox, `#${WIDGET}-BAP`);
-  await expect.poll(async () => await popupText(firefox)).toContain("Вернуться на сайт");
+  await expect
+    .poll(async () => await popupText(firefox))
+    .toContain("Вернуться на оригинальный eJudge");
   // Marionette watches the helper tab. The native confirm belongs to the popup instead.
   await firefox.runInChrome(`
     window.returnPrompt = null;
@@ -152,7 +154,7 @@ const clickReturn = async (firefox: Firefox, helper: string) => {
     };
     Services.obs.addObserver(observe, "common-dialog-loaded");
   `);
-  await clickPopup(firefox, "Вернуться на сайт");
+  await clickPopup(firefox, "Вернуться на оригинальный eJudge");
 };
 
 test("granting access on a short address opens the app and the popup returns to eJudge", async ({

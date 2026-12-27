@@ -94,6 +94,6 @@ export const returnToSite = async (
   page: Page,
 ): Promise<void> => {
   const popup = await openPopup(context, background, page);
-  await expect.poll(popup.text).toContain("Вернуться на сайт");
+  await expect.poll(popup.text).toContain("Вернуться на оригинальный eJudge");
   await popup.click();
 };
