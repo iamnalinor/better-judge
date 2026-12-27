@@ -54,9 +54,6 @@ const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknow
     void offerApp(address);
   }
 };
-const isBroadPattern = (pattern: unknown): boolean =>
-  typeof pattern === "string" && (pattern === "<all_urls>" || pattern.includes("://*"));
-
 const isCurrentLifetime = (lifetime: AbortController, revision?: number): boolean =>
   !lifetime.signal.aborted &&
   tab.lifetime === lifetime &&
@@ -73,42 +70,28 @@ const restoreOrOffer = async (): Promise<void> => {
   }
 };
 
+const hasPageAccess = async (lifetime: AbortController, revision?: number): Promise<boolean> => {
+  try {
+    if ((await browser.runtime.sendMessage("check-page-access")) === true) {
+      return isCurrentLifetime(lifetime, revision);
+    }
+  } catch (error) {
+    void reportStartupError("check-page-access", error);
+  }
+  if (isCurrentLifetime(lifetime)) {
+    revoke();
+  }
+  return false;
+};
+
 const resume = async (): Promise<void> => {
   const { lifetime } = tab;
   const revision = (tab.revision += 1);
   document.querySelector(BANNER_TAG)?.remove();
-  try {
-    const hasPermission = (await browser.runtime.sendMessage("check-page-access")) === true;
-    if (!isCurrentLifetime(lifetime, revision)) {
-      return;
-    }
-    if (!hasPermission) {
-      revoke();
-      return;
-    }
-    await restoreOrOffer();
-  } catch (error) {
-    if (isCurrentLifetime(lifetime)) {
-      revoke();
-    }
-    void reportStartupError("check-page-access", error);
+  if (!(await hasPageAccess(lifetime, revision))) {
+    return;
   }
-};
-
-const verifyAccessAfterRevoke = async (lifetime: AbortController): Promise<void> => {
-  try {
-    if (
-      (await browser.runtime.sendMessage("check-page-access")) !== true &&
-      isCurrentLifetime(lifetime)
-    ) {
-      revoke();
-    }
-  } catch (error) {
-    if (isCurrentLifetime(lifetime)) {
-      revoke();
-    }
-    void reportStartupError("check-page-access", error);
-  }
+  await restoreOrOffer();
 };
 
 export const watchBanner = (): void => {
@@ -299,19 +282,19 @@ export const handleTabMessage = (
   message: unknown,
   _sender: unknown,
   respond: (isDone: boolean) => void,
-): void => {
+): true | void => {
   if (!isRecord(message)) {
     return;
   }
   if (message["type"] === "revoke") {
-    if (message["pattern"] === hostPattern(location)) {
-      revoke();
-      respond(true);
-    } else if (isBroadPattern(message["pattern"])) {
-      void verifyAccessAfterRevoke(tab.lifetime);
-      respond(true);
-    }
-  } else if (message["type"] === "replace" || message["type"] === "return-to-site") {
+    const { lifetime } = tab;
+    const check = async (): Promise<void> => {
+      respond(!(await hasPageAccess(lifetime)));
+    };
+    void check();
+    return true;
+  }
+  if (message["type"] === "replace" || message["type"] === "return-to-site") {
     respond(hasAcceptedCommand(message));
   }
 };

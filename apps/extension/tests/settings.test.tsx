@@ -30,6 +30,7 @@ vi.mock("@wxt-dev/browser", () => {
   };
 });
 beforeEach(() => {
+  contains.mockResolvedValue(true);
   get.mockResolvedValue({});
   getAll.mockResolvedValue({ origins: ["https://judge.example/*"] });
 });
@@ -117,9 +118,10 @@ test("a stale read failure cannot replace a newer successful read", async () => 
 const removeRefused = async (isGranted: boolean) => {
   const user = userEvent.setup();
   remove.mockResolvedValue(false);
-  contains.mockResolvedValue(isGranted);
+
   render(<SettingsView />);
   const button = await screen.findByRole("button", { name: /Отозвать/u });
+  contains.mockResolvedValue(isGranted);
   if (!isGranted) {
     getAll.mockResolvedValue({ origins: [] });
   }
@@ -157,4 +159,13 @@ test("a successful write to another setting or site cannot clear a failed banner
   );
   await user.click(first);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a wildcard lists only known concrete sites including explicit switch-offs", async () => {
+  getAll.mockResolvedValueOnce({ origins: ["https://*/*", "*://*.judge.test/*"] });
+  get.mockResolvedValue({ "auto-open": { "https://course.example/*": false } });
+  render(<SettingsView />);
+  await screen.findByText("course.example");
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  expect(screen.getByRole("checkbox", { name: /автоматически/u })).toHaveProperty("checked", false);
 });

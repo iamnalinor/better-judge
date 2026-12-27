@@ -54,15 +54,12 @@ const findJudgeTabs = async ({ tabs }: OpenTabsApi): Promise<JudgeTab[]> => {
 export const isBroadPattern = (pattern: string): boolean =>
   pattern === "<all_urls>" || pattern.includes("://*");
 
-/** After revocation even the tab URL can be hidden. Each receiver checks its own pattern. */
-export const revokeTabs = async (api: OpenTabsApi, pattern: string): Promise<void> => {
-  if (!isBroadPattern(pattern) && (await hasAccess(api, pattern))) {
-    return;
-  }
+/** After revocation even the tab URL can be hidden. Ask each top document to recheck its own effective access. */
+export const revokeTabs = async (api: OpenTabsApi): Promise<void> => {
   const tabs = await api.tabs.query({});
   await Promise.allSettled(
     tabs.flatMap(({ id }) =>
-      id === undefined ? [] : [api.tabs.sendMessage(id, { type: "revoke", pattern })],
+      id === undefined ? [] : [api.tabs.sendMessage(id, { type: "revoke" }, { frameId: 0 })],
     ),
   );
 };

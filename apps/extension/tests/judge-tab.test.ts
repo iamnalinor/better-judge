@@ -167,12 +167,10 @@ test("a late banner cannot cover the app and revocation restores the site withou
   await pending;
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   expect(document.querySelector("better-judge-banner")).toBeNull();
-  handleTabMessage(
-    { type: "revoke", pattern: `${location.protocol}//${location.hostname}/*` },
-    {},
-    respond,
-  );
-  await Promise.resolve();
+  hasFlushed.mockResolvedValueOnce(false);
+  await new Promise<boolean>((resolve) => {
+    handleTabMessage({ type: "revoke" }, {}, resolve);
+  });
   expect(document.querySelector("better-judge-app,better-judge-banner")).toBeNull();
   expect(document.documentElement.style.visibility).toBe("");
 });

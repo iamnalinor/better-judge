@@ -133,3 +133,16 @@ test("refused drafts have no technical popup", async () => {
   expect(await send(api, message, app)).toEqual([[{ error: "Error: quota" }]]);
   expect(await takeFailure()).toBe(true);
 });
+
+test("broad access covers a concrete sign-in and is rechecked for the sending page", async () => {
+  const { api, local } = start(["https://*/*"]);
+  const contains = vi.spyOn(api.permissions, "contains").mockResolvedValue(true);
+  const app = { url: api.runtime.getURL("/app.html") };
+  expect(await send(api, { type: "first-sign-in", pattern: PATTERN }, app)).toEqual([[true]]);
+  expect(local.get("auto-open")).toEqual({ [PATTERN]: true });
+  const page = { url: TAB.url, tab: { id: TAB.id }, frameId: 0 };
+  expect(await send(api, "check-site-access", page)).toEqual([[true]]);
+  contains.mockResolvedValue(false);
+  expect(await send(api, "check-site-access", page)).toEqual([[false]]);
+  expect(contains).toHaveBeenLastCalledWith({ origins: [PATTERN] });
+});

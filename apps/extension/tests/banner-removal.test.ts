@@ -50,10 +50,16 @@ test("reinjection keeps one listener and revocation only removes its own banner 
   expect(messages.addListener).toHaveBeenCalledOnce();
   const receive = messages.addListener.mock.calls[0]?.[0];
   const respond = vi.fn();
-  receive?.({ type: "revoke", pattern: "https://other.example/*" }, {}, respond);
+  sendMessage.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  receive?.({ type: "revoke" }, {}, respond);
+  await vi.waitFor(() => {
+    expect(respond).toHaveBeenCalledWith(false);
+  });
   expect(banner()).not.toBeNull();
-  receive?.({ type: "revoke", pattern: hostPattern(location) }, {}, respond);
-  expect(banner()).toBeNull();
+  receive?.({ type: "revoke" }, {}, respond);
+  await vi.waitFor(() => {
+    expect(banner()).toBeNull();
+  });
   expect(messages.removeListener).toHaveBeenCalledExactlyOnceWith(receive);
   expect(changes.removeListener).toHaveBeenCalledExactlyOnceWith(
     changes.addListener.mock.calls[0]?.[0],

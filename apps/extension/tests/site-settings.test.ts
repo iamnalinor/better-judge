@@ -61,7 +61,7 @@ test.each(["startup", "removed"])(
       expect(await readHiddenBanners(api)).toEqual([]);
     });
     expect(sendMessage.mock.calls).toEqual(
-      event === "removed" ? [3, 4].map((id) => [id, { type: "revoke", pattern: first }]) : [],
+      event === "removed" ? [3, 4].map((id) => [id, { type: "revoke" }, { frameId: 0 }]) : [],
     );
     origins.add(first);
     api.permissions.onAdded.emit({ origins: [first] });

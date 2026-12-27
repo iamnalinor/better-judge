@@ -1,7 +1,7 @@
 import { type Browser, browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { AUTO_OPEN_KEY, readAutoOpen } from "../domain/auto-open.ts";
+import { AUTO_OPEN_KEY, readChoices } from "../domain/auto-open.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { webPatterns } from "../domain/sites.ts";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
@@ -16,19 +16,34 @@ export type Site = {
 };
 
 const readSites = async (): Promise<readonly Site[]> => {
-  const [{ origins = [] }, hidden, autoOpen] = await Promise.all([
+  const [{ origins = [] }, hidden, choices] = await Promise.all([
     browser.permissions.getAll(),
     readHiddenBanners(browser),
-    readAutoOpen(browser),
+    readChoices(browser),
   ]);
   const { host_permissions: builtIn = [] } =
     browser.runtime.getManifest() as Browser.runtime.ManifestV3;
-  return webPatterns(origins).map((pattern) => ({
-    pattern,
-    isAutoOpen: autoOpen.includes(pattern),
-    hasBanner: !hidden.includes(pattern),
-    isBuiltIn: builtIn.includes(pattern),
-  }));
+  const autoOpen = new Map(choices);
+  const known = webPatterns([...origins, ...builtIn, ...hidden, ...autoOpen.keys()]);
+  const sites = await Promise.all(
+    known.map(async (pattern) => {
+      if (
+        pattern.slice(0, -2).includes("*") ||
+        !(await browser.permissions.contains({ origins: [pattern] }))
+      ) {
+        return [];
+      }
+      return [
+        {
+          pattern,
+          isAutoOpen: autoOpen.get(pattern) === true,
+          hasBanner: !hidden.includes(pattern),
+          isBuiltIn: builtIn.includes(pattern),
+        },
+      ];
+    }),
+  );
+  return sites.flat();
 };
 
 /** Follows the granted hosts and the banner settings, which other pages can change too. */

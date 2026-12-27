@@ -128,8 +128,8 @@ const bindEvents = (
       }),
     );
     // Never block removal on tab loads, settings or a connection in progress.
-    for (const pattern of origins) {
-      void unattended(revokeTabs(api, pattern));
+    if (origins.length > 0) {
+      void unattended(revokeTabs(api));
     }
     sync(false);
   });
