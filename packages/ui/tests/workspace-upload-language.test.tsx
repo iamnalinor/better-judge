@@ -344,7 +344,10 @@ describe("a file uploaded before the language list", () => {
         // Expected rejection while testing read failure recovery.
       }
     });
-    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert).not.toHaveBeenCalled();
+    expect(page.notes()).toEqual([
+      'Не удалось прочитать файл "broken.py". NotReadableError: I/O error',
+    ]);
     expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
     page.close();
   });
@@ -383,6 +386,11 @@ describe("a file uploaded before the language list", () => {
     await page.user.upload(await screen.findByLabelText("Загрузить файл"), file);
     await page.deliverLanguages();
 
+    const notice = "Файл не вставлен: вы начали менять код";
+    fireEvent.change(screen.getByRole("textbox", { name: "Редактор кода" }), {
+      target: { value: "int" },
+    });
+    expect(page.notes()).toEqual([notice]);
     const typed = "int main(void) { return 42; }\n";
     fireEvent.change(screen.getByRole("textbox", { name: "Редактор кода" }), {
       target: { value: typed },
@@ -395,7 +403,7 @@ describe("a file uploaded before the language list", () => {
     });
     expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(typed);
     expect(languageButton()).toHaveAccessibleName("Язык: GNU C");
-    expect(page.notes()).toEqual([]);
+    expect(page.notes()).toEqual([notice]);
     page.close();
   });
 

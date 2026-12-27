@@ -28,7 +28,10 @@ const useLanguageSwitchNote = (): LanguageSwitchNote => {
   const { toasts } = useContestApp();
   return (language, wasStopped) => {
     const suffix = wasStopped ? ". Запуск остановлен" : "";
-    toasts.push({ title: `Язык переключён на ${formatLangDisplay(language).label}${suffix}` });
+    toasts.push({
+      shouldWrapTitle: true,
+      title: `Язык переключён на ${formatLangDisplay(language).label}${suffix}`,
+    });
   };
 };
 
@@ -69,15 +72,14 @@ const fileReadReason = (error: unknown): string => {
   if (error instanceof DOMException || error instanceof Error) {
     return [error.name, error.message].filter(Boolean).join(": ");
   }
-  return typeof error === "string" && error !== "" ? error : "Браузер не сообщил причину";
+  return typeof error === "string" ? error : "";
 };
 
-const reportReadFailure = (fileName: string, error: unknown): void => {
-  globalThis.alert(
-    redactDiagnosticSecrets(
-      `Не удалось прочитать файл ${JSON.stringify(fileName)}. ${fileReadReason(error)}`,
-    ),
-  );
+const readFailureTitle = (fileName: string, error: unknown): string => {
+  const name = JSON.stringify(redactDiagnosticSecrets(fileName));
+  const reason = redactDiagnosticSecrets(fileReadReason(error));
+  const detail = reason.trim() === "" ? "Браузер не сообщил причину" : reason;
+  return `Не удалось прочитать файл ${name}. ${detail}`;
 };
 
 type PendingRead = {
@@ -153,6 +155,7 @@ export const useFileUpload = ({
   draftKey,
   ...options
 }: Omit<UploadContext, "noteSwitch"> & { readonly draftKey: string }): FileUploadController => {
+  const { toasts } = useContestApp();
   const noteSwitch = useLanguageSwitchNote();
   const [pendingRead, setPendingRead] = useState<null | PendingRead>(null);
   const activeReadRef = useRef<null | PendingRead>(null);
@@ -192,7 +195,7 @@ export const useFileUpload = ({
       return;
     }
     if (!result.ok) {
-      reportReadFailure(file.name, result.error);
+      toasts.push({ shouldWrapTitle: true, title: readFailureTitle(file.name, result.error) });
       return;
     }
     applyUploadedContent(latestRef.current, { content: result.content, name: file.name }, active);
@@ -206,6 +209,7 @@ export const useFileUpload = ({
       }
       activeReadRef.current = null;
       setPendingRead(null);
+      toasts.push({ shouldWrapTitle: true, title: "Файл не вставлен: вы начали менять код" });
     },
     markManualLanguage: () => {
       const active = activeReadRef.current;
