@@ -23,16 +23,16 @@ export const isFrameAllowed = async (address: JudgeAddress): Promise<boolean> =>
   (await hasConfirmed({ type: "embed", search: appSearch(address) }));
 
 /** In a frame, let the background build the rules for the given origin with its own extension URL. */
-export const extensionApi: TransportApi = !isEmbedded
-  ? browser
-  : {
+export const extensionApi: TransportApi = isEmbedded
+  ? {
       permissions: {
         contains: async ({ origins }) => await hasConfirmed({ type: "has-access", origins }),
       },
       installConnectionRules: async (origin) => {
         await askBackground({ type: "update-rules", origin });
       },
-    };
+    }
+  : browser;
 
 const createSend =
   (origin: string) =>

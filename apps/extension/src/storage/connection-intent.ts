@@ -2,8 +2,8 @@ import { isInsecureUrl } from "@better-judge/transport-ext";
 
 import type { JudgeAddress } from "../domain/judge-address.ts";
 
-import { isRecord } from "../domain/messages.ts";
 import { appSearch, parseAppAddress } from "../domain/app-address.ts";
+import { isRecord } from "../domain/messages.ts";
 
 const PREFIX = "connection-intent:";
 export const INTENT_TTL_MS = 120_000;

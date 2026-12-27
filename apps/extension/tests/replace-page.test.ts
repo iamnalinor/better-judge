@@ -54,6 +54,15 @@ const expectOriginal = () => {
   expect(style.overflowY).toBe("auto");
 };
 
+test("opening the catalog removes the site query even before the first router write", () => {
+  const { send, leave } = open();
+  expect(location.search).toBe("");
+  send(ready);
+  expect(location.search).toBe("");
+  leave();
+  expectOriginal();
+});
+
 test("the deadline includes time before parsing and ignores late ready and return", () => {
   const { leave, send, onReturn } = open(9900);
   expect(style.visibility).toBe("hidden");
@@ -116,9 +125,13 @@ test("a new extension context can undo the old cover", () => {
   const { send, cover } = open();
   send({ type: "better-judge:look", title: "App", icon: "data:," });
   uncoverPage();
-  expect(document.title).not.toBe("App");
-  expectOriginal();
+  expect(document.title).toBe("Graphs");
+  expect(style.visibility).toBe("visible");
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  // Only the original context can restore the private URL, never the replacement script.
+  expect(location.search).toBe("");
   cover.restore();
+  expectOriginal();
 });
 
 test("only automatic cross-document navigation is cancelled under the app", () => {

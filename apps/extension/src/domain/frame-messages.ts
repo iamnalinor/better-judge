@@ -15,8 +15,21 @@ export type AppMessage =
 /** Scripts on the site share window.parent with us. Only allow navigation here, never privileged actions. */
 export type PageMessage = { readonly type: "better-judge:go"; readonly route: string };
 
-/** Routes of the app start with a slash, unlike the anchors of an ordinary page. */
-export const isRoute = (mark: string): boolean => /^#\/(?!\/)/u.test(mark);
+const routeParams = (route: string): URLSearchParams => new URLSearchParams(route.split("?", 2)[1]);
+
+const hasSession = (params: URLSearchParams): boolean =>
+  [...params.keys()].some((key) => /^(?:EJ)?SID$/iu.test(key));
+
+/** A route can also be the encoded destination of a sign-in. Neither may carry a session. */
+export const isRoute = (mark: string): boolean => {
+  if (!/^#\/(?!\/)/u.test(mark)) {
+    return false;
+  }
+  const params = routeParams(mark);
+  return (
+    !hasSession(params) && params.getAll("next").every((next) => !hasSession(routeParams(next)))
+  );
+};
 
 /** Contest that a route of the app belongs to. */
 export const routeContestId = (mark: string): string | undefined =>
@@ -27,6 +40,9 @@ Route for the address of the tab. The sign-in form gives way to the screen that 
 a session that screen asks to sign in anyway.
 */
 export const visibleRoute = (mark: string): string => {
+  if (!isRoute(mark)) {
+    return "#/";
+  }
   const [path, query] = mark.split("?", 2);
   const next = path === "#/login" ? new URLSearchParams(query).get("next") : null;
   const target = `#${next ?? ""}`;

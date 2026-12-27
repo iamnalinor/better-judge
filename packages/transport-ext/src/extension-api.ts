@@ -30,7 +30,7 @@ export type ExtensionApi = {
   };
 };
 
-/** Firefox frames ask the background to install rules for one origin. */
+/** Frames ask the background to install rules for one origin. */
 export type TransportApi =
   | ExtensionApi
   | (Pick<ExtensionApi, "permissions"> & {

@@ -121,6 +121,9 @@ const rememberPage = () => {
   cleanup.afterReturn?.abort();
   const { href } = location;
   const state: unknown = history.state;
+  // The catalog can mount without a router write. Drop eJudge parameters before inserting the frame.
+  const route = isRoute(location.hash) ? location.hash : "#/";
+  writeRoute(history, `${location.pathname}${route}`, false);
   const restore = (): void => {
     if (history.state === APP_STATE) {
       history.replaceState(state, "", href);

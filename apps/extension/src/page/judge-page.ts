@@ -126,6 +126,10 @@ const pageContestId = (
   return visible;
 };
 
+/** Reloads of the catalog or a contest may reach eJudge without its original query. */
+const isAppAddress = (hash: string): boolean =>
+  isRoute(hash) && (hash === "#/" || hash === "#/login" || routeContestId(hash) !== undefined);
+
 /**
 Recognizes a participant page of eJudge, or an address with a route of Better Judge. The route names
 the contest that the user sees, while the page under the app can show another one. The session identifier in the page address is never read or copied.
@@ -140,7 +144,7 @@ export const readJudgePage = (
   if (
     instance === undefined ||
     JURY_PATH.test(url.pathname) ||
-    !(hasJudgeMarkup(page, url) || isRoute(url.hash))
+    !(hasJudgeMarkup(page, url) || isAppAddress(url.hash))
   ) {
     return undefined;
   }

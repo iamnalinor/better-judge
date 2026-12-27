@@ -91,6 +91,7 @@ describe("judge page", () => {
   });
 
   test.each([
+    ["foreign route", `${CLIENT}#/settings`, createPage("CRM", "")],
     ["CRM field", CLIENT, createPage("CRM [Client]", '<input name="contest_id" value="4">')],
     ["one link", CLIENT, createPage("CRM", `<a href="${CLIENT}?SID=123&action=4">Info</a>`)],
     [

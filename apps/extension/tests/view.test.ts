@@ -46,6 +46,7 @@ const SIGN_IN = "https://judge.example/cgi-bin/new-client?contest_id=7";
 describe("choice between the site and Better Judge", () => {
   test.each([
     [SIGN_IN, "sign-in"],
+    [SIGN_IN.replace("https:", "http:"), "site"],
     [`${SIGN_IN}#/contests/7`, "sign-in"],
     [`${SIGN_IN}#rules`, "site"],
     [`${SIGN_IN}#better-judge-return`, "site"],
@@ -96,6 +97,7 @@ describe("route in the address", () => {
     ["#/login?next=%2Fcontests%2F7%2Fstandings", "#/contests/7/standings"],
     ["#/login?next=%2F%2Fevil.example", "#/login?next=%2F%2Fevil.example"],
     ["#/login", "#/login"],
+    ["#/login?next=%2Fcontests%2F7%3FSID%3Dmarker", "#/"],
     ["#/contests/7/runs?tab=1", "#/contests/7/runs?tab=1"],
   ])("%s is shown as %s", (route, shown) => {
     expect(visibleRoute(route)).toBe(shown);
@@ -132,6 +134,8 @@ describe("messages between the page and the frame", () => {
     { type: "better-judge:route", route: "https://evil.example/" },
     { type: "better-judge:route", route: "#//evil.example" },
     { type: "better-judge:go", route: "/contests/7" },
+    { type: "better-judge:route", route: "#/contests/7?SID=marker" },
+    { type: "better-judge:go", route: "#/login?next=%2Fcontests%2F7%3FEJSID%3Dmarker" },
   ])("refuses %j", (message) => {
     expect(parseAppMessage(message)).toBeUndefined();
     expect(parsePageMessage(message)).toBeUndefined();

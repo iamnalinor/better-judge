@@ -58,8 +58,8 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     ["options_ui", { options_ui: { page: "options.html", open_in_tab: false } }],
     ["background", { background: {} }],
     ["background", { background: { service_worker: "missing.js", scripts: ["missing.js"] } }],
-
-    ["optional_host_permissions", { optional_host_permissions: ["https://*/*"] }],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- The wide access that the check must reject.
+    ["optional_host_permissions", { optional_host_permissions: ["https://*/*", "http://*/*"] }],
     ["permissions", { permissions: ["activeTab", "cookies"] }],
     ["extension_pages", { content_security_policy: { extension_pages: "script-src 'self'" } }],
     ["keys", { externally_connectable: { matches: ["https://*/*"] } }],

@@ -3,7 +3,12 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { connectToPage, notifyPage } from "../src/app/embedding.ts";
 
-vi.mock("@wxt-dev/browser", () => ({ browser: {} }));
+const { sendMessage } = vi.hoisted(() => ({
+  sendMessage: vi.fn<(message: unknown) => Promise<boolean>>(),
+}));
+vi.mock("@wxt-dev/browser", () => ({
+  browser: { runtime: { sendMessage }, declarativeNetRequest: {} },
+}));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -27,4 +32,19 @@ test("installing history does not signal a mounted screen, and a failed icon sti
   expect(post).not.toHaveBeenCalledWith({ type: "better-judge:ready" }, location.origin);
   notifyPage(address, "better-judge:ready");
   expect(post).toHaveBeenCalledWith({ type: "better-judge:ready" }, location.origin);
+});
+
+test("a frame requests rules by origin even when the browser exposes the rules API", async () => {
+  vi.resetModules();
+  vi.stubGlobal("parent", {});
+  sendMessage.mockResolvedValue(true);
+  const { extensionApi } = await import("../src/app/embedding.ts");
+  if (!("installConnectionRules" in extensionApi)) {
+    throw new Error("The framed client used direct network rules");
+  }
+  await extensionApi.installConnectionRules("https://judge.example");
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+    type: "update-rules",
+    origin: "https://judge.example",
+  });
 });
