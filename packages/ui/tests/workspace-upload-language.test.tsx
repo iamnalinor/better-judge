@@ -122,6 +122,27 @@ const openSlowWorkspace = async (options?: SlowWorkspaceOptions) => {
       await user.click(screen.getByRole("button", { name: /^Язык:/u }));
       await user.click(screen.getByRole("option", { name }));
     },
+    startRead: async (name: string) => {
+      const file = new File([], name);
+      const reading = Promise.withResolvers<string>();
+      const text = vi.spyOn(file, "text").mockReturnValue(reading.promise);
+      await user.upload(await screen.findByLabelText("Загрузить файл"), file);
+      expect(text).toHaveBeenCalledOnce();
+      return {
+        finish: async (content: string) => {
+          await act(async () => {
+            reading.resolve(content);
+            await reading.promise;
+          });
+        },
+        fail: async () => {
+          await act(async () => {
+            reading.reject(new DOMException("I/O error", "NotReadableError"));
+            await expect(reading.promise).rejects.toMatchObject({ name: "NotReadableError" });
+          });
+        },
+      };
+    },
     upload: async (name: string, content: string) => {
       await user.upload(await screen.findByLabelText("Загрузить файл"), new File([content], name));
       await waitFor(() => {
@@ -298,10 +319,7 @@ describe("a file uploaded before the language list", () => {
         />
       ),
     });
-    const file = new File([PYTHON], "solution.py");
-    const reading = Promise.withResolvers<string>();
-    vi.spyOn(file, "text").mockReturnValue(reading.promise);
-    await page.user.upload(await screen.findByLabelText("Загрузить файл"), file);
+    const reading = await page.startRead("solution.py");
     await page.deliverLanguages();
 
     expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
@@ -311,10 +329,7 @@ describe("a file uploaded before the language list", () => {
     });
     expect(page.submit).not.toHaveBeenCalled();
 
-    await act(async () => {
-      reading.resolve(PYTHON);
-      await reading.promise;
-    });
+    await reading.finish(PYTHON);
     expect(languageButton()).toHaveAccessibleName("Язык: Python 3");
     expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
     await page.send();
@@ -325,25 +340,75 @@ describe("a file uploaded before the language list", () => {
     page.close();
   });
 
+  it("drops a slow read when the problem changes", async () => {
+    const page = await openSlowWorkspace();
+    await page.deliverLanguages();
+    const reading = await page.startRead("slow.py");
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
+
+    await page.openProblem(/Sum/u);
+    await page.deliverLanguages(second.id);
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+    await reading.finish(PYTHON);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(
+      starterTemplate(GCC),
+    );
+    expect(loadProblemDraft(buildDraftKey(TEST_CONTEST_REF, second.id, TEST_USER.id))).toBeNull();
+
+    await page.openProblem(/A\+B/u);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(
+      starterTemplate(GCC),
+    );
+    expect(languageButton()).toHaveAccessibleName("Язык: GNU C");
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+    expect(page.notes()).toEqual([]);
+    expect(loadProblemDraft(buildDraftKey(TEST_CONTEST_REF, first.id, TEST_USER.id))).toBeNull();
+    page.close();
+  });
+
+  it.each(["first", "last"])(
+    "keeps the newer file when the older read finishes %s",
+    async (order) => {
+      const page = await openSlowWorkspace();
+      await page.deliverLanguages();
+      const older = await page.startRead("older.py");
+      const newer = await page.startRead("newer.cpp");
+
+      const isOlderFirst = order === "first";
+      await (isOlderFirst ? older.finish(PYTHON) : newer.finish(CPP));
+      expect(screen.getByRole("button", { name: "Отправить" })).toHaveProperty(
+        "disabled",
+        isOlderFirst,
+      );
+      expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(
+        isOlderFirst ? starterTemplate(GCC) : CPP,
+      );
+
+      await (isOlderFirst ? newer.finish(CPP) : older.finish(PYTHON));
+      expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(CPP);
+      expect(languageButton()).toHaveAccessibleName("Язык: GNU C++");
+      expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+      expect(page.notes()).toEqual(["Язык переключён на GNU C++"]);
+      page.close();
+    },
+  );
+
+  it("does not report a read that fails after the workspace is closed", async () => {
+    const page = await openSlowWorkspace();
+    await page.deliverLanguages();
+    const reading = await page.startRead("broken.py");
+    page.close();
+    await reading.fail();
+    expect(page.notes()).toEqual([]);
+  });
+
   it("re-enables submission when reading a file fails", async () => {
     const page = await openSlowWorkspace();
     await page.deliverLanguages();
-    const broken = new File([PYTHON], "broken.py");
-    const reading = Promise.withResolvers<string>();
-    vi.spyOn(broken, "text").mockReturnValue(reading.promise);
     const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
-
-    await page.user.upload(await screen.findByLabelText("Загрузить файл"), broken);
+    const reading = await page.startRead("broken.py");
     expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
-
-    await act(async () => {
-      reading.reject(new DOMException("I/O error", "NotReadableError"));
-      try {
-        await reading.promise;
-      } catch {
-        // Expected rejection while testing read failure recovery.
-      }
-    });
+    await reading.fail();
     expect(alert).not.toHaveBeenCalled();
     expect(page.notes()).toEqual([
       "Не удалось прочитать файл broken.py. NotReadableError: I/O error",
@@ -354,18 +419,11 @@ describe("a file uploaded before the language list", () => {
 
   it("keeps a manual language choice made while a file is still being read", async () => {
     const page = await openSlowWorkspace();
-    const file = new File([PYTHON], "solution.py");
-    const reading = Promise.withResolvers<string>();
-    vi.spyOn(file, "text").mockReturnValue(reading.promise);
-
-    await page.user.upload(await screen.findByLabelText("Загрузить файл"), file);
+    const reading = await page.startRead("solution.py");
     await page.deliverLanguages();
     await page.pickLanguage(/GNU C\+\+/u);
 
-    await act(async () => {
-      reading.resolve(PYTHON);
-      await reading.promise;
-    });
+    await reading.finish(PYTHON);
     expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(PYTHON);
     expect(languageButton()).toHaveAccessibleName("Язык: GNU C++");
     expect(page.notes()).toEqual([]);
@@ -379,11 +437,7 @@ describe("a file uploaded before the language list", () => {
 
   it("cancels a pending file read if the user edits code before it finishes", async () => {
     const page = await openSlowWorkspace();
-    const file = new File([PYTHON], "solution.py");
-    const reading = Promise.withResolvers<string>();
-    vi.spyOn(file, "text").mockReturnValue(reading.promise);
-
-    await page.user.upload(await screen.findByLabelText("Загрузить файл"), file);
+    const reading = await page.startRead("solution.py");
     await page.deliverLanguages();
 
     const notice = "Файл не вставлен: вы начали менять код";
@@ -397,10 +451,7 @@ describe("a file uploaded before the language list", () => {
     });
     expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
 
-    await act(async () => {
-      reading.resolve(PYTHON);
-      await reading.promise;
-    });
+    await reading.finish(PYTHON);
     expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(typed);
     expect(languageButton()).toHaveAccessibleName("Язык: GNU C");
     expect(page.notes()).toEqual([notice]);
@@ -630,10 +681,7 @@ it.each([
     const signal = run.mock.calls[0]?.[1];
     expect(signal?.aborted).toBe(false);
     const isSame = state === "same language";
-    const file = new File([], isSame ? "answer.cpp" : "answer.py");
-    const reading = Promise.withResolvers<string>();
-    vi.spyOn(file, "text").mockReturnValue(reading.promise);
-    await page.user.upload(screen.getByLabelText("Загрузить файл"), file);
+    const reading = await page.startRead(isSame ? "answer.cpp" : "answer.py");
     expect(page.notes()).toEqual([]);
     if (state === "finished") {
       await act(async () => {
@@ -644,10 +692,7 @@ it.each([
       await page.user.click(screen.getByRole("button", { name: "Остановить" }));
     }
     const source = isSame ? CPP : PYTHON;
-    await act(async () => {
-      reading.resolve(source);
-      await reading.promise;
-    });
+    await reading.finish(source);
     expect(signal?.aborted).toBe(aborted);
     expect(page.notes()).toEqual(notes);
     expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(source);
