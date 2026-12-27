@@ -140,7 +140,12 @@ export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
 };
 
 const openWithForm = (address: JudgeAddress): void => {
-  const filled = readSignInForm(document);
+  const current = readJudgePage(document, location.href, tabMemory)?.address;
+  if (current === undefined || appSearch(current) !== appSearch(address)) {
+    return;
+  }
+  const isMatching = !location.hash.startsWith("#/") || routeContestId(location.hash) === address.contestId;
+  const filled = isMatching && address.contestId !== undefined ? readSignInForm(document) : undefined;
   replaceWithApp(address, beginOpening(), filled);
 };
 
