@@ -29,6 +29,8 @@ export type StatusRequest = {
 };
 type LoadStatus = (request?: StatusRequest) => Promise<ContestStatus>;
 
+type PublicationFreshness = { readonly confirmedAt: number; readonly stale: boolean };
+
 export type ContestCatalogFeature = {
   readonly load: Load<readonly ContestSummary[]>;
   /** A publication may identify a course contest without confirming its title. */
@@ -58,7 +60,7 @@ wording here, so the UI can present them without interpreting the scoring model.
 */
 export type DeadlineNote = {
   /** Present only for deadlines from a separate publication, never for native judge notes. */
-  readonly publication?: { readonly confirmedAt: number; readonly stale: boolean };
+  readonly publication?: PublicationFreshness;
   /** Milliseconds since the Unix epoch. */
   readonly at: number;
   /** A missing ID makes this a contest-wide deadline. */
@@ -126,7 +128,11 @@ export type ContestSession = {
     readonly subscribe: (listener: () => void) => () => void;
     readonly snapshot: () =>
       | undefined
-      | { readonly version: number; readonly publishedVersion: number };
+      | {
+          readonly version: number;
+          readonly publishedVersion: number;
+          readonly variant?: PublicationFreshness;
+        };
     readonly selectDeadlines: (loaded: readonly DeadlineNote[]) => readonly DeadlineNote[];
     readonly retry: () => Promise<void>;
   };

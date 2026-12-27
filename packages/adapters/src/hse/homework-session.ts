@@ -95,7 +95,21 @@ const publication = ({
   subscribe,
 }: HomeworkSource): NonNullable<ContestSession["publication"]> => ({
   subscribe,
-  snapshot: () => loadGroup()?.snapshot(),
+  snapshot: () => {
+    const state = loadGroup()?.snapshot();
+    if (state === undefined) {
+      return;
+    }
+    const { version, publishedVersion } = state;
+    const entry = state.value?.homeworks.find((item) => item.contestId === session.ref.contestId);
+    const confirmedAt = entry?.variantConfirmedAt;
+    const isStale = version !== publishedVersion || entry?.variantStale === true;
+    return {
+      version,
+      publishedVersion,
+      ...(confirmedAt !== undefined && { variant: { confirmedAt, stale: isStale } }),
+    };
+  },
   retry: async () => {
     await loadGroup()?.read(undefined, true);
   },

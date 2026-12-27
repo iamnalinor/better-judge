@@ -183,3 +183,23 @@ test("waits for the longest Retry-After across ambiguous group addresses", async
   await view.variant?.load(undefined, problems);
   expect(send).toHaveBeenCalledTimes(4);
 });
+
+test("keeps the original confirmation time of a variant through partial and failed reads", async () => {
+  const { page, session, variant } = setup();
+  const view = session("1");
+  const freshness = () => view.publication?.snapshot()?.variant;
+  await variant();
+  expect(freshness()).toEqual({ confirmedAt: 0, stale: false });
+  vi.setSystemTime(3_600_000);
+  page.html = tab("1", "–", "13") + tab("2", "7");
+  expect(await variant()).toEqual(["7"]);
+  expect(freshness()).toEqual({ confirmedAt: 0, stale: true });
+  vi.setSystemTime(3_660_000);
+  page.status = 503;
+  expect(await variant()).toEqual(["7"]);
+  expect(freshness()).toEqual({ confirmedAt: 0, stale: true });
+  page.status = 200;
+  page.html = tab("1", "8") + tab("2", "7");
+  await view.publication?.retry();
+  expect(freshness()).toEqual({ confirmedAt: 3_660_000, stale: false });
+});

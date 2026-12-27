@@ -1,6 +1,7 @@
 import type { GroupPage, Homework } from "./parse-group-page.ts";
 
 type Confirmed = Homework & {
+  readonly variantStale: boolean;
   readonly deadlineStale: boolean;
   readonly deadlineConfirmedAt: number | undefined;
   readonly variantConfirmedAt: number | undefined;
@@ -25,6 +26,7 @@ function reconcile(entry: Homework, old: Confirmed | undefined, now: number): Co
     ...entry,
     deadlineAt: hasDeadline ? entry.deadlineAt : (old?.deadlineAt ?? null),
     problemNumbers: entry.problemNumbers ?? previousNumbers(old),
+    variantStale: entry.problemNumbers === null,
     deadlineStale: !hasDeadline,
     deadlineConfirmedAt,
     variantConfirmedAt,
@@ -51,7 +53,7 @@ export function confirmGroup(
     page.partial === true ||
     page.homeworks.some((entry) => !hasPublishedDeadline(entry) || entry.problemNumbers === null);
   for (const entry of old.values()) {
-    homeworks.push({ ...entry, deadlineStale: true, publishedRows: [] });
+    homeworks.push({ ...entry, variantStale: true, deadlineStale: true, publishedRows: [] });
   }
   return { url, homeworks, partial: isPartial };
 }
