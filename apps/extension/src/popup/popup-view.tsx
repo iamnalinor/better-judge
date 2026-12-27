@@ -1,57 +1,65 @@
 import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { BrandMark, BrandWordmark, Button, ErrorPanel, Sliders, Spinner } from "@better-judge/ui";
+import { isInsecureUrl, safeDiagnostic } from "@better-judge/transport-ext";
+import { Button, ErrorPanel, Sliders } from "@better-judge/ui";
 
-import type { PopupPage } from "./active-contest.ts";
-import {isInsecureUrl,safeDiagnostic} from "@better-judge/transport-ext";
 import { backgroundReply } from "../background-reply.ts";
-import {HttpsRequired} from "../permissions/https-required.tsx";
-
-import { findActivePage } from "./active-contest.ts";
+import { Brand } from "../brand.tsx";
+import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
+import { HttpsRequired } from "../permissions/https-required.tsx";
+import { findActivePage, type PopupPage } from "./active-contest.ts";
+import { Checking, CheckFailure } from "./checking.tsx";
 import { ContestFound } from "./contest-found.tsx";
 import { JuryPage, LoadingPage, SystemPage, UnknownPage } from "./no-contest.tsx";
 import { openSettings } from "./open-pages.ts";
 
-/** Usually lasts for a blink, so it fades in late. A page that is still loading takes longer. */
-const Searching = () => (
-  <p
-    className="m-0 flex flex-1 animate-[bj-fade-in_200ms_250ms_both] items-center justify-center gap-2 text-footnote text-muted"
-    role="status"
-  >
-    <Spinner size={16} />
-    Проверяю страницу
-  </p>
-);
-
-const PageScreen = ({ page }: { readonly page: PopupPage }) => {
+const PageScreen = ({ page, retry }: { readonly page: PopupPage; readonly retry: () => void }) => {
   switch (page.kind) {
-    case "contest": {
-      return isInsecureUrl(new URL(page.address.instance.origin)) ? <HttpsRequired address={page.address} originalPath={page.originalPath}/> : <ContestFound page={page} />;
-    }
-    case "jury": {
+    case "contest":
+      return isInsecureUrl(new URL(page.address.instance.origin)) ? (
+        <HttpsRequired address={page.address} originalPath={page.originalPath} />
+      ) : (
+        <ContestFound retry={retry} page={page} />
+      );
+    case "jury":
       return <JuryPage url={page.url} />;
-    }
-    case "loading": {
+    case "loading":
       return <LoadingPage />;
-    }
-    case "system": {
+    case "system":
       return <SystemPage />;
-    }
-    case "unknown": {
+    case "unknown":
       return <UnknownPage />;
+    default: {
+      const exhaustive: never = page;
+      return exhaustive;
     }
   }
 };
 
-export const PopupView = () => {
-  const [page, setPage] = useState<PopupPage>();
- const [backgroundFailure,setBackgroundFailure]=useState<string>();
- const [failure,setFailure]=useState<string>();
+const Search = ({ retry }: { readonly retry: () => void }) => {
+  const [page, setPage] = useState<PopupPage | string>();
   useEffect(() => {
     const search = async (): Promise<void> => {
-      try {setPage(await findActivePage(browser));}catch(error){setFailure(safeDiagnostic(error));}
+      try {
+        setPage(await findActivePage(browser));
+      } catch (error) {
+        setPage(safeDiagnostic(error));
+      }
     };
+    void search();
+  }, []);
+  if (page === undefined) return <Checking />;
+  if (typeof page === "string")
+    return <CheckFailure reason={page} title="Не удалось проверить страницу" retry={retry} />;
+  return <PageScreen page={page} retry={retry} />;
+};
+
+const Popup = () => {
+  const run = useBrowserOperation();
+  const [attempt, setAttempt] = useState(0);
+  const [backgroundFailure, setBackgroundFailure] = useState<string>();
+  useEffect(() => {
     const readFailure = async (): Promise<void> => {
       try {
         backgroundReply(await browser.runtime.sendMessage("take-background-error"));
@@ -60,21 +68,16 @@ export const PopupView = () => {
       }
     };
     void readFailure();
-
-    void search();
   }, []);
   return (
     <main className="flex min-h-44 w-80 flex-col gap-4 bg-paper p-4 text-ink">
       <header className="-mt-1 -mr-2 flex items-center justify-between">
-        <span className="flex items-center gap-2 text-[16px] leading-none font-bold tracking-[-0.01em]">
-          <BrandMark />
-          <span>
-            <BrandWordmark />
-          </span>
-        </span>
+        <Brand small />
         <Button
           aria-label="Настройки"
-          onClick={openSettings}
+          onClick={async () => {
+            await run("runtime.openOptionsPage", openSettings());
+          }}
           size="icon"
           title="Настройки"
           variant="ghost"
@@ -82,8 +85,38 @@ export const PopupView = () => {
           <Sliders size={18} />
         </Button>
       </header>
-      {backgroundFailure!==undefined && <ErrorPanel compact summary={backgroundFailure} title="Ошибка расширения"/>}
- {failure!==undefined ? <ErrorPanel compact summary={failure} title="Не удалось проверить страницу"/> : page === undefined ? <Searching /> : <PageScreen page={page} />}
+      {backgroundFailure !== undefined && (
+        <ErrorPanel compact summary={backgroundFailure} title="Ошибка расширения" />
+      )}
+      <div className="flex flex-1 flex-col gap-4" ref={focusPrimary}>
+        <Search
+          key={attempt}
+          retry={() => {
+            setAttempt(attempt + 1);
+          }}
+        />
+      </div>
     </main>
   );
 };
+
+/** Wait for the permission check without taking focus away from the settings button. */
+const focusPrimary = (element: HTMLDivElement | null) => {
+  if (element === null) return;
+  const focus = () => {
+    if (document.activeElement === document.body)
+      element.querySelector<HTMLElement>("input,button:not(:disabled),a")?.focus();
+  };
+  const observer = new MutationObserver(focus);
+  observer.observe(element, { childList: true, subtree: true });
+  focus();
+  return () => {
+    observer.disconnect();
+  };
+};
+
+export const PopupView = () => (
+  <BrowserOperations>
+    <Popup />
+  </BrowserOperations>
+);

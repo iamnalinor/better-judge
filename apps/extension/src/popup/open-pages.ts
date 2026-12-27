@@ -4,9 +4,9 @@ import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { ExtensionMessage } from "../domain/messages.ts";
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import {type Intent,saveIntent} from "../storage/connection-intent.ts";
-import {backgroundReply} from "../background-reply.ts";
-import {safeDiagnostic} from "@better-judge/transport-ext";
+import { type Intent, saveIntent } from "../storage/connection-intent.ts";
+import { backgroundReply } from "../background-reply.ts";
+import { safeDiagnostic } from "@better-judge/transport-ext";
 import { appSearch } from "../domain/app-address.ts";
 
 const send = async (message: ExtensionMessage): Promise<void> => {
@@ -48,4 +48,3 @@ export const finishConnection = async (
   }
   return "denied";
 };
-

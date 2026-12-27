@@ -1,4 +1,4 @@
-import { hostPattern, parseEntryUrl, participantPath } from "../domain/judge-address.ts";
+import { hostPattern, judgeInstance } from "../domain/judge-address.ts";
 
 type Target = { readonly tabId: number };
 type Tab = {
@@ -27,8 +27,7 @@ export const BANNER_TAG = "better-judge-banner";
 
 const judgePattern = (address: string): string | undefined => {
   const url = URL.parse(address);
-  const instance =
-    url === null ? undefined : parseEntryUrl(`${url.origin}${participantPath(url.pathname)}`);
+  const instance = url === null ? undefined : judgeInstance(url);
   return instance === undefined ? undefined : hostPattern(instance);
 };
 

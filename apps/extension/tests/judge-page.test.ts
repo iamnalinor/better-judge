@@ -101,6 +101,7 @@ describe("jury page", () => {
   test("ignores other sites on the same path", () => {
     expect(readJuryPage(createPage("CRM", "<p>Hello</p>"), JURY)).toBeUndefined();
     expect(readJuryPage(juryPage, CLIENT)).toBeUndefined();
+    expect(readJuryPage(juryPage, `${JURY}?contest_id=5`)).toBeUndefined();
   });
 });
 

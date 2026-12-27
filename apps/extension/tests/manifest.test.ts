@@ -154,6 +154,7 @@ test("extension public directory ships both store locales", () => {
 
 describe("remote code", () => {
   test.each([
+    "http://127.0.0.1:8090/hse/",
     '<script src="https://example.com/a.js">',
     '<script src = "https://example.com/a.js">',
     '<link href = "HTTPS://example.com/style.css">',

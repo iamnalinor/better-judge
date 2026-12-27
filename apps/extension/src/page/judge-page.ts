@@ -1,9 +1,8 @@
 import {
   type JudgeAddress,
   parseContestId,
-  parseEntryUrl,
+  judgeInstance,
   participantPageUrl,
-  participantPath,
 } from "../domain/judge-address.ts";
 
 const MEMORY_KEY = "better-judge:contest";
@@ -95,8 +94,7 @@ export const readJudgePage = (
   memory: Memory,
 ): JudgeAddress | undefined => {
   const url = new URL(href);
-  const path = participantPath(url.pathname);
-  const instance = parseEntryUrl(`${url.origin}${path}`);
+  const instance = judgeInstance(url);
   if (JURY_PATH.test(url.pathname) || instance === undefined || !hasJudgeMarkup(page, url)) {
     return undefined;
   }
@@ -120,7 +118,9 @@ export const readJuryPage = (page: Document, href: string): string | undefined =
     return undefined;
   }
   const contestId = visibleContestId(page, url);
-  if (contestId === null) { return undefined; }
+  if (contestId === null) {
+    return undefined;
+  }
   const query = contestId === undefined ? "" : `?contest_id=${contestId}`;
   return participantPageUrl(`${url.origin}${url.pathname}${query}`);
 };

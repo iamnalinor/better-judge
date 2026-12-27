@@ -23,7 +23,7 @@ export const parseEntryUrl = (raw: string): InstanceRef | undefined => {
 };
 
 /** Turns the address of a sister program, such as the jury's, into the participant one. */
-export const participantPath = (path: string): string =>
+const participantPath = (path: string): string =>
   path.replace(/\/new-(?:judge|master|register)(\.cgi)?$/u, "/new-client$1");
 
 /** eJudge contest numbers are positive integers. */
@@ -38,23 +38,33 @@ export const hostPattern = ({ origin }: InstanceRef): string => {
 
 export const judgeHost = ({ origin }: InstanceRef): string => new URL(origin).host;
 
-/**
-Address of the participant page for a typed or copied one. The scheme can be missing. Everything but
-the server and the contest is dropped, so a copied session identifier goes nowhere.
-*/
-export const participantPageUrl = (raw: string): string | undefined => {
+export const judgeInstance = (url: URL): InstanceRef | undefined =>
+  parseEntryUrl(`${url.origin}${participantPath(url.pathname)}`);
+
+export type ParticipantPage = { readonly address: JudgeAddress; readonly url: string };
+export type AddressProblem = "scheme" | "path" | "contest";
+
+/** Never forward credentials, the session, or unrelated parameters from a pasted link. */
+export const parseParticipantPage = (raw: string): ParticipantPage | AddressProblem => {
   const text = raw.trim();
-  const url = URL.parse(/^[a-z]+:\/\//iu.test(text) ? text : `https://${text}`);
-  if (url === null) {
-    return undefined;
-  }
-  const instance = parseEntryUrl(`${url.origin}${participantPath(url.pathname)}`);
-  if (instance === undefined) {
-    return undefined;
-  }
-  const contestId = parseContestId(url.searchParams.get("contest_id") ?? "");
+  const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`);
+  if (url === null || !["http:", "https:"].includes(url.protocol)) return "scheme";
+  const instance = judgeInstance(url);
+  if (instance === undefined) return "path";
+  const numbers = new Set(url.searchParams.getAll("contest_id"));
+  const [contestId] = numbers;
+  if (numbers.size > 1 || (contestId !== undefined && parseContestId(contestId) === undefined))
+    return "contest";
   const query = contestId === undefined ? "" : `?contest_id=${contestId}`;
-  return `${instance.origin}${instance.entryPath}${query}`;
+  return {
+    address: { instance, ...(contestId !== undefined && { contestId }) },
+    url: `${instance.origin}${instance.entryPath}${query}`,
+  };
+};
+
+export const participantPageUrl = (raw: string): string | undefined => {
+  const result = parseParticipantPage(raw);
+  return typeof result === "string" ? undefined : result.url;
 };
 
 export const CONTEST_SOLUTIONS: InstanceRef = {

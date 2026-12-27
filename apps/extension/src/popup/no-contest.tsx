@@ -2,25 +2,48 @@ import { type SyntheticEvent, useId, useState } from "react";
 
 import { Button, Field, TextInput } from "@better-judge/ui";
 
-import { CONTEST_SOLUTIONS, participantPageUrl } from "../domain/judge-address.ts";
+import { isInsecureUrl } from "@better-judge/transport-ext";
+import { HttpsRequired } from "../permissions/https-required.tsx";
+import { useBrowserOperation } from "../permissions/browser-operations.tsx";
+import {
+  type AddressProblem,
+  type JudgeAddress,
+  CONTEST_SOLUTIONS,
+  parseParticipantPage,
+} from "../domain/judge-address.ts";
 import { Message } from "./message.tsx";
-import { openApp, openPage } from "./open-pages.ts";
+import { openPage } from "./open-pages.ts";
+
+const problems: Record<AddressProblem, string> = {
+  path: "В адресе должно быть new-client. Скопируй его со страницы входа в контест",
+  scheme: "Укажи адрес страницы eJudge с https://",
+  contest: "Проверь номер контеста в адресе. Нужен один целый номер от 1 до 999999999",
+};
 
 /** The page is not eJudge: only the address of one can help. Access is offered on that page. */
 export const UnknownPage = () => {
   const [address, setAddress] = useState("");
-  const [hasError, setHasError] = useState(false);
+  const run = useBrowserOperation();
+  const [problem, setProblem] = useState<AddressProblem>();
+  const [blocked, setBlocked] = useState<JudgeAddress>();
+  const hasError = problem !== undefined;
   const id = useId();
   const errorId = `${id}-error`;
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const url = participantPageUrl(address);
-    if (url === undefined) {
-      setHasError(true);
+    const page = parseParticipantPage(address);
+    if (typeof page === "string") {
+      setProblem(page);
       return;
     }
-    await openPage(url);
+    if (isInsecureUrl(new URL(page.url))) {
+      setBlocked(page.address);
+      return;
+    }
+    await run("tabs.create", openPage(page.url));
   };
+  if (blocked !== undefined)
+    return <HttpsRequired address={blocked} originalPath={blocked.instance.entryPath} />;
   return (
     <>
       <Message title="Страница не похожа на eJudge">
@@ -33,7 +56,7 @@ export const UnknownPage = () => {
           id={id}
           label="Адрес страницы участника"
           {...(hasError && {
-            error: "В адресе должно быть new-client. Скопируй его со страницы входа в контест",
+            error: problems[problem],
           })}
         >
           <TextInput
@@ -46,7 +69,7 @@ export const UnknownPage = () => {
             invalid={hasError}
             onChange={(event) => {
               setAddress(event.target.value);
-              setHasError(false);
+              setProblem(undefined);
             }}
             spellCheck={false}
             value={address}
@@ -77,36 +100,41 @@ export const LoadingPage = () => (
   </>
 );
 
+const PageButton = ({ url, label }: { readonly url: string; readonly label: string }) => {
+  const run = useBrowserOperation();
+  return (
+    <Button
+      className="w-full"
+      onClick={async () => {
+        await run("tabs.create", openPage(url));
+      }}
+      variant="primary"
+    >
+      {label}
+    </Button>
+  );
+};
+
 export const SystemPage = () => (
   <>
     <Message title="Здесь нет контеста">
       Открой страницу контеста на сайте eJudge и нажми на значок ещё раз
     </Message>
-    <Button
-      className="w-full"
-      onClick={async () => {
-        await openApp({ instance: CONTEST_SOLUTIONS });
-      }}
-      variant="primary"
-    >
-      Открыть contest.solutions
-    </Button>
+    <PageButton url={CONTEST_SOLUTIONS.origin} label="Открыть contest.solutions" />
   </>
 );
 
-export const JuryPage = ({ url }: { readonly url: string }) => (
-  <>
-    <Message title="Это страница жюри">
-      Better Judge открывает контесты только для участников
-    </Message>
-    <Button
-      className="w-full"
-      onClick={async () => {
-        await openPage(url);
-      }}
-      variant="primary"
-    >
-      Открыть страницу участника
-    </Button>
-  </>
-);
+export const JuryPage = ({ url }: { readonly url: string }) => {
+  const page = parseParticipantPage(url);
+  if (typeof page === "string") return <UnknownPage />;
+  if (isInsecureUrl(new URL(url)))
+    return <HttpsRequired address={page.address} originalPath={page.address.instance.entryPath} />;
+  return (
+    <>
+      <Message title="Это страница жюри">
+        Better Judge открывает контесты только для участников
+      </Message>
+      <PageButton url={url} label="Открыть страницу участника" />
+    </>
+  );
+};

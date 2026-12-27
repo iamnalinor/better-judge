@@ -19,8 +19,11 @@ const appUrl = `${EXTENSION_URL}/app.html${appSearch(address)}`;
 const start = (origins?: readonly string[]) => {
   const browser = createFakeBrowser(origins);
   const execute = browser.api.scripting.executeScript;
-  vi.spyOn(browser.api.scripting,"executeScript").mockImplementation(async (injection) =>
-    injection.files?.[0] === "/detect.js" ? [{result:{kind:"contest",name:"",search:appSearch(address)}}] : await execute(injection));
+  vi.spyOn(browser.api.scripting, "executeScript").mockImplementation(async (injection) =>
+    injection.files?.[0] === "/detect.js"
+      ? [{ result: { kind: "contest", name: "", search: appSearch(address) } }]
+      : await execute(injection),
+  );
   startBackground(browser.api);
   const takeFailure = () => {
     const respond = vi.fn();
@@ -104,7 +107,7 @@ describe("banner registration", () => {
 
   test("notifies injected scripts even when a revoked tab has no visible URL", async () => {
     const { api } = start();
-    api.tabs.query = async () => [{id:1}];
+    api.tabs.query = async () => [{ id: 1 }];
     const send = vi.spyOn(api.tabs, "sendMessage");
     api.permissions.onRemoved.emit({ origins: [PATTERN] });
     await settle();
@@ -250,7 +253,13 @@ describe("connection intent", () => {
         vi.spyOn(api.tabs, "get").mockResolvedValue({ url: "https://other.example/" });
       } else {
         vi.mocked(api.scripting.executeScript).mockResolvedValue([
-          { result: {kind:"contest",name:"",search:appSearch({ ...address, contestId: "9" })} },
+          {
+            result: {
+              kind: "contest",
+              name: "",
+              search: appSearch({ ...address, contestId: "9" }),
+            },
+          },
         ]);
       }
       origins.add(PATTERN);

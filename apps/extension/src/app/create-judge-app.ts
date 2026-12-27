@@ -38,5 +38,13 @@ export const createJudgeApp = (
       await hse.loadTitle({ instance, contestId }, transport, signal),
     isGroupExpired: hse.isGroupExpired,
   };
-  return { app, course, dispose: () => {app.dispose(); app.queryClient.clear(); runner.dispose();} };
+  return {
+    app,
+    course,
+    dispose: () => {
+      app.dispose();
+      app.queryClient.clear();
+      runner.dispose();
+    },
+  };
 };

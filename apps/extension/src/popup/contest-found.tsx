@@ -1,18 +1,20 @@
 import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { Button, ErrorPanel } from "@better-judge/ui";
+import { safeDiagnostic } from "@better-judge/transport-ext";
+import { appSearch } from "../domain/app-address.ts";
+import { useBrowserOperation } from "../permissions/browser-operations.tsx";
+import { Checking, CheckFailure } from "./checking.tsx";
+import { Button } from "@better-judge/ui";
 
 import type { FoundPage } from "./active-contest.ts";
 
-import {readIntents} from "../storage/connection-intent.ts";
+import { readIntents } from "../storage/connection-intent.ts";
 import { judgeHost } from "../domain/judge-address.ts";
 import { AccessButton } from "../permissions/access-button.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { Message } from "./message.tsx";
 import { finishConnection, openApp } from "./open-pages.ts";
-
-
 
 const contestTitle = ({ address, name }: FoundPage): string => {
   if (name !== "") {
@@ -26,28 +28,41 @@ Chrome closes the popup over its prompt, so a refusal is seen only next time: th
 waiting for access that nobody gave.
 */
 const useRefusal = (page: FoundPage) => {
-  const [isDenied, setIsDenied] = useState<boolean>();
+  const [isDenied, setIsDenied] = useState<boolean | string>();
   useEffect(() => {
     const check = async (): Promise<void> => {
-      const waiting = await readIntents(browser);
-      setIsDenied(waiting.some(item=>item.tabId===page.tabId && item.address.instance.origin===page.address.instance.origin));
+      try {
+        const waiting = await readIntents(browser);
+        setIsDenied(
+          waiting.some(
+            (item) =>
+              item.tabId === page.tabId && appSearch(item.address) === appSearch(page.address),
+          ),
+        );
+      } catch (error) {
+        setIsDenied(safeDiagnostic(error));
+      }
     };
     void check();
   }, [page]);
   return [isDenied, setIsDenied] as const;
 };
 
-const ConnectSite = ({ page }: { readonly page: FoundPage }) => {
+const ConnectSite = ({ page, retry }: { readonly page: FoundPage; readonly retry: () => void }) => {
   const { address } = page;
   const [isDenied, setIsDenied] = useRefusal(page);
   if (isDenied === undefined) {
-    return null;
+    return <Checking />;
   }
-  const host = judgeHost(address.instance);
+  if (typeof isDenied === "string")
+    return <CheckFailure title="Не удалось проверить доступ" reason={isDenied} retry={retry} />;
+  const host = new URL(address.instance.origin).hostname;
   return (
     <>
       {isDenied ? (
-        <Message title="Доступ не выдан">Без доступа к {host} контест не откроется</Message>
+        <Message title="Доступ не выдан">
+          <span role="status">Без доступа к {host} контест не откроется</span>
+        </Message>
       ) : (
         <Message title={contestTitle(page)}>
           Чтобы открыть контест, разреши расширению доступ к {host}
@@ -66,15 +81,29 @@ const ConnectSite = ({ page }: { readonly page: FoundPage }) => {
   );
 };
 
-export const ContestFound = ({ page }: { readonly page: FoundPage }) => {
+export const ContestFound = ({
+  page,
+  retry,
+}: {
+  readonly page: FoundPage;
+  readonly retry: () => void;
+}) => {
   const { address, name } = page;
+  const run = useBrowserOperation();
   const access = useHostAccess(address.instance);
   if (access === "checking") {
-    return null;
+    return <Checking />;
   }
-  if(typeof access === "object") return <ErrorPanel compact summary={access.failed} title={`Не удалось проверить доступ к ${judgeHost(address.instance)}`} />;
+  if (typeof access === "object")
+    return (
+      <CheckFailure
+        retry={retry}
+        reason={access.failed}
+        title={`Не удалось проверить доступ к ${judgeHost(address.instance)}`}
+      />
+    );
   if (access === "denied") {
-    return <ConnectSite page={page} />;
+    return <ConnectSite retry={retry} page={page} />;
   }
   const host = judgeHost(address.instance);
   return (
@@ -87,7 +116,7 @@ export const ContestFound = ({ page }: { readonly page: FoundPage }) => {
       <Button
         className="w-full"
         onClick={async () => {
-          await openApp(address);
+          await run("open-app", openApp(address));
         }}
         variant="primary"
       >

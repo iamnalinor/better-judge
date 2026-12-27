@@ -18,9 +18,26 @@ test("tells a page that is not eJudge from one closed to extensions", async () =
   await expect(find(Promise.resolve([{ result: null }]))).resolves.toEqual({ kind: "unknown" });
   // Firefox answers so on `about:` pages, Chrome refuses.
   await expect(find(Promise.resolve([null]))).resolves.toEqual({ kind: "system" });
-  await expect(find(refused())).resolves.toEqual({ kind: "system" });
+  await expect(find(refused())).rejects.toThrow("Cannot access contents of the page");
 });
 
 test("asks to wait when the page was still loading at the click", async () => {
-  await expect(find(refused(), "loading")).resolves.toEqual({ kind: "loading" });
+  await expect(find(Promise.resolve([]), "loading")).resolves.toEqual({ kind: "loading" });
+});
+
+test.each([
+  "about:blank",
+  "chrome://settings",
+  "https://chromewebstore.google.com/detail/x",
+  "https://addons.mozilla.org/en-US/firefox",
+  "https://example.org/a.pdf#page=1",
+])("does not inject on %s", async (url) => {
+  const executeScript = vi.fn();
+  expect(
+    await findActivePage({
+      scripting: { executeScript },
+      tabs: { query: vi.fn().mockResolvedValue([{ id: 1, url }]) },
+    }),
+  ).toEqual({ kind: "system" });
+  expect(executeScript).not.toHaveBeenCalled();
 });

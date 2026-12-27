@@ -103,6 +103,11 @@ describe("typed address", () => {
   test.each([
     "",
     "judge",
+    "ftp://judge.example/new-client",
+    "judge.example/new-client?contest_id=1e3",
+    "judge.example/new-client?contest_id=0",
+    "judge.example/new-client?contest_id=01",
+    "judge.example/new-client?contest_id=2&contest_id=3",
     "https://judge.example/",
     "javascript:alert(1)//new-client",
     "file:///new-client",
