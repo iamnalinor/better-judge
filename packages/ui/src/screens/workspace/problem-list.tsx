@@ -88,7 +88,7 @@ const ProblemRowContent = ({
 }): JSX.Element => (
   <>
     <span className="pno inline-flex h-6 min-w-[26px] flex-none items-center justify-center rounded-[5px] border border-rule2 px-1.5 text-caption font-semibold text-ink">
-      {problem.shortName}
+      <span className="max-w-24 truncate">{problem.shortName}</span>
     </span>
     <FadingText className="min-w-0 flex-1 text-ink" lines={2} title={titleText}>
       {nonBreakingHyphen(titleText)}
@@ -135,6 +135,11 @@ export const ProblemRow = ({
   );
 };
 
+/** The rail has no room to grow, so the tooltip and the label of the button hold the whole name. */
+const RailName = ({ value }: { readonly value: string }): JSX.Element => (
+  <span className="max-w-full truncate">{value}</span>
+);
+
 const RailGlyph = ({
   result,
   shortName,
@@ -148,14 +153,14 @@ const RailGlyph = ({
         aria-busy="true"
         className="inline-flex size-7 items-center justify-center rounded-md bg-wash text-caption motion-safe:animate-pulse"
       >
-        {shortName}
+        <RailName value={shortName} />
       </span>
     );
   }
   if (result === undefined) {
     return (
       <span className="pno inline-flex size-7 flex-none items-center justify-center rounded-[5px] border border-rule2 text-caption font-semibold text-ink">
-        {shortName}
+        <RailName value={shortName} />
       </span>
     );
   }
@@ -168,7 +173,7 @@ const RailGlyph = ({
       tone={result.verdict.kind === "PT" ? "partial" : result.verdict.kind}
       verdict={result.verdict}
     >
-      {shortName}
+      <RailName value={shortName} />
     </VerdictChip>
   );
 };
@@ -215,7 +220,7 @@ const RailItemGlyph = ({
   if (isResultUnavailable) {
     return (
       <VerdictChip className="size-7 min-w-0 px-0 font-semibold" tone="empty">
-        {shortName}
+        <RailName value={shortName} />
       </VerdictChip>
     );
   }
