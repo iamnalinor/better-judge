@@ -505,3 +505,51 @@ describe("screen errors", () => {
     ).toBe("Не удалось войти");
   });
 });
+
+it.each([
+  { userMessage: "Индивидуальный доступ приостановлен", reason: undefined, code: undefined },
+  { userMessage: "Сайт не выдал разрешения", reason: undefined, code: "host_permission" },
+  {
+    userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge",
+    reason: "PASSWORD_CHANGE_REQUIRED",
+    code: undefined,
+  },
+])(
+  "preserves the concrete refusal and copies its diagnostic once ($userMessage)",
+  async ({ userMessage, reason, code }) => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "forbidden", retryable: false }, null, {
+      userMessage: `${userMessage}., SID=demo`,
+      ...(code !== undefined && { code }),
+      ...(reason !== undefined && { reason }),
+    });
+    render(<PageQueryError error={error} onRetry={vi.fn()} />);
+    expect(screen.getAllByText(userMessage)).toHaveLength(1);
+    const diagnostic = screen.getByRole("alert").querySelector("code")?.textContent;
+    expect(diagnostic).toBe(reason ?? userMessage);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("demo");
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
+  },
+);
+
+it.each([
+  ["Upstream rejected on /a by login-json", "ERR_PERMISSION_DENIED, Upstream rejected"],
+  ["HTTP 403 on /a by login-json", "ERR_PERMISSION_DENIED"],
+  ["OTHER_ERR_PERMISSION_DENIED", "ERR_PERMISSION_DENIED, OTHER_ERR_PERMISSION_DENIED"],
+])(
+  "assembles one complete diagnostic even with a matching suffix (%s)",
+  async (uiDiagnostic, specifics) => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "forbidden", retryable: false }, null, {
+      reason: "ERR_PERMISSION_DENIED",
+      requestDiagnostic: { operation: "login-json", resource: "/a", status: 403 },
+      uiDiagnostic,
+    });
+    render(<PageQueryError error={error} onRetry={vi.fn()} />);
+    const line = `HTTP 403 on /a by login-json, ${specifics}`;
+    expect(screen.getByText(line)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(line);
+  },
+);

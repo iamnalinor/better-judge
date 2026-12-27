@@ -86,18 +86,24 @@ export const describeUiError = (error: unknown): ErrorCopy => {
 
 export const describePageError = (error: unknown, resource?: "problem"): ErrorCopy => {
   const copy = describeUiError(error);
-  if (
-    copy.kind !== "forbidden" ||
-    (isProviderError(error) &&
-      (error.code === "host_permission" || error.code === "host_permission_check_failed"))
-  ) {
-    return copy;
+  const isHostPermission =
+    isProviderError(error) &&
+    (error.code === "host_permission" || error.code === "host_permission_check_failed");
+  const isForbidden = copy.kind === "forbidden" && !isHostPermission;
+  const title = isForbidden
+    ? resource === "problem"
+      ? "Эта задача недоступна"
+      : "Нет доступа к ресурсу"
+    : copy.title;
+  const duplicate =
+    copy.description === title ||
+    copy.description === copy.title ||
+    (isForbidden && copy.description === "Эта задача недоступна");
+  const description = duplicate ? "" : copy.description;
+  if (copy.userMessage !== undefined && description !== "" && !visibleSummary(copy)) {
+    return { ...copy, title, description: "", summary: description };
   }
-  return {
-    ...copy,
-    description: "",
-    title: resource === "problem" ? "Эта задача недоступна" : "Нет доступа к ресурсу",
-  };
+  return { ...copy, title, description };
 };
 
 const visibleSummary = (copy: ErrorCopy): string | undefined =>
