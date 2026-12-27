@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import { Moon, Sun } from "@better-judge/ui";
 
@@ -96,7 +96,6 @@ const playReveal = async (
   if (animation.status === "fulfilled") {
     animation.value.cancel();
   }
-  delete document.documentElement.dataset["themeReveal"];
 };
 
 /** While the snapshot lies over the page, a click on the button lands on the root: hand it over. */
@@ -115,43 +114,64 @@ const passClicksTo = (button: HTMLElement): (() => void) => {
   };
 };
 
-/** One click, one switch: a click during a reveal cuts it short, and one soon after another plays none. */
-const useSwitchTheme = (theme: Theme) => {
-  const runningRef = useRef<ViewTransition>(undefined);
-  // The theme of the last click: a transition takes its snapshot, and calls the update, later.
-  const chosenRef = useRef<Theme>(theme);
-  const lastClickRef = useRef(-Infinity);
+// A reveal belongs to the document, even when navigation swaps the header during the snapshot.
+type Reveal = {
+  readonly button: HTMLElement;
+  readonly stopPassing: () => void;
+  readonly transition: ViewTransition;
+};
 
-  const begin = (isRested: boolean): undefined | ViewTransition =>
-    isRested && canReveal()
-      ? startReveal(chosenRef.current, () => {
-          apply(chosenRef.current);
-        })
-      : undefined;
+const state: { running?: Reveal; lastClickAt: number; chosen: Theme } = {
+  lastClickAt: -Infinity,
+  chosen: "light",
+};
 
-  return async (button: HTMLElement): Promise<void> => {
-    const now = performance.now();
-    const isRested = now - lastClickRef.current > REST_MS;
-    lastClickRef.current = now;
-    const running = runningRef.current;
-    chosenRef.current = opposite(running === undefined ? theme : chosenRef.current);
-    running?.skipTransition();
-    const started = running === undefined ? begin(isRested) : undefined;
-    if (started === undefined) {
-      apply(chosenRef.current);
-      return;
-    }
-    runningRef.current = started;
-    const stopPassing = passClicksTo(button);
-    await playReveal(started, centerOf(button), chosenRef.current === "dark");
-    stopPassing();
-    runningRef.current = undefined;
+const trackButton = (button: HTMLElement | null) => () => {
+  const { running } = state;
+  if (running !== undefined && Object.is(running.button, button)) {
+    running.stopPassing();
+  }
+};
+
+const animateSwitch = async (transition: ViewTransition, button: HTMLElement): Promise<void> => {
+  const current = { button, transition, stopPassing: passClicksTo(button) };
+  state.running = current;
+  await playReveal(transition, centerOf(button), state.chosen === "dark");
+  current.stopPassing();
+  if (state.running !== current) {
+    return;
+  }
+
+  delete state.running;
+  delete document.documentElement.dataset["themeReveal"];
+};
+
+/** A click during a reveal cuts it short. A click soon after another plays none. */
+const switchTheme = async (button: HTMLElement): Promise<void> => {
+  const now = performance.now();
+  const isRested = now - state.lastClickAt > REST_MS;
+  state.lastClickAt = now;
+  const { running } = state;
+  state.chosen = opposite(running === undefined ? read() : state.chosen);
+  running?.stopPassing();
+  running?.transition.skipTransition();
+  // The snapshot callback can arrive after a second click. Apply the latest choice.
+  const update = (): void => {
+    apply(state.chosen);
   };
+  const transition =
+    running === undefined && isRested && canReveal()
+      ? startReveal(state.chosen, update)
+      : undefined;
+  if (transition === undefined) {
+    update();
+    return;
+  }
+  await animateSwitch(transition, button);
 };
 
 export const ThemeToggle = () => {
   const theme = useTheme();
-  const switchTheme = useSwitchTheme(theme);
   const isDark = theme === "dark";
   return (
     <button
@@ -161,6 +181,7 @@ export const ThemeToggle = () => {
       onClick={async (event) => {
         await switchTheme(event.currentTarget);
       }}
+      ref={trackButton}
       title={isDark ? "Светлая тема" : "Тёмная тема"}
       type="button"
     >
