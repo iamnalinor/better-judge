@@ -1,8 +1,9 @@
 /** Runs in the real extension background. All other storage and eJudge operations stay live. */
-export const refuseWrites = (
-  kind: "draft" | "tests" | null,
-  background: unknown = globalThis,
-): void => {
+export const refuseWrites = (kind: unknown, background: unknown = globalThis): void => {
+  const kinds: readonly unknown[] = ["draft", "tests", null];
+  if (!kinds.includes(kind)) {
+    throw new Error(`Unknown refused write kind: ${JSON.stringify(kind)}`);
+  }
   type Local = {
     set: (items: Record<string, unknown>) => Promise<void>;
     restoreForTest?: () => void;
@@ -34,5 +35,5 @@ export const refuseWrites = (
 };
 
 /** Wait for the async acknowledgement before attempting a real top-level navigation. */
-export const isGuarded = (page: Pick<Window, "dispatchEvent"> = globalThis) =>
+export const isGuarded = (page: Pick<Window, "dispatchEvent">) =>
   !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));

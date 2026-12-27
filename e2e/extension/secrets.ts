@@ -23,9 +23,9 @@ export const hasCleanSnapshot = (data: unknown, tokens: readonly string[] = []):
   return !hasStoredSession(text) && credentials.every((value) => !text.includes(value));
 };
 
-/** Runs in both browsers. Storage may be a Map-backed adapter with no enumerable data properties. */
+/** Runs in both browsers, which pass the page window. Storage may be a Map-backed adapter. */
 export const readWebStorage = (
-  page: Pick<Window, "localStorage" | "location" | "sessionStorage"> = globalThis,
+  page: Pick<Window, "localStorage" | "location" | "sessionStorage">,
 ) => {
   // eslint-disable-next-line unicorn/consistent-function-scoping -- This function is serialized into the inspected document.
   const read = (storage: Storage): Record<string, string> => {

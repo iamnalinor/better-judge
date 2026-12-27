@@ -1,7 +1,7 @@
 import { expect, type Frame, type Page } from "@playwright/test";
 
 import { full, problemA, signIn } from "../live/participant";
-import { clickBanner, openedApp, test, uploadSolution } from "./browser";
+import { clickBanner, inWindow, openedApp, test, uploadSolution } from "./browser";
 import { isGuarded, refuseWrites } from "./refused-writes";
 
 const chooseProblem = async (app: Frame, letter: string) => {
@@ -21,7 +21,7 @@ const openEditor = async (page: Page) => {
 };
 
 const cancelClose = async (app: Frame) => {
-  await expect.poll(async () => await app.evaluate(isGuarded)).toBe(true);
+  await expect.poll(async () => await inWindow(app, isGuarded)).toBe(true);
   await expect(app.getByRole("alert")).toHaveCount(0);
   const page = app.page();
   const dialog = page.waitForEvent("dialog", { timeout: 10_000 });
@@ -61,7 +61,7 @@ test("a refused upload and local test guard the tab only until saved", async ({
   await editor.click();
   await page.keyboard.press("Control+Home");
   await page.keyboard.insertText("#edited");
-  await expect.poll(async () => await app.evaluate(isGuarded)).toBe(false);
+  await expect.poll(async () => await inWindow(app, isGuarded)).toBe(false);
 
   await background.evaluate(refuseWrites, "tests");
   await app.getByRole("button", { name: "Добавить тест" }).click();
@@ -69,7 +69,7 @@ test("a refused upload and local test guard the tab only until saved", async ({
   await cancelClose(app);
   await background.evaluate(refuseWrites, null);
   await app.getByLabel("Ожидаемый вывод").fill("50");
-  await expect.poll(async () => await app.evaluate(isGuarded)).toBe(false);
+  await expect.poll(async () => await inWindow(app, isGuarded)).toBe(false);
   await (await openFlags(app)).fill("-DBJ_RELOAD=1");
   await app.getByRole("button", { name: "Сохранить", exact: true }).click();
 

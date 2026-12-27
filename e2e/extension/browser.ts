@@ -40,8 +40,12 @@ type Options = {
   readonly blockedCookies: "all" | "none" | "third-party";
 };
 
+/** Calls a function with the window of the target: Chromium has no wrapped page object. */
+export const inWindow = async <R>(target: Frame | Page, fn: (page: Window) => R): Promise<R> =>
+  await target.evaluate(fn, await target.evaluateHandle<Window>("window"));
+
 /** Everything an extension keeps outside the memory of its pages. */
-const readWeb = async (page: Frame | Page) => await page.evaluate(readWebStorage);
+const readWeb = async (page: Frame | Page) => await inWindow(page, readWebStorage);
 
 export const expectNoSecrets = async (
   background: Worker,
