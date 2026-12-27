@@ -165,6 +165,13 @@ export const manifestProblems = (value: unknown, browser: Browser): string[] => 
       ),
       WEB_ACCESSIBLE[browser],
     ),
+    ...manifest.web_accessible_resources.flatMap(({ matches, resources }) =>
+      difference(
+        `web_accessible_resources.matches (${listed(resources)})`,
+        matches,
+        OPTIONAL_HOSTS,
+      ),
+    ),
     ...(pages === PAGE_POLICY ? [] : [`extension_pages policy: found "${pages}"`]),
     ...(browser === "chrome" ? chromeProblems(manifest) : firefoxProblems(manifest)),
   ];
@@ -177,7 +184,7 @@ export const ENTRYPOINTS = [
   "options.html",
   "background.js",
   "detect.js",
-  "banner.js",
+  "page.js",
   "early.js",
 ] as const;
 

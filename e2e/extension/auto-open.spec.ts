@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Page } from "@playwright/test";
+import { type BrowserContext, expect, type Page, type Worker } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
 import { full, problemA, signIn } from "../live/participant";
@@ -6,8 +6,16 @@ import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browse
 import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
 import { openPopup } from "./popup";
 
-/** The test build treats this name of the stand as a site that opens by itself. */
-const nativeSite = (judge: string): string => judge.replace("127.0.0.1", () => "native.localhost");
+/** Enable automatic opening on the loopback stand. */
+const startAutoOpen = async (background: Worker): Promise<void> => {
+  await background.evaluate(async () => {
+    type Extension = {
+      readonly chrome: { readonly storage: { local: { set: (items: object) => Promise<void> } } };
+    };
+    const { local } = (globalThis as unknown as Extension).chrome.storage;
+    await local.set({ "auto-open": { "http://127.0.0.1/*": true } });
+  });
+};
 const signInPage = (site: string): string => `${site}/cgi-bin/new-client?contest_id=${full.id}`;
 
 const banner = (page: Page) => page.locator("better-judge-banner");
@@ -39,12 +47,13 @@ const signInOnSite = async (page: Page, password: string): Promise<void> => {
   await page.locator('input[type="submit"]').click();
 };
 
-test("a native site turns into Better Judge and back in the same tab", async ({
+test("an enabled site turns into Better Judge and back in the same tab", async ({
   background,
   context,
   judge,
 }) => {
-  const url = signInPage(nativeSite(judge));
+  await startAutoOpen(background);
+  const url = signInPage(judge);
   const page = await visit(context, url);
   const app = await expectApp(page);
   await picture(page, "auto-open-login");
@@ -64,7 +73,7 @@ test("a native site turns into Better Judge and back in the same tab", async ({
 });
 
 test("the original page never shows before Better Judge", async ({
-  background: _ready,
+  background,
   context,
   judge,
 }) => {
@@ -81,18 +90,20 @@ test("the original page never shows before Better Judge", async ({
     };
     look();
   });
-  await page.goto(signInPage(nativeSite(judge)));
+  await startAutoOpen(background);
+  await page.goto(signInPage(judge));
   await expectApp(page);
   const seen = await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen);
   expect(new Set(seen)).toEqual(new Set(["hidden"]));
 });
 
 test("the history and a reload follow the screens of Better Judge", async ({
-  background: _ready,
+  background,
   context,
   judge,
 }) => {
-  const site = nativeSite(judge);
+  await startAutoOpen(background);
+  const site = judge;
   const page = await visit(context, `${site}/`);
   await page.goto(signInPage(site));
   const app = await expectApp(page);
@@ -129,11 +140,12 @@ test("the history and a reload follow the screens of Better Judge", async ({
 });
 
 test("does not disturb a user who signs in on the site itself", async ({
-  background: _ready,
+  background,
   context,
   judge,
 }) => {
-  const page = await visit(context, signInPage(nativeSite(judge)));
+  await startAutoOpen(background);
+  const page = await visit(context, signInPage(judge));
   const app = await expectApp(page);
   await app.getByRole("link", { name: "Вернуться на сайт" }).click();
   await expectOriginal(page);

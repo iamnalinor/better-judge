@@ -16,6 +16,8 @@ _Действует с 26 декабря 2026 года. [English version](#priva
 
 ## Что хранится в браузере
 
+Менеджер паролей браузера может отдельно сохранить пароль для страницы расширения и предложить его на другом сервере. Перед входом проверь адрес сервера.
+
 - Пароль и сессия eJudge живут только в памяти открытой вкладки и исчезают после её закрытия или перезагрузки.
 - В локальном хранилище расширения (`localStorage`) сохраняются черновики решений, твои локальные тесты (входные данные и ожидаемые ответы), параметры локальной компиляции, последняя открытая задача, тема и настройки интерфейса. Ключи черновиков, тестов, параметров компиляции и последней задачи содержат адрес сервера, путь, номер контеста и ID участника. Эти данные остаются в профиле браузера, пока ты не очистишь данные расширения или не удалишь его — учитывай это на общем компьютере.
 - Отметка последней просмотренной посылки (с привязкой к серверу, контесту и ID участника) хранится в `sessionStorage` вкладки расширения до её закрытия.
@@ -56,6 +58,8 @@ The extension contacts only the eJudge server that you open. It sends:
 On `contest.solutions` the extension also reads the HSE course pages of the same server to show deadlines. The owner of the server decides how the server handles the data. Remote servers are contacted only over HTTPS; unencrypted HTTP is allowed only for local addresses (`localhost`, `127.0.0.1`, `[::1]`).
 
 ## What is stored in the browser
+
+The browser password manager may separately save a password for the extension page and suggest it on another server. Check the server address before signing in.
 
 - The password and the eJudge session stay in the memory of the open tab and disappear when you close or reload it.
 - In the extension's local storage (`localStorage`), we keep solution drafts, your custom local tests (inputs and expected outputs), local compiler settings, the last opened problem, the theme and interface settings. The keys for drafts, custom tests, compiler settings and the last opened problem include the server address, path, contest number and participant ID. This data stays in your browser profile until you clear extension data or remove the extension—keep this in mind on a shared computer.

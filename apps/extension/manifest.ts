@@ -16,17 +16,13 @@ const sandboxPolicy = (html: string): string => {
 };
 
 /** Hosts of the local eJudge stands. `localhost` stays optional to test the permission request. */
-export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*", "http://native.localhost/*"];
-
-/** The same stands in the role of a site that opens in Better Judge by itself, on any port. */
-export const E2E_NATIVE_ORIGIN = "http://native.localhost";
+export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
 
 /** Test server with synthetic course pages, see `e2e/extension/course-site.ts`. */
 export const E2E_COURSE_ORIGIN = "http://127.0.0.1:8090";
 
-/** Judges live on any host, so the pages that may show the app cannot be listed; it checks them. */
-// eslint-disable-next-line sonarjs/no-clear-text-protocols -- Some judges have no HTTPS.
-const JUDGE_PAGES = ["http://*/*", "https://*/*"];
+/** Plain HTTP is reserved for loopback judges. */
+const JUDGE_PAGES = ["https://*/*", ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`)];
 
 const chromeOnly = (): UserManifest => ({
   web_accessible_resources: [
@@ -70,12 +66,7 @@ export const createManifest = (
   ],
   host_permissions: ["https://contest.solutions/*", ...(isE2e ? E2E_HOSTS : [])],
   // No access until the user allows one host: the address of an eJudge server is not known in advance.
-  optional_host_permissions: [
-    "https://*/*",
-    ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`).filter(
-      (pattern) => !isE2e || !E2E_HOSTS.includes(pattern),
-    ),
-  ],
+  optional_host_permissions: JUDGE_PAGES.filter((pattern) => !isE2e || !E2E_HOSTS.includes(pattern)),
   content_security_policy: {
     extension_pages: EXTENSION_PAGES_POLICY,
     ...(browser === "chrome" && { sandbox: sandboxPolicy(sandboxHtml) }),

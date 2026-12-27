@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
 
-import { createManifest, E2E_COURSE_ORIGIN, E2E_NATIVE_ORIGIN } from "./manifest.ts";
+import { createManifest, E2E_COURSE_ORIGIN } from "./manifest.ts";
 
 const isE2e = process.env["WXT_E2E"] === "1";
 
@@ -36,7 +36,6 @@ export default defineConfig({
     // Test servers get the role of the real sites only in the test build.
     define: {
       COURSE_TEST_ORIGIN: isE2e ? JSON.stringify(E2E_COURSE_ORIGIN) : "undefined",
-      NATIVE_TEST_ORIGIN: isE2e ? JSON.stringify(E2E_NATIVE_ORIGIN) : "undefined",
     },
   }),
 });

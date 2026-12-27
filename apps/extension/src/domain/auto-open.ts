@@ -1,21 +1,9 @@
-import type { InstanceRef } from "@better-judge/contract";
-
 import type { SettingsStorage } from "./settings-storage.ts";
 
 import { CONTEST_SOLUTIONS, hostPattern } from "./judge-address.ts";
 import { isRecord } from "./messages.ts";
 
-/** Set by `wxt.config.ts`, and only in the test build: a stand in the role of a native site. */
-declare const NATIVE_TEST_ORIGIN: string | undefined;
-
-/** Sites that open in Better Judge from the start. A new one goes here and into the manifest. */
-const NATIVE_SITES: readonly InstanceRef[] = [
-  CONTEST_SOLUTIONS,
-  ...(typeof NATIVE_TEST_ORIGIN === "undefined"
-    ? []
-    : [{ ...CONTEST_SOLUTIONS, origin: NATIVE_TEST_ORIGIN }]),
-];
-const NATIVE_PATTERNS = NATIVE_SITES.map((site) => hostPattern(site));
+const NATIVE_PATTERNS = [hostPattern(CONTEST_SOLUTIONS)];
 
 export const AUTO_OPEN_KEY = "auto-open";
 
