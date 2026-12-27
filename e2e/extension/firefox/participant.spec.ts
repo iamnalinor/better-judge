@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { manifest } from "../../ejudge/stand-manifest";
+import { hasCleanSnapshot } from "../secrets";
 import { full } from "../../live/participant";
 import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
@@ -13,7 +13,11 @@ import {
   uploadSolution,
 } from "./browser";
 
-test("opens a contest from the banner and gets a verdict", async ({ firefox, judge }) => {
+test("opens a contest from the banner and gets a verdict", async ({
+  firefox,
+  judge,
+  extensionUrl,
+}) => {
   await clickBanner(firefox, judge);
   await openedApp(firefox);
 
@@ -51,17 +55,19 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
     .toBe("OK");
   await submitAndWait(firefox, marker);
 
-  const stored = await firefox.run(
-    `const { local, session } = browser.storage;
-       return JSON.stringify([await local.get(null), await session.get(null),
-         Object.entries(localStorage), Object.entries(sessionStorage), location.href]);`,
+  const web = "return [{...localStorage}, {...sessionStorage}, location.href];";
+  const frame = await firefox.run(web);
+  await firefox.leaveFrame();
+  const top = await firefox.run(web);
+  await firefox.open(`${extensionUrl}options.html`);
+  const extension = await firefox.run(
+    "return [await browser.storage.local.get(null), await browser.storage.session.get(null)];",
   );
-  if (typeof stored !== "string" || !Array.isArray(JSON.parse(stored))) {
-    throw new TypeError("Missing storage snapshot");
-  }
-  expect(
-    hasStoredSession(stored) || manifest.users.some((user) => stored.includes(user.password)),
-  ).toBe(false);
+  expect(hasCleanSnapshot({ extension, top, frame })).toBe(true);
+});
+
+test("a failed measurement cannot be mistaken for clean storage", async ({ firefox }) => {
+  await expect(firefox.run('throw new Error("storage denied");')).rejects.toThrow("storage denied");
 });
 
 for (const { hasInterimReply, lost, copies, title } of [

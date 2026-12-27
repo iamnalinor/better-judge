@@ -11,10 +11,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { manifest } from "../ejudge/stand-manifest";
+import { hasCleanSnapshot } from "./secrets";
 import { full, problemA } from "../live/participant";
 import { BANNER_BUTTON_OFFSET, solution, standTest } from "./stand";
-import { hasStoredSession } from "./stored-secrets";
 
 const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
 const binary = process.env["BJ_CHROMIUM"];
@@ -38,29 +37,26 @@ type Fixtures = {
 };
 
 /** Everything an extension keeps outside the memory of its pages. */
-const storedData = async (background: Worker, page: Frame | Page): Promise<string> => {
-  const own = await background.evaluate(async () => {
+const readWeb = async (page: Frame | Page) =>
+  await page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }, location.href]);
+
+export const expectNoSecrets = async (
+  background: Worker,
+  page: Frame | Page,
+  tokens: readonly string[] = [],
+): Promise<void> => {
+  const extension = await background.evaluate(async () => {
     type ExtensionGlobal = {
       readonly chrome: {
         readonly storage: Record<"local" | "session", { get: (keys: null) => Promise<object> }>;
       };
     };
     const { storage } = (globalThis as unknown as ExtensionGlobal).chrome;
-    return JSON.stringify(await Promise.all([storage.local.get(null), storage.session.get(null)]));
+    return await Promise.all([storage.local.get(null), storage.session.get(null)]);
   });
-  const web = JSON.stringify(
-    await page.evaluate(() => [
-      Object.entries(globalThis.localStorage),
-      Object.entries(globalThis.sessionStorage),
-    ]),
-  );
-  return `${own}${web}${page.url()}`;
-};
-
-export const expectNoSecrets = async (background: Worker, page: Frame | Page): Promise<void> => {
-  const data = await storedData(background, page);
-  expect(hasStoredSession(data)).toBe(false);
-  expect(manifest.users.some((user) => data.includes(user.password))).toBe(false);
+  const top = await readWeb("page" in page ? page.page() : page);
+  const frame = "page" in page ? await readWeb(page) : null;
+  expect(hasCleanSnapshot({ extension, top, frame }, tokens)).toBe(true);
 };
 
 export const test = standTest.extend<Fixtures>({

@@ -41,6 +41,11 @@ const preferences = (port: number): string =>
     .map(([name, setting]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(setting)});\n`)
     .join("");
 
+const scriptResult = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), result: z.unknown().optional() }),
+  z.object({ ok: z.literal(false), reason: z.string() }),
+]);
+
 const createFirefox = (command: Command) => {
   /** Runs a function body in the page of the first tab. Its arguments are in `args`. */
   const run = async (body: string, ...args: readonly unknown[]): Promise<unknown> => {

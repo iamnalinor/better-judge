@@ -4,6 +4,7 @@ import { alice } from "../ejudge/stand-manifest";
 import { fillPassword, full, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browser";
 import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
+import { hasCleanSnapshot } from "./secrets";
 import { openPopup } from "./popup";
 
 /** Enable automatic opening on the loopback stand. */
@@ -223,4 +224,18 @@ test("app.html does not work inside another site", async ({
   } finally {
     close();
   }
+});
+
+test("the secret check rejects incomplete readings and detects each source", () => {
+  const token = "test-private-marker";
+  const web = [{}, {}, "https://judge.example/new-client"];
+  const clean = { extension: [{}, {}], top: web, frame: web };
+  expect(hasCleanSnapshot(clean)).toBe(true);
+  expect(hasCleanSnapshot({ ...clean, frame: undefined })).toBe(false);
+  expect(hasCleanSnapshot({ ...clean, extension: "Error" })).toBe(false);
+  for (const key of ["top", "frame", "extension"]) {
+    const data = key === "extension" ? [{ SID: token }, {}] : [{ SID: token }, {}, web[2]];
+    expect(hasCleanSnapshot({ ...clean, [key]: data })).toBe(false);
+  }
+  expect(hasCleanSnapshot({ ...clean, extension: [{ value: token }, {}] }, [token])).toBe(false);
 });
