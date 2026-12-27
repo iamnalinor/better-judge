@@ -7,7 +7,11 @@ import { createRunner } from "@better-judge/runner";
 import { createExtTransport } from "@better-judge/transport-ext";
 import { type ContestApp, createContestApp } from "@better-judge/ui";
 
+import { askBackground } from "../domain/ask-background.ts";
+import { reportFailure } from "../domain/diagnostic.ts";
+import { hostPattern } from "../domain/judge-address.ts";
 import { extensionApi } from "./embedding.ts";
+import { onFirstSignIn } from "./first-sign-in.ts";
 
 /** Set by `wxt.config.ts`, and only in the test build. */
 declare const COURSE_TEST_ORIGIN: string | undefined;
@@ -34,6 +38,16 @@ export const createJudgeApp = (
     provider: withAdapters(createEjudgeProvider({ transport }), [hse]),
     instance,
     runner,
+  });
+  const recordSignIn = async (): Promise<void> => {
+    try {
+      await askBackground({ type: "first-sign-in", pattern: hostPattern(instance) });
+    } catch (error) {
+      reportFailure("first-sign-in", error);
+    }
+  };
+  onFirstSignIn(app, () => {
+    void recordSignIn();
   });
   const course: CoursePages = {
     loadTitle: async (contestId, signal) =>

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { Credentials } from "@better-judge/contract";
+
 import { isInsecureUrl } from "@better-judge/transport-ext";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "@better-judge/ui";
 
@@ -53,7 +55,15 @@ export const ForeignPage = () => (
   </Notice>
 );
 
-export const AppRoot = ({ parsed }: { readonly parsed: ParsedAppAddress }) => {
+const noLogin = () => undefined;
+
+export const AppRoot = ({
+  parsed,
+  takeLogin = noLogin,
+}: {
+  readonly parsed: ParsedAppAddress;
+  readonly takeLogin?: () => Credentials | undefined;
+}) => {
   if (parsed.kind === "ok") {
     if (isInsecureUrl(new URL(parsed.address.instance.origin))) {
       return (
@@ -63,7 +73,7 @@ export const AppRoot = ({ parsed }: { readonly parsed: ParsedAppAddress }) => {
       );
     }
     return isEmbedded ? (
-      <JudgeScreens address={parsed.address} />
+      <JudgeScreens address={parsed.address} takeLogin={takeLogin} />
     ) : (
       <ConnectedJudge address={parsed.address} />
     );

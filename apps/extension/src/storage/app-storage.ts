@@ -1,0 +1,129 @@
+import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
+import { createStorage } from "./web-storage.ts";
+
+type Changes = Readonly<Record<string, { readonly newValue?: unknown }>>;
+
+export type AppStorageApi = {
+  readonly storage: {
+    readonly local: {
+      readonly get: (key: null | string) => Promise<Readonly<Record<string, unknown>>>;
+      readonly onChanged: { readonly addListener: (listener: (changes: Changes) => void) => void };
+    };
+  };
+};
+
+type Operations = {
+  readonly write: (name: string, value: null | string) => Promise<void>;
+  readonly report: (failure: string | undefined) => void;
+};
+
+const put = (items: Map<string, string>, key: string, value: unknown): void => {
+  const name = key.slice(APP_PREFIX.length);
+  if (typeof value === "string") {
+    items.set(name, value);
+  } else {
+    items.delete(name);
+  }
+};
+
+/** Subscribe before reading. Changes, including deletions, take precedence over the initial snapshot. */
+const loadItems = async (
+  local: AppStorageApi["storage"]["local"],
+  items: Map<string, string>,
+  refresh: (key: string) => void,
+): Promise<void> => {
+  let touched: Set<string> | undefined = new Set();
+  local.onChanged.addListener((changes) => {
+    for (const [key, { newValue }] of Object.entries(changes)) {
+      if (!key.startsWith(APP_PREFIX)) {
+        continue;
+      }
+      if (touched === undefined) {
+        refresh(key);
+      } else {
+        touched.add(key);
+        put(items, key, newValue);
+      }
+    }
+  });
+  const saved = await local.get(null);
+  for (const [key, value] of Object.entries(saved)) {
+    if (key.startsWith(APP_PREFIX) && !touched.has(key)) {
+      put(items, key, value);
+    }
+  }
+  touched = undefined;
+};
+
+/** Read the current value instead of trusting the order of local and foreign change events.
+A pending or failed write owns the in-memory copy until the latest edit succeeds. */
+export const openAppStorage = async (
+  { storage: { local } }: AppStorageApi,
+  { write, report }: Operations,
+): Promise<Storage> => {
+  const items = new Map<string, string>();
+  const pending = new Map<string, symbol>();
+  const reading = new Map<string, symbol>();
+  const failures = new Map<string, string>();
+  const status = (key: string, failure?: string): void => {
+    if (failure !== undefined) {
+      failures.set(key, failure);
+    } else if (!failures.delete(key)) {
+      return;
+    }
+    report(failures.values().next().value);
+  };
+  const refresh = async (key: string): Promise<void> => {
+    if (pending.has(key)) {
+      return;
+    }
+    const revision = Symbol();
+    reading.set(key, revision);
+    try {
+      const saved = await local.get(key);
+      if (reading.get(key) === revision) {
+        put(items, key, saved[key]);
+        status(key);
+      }
+    } catch (error) {
+      if (reading.get(key) === revision) {
+        status(key, diagnostic("storage.local.get", error));
+      }
+    }
+  };
+  await loadItems(local, items, (key) => {
+    void refresh(key);
+  });
+  const save = async (name: string, value: null | string): Promise<void> => {
+    const revision = Symbol();
+    const key = APP_PREFIX + name;
+    reading.delete(key);
+    pending.set(key, revision);
+    try {
+      await write(name, value);
+    } catch (error) {
+      if (pending.get(key) === revision) {
+        status(key, diagnostic("storage.local", error));
+      }
+      return;
+    }
+    if (pending.get(key) !== revision) {
+      return;
+    }
+
+    pending.delete(key);
+    status(key);
+    await refresh(key);
+  };
+  return createStorage(items, (name, value) => {
+    void save(name, value);
+  });
+};
+
+export const readSavedTheme = async ({ storage }: AppStorageApi): Promise<string | undefined> => {
+  const key = APP_PREFIX + THEME_KEY;
+  const items = await storage.local.get(key);
+  const theme = items[key];
+  return theme === "light" || theme === "dark" ? theme : undefined;
+};

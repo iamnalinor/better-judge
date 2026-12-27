@@ -6,6 +6,7 @@
   "scripts": {
     "test:live": "playwright test",
     "test:extension": "playwright test --config extension/playwright.config.ts",
+    "test:extension:firefox": "BJ_HEADED=1 xvfb-run -a -s '-screen 0 1500x1050x24' sh -c 'openbox & playwright test --config extension/firefox/playwright.config.ts'",
     "test:fixtures": "playwright test --config fixtures/playwright.config.ts"
   },
   "devDependencies": {

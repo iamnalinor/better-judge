@@ -1,11 +1,12 @@
 import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 
-import { forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
+import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { type Answer, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
+import { createAppWrites } from "./app-writes.ts";
 import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
 import { hasAccess, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
@@ -13,7 +14,8 @@ import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = {
   readonly id?: string;
-  readonly tab?: { readonly url?: string | undefined };
+  readonly frameId?: number;
+  readonly tab?: { readonly id?: number | undefined; readonly url?: string | undefined };
   readonly url?: string;
 };
 
@@ -34,6 +36,7 @@ export type BackgroundApi = ConnectionApi &
       readonly onStartup: Event<() => void>;
     };
     readonly storage: {
+      readonly local: { readonly remove: (key: string) => Promise<void> };
       readonly session: {
         readonly onChanged: Event<(changes: Record<string, { newValue?: unknown }>) => void>;
       };
@@ -113,6 +116,24 @@ const bindMessages = (
 ): void => {
   const extensionUrl = api.runtime.getURL("/");
   const popup = api.runtime.getURL("/popup.html");
+  const isSenderAllowed = (type: string, url: string, frameId = 0): boolean => {
+    const isApp = new URL(url).pathname === "/app.html";
+    switch (type) {
+      case "app-write":
+      case "first-sign-in": {
+        return isApp;
+      }
+      case "take-login": {
+        return frameId > 0 && isApp;
+      }
+      case "setting": {
+        return url === popup || url === api.runtime.getURL("/options.html");
+      }
+      default: {
+        return true;
+      }
+    }
+  };
   api.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== api.runtime.id || sender.url?.startsWith(extensionUrl) !== true) {
       return false;
@@ -122,12 +143,7 @@ const bindMessages = (
       return false;
     }
     const parsed = parseMessage(message);
-    if (
-      parsed === undefined ||
-      (parsed.type === "setting" &&
-        sender.url !== popup &&
-        sender.url !== api.runtime.getURL("/options.html"))
-    ) {
+    if (parsed === undefined || !isSenderAllowed(parsed.type, sender.url ?? "", sender.frameId)) {
       return false;
     }
     const reply = async (): Promise<void> => {
@@ -156,26 +172,38 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     });
   };
   bindEvents(api, enqueue, { finish, report });
-  const hasAnswered = createAnswer(api, {
+  const answer = createAnswer(api, {
+    write: createAppWrites(api.storage.local, report),
     finishConnection: finish,
+    takeLogin: async (tabId, request) => {
+      try {
+        return await api.tabs.sendMessage(tabId, request, { frameId: 0 });
+      } catch {
+        // The document may have gone away. Never include a form reply in diagnostics.
+        return false;
+      }
+    },
     replaceInTab: async (message) => {
       await replaceInTab(api, message);
     },
-    changeSetting: async ({ key, isOn, pattern }) => {
+    changeSetting: async (change) => {
+      const { pattern } = change;
       await enqueue(async () => {
         const { origins = [] } = await api.permissions.getAll();
         if (!origins.includes(pattern)) {
           throw new Error(`permissions.contains(${pattern}): false`);
         }
-        if (key === "banner") {
-          await setBannerHidden(api, pattern, !isOn);
+        if (change.type === "first-sign-in") {
+          await startAutoOpen(api, pattern);
+        } else if (change.key === "banner") {
+          await setBannerHidden(api, pattern, !change.isOn);
         } else {
-          await setAutoOpen(api, pattern, isOn);
+          await setAutoOpen(api, pattern, change.isOn);
         }
       });
     },
   });
-  bindMessages(api, hasAnswered, () => {
+  bindMessages(api, answer, () => {
     const error = pending;
     pending = undefined;
     return error === undefined ? true : { error };

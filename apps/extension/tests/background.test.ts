@@ -127,7 +127,8 @@ describe("connection intent", () => {
     await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
     expect(session.size).toBe(0);
-    expect(local.get("auto-open")).toEqual({ [PATTERN]: true });
+    // Only a sign-in switches automatic opening on.
+    expect(local.has("auto-open")).toBe(false);
   });
 
   test("waits for the popup when access is granted before the intent is stored", async () => {
@@ -177,6 +178,18 @@ describe("connection intent", () => {
 describe("messages", () => {
   const embed = { type: "embed", search: appSearch(address) };
 
+  test.each([
+    { name: "the judge it was opened for", tab: { url: TAB.url }, isAllowed: true },
+    { name: "a site that has lost its access", tab: { url: TAB.url }, origins: [] },
+    { name: "another site", tab: { url: "https://evil.example/" } },
+    { name: "a judge on another port", tab: { url: "https://judge.example:8443/new-client" } },
+    { name: "a tab with a hidden address", tab: {} },
+    { name: "a page without a tab" },
+  ])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
+    const { api } = start(origins);
+    expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
+  });
+
   test("the popup replaces the page of its tab", async () => {
     const { api, injected } = start();
     expect(
@@ -195,18 +208,6 @@ describe("messages", () => {
       await send(api, { type: "open-app", tabId: TAB.id, search: appSearch(address) }, sender),
     ).toBe("ignored");
     expect(injected).toEqual([]);
-  });
-
-  test.each([
-    { name: "the judge it was opened for", tab: { url: TAB.url }, isAllowed: true },
-    { name: "a site that has lost its access", tab: { url: TAB.url }, origins: [] },
-    { name: "another site", tab: { url: "https://evil.example/" } },
-    { name: "a judge on another port", tab: { url: "https://judge.example:8443/new-client" } },
-    { name: "a tab with a hidden address", tab: {} },
-    { name: "a page without a tab" },
-  ])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
-    const { api } = start(origins);
-    expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
   });
 
   test("stands for the calls that Firefox does not give to a framed page", async () => {
@@ -242,7 +243,15 @@ describe("messages", () => {
   });
 });
 
-test("forgets another site without access but remembers the choice for the native one", async () => {
+test("a saved draft does not touch the tabs", async () => {
+  const { api, injected, tabs } = start([PATTERN]);
+  tabs.push(TAB);
+  await api.storage.local.set({ "app:draft": "print(1)" });
+  await settle();
+  expect(injected).toEqual([]);
+});
+
+test("forgets another site without access but remembers the choice for the built-in one", async () => {
   const { api, local, origins } = start([PATTERN]);
   await setAutoOpen(api, PATTERN, true);
   await setAutoOpen(api, "https://contest.solutions/*", false);
@@ -258,13 +267,13 @@ test("waits for the inspected document to acknowledge the connection", async () 
   const { api, session, tabs } = start([PATTERN]);
   tabs.push(TAB);
   const requestId = await saveIntent(api, { ...intent, documentId: "first" });
-  const hasDelivered = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
+  const delivery = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
   api.permissions.onAdded.emit();
   expect(await send(api, { type: "finish-connection", requestId })).toEqual([
     [{ error: expect.stringContaining("tabs.sendMessage") as unknown }],
   ]);
   expect(session.size).toBe(0);
-  expect(hasDelivered).toHaveBeenCalledExactlyOnceWith(
+  expect(delivery).toHaveBeenCalledExactlyOnceWith(
     TAB.id,
     { type: "replace", search: appSearch(address) },
     { documentId: "first" },

@@ -5,8 +5,9 @@ const routeParams = (route: string): URLSearchParams => {
   return new URLSearchParams(index === -1 ? "" : route.slice(index + 1));
 };
 
+/** Firefox does not let a content script iterate over `params.keys()`, only over `params` itself. */
 const hasSession = (params: URLSearchParams): boolean =>
-  [...params.keys()].some((key) => /^(?:EJ)?SID$/iu.test(key));
+  [...params].some(([key]) => /^(?:EJ)?SID$/iu.test(key));
 
 /** A route can also be the encoded destination of a sign-in. Neither may carry a session. */
 export const isRoute = (mark: string): boolean => {

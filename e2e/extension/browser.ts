@@ -6,13 +6,13 @@ import {
   type Page,
   type Worker,
 } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { full, problemA } from "../live/participant";
-import { hasCleanSnapshot } from "./secrets";
+import { hasCleanSnapshot, readWebStorage } from "./secrets";
 import { BANNER_BUTTON_OFFSET, solution, standTest } from "./stand";
 
 const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
@@ -35,14 +35,13 @@ type Fixtures = {
   readonly background: Worker;
   readonly extensionUrl: string;
 };
+type Options = {
+  /** Starts the browser with these cookies blocked, as a user can do in its settings. */
+  readonly blockedCookies: "all" | "none" | "third-party";
+};
 
 /** Everything an extension keeps outside the memory of its pages. */
-const readWeb = async (page: Frame | Page) =>
-  await page.evaluate(() => [
-    Object.fromEntries(Object.entries(globalThis.localStorage)),
-    Object.fromEntries(Object.entries(globalThis.sessionStorage)),
-    globalThis.location.href,
-  ]);
+const readWeb = async (page: Frame | Page) => await page.evaluate(readWebStorage);
 
 export const expectNoSecrets = async (
   background: Worker,
@@ -63,10 +62,29 @@ export const expectNoSecrets = async (
   expect(hasCleanSnapshot({ extension, top, frame }, tokens)).toBe(true);
 };
 
-export const test = standTest.extend<Fixtures>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
-  context: async ({}, use) => {
+const blockCookies = async (profile: string, isEvery: boolean): Promise<void> => {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- A temporary directory created by the caller.
+  await mkdir(path.join(profile, "Default"));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- The same directory.
+  await writeFile(
+    path.join(profile, "Default", "Preferences"),
+    JSON.stringify({
+      profile: {
+        block_third_party_cookies: true,
+        cookie_controls_mode: 1,
+        ...(isEvery && { default_content_setting_values: { cookies: 2 } }),
+      },
+    }),
+  );
+};
+
+export const test = standTest.extend<Fixtures & Options>({
+  blockedCookies: ["none", { option: true }],
+  context: async ({ blockedCookies }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-"));
+    if (blockedCookies !== "none") {
+      await blockCookies(profile, blockedCookies === "all");
+    }
     const context = await chromium.launchPersistentContext(profile, {
       ...(binary === undefined ? { channel: "chromium" } : { executablePath: binary }),
       args: [

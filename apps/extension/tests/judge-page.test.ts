@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { showBanner } from "../src/page/banner.ts";
 import { readJudgePage, readJuryPage } from "../src/page/judge-page.ts";
+import { readSignInForm } from "../src/page/sign-in-form.ts";
 
 const CLIENT = "https://judge.example/cgi-bin/new-client";
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" };
@@ -226,4 +227,55 @@ test("scroll and late layout remeasure only the live banner", async () => {
     form.remove();
     frame.mockRestore();
   }
+});
+
+const field = (type: string, name: string, value: string) =>
+  `<input type="${type}" name="${name}" value="${value}">`;
+
+describe("sign-in form", () => {
+  const form = (login: string, password: string) =>
+    `<form method="post">${field("hidden", "contest_id", "7")}${field("text", "login", login)}${field("password", "password", password)}</form>`;
+
+  test("ignores a hidden decoy in the live document", () => {
+    document.body.innerHTML = `<div hidden>${form("other", "x")}</div>${form("student", "s3cret")}`;
+    try {
+      expect(readSignInForm(document)).toEqual({ login: "student", password: "s3cret" });
+    } finally {
+      document.body.replaceChildren();
+    }
+  });
+
+  test.each([
+    { name: "a filled form", body: form("student", " s3cret "), password: " s3cret " },
+    { name: "a form with the login only", body: form("student", ""), password: "" },
+    {
+      name: "only visible inputs of the contest form",
+      body: `<form><input name="login"><input type="password" name="password"></form>${form(
+        "student",
+        "s3cret",
+      ).replace(
+        '<input type="text"',
+        '<input type="hidden" name="login" value="x"><input type="text"',
+      )}`,
+      password: "s3cret",
+    },
+  ])("reads $name", ({ body, password }) => {
+    expect(readSignInForm(createPage("", body))).toEqual({ login: "student", password });
+  });
+
+  test.each([
+    { name: "ambiguous forms", body: form("student", "s3cret") + form("other", "x") },
+    { name: "an empty form", body: form("", "") },
+    { name: "a page without a form", body: "" },
+    {
+      name: "the form for a new password",
+      body: `<form>${field("password", "oldpasswd", "s3cret")}${field("password", "newpasswd1", "x")}</form>`,
+    },
+    {
+      name: "fields of different forms",
+      body: `<form>${field("text", "login", "student")}</form><form>${field("password", "password", "x")}</form>`,
+    },
+  ])("takes nothing from $name", ({ body }) => {
+    expect(readSignInForm(createPage("", body))).toBeUndefined();
+  });
 });

@@ -13,11 +13,13 @@ import { type Command, freePort, startFirefox } from "./marionette";
 const build = fileURLToPath(
   new URL("../../../apps/extension/dist/e2e/firefox-mv3", import.meta.url),
 );
-export const EXTENSION_ID = "better-judge@iamnalinor.github.io";
+const EXTENSION_ID = "better-judge@iamnalinor.github.io";
 const value = z.object({ value: z.unknown() });
 const scriptResult = z.union([z.object({ error: z.string() }), z.object({ result: z.unknown() })]);
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const element = z.object({ [ELEMENT]: z.string() });
+const FIND =
+  "return [...document.querySelectorAll(args[0])].find((e) => e.textContent.trim().startsWith(args[1]))";
 const SHADOW = "shadow-6066-11e4-a52e-4f735466cecf";
 const shadow = z.object({ [SHADOW]: z.string() });
 
@@ -25,8 +27,9 @@ const shadow = z.object({ [SHADOW]: z.string() });
 Mozilla turns Happy Eyeballs on for release users through a remote rollout. With it Firefox repeats
 a dropped POST, so the tests always set it. See packages/transport-ext/src/connection-rule.ts.
 */
-const preferences = (port: number): string =>
+const preferences = (port: number, isStrict: boolean): string =>
   Object.entries({
+    ...(isStrict && { "browser.contentblocking.category": "strict" }),
     "marionette.port": port,
     "remote.prefs.recommended": false,
     "network.http.happy_eyeballs_enabled": true,
@@ -65,11 +68,7 @@ const createFirefox = (command: Command) => {
     }
   };
   const find = async (selector: string, text = ""): Promise<string> => {
-    const found = await run(
-      "return [...document.querySelectorAll(args[0])].find((e) => e.textContent.trim().startsWith(args[1]));",
-      selector,
-      text,
-    );
+    const found = await run(`${FIND};`, selector, text);
     return element.parse(found)[ELEMENT];
   };
   const moveHistory = async (step: "goBack" | "goForward"): Promise<void> => {
@@ -114,10 +113,8 @@ const createFirefox = (command: Command) => {
     open: async (url: string) => {
       await command("WebDriver:Navigate", { url });
     },
-    click: async (selector: string, text?: string) => {
-      await expect
-        .poll(async () => await run("return document.querySelector(args[0]) !== null", selector))
-        .toBe(true);
+    click: async (selector: string, text = "") => {
+      await expect.poll(async () => await run(`${FIND} !== undefined;`, selector, text)).toBe(true);
       await command("WebDriver:ElementClick", { id: await find(selector, text) });
     },
     type: async (selector: string, text: string) => {
@@ -133,14 +130,18 @@ type Fixtures = {
   readonly firefox: Firefox;
   readonly extensionUrl: string;
 };
+type Options = {
+  /** Turns the strict protection against tracking on, as a user can do in the settings. */
+  readonly isStrict: boolean;
+};
 
-export const test = standTest.extend<Fixtures>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
-  firefox: async ({}, use) => {
+export const test = standTest.extend<Fixtures & Options>({
+  isStrict: [false, { option: true }],
+  firefox: async ({ isStrict }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-firefox-"));
     const port = await freePort();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- A temporary directory created above.
-    await writeFile(path.join(profile, "user.js"), preferences(port));
+    await writeFile(path.join(profile, "user.js"), preferences(port, isStrict));
     const { close, command } = await startFirefox(
       process.env["BJ_FIREFOX"] ?? "firefox",
       profile,
@@ -165,7 +166,11 @@ export const test = standTest.extend<Fixtures>({
 });
 
 /** Opens the page of the judge and presses the banner there. */
-export const clickBanner = async (firefox: Firefox, judge: string): Promise<void> => {
+export const clickBanner = async (
+  firefox: Firefox,
+  judge: string,
+  prepare?: () => Promise<void>,
+): Promise<void> => {
   const hasBanner = async () =>
     await firefox.run("return document.querySelector('better-judge-banner') !== null;");
   await expect
@@ -174,6 +179,7 @@ export const clickBanner = async (firefox: Firefox, judge: string): Promise<void
       return await hasBanner();
     })
     .toBe(true);
+  await prepare?.();
   // The shadow root is closed, so the test clicks where the button is drawn.
   const [x, y] = (await firefox.run(
     `const box = document.querySelector("better-judge-banner").getBoundingClientRect();

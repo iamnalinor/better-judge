@@ -58,7 +58,7 @@ Allow the asset origin in the host's `connect-src`. The generated frame carries 
 
 ## Verification
 
-Run the workspace tests with `bun run test`. For the browser suite, build the workspace, install the pinned Playwright builds of Chromium and WebKit with `bun run playwright install chromium webkit` from this package, then run `bun run test:browser` here. Both build the production assets and download the wasi-sdk archive when the cache is empty. The suite copies the production assets, serves them on loopback and runs the public package entry point in both full Chromium (Playwright's `chromium` channel) and WebKit. It reports end-to-end cold and warm A+B times, including compilation time separately.
+Run the workspace tests with `bun run test`. For the browser suite, build the workspace, install the pinned Playwright builds of Chromium, WebKit and Firefox with `bun run playwright install chromium webkit firefox` from this package, then run `bun run test:browser` here. Both build the production assets and download the wasi-sdk archive when the cache is empty. The suite copies the production assets, serves them on loopback and runs the public package entry point in full Chromium (Playwright's `chromium` channel), WebKit and Firefox. It reports end-to-end cold and warm A+B times, including compilation time separately.
 
 ## Bundled dependencies
 

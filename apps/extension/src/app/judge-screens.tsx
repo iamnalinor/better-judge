@@ -1,6 +1,8 @@
 import { createContext, use, useEffect, useState } from "react";
 import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
 
+import type { Credentials } from "@better-judge/contract";
+
 import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-shell";
 import {
   ContestAppProvider,
@@ -19,6 +21,7 @@ import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { followPage, isEmbedded, notifyPage } from "./embedding.ts";
+import { onFirstSignIn } from "./first-sign-in.ts";
 import { SiteLink } from "./site-link.tsx";
 
 const routerAdapter = reactRouterAdapter("");
@@ -26,6 +29,8 @@ const routerAdapter = reactRouterAdapter("");
 const CourseContext = createContext<CoursePages | null>(null);
 /** The contest this page was opened for: some screens show none of their own. */
 const AddressContext = createContext<JudgeAddress | undefined>(undefined);
+/** The login from the page of the judge, for the first sign-in form that appears. */
+const LoginContext = createContext<(() => Credentials | undefined) | undefined>(undefined);
 
 const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) => {
   const { contestId } = useParams<{ contestId?: string }>();
@@ -43,6 +48,13 @@ const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) =
 
 const Shell = () => {
   const { contestId } = useParams<{ contestId?: string }>();
+  const takeLogin = use(LoginContext);
+  const address = use(AddressContext);
+  useEffect(() => {
+    if (contestId === undefined || contestId !== address?.contestId) {
+      takeLogin?.();
+    }
+  }, [address, contestId, takeLogin]);
   const course = use(CourseContext);
   if (course === null) {
     throw new Error("Missing CourseContext");
@@ -68,8 +80,10 @@ const Shell = () => {
 /** Names the server that receives the password. */
 const Login = () => {
   const { instance } = useContestApp();
+  const takeLogin = use(LoginContext);
   return (
     <LoginView
+      {...(takeLogin !== undefined && { takeFilled: takeLogin })}
       footnote={isEmbedded ? undefined : <OriginalLink />}
       title={
         <>
@@ -80,9 +94,17 @@ const Login = () => {
   );
 };
 
-const ShellError = () => (
-  <RouteError header={<HeaderBar contestId={undefined} siteLink={<OriginalLink isCompact />} />} />
-);
+const ShellError = () => {
+  const takeLogin = use(LoginContext);
+  useEffect(() => {
+    takeLogin?.();
+  }, [takeLogin]);
+  return (
+    <RouteError
+      header={<HeaderBar contestId={undefined} siteLink={<OriginalLink isCompact />} />}
+    />
+  );
+};
 
 const createRouter = ({ contestId }: JudgeAddress) => {
   if (contestId !== undefined && location.hash === "") {
@@ -98,7 +120,13 @@ const createRouter = ({ contestId }: JudgeAddress) => {
   return router;
 };
 
-export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {
+export const JudgeScreens = ({
+  address,
+  takeLogin,
+}: {
+  readonly address: JudgeAddress;
+  readonly takeLogin?: () => Credentials | undefined;
+}) => {
   const [screens, setScreens] = useState<{
     readonly course: CoursePages;
     readonly app: ReturnType<typeof createJudgeApp>["app"];
@@ -106,6 +134,9 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
   }>();
   useEffect(() => {
     const { app, course, dispose } = createJudgeApp(address.instance);
+    if (takeLogin !== undefined) {
+      onFirstSignIn(app, takeLogin);
+    }
     const router = createRouter(address);
     // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
     setScreens({ app, course, router });
@@ -113,7 +144,7 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
       router.dispose();
       dispose();
     };
-  }, [address]);
+  }, [address, takeLogin]);
   useEffect(installClassicScrollbarFade, []);
   useEffect(() => {
     if (!isEmbedded || screens === undefined) {
@@ -134,7 +165,9 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
     <ContestAppProvider app={app} router={routerAdapter}>
       <AddressContext value={address}>
         <CourseContext value={course}>
-          <RouterProvider router={router} />
+          <LoginContext value={takeLogin}>
+            <RouterProvider router={router} />
+          </LoginContext>
         </CourseContext>
       </AddressContext>
     </ContestAppProvider>

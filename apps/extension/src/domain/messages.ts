@@ -1,7 +1,9 @@
+import type { Credentials } from "@better-judge/contract";
+
 import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
-export type Answer = boolean | { readonly error: string };
+export type Answer = boolean | Credentials | { readonly error: string };
 export type TabTarget = { readonly tabId: number; readonly documentId?: string };
 
 /**
@@ -9,12 +11,14 @@ export type TabTarget = { readonly tabId: number; readonly documentId?: string }
 the user has just allowed, unless the background has already done it.
 
 The rest comes from `app.html` inside a page of the judge: `embed` asks whether it may work there,
-and the other two check access and install connection rules in the background.
+`take-login` requests the filled form once. Other requests check access and install connection rules in the background.
 */
 export type ExtensionMessage =
   | (TabTarget & { readonly type: "open-app"; readonly search: string })
+  | { readonly type: "app-write"; readonly name: string; readonly value: null | string }
   | { readonly type: "embed"; readonly search: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
+  | { readonly type: "first-sign-in"; readonly pattern: string }
   | { readonly type: "has-access"; readonly origins: string[] }
   | {
       readonly type: "setting";
@@ -22,11 +26,13 @@ export type ExtensionMessage =
       readonly pattern: string;
       readonly isOn: boolean;
     }
+  | { readonly type: "take-login"; readonly search: string; readonly nonce: string }
   | { readonly type: "update-rules"; readonly origin: string };
 
 export type ParsedMessage =
-  | Exclude<ExtensionMessage, { readonly type: "embed" }>
-  | { readonly type: "embed"; readonly address: JudgeAddress };
+  | Exclude<ExtensionMessage, { readonly type: "embed" | "take-login" }>
+  | { readonly type: "embed"; readonly address: JudgeAddress }
+  | { readonly type: "take-login"; readonly address: JudgeAddress; readonly nonce: string };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -41,10 +47,22 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
+  "app-write": ({ name, value }: Fields) =>
+    typeof name === "string" && (typeof value === "string" || value === null)
+      ? { type: "app-write", name, value }
+      : undefined,
   embed: ({ search }: Fields) => {
     const address = parseTarget(search);
     return address === undefined ? undefined : { type: "embed", address };
   },
+  "take-login": ({ search, nonce }: Fields) => {
+    const address = parseTarget(search);
+    return address === undefined || typeof nonce !== "string" || nonce === ""
+      ? undefined
+      : { type: "take-login", address, nonce };
+  },
+  "first-sign-in": ({ pattern }: Fields) =>
+    typeof pattern === "string" ? { type: "first-sign-in", pattern } : undefined,
   "finish-connection": ({ requestId }: Fields) =>
     typeof requestId === "string" ? { type: "finish-connection", requestId } : undefined,
   "has-access": ({ origins }: Fields) =>
@@ -73,6 +91,13 @@ const isKnownType = (type: unknown): type is keyof typeof parsers =>
 /** The sender has been checked by now: only pages of the extension may send messages. */
 export const parseMessage = (message: unknown): ParsedMessage | undefined =>
   isRecord(message) && isKnownType(message["type"]) ? parsers[message["type"]](message) : undefined;
+
+/**
+Goes to the script on a judge page and is answered with the login once. A page cannot send or read
+messages of the extension, unlike those between windows.
+*/
+export const isTakeLoginMessage = (message: unknown): boolean =>
+  isRecord(message) && message["type"] === "take-login";
 
 /** Goes to the script on a judge page: the popup asks it to bring the original page back. */
 export const RETURN_MESSAGE = { type: "return-to-site" } as const;

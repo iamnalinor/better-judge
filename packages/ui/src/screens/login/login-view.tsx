@@ -1,5 +1,7 @@
 import { type JSX, type ReactNode, useEffect } from "react";
 
+import type { Credentials } from "@better-judge/contract";
+
 import {
   useAccountUser,
   useContestApp,
@@ -10,6 +12,7 @@ import { contestHref } from "../../router/paths.ts";
 import { parseContestRoute, readSearchParams, sanitizeNextPath } from "../parts/route-params.ts";
 import { AccountDestination } from "./account-destination.tsx";
 import { LoginFormBody } from "./login-form.tsx";
+import { useFilledLogin } from "./use-filled-login.ts";
 import { useLoginAction } from "./use-login-action.ts";
 import { useLoginForm } from "./use-login-form.ts";
 
@@ -20,6 +23,11 @@ export type LoginViewProps = {
   readonly footnote?: ReactNode;
   /** Replaces the heading, for example to name the server that receives the password. */
   readonly title?: ReactNode;
+  /**
+  Asks the host once for a login and password to put into the empty form. The user still presses the
+  button. The host must forget the values as it returns them.
+  */
+  readonly takeFilled?: () => Credentials | undefined;
 };
 
 const useLoginRoute = (contestIdProp?: string) => {
@@ -59,10 +67,16 @@ export const LoginView = ({
   initialLogin = "",
   onSuccess,
   footnote,
+  takeFilled,
   title,
 }: LoginViewProps): JSX.Element | null => {
   const route = useLoginRoute(contestIdProp);
   const user = useAccountUser();
+  useEffect(() => {
+    if (route.shouldShowCatalog || (user !== undefined && route.isAccountLogin)) {
+      takeFilled?.();
+    }
+  }, [route.shouldShowCatalog, route.isAccountLogin, user, takeFilled]);
   if (route.shouldShowCatalog) {
     return null;
   }
@@ -87,6 +101,7 @@ export const LoginView = ({
       key={contestId ?? "account"}
       nextTarget={nextTarget}
       onSuccess={onSuccess}
+      takeFilled={takeFilled}
       title={title}
     />
   );
@@ -99,6 +114,7 @@ const SignInForm = ({
   isAccountLogin,
   nextTarget,
   onSuccess,
+  takeFilled,
   title,
 }: {
   readonly contestId: string | undefined;
@@ -107,10 +123,12 @@ const SignInForm = ({
   readonly isAccountLogin: boolean;
   readonly nextTarget: null | string;
   readonly onSuccess: LoginViewProps["onSuccess"];
+  readonly takeFilled: LoginViewProps["takeFilled"];
   readonly title: ReactNode;
 }): JSX.Element => {
   const action = useLoginAction(contestId, nextTarget, onSuccess);
   const form = useLoginForm(initialLogin, isAccountLogin, action);
+  useFilledLogin(form, takeFilled);
 
   return (
     <main className="flex flex-1 items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32">

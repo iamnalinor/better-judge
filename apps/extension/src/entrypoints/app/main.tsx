@@ -1,13 +1,29 @@
 import "../../zod-config.ts";
 import "../../styles.css";
 
+import { browser } from "@wxt-dev/browser";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import type { Credentials } from "@better-judge/contract";
+
+import { ErrorPanel } from "@better-judge/ui";
+
 import { AppRoot, ForeignPage } from "../../app/app-root.tsx";
-import { connectToPage, isEmbedded, isFrameAllowed, notifyPage } from "../../app/embedding.ts";
+import {
+  connectToPage,
+  isEmbedded,
+  isFrameAllowed,
+  notifyPage,
+  takeFilledLogin,
+} from "../../app/embedding.ts";
 import { parseAppAddress } from "../../domain/app-address.ts";
-import { reportFailure } from "../../domain/diagnostic.ts";
+import { THEME_KEY } from "../../domain/app-keys.ts";
+import { askBackground } from "../../domain/ask-background.ts";
+import { diagnostic, reportFailure } from "../../domain/diagnostic.ts";
+import { openAppStorage } from "../../storage/app-storage.ts";
+import { createOnce } from "../../storage/once.ts";
+import { createMemoryStorage } from "../../storage/web-storage.ts";
 
 const container = document.querySelector("#root");
 if (container === null) {
@@ -16,28 +32,64 @@ if (container === null) {
 
 const parsed = parseAppAddress(location.search);
 
+const report = (failure: string | undefined): void => {
+  diagnostics.render(
+    failure === undefined ? null : <ErrorPanel compact summary={failure} title="Better Judge" />,
+  );
+};
+
 const fail = (error?: unknown): void => {
   if (isEmbedded && parsed.kind === "ok") {
     notifyPage(parsed.address, "better-judge:failed");
   }
-  if (error !== undefined) {
-    reportFailure("app.html", error);
+  if (error === undefined) {
+    return;
+  }
+
+  reportFailure("app.html", error);
+  if (!isEmbedded) {
+    report(diagnostic("app.html", error));
   }
 };
+const outlet = document.createElement("div");
+container.before(outlet);
+const diagnostics = createRoot(outlet);
 const root = createRoot(container, { onUncaughtError: fail });
+/** From here on nothing in the frame touches the storage that Chrome may forbid there. */
+const installStorage = async (): Promise<void> => {
+  const local = await openAppStorage(browser, {
+    report,
+    write: async (name, value) => {
+      await askBackground({ type: "app-write", name, value });
+    },
+  });
+  Object.defineProperties(globalThis, {
+    localStorage: { configurable: true, value: local },
+    ...(isEmbedded && { sessionStorage: { configurable: true, value: createMemoryStorage() } }),
+  });
+  const theme = local.getItem(THEME_KEY);
+  if (theme === "dark" || theme === "light") {
+    document.documentElement.dataset["theme"] = theme;
+  }
+};
 
 const start = async (): Promise<void> => {
+  let takeLogin = createOnce<Credentials>();
   if (isEmbedded) {
     if (parsed.kind !== "ok" || !(await isFrameAllowed(parsed.address))) {
       fail();
       root.render(<ForeignPage />);
       return;
     }
+    const [filled] = await Promise.all([takeFilledLogin(parsed.address), installStorage()]);
+    takeLogin = createOnce(filled);
     connectToPage(parsed.address);
+  } else {
+    await installStorage();
   }
   root.render(
     <StrictMode>
-      <AppRoot parsed={parsed} />
+      <AppRoot parsed={parsed} takeLogin={takeLogin} />
     </StrictMode>,
   );
 };

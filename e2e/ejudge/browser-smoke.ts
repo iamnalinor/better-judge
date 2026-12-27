@@ -1,4 +1,4 @@
-import { type BrowserType, chromium, webkit } from "@playwright/test";
+import { type BrowserType, chromium, firefox, webkit } from "@playwright/test";
 import { env, stdout } from "node:process";
 
 const upstream = new URL(env["EJUDGE_URL"] ?? "");
@@ -46,8 +46,7 @@ async function checkBrowser(engine: BrowserType): Promise<void> {
   });
 
   try {
-    const browser =
-      engine === chromium ? await chromium.launch({ channel: "chromium" }) : await webkit.launch();
+    const browser = await engine.launch(engine === chromium ? { channel: "chromium" } : {});
 
     const timeout = setTimeout(() => {
       result.resolve("timed out");
@@ -68,6 +67,6 @@ async function checkBrowser(engine: BrowserType): Promise<void> {
     await server.stop(true);
   }
 }
-for (const engine of [chromium, webkit]) {
+for (const engine of [chromium, webkit, firefox]) {
   await checkBrowser(engine);
 }

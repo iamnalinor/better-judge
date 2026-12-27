@@ -2,7 +2,15 @@ import { expect } from "@playwright/test";
 
 import { full } from "../../live/participant";
 import { startFramingSite } from "../frame-pages";
-import { appUrl, enterProblem, type Firefox, openedApp, signIn, test } from "./browser";
+import {
+  appUrl,
+  clickBanner,
+  enterProblem,
+  type Firefox,
+  openedApp,
+  signIn,
+  test,
+} from "./browser";
 
 const signInPage = (judge: string): string => `${judge}/cgi-bin/new-client?contest_id=${full.id}`;
 
@@ -24,23 +32,24 @@ const expectOriginal = async (firefox: Firefox, url: string): Promise<void> => {
   expect(await address(firefox)).toBe(url);
 };
 
-const openEnabled = async (firefox: Firefox, extensionUrl: string, url: string): Promise<void> => {
-  await firefox.open(`${extensionUrl}options.html`);
-  await firefox.run('await browser.storage.local.set({"auto-open":{"http://127.0.0.1/*":true}});');
-  // The first page can load before the extension has registered its script.
-  await expect(async () => {
-    await firefox.open(url);
-    await openedApp(firefox, 2000);
-  }).toPass();
+/** The first sign-in switches automatic opening on. */
+const openAfterSignIn = async (firefox: Firefox, judge: string): Promise<void> => {
+  await clickBanner(firefox, judge);
+  await openedApp(firefox);
+  await signIn(firefox);
+  await expect.poll(firefox.text).toContain("Результаты");
+  await firefox.leaveFrame();
+  await firefox.open("about:blank");
+  await firefox.open(signInPage(judge));
+  await openedApp(firefox);
 };
 
-test("a return link keeps the original site on reload", async ({
-  extensionUrl,
+test("after the first sign-in a site turns into Better Judge and back in the same tab", async ({
   firefox,
   judge,
 }) => {
   const url = signInPage(judge);
-  await openEnabled(firefox, extensionUrl, url);
+  await openAfterSignIn(firefox, judge);
   expect(await address(firefox)).toContain(`/cgi-bin/new-client#/contests/${full.id}`);
   await firefox.leaveFrame();
   await firefox.open(`${url}#better-judge-return`);
@@ -49,12 +58,8 @@ test("a return link keeps the original site on reload", async ({
   await expectOriginal(firefox, url);
 });
 
-test("the history and a reload follow the screens of Better Judge", async ({
-  extensionUrl,
-  firefox,
-  judge,
-}) => {
-  await openEnabled(firefox, extensionUrl, signInPage(judge));
+test("the history and a reload follow the screens of Better Judge", async ({ firefox, judge }) => {
+  await openAfterSignIn(firefox, judge);
   await enterProblem(firefox);
   const heading = async () => await firefox.run("return document.querySelector('h1')?.innerText;");
   const problem = await heading();

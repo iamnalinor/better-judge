@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 import { Moon, Sun } from "@better-judge/ui";
 
+export const THEME_STORAGE_KEY = "bej-theme";
+
 type Theme = "dark" | "light";
 const read = (): Theme => (document.documentElement.dataset["theme"] === "dark" ? "dark" : "light");
 const listeners = new Set<() => void>();
@@ -10,7 +12,7 @@ const apply = (t: Theme) => {
   root.dataset["themeSwitching"] = "";
   root.dataset["theme"] = t;
   try {
-    localStorage.setItem("bej-theme", t);
+    localStorage.setItem(THEME_STORAGE_KEY, t);
   } catch {
     /* ignore */
   }

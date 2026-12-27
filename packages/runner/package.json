@@ -17,7 +17,7 @@
   ],
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
-    "test:browser": "bun tests/browser.ts chromium && bun tests/browser.ts webkit"
+    "test:browser": "bun tests/browser.ts chromium && bun tests/browser.ts webkit && bun tests/browser.ts firefox"
   },
   "dependencies": {
     "@better-judge/contract": "workspace:*",

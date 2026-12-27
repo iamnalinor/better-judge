@@ -67,8 +67,8 @@ const ConnectSite = ({ page, retry }: { readonly page: FoundPage; readonly retry
         </Message>
       ) : (
         <Message title={contestTitle(page)}>
-          Разреши доступ к {host}, и контесты этого сайта будут сами открываться в Better Judge.
-          Выключить это можно в любой момент
+          Разреши доступ к {host}, чтобы открыть контест. После первого входа контесты этого сайта
+          будут открываться в Better Judge сами. Выключить это можно в любой момент
         </Message>
       )}
       <AccessButton

@@ -46,3 +46,51 @@ test("a stalled tab on install does not block setting changes", async () => {
   await settle();
   expect(reply).toEqual([[true]]);
 });
+
+test("first sign-ins share the settings queue and cannot reverse an explicit choice", async () => {
+  const other = "https://other.example/*";
+  const { api, local, origins } = start([PATTERN, other]);
+  const signIn = async (pattern: string) =>
+    await send(api, { type: "first-sign-in", pattern }, { url: api.runtime.getURL("/app.html") });
+  const switchOff = async () =>
+    await send(api, { type: "setting", key: "auto-open", pattern: PATTERN, isOn: false });
+  await Promise.all([signIn(PATTERN), signIn(other)]);
+  expect(local.get("auto-open")).toEqual({ [PATTERN]: true, [other]: true });
+  local.clear();
+  await Promise.all([switchOff(), signIn(PATTERN), signIn(other)]);
+  expect(local.get("auto-open")).toEqual({ [PATTERN]: false, [other]: true });
+  origins.delete(other);
+  api.permissions.onRemoved.emit({ origins: [other] });
+  expect(await signIn(other)).toEqual([
+    [{ error: expect.stringContaining("permissions") as unknown }],
+  ]);
+  expect(local.get("auto-open")).toEqual({ [PATTERN]: false });
+});
+
+test("a failed first sign-in preference write gets an explicit reply", async () => {
+  const { api } = start([PATTERN]);
+  vi.spyOn(api.storage.local, "set").mockRejectedValueOnce(new Error("quota"));
+  const message = { type: "first-sign-in", pattern: PATTERN };
+  expect(await send(api, message)).toBe("ignored");
+  expect(await send(api, message, { url: api.runtime.getURL("/app.html") })).toEqual([
+    [{ error: "first-sign-in: Error: quota" }],
+  ]);
+});
+
+test("app writes are namespaced and failures survive the originating frame", async () => {
+  const { api, local, takeFailure } = start();
+  const app = { url: api.runtime.getURL("/app.html") };
+  const message = { type: "app-write", name: "auto-open", value: "private draft" };
+  expect(await send(api, message)).toBe("ignored");
+  expect(await send(api, message, app)).toEqual([[true]]);
+  expect(local.get("app:auto-open")).toBe("private draft");
+  expect(local.has("auto-open")).toBe(false);
+  vi.spyOn(api.storage.local, "remove").mockRejectedValueOnce(new Error("quota"));
+  const remove = { ...message, value: null };
+  expect(await send(api, remove, app)).toEqual([
+    [{ error: expect.stringContaining("storage.local.remove") as unknown }],
+  ]);
+  expect(takeFailure()).toEqual({ error: expect.stringContaining("quota") as unknown });
+  expect(await send(api, remove, app)).toEqual([[true]]);
+  expect(local.has("app:auto-open")).toBe(false);
+});

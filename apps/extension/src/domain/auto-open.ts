@@ -3,8 +3,6 @@ import type { SettingsStorage } from "./settings-storage.ts";
 import { CONTEST_SOLUTIONS, hostPattern } from "./judge-address.ts";
 import { isRecord } from "./messages.ts";
 
-const NATIVE_PATTERNS = [hostPattern(CONTEST_SOLUTIONS)];
-
 export const AUTO_OPEN_KEY = "auto-open";
 
 type Choices = readonly (readonly [pattern: string, isOn: boolean])[];
@@ -24,11 +22,8 @@ const saveChoices = async ({ storage }: SettingsStorage, choices: Choices): Prom
 
 /** Host patterns whose sign-in pages open in Better Judge by themselves. */
 export const readAutoOpen = async (api: SettingsStorage): Promise<string[]> => {
-  const choices = new Map([
-    ...NATIVE_PATTERNS.map((pattern) => [pattern, true] as const),
-    ...(await readChoices(api)),
-  ]);
-  return [...choices.keys()].filter((pattern) => choices.get(pattern) === true);
+  const choices = await readChoices(api);
+  return choices.filter(([, isOn]) => isOn).map(([pattern]) => pattern);
 };
 
 export const setAutoOpen = async (
@@ -39,7 +34,21 @@ export const setAutoOpen = async (
   await saveChoices(api, [...(await readChoices(api)), [pattern, isOn]]);
 };
 
-/** Forgets the sites whose access is gone. The choice for a native site stays. */
+/**
+After the first sign-in in Better Judge the site opens in it by itself. A choice made by the user
+stays, so a site that they have switched off stays off.
+*/
+export const startAutoOpen = async (api: SettingsStorage, pattern: string): Promise<void> => {
+  const choices = await readChoices(api);
+  if (choices.every(([known]) => known !== pattern)) {
+    await saveChoices(api, [...choices, [pattern, true]]);
+  }
+};
+
+/** Access to this site comes with the extension, so its choice outlives a lost permission. */
+const BUILT_IN = hostPattern(CONTEST_SOLUTIONS);
+
+/** Forgets the sites whose access is gone. */
 export const forgetAutoOpen = async (
   api: SettingsStorage,
   hasAccess: (pattern: string) => Promise<boolean>,
@@ -48,7 +57,7 @@ export const forgetAutoOpen = async (
   const kept = await Promise.all(
     choices.map(async (choice) => {
       const [pattern] = choice;
-      return NATIVE_PATTERNS.includes(pattern) || (await hasAccess(pattern)) ? [choice] : [];
+      return pattern === BUILT_IN || (await hasAccess(pattern)) ? [choice] : [];
     }),
   );
   const left = kept.flat();
