@@ -84,13 +84,14 @@ export const useCourse = (
   const { instance } = useContestApp();
   const failure = useFreshGroup(course, contestId);
   const { data, error } = useQuery({
-    refetchInterval: (query) =>
-      query.state.status === "error" ? retryInterval(query.state.error) : false,
     queryKey: ["course-title", instance.origin, contestId],
     enabled: contestId !== undefined,
     staleTime: Infinity,
     queryFn: async ({ signal }) =>
       contestId === undefined ? null : await course.loadTitle(contestId, signal),
+    // After `queryFn`: TypeScript takes the type of the data from the first callback it meets.
+    refetchInterval: (query) =>
+      query.state.status === "error" ? retryInterval(query.state.error) : false,
   });
   return { title: data ?? undefined, failure: failure ?? error ?? undefined };
 };
