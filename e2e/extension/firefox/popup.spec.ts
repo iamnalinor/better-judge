@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { full } from "../../live/participant";
 import { appUrl, enterProblem, type Firefox, openedApp, test, uploadSolution } from "./browser";
-import { answerPrompt, clickBrowser, clickPopup } from "./controls";
+import { answerPrompt, answerReturn, clickBrowser, clickPopup } from "./controls";
 import { hasLogin, savePassword, waitForAutofill } from "./password-manager";
 import { signInWithSavedLogin } from "./session";
 import { control, editorContains, guard, hasPrompt } from "./unsaved";
@@ -142,6 +142,16 @@ const clickReturn = async (firefox: Firefox, helper: string) => {
   await expect.poll(async () => await popupText(firefox)).toBe("");
   await clickBrowser(firefox, `#${WIDGET}-BAP`);
   await expect.poll(async () => await popupText(firefox)).toContain("Вернуться на сайт");
+  // Marionette watches the helper tab. The native confirm belongs to the popup instead.
+  await firefox.runInChrome(`
+    window.returnPrompt = null;
+    const owner = document.querySelector("browser.webextension-popup-browser").browsingContext;
+    const observe = (dialog) => {
+      Services.obs.removeObserver(observe, "common-dialog-loaded");
+      window.returnPrompt = { dialog, fromPopup: dialog.args.owningBrowsingContext === owner };
+    };
+    Services.obs.addObserver(observe, "common-dialog-loaded");
+  `);
   await clickPopup(firefox, "Вернуться на сайт");
 };
 
@@ -170,8 +180,9 @@ test("granting access on a short address opens the app and the popup returns to 
     )
     .toBe(true);
   await clickReturn(firefox, helper);
-  expect(await hasPrompt(firefox)).toBe(false);
   await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual([]);
+  expect(await firefox.runInChrome("return window.returnPrompt === null;")).toBe(true);
+  expect(await hasPrompt(firefox)).toBe(false);
   await expect
     .poll(
       async () =>
@@ -220,8 +231,7 @@ for (const kind of ["draft", "tests"] as const) {
     await guard(firefox, true);
     const question = "Есть несохранённые изменения. Всё равно уйти?";
     await clickReturn(firefox, helper);
-    await expect.poll(async () => await hasPrompt(firefox, question)).toBe(true);
-    await firefox.command("WebDriver:DismissAlert");
+    await answerReturn(firefox, question, "cancel");
     await switchTab(firefox, target);
     await openedApp(firefox);
     await guard(firefox, true);
@@ -233,8 +243,7 @@ for (const kind of ["draft", "tests"] as const) {
     }
 
     await clickReturn(firefox, helper);
-    await expect.poll(async () => await hasPrompt(firefox, question)).toBe(true);
-    await firefox.command("WebDriver:AcceptAlert");
+    await answerReturn(firefox, question, "accept");
     await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual([]);
     await switchTab(firefox, target);
     await expect

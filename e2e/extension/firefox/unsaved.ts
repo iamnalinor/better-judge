@@ -1,5 +1,4 @@
 import { expect } from "@playwright/test";
-import { z } from "zod";
 
 import type { Firefox } from "./browser";
 
@@ -17,14 +16,10 @@ export const control = async (firefox: Firefox, kind: "draft" | "tests" | null):
   await firefox.enterFrame("better-judge-app");
 };
 
-export const hasPrompt = async (firefox: Firefox, expected?: string): Promise<boolean> => {
+export const hasPrompt = async (firefox: Firefox): Promise<boolean> => {
   try {
-    const reply = await firefox.command("WebDriver:GetAlertText");
-    if (expected === undefined) {
-      return true;
-    }
-    const result = z.object({ value: z.string() }).safeParse(reply);
-    return (result.success ? result.data.value : reply) === expected;
+    await firefox.command("WebDriver:GetAlertText");
+    return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes("no such alert")) {
       return false;

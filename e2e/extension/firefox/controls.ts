@@ -95,3 +95,30 @@ export const answerPrompt = async (
     )
     .toBe(true);
 };
+
+export const answerReturn = async (
+  firefox: Firefox,
+  question: string,
+  answer: "accept" | "cancel",
+) => {
+  await expect
+    .poll(
+      async () =>
+        await firefox.runInChrome(
+          `const prompt = window.returnPrompt;
+     if (!prompt || prompt.dialog.closed) return false;
+     const { args: details, Dialog } = prompt.dialog;
+     const button = Dialog.ui[args[1] === "accept" ? "button0" : "button1"];
+     return prompt.fromPopup && details.promptType === "confirm" && details.text === args[0] &&
+       !button.disabled && button.getBoundingClientRect().width > 0;`,
+          question,
+          answer,
+        ),
+    )
+    .toBe(true);
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- Drive Firefox's native dialog on the test display.
+  execFileSync("xdotool", ["key", answer === "accept" ? "Return" : "Escape"]);
+  await expect
+    .poll(async () => await firefox.runInChrome("return window.returnPrompt.dialog.closed;"))
+    .toBe(true);
+};
