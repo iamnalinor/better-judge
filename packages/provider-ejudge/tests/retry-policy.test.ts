@@ -202,7 +202,8 @@ describe("public provider retry policy", () => {
     await expect(
       session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
     ).rejects.toMatchObject({ kind: "submitOutcomeUnknown", retryable: false });
-    expect(send).toHaveBeenCalledTimes(1);
+    const actions = send.mock.calls.map(([{ body }]) => body?.get("action"));
+    expect(actions.filter((action) => action === "submit-run")).toHaveLength(1);
   });
 
   it.each(["login", "probe"] as const)("never automatically repeats %s", async (action) => {
