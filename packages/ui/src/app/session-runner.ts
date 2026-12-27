@@ -13,7 +13,7 @@ import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
 
 export type RunWithSessionOptions = {
   /** A separate publication may succeed entirely from cache, even when the judge is offline. */
-  readonly source?: "publication" | "judge";
+  readonly source?: "judge" | "publication";
   /**
   Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never
   auto-retry. A function is asked once the session has expired.
@@ -103,21 +103,22 @@ const isRetryOptedIn = (options: RunWithSessionOptions | undefined): boolean => 
   return typeof optIn === "function" ? optIn() : optIn === true;
 };
 
+const judgeConnection = (deps: RunnerDeps, options: RunWithSessionOptions | undefined) =>
+  options?.source === "publication" ? undefined : deps.connection;
+
 const recoverSession = async (
   deps: RunnerDeps,
   failure: {
     readonly started: SessionSnapshot;
     readonly error: unknown;
-    readonly options?: RunWithSessionOptions;
+    readonly options: RunWithSessionOptions | undefined;
   },
 ): Promise<void> => {
   const { error, options, started } = failure;
   if (!isProviderError(error) || error.kind !== "sessionExpired") {
     throw error;
   }
-  if (options?.source !== "publication") {
-    deps.connection.reportSuccess();
-  }
+  judgeConnection(deps, options)?.reportSuccess();
   const { retryCatalogStatus } = options ?? {};
   const isOptedIn = isRetryOptedIn(options);
   if (!isOptedIn && retryCatalogStatus !== undefined) {
@@ -152,6 +153,14 @@ const runRetry = async <T>(
   }
 };
 
+const startSession = (registry: SessionRegistry, ref: ContestRef): SessionSnapshot => {
+  const session = registry.get(ref);
+  if (session === undefined) {
+    throw new Error(`No active session for contest ${ref.contestId}`);
+  }
+  return { session, version: registry.version(ref), logoutEpoch: registry.logoutEpoch(ref) };
+};
+
 export const createSessionRunner =
   (deps: RunnerDeps) =>
   async <T>(
@@ -159,27 +168,15 @@ export const createSessionRunner =
     task: (session: ContestSession, signal?: AbortSignal) => Promise<T>,
     options?: RunWithSessionOptions,
   ): Promise<T> => {
-    const current = deps.registry.get(ref);
-    if (current === undefined) {
-      throw new Error(`No active session for contest ${ref.contestId}`);
-    }
-    const started: SessionSnapshot = {
-      session: current,
-      version: deps.registry.version(ref),
-      logoutEpoch: deps.registry.logoutEpoch(ref),
-    };
-    const connection = options?.source === "publication" ? undefined : deps.connection;
+    const started = startSession(deps.registry, ref);
+    const connection = judgeConnection(deps, options);
     try {
-      const result = await task(current, options?.signal);
+      const result = await task(started.session, options?.signal);
       connection?.reportSuccess();
       return result;
     } catch (error) {
       connection?.reportNetworkError(error);
-      await recoverSession(deps, {
-        started,
-        error,
-        ...(options !== undefined && { options }),
-      });
+      await recoverSession(deps, { started, error, options });
       const active = readUnloggedSession(deps.registry, started);
       if (active === null || !isMatchingSessionIdentity(active, started.session)) {
         throw error;

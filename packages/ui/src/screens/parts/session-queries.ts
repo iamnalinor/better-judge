@@ -121,7 +121,7 @@ export const useDeadlinesQuery = (
 ): UseQueryResult<readonly DeadlineNote[]> => {
   const { app, safeRef, read, session } = useSessionQueryContext(ref, true);
   const isEnabled = ref !== undefined && session?.deadlines !== undefined;
-  return useQuery({
+  return useQuery<readonly DeadlineNote[]>({
     queryKey: contestQueryKeys.deadlines(safeRef, session?.user.id ?? ""),
     staleTime: CATALOG_FRESH_MS,
     enabled: isEnabled,

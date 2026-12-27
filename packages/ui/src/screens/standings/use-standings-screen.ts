@@ -30,6 +30,7 @@ const useStandingsAvailabilityState = (contestRef: ContestRef) => {
     isWaiting(availability, hasPublishedTable) || isWaiting(status, shouldReadStatus);
   return {
     availability,
+    publication: session?.publication,
     status,
     hasSession: session !== undefined,
     isPending,
@@ -82,17 +83,17 @@ type StandingsScreen = {
 };
 
 export const useStandingsScreen = (contestRef: ContestRef): StandingsScreen => {
-  const publication = useSession(contestRef)?.publication;
   const prerequisites = useStandingsAvailabilityState(contestRef);
   const { availability, status, hasSession, hasTable, isPending } = prerequisites;
   const canLoadTable = canReadTable(prerequisites);
   const tableRef = canLoadTable ? contestRef : undefined;
   const standings = useStandingsQuery(tableRef, status.data?.problems);
   const variant = useVariantQuery(tableRef);
+  const retry = prerequisites.publication?.retry;
   const failedQuery = [
-    toFailedQuery(useRetainedFailure(availability), availability, publication?.retry),
+    toFailedQuery(useRetainedFailure(availability), availability, retry),
     toFailedQuery(useRetainedFailure(status), status),
-    toFailedQuery(useRetainedFailure(standings), standings, publication?.retry),
+    toFailedQuery(useRetainedFailure(standings), standings, retry),
   ].find((query) => query !== undefined);
   const isLoading = !hasSession || isPending || isWaiting(standings, canLoadTable);
   return {

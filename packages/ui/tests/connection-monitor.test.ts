@@ -14,6 +14,7 @@ import {
   TEST_CONTEST_REF,
   TEST_INSTANCE,
 } from "./support/mock-provider.ts";
+
 type MockEnv = {
   readonly env: ConnectionEnvironment;
   setHidden: (isHidden: boolean) => void;
