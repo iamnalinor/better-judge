@@ -466,13 +466,13 @@ it("keeps the active task in its variant slot and reveals every remaining row to
       within(diagnostic).getByText("Не удалось загрузить результаты по задачам 4, 5."),
     ).toBeVisible();
     expect(diagnostic).toHaveTextContent(/Задача 4: .*HTTP 403/u);
-    expect(diagnostic).toHaveTextContent(/Задача 5: .*protocol/u);
+    expect(diagnostic).toHaveTextContent(/Задача 5: Неожиданный ответ сервера/u);
     expect(within(diagnostic).getByRole("button", { name: "Повторить" })).toBeEnabled();
     const copy = within(diagnostic).getByRole("button", { name: "Скопировать ошибку" });
     await user.click(copy);
     const copied = await navigator.clipboard.readText();
     expect(copied).toContain("HTTP 403");
-    expect(copied).toContain("protocol");
+    expect(copied).toContain("Неожиданный ответ сервера");
     expect(copied).not.toMatch(/raw body|session token/u);
 
     // The fallback selects the diagnostic, which holds the copied lines.
