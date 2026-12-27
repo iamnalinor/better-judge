@@ -2,13 +2,16 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 type Listener = (changes: Record<string, { newValue: unknown }>) => void;
-const { addListener, get, isFrameAllowed, notifyPage, sendMessage } = vi.hoisted(() => ({
-  addListener: vi.fn<(listener: Listener) => void>(),
-  get: vi.fn<() => Promise<Record<string, string>>>().mockResolvedValue({}),
-  isFrameAllowed: vi.fn<() => Promise<boolean>>(),
-  sendMessage: vi.fn(),
-  notifyPage: vi.fn(),
-}));
+const { addListener, get, isFrameAllowed, notifyPage, sendMessage, takeFilledLogin } = vi.hoisted(
+  () => ({
+    addListener: vi.fn<(listener: Listener) => void>(),
+    get: vi.fn<() => Promise<Record<string, string>>>().mockResolvedValue({}),
+    isFrameAllowed: vi.fn<() => Promise<boolean>>(),
+    sendMessage: vi.fn(),
+    takeFilledLogin: vi.fn<() => Promise<boolean>>(),
+    notifyPage: vi.fn(),
+  }),
+);
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: { runtime: { sendMessage }, storage: { local: { get, onChanged: { addListener } } } },
@@ -17,7 +20,7 @@ vi.mock("../src/styles.css", () => ({}));
 vi.mock("../src/app/embedding.ts", () => ({
   isEmbedded: true,
   connectToPage: vi.fn(),
-  takeFilledLogin: vi.fn(),
+  takeFilledLogin,
   isFrameAllowed,
   notifyPage,
 }));
@@ -36,7 +39,11 @@ afterEach(() => {
   sendMessage.mockClear();
 });
 
-test.each([true, false])("a failed start releases the host (allowed: %s)", async (isAllowed) => {
+test.each([
+  { name: "a crash of the app", isAllowed: true, isConfirmed: true, isReported: true },
+  { name: "a page without access", isAllowed: false, isConfirmed: true, isReported: false },
+  { name: "a frame inserted by the site", isAllowed: true, isConfirmed: false, isReported: false },
+])("$name releases the host", async ({ isAllowed, isConfirmed, isReported }) => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   document.body.innerHTML = '<div id="root"></div>';
   vi.stubGlobal("localStorage", localStorage);
@@ -47,11 +54,12 @@ test.each([true, false])("a failed start releases the host (allowed: %s)", async
     "/app.html?server=https://judge.test/new-client&SID=marker#/contests/7?EJSID=marker",
   );
   isFrameAllowed.mockResolvedValue(isAllowed);
+  takeFilledLogin.mockResolvedValue(isConfirmed);
   await import("../src/entrypoints/app/main.tsx");
   expect(location.href.includes("marker")).toBe(false);
   await vi.waitFor(() => {
     const failure = { type: "startup-error", error: "app.html: Error: first render failed" };
-    expect(sendMessage.mock.calls).toEqual(isAllowed ? [[failure]] : []);
+    expect(sendMessage.mock.calls).toEqual(isReported ? [[failure]] : []);
     expect(notifyPage.mock.calls).toEqual([[expect.anything(), "better-judge:failed"]]);
   });
 });
@@ -91,6 +99,7 @@ test("the popup receives the cause of an initial storage failure", async () => {
   document.body.innerHTML = '<div id="root"></div>';
   history.replaceState(null, "", "/app.html?server=https://judge.test/new-client");
   isFrameAllowed.mockResolvedValue(true);
+  takeFilledLogin.mockResolvedValue(true);
   get.mockRejectedValueOnce(new Error("storage blocked"));
   await import("../src/entrypoints/app/main.tsx");
   await vi.waitFor(() => {

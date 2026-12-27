@@ -104,18 +104,23 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
   return isClient && isContestAddress(url) ? "sign-in" : "site";
 };
 
+/** The mark in the address serves one load. A copied link must not carry it. */
+export const clearReturnMark = (url: URL): void => {
+  if (url.hash !== RETURN_HASH && url.hash !== RECOVER_HASH) {
+    return;
+  }
+  const id = parseContestId(url.searchParams.get("contest_id") ?? "");
+  history.replaceState(null, "", url.pathname + (id === undefined ? "" : `?contest_id=${id}`));
+};
+
 /** Only a confirmed participant document can record a preference for the original site. */
 export const noteSiteVisit = (url: URL, memory: Memory): void => {
   if (parseEntryUrl(`${url.origin}${url.pathname}`) === undefined) {
     return;
   }
-  if (url.hash === RETURN_HASH || url.hash === RECOVER_HASH) {
-    const id = parseContestId(url.searchParams.get("contest_id") ?? "");
-    history.replaceState(null, "", url.pathname + (id === undefined ? "" : `?contest_id=${id}`));
-    if (url.hash === RECOVER_HASH) {
-      return;
-    }
-  } else if (!url.searchParams.has("SID")) {
+  clearReturnMark(url);
+  const isReturn = url.hash === RETURN_HASH;
+  if (url.hash === RECOVER_HASH || (!isReturn && !url.searchParams.has("SID"))) {
     return;
   }
   rememberStay(memory);

@@ -5,6 +5,7 @@ import { showBanner } from "../src/page/banner.ts";
 import { coverPage, uncoverPage } from "../src/page/page-cover.ts";
 import { replacePage } from "../src/page/replace-page.ts";
 import { APP_STATE } from "../src/page/view.ts";
+import { captureMessages } from "./support/trusted-messages.ts";
 
 const original = "/cgi-bin/new-client?SID=test-session#rules";
 const state = { site: 1 };
@@ -36,6 +37,7 @@ const open = (delay = 0) => {
   const onReturn = vi.fn<() => void>();
   const source = document.defaultView;
   vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
+  const deliver = captureMessages();
   const leave = replacePage({
     cover,
     src: `${location.origin}/app.html`,
@@ -43,11 +45,9 @@ const open = (delay = 0) => {
     onReturn,
   });
   const send = (data: unknown): void => {
-    globalThis.dispatchEvent(
-      new MessageEvent("message", { source, data, origin: location.origin }),
-    );
+    deliver({ source, data, origin: location.origin });
   };
-  return { leave, send, onReturn, cover };
+  return { leave, send, onReturn, cover, deliver };
 };
 
 const expectOriginal = () => {
@@ -276,14 +276,12 @@ test("removing the actual host after ready restores the site once", async () => 
   expect(onReturn).toHaveBeenCalledOnce();
 });
 
-test("another origin in the same frame cannot cancel the deadline", () => {
-  open();
+test("another origin or an event made by the page cannot cancel the deadline", () => {
+  const { deliver } = open();
+  const source = document.defaultView;
+  deliver({ source, data: ready, origin: "https://another.test" });
   globalThis.dispatchEvent(
-    new MessageEvent("message", {
-      source: document.defaultView,
-      data: ready,
-      origin: "https://another.test",
-    }),
+    new MessageEvent("message", { source, data: ready, origin: location.origin }),
   );
   vi.advanceTimersByTime(10_000);
   expect(style.visibility).toBe("visible");

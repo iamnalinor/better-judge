@@ -92,6 +92,9 @@ describe("route in the address", () => {
   test.each([
     ["#/login?next=%2Fcontests%2F7%2Fstandings", "#/contests/7/standings"],
     ["#/login?next=%2F%2Fevil.example", "#/"],
+    ["#/contests/7/problem/A.1", "#/contests/7/problem/A.1"],
+    ["#/contests/7/problem/..", "#/"],
+    ["#/contests/7/problem/.", "#/"],
     ["#/login", "#/login"],
     ["#/login?next=/contests/7/problem/1?tab=runs", "#/contests/7/problem/1?tab=runs"],
     ["#/login?next=/contests/7?SID=marker", "#/"],

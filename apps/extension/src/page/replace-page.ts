@@ -67,9 +67,12 @@ const connectFrame = ({
   setLook,
   signal,
 }: Listeners): void => {
-  const receive = ({ data, origin, source }: MessageEvent): void => {
-    // Only the frame itself: the page could send the same messages.
-    if (origin !== expectedOrigin || source === null || !Object.is(source, frame.contentWindow)) {
+  const isFrame = (source: unknown): boolean =>
+    source !== null && Object.is(source, frame.contentWindow);
+  const receive = ({ data, origin, source, isTrusted }: MessageEvent): void => {
+    // Only the frame itself: the page could send the same messages, or dispatch an event that
+    // copies the origin and the window of the frame.
+    if (!isTrusted || origin !== expectedOrigin || !isFrame(source)) {
       return;
     }
     const message = parseAppMessage(data);
@@ -100,13 +103,7 @@ const connectFrame = ({
     }
   };
   const identify = ({ data, origin, source, isTrusted }: MessageEvent): void => {
-    if (
-      !isTrusted ||
-      origin !== expectedOrigin ||
-      source === null ||
-      !Object.is(source, frame.contentWindow) ||
-      !isIdentity(data, origin)
-    ) {
+    if (!isTrusted || origin !== expectedOrigin || !isFrame(source) || !isIdentity(data, origin)) {
       return;
     }
     onIdentify(data.nonce);

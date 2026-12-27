@@ -11,6 +11,7 @@ import {
   replaceWithApp,
 } from "../src/page/judge-tab.ts";
 import { returnToSite } from "../src/popup/open-pages.ts";
+import { captureMessages } from "./support/trusted-messages.ts";
 
 type Listener = (message: unknown, sender: object, respond: (reply: unknown) => void) => void;
 const listeners = vi.hoisted(() => new Set<Listener>());
@@ -124,27 +125,21 @@ test("only the inserted frame can renew its login handshake after ready", () => 
   const origin = "moz-extension://test";
   vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
   vi.spyOn(globalThis, "postMessage").mockImplementation(() => undefined);
-  const events = vi.spyOn(globalThis, "addEventListener");
+  const deliver = captureMessages();
   const focus = vi.spyOn(HTMLIFrameElement.prototype, "focus");
   const login = { login: "student", password: "example" };
   replaceWithApp(address, beginOpening(), login);
-  // jsdom's dispatchEvent always clears isTrusted. Deliver browser events to the registered listeners.
   const identify = (nonce: string, sender: null | Window = source) => {
-    const data = { type: "better-judge:identify", nonce };
-    const event = { data, source: sender, origin, isTrusted: true } as MessageEvent;
-    for (const [type, listener] of events.mock.calls) {
-      if (type === "message" && typeof listener === "function") {
-        listener(event);
-      }
-    }
+    deliver({ data: { type: "better-judge:identify", nonce }, source: sender, origin });
   };
+  const ready = { source, origin, data: { type: "better-judge:ready" } };
   identify("first");
   identify("foreign", foreign);
   const rejected = askForLogin("foreign");
+  // A script of the page can copy everything but the trust of the browser.
+  globalThis.dispatchEvent(new MessageEvent("message", ready));
   const first = askForLogin("first");
-  globalThis.dispatchEvent(
-    new MessageEvent("message", { source, origin, data: { type: "better-judge:ready" } }),
-  );
+  deliver(ready);
   identify("foreign", foreign);
   const denied = askForLogin("foreign");
   identify("reload");

@@ -23,9 +23,10 @@ import { hasStayed } from "./view.ts";
 const tab: {
   active?: PageCover | undefined;
   leave?: (() => void) | undefined;
+  /** Lasts until access is revoked. The document can outlive that and get its access back. */
+  lifetime: AbortController;
   revision: number;
-} = { revision: 0 };
-const lifetime = new AbortController();
+} = { lifetime: new AbortController(), revision: 0 };
 export const beginOpening = (): PageCover => {
   tab.active?.restore();
   tab.active = coverPage();
@@ -75,6 +76,9 @@ const resume = async (): Promise<void> => {
 };
 
 export const watchBanner = (): void => {
+  if (tab.lifetime.signal.aborted) {
+    tab.lifetime = new AbortController();
+  }
   globalThis.addEventListener(
     "pageshow",
     ({ persisted }) => {
@@ -82,10 +86,10 @@ export const watchBanner = (): void => {
         void resume();
       }
     },
-    { signal: lifetime.signal },
+    { signal: tab.lifetime.signal },
   );
   browser.storage.local.onChanged.addListener(changed);
-  lifetime.signal.addEventListener(
+  tab.lifetime.signal.addEventListener(
     "abort",
     () => {
       browser.storage.local.onChanged.removeListener(changed);
@@ -107,7 +111,7 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
   }
   if (
     current === tab.revision &&
-    !lifetime.signal.aborted &&
+    !tab.lifetime.signal.aborted &&
     !isReplaced() &&
     !hidden.includes(hostPattern(address.instance))
   ) {
@@ -175,7 +179,7 @@ export const replaceWithApp = (
   cover.signal.addEventListener("abort", disconnect, { once: true });
   tab.leave = replacePage({
     cover,
-    lifetime: lifetime.signal,
+    lifetime: tab.lifetime.signal,
     onIdentify: handover.identify,
     onReady: handover.discard,
     src: appPageUrl(address),
@@ -197,7 +201,7 @@ export const replaceWithApp = (
 };
 
 const revoke = (): void => {
-  lifetime.abort();
+  tab.lifetime.abort();
   const cover = tab.active;
   tab.active = undefined;
   cover?.restore();
@@ -211,7 +215,7 @@ const hasAppliedCommand = (search: unknown, shouldReturn: boolean): boolean => {
     location.href,
     tabMemory,
   )?.address;
-  if (address === undefined || appSearch(address) !== search || lifetime.signal.aborted) {
+  if (address === undefined || appSearch(address) !== search || tab.lifetime.signal.aborted) {
     return false;
   }
   if (shouldReturn) {

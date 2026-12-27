@@ -14,10 +14,11 @@ const { get } = vi.hoisted(() => ({ get: vi.fn<() => Promise<Record<string, unkn
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     runtime: {
+      sendMessage: vi.fn().mockResolvedValue(true),
       getURL: () => "about:blank",
       onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
     },
-    storage: { local: { get, onChanged: { addListener: vi.fn() } } },
+    storage: { local: { get, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } },
   },
 }));
 
@@ -134,4 +135,45 @@ test("the deadline can restore a short URL even before the document finishes par
   document.dispatchEvent(new Event("DOMContentLoaded"));
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+const hasBanner = () => document.querySelector("better-judge-banner") !== null;
+
+test("access granted again after a revocation revives the same document", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  get.mockResolvedValue({});
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  document.body.innerHTML =
+    '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
+  await page.main();
+  await vi.waitFor(() => {
+    expect(hasBanner()).toBe(true);
+  });
+  handleTabMessage({ type: "revoke", pattern: hostPattern(location) }, {}, vi.fn());
+  expect(hasBanner()).toBe(false);
+  await page.main();
+  await vi.waitFor(() => {
+    expect(hasBanner()).toBe(true);
+  });
+  const search = appSearch({
+    instance: { origin: location.origin, entryPath: "/new-client" },
+    contestId: "7",
+  });
+  const reply = vi.fn();
+  handleTabMessage({ type: "replace", token: pageState.token, search }, {}, reply);
+  expect(reply).toHaveBeenCalledWith(true);
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  handleTabMessage({ type: "return-to-site", token: pageState.token, search }, {}, reply);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+test("the mark of a return to the front page leaves the address", async () => {
+  get.mockResolvedValue({});
+  history.replaceState(null, "", "/#better-judge-return");
+  document.body.textContent = "Contests";
+  await page.main();
+  await vi.waitFor(() => {
+    expect(location.href).toBe(`${location.origin}/`);
+  });
+  expect(sessionStorage).toHaveLength(0);
 });

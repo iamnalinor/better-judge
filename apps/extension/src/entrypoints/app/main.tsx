@@ -86,13 +86,17 @@ const installStorage = async (): Promise<void> => {
 const start = async (): Promise<void> => {
   let takeLogin = createOnce<Credentials>();
   if (isEmbedded) {
-    if (parsed.kind !== "ok" || !(await isFrameAllowed(parsed.address))) {
+    const filled =
+      parsed.kind === "ok" &&
+      (await isFrameAllowed(parsed.address)) &&
+      (await takeFilledLogin(parsed.address));
+    if (filled === false) {
+      // Any page can insert the app. That is not a failure of the extension to report.
       fail();
       root.render(<ForeignPage />);
       return;
     }
-    const filled = await takeFilledLogin(parsed.address);
-    takeLogin = createOnce(filled);
+    takeLogin = createOnce(filled === true ? undefined : filled);
   }
   try {
     await installStorage();

@@ -43,7 +43,8 @@ const identifyFrame = async (origin: string): Promise<string> => {
   return nonce;
 };
 
-export const takeFilledLogin = async (address: JudgeAddress): Promise<Credentials | undefined> => {
+/** Answers `true` when nothing was filled in, and `false` when the page did not insert this frame. */
+export const takeFilledLogin = async (address: JudgeAddress): Promise<boolean | Credentials> => {
   const reply = backgroundReply(
     await browser.runtime.sendMessage({
       type: "take-login",
@@ -51,11 +52,7 @@ export const takeFilledLogin = async (address: JudgeAddress): Promise<Credential
       search: appSearch(address),
     }),
   );
-  const filled = parseFilledLogin(reply);
-  if (reply !== true && filled === undefined) {
-    throw new Error("Unconfirmed app frame");
-  }
-  return filled;
+  return reply === true || (parseFilledLogin(reply) ?? false);
 };
 
 /** In a frame, let the background build the rules for the given origin with its own extension URL. */

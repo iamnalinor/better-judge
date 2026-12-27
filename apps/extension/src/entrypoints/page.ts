@@ -19,7 +19,7 @@ import {
 } from "../page/judge-tab.ts";
 import { APP_TAG, type PageCover, uncoverPage } from "../page/page-cover.ts";
 import { tabMemory } from "../page/tab-memory.ts";
-import { chooseView, noteSiteVisit, type View } from "../page/view.ts";
+import { chooseView, clearReturnMark, noteSiteVisit, type View } from "../page/view.ts";
 import { reportStartupError } from "../startup-error.ts";
 
 const untilParsed = async (): Promise<void> => {
@@ -76,6 +76,7 @@ const show = async (
   }
   const address = addressFor(view);
   if (address === undefined) {
+    clearReturnMark(new URL(location.href));
     return;
   }
   if (isWanted && cover !== undefined && canOpen(view)) {
