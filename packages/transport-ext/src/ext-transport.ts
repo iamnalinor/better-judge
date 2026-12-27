@@ -11,6 +11,7 @@ import type { ExtensionApi } from "./extension-api.ts";
 
 import { createConnectionRules } from "./connection-rule.ts";
 import { safeDiagnostic } from "./diagnostic.ts";
+import { untilAborted } from "./until-aborted.ts";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -117,23 +118,6 @@ const receive = async (exchange: Exchange): Promise<HttpResponse> => {
   };
 };
 
-/** Browser calls for permissions and rules take no signal, so cancellation has to outrun them. */
-const untilAborted = async <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => {
-  const aborted = Promise.withResolvers<never>();
-  const onAbort = (): void => {
-    aborted.reject(signal.reason);
-  };
-  signal.addEventListener("abort", onAbort, { once: true });
-  if (signal.aborted) {
-    onAbort();
-  }
-  try {
-    return await Promise.race([aborted.promise, work]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-};
-
 const exchangeFailure = (
   error: unknown,
   {
@@ -169,8 +153,11 @@ export const createExtTransport = ({ api, extensionOrigin }: ExtTransportOptions
     await checkHostPermission(api, exchange);
     exchange.enter("installing the connection rule, before sending the request");
     try {
-      await ensureConnectionRule(exchange.target.origin);
+      await ensureConnectionRule(exchange.target.origin, exchange.signal);
     } catch (error) {
+      if (exchange.signal.aborted) {
+        throw error;
+      }
       throw ruleFailure(error, exchange);
     }
     return await receive(exchange);

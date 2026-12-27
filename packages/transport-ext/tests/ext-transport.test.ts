@@ -192,7 +192,7 @@ describe("connection rule", () => {
     expect(update?.removeRuleIds).toEqual([update?.addRules[0]?.id]);
   });
 
-  it("also asks for 100 Continue in Firefox, only for requests with a body", async () => {
+  it("also asks for 100 Continue on POST requests in Firefox", async () => {
     await transport("moz-extension://1234-abcd").send(submission());
     const [update] = ruleUpdates();
     expect(update?.addRules).toMatchObject([
@@ -211,6 +211,13 @@ describe("connection rule", () => {
     const ids = update?.addRules.map(({ id }) => id);
     expect(new Set(ids).size).toBe(2);
     expect(update?.removeRuleIds).toEqual(ids);
+  });
+
+  it("installs the same Firefox POST rule even when a POST carries no body", async () => {
+    await transport("moz-extension://1234-abcd").send({ method: "POST", url: `${JUDGE}/empty` });
+    const [update] = ruleUpdates();
+    expect(update?.addRules[1]?.condition.requestMethods).toEqual(["post"]);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("is installed once for parallel first requests, before any of them is sent", async () => {
@@ -237,10 +244,51 @@ describe("connection rule", () => {
   it("has a stable id per origin, so another page replaces only the same rule", async () => {
     await transport().send(submission());
     await transport().send(submission());
-    await transport().send(submission({ url: "http://judge.example/" }));
+    await transport().send(submission({ url: "https://other.example/" }));
     const [first, second, other] = ruleUpdates().map(({ addRules }) => addRules[0]);
     expect(second).toEqual(first);
     expect(other?.id).not.toBe(first?.id);
+  });
+
+  it.each([
+    ["https://an.example", "https://c0.example"],
+    ["https://ejudge.an.edu", "https://ejudge.c0.edu"],
+    ["https://ao.example", "https://c1.example"],
+    ["https://al1.example", "https://c.1.example"],
+    ["https://ak1.example", "https://c-1.example"],
+  ])(
+    "keeps shared session rules separate for %s and %s across extension pages",
+    async (firstOrigin, secondOrigin) => {
+      const store = new Map<number, ConnectionRule>();
+      api.declarativeNetRequest.updateSessionRules.mockImplementation(
+        async ({ addRules, removeRuleIds }) => {
+          await Promise.resolve();
+          for (const id of removeRuleIds) {
+            store.delete(id);
+          }
+          for (const rule of addRules) {
+            store.set(rule.id, rule);
+          }
+        },
+      );
+      const firstPage = transport("moz-extension://1234-abcd");
+      const secondPage = transport("moz-extension://1234-abcd");
+      await firstPage.send(submission({ url: `${firstOrigin}/submit` }));
+      await secondPage.send(submission({ url: `${secondOrigin}/submit` }));
+      await firstPage.send(submission({ url: `${firstOrigin}/submit` }));
+      const filters = [...store.values()].map(({ condition }) => condition.urlFilter);
+      expect(filters.filter((filter) => filter === `|${firstOrigin}/`)).toHaveLength(2);
+      expect(filters.filter((filter) => filter === `|${secondOrigin}/`)).toHaveLength(2);
+    },
+  );
+
+  it("assigns distinct rule id pairs across 200 different origins", async () => {
+    const ext = transport("moz-extension://1234-abcd");
+    for (let index = 0; index < 200; index += 1) {
+      await ext.send({ method: "GET", url: `https://judge-${index}.example/status` });
+    }
+    const ids = ruleUpdates().flatMap(({ addRules }) => addRules.map(({ id }) => id));
+    expect(new Set(ids).size).toBe(400);
   });
 
   it.each([
@@ -264,6 +312,41 @@ describe("connection rule", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     await ext.send(submission());
     expect(fetchMock).toHaveBeenCalledOnce();
+    expect(api.declarativeNetRequest.updateSessionRules).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers after a synchronous throw from the browser rule API", async () => {
+    api.declarativeNetRequest.updateSessionRules.mockImplementationOnce(() => {
+      throw new Error("Rule API unavailable");
+    });
+    const ext = transport();
+    const error = await failureOf(ext.send(submission()));
+    expect(error).toMatchObject({ kind: "protocol", retryable: true, code: "connection_rule" });
+    expect(error.uiDiagnostic).toContain("Rule API unavailable");
+    await ext.send(submission());
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(api.declarativeNetRequest.updateSessionRules).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries rule installation after a hung attempt times out and ignores late settlement", async () => {
+    const stuck = Promise.withResolvers<undefined>();
+    api.declarativeNetRequest.updateSessionRules.mockReturnValueOnce(stuck.promise);
+    const ext = transport();
+    const error = await failureOf(ext.send(submission({ timeoutMs: 20 })));
+    expect(error).toMatchObject({ kind: "timeout", timeoutMs: 20 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // The API recovers: a new request installs the rule fresh and succeeds.
+    await ext.send(submission());
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(api.declarativeNetRequest.updateSessionRules).toHaveBeenCalledTimes(2);
+
+    // Late rejection of the abandoned first attempt must neither cause an unhandled rejection nor
+    // evict the working cached installation.
+    stuck.reject(new Error("Stale failure"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await ext.send(submission());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(api.declarativeNetRequest.updateSessionRules).toHaveBeenCalledTimes(2);
   });
 });
