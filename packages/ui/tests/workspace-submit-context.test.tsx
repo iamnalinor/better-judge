@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   type ContestSession,
+  problemId,
   providerError,
   runId,
   type SubmitReceipt,
@@ -48,6 +49,48 @@ const startSubmission = async (submit: ContestSession["submit"], isOffline = fal
 describe("submission context", () => {
   beforeEach(prepareDraft);
   afterEach(clearDraft);
+
+  it("preserves the open draft and submission target when a restored variant omits A", async () => {
+    const listeners = new Set<() => void>();
+    let version = 0;
+    const submit = vi.fn<ContestSession["submit"]>().mockResolvedValue({ runId: runId("42") });
+    const base = await contestWithDraft(submit, () => Promise.resolve([]));
+    const { app } = mountWorkspace({
+      ...base,
+      publication: {
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+        snapshot: () => ({ version, publishedVersion: version }),
+        selectDeadlines: (loaded) => loaded,
+        retry: () => Promise.resolve(),
+      },
+      variant: {
+        load: () =>
+          Promise.resolve(version === 0 ? [problem.id, problemId("2")] : [problemId("2")]),
+      },
+    });
+    await settle();
+    expect(screen.getByRole("button", { name: /^A\./u })).toBeVisible();
+    act(() => {
+      version += 1;
+      for (const listener of listeners) {
+        listener();
+      }
+    });
+    await settle();
+    expect(screen.queryByRole("button", { name: /^A\./u })).toBeNull();
+    expect(screen.getByRole("button", { name: /^B\./u })).toBeVisible();
+    expect(screen.getByTestId("location").textContent).toBe("/ejudge/contests/2401/problem/1");
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(CODE);
+    trackStatementScroll();
+    await click("Отправить");
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({ problemId: problem.id, source: CODE });
+    app.dispose();
+  });
 
   it.each([true, false])(
     "blocks a second send after leaving and returning (offline: %s)",
