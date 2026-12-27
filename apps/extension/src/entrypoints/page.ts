@@ -11,6 +11,7 @@ import { isReplaced } from "../page/document-state.ts";
 import { hasJudgeMarkup, readAppPage, readJudgePage } from "../page/judge-page.ts";
 import {
   beginOpening,
+  createReturnUrl,
   handleTabMessage,
   offerApp,
   replaceWithApp,
@@ -78,6 +79,7 @@ const show = async (
     return;
   }
   if (isWanted && cover !== undefined && canOpen(view)) {
+    cover.signal.removeEventListener("abort", recoverBeforeMount);
     replaceWithApp(address, cover);
     return;
   }
@@ -85,8 +87,30 @@ const show = async (
   await showSite(address, view);
 };
 
+const recoverBeforeMount = (): void => {
+  const address = addressFor("app");
+  if (address === undefined) {
+    return;
+  }
+  const url = createReturnUrl(address)(false);
+  if (url !== undefined) {
+    location.replace(url);
+  }
+};
+
+const startCover = (view: InitialView): PageCover | undefined => {
+  if (view === "site" || view === "existing") {
+    return undefined;
+  }
+  const cover = beginOpening();
+  if (view === "app") {
+    cover.signal.addEventListener("abort", recoverBeforeMount, { once: true });
+  }
+  return cover;
+};
+
 const run = async (view: InitialView): Promise<void> => {
-  const cover = view === "site" || view === "existing" ? undefined : beginOpening();
+  const cover = startCover(view);
   try {
     const isWanted = await isAppWanted(view);
     if (!isWanted) {

@@ -138,7 +138,7 @@ const isSharedLink = (page: Document, url: URL): boolean =>
   url.search === "" &&
   (url.origin + url.pathname === CONTEST_SOLUTIONS.origin + CONTEST_SOLUTIONS.entryPath ||
     /invalid contest|неверный (?:номер )?контест|ejudge/iu.test(
-      page.title === "" ? page.body.textContent : page.title,
+      page.title === "" ? page.documentElement.textContent : page.title,
     ));
 
 const routedPage = (url: URL, instance: JudgeAddress["instance"], site?: JudgePage): JudgePage => {

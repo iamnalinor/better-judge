@@ -71,7 +71,12 @@ test("a late injection on grant keeps the short address until the popup replaces
   expect(reply).toHaveBeenCalledWith(true);
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
   await vi.advanceTimersByTimeAsync(10_000);
+  expect(replace).toHaveBeenCalledExactlyOnceWith(
+    `${location.origin}/new-client?contest_id=7#better-judge-recover`,
+  );
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
 });
@@ -111,5 +116,22 @@ test("reinjection replaces the previous extension's frame but preserves a live o
   expect(document.title).toBe("Original");
   expect(document.documentElement.style.visibility).toBe("");
   expect(document.documentElement.style.overflow).toBe("");
+  expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+test("the deadline can restore a short URL even before the document finishes parsing", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+  history.replaceState(APP_STATE, "", "/new-client#/contests/7");
+  document.body.textContent = "Invalid contest";
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
+  await page.main();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(replace).toHaveBeenCalledExactlyOnceWith(
+    `${location.origin}/new-client?contest_id=7#better-judge-recover`,
+  );
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector("better-judge-app")).toBeNull();
 });
