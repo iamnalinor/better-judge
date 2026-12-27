@@ -39,7 +39,7 @@ export const contestReader = (api: Client, ref: ContestRef): StatusReader => {
     await api.json(
       {
         action: "contest-status-json",
-        ...(shouldUseSingleAttempt === true && { shouldUseSingleAttempt }),
+        ...(shouldUseSingleAttempt === true && { shouldRetryRead: false as const }),
       },
       (r) => ({ status: decodeContest(ref, r), flags: decodeContestFlags(r) }),
       s,

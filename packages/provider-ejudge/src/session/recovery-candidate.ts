@@ -6,6 +6,7 @@ import type { Client } from "../client/ejudge-client.ts";
 import type { StartWindow } from "../client/server-clock.ts";
 
 import { decode, numericId } from "../client/validation.ts";
+import { sourceAccess, sourceAccessFields } from "../decode/run-details.ts";
 import { downloadRun, rejectHtmlPage } from "./run-source.ts";
 
 const BOM = "\u{FEFF}";
@@ -22,8 +23,7 @@ const candidateStatusSchema = z
         lang_id: z.int().positive().optional(),
         run_time: z.number(),
         run_time_us: z.number().optional(),
-        is_src_enabled: z.boolean().optional(),
-        is_minimal_report: z.boolean().optional(),
+        ...sourceAccessFields,
       })
       .loose(),
   })
@@ -144,8 +144,7 @@ export async function checkCandidate(
   if (timing.kind !== "fresh") {
     return timing.kind;
   }
-  // eJudge omits source permissions from minimal reports, including while compiling or running.
-  if ((run.is_src_enabled ?? run.is_minimal_report) !== true) {
+  if (sourceAccess(run) === "hidden") {
     return "uncertain";
   }
   const sourceVerdict = await checkSource(api, { id: candidate.id, source: input.source }, signal);

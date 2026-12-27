@@ -7,14 +7,17 @@ import {
   type RunId,
 } from "@better-judge/contract";
 
+import type { SourceAccess } from "../decode/run-details.ts";
+
 import { checkStatus, type Client } from "../client/ejudge-client.ts";
 import { checkDownloadJson, checkLoginPage } from "../client/envelope.ts";
 import { malformed, mediaType, numericId } from "../client/validation.ts";
 
 const action = "download-run";
 const JSON_MIME = /^(?:application|text)\/json$|\+json$/u;
-const PERMANENT_SOURCE_REFUSALS: ReadonlySet<string | undefined> = new Set([
-  "ERR_SOURCE_VIEW_DISABLED",
+const VIEW_DISABLED = "ERR_SOURCE_VIEW_DISABLED";
+const SOURCE_REFUSALS: ReadonlySet<string | undefined> = new Set([
+  VIEW_DISABLED,
   "ERR_SOURCE_NONEXISTANT",
 ]);
 
@@ -117,30 +120,49 @@ function decodeSourceText(file: DownloadedRun): string {
   throw malformed();
 }
 
-/** eJudge returns the current participant's source as text, or a permanent code when disabled. */
+function sourceFailure(error: unknown): ProviderError {
+  if (!isProviderError(error) || error.kind === "sessionExpired") {
+    throw error;
+  }
+  return error;
+}
+
+type SourceRequest = {
+  /** What the latest run status says about viewing the source. */
+  readonly access?: SourceAccess;
+  readonly signal?: AbortSignal | undefined;
+};
+
+/** The jury can open the view later, so an explicit permission lifts that refusal. */
+const isSourceUnavailable = (access: SourceAccess, refusal: string | undefined): boolean =>
+  access === "hidden" || (refusal === VIEW_DISABLED ? access !== "allowed" : refusal !== undefined);
+
+/** Reads each source once and remembers the refusals that a retry cannot change. */
 export const runSource = (
   api: Client,
-): ((id: RunId, signal?: AbortSignal) => Promise<RunSourceResult>) => {
-  const sources = new Map<RunId, string | undefined>();
-  return async (id: RunId, signal?: AbortSignal): Promise<RunSourceResult> => {
-    if (sources.has(id)) {
-      const cached = sources.get(id);
-      return cached === undefined ? {} : { source: cached };
+): ((id: RunId, request?: SourceRequest) => Promise<RunSourceResult>) => {
+  const sources = new Map<RunId, string>();
+  const refusals = new Map<RunId, string | undefined>();
+  return async (id, { access = "unknown", signal } = {}) => {
+    const cached = sources.get(id);
+    if (cached !== undefined) {
+      return { source: cached };
+    }
+    if (isSourceUnavailable(access, refusals.get(id))) {
+      return {};
     }
     try {
       const source = await downloadRun(api, { id, consume: decodeSourceText }, signal);
       sources.set(id, source);
       return { source };
     } catch (error) {
-      if (!isProviderError(error) || error.kind === "sessionExpired") {
-        throw error;
-      }
-      if (PERMANENT_SOURCE_REFUSALS.has(error.code)) {
-        sources.set(id, undefined);
+      const failure = sourceFailure(error);
+      if (SOURCE_REFUSALS.has(failure.code)) {
+        refusals.set(id, failure.code);
         return {};
       }
       // Keep the verdict usable while surfacing the concrete source failure for retry.
-      return { error: providerFailureForUi(error) };
+      return { error: providerFailureForUi(failure) };
     }
   };
 };

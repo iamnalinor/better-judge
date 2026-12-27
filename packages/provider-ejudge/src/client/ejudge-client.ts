@@ -21,7 +21,6 @@ export type Call = {
   readonly action: string;
   readonly params?: FormData | Record<string, string>;
   readonly shouldRetryRead?: false;
-  readonly shouldUseSingleAttempt?: true;
 };
 export type Client = {
   readonly read: <T>(
@@ -194,7 +193,7 @@ function readAttempt(
       {
         action: call.action,
         signal,
-        shouldRetryRead: call.shouldUseSingleAttempt === true ? false : call.shouldRetryRead,
+        shouldRetryRead: call.shouldRetryRead,
       },
       async () => {
         const pair = session?.();

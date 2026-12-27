@@ -111,6 +111,30 @@ const firstFailedTest = (verdict: Verdict, tests: readonly RunTestSummary[]): nu
     ? tests.find((item) => FAILING.has(item.verdict.kind))?.number
     : undefined;
 
+export const sourceAccessFields: Readonly<
+  Record<"is_minimal_report" | "is_src_enabled", z.ZodOptional<z.ZodBoolean>>
+> = {
+  is_src_enabled: z.boolean().optional(),
+  is_minimal_report: z.boolean().optional(),
+};
+const sourceStatus = z.object({ run: z.object(sourceAccessFields).loose() }).loose();
+
+export type SourceAccess = "allowed" | "hidden" | "unknown";
+
+/** eJudge omits source permissions from minimal reports, including while compiling or running. */
+export function sourceAccess(run: {
+  readonly is_src_enabled?: boolean | undefined;
+  readonly is_minimal_report?: boolean | undefined;
+}): SourceAccess {
+  if (run.is_src_enabled === undefined && run.is_minimal_report === true) {
+    return "unknown";
+  }
+  return run.is_src_enabled === true ? "allowed" : "hidden";
+}
+
+export const decodeSourceAccess = (value: unknown): SourceAccess =>
+  sourceAccess(decode(sourceStatus, value).run);
+
 export function decodeRun(value: unknown): RunDetails {
   const result = decode(details, value);
   const run = {

@@ -701,6 +701,39 @@ it.each([
   },
 );
 
+it.each([
+  { file: "replace.py", source: PYTHON, aborted: false, language: "Python 3", notes: [] },
+  {
+    file: "replace.cpp",
+    source: CPP,
+    aborted: true,
+    language: "GNU C++",
+    notes: ["Язык переключён на GNU C++. Запуск остановлен"],
+  },
+])(
+  "compares a second file with the language on screen before the first file is settled ($file)",
+  async ({ file, source, aborted, language, notes }) => {
+    const run = vi.fn<Runner["run"]>(() => Promise.withResolvers<RunReport>().promise);
+    const page = await openSlowWorkspace({
+      languages: [GPP, PYTHON3],
+      runner: { families: ["cpp", "python"], run },
+    });
+    await page.upload("first.py", "print(1)\n");
+    const reading = await page.startRead(file);
+    await page.deliverLanguages();
+    expect(languageButton()).toHaveAccessibleName("Язык: Python 3");
+    await page.user.click(screen.getByRole("button", { name: "Добавить тест" }));
+    await page.user.click(screen.getByRole("button", { name: "Запустить" }));
+    const signal = run.mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(false);
+    await reading.finish(source);
+    expect(signal?.aborted).toBe(aborted);
+    expect(page.notes()).toEqual(notes);
+    expect(languageButton()).toHaveAccessibleName(`Язык: ${language}`);
+    page.close();
+  },
+);
+
 it("advertises all detectable file extensions in the upload file filter", async () => {
   const page = await openSlowWorkspace();
   const input = await screen.findByLabelText("Загрузить файл");
