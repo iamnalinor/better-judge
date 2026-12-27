@@ -682,7 +682,10 @@ it("observes only desktop geometry and respects an explicit list choice", async 
     expect(viewport.observed.has(main)).toBe(false);
     viewport.resize(1400);
     expect(viewport.observed.has(main)).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Свернуть список задач" }));
+    const toggle = screen.getByRole("button", { name: "Свернуть список задач" });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Развернуть список задач" })).toHaveFocus();
     viewport.resize(800);
     expect(viewport.observed.has(main)).toBe(false);
     viewport.resize(1400);
@@ -767,7 +770,7 @@ it("keeps keyboard focus on the equivalent workspace control when its location c
       () => editor,
     ]) {
       control().focus();
-      for (const width of [390, 1440]) {
+      for (const width of [1024, 1023, 390, 1024, 1440]) {
         viewport.resize(width);
         expect(control()).toHaveFocus();
       }

@@ -154,6 +154,7 @@ const SidebarToggle = ({
   <button
     aria-label={isOpen ? "Свернуть список задач" : "Развернуть список задач"}
     className="hov bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
+    data-bj-control="list-toggle"
     onClick={onToggle}
     type="button"
   >

@@ -3,6 +3,7 @@ import { Component, type JSX, type ReactNode, type RefObject } from "react";
 type Props = {
   readonly children: ReactNode;
   readonly isWide: boolean;
+  readonly isListOpen: boolean;
   readonly mainRef: RefObject<HTMLElement | null>;
 };
 
@@ -40,22 +41,31 @@ const readingPosition = (pane: HTMLElement, wasWide: boolean): Restore => {
   return null;
 };
 
-const beforeResize = (main: HTMLElement, wasWide: boolean): Restore => {
+const focusedControl = (main: HTMLElement): Restore => {
   const active = document.activeElement;
   const control = active instanceof HTMLElement ? active.dataset["bjControl"] : undefined;
-  if (control !== undefined && main.contains(active)) {
-    return () => {
-      if (document.activeElement !== document.body) {
+  if (control === undefined || !main.contains(active)) {
+    return null;
+  }
+  return () => {
+    if (document.activeElement !== document.body && document.activeElement !== active) {
+      return;
+    }
+    for (const item of main.querySelectorAll<HTMLElement>("[data-bj-control]")) {
+      if (
+        item !== active &&
+        item.dataset["bjControl"] === control &&
+        item.closest("[inert]") === null
+      ) {
+        item.focus();
         return;
       }
-      for (const item of main.querySelectorAll<HTMLElement>("[data-bj-control]")) {
-        if (item.dataset["bjControl"] === control && item.closest("[inert]") === null) {
-          item.focus();
-          return;
-        }
-      }
-    };
-  }
+    }
+  };
+};
+
+const statementPosition = (main: HTMLElement, wasWide: boolean): Restore => {
+  const active = document.activeElement;
   const pane = main.querySelector<HTMLElement>("[data-bj-reading]");
   return pane === null ||
     (active !== document.body && active !== pane.parentElement && !pane.contains(active))
@@ -69,9 +79,13 @@ const beforeResize = (main: HTMLElement, wasWide: boolean): Restore => {
 export class WorkspaceFrame extends Component<Props, unknown, Restore> {
   override getSnapshotBeforeUpdate(previous: Props): Restore {
     const main = this.props.mainRef.current;
-    return main === null || previous.isWide === this.props.isWide
-      ? null
-      : beforeResize(main, previous.isWide);
+    if (main === null) {
+      return null;
+    }
+    if (previous.isWide !== this.props.isWide) {
+      return focusedControl(main) ?? statementPosition(main, previous.isWide);
+    }
+    return previous.isListOpen === this.props.isListOpen ? null : focusedControl(main);
   }
 
   override componentDidUpdate(_previous: Props, _state: unknown, restore?: Restore): void {

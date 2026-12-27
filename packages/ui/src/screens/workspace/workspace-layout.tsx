@@ -229,7 +229,7 @@ export const WorkspacePanes = ({
   const statementWidth = Math.min(split.stmtW, maxStatement);
   const bottomHeight = Math.min(split.bottomH, maxBottom);
   return (
-    <WorkspaceFrame isWide={isWide} mainRef={mainRef}>
+    <WorkspaceFrame isListOpen={isListOpen} isWide={isWide} mainRef={mainRef}>
       {isWide ? (
         <ResizableSidebar
           isListOpen={isListOpen}
