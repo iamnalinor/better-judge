@@ -2,6 +2,10 @@ import type { InstanceRef } from "@better-judge/contract";
 
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
+import { parseContestId, routeContestId } from "./app-route.ts";
+
+export { parseContestId } from "./app-route.ts";
+
 /** A judge and, when known, one of its contests. */
 export type JudgeAddress = {
   readonly instance: InstanceRef;
@@ -31,10 +35,6 @@ export const parseEntryUrl = (raw: string): InstanceRef | undefined => {
 const participantPath = (path: string): string =>
   path.replace(/\/new-(?:judge|master|register)(\.cgi)?$/u, "/new-client$1");
 
-/** eJudge contest numbers are positive integers. */
-export const parseContestId = (raw: string): string | undefined =>
-  /^[1-9]\d{0,8}$/u.test(raw) ? raw : undefined;
-
 /** Match pattern for the host. Firefox rejects ports in patterns; one without a port covers all. */
 export const hostPattern = ({ origin }: Pick<InstanceRef, "origin">): string => {
   const { hostname, protocol } = new URL(origin);
@@ -49,6 +49,15 @@ export const judgeInstance = (url: URL): InstanceRef | undefined =>
 export type ParticipantPage = { readonly address: JudgeAddress; readonly url: string };
 export type AddressProblem = "contest" | "path" | "scheme";
 
+const participantNumbers = (url: URL): ReadonlySet<string> => {
+  const numbers = url.searchParams.getAll("contest_id");
+  const route = routeContestId(url.hash);
+  if (route !== undefined) {
+    return new Set([...numbers, route]);
+  }
+  return new Set(url.hash.startsWith("#/contests/") ? [""] : numbers);
+};
+
 /** Never forward credentials, the session, or unrelated parameters from a pasted link. */
 export const parseParticipantPage = (
   raw: string,
@@ -62,17 +71,7 @@ export const parseParticipantPage = (
   if (instance === undefined) {
     return { problem: "path" };
   }
-  const numbers = new Set(url.searchParams.getAll("contest_id"));
-  // A pasted Better Judge link can carry the contest only in its route.
-  const route =
-    /^#\/contests\/(\d+)(?:\/(?:standings|(?:problem|runs)(?:\/\d+)?))?\/?(?:\?.*)?$/u.exec(
-      url.hash,
-    );
-  if (route?.[1] !== undefined) {
-    numbers.add(route[1]);
-  } else if (url.hash.startsWith("#/contests/")) {
-    return { problem: "contest" };
-  }
+  const numbers = participantNumbers(url);
   const [contestId] = numbers;
   if (numbers.size > 1 || (contestId !== undefined && parseContestId(contestId) === undefined)) {
     return { problem: "contest" };
