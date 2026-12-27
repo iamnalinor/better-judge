@@ -1,4 +1,4 @@
-import { formatMoscowDeadline } from "./moscow-deadline.ts";
+import { formatMoscowDeadline } from "@better-judge/contract";
 
 const PENALTY_WINDOW_MS = 7 * 24 * 3600 * 1000;
 const PENALTY_FIRST = "×0,75";

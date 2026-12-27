@@ -19,7 +19,7 @@ declare const COURSE_TEST_ORIGIN: string | undefined;
 const testOrigin = typeof COURSE_TEST_ORIGIN === "undefined" ? undefined : COURSE_TEST_ORIGIN;
 
 /** What the app itself needs from the course pages; the rest comes through the sessions. */
-export type CoursePages = Pick<HseAdapter, "groupSnapshot" | "refreshGroup" | "subscribe"> & {
+export type CoursePages = Pick<HseAdapter, "refreshGroup" | "subscribe"> & {
   readonly stream: ReturnType<HseAdapter["stream"]> | undefined;
 };
 
@@ -31,7 +31,19 @@ export const createJudgeApp = (
   instance: InstanceRef,
 ): { readonly app: ContestApp; readonly course: CoursePages; readonly dispose: () => void } => {
   const transport = createExtTransport({ api: extensionApi, extensionOrigin: location.origin });
-  const hse = createHseAdapter(testOrigin === undefined ? {} : { testOrigin });
+  const hse = createHseAdapter({
+    ...(testOrigin !== undefined && { testOrigin }),
+    // installStorage replaces localStorage with the synchronous storage.local mirror before mount.
+    deadlineStorage: {
+      getItem: (key) => localStorage.getItem(key),
+      setItem: (key, value) => {
+        localStorage.setItem(key, value);
+      },
+      removeItem: (key) => {
+        localStorage.removeItem(key);
+      },
+    },
+  });
   const runner = createRunner({ assetsBaseUrl: browser.runtime.getURL("/bj/runner/") });
   const app = createContestApp({
     provider: withAdapters(createEjudgeProvider({ transport }), [
@@ -63,7 +75,6 @@ export const createJudgeApp = (
   const course: CoursePages = {
     stream: hse.matches(instance) ? hse.stream({ instance, transport }) : undefined,
     subscribe: hse.subscribe,
-    groupSnapshot: hse.groupSnapshot,
     refreshGroup: hse.refreshGroup,
   };
   return {

@@ -5,6 +5,7 @@ import {
   type AccountAccess,
   type ContestSession,
   type ContestSummary,
+  formatMoscowDeadline,
   problemId,
   providerError,
   type RetryCatalogStatus,
@@ -670,7 +671,7 @@ it("renders a deadline skeleton while previews load, then the deadline date or a
     expect(screen.queryByText("—")).toBeNull();
 
     release.resolve(true);
-    expect(await screen.findByText(formatShortDate(realDeadline))).toBeVisible();
+    expect(await screen.findByText(formatMoscowDeadline(realDeadline, "short"))).toBeVisible();
     expect(container.querySelectorAll("[data-bj-deadline-skeleton]")).toHaveLength(0);
     expect(screen.getByText("—")).toBeVisible();
   } finally {

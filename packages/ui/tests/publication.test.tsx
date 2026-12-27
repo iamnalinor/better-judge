@@ -1,11 +1,10 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import { type ContestSession, problemId } from "@better-judge/contract";
+import { type ContestSession, formatMoscowDeadline, problemId } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { ContestsView } from "@better-judge/ui/screens";
 
-import { formatShortDate } from "../src/screens/parts/format.ts";
 import {
   useDeadlinesQuery,
   useStandingsAvailability,
@@ -102,11 +101,13 @@ it("updates both visible rows without entering again or querying native deadline
       <ContestsView />
     </ContestAppProvider>,
   );
-  expect(await screen.findAllByText(formatShortDate(at + 86_400_000))).toHaveLength(2);
+  expect(await screen.findAllByText(formatMoscowDeadline(at + 86_400_000, "short"))).toHaveLength(
+    2,
+  );
   const calls = variant.mock.calls.length;
   act(update);
   await waitFor(() => {
-    expect(screen.getAllByText(formatShortDate(at + 172_800_000))).toHaveLength(2);
+    expect(screen.getAllByText(formatMoscowDeadline(at + 172_800_000, "short"))).toHaveLength(2);
   });
   await waitFor(() => {
     expect(variant.mock.calls.length).toBeGreaterThan(calls);

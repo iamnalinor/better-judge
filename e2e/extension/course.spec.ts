@@ -36,6 +36,14 @@ for (const name of DEADLINE_STATES) {
       const label = deadlineLabel(name, await browserZone(app));
       const header = app.locator("[data-site-header]");
       await expect(header).toContainText(isUp ? "ДЗ 2. Массивы и строки" : full.name);
+      if (name === "no-deadline") {
+        await expect(header).toContainText("Без срока");
+      }
+      if (isUp) {
+        await expect(header.getByRole("button", { name: /Почему дедлайн/u })).toHaveCount(0);
+      } else {
+        await expect(header).toContainText("Дедлайн неизвестен");
+      }
       const tasks = app.getByRole("button", { name: /^(?:7|8|11|12) / });
       await expect(tasks).toHaveCount(isUp ? 2 : 4);
       for (const width of [1440, 1280, 1024, 768, 390]) {
@@ -135,11 +143,19 @@ test("the first course failure recovers deadlines, title and variant without rel
     await openCourse(app, extensionUrl, site.origin);
     const tasks = app.getByRole("button", { name: /^(?:7|8|11|12) /u });
     await expect(tasks).toHaveCount(4);
-    await expect(app.getByRole("alert").first()).toContainText("503");
+    await expect(app.getByRole("alert").filter({ hasText: /\S/u })).toHaveCount(0);
+    const info = app.getByRole("button", { name: "Почему дедлайн неизвестен" });
+    await info.focus();
+    await expect(app.getByRole("tooltip")).toHaveText(
+      "Не удалось уточнить дедлайн. Страница курса недоступна: HTTP 503",
+    );
+    await app.keyboard.press("Escape");
+    await expect(app.getByRole("tooltip")).toHaveCount(0);
     site.show(DEADLINES["more-than-a-day"]);
     await app.clock.fastForward("00:01:30");
     await expect(app.locator("[data-site-header]")).toContainText("ДЗ 2. Массивы и строки");
     await expect(visibleDeadline(app)).toBeVisible();
+    await expect(info).toHaveCount(0);
     await expect(tasks).toHaveCount(2);
   } finally {
     site.close();
@@ -185,6 +201,93 @@ test("a signed-in student can open a judge contest when the course site fails", 
     await contest.click();
     await expect(app.getByRole("tabpanel", { name: "Описание" })).toContainText("Память 64");
     await submitSolution(app);
+  } finally {
+    site.close();
+  }
+});
+
+test("restores a stale penalty deadline after reloading during a course outage", async ({
+  context,
+  extensionUrl,
+  judge,
+}) => {
+  const site = await startCourseSite(judge, DEADLINES["penalty-075"]);
+  try {
+    const app = await context.newPage();
+    await openCourse(app, extensionUrl, site.origin);
+    const label = deadlineLabel("penalty-075", await browserZone(app)) ?? "";
+    await expect(visibleDeadline(app)).toHaveText(label);
+    const info = app.getByRole("button", { name: "Почему дедлайн не подтверждён" });
+    await expect(info).toHaveCount(0);
+    site.show(DEADLINES["course-pages-down"]);
+    await app.reload();
+    await signIn(app, student);
+    await expect(visibleDeadline(app)).toHaveText(label);
+    await expect(app.getByRole("alert").filter({ hasText: /\S/u })).toHaveCount(0);
+    for (const width of [1440, 1280, 768, 390, 320]) {
+      await app.setViewportSize({ width, height: 850 });
+      await info.click();
+      await expect(app.getByRole("tooltip")).toHaveText(
+        "Показан последний известный дедлайн, проверен только что. Страница курса недоступна: HTTP 503",
+      );
+      expect(
+        await app.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
+      await picture(app, `stale-penalty-${width}`);
+      await app.keyboard.press("Escape");
+    }
+  } finally {
+    site.close();
+  }
+});
+
+test("the stale list date opens the contest and only the info button opens the reason", async ({
+  context,
+  extensionUrl,
+  judge,
+}) => {
+  const site = await startCourseSite(judge, DEADLINES["more-than-a-day"]);
+  try {
+    const app = await context.newPage();
+    await app.clock.install();
+    const server = encodeURIComponent(`${site.origin}/cgi-bin/new-client`);
+    await app.goto(`${extensionUrl}app.html?server=${server}`);
+    await signIn(app, student);
+    const date = app.getByTitle("Дедлайн", { exact: true }).first();
+    await expect(date).toBeVisible();
+    const info = app.getByRole("button", { name: "Почему дедлайн не подтверждён" }).first();
+    await expect(info).toHaveCount(0);
+    site.show(DEADLINES["course-pages-down"]);
+    await app.clock.fastForward("01:02:00");
+    await expect(info).toBeVisible();
+    for (const width of [1280, 768, 390]) {
+      await app.setViewportSize({ width, height: 850 });
+      const isContestLink = await date.evaluate((label) => {
+        const { left, right, top, height } = label.getBoundingClientRect();
+        return [left + 1, right - 1].every((x) =>
+          Boolean(document.elementFromPoint(x, top + height / 2)?.closest("a")),
+        );
+      });
+      expect(isContestLink).toBe(true);
+      await info.hover();
+      await expect(app.getByRole("tooltip")).toContainText("Страница курса недоступна: HTTP 503");
+      const size = await info.evaluate((button) => {
+        const { width, height } = getComputedStyle(button, "::after");
+        return [width, height];
+      });
+      expect(size).toEqual(["44px", width < 768 ? "36px" : "44px"]);
+      await picture(app, `stale-list-${width}`);
+      await app.mouse.move(0, 0);
+    }
+    const box = await date.boundingBox();
+    if (box === null) {
+      throw new Error("Missing date");
+    }
+    await app.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(app.getByRole("tabpanel", { name: "Описание" })).toBeVisible();
+    await expect(visibleDeadline(app)).toBeVisible();
   } finally {
     site.close();
   }

@@ -64,6 +64,7 @@ const ContestProgressError = ({ error }: { readonly error: unknown }): JSX.Eleme
 
 const ContestRow = ({
   isLoading,
+  hideDeadlines,
   contest,
   deadline,
   endsAt,
@@ -72,6 +73,7 @@ const ContestRow = ({
   preview,
 }: {
   readonly contest: ContestSummary;
+  readonly hideDeadlines: boolean;
   readonly isLoading: boolean;
   readonly deadline: DeadlineNote | undefined;
   readonly endsAt: number | undefined;
@@ -112,11 +114,12 @@ const ContestRow = ({
         />
       )}
       <ContestTime
-        deadline={deadline}
-        endsAt={endsAt}
+        deadline={hideDeadlines ? undefined : deadline}
+        endsAt={hideDeadlines ? undefined : endsAt}
         isLoading={isLoading}
         now={now}
         phase={phase}
+        publication={hideDeadlines ? undefined : preview?.data?.publication}
       />
     </div>
   );
@@ -207,8 +210,9 @@ export const ContestsTable = ({
       {ordered.map(({ contest, deadline, endsAt, isLoading, phase, preview }) => (
         <ContestRow
           contest={contest}
-          deadline={hideDeadlines ? undefined : deadline}
-          endsAt={hideDeadlines ? undefined : endsAt}
+          deadline={deadline}
+          endsAt={endsAt}
+          hideDeadlines={hideDeadlines}
           isLoading={isLoading}
           key={contest.ref.contestId}
           now={now}

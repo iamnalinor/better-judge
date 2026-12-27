@@ -2,6 +2,7 @@ import type { GroupPage, Homework } from "./parse-group-page.ts";
 
 type Confirmed = Homework & {
   readonly variantStale: boolean;
+  readonly unlisted?: true;
   readonly deadlineStale: boolean;
   readonly deadlineConfirmedAt: number | undefined;
   readonly variantConfirmedAt: number | undefined;
@@ -11,11 +12,17 @@ export type ConfirmedGroup = {
   readonly url: string;
   readonly homeworks: readonly Confirmed[];
   readonly partial: boolean;
+  readonly hasBrokenTabs: boolean;
 };
 
 const hasPublishedDeadline = (entry: Homework) =>
   entry.deadlineAt !== null || entry.noDeadline === true;
 const previousNumbers = (old: Confirmed | undefined) => old?.problemNumbers ?? null;
+
+const lastDeadline = (old: Confirmed | undefined) => ({
+  deadlineAt: old?.deadlineAt ?? null,
+  ...(old?.noDeadline === true && { noDeadline: true as const }),
+});
 
 function reconcile(entry: Homework, old: Confirmed | undefined, now: number): Confirmed {
   const hasDeadline = hasPublishedDeadline(entry);
@@ -24,7 +31,7 @@ function reconcile(entry: Homework, old: Confirmed | undefined, now: number): Co
   const variantConfirmedAt = entry.problemNumbers === null ? old?.variantConfirmedAt : now;
   return {
     ...entry,
-    deadlineAt: hasDeadline ? entry.deadlineAt : (old?.deadlineAt ?? null),
+    ...(!hasDeadline && lastDeadline(old)),
     problemNumbers: entry.problemNumbers ?? previousNumbers(old),
     variantStale: entry.problemNumbers === null,
     deadlineStale: !hasDeadline,
@@ -49,11 +56,18 @@ export function confirmGroup(
     return confirmed;
   });
   const isPartial =
-    old.size > 0 ||
+    [...old.values()].some((entry) => entry.variantConfirmedAt !== undefined) ||
     page.partial === true ||
     page.homeworks.some((entry) => !hasPublishedDeadline(entry) || entry.problemNumbers === null);
   for (const entry of old.values()) {
-    homeworks.push({ ...entry, variantStale: true, deadlineStale: true, publishedRows: [] });
+    // A broken tab can conceal a date. A clean removal only keeps the previous variant.
+    const missing = { ...entry, variantStale: true, deadlineStale: true, publishedRows: [] };
+    if (page.partial === true) {
+      homeworks.push({ ...missing, unlisted: true });
+    } else if (entry.variantConfirmedAt !== undefined) {
+      const { noDeadline: _removed, ...rest } = missing;
+      homeworks.push({ ...rest, unlisted: true, deadlineAt: null, deadlineConfirmedAt: undefined });
+    }
   }
-  return { url, homeworks, partial: isPartial };
+  return { url, homeworks, partial: isPartial, hasBrokenTabs: page.partial === true };
 }

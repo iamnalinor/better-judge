@@ -6,6 +6,7 @@ import {
   type ContestStatus,
   type ContestSummary,
   type DeadlineNote,
+  type DeadlinePublication,
   isProviderError,
   type ProblemId,
   providerError,
@@ -19,6 +20,7 @@ import { computeBackoffDelay } from "../../app/connection-backoff.ts";
 import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { CATALOG_FRESH_MS, type CatalogSeed, shareCatalogSeed } from "../parts/catalog-seed.ts";
+import { visiblePublication } from "../parts/deadline-info.tsx";
 import { usePublicationVersion } from "../parts/session-query-context.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 
@@ -26,6 +28,7 @@ type Preview = {
   readonly status: ContestStatus;
   readonly runs: readonly RunSummary[] | undefined;
   readonly deadlines: readonly DeadlineNote[];
+  readonly publication?: DeadlinePublication | undefined;
 };
 
 type UnfilteredPreview = CatalogSeed &
@@ -188,6 +191,7 @@ const selectVariant = (
   return {
     status: { ...data.status, problems },
     runs: data.runs?.filter((run) => visible.has(run.problemId)),
+    publication: visiblePublication(publication, deadlines),
     deadlines: deadlines.filter(
       (note) => note.problemId === undefined || visible.has(note.problemId),
     ),

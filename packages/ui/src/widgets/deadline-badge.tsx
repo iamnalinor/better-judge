@@ -3,12 +3,14 @@ import type { JSX } from "react";
 import {
   type ContestSession,
   type DeadlineNote,
+  type DeadlinePublication,
   type ProblemId,
   problemId,
 } from "@better-judge/contract";
 
 import { useSession } from "../app/contest-app-provider.tsx";
 import { Clock } from "../kit/primitives/icons.tsx";
+import { DeadlineInfo, visiblePublication } from "../screens/parts/deadline-info.tsx";
 import { formatDeadlineDate, formatHms } from "../screens/parts/format.ts";
 import {
   useContestStatusQuery,
@@ -148,10 +150,12 @@ const visibleDeadlines = (
 const useDeadlineContext = (contestIdProp: string | undefined) => {
   const { contestRef, parsedRoute } = useContestRoute(contestIdProp);
   const session = useSession(contestRef);
-  const notes = useDeadlinesQuery(contestRef).data ?? [];
+  const loaded = useDeadlinesQuery(contestRef).data;
+  const notes = loaded ?? [];
+  const publication = visiblePublication(session?.publication, loaded);
   const isActive = contestRef !== undefined && session?.deadlines !== undefined && notes.length > 0;
   const id = parsedRoute.contestId === contestRef?.contestId ? parsedRoute.problemId : undefined;
-  return { contestRef, isActive, notes, id, session };
+  return { contestRef, isActive, notes, id, session, publication };
 };
 
 const deadlineScope = (
@@ -169,19 +173,29 @@ const deadlineScope = (
   return { problem, shouldLoadVariant };
 };
 
-const useDeadlineBadgeDisplay = (
-  contestIdProp: string | undefined,
-  isCompact: boolean,
-): DeadlineDisplay | undefined => {
-  const { contestRef, isActive, notes, id, session } = useDeadlineContext(contestIdProp);
+const useDeadlineBadgeDisplay = (contestIdProp: string | undefined, isCompact: boolean) => {
+  const { contestRef, isActive, notes, id, session, publication } =
+    useDeadlineContext(contestIdProp);
   const statusQuery = useContestStatusQuery(isActive ? contestRef : undefined);
   const { problem, shouldLoadVariant } = deadlineScope(session, id, isActive);
   const variant = useVariantQuery(shouldLoadVariant ? contestRef : undefined);
-  const nowMs = useNow(isActive, 1000) + (statusQuery.data?.clockOffsetMs ?? 0);
+  const now = useNow(isActive || publication !== undefined, isActive ? 1000 : 60_000);
+  const nowMs = now + (statusQuery.data?.clockOffsetMs ?? 0);
+  const display =
+    !isActive || (shouldLoadVariant && variant.isPending)
+      ? undefined
+      : formatDeadlineDisplay(visibleDeadlines(notes, problem, variant.data), nowMs, isCompact);
+  return { display, publication, now };
+};
 
-  return !isActive || (shouldLoadVariant && variant.isPending)
-    ? undefined
-    : formatDeadlineDisplay(visibleDeadlines(notes, problem, variant.data), nowMs, isCompact);
+const badgeLabel = (
+  display: DeadlineDisplay | undefined,
+  publication: DeadlinePublication | undefined,
+) => {
+  if (publication?.kind === "none") {
+    return "Без срока";
+  }
+  return publication?.kind === "unknown" ? "Дедлайн неизвестен" : display?.label;
 };
 
 /** Header deadline indicator driven by session.deadlines and the contest clock. */
@@ -190,20 +204,22 @@ export const DeadlineBadge = ({
   compact = false,
   contestId: contestIdProp,
 }: DeadlineBadgeProps): JSX.Element | null => {
-  const display = useDeadlineBadgeDisplay(contestIdProp, compact);
-  if (display === undefined) {
+  const { display, publication, now } = useDeadlineBadgeDisplay(contestIdProp, compact);
+  const label = badgeLabel(display, publication);
+  if (label === undefined) {
     return null;
   }
 
   return (
     <span
-      className={`${className === "" ? "inline-flex" : ""} flex-none items-center gap-1.5 text-footnote font-normal whitespace-nowrap ${
-        display.isUrgent ? "text-ink" : "text-muted"
+      className={`${className === "" ? "inline-flex" : ""} min-w-0 items-center gap-1.5 text-footnote font-normal xl:whitespace-nowrap ${
+        display?.isUrgent === true ? "text-ink" : "text-muted"
       } ${className}`.trim()}
-      title={display.tooltip}
+      title={display?.tooltip}
     >
-      <Clock size={14} />
-      {display.label}
+      <Clock className="shrink-0" size={14} />
+      <span>{label}</span>
+      <DeadlineInfo now={now} state={publication} />
     </span>
   );
 };

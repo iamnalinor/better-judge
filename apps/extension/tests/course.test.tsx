@@ -1,17 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { createHseAdapter } from "@better-judge/adapters";
 import { type AdapterContext, type ContestSession, problemId } from "@better-judge/contract";
-import {
-  ContestAppProvider,
-  createContestApp,
-  describeUiError,
-  ErrorPanel,
-  errorPanelSummary,
-} from "@better-judge/ui";
+import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import type { CoursePages } from "../src/app/create-judge-app.ts";
@@ -27,16 +20,8 @@ const group = `<a href="#hw1">ДЗ</a><div id="block_hw1">
 <div class="schedule"><table><tr><td class="student">Тестов А.</td><td>7</td><td class="dot"></td></tr></table></div></div>`;
 
 const Screen = ({ course, id }: { course: CoursePages; id: string | undefined }) => {
-  const { title, failure } = useCourse(course, id);
-  const copy = failure === undefined ? undefined : describeUiError(failure);
-  return (
-    <>
-      <output>{title}</output>
-      {copy !== undefined && (
-        <ErrorPanel compact summary={errorPanelSummary(copy)} title={copy.title} />
-      )}
-    </>
-  );
+  const { title } = useCourse(course, id);
+  return <output>{title}</output>;
 };
 
 afterEach(() => {
@@ -44,8 +29,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("shows a group-only failure immediately and recovers on the list after Retry-After", async () => {
-  const input = userEvent.setup();
+test("publishes group failures to the session and recovers on the list after Retry-After", async () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(0);
   let status = 503;
   const send = vi.fn<AdapterContext["transport"]["send"]>(({ url }) => {
@@ -80,12 +64,12 @@ test("shows a group-only failure immediately and recovers on the list after Retr
   await act(async () => {
     await first.variant?.load(undefined, problems);
   });
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("503");
-  await input.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-  expect(await navigator.clipboard.readText()).toMatch(/hse-group/u);
+  expect(first.publication?.snapshot()?.deadline).toEqual({
+    kind: "unknown",
+    reason: { kind: "http", status: 503 },
+  });
   rerender(view("2"));
-  expect(screen.getByRole("alert").textContent).toContain("503");
+  expect(screen.queryByRole("alert")).toBeNull();
   rerender(view());
   status = 200;
   now.mockReturnValue(599_999);
@@ -94,7 +78,7 @@ test("shows a group-only failure immediately and recovers on the list after Retr
   now.mockReturnValue(600_000);
   document.dispatchEvent(new Event("visibilitychange"));
   await waitFor(() => {
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(first.publication?.snapshot()?.deadline).toMatchObject({ kind: "date", stale: false });
   });
   expect(send).toHaveBeenCalledTimes(3);
   expect(await first.deadlines?.load()).toHaveLength(1);

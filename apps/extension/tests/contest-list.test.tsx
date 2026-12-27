@@ -45,10 +45,9 @@ const contest = { ref, title: "Native", endsAt: Date.UTC(2035, 0, 1) };
 const catalog = '<a href="/new-client?contest_id=1">Курс</a>';
 
 const List = ({ course }: { readonly course: CoursePages }) => {
-  const { failure } = useCourse(course, undefined);
+  useCourse(course, undefined);
   return (
     <CourseContext value={course}>
-      {failure !== undefined && <div role="alert">Course error</div>}
       <ContestList />
     </CourseContext>
   );
@@ -111,14 +110,15 @@ const respond = (status: number, body: string) => {
 };
 
 test.each([503, 200])(
-  "uses the judge list without dates or course alerts on an unavailable publication (%i)",
+  "keeps native deadlines without course alerts on an unavailable publication (%i)",
   async (status) => {
     const now = vi.spyOn(Date, "now").mockReturnValue(1000);
     respond(status, "Maintenance");
     const dispose = await show(() => Promise.resolve([contest]));
     await screen.findByRole("link", { name: "Native" });
     await screen.findByText("0 / 1");
-    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.getByTitle("Дедлайн")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Почему дедлайн/u })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
     respond(200, catalog);
@@ -133,8 +133,8 @@ test.each([503, 200])(
     now.mockReturnValue(4_201_000);
     document.dispatchEvent(new Event("visibilitychange"));
     await screen.findByRole("link", { name: "Native" });
-    await screen.findByText("—");
-    expect(screen.queryByTitle("Дедлайн")).toBeNull();
+    await screen.findByTitle("Дедлайн");
+    expect(screen.queryByRole("button", { name: /Почему дедлайн/u })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     dispose();
   },

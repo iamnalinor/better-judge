@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { type AdapterContext, type ContestSession, problemId } from "@better-judge/contract";
 
+import type { DeadlineStorage } from "../../src/hse/deadline-storage.ts";
+
 import { createHseAdapter } from "../../src/hse/hse-adapter.ts";
 
 const instance = { origin: "https://judge.example", entryPath: "/new-client" };
@@ -16,7 +18,7 @@ const tab = (id: string, number: string, day = "12") => `
 <div class="schedule"><table><tr><td class="student">Тестов А.</td>
 <td>${number}</td><td class="dot"></td></tr></table></div></div>`;
 
-const setup = () => {
+const setup = (deadlineStorage?: DeadlineStorage) => {
   const page = { status: 200, html: tab("1", "7") + tab("2", "8"), retry: "" };
   const send = vi.fn<AdapterContext["transport"]["send"]>().mockResolvedValue({
     get status() {
@@ -32,7 +34,11 @@ const setup = () => {
     bytes: vi.fn<() => Promise<Uint8Array>>(),
   });
   const context: AdapterContext = { instance, user, transport: { kind: "fetch", send } };
-  const adapter = createHseAdapter({ testOrigin: instance.origin, logger: { warn: vi.fn() } });
+  const adapter = createHseAdapter({
+    ...(deadlineStorage !== undefined && { deadlineStorage }),
+    testOrigin: instance.origin,
+    logger: { warn: vi.fn() },
+  });
   const session = (contestId: string, student = user) =>
     adapter.decorate({ ref: { instance, contestId }, user: student } as ContestSession, {
       ...context,
@@ -49,6 +55,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
 });
 
 test("catalog and titles share the server pause, recovery and expiry", async () => {
@@ -152,10 +159,8 @@ test("a missing link cannot erase a previous assignment or spoil a confirmed nei
   page.html = tab("2", "7", "13");
   expect(await variant()).toEqual(["7"]);
   const freshness = async (id: string) => (await session(id).deadlines?.load())?.[0]?.publication;
-  expect(await freshness("1")).toEqual({
-    confirmedAt: 0,
-    stale: true,
-  });
+  expect(await freshness("1")).toBeUndefined();
+  expect(session("1").publication?.snapshot()?.deadline).toBeUndefined();
   expect(await freshness("2")).toEqual({
     confirmedAt: 3_600_000,
     stale: false,
@@ -223,4 +228,117 @@ test.each([
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+const withoutDeadline = tab("2", "8").replace("12 декабря 2026 10:00 MSK", "Без срока");
+
+const seedCache = async () => {
+  const first = setup(localStorage);
+  first.page.html = tab("1", "7") + withoutDeadline;
+  const [note] = (await first.session("1").deadlines?.load()) ?? [];
+  const key = localStorage.key(0) ?? "";
+  expect(key).not.toContain(user.login);
+  expect(key).not.toContain(user.displayName);
+  expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toEqual({
+    url: `${instance.origin}/hse/269/`,
+    homeworks: [
+      { contestId: "1", deadlineAt: note?.at, deadlineConfirmedAt: 0, noDeadline: false },
+      { contestId: "2", deadlineAt: null, deadlineConfirmedAt: 0, noDeadline: true },
+    ],
+  });
+  return note?.at;
+};
+
+const publicationFor = (view: ContestSession) => view.publication?.snapshot();
+
+test("persists only confirmed public dates and no-deadline markers, scoped to the participant", async () => {
+  const at = await seedCache();
+  vi.setSystemTime(3_600_000);
+  const next = setup(localStorage);
+  next.page.status = 503;
+  const view = next.session("1");
+  const state = () => view.publication?.snapshot()?.deadline;
+  expect(state()).toBeUndefined();
+  expect(await view.deadlines?.load()).toMatchObject([
+    { at, publication: { confirmedAt: 0, stale: true } },
+  ]);
+  const stale = { confirmedAt: 0, stale: true, reason: { kind: "http", status: 503 } };
+  expect(state()).toEqual({ kind: "date", ...stale });
+  expect(publicationFor(next.session("2"))?.deadline).toEqual({ kind: "none", ...stale });
+  expect(publicationFor(view)?.variant).toBeUndefined();
+  await expect(view.standings?.load()).rejects.toMatchObject({ httpStatus: 503 });
+  const other = next.session("1", { ...user, id: "2" });
+  expect(await other.deadlines?.load()).toEqual([]);
+  expect(publicationFor(other)?.deadline).toMatchObject({ kind: "unknown" });
+  next.page.status = 200;
+  next.page.html = tab("1", "7", "14");
+  await view.publication?.retry();
+  expect(state()).toEqual({ kind: "date", confirmedAt: 3_600_000, stale: false });
+  expect(publicationFor(next.session("2"))?.deadline).toBeUndefined();
+});
+
+test("keeps an explicit no-deadline marker through a broken date and clears it on lost membership", async () => {
+  const { page, session } = setup(localStorage);
+  page.html = withoutDeadline;
+  const view = session("2");
+  const state = () => view.publication?.snapshot()?.deadline;
+  await view.deadlines?.load();
+  expect(state()).toEqual({ kind: "none", confirmedAt: 0, stale: false });
+  vi.setSystemTime(3_600_000);
+  page.html = tab("2", "8", "?") + tab("1", "–");
+  await view.deadlines?.load();
+  expect(state()).toEqual({ kind: "none", confirmedAt: 0, stale: true, reason: { kind: "date" } });
+  expect(session("1").publication?.snapshot()?.deadline).toMatchObject({
+    kind: "date",
+    stale: false,
+  });
+  expect(session("3").publication?.snapshot()?.deadline).toBeUndefined();
+  page.html = withoutDeadline.replace("Тестов", "Другой");
+  await view.publication?.retry();
+  expect(state()).toEqual({ kind: "unknown", reason: { kind: "absent" } });
+  expect(localStorage).toHaveLength(0);
+});
+
+test.each([
+  ["{", "malformed"],
+  [JSON.stringify({ url: "https://other.example/hse/269/", homeworks: [] }), "foreign"],
+  [
+    JSON.stringify({
+      url: `${instance.origin}/hse/269/`,
+      homeworks: [{ contestId: "1", deadlineAt: "42", noDeadline: false, deadlineConfirmedAt: 0 }],
+    }),
+    "invalid",
+  ],
+])("ignores unusable cached deadlines (%s, %s)", async (raw) => {
+  await setup(localStorage).variant();
+  localStorage.setItem(localStorage.key(0) ?? "", raw);
+  const { page, session } = setup(localStorage);
+  page.html = "Maintenance";
+  const view = session("1");
+  expect(await view.deadlines?.load()).toEqual([]);
+  expect(view.publication?.snapshot()?.deadline).toEqual({
+    kind: "unknown",
+    reason: { kind: "structure" },
+  });
+});
+
+const blocked = () => {
+  throw new Error("blocked");
+};
+
+test("storage failures do not interrupt a successful read", async () => {
+  const { session } = setup({ removeItem: blocked, getItem: blocked, setItem: blocked });
+  expect(await session("1").deadlines?.load()).toHaveLength(1);
+});
+
+test.each([
+  [new DOMException("Timed out", "TimeoutError"), { kind: "timeout", timeoutMs: 8000 }],
+  [new TypeError("Failed to fetch."), { kind: "network", message: "Failed to fetch" }],
+  [new TypeError("Failed SID=private"), { kind: "network", message: "Failed SID=[скрыто]" }],
+])("exposes a safe deadline failure for %s", async (failure, reason) => {
+  const { send, session } = setup();
+  send.mockRejectedValueOnce(failure);
+  const view = session("1");
+  await view.deadlines?.load();
+  expect(view.publication?.snapshot()?.deadline).toEqual({ kind: "unknown", reason });
 });

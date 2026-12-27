@@ -9,6 +9,8 @@ import type {
   UserIdentity,
 } from "@better-judge/contract";
 
+import type { DeadlineStorage } from "./deadline-storage.ts";
+
 import { displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import { decorateHomework } from "./homework-session.ts";
@@ -23,6 +25,8 @@ import { pageStore, type PageStore } from "./page-store.ts";
 import { streamCatalog } from "./stream-catalog.ts";
 
 export type HseAdapterOptions = {
+  /** Synchronous host storage, e.g. localStorage or an extension-backed mirror. */
+  readonly deadlineStorage?: DeadlineStorage;
   readonly describeError?: DescribeError;
   readonly logger?: AdapterLogger;
   readonly testOrigin?: string;
@@ -63,7 +67,11 @@ const groupKey = (origin: string, user: UserIdentity) =>
   JSON.stringify([origin, user.id, user.login, user.displayName]);
 
 /** One student's group page serves every contest session of that student. */
-const createGroupCache = ({ describeError, logger }: Reporting, notify: () => void) => {
+const createGroupCache = (
+  { describeError, logger }: Reporting,
+  notify: () => void,
+  storage: DeadlineStorage | undefined,
+) => {
   const groups = new Map<string, SessionGroup>();
   return {
     snapshot: (instance: InstanceRef, user: UserIdentity) =>
@@ -86,6 +94,7 @@ const createGroupCache = ({ describeError, logger }: Reporting, notify: () => vo
         {
           context: { ...context, user },
           candidates,
+          storage,
           describeError,
           logger,
         },
@@ -124,6 +133,7 @@ export type HseAdapter = SiteAdapter & {
 
 /** Course pages of `contest.solutions/hse/`: contest titles, the student's variant, deadlines and group results. */
 export function createHseAdapter({
+  deadlineStorage,
   describeError = describeTransportError,
   logger = defaultLogger,
   testOrigin,
@@ -142,7 +152,7 @@ export function createHseAdapter({
     };
   };
   const titles = createStreams(reporting, notify);
-  const groups = createGroupCache(reporting, notify);
+  const groups = createGroupCache(reporting, notify, deadlineStorage);
   const adapter = {
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,

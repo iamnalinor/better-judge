@@ -1,9 +1,10 @@
-import type {
-  ContestSession,
-  DeadlineNote,
-  ProblemId,
-  ProblemSummary,
-  StandingsFeature,
+import {
+  type ContestSession,
+  type DeadlineNote,
+  formatMoscowDeadline,
+  type ProblemId,
+  type ProblemSummary,
+  type StandingsFeature,
 } from "@better-judge/contract";
 
 import type { ConfirmedGroup } from "./confirmed-homework.ts";
@@ -12,7 +13,7 @@ import type { AdapterLogger } from "./page-diagnostic.ts";
 
 import { assignmentIndex } from "./assignment-numbers.ts";
 import { hseDeadlineHeaderLabel } from "./deadline-label.ts";
-import { formatMoscowDeadline } from "./moscow-deadline.ts";
+import { deadlinePublication } from "./deadline-publication.ts";
 import { groupStandings } from "./standings.ts";
 
 function variantIds(
@@ -104,11 +105,14 @@ const publication = ({
     }
     const { version, publishedVersion } = state;
     const entry = state.value?.homeworks.find((item) => item.contestId === session.ref.contestId);
+    const currentDeadline = deadlinePublication(state, entry);
     const confirmedAt = entry?.variantConfirmedAt;
     const isStale = version !== publishedVersion || entry?.variantStale === true;
     return {
       version,
       publishedVersion,
+      ...(version !== publishedVersion && { standingsFailure: { error: state.error } }),
+      ...(currentDeadline !== undefined && { deadline: currentDeadline }),
       ...(confirmedAt !== undefined && { variant: { confirmedAt, stale: isStale } }),
     };
   },

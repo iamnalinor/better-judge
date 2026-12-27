@@ -23,7 +23,7 @@ vi.mock("../src/app/create-judge-app.ts", () => ({
 }));
 vi.mock(import("../src/app/course.ts"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useCourse: () => ({ title: undefined, failure: undefined }),
+  useCourse: () => ({ title: undefined }),
 }));
 vi.mock("@better-judge/ui/react-router", () => ({
   reactRouterAdapter: () => ({}),
@@ -76,10 +76,12 @@ test.each([true, false])(
       pending.reject(new Error("route failed"));
     }
     await screen.findByText(success ? "Contest" : "error");
-    expect(notifyPage).toHaveBeenCalledExactlyOnceWith(
-      address,
-      success ? "better-judge:ready" : "better-judge:failed",
-    );
+    await waitFor(() => {
+      expect(notifyPage).toHaveBeenCalledExactlyOnceWith(
+        address,
+        success ? "better-judge:ready" : "better-judge:failed",
+      );
+    });
   },
 );
 

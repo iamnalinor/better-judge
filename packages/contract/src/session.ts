@@ -31,6 +31,20 @@ type LoadStatus = (request?: StatusRequest) => Promise<ContestStatus>;
 
 type PublicationFreshness = { readonly confirmedAt: number; readonly stale: boolean };
 
+export type DeadlineFailure =
+  | { readonly kind: "absent" | "date" | "structure" }
+  | { readonly kind: "http"; readonly status: number }
+  | { readonly kind: "network"; readonly message: string }
+  | { readonly kind: "timeout"; readonly timeoutMs: number };
+
+/** Absent while loading or when a readable publication does not list the contest. */
+export type DeadlinePublication =
+  | ({ readonly kind: "date" | "none"; readonly confirmedAt: number } & (
+      | { readonly stale: false }
+      | { readonly stale: true; readonly reason: DeadlineFailure }
+    ))
+  | { readonly kind: "unknown"; readonly reason: DeadlineFailure };
+
 export type ContestCatalogFeature = {
   readonly load: Load<readonly ContestSummary[]>;
   /** A publication may identify a course contest without confirming its title. */
@@ -69,7 +83,7 @@ export type DeadlineNote = {
   readonly title: string;
   /** Provider wording that explains the consequence for the participant. */
   readonly note?: string;
-  /** Site-specific absolute date for deadline labels. Catalog tables keep the timestamp. */
+  /** Site-specific absolute date for deadline labels and catalog tables. */
   readonly formatDate?: (style: "full" | "long" | "short") => string;
   /** Ready-to-render header text supplied by a site adapter; keeps `at` for the catalog. */
   readonly headerLabel?: string;
@@ -134,6 +148,9 @@ export type ContestSession = {
           readonly version: number;
           readonly publishedVersion: number;
           readonly variant?: PublicationFreshness;
+          readonly deadline?: DeadlinePublication;
+          /** A failed refresh can leave the previously published table visible. */
+          readonly standingsFailure?: { readonly error: unknown };
         };
     readonly selectDeadlines: (loaded: readonly DeadlineNote[]) => readonly DeadlineNote[];
     readonly retry: () => Promise<void>;

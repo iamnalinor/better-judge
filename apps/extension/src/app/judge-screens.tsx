@@ -14,9 +14,6 @@ import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-
 import {
   ContestAppProvider,
   contestHref,
-  describeUiError,
-  ErrorPanel,
-  errorPanelSummary,
   installClassicScrollbarFade,
   LoginView,
   parseContestPath,
@@ -97,13 +94,9 @@ const Shell = () => {
   if (course === null) {
     throw new Error("Missing CourseContext");
   }
-  const { title, failure } = useCourse(course, contestId);
-  const copy = failure === undefined ? undefined : describeUiError(failure);
+  const { title } = useCourse(course, contestId);
   return (
     <AppFrame contestId={contestId} contestTitle={title} siteLink={<OriginalLink isCompact />}>
-      {copy !== undefined && (
-        <ErrorPanel compact summary={errorPanelSummary(copy)} title={copy.title} />
-      )}
       {contestId === undefined ? (
         <Outlet />
       ) : (

@@ -307,7 +307,9 @@ describe("header widgets", () => {
   });
 
   it("uses the prototype label and full month for an upcoming contest deadline", async () => {
-    const at = new Date(2026, 11, 12, 10).getTime();
+    const at = Date.UTC(2026, 11, 12, 7);
+    const zone =
+      new Intl.DateTimeFormat().resolvedOptions().timeZone === "Europe/Moscow" ? "" : " МСК";
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 7, 10).getTime());
     const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
@@ -326,8 +328,8 @@ describe("header widgets", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(screen.getByText("До 12 декабря, 10:00")).toBeVisible();
-    expect(screen.getByText("до 12 дек, 10:00")).toBeVisible();
+    expect(screen.getByText(`До 12 декабря, 10:00${zone}`)).toBeVisible();
+    expect(screen.getByText(`до 12 дек, 10:00${zone}`)).toBeVisible();
     app.dispose();
   });
 

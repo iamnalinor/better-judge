@@ -79,9 +79,7 @@ const row = (name: string, marks: readonly (string | undefined)[], first = "7"):
 
 const groupPage = ({ deadlineAt }: CoursePage, rows: string): string => {
   const deadline =
-    deadlineAt === undefined
-      ? "Будет объявлен позже"
-      : moscowTime(Math.ceil(deadlineAt() / 60_000) * 60_000);
+    deadlineAt === undefined ? "Без срока" : moscowTime(Math.ceil(deadlineAt() / 60_000) * 60_000);
   return `<a href="#hw1">ДЗ</a>
     <div class="tabcontent" id="block_hw1">
       <div class="main">

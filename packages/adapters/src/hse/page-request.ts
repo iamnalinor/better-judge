@@ -23,6 +23,8 @@ const retryAfterAt = (response: HttpResponse, now = Date.now()): number | undefi
   return ms === undefined || ms <= 0 ? undefined : now + Math.ceil(ms / 1000) * 1000;
 };
 
+export const PAGE_TIMEOUT_MS = 8000;
+
 export type Page = { readonly document: Document; readonly url: URL };
 
 export class HsePageHttpError extends Error {
@@ -51,6 +53,9 @@ const STATUS_KINDS: ReadonlyMap<number, PageErrorKind> = new Map([
 const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([408, 429, 500, 502, 503, 504]);
 
 export const hsePageErrorKind = (error: unknown): PageErrorKind => {
+  if (error instanceof DOMException && error.name === "TimeoutError") {
+    return "timeout";
+  }
   if (error instanceof HsePageHttpError) {
     return STATUS_KINDS.get(error.status) ?? "protocol";
   }
@@ -70,7 +75,7 @@ export async function readPage(
   signal?.throwIfAborted();
   const url = new URL(path, instance.origin);
   const response = await transport.send(
-    { method: "GET", url: url.href, timeoutMs: 8000, isReadOnly: true },
+    { method: "GET", url: url.href, timeoutMs: PAGE_TIMEOUT_MS, isReadOnly: true },
     signal,
   );
   signal?.throwIfAborted();
@@ -106,6 +111,7 @@ export const hsePageFailure = (
 /** The server answered, but not with the page this adapter knows how to read. */
 export const unrecognizedPage = ({ cause, operation, url }: PageRequest): ProviderError =>
   providerError({ kind: "protocol", retryable: true }, cause, {
+    code: "unrecognized_page",
     reason: `unrecognized_page on ${url} by ${operation}`,
     uiDiagnostic: `Unrecognized page structure on ${url} by ${operation}`,
     requestDiagnostic: { source: "publication", resource: url, operation },

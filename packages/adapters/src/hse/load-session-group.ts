@@ -3,6 +3,7 @@ import { type AdapterContext, isProviderError } from "@better-judge/contract";
 import type { AdapterLogger, DescribeError, PageRequest } from "./page-diagnostic.ts";
 
 import { type ConfirmedGroup, confirmGroup } from "./confirmed-homework.ts";
+import { deadlineCache, type DeadlineStorage } from "./deadline-storage.ts";
 import {
   hsePageErrorKind,
   hsePageFailure,
@@ -117,6 +118,7 @@ async function resolveGroup({
 type GroupLookup = {
   readonly context: AdapterContext;
   readonly candidates: readonly string[];
+  readonly storage: DeadlineStorage | undefined;
   readonly describeError: DescribeError;
   readonly logger: AdapterLogger;
 };
@@ -126,20 +128,27 @@ export type SessionGroup = PageStore<ConfirmedGroup | null> & {
 };
 
 export function loadSessionGroup(lookup: GroupLookup, notify: () => void): SessionGroup {
-  const store = pageStore<ConfirmedGroup | null>(async (previous) => {
-    const result = await resolveGroup(lookup);
-    if (result.kind === "failed") {
-      throw result.error;
-    }
-    if (result.kind === "absent") {
-      return { value: null };
-    }
-    const value = confirmGroup(result.url, result.page, previous);
-    return {
-      value,
-      ...(value.partial && { incomplete: unrecognizedPage(groupRequest(result.url)) }),
-    };
-  }, notify);
+  const cache = deadlineCache(lookup.storage, lookup.context, lookup.candidates);
+  const store = pageStore<ConfirmedGroup | null>(
+    async (previous) => {
+      const result = await resolveGroup(lookup);
+      if (result.kind === "failed") {
+        throw result.error;
+      }
+      if (result.kind === "absent") {
+        cache.write(null);
+        return { value: null };
+      }
+      const value = confirmGroup(result.url, result.page, previous);
+      cache.write(value);
+      return {
+        value,
+        ...(value.partial && { incomplete: unrecognizedPage(groupRequest(result.url)) }),
+      };
+    },
+    notify,
+    cache.read(),
+  );
   return {
     ...store,
     refresh: async () => {

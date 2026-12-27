@@ -1,6 +1,7 @@
 export * from "./adapter.ts";
 export * from "./capabilities.ts";
 export type * from "./credentials.ts";
+export * from "./deadline.ts";
 export * from "./errors.ts";
 export * from "./logger.ts";
 export type * from "./models/clarification.ts";

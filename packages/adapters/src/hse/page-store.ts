@@ -29,6 +29,7 @@ type Publication<T> = { readonly value: T; readonly incomplete?: Error };
 export function pageStore<T>(
   request: (previous: T | undefined) => Promise<Publication<T>>,
   notify: () => void,
+  fallback?: T,
 ): PageStore<T> {
   let snapshot: Snapshot<T> = { nextAttemptAt: Infinity, version: 0, publishedVersion: 0 };
   let pending: Promise<Snapshot<T>> | undefined;
@@ -36,9 +37,11 @@ export function pageStore<T>(
   let retryAt = 0;
 
   const settle = async (): Promise<Snapshot<T>> => {
+    // The fallback stays private until the first request settles.
+    const previous = snapshot.version === 0 ? fallback : snapshot.value;
     let result: Publication<T> | { error: Error };
     try {
-      result = await request(snapshot.value);
+      result = await request(previous);
     } catch (error) {
       result = { error: error instanceof Error ? error : new Error("Page request failed") };
     }
@@ -47,6 +50,7 @@ export function pageStore<T>(
     retryAt = serverLimit(error, now);
     snapshot = {
       ...snapshot,
+      ...(previous !== undefined && { value: previous }),
       ...("value" in result && { value: result.value, confirmedAt: now }),
       error,
       version: snapshot.version + 1,

@@ -16,21 +16,17 @@ const titleOf = (
 
 const CHECK_EVERY_MS = 60_000;
 
-/** The store publishes failures even if a different feature started the request. */
+/** Refresh the title and group, leaving failure presentation to each feature. */
 export const useCourse = (
   course: CoursePages,
   contestId: string | undefined,
-): { readonly title: string | undefined; readonly failure: unknown } => {
+): { readonly title: string | undefined } => {
   const { instance, queryClient } = useContestApp();
   const active = useActiveUser();
   const session = useSessionUser(contestId === undefined ? undefined : { instance, contestId });
   const user = contestId === undefined ? active : session;
   const { stream } = course;
   const listing = useSyncExternalStore(course.subscribe, () => stream?.snapshot());
-  const group = useSyncExternalStore(course.subscribe, () =>
-    user === undefined ? undefined : course.groupSnapshot(instance, user),
-  );
-
   useEffect(() => {
     if (stream === undefined) {
       return;
@@ -64,11 +60,5 @@ export const useCourse = (
     };
   }, [course, contestId, instance, queryClient, stream, user]);
 
-  return {
-    title: titleOf(listing, contestId),
-    failure:
-      contestId === undefined && listing?.error !== undefined
-        ? undefined
-        : (group?.error ?? listing?.error),
-  };
+  return { title: titleOf(listing, contestId) };
 };
