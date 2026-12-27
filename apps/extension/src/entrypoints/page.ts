@@ -34,12 +34,17 @@ const untilParsed = async (): Promise<void> => {
 // A late injection installs the listener for the popup. It must not navigate away from its target.
 type InitialView = "existing" | View;
 
-const isAppWanted = async (view: InitialView): Promise<boolean> => {
-  if (view === "sign-in") {
+const isAppWanted = async (view: InitialView): Promise<boolean | undefined> => {
+  if (view !== "sign-in") {
+    return view === "app";
+  }
+  try {
     const patterns = await readAutoOpen(browser);
     return patterns.includes(hostPattern(location));
+  } catch (error) {
+    void reportStartupError("storage.local.get(auto-open)", error);
+    return undefined;
   }
-  return view === "app";
 };
 
 /** A page after sign-in opens only where the user has already chosen Better Judge. */
@@ -141,15 +146,6 @@ const startCover = (
   return { cover, onAbort };
 };
 
-const shouldWantApp = async (view: InitialView): Promise<boolean> => {
-  try {
-    return await isAppWanted(view);
-  } catch (error) {
-    void reportStartupError("page.js", error);
-    return false;
-  }
-};
-
 const cancelCover = (cover: PageCover | undefined, onAbort: (() => void) | undefined): void => {
   if (onAbort !== undefined) {
     cover?.signal.removeEventListener("abort", onAbort);
@@ -160,7 +156,7 @@ const cancelCover = (cover: PageCover | undefined, onAbort: (() => void) | undef
 const run = async (view: InitialView): Promise<void> => {
   const { cover, onAbort } = startCover(view);
   try {
-    const isWanted = await shouldWantApp(view);
+    const isWanted = (await isAppWanted(view)) === true;
     if (!isWanted) {
       cancelCover(cover, onAbort);
     }
