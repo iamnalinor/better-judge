@@ -15,6 +15,11 @@
     "packages/runner": {
       "entry": ["src/index.ts", "src/engine/native.ts", "src/engine/python.ts", "src/pool/frame.ts"]
     },
+    "packages/transport-ext": {
+      "project": ["src/**/*.ts", "tests/**/*.ts"],
+      // The browser test creates a throwaway certificate with the system OpenSSL.
+      "ignoreBinaries": ["openssl"]
+    },
     "packages/better-judge": {
       // Built dist is verified by verify-pack; ignore it so knip is independent of build state.
       "ignore": ["dist/**"],

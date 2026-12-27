@@ -156,6 +156,42 @@ describe("public provider retry policy", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a timeout before sending as timeout without retrying or claiming unknown outcome", async () => {
+    const { session, send } = await opened();
+    send.mockRejectedValue(
+      providerError({ kind: "timeout", retryable: true }, "timeout", {
+        code: "before_send_timeout",
+        timeoutMs: 20,
+        userMessage: "Браузер не успел подготовить запрос. Запрос не отправлен.",
+        uiDiagnostic:
+          "Timeout after 20 ms while installing the connection rule, before sending the request",
+      }),
+    );
+    await expect(
+      session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
+    ).rejects.toMatchObject({
+      kind: "timeout",
+      code: "before_send_timeout",
+      timeoutMs: 20,
+      userMessage: "Браузер не успел подготовить запрос. Запрос не отправлен.",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a timeout after sending a submission as submitOutcomeUnknown without retrying", async () => {
+    const { session, send } = await opened();
+    send.mockRejectedValue(
+      providerError({ kind: "timeout", retryable: true }, "timeout", {
+        timeoutMs: 20,
+        uiDiagnostic: "Timeout after 20 ms while waiting for the response",
+      }),
+    );
+    await expect(
+      session.submit({ problemId: problemId("1"), languageId: languageId("2"), source: "code" }),
+    ).rejects.toMatchObject({ kind: "submitOutcomeUnknown", retryable: false });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["login", "probe"] as const)("never automatically repeats %s", async (action) => {
     const { judge, send } = provider();
     send.mockRejectedValue(providerError({ kind: "offline", retryable: true }, undefined));

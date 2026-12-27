@@ -154,6 +154,12 @@
     "packages/transport-ext": {
       "name": "@better-judge/transport-ext",
       "version": "0.1.3",
+      "dependencies": {
+        "@better-judge/contract": "workspace:*",
+      },
+      "devDependencies": {
+        "playwright": "1.66.0",
+      },
     },
     "packages/ui": {
       "name": "@better-judge/ui",
