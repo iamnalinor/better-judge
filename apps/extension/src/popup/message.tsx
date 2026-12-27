@@ -9,7 +9,7 @@ export const Message = ({
   readonly title: string;
 }) => (
   <div>
-    <h1 className="m-0 line-clamp-3 text-subhead font-semibold wrap-anywhere text-ink">{title}</h1>
-    <p className="m-0 mt-1 text-footnote wrap-anywhere text-muted">{children}</p>
+    <h1 className="m-0 text-subhead font-semibold text-ink line-clamp-3 wrap-anywhere">{title}</h1>
+    <p className="m-0 mt-1 text-footnote text-muted wrap-anywhere">{children}</p>
   </div>
 );

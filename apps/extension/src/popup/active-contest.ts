@@ -11,10 +11,7 @@ export type ActiveTabApi = {
     }) => Promise<readonly (null | { readonly result?: unknown; readonly error?: unknown })[]>;
   };
   readonly tabs: {
-    readonly query: (query: {
-      active: boolean;
-      currentWindow: boolean;
-    }) => Promise<
+    readonly query: (query: { active: boolean; currentWindow: boolean }) => Promise<
       readonly {
         readonly id?: number | undefined;
         readonly status?: string | undefined;
@@ -70,16 +67,26 @@ const isRestricted = (url: URL): boolean =>
   (url.hostname === "chrome.google.com" && url.pathname.startsWith("/webstore")) ||
   /\.pdf$/iu.test(url.pathname);
 
+const originalPathFor = (
+  source: URL | null,
+  { instance: { entryPath, origin } }: JudgeAddress,
+): string => {
+  const registration = entryPath.replace(/\/new-client(\.cgi)?$/u, "/new-register$1");
+  return source?.origin === origin && source.pathname === registration ? registration : entryPath;
+};
+
 export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   const source = URL.parse(tab?.url ?? "");
-  if (tab?.id === undefined || (source !== null && isRestricted(source))) return { kind: "system" };
-  if (tab.status === "loading") return { kind: "loading" };
+  if (tab?.id === undefined || (source !== null && isRestricted(source))) {
+    return { kind: "system" };
+  }
+  if (tab.status === "loading") {
+    return { kind: "loading" };
+  }
   const page = await detectPage(api, tab.id);
-  if (page.kind !== "contest") return page;
-  const { entryPath, origin } = page.address.instance;
-  const registration = entryPath.replace(/\/new-client(\.cgi)?$/u, "/new-register$1");
-  const originalPath =
-    source?.origin === origin && source.pathname === registration ? registration : entryPath;
-  return { ...page, tabId: tab.id, originalPath };
+  if (page.kind !== "contest") {
+    return page;
+  }
+  return { ...page, tabId: tab.id, originalPath: originalPathFor(source, page.address) };
 };

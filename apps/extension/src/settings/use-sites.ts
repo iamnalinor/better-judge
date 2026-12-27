@@ -1,10 +1,9 @@
 import { type Browser, browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { useBrowserOperation } from "../permissions/browser-operations.tsx";
-import { webPatterns } from "../domain/sites.ts";
-
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
+import { webPatterns } from "../domain/sites.ts";
+import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 
 export type Site = {
   readonly pattern: string;
@@ -47,7 +46,7 @@ export const useSites = (): readonly Site[] | undefined => {
       void run("permissions.getAll / storage.local.get", load());
     };
     const onSettings = (changes: object): void => {
-      if (BANNERS_KEY in changes) {
+      if (Object.hasOwn(changes, BANNERS_KEY)) {
         onChange();
       }
     };

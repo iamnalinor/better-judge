@@ -9,27 +9,32 @@ import { Brand } from "../brand.tsx";
 import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { findActivePage, type PopupPage } from "./active-contest.ts";
-import { Checking, CheckFailure } from "./checking.tsx";
+import { CheckFailure, Checking } from "./checking.tsx";
 import { ContestFound } from "./contest-found.tsx";
 import { JuryPage, LoadingPage, SystemPage, UnknownPage } from "./no-contest.tsx";
 import { openSettings } from "./open-pages.ts";
 
 const PageScreen = ({ page, retry }: { readonly page: PopupPage; readonly retry: () => void }) => {
   switch (page.kind) {
-    case "contest":
+    case "contest": {
       return isInsecureUrl(new URL(page.address.instance.origin)) ? (
         <HttpsRequired address={page.address} originalPath={page.originalPath} />
       ) : (
-        <ContestFound retry={retry} page={page} />
+        <ContestFound page={page} retry={retry} />
       );
-    case "jury":
+    }
+    case "jury": {
       return <JuryPage url={page.url} />;
-    case "loading":
+    }
+    case "loading": {
       return <LoadingPage />;
-    case "system":
+    }
+    case "system": {
       return <SystemPage />;
-    case "unknown":
+    }
+    case "unknown": {
       return <UnknownPage />;
+    }
     default: {
       const exhaustive: never = page;
       return exhaustive;
@@ -49,9 +54,12 @@ const Search = ({ retry }: { readonly retry: () => void }) => {
     };
     void search();
   }, []);
-  if (page === undefined) return <Checking />;
-  if (typeof page === "string")
-    return <CheckFailure reason={page} title="Не удалось проверить страницу" retry={retry} />;
+  if (page === undefined) {
+    return <Checking />;
+  }
+  if (typeof page === "string") {
+    return <CheckFailure reason={page} retry={retry} title="Не удалось проверить страницу" />;
+  }
   return <PageScreen page={page} retry={retry} />;
 };
 
@@ -70,7 +78,7 @@ const Popup = () => {
     void readFailure();
   }, []);
   return (
-    <main className="flex min-h-44 w-80 flex-col gap-4 bg-paper p-4 text-ink">
+    <main className="min-h-44 w-80 gap-4 bg-paper p-4 text-ink flex flex-col">
       <header className="-mt-1 -mr-2 flex items-center justify-between">
         <Brand small />
         <Button
@@ -88,7 +96,7 @@ const Popup = () => {
       {backgroundFailure !== undefined && (
         <ErrorPanel compact summary={backgroundFailure} title="Ошибка расширения" />
       )}
-      <div className="flex flex-1 flex-col gap-4" ref={focusPrimary}>
+      <div className="gap-4 flex flex-1 flex-col" ref={focusPrimary}>
         <Search
           key={attempt}
           retry={() => {
@@ -102,10 +110,13 @@ const Popup = () => {
 
 /** Wait for the permission check without taking focus away from the settings button. */
 const focusPrimary = (element: HTMLDivElement | null) => {
-  if (element === null) return;
+  if (element === null) {
+    return;
+  }
   const focus = () => {
-    if (document.activeElement === document.body)
+    if (document.activeElement === document.body) {
       element.querySelector<HTMLElement>("input,button:not(:disabled),a")?.focus();
+    }
   };
   const observer = new MutationObserver(focus);
   observer.observe(element, { childList: true, subtree: true });

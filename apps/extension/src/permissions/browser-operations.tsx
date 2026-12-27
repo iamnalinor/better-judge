@@ -1,11 +1,10 @@
 import { createContext, type ReactNode, use, useCallback, useState } from "react";
 
+import { safeDiagnostic } from "@better-judge/transport-ext";
 import { ErrorPanel } from "@better-judge/ui";
 
-import { safeDiagnostic } from "@better-judge/transport-ext";
-
 type Run = (operation: string, work: Promise<unknown>) => Promise<void>;
-const Operations = createContext<undefined | Run>(undefined);
+const OperationsContext = createContext<Run | undefined>(undefined);
 
 /** Keep the diagnostic on the trusted page, even if a permission change removes the clicked button. */
 export const BrowserOperations = ({ children }: { readonly children: ReactNode }) => {
@@ -19,15 +18,15 @@ export const BrowserOperations = ({ children }: { readonly children: ReactNode }
     }
   }, []);
   return (
-    <Operations value={run}>
-      {failure !== undefined && <ErrorPanel compact title="Better Judge" summary={failure.text} />}
+    <OperationsContext value={run}>
+      {failure !== undefined && <ErrorPanel compact summary={failure.text} title="Better Judge" />}
       {children}
-    </Operations>
+    </OperationsContext>
   );
 };
 
 export const useBrowserOperation = (): Run => {
-  const run = use(Operations);
+  const run = use(OperationsContext);
   if (run === undefined) {
     throw new Error("Missing BrowserOperations");
   }

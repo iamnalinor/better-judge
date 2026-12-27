@@ -41,7 +41,7 @@ const Login = () => {
   return (
     <LoginView
       footnote={
-        <span className="text-footnote wrap-anywhere text-muted">
+        <span className="text-footnote text-muted wrap-anywhere">
           Вход на {judgeHost(instance)}
         </span>
       }

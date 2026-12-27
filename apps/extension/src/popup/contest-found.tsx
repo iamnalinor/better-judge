@@ -2,17 +2,17 @@ import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
 import { safeDiagnostic } from "@better-judge/transport-ext";
-import { appSearch } from "../domain/app-address.ts";
-import { useBrowserOperation } from "../permissions/browser-operations.tsx";
-import { Checking, CheckFailure } from "./checking.tsx";
 import { Button } from "@better-judge/ui";
 
 import type { FoundPage } from "./active-contest.ts";
 
-import { readIntents } from "../storage/connection-intent.ts";
+import { appSearch } from "../domain/app-address.ts";
 import { judgeHost } from "../domain/judge-address.ts";
 import { AccessButton } from "../permissions/access-button.tsx";
+import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
+import { readIntents } from "../storage/connection-intent.ts";
+import { CheckFailure, Checking } from "./checking.tsx";
 import { Message } from "./message.tsx";
 import { finishConnection, openApp } from "./open-pages.ts";
 
@@ -54,8 +54,9 @@ const ConnectSite = ({ page, retry }: { readonly page: FoundPage; readonly retry
   if (isDenied === undefined) {
     return <Checking />;
   }
-  if (typeof isDenied === "string")
-    return <CheckFailure title="Не удалось проверить доступ" reason={isDenied} retry={retry} />;
+  if (typeof isDenied === "string") {
+    return <CheckFailure reason={isDenied} retry={retry} title="Не удалось проверить доступ" />;
+  }
   const host = new URL(address.instance.origin).hostname;
   return (
     <>
@@ -94,16 +95,17 @@ export const ContestFound = ({
   if (access === "checking") {
     return <Checking />;
   }
-  if (typeof access === "object")
+  if (typeof access === "object") {
     return (
       <CheckFailure
-        retry={retry}
         reason={access.failed}
+        retry={retry}
         title={`Не удалось проверить доступ к ${judgeHost(address.instance)}`}
       />
     );
+  }
   if (access === "denied") {
-    return <ConnectSite retry={retry} page={page} />;
+    return <ConnectSite page={page} retry={retry} />;
   }
   const host = judgeHost(address.instance);
   return (

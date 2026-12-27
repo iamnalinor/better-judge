@@ -1,13 +1,13 @@
 import { browser } from "@wxt-dev/browser";
 
-import type { JudgeAddress } from "../domain/judge-address.ts";
+import { safeDiagnostic } from "@better-judge/transport-ext";
 
+import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import { type Intent, saveIntent } from "../storage/connection-intent.ts";
-import { askBackground } from "../domain/ask-background.ts";
-import { safeDiagnostic } from "@better-judge/transport-ext";
 import { appSearch } from "../domain/app-address.ts";
+import { askBackground } from "../domain/ask-background.ts";
+import { type Intent, saveIntent } from "../storage/connection-intent.ts";
 
 export const openApp = async (address: JudgeAddress): Promise<void> => {
   await askBackground({ type: "open-app", search: appSearch(address) });

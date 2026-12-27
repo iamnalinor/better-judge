@@ -18,7 +18,7 @@ vi.mock("@wxt-dev/browser", () => {
       runtime: { sendMessage, getManifest: () => ({}) },
       permissions: {
         remove,
-        getAll: async () => await Promise.resolve({ origins: ["https://judge.example/*"] }),
+        getAll: vi.fn().mockResolvedValue({ origins: ["https://judge.example/*"] }),
         onAdded: change,
         onRemoved: change,
       },
@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  vi.resetAllMocks();
+  vi.clearAllMocks();
 });
 
 test.each(["read", "write", "remove"])("shows and copies a %s failure", async (stage) => {
@@ -45,8 +45,7 @@ test.each(["read", "write", "remove"])("shows and copies a %s failure", async (s
   render(<SettingsView />);
   if (stage === "write") {
     await user.click(await screen.findByRole("checkbox"));
-  }
-  if (stage === "remove") {
+  } else if (stage === "remove") {
     await user.click(await screen.findByRole("button", { name: /Отозвать/u }));
   }
   const text = (await screen.findByRole("alert")).querySelector("code")?.textContent;

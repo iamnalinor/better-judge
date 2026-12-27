@@ -4,8 +4,8 @@ import { BANNER_SCRIPT_ID } from "../src/background/banner-registration.ts";
 import { updateIconRules } from "../src/background/contest-icon.ts";
 import { startBackground } from "../src/background/start-background.ts";
 import { appSearch } from "../src/domain/app-address.ts";
-import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
 import { setBannerHidden } from "../src/domain/hidden-banners.ts";
+import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
 import { createFakeBrowser, EXTENSION_URL } from "./support/fake-browser.ts";
 
 const PATTERN = "https://judge.example/*";
@@ -107,7 +107,7 @@ describe("banner registration", () => {
 
   test("notifies injected scripts even when a revoked tab has no visible URL", async () => {
     const { api } = start();
-    api.tabs.query = async () => [{ id: 1 }];
+    vi.spyOn(api.tabs, "query").mockResolvedValue([{ id: 1 }]);
     const send = vi.spyOn(api.tabs, "sendMessage");
     api.permissions.onRemoved.emit({ origins: [PATTERN] });
     await settle();

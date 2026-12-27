@@ -7,7 +7,7 @@ export const SiteCheckbox = ({
   label,
   pattern,
 }: {
-  readonly isOn: undefined | boolean;
+  readonly isOn: boolean | undefined;
   readonly label?: string;
   readonly pattern: string;
 }) => {
@@ -16,7 +16,7 @@ export const SiteCheckbox = ({
     <input
       aria-label={label}
       checked={isOn === true}
-      className="size-4 cursor-pointer accent-ink"
+      className="size-4 accent-ink cursor-pointer"
       disabled={isOn === undefined}
       onChange={async (event) => {
         await run(

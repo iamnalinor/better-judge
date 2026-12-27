@@ -32,7 +32,7 @@ test("only options can change granted sites, and concurrent writes accumulate", 
   const invalid = change("https://third.example/*");
   await vi.waitFor(() => {
     expect(invalid).toHaveBeenCalledWith({
-      error: expect.stringContaining("permissions.contains"),
+      error: "Error: permissions.contains(https://third.example/*): false",
     });
   });
   expect(ignored).not.toHaveBeenCalled();
@@ -60,16 +60,16 @@ test.each(["startup", "removed"])(
     await vi.waitFor(async () => {
       expect(await readHiddenBanners(api)).toEqual([]);
     });
-    if (event === "removed") {
-      for (const id of [3, 4]) {
-        expect(send).toHaveBeenCalledWith(id, { type: "remove-banner", origins: [first] });
-      }
-    }
+    expect(send.mock.calls).toEqual(
+      event === "removed"
+        ? [3, 4].map((id) => [id, { type: "remove-banner", origins: [first] }])
+        : [],
+    );
     origins.add(first);
     api.permissions.onAdded.emit();
     await vi.waitFor(() => {
       expect(scripts.get(BANNER_SCRIPT_ID)).toMatchObject({
-        matches: [first, second].toSorted(),
+        matches: [first, second],
         excludeMatches: [],
       });
     });

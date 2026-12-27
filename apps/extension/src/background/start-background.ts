@@ -1,12 +1,13 @@
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
-import { appSearch } from "../domain/app-address.ts";
 import type { SettingsStorage } from "../domain/settings-storage.ts";
+
+import { appSearch } from "../domain/app-address.ts";
 import {
   BANNERS_KEY,
   forgetHiddenBanners,
-  setBannerHidden,
   readHiddenBanners,
+  setBannerHidden,
 } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { type BannerSetting, parseMessage } from "../domain/messages.ts";
@@ -116,16 +117,24 @@ const finishConnections = async (
   }
 };
 
-const removeBanners = async (api: BackgroundApi, origins: readonly string[]): Promise<void> => {
-  // After revocation even the URL may be hidden. Only an existing script can undo its work.
-  const tabs = await api.tabs.query({});
-  await Promise.allSettled(
-    tabs.map(async ({ id }) => {
-      if (id !== undefined) {
-        await api.tabs.sendMessage(id, { type: "remove-banner", origins });
-      }
-    }),
-  );
+const removeBanners = async (
+  api: BackgroundApi,
+  origins: readonly string[],
+  onError: (error: unknown) => void,
+): Promise<void> => {
+  try {
+    // After revocation even the URL may be hidden. Only an existing script can undo its work.
+    const tabs = await api.tabs.query({});
+    await Promise.allSettled(
+      tabs.map(async ({ id }) => {
+        if (id !== undefined) {
+          await api.tabs.sendMessage(id, { type: "remove-banner", origins });
+        }
+      }),
+    );
+  } catch (error) {
+    onError(error);
+  }
 };
 
 type Enqueue = ReturnType<typeof createQueue>;
@@ -156,7 +165,9 @@ const bindEvents = (
     });
   };
   api.storage.local.onChanged.addListener((changes) => {
-    if (BANNERS_KEY in changes) sync();
+    if (Object.hasOwn(changes, BANNERS_KEY)) {
+      sync();
+    }
   });
   api.runtime.onInstalled.addListener(sync);
   api.runtime.onStartup.addListener(sync);
@@ -174,7 +185,7 @@ const bindEvents = (
     sync();
     if (origins.length > 0) {
       // Message already-injected scripts without waiting for tab loads or storage.
-      void removeBanners(api, origins).catch(onError);
+      void removeBanners(api, origins, onError);
     }
   });
 };
@@ -184,7 +195,9 @@ const changeSetting = async (
   { pattern, isOn }: BannerSetting,
 ): Promise<void> => {
   const { origins = [] } = await api.permissions.getAll();
-  if (!origins.includes(pattern)) throw new Error(`permissions.contains(${pattern}): false`);
+  if (!origins.includes(pattern)) {
+    throw new Error(`permissions.contains(${pattern}): false`);
+  }
   await setBannerHidden(api, pattern, !isOn);
 };
 
@@ -208,18 +221,23 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       return false;
     }
     const parsed = sender.id === api.runtime.id ? parseMessage(message) : undefined;
-    if (parsed === undefined) return false;
-    const allowed =
+    if (parsed === undefined) {
+      return false;
+    }
+    const isAllowed =
       parsed.type === "setting"
         ? sender.url === api.runtime.getURL("/options.html")
         : canOpen(parsed.address, sender, api.runtime.getURL("/"));
-    if (!allowed) {
+    if (!isAllowed) {
       return false;
     }
     const reply = async (): Promise<void> => {
       try {
-        if (parsed.type === "setting") await changeSetting(api, parsed);
-        else await openApp(api, parsed.address);
+        if (parsed.type === "setting") {
+          await changeSetting(api, parsed);
+        } else {
+          await openApp(api, parsed.address);
+        }
         respond(true);
       } catch (error) {
         if (parsed.type === "open-app" && sender.url !== api.runtime.getURL("/popup.html")) {
@@ -228,8 +246,11 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
         respond({ error: safeDiagnostic(error) });
       }
     };
-    if (parsed.type === "setting") enqueue(reply);
-    else void reply();
+    if (parsed.type === "setting") {
+      enqueue(reply);
+    } else {
+      void reply();
+    }
     return true;
   });
   return onError;

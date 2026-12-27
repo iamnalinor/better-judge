@@ -1,16 +1,16 @@
 import { type SyntheticEvent, useId, useState } from "react";
 
+import { isInsecureUrl } from "@better-judge/transport-ext";
 import { Button, Field, TextInput } from "@better-judge/ui";
 
-import { isInsecureUrl } from "@better-judge/transport-ext";
-import { HttpsRequired } from "../permissions/https-required.tsx";
-import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import {
   type AddressProblem,
-  type JudgeAddress,
   CONTEST_SOLUTIONS,
+  type JudgeAddress,
   parseParticipantPage,
 } from "../domain/judge-address.ts";
+import { useBrowserOperation } from "../permissions/browser-operations.tsx";
+import { HttpsRequired } from "../permissions/https-required.tsx";
 import { Message } from "./message.tsx";
 import { openPage } from "./open-pages.ts";
 
@@ -28,12 +28,15 @@ export const UnknownPage = () => {
   const [blocked, setBlocked] = useState<JudgeAddress>();
   const hasError = problem !== undefined;
   const id = useId();
+  if (blocked !== undefined) {
+    return <HttpsRequired address={blocked} originalPath={blocked.instance.entryPath} />;
+  }
   const errorId = `${id}-error`;
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const page = parseParticipantPage(address);
-    if (typeof page === "string") {
-      setProblem(page);
+    if ("problem" in page) {
+      setProblem(page.problem);
       return;
     }
     if (isInsecureUrl(new URL(page.url))) {
@@ -42,14 +45,12 @@ export const UnknownPage = () => {
     }
     await run("tabs.create", openPage(page.url));
   };
-  if (blocked !== undefined)
-    return <HttpsRequired address={blocked} originalPath={blocked.instance.entryPath} />;
   return (
     <>
       <Message title="Страница не похожа на eJudge">
         Открой свой контест и там снова нажми на значок Better Judge
       </Message>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+      <form className="gap-3 flex flex-col" onSubmit={handleSubmit}>
         <Field
           errorId={errorId}
           hint="Например, judge.example/cgi-bin/new-client?contest_id=1"
@@ -120,21 +121,24 @@ export const SystemPage = () => (
     <Message title="Здесь нет контеста">
       Открой страницу контеста на сайте eJudge и нажми на значок ещё раз
     </Message>
-    <PageButton url={CONTEST_SOLUTIONS.origin} label="Открыть contest.solutions" />
+    <PageButton label="Открыть contest.solutions" url={CONTEST_SOLUTIONS.origin} />
   </>
 );
 
 export const JuryPage = ({ url }: { readonly url: string }) => {
   const page = parseParticipantPage(url);
-  if (typeof page === "string") return <UnknownPage />;
-  if (isInsecureUrl(new URL(url)))
+  if ("problem" in page) {
+    return <UnknownPage />;
+  }
+  if (isInsecureUrl(new URL(url))) {
     return <HttpsRequired address={page.address} originalPath={page.address.instance.entryPath} />;
+  }
   return (
     <>
       <Message title="Это страница жюри">
         Better Judge открывает контесты только для участников
       </Message>
-      <PageButton url={url} label="Открыть страницу участника" />
+      <PageButton label="Открыть страницу участника" url={url} />
     </>
   );
 };

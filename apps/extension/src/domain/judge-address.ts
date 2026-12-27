@@ -42,19 +42,26 @@ export const judgeInstance = (url: URL): InstanceRef | undefined =>
   parseEntryUrl(`${url.origin}${participantPath(url.pathname)}`);
 
 export type ParticipantPage = { readonly address: JudgeAddress; readonly url: string };
-export type AddressProblem = "scheme" | "path" | "contest";
+export type AddressProblem = "contest" | "path" | "scheme";
 
 /** Never forward credentials, the session, or unrelated parameters from a pasted link. */
-export const parseParticipantPage = (raw: string): ParticipantPage | AddressProblem => {
+export const parseParticipantPage = (
+  raw: string,
+): { readonly problem: AddressProblem } | ParticipantPage => {
   const text = raw.trim();
   const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`);
-  if (url === null || !["http:", "https:"].includes(url.protocol)) return "scheme";
+  if (url === null || !["http:", "https:"].includes(url.protocol)) {
+    return { problem: "scheme" };
+  }
   const instance = judgeInstance(url);
-  if (instance === undefined) return "path";
+  if (instance === undefined) {
+    return { problem: "path" };
+  }
   const numbers = new Set(url.searchParams.getAll("contest_id"));
   const [contestId] = numbers;
-  if (numbers.size > 1 || (contestId !== undefined && parseContestId(contestId) === undefined))
-    return "contest";
+  if (numbers.size > 1 || (contestId !== undefined && parseContestId(contestId) === undefined)) {
+    return { problem: "contest" };
+  }
   const query = contestId === undefined ? "" : `?contest_id=${contestId}`;
   return {
     address: { instance, ...(contestId !== undefined && { contestId }) },
@@ -64,7 +71,7 @@ export const parseParticipantPage = (raw: string): ParticipantPage | AddressProb
 
 export const participantPageUrl = (raw: string): string | undefined => {
   const result = parseParticipantPage(raw);
-  return typeof result === "string" ? undefined : result.url;
+  return "problem" in result ? undefined : result.url;
 };
 
 export const CONTEST_SOLUTIONS: InstanceRef = {

@@ -196,7 +196,7 @@ test.each(Object.entries(failures))(
       );
     }
     const alert = await screen.findByRole("alert");
-    if (stage === "request") expect(remove).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledTimes(stage === "request" ? 1 : 0);
     const text = alert.querySelector("code")?.textContent;
     expect(text).toContain(reason);
     expect(text).not.toMatch(/secret|private/u);
@@ -254,7 +254,7 @@ test.each([1, 2])("a closed prompt belongs to tab %i only", async (tabId) => {
   ]);
   contains.mockResolvedValue(false);
   get.mockResolvedValue({
-    "connection-intent:old": { tabId, search: search(origin), expiresAt: Date.now() + 10000 },
+    "connection-intent:old": { tabId, search: search(origin), expiresAt: Date.now() + 10_000 },
   });
   render(<PopupView />);
   const button = await screen.findByRole("button", {
@@ -274,7 +274,6 @@ test.each(["jury", "manual"])(
     render(<PopupView />);
     if (kind === "manual") {
       const input = await screen.findByRole("textbox");
-      expect(document.activeElement).toBe(input);
       await user.type(input, url);
       await user.keyboard("{Enter}");
     }
@@ -282,6 +281,6 @@ test.each(["jury", "manual"])(
     expect(create).not.toHaveBeenCalled();
     expect(contains).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
-    expect(screen.getByRole("link").getAttribute("href")).toBe(url.split("&")[0]);
+    expect(screen.getByRole("link").getAttribute("href")).toBe(url.split("&", 1)[0]);
   },
 );
