@@ -21,7 +21,7 @@ import {
 } from "@better-judge/ui";
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
-import { routeContestId } from "../domain/app-route.ts";
+import { parseContestId, routeContestId } from "../domain/app-route.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { reportStartupError } from "../startup-error.ts";
 import { createOnce } from "../storage/once.ts";
@@ -38,8 +38,11 @@ const AddressContext = createContext<JudgeAddress | undefined>(undefined);
 /** The login from the page of the judge, for the first sign-in form that appears. */
 const LoginContext = createContext<(() => Credentials | undefined) | undefined>(undefined);
 
+const useRouteContestId = (): string | undefined =>
+  parseContestId(useParams<{ contestId?: string }>().contestId ?? "");
+
 const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) => {
-  const { contestId } = useParams<{ contestId?: string }>();
+  const contestId = useRouteContestId();
   const address = use(AddressContext);
   return (
     !isEmbedded &&
@@ -80,7 +83,7 @@ const isLoginTarget = (address: JudgeAddress | undefined, hash: string): boolean
 
 const Shell = () => {
   useFirstScreen("better-judge:ready");
-  const { contestId } = useParams<{ contestId?: string }>();
+  const contestId = useRouteContestId();
   const takeLogin = use(LoginContext);
   const address = use(AddressContext);
   const { pathname, search } = useLocation();
