@@ -1,5 +1,5 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   type ContestRef,
@@ -68,12 +68,12 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
   }
 };
 
-export const saveProblemDraft = (storageKey: string, draft: ProblemDraft): boolean => {
+export const saveProblemDraft = (storageKey: string, draft: ProblemDraft): "failed" | "saved" => {
   try {
     localStorage.setItem(storageKey, JSON.stringify(draft));
-    return true;
+    return "saved";
   } catch {
-    return false;
+    return "failed";
   }
 };
 
@@ -136,40 +136,37 @@ export type UploadDraftUpdate = {
 
 type StoredDraftState = Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined };
 
-type PendingPersist = { readonly key: string; readonly draft: ProblemDraft };
-
-type DraftState = StoredDraftState & { readonly pending?: PendingPersist };
-
-type UnsavedDraftMap = Readonly<Record<string, ProblemDraft>>;
-
 // Scoped under contestScope so logout removes in-memory unsaved drafts with the rest of private data.
 const unsavedDraftsKey = (ref: ContestRef) =>
   [...contestQueryKeys.contestScope(ref), "unsavedDrafts"] as const;
 
 const useDraftStorage = (contestRef: ContestRef) => {
+  type UnsavedDraftMap = Readonly<Record<string, ProblemDraft>>;
   const { queryClient } = useContestApp();
   const cacheKey = useMemo(() => unsavedDraftsKey(contestRef), [contestRef]);
   useQuery<UnsavedDraftMap>({ queryKey: cacheKey, queryFn: skipToken, gcTime: Infinity });
 
   const readDraft = (key: string): null | ProblemDraft => {
     const cached = queryClient.getQueryData<UnsavedDraftMap>(cacheKey);
-    if (cached !== undefined && Object.hasOwn(cached, key)) {
-      return cached[key] ?? null;
-    }
-    return loadProblemDraft(key);
+    return cached !== undefined && Object.hasOwn(cached, key)
+      ? (cached[key] ?? null)
+      : loadProblemDraft(key);
   };
 
-  const persistDraft = useEffectEvent((key: string, next: ProblemDraft): void => {
-    const current = queryClient.getQueryData<UnsavedDraftMap>(cacheKey);
-    if (saveProblemDraft(key, next)) {
-      if (current !== undefined && Object.hasOwn(current, key)) {
-        const { [key]: _removed, ...rest } = current;
-        queryClient.setQueryData<UnsavedDraftMap>(cacheKey, rest);
+  const persistDraft = useCallback(
+    (key: string, next: ProblemDraft): void => {
+      const current = queryClient.getQueryData<UnsavedDraftMap>(cacheKey);
+      if (saveProblemDraft(key, next) === "saved") {
+        if (current !== undefined && Object.hasOwn(current, key)) {
+          const { [key]: _removed, ...rest } = current;
+          queryClient.setQueryData<UnsavedDraftMap>(cacheKey, rest);
+        }
+        return;
       }
-      return;
-    }
-    queryClient.setQueryData<UnsavedDraftMap>(cacheKey, { ...current, [key]: next });
-  });
+      queryClient.setQueryData<UnsavedDraftMap>(cacheKey, { ...current, [key]: next });
+    },
+    [cacheKey, queryClient],
+  );
 
   return { persistDraft, readDraft };
 };
@@ -186,6 +183,8 @@ export const useProblemDraft = (
   /** Ends the wait of an uploaded file for the language list; `id` is the resolved language. */
   readonly settleUpload: (id: LanguageId | undefined) => void;
 } => {
+  type PendingPersist = { readonly key: string; readonly draft: ProblemDraft };
+  type DraftState = StoredDraftState & { readonly pending?: PendingPersist };
   const { persistDraft, readDraft } = useDraftStorage(contestRef);
   const [draft, setDraft] = useState<DraftState>({ key: "", code: undefined });
   const persistedRef = useRef<null | PendingPersist>(null);
@@ -206,7 +205,7 @@ export const useProblemDraft = (
     }
     persistedRef.current = pending;
     persistDraft(pending.key, pending.draft);
-  }, [draft.pending]);
+  }, [draft.pending, persistDraft]);
 
   const update = (
     targetKey: string,

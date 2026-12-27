@@ -81,10 +81,10 @@ describe("workspace storage", () => {
 
   it("reports whether saving a problem draft succeeded", () => {
     const { code } = keys("/cgi-bin/new-client");
-    expect(saveProblemDraft(code, draft)).toBe(true);
+    expect(saveProblemDraft(code, draft)).toBe("saved");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
-    expect(saveProblemDraft(code, { code: "print(1)" })).toBe(false);
+    expect(saveProblemDraft(code, { code: "print(1)" })).toBe("failed");
   });
 });

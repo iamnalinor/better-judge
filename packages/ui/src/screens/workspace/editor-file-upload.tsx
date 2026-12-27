@@ -39,7 +39,7 @@ export const useSettledUpload = ({
   onSettle,
 }: {
   readonly draftKey: string;
-  readonly match: UploadLanguageMatch | undefined;
+  readonly match: undefined | UploadLanguageMatch;
   readonly onSettle: (id: LanguageId | undefined) => void;
 }): void => {
   const noteSwitch = useLanguageSwitchNote();
@@ -126,7 +126,8 @@ type FileReadResult =
 
 const readSelectedFile = async (file: File): Promise<FileReadResult> => {
   try {
-    return { ok: true, content: (await file.text()).replaceAll("\r\n", "\n") };
+    const text = await file.text();
+    return { ok: true, content: text.replaceAll("\r\n", "\n") };
   } catch (error) {
     return { ok: false, error };
   }
@@ -158,18 +159,14 @@ export const useFileUpload = ({
   const [pendingRead, setPendingRead] = useState<null | PendingRead>(null);
   const activeReadRef = useRef<null | PendingRead>(null);
   const nextIdRef = useRef(0);
-  const latestRef = useRef<UploadContext>({
-    availableLanguages,
-    noteSwitch,
-    onApplyUpload,
-    selectedLanguage,
-  });
+  const context = { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage };
+  const latestRef = useRef<UploadContext>(context);
 
   if (pendingRead !== null && pendingRead.draftKey !== draftKey) {
     setPendingRead(null);
   }
   useLayoutEffect(() => {
-    latestRef.current = { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage };
+    latestRef.current = context;
   });
   useLayoutEffect(
     () => () => {
@@ -206,10 +203,11 @@ export const useFileUpload = ({
   return {
     isReading: pendingRead !== null && pendingRead.draftKey === draftKey,
     cancelRead: () => {
-      if (activeReadRef.current?.draftKey === draftKey) {
-        activeReadRef.current = null;
-        setPendingRead(null);
+      if (activeReadRef.current?.draftKey !== draftKey) {
+        return;
       }
+      activeReadRef.current = null;
+      setPendingRead(null);
     },
     markManualLanguage: () => {
       const active = activeReadRef.current;
