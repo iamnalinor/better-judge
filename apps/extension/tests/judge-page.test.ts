@@ -205,7 +205,8 @@ test("scroll and late layout remeasure only the live banner", async () => {
     if (host === null) {
       throw new Error("Missing banner");
     }
-    vi.spyOn(host, "getBoundingClientRect")
+    const measureBanner = vi
+      .spyOn(host, "getBoundingClientRect")
       .mockReturnValueOnce(at(200, 720))
       .mockReturnValueOnce(at(16, 720))
       .mockReturnValue(at(200, 16));
@@ -217,7 +218,8 @@ test("scroll and late layout remeasure only the live banner", async () => {
         resolve();
       });
     });
-    expect(measure).toHaveBeenCalledTimes(3);
+    expect(measure).toHaveBeenCalledOnce();
+    expect(measureBanner).toHaveBeenCalledTimes(3);
     expect(host.style.top).toBe("16px");
     banner?.remove();
     frame.mockClear();

@@ -126,16 +126,15 @@ such corner it goes below the content of the page.
 */
 const placeBanner = (page: Document, host: HTMLElement): void => {
   host.style.setProperty("position", "fixed");
-  const form = page.querySelector('input[type="password"]')?.closest("form");
+  const forms = [...page.querySelectorAll('form:has(input[type="password"])')]
+    .map((form) => form.getBoundingClientRect())
+    .filter((rect) => rect.width > 0 && rect.height > 0);
   for (const [vertical, horizontal] of CORNERS) {
     host.style.setProperty("inset", "auto");
     host.style.setProperty(vertical, `${MARGIN}px`);
     host.style.setProperty(horizontal, `${MARGIN}px`);
-    if (
-      form === undefined ||
-      form === null ||
-      !isOverlapping(host.getBoundingClientRect(), form.getBoundingClientRect())
-    ) {
+    const banner = host.getBoundingClientRect();
+    if (forms.every((form) => !isOverlapping(banner, form))) {
       return;
     }
   }
