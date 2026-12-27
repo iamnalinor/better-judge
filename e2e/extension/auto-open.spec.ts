@@ -1,7 +1,7 @@
 import { type BrowserContext, expect, type Page, type Worker } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
-import { full, problemA, signIn } from "../live/participant";
+import { fillPassword, full, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browser";
 import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
 import { openPopup } from "./popup";
@@ -43,7 +43,7 @@ const visit = async (context: BrowserContext, url: string): Promise<Page> => {
 
 const signInOnSite = async (page: Page, password: string): Promise<void> => {
   await page.locator('input[name="login"]').fill(alice.login);
-  await page.locator('input[name="password"]').fill(password);
+  await fillPassword(page, password);
   await page.locator('input[type="submit"]').click();
 };
 

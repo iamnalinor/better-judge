@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
-import { full } from "../live/participant";
+import { fillPassword, full } from "../live/participant";
 import { clickBanner, openedApp, picture, test } from "./browser";
 import { openPopup } from "./popup";
 
@@ -103,21 +103,8 @@ test("the banner keeps the contest number after sign-in on the judge", async ({
 }) => {
   const page = await context.newPage();
   await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
-  // Filled in the page: Playwright embeds fill() values in the titles of report steps.
-  await page.locator("form", { has: page.locator('input[type="password"]') }).evaluate(
-    (form, values) => {
-      for (const [name, value] of values) {
-        const field = form.querySelector(`input[name="${CSS.escape(name)}"]`);
-        if (field instanceof HTMLInputElement) {
-          field.value = value;
-        }
-      }
-    },
-    [
-      ["login", alice.login],
-      ["password", alice.password],
-    ] as const,
-  );
+  await page.locator('input[name="login"]').fill(alice.login);
+  await fillPassword(page, alice.password);
   await page.locator('input[name="action_2"]').click();
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.locator("better-judge-banner")).toBeVisible();
