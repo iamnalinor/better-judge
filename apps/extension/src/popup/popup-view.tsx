@@ -6,7 +6,6 @@ import { Button, ErrorPanel, Sliders } from "@better-judge/ui";
 
 import { backgroundReply } from "../background-reply.ts";
 import { Brand } from "../brand.tsx";
-import { diagnostic } from "../domain/diagnostic.ts";
 import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { findActivePage, type PopupPage } from "./active-contest.ts";
@@ -79,7 +78,8 @@ const Popup = () => {
       try {
         backgroundReply(await browser.runtime.sendMessage("take-background-error"));
       } catch (error) {
-        setBackgroundFailure(diagnostic("take-background-error", error));
+        // The background has already named the operation that failed.
+        setBackgroundFailure(safeDiagnostic(error).replace(/^Error: /u, ""));
       }
     };
     void readFailure();

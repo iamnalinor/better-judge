@@ -354,3 +354,10 @@ test.each(["tabs.query", "scripting.executeScript"])(
     expect(text.includes("judge.example")).toBe(operation === "scripting.executeScript");
   },
 );
+
+test("the popup shows a background failure without internal message names", async () => {
+  api.query.mockResolvedValue([]);
+  api.sendMessage.mockResolvedValue({ error: "theme storage.local.set: Error: quota" });
+  render(<PopupView />);
+  expect(await screen.findByText("theme storage.local.set: Error: quota")).toBeDefined();
+});

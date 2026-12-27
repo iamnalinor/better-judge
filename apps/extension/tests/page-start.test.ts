@@ -157,8 +157,11 @@ test("access granted again after a revocation revives the same document", async 
   await vi.waitFor(() => {
     expect(hasBanner()).toBe(true);
   });
-  handleTabMessage({ type: "revoke", pattern: hostPattern(location) }, {}, vi.fn());
-  expect(hasBanner()).toBe(false);
+  sendMessage.mockResolvedValueOnce(false);
+  handleTabMessage({ type: "revoke" }, {}, vi.fn());
+  await vi.waitFor(() => {
+    expect(hasBanner()).toBe(false);
+  });
   await page.main();
   await vi.waitFor(() => {
     expect(hasBanner()).toBe(true);

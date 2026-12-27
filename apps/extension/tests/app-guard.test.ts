@@ -7,7 +7,8 @@ type Listener = (
   sender: { id: string },
   respond: (isSaved: boolean) => void,
 ) => void;
-const { addListener, sendMessage, connected, takeFilledLogin } = vi.hoisted(() => ({
+const { addListener, get, sendMessage, connected, takeFilledLogin } = vi.hoisted(() => ({
+  get: vi.fn<() => Promise<Record<string, unknown>>>(),
   sendMessage: vi.fn<() => Promise<unknown>>(),
   connected: vi.fn(),
   addListener: vi.fn<(listen: Listener) => void>(),
@@ -17,7 +18,7 @@ const { addListener, sendMessage, connected, takeFilledLogin } = vi.hoisted(() =
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     runtime: { id: "extension", sendMessage, onMessage: { addListener } },
-    storage: { local: { get: vi.fn().mockResolvedValue({}), onChanged: { addListener: vi.fn() } } },
+    storage: { local: { get, onChanged: { addListener: vi.fn() } } },
   },
 }));
 vi.mock("../src/styles.css", () => ({}));
@@ -45,9 +46,11 @@ test("the app guards refused content without a panel and copies unrelated failur
   vi.stubGlobal("localStorage", localStorage);
   vi.stubGlobal("sessionStorage", sessionStorage);
   history.replaceState(null, "", "/app.html?server=https://judge.test/new-client");
+  const stored = Promise.withResolvers<Record<string, unknown>>();
+  get.mockReturnValue(stored.promise);
   await import("../src/entrypoints/app/main.tsx");
   await vi.waitFor(() => {
-    expect(connected).toHaveBeenCalledOnce();
+    expect(addListener).toHaveBeenCalledOnce();
   });
   const writer = takeFilledLogin.mock.calls[0]?.[1];
   expect(writer).toBeTruthy();
@@ -58,6 +61,10 @@ test("the app guards refused content without a panel and copies unrelated failur
   expect(respond).not.toHaveBeenCalled();
   check();
   expect(respond).toHaveBeenLastCalledWith(true);
+  stored.resolve({});
+  await vi.waitFor(() => {
+    expect(connected).toHaveBeenCalledOnce();
+  });
   const draft = "bj:draft:1";
   sendMessage.mockResolvedValueOnce({ error: "Error: refused" });
   localStorage.setItem(draft, "uploaded");

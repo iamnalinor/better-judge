@@ -64,6 +64,19 @@ const warnBeforeLeaving = (event: BeforeUnloadEvent): void => {
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
   let hasUnsaved = false;
+  // Before the first read: the popup may ask at once, and silence would look like a dead frame.
+  if (isEmbedded) {
+    browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+      if (
+        sender.id === browser.runtime.id &&
+        isRecord(message) &&
+        message["type"] === "is-saved" &&
+        message["writer"] === writer
+      ) {
+        respond(!hasUnsaved);
+      }
+    });
+  }
   const local = await openAppStorage(browser, {
     onUnsaved: (active) => {
       hasUnsaved = active;
@@ -80,18 +93,6 @@ const installStorage = async (): Promise<void> => {
       await askBackground({ type: "app-write", name, value, writer });
     },
   });
-  if (isEmbedded) {
-    browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
-      if (
-        sender.id === browser.runtime.id &&
-        isRecord(message) &&
-        message["type"] === "is-saved" &&
-        message["writer"] === writer
-      ) {
-        respond(!hasUnsaved);
-      }
-    });
-  }
   Object.defineProperties(globalThis, {
     localStorage: { configurable: true, value: local },
     ...(isEmbedded && { sessionStorage: { configurable: true, value: createMemoryStorage() } }),
