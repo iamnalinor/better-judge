@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { startBackground } from "../src/background/start-background.ts";
 import { saveIntent } from "../src/storage/connection-intent.ts";
 import { intent, PATTERN, send, settle, start, TAB } from "./support/background.ts";
+import { createFakeBrowser } from "./support/fake-browser.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -163,6 +165,20 @@ test("only the popup can query the saved state of a live writer after the backgr
   expect(await send(api, message)).toEqual([
     [{ error: expect.stringContaining("could not answer") as unknown }],
   ]);
+});
+
+test("Firefox asks the embedded writer in the judge tab for both saved and refused edits", async () => {
+  const { api } = createFakeBrowser();
+  api.runtime.getURL = (path) => `moz-extension://test${path}`;
+  startBackground(api);
+  const popup = { url: api.runtime.getURL("/popup.html") };
+  const ask = vi.spyOn(api.tabs, "sendMessage");
+  const request = { type: "flush-app", tabId: TAB.id, writer: "document" };
+  for (const isSaved of [false, true]) {
+    ask.mockResolvedValueOnce(isSaved);
+    expect(await send(api, request, popup)).toEqual([[isSaved]]);
+    expect(ask).toHaveBeenLastCalledWith(TAB.id, { type: "is-saved", writer: "document" });
+  }
 });
 
 test("a stalled save has a deadline but must not bypass an existing guard", async () => {
