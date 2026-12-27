@@ -71,8 +71,14 @@ test("a refused upload and local test guard the tab only until saved", async ({
   await background.evaluate(refuseWrites, null);
   await app.getByLabel("Ожидаемый вывод").fill("50");
   await expect.poll(async () => await inWindow(app, isGuarded)).toBe(false);
-  await (await openFlags(app)).fill("-DBJ_RELOAD=1");
-  await app.getByRole("button", { name: "Сохранить", exact: true }).click();
+  const flags = await openFlags(app);
+  const save = app.getByRole("button", { name: "Сохранить", exact: true });
+  // The untouched form enables Save once published flags (possibly empty) have loaded.
+  // Filling earlier lets that response replace the selection before Playwright inserts text.
+  await expect(save).toBeEnabled();
+  await flags.fill("-DBJ_RELOAD=1");
+  await expect(flags).toHaveValue("-DBJ_RELOAD=1");
+  await save.click();
 
   const dialogs: string[] = [];
   page.on("dialog", async (prompt) => {
