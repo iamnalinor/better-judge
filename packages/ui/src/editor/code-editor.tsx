@@ -8,6 +8,9 @@ import {
   useState,
 } from "react";
 
+import { diagnosticErrorText, redactDiagnosticSecrets } from "@better-judge/contract";
+
+import { CopyIcon } from "../kit/primitives/copy-icon.tsx";
 import {
   applyEditorHandoff,
   captureTextareaHandoff,
@@ -32,8 +35,27 @@ export type CodeEditorProps = {
   readonly embedded?: boolean;
 };
 
-const formatLoadError = (error: unknown): string =>
-  error instanceof Error && error.message.length > 0 ? error.message : String(error);
+const formatLoadError = (error: unknown): string => {
+  const reason = redactDiagnosticSecrets(diagnosticErrorText(error) ?? "")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
+  return `Редактор работает в базовом режиме: ${reason || "Браузер не сообщил причину"}`;
+};
+
+const LoadFailure = ({ line }: { readonly line: string }): JSX.Element => {
+  const source = useRef<HTMLSpanElement>(null);
+  return (
+    <div
+      className="flex items-start gap-1 border-t border-rule bg-wash2 px-3 py-1.5 text-caption text-muted"
+      role="status"
+    >
+      <span className="min-w-0 wrap-break-word" ref={source}>
+        {line}
+      </span>
+      <CopyIcon compact copySource={source} text={line} title="Скопировать ошибку" />
+    </div>
+  );
+};
 
 const useSyncEditorOptions = (
   mountedRef: RefObject<MountedMonaco | null>,
@@ -240,14 +262,7 @@ export const CodeEditor = ({
           value={value}
         />
       )}
-      {loadError !== null && (
-        <div
-          className="border-t border-rule bg-wash2 px-3 py-1.5 text-caption text-muted"
-          role="status"
-        >
-          Редактор работает в базовом режиме: {loadError}
-        </div>
-      )}
+      {loadError !== null && <LoadFailure line={loadError} />}
     </div>
   );
 };

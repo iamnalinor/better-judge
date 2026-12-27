@@ -165,20 +165,29 @@ describe("CodeEditor", () => {
       throw new Error("Missing editor");
     }
     Object.assign(editor, {
-      getContentHeight: () => 400,
+      getContentHeight: vi.fn().mockReturnValueOnce(400).mockReturnValue(510),
       onDidContentSizeChange: () => ({ dispose }),
       onDidChangeModel: () => ({ dispose }),
     });
     rerender(<CodeEditor {...props} embedded />);
     expect(container.firstElementChild).toHaveStyle({ height: "404px" });
     expect(editor.updateOptions).toHaveBeenLastCalledWith(
-      expect.objectContaining({ wordWrap: "on" }),
+      expect.objectContaining({
+        wordWrap: "on",
+        scrollbar: expect.objectContaining({ vertical: "hidden" }),
+      }),
     );
     rerender(<CodeEditor {...props} />);
     expect(dispose).toHaveBeenCalledTimes(2);
     expect(editor.updateOptions).toHaveBeenLastCalledWith(
-      expect.objectContaining({ wordWrap: "off" }),
+      expect.objectContaining({
+        wordWrap: "off",
+        scrollbar: expect.objectContaining({ vertical: "auto" }),
+      }),
     );
+    expect(container.firstElementChild).not.toHaveStyle({ height: "404px" });
+    rerender(<CodeEditor {...props} embedded />);
+    expect(container.firstElementChild).toHaveStyle({ height: "514px" });
     expect(fake.createEditor).toHaveBeenCalledOnce();
     expect(fake.createModel).toHaveBeenCalledOnce();
   });
@@ -225,6 +234,20 @@ describe("CodeEditor", () => {
       expect(screen.getByRole("status")).toHaveTextContent("chunk 404");
     });
     expect(screen.getByRole("textbox", { name: "Код решения" })).toHaveValue("hello");
+  });
+
+  it("copies the cleaned load failure and keeps the code entered while waiting", async () => {
+    const user = userEvent.setup();
+    render(<ControlledEditorHarness />);
+    const editor = screen.getByRole("textbox");
+    await user.type(editor, "int x;");
+    loaderHarness.deferred.reject(new Error("load monaco.js failed\nSID=demo"));
+    const line = "Редактор работает в базовом режиме: Error: load monaco.js failed";
+    expect((await screen.findByRole("status")).textContent).toBe(line);
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(line);
+    expect(screen.getByRole("textbox")).toBe(editor);
+    expect(editor).toHaveValue("int x;");
   });
 
   it("re-applies theme on host data-theme change and unsubscribes on unmount", async () => {
