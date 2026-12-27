@@ -1,6 +1,6 @@
 import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 
-import { forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
+import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { type Answer, parseMessage, TAKE_LOGIN_MESSAGE } from "../domain/messages.ts";
@@ -124,6 +124,7 @@ const bindMessages = (
     const parsed = parseMessage(message);
     if (
       parsed === undefined ||
+      (parsed.type === "first-sign-in" && new URL(sender.url).pathname !== "/app.html") ||
       (parsed.type === "setting" &&
         sender.url !== popup &&
         sender.url !== api.runtime.getURL("/options.html"))
@@ -163,16 +164,19 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     replaceInTab: async (message) => {
       await replaceInTab(api, message);
     },
-    changeSetting: async ({ key, isOn, pattern }) => {
+    changeSetting: async (change) => {
+      const { pattern } = change;
       await enqueue(async () => {
         const { origins = [] } = await api.permissions.getAll();
         if (!origins.includes(pattern)) {
           throw new Error(`permissions.contains(${pattern}): false`);
         }
-        if (key === "banner") {
-          await setBannerHidden(api, pattern, !isOn);
+        if (change.type === "first-sign-in") {
+          await startAutoOpen(api, pattern);
+        } else if (change.key === "banner") {
+          await setBannerHidden(api, pattern, !change.isOn);
         } else {
-          await setAutoOpen(api, pattern, isOn);
+          await setAutoOpen(api, pattern, change.isOn);
         }
       });
     },

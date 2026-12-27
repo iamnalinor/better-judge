@@ -41,7 +41,7 @@ stays, so a site that they have switched off stays off.
 export const startAutoOpen = async (api: SettingsStorage, pattern: string): Promise<void> => {
   const choices = await readChoices(api);
   if (choices.every(([known]) => known !== pattern)) {
-    await setAutoOpen(api, pattern, true);
+    await saveChoices(api, [...choices, [pattern, true]]);
   }
 };
 

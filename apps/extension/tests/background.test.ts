@@ -178,6 +178,18 @@ describe("connection intent", () => {
 describe("messages", () => {
   const embed = { type: "embed", search: appSearch(address) };
 
+  test.each([
+    { name: "the judge it was opened for", tab: { url: TAB.url }, isAllowed: true },
+    { name: "a site that has lost its access", tab: { url: TAB.url }, origins: [] },
+    { name: "another site", tab: { url: "https://evil.example/" } },
+    { name: "a judge on another port", tab: { url: "https://judge.example:8443/new-client" } },
+    { name: "a tab with a hidden address", tab: {} },
+    { name: "a page without a tab" },
+  ])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
+    const { api } = start(origins);
+    expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
+  });
+
   test("the popup replaces the page of its tab", async () => {
     const { api, injected } = start();
     expect(

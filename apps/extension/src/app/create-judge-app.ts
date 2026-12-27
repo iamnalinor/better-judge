@@ -7,7 +7,8 @@ import { createRunner } from "@better-judge/runner";
 import { createExtTransport } from "@better-judge/transport-ext";
 import { type ContestApp, createContestApp } from "@better-judge/ui";
 
-import { startAutoOpen } from "../domain/auto-open.ts";
+import { askBackground } from "../domain/ask-background.ts";
+import { reportFailure } from "../domain/diagnostic.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { extensionApi } from "./embedding.ts";
 import { onFirstSignIn } from "./first-sign-in.ts";
@@ -39,7 +40,11 @@ export const createJudgeApp = (
     runner,
   });
   onFirstSignIn(app, () => {
-    void startAutoOpen(browser, hostPattern(instance));
+    void askBackground({ type: "first-sign-in", pattern: hostPattern(instance) }).catch(
+      (error: unknown) => {
+        reportFailure("first-sign-in", error);
+      },
+    );
   });
   const course: CoursePages = {
     loadTitle: async (contestId, signal) =>

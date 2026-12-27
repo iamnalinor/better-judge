@@ -10,7 +10,9 @@ type Actions = {
   readonly takeLogin: (tabId: number) => Promise<unknown>;
   readonly finishConnection: (requestId: string) => Promise<void>;
   readonly replaceInTab: (message: Extract<ParsedMessage, { type: "open-app" }>) => Promise<void>;
-  readonly changeSetting: (message: Extract<ParsedMessage, { type: "setting" }>) => Promise<void>;
+  readonly changeSetting: (
+    message: Extract<ParsedMessage, { type: "setting" | "first-sign-in" }>,
+  ) => Promise<void>;
 };
 
 type Sender = {
@@ -49,6 +51,7 @@ export const createAnswer =
         await installConnectionRules(api, new URL(api.runtime.getURL("/")), message.origin);
         return true;
       }
+      case "first-sign-in":
       case "setting": {
         await actions.changeSetting(message);
         return true;

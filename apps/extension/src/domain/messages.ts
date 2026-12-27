@@ -17,6 +17,7 @@ export type ExtensionMessage =
   | (TabTarget & { readonly type: "open-app"; readonly search: string })
   | { readonly type: "take-login"; readonly search: string }
   | { readonly type: "embed"; readonly search: string }
+  | { readonly type: "first-sign-in"; readonly pattern: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "has-access"; readonly origins: string[] }
   | {
@@ -52,6 +53,8 @@ const parsers = {
     const address = parseTarget(search);
     return address === undefined ? undefined : { type: "take-login", address };
   },
+  "first-sign-in": ({ pattern }: Fields) =>
+    typeof pattern === "string" ? { type: "first-sign-in", pattern } : undefined,
   "finish-connection": ({ requestId }: Fields) =>
     typeof requestId === "string" ? { type: "finish-connection", requestId } : undefined,
   "has-access": ({ origins }: Fields) =>

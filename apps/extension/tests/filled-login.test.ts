@@ -10,18 +10,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 test.each([
-  { name: "the judge it was opened for", tab: { url: TAB.url }, isAllowed: true },
-  { name: "a site that has lost its access", tab: { url: TAB.url }, origins: [] },
-  { name: "another site", tab: { url: "https://evil.example/" } },
-  { name: "a judge on another port", tab: { url: "https://judge.example:8443/new-client" } },
-  { name: "a tab with a hidden address", tab: {} },
-  { name: "a page without a tab" },
-])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
-  const { api } = start(origins);
-  expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
-});
-
-test.each([
   { name: "the judge it was opened for", tab: TAB, answer: LOGIN },
   { name: "a judge whose script has nothing left", tab: TAB, login: undefined },
   { name: "a judge whose script answers with something else", tab: TAB, login: { login: 1 } },
