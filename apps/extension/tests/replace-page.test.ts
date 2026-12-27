@@ -164,3 +164,28 @@ test("removed banners no longer measure the form on resize", async () => {
   globalThis.dispatchEvent(new Event("resize"));
   expect(measure).not.toHaveBeenCalled();
 });
+
+test("banner buttons highlight a mouse and keyboard focus, but not a touch", () => {
+  const attach = vi.spyOn(Element.prototype, "attachShadow");
+  const banner = showBanner(document, sessionStorage, vi.fn());
+  const root: unknown = attach.mock.results[0]?.value;
+  expect(root).toBeInstanceOf(ShadowRoot);
+  if (!(root instanceof ShadowRoot)) {
+    throw new TypeError("Missing banner shadow root");
+  }
+  const buttons = root.querySelectorAll("button");
+  expect(buttons).toHaveLength(2);
+  for (const button of buttons) {
+    button.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "touch" }));
+    expect(button.style.backgroundColor).toBe("transparent");
+    button.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    expect(button.style.backgroundColor).not.toBe("transparent");
+    button.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+    expect(button.style.backgroundColor).toBe("transparent");
+    button.focus();
+    expect(button.style.outline).toContain("2px solid");
+    button.blur();
+    expect(button.style.outline).toBe("");
+  }
+  banner?.remove();
+});

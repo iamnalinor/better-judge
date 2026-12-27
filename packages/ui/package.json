@@ -11,6 +11,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./brand-mark": {
+      "types": "./dist/brand-mark.d.ts",
+      "default": "./dist/brand-mark.js"
+    },
     "./brand": {
       "types": "./dist/brand.d.ts",
       "default": "./dist/brand.js"

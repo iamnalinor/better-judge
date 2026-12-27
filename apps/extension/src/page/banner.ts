@@ -1,3 +1,5 @@
+import { BRAND_MARK_COLOR, BRAND_MARK_PATH } from "@better-judge/ui/brand-mark";
+
 import { BANNER_TAG } from "../background/open-tabs.ts";
 
 const DISMISSED_KEY = "better-judge:banner-closed";
@@ -31,7 +33,7 @@ type Icon = {
 };
 
 const LOGO: Icon = {
-  line: "M8.5 11.2L14.2 16L8.5 20.8M16.5 21H23.5",
+  line: BRAND_MARK_PATH,
   size: 26,
   thickness: 3,
   viewBox: "0 0 32 32",
@@ -55,8 +57,7 @@ const createIcon = (page: Document, { line, size, thickness, viewBox }: Icon): S
 };
 
 /** One surface in the color of the logo, `--brand-mark`: the judge's page has none of our styles. */
-const CARD =
-  "display:flex;align-items:center;border-radius:12px;background:#a14e17;color:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .1),0 10px 28px rgb(0 0 0 / .2);font:600 14px/20px system-ui,sans-serif";
+const CARD = `display:flex;align-items:center;border-radius:12px;background:${BRAND_MARK_COLOR};color:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .1),0 10px 28px rgb(0 0 0 / .2);font:600 14px/20px system-ui,sans-serif`;
 const BUTTON =
   "display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;outline-offset:-4px";
 
@@ -65,11 +66,23 @@ const createButton = (page: Document, css: string, onClick: () => void): HTMLBut
   button.type = "button";
   button.addEventListener("click", onClick);
   // Inline styles have no `:hover`.
-  button.addEventListener("pointerenter", () => {
-    button.style.setProperty("background", "rgb(255 255 255 / .12)");
+  button.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse") {
+      button.style.background = "rgb(255 255 255 / .12)";
+    }
   });
-  button.addEventListener("pointerleave", () => {
-    button.style.setProperty("background", "transparent");
+  button.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse") {
+      button.style.background = "transparent";
+    }
+  });
+  button.addEventListener("focus", () => {
+    if (button.matches(":focus-visible")) {
+      button.style.outline = "2px solid #fff";
+    }
+  });
+  button.addEventListener("blur", () => {
+    button.style.removeProperty("outline");
   });
   return button;
 };

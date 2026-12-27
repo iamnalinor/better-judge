@@ -29,6 +29,7 @@
       "entry": [
         "src/index.ts",
         "src/brand.ts",
+        "src/brand-mark.ts",
         "src/not-found.ts",
         "src/skeletons.ts",
         "src/scrollbar-fade.ts",
