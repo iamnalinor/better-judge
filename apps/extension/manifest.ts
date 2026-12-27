@@ -19,7 +19,7 @@ const sandboxPolicy = (html: string): string => {
 export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
 
 const chromeOnly = (): UserManifest => ({
-  minimum_chrome_version: "120",
+  minimum_chrome_version: "130",
   sandbox: { pages: ["bj/runner/sandbox.html"] },
 });
 
@@ -41,7 +41,8 @@ export const createManifest = (
   sandboxHtml: string,
 ): UserManifest => ({
   name: isE2e ? "Better Judge (test)" : "Better Judge",
-  description: "Решай контесты eJudge в удобном интерфейсе",
+  default_locale: "ru",
+  description: "__MSG_extensionDescription__",
   permissions: [
     "activeTab",
     "scripting",
