@@ -73,6 +73,8 @@ test("shows the group results and asks for the old ones again", async ({
     site.show({ ...DEADLINES["less-than-a-day"], isDown: true });
     await app.clock.fastForward("01:02:00");
     await expect.poll(site.reads).toBeGreaterThan(reads);
+    const failure = app.getByRole("alert").filter({ hasText: "hse-group" });
+    await expect(failure.first()).toContainText("503");
     // The known data stays while the course site is down.
     await expect(visibleDeadline(app)).toHaveText(LABELS["more-than-a-day"] ?? "");
     await expect(table).toContainText("Примеров Х. Я.");
@@ -81,6 +83,7 @@ test("shows the group results and asks for the old ones again", async ({
     await app.clock.fastForward("00:01:30");
     await expect(visibleDeadline(app)).toHaveText(/^Осталось \d:\d\d:\d\d$/u);
     await expect(table).toContainText("Новиков Н. Н.");
+    await expect(failure).toHaveCount(0);
   } finally {
     site.close();
   }

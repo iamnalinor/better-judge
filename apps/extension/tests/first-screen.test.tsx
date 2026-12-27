@@ -21,7 +21,10 @@ vi.mock("../src/app/create-judge-app.ts", () => ({
     dispose: vi.fn(),
   }),
 }));
-vi.mock("../src/app/course.ts", () => ({ useCourse: () => ({}) }));
+vi.mock(import("../src/app/course.ts"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCourse: () => ({ title: undefined, failure: undefined }),
+}));
 vi.mock("@better-judge/ui/react-router", () => ({
   reactRouterAdapter: () => ({}),
   createContestRoutes: ({ layout }: { layout: ComponentType }) => [

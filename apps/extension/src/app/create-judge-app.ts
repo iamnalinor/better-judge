@@ -19,9 +19,8 @@ declare const COURSE_TEST_ORIGIN: string | undefined;
 const testOrigin = typeof COURSE_TEST_ORIGIN === "undefined" ? undefined : COURSE_TEST_ORIGIN;
 
 /** What the app itself needs from the course pages; the rest comes through the sessions. */
-export type CoursePages = {
-  readonly loadTitle: (contestId: string, signal: AbortSignal) => Promise<null | string>;
-  readonly refreshGroup: HseAdapter["refreshGroup"];
+export type CoursePages = Pick<HseAdapter, "groupSnapshot" | "refreshGroup" | "subscribe"> & {
+  readonly stream: ReturnType<HseAdapter["stream"]> | undefined;
 };
 
 /**
@@ -50,8 +49,9 @@ export const createJudgeApp = (
     void recordSignIn();
   });
   const course: CoursePages = {
-    loadTitle: async (contestId, signal) =>
-      await hse.loadTitle({ instance, contestId }, transport, signal),
+    stream: hse.matches(instance) ? hse.stream({ instance, transport }) : undefined,
+    subscribe: hse.subscribe,
+    groupSnapshot: hse.groupSnapshot,
     refreshGroup: hse.refreshGroup,
   };
   return {

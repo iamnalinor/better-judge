@@ -44,9 +44,11 @@ const title = courseTitle ?? (await session.status({ signal })).title;
 
 `loadTitle` returns `null` when the course page does not list the contest, and rejects when the page cannot be read. Do not cache a rejection as a missing title.
 
-A group page is kept for an hour. `hse.isGroupExpired(instance, user)` only reports that the hour has passed. The page is requested again on the next read of the variant, deadlines or standings.
+Call `hse.refreshGroup(instance, user)` periodically and when a hidden tab becomes visible. It returns false when no read is due, true after a successful refresh, and rejects on failure. `hse.isGroupExpired(instance, user)` reports whether a previously requested group is due for another attempt. The usual interval is one hour. Failed and incomplete reads back off from one minute to one hour and respect Retry-After. Only an explicit retry can bypass the local delay.
 
-If a group page cannot be read, the variant and deadlines fall back to the judge's own data, and the logger receives the reason. If the stream page cannot be read, `catalog.load` rejects: an account then has no list of contests.
+Subscribe with `hse.subscribe(listener)` and read `hse.groupSnapshot(instance, user)` for the current version, last confirmation time, error and next attempt time. A read by any feature can publish a new version. Deadlines and variants can reuse confirmed homework from the same student and group during an outage. A published deadline carries its confirmation time and stale flag. Standings report the failure. Losing confirmed membership clears the group's data.
+
+The catalog and contest titles share `hse.stream(context)` per origin. A failed catalog read rejects. A manual retry can call `stream.read(undefined, true)` before reloading the account catalog.
 
 ### Describe transport failures
 

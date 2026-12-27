@@ -23,6 +23,7 @@ import { type ContestPreview, useAccountPreviews } from "./use-account-previews.
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
+  readonly beforeCatalogRetry?: (error: unknown) => Promise<void>;
   readonly catalogRecovery?: (error: unknown) => ReactNode;
 };
 
@@ -111,6 +112,7 @@ const ContestsCatalogBody = ({
 export const ContestsView = ({
   defaultContestId,
   catalogRecovery,
+  beforeCatalogRetry,
 }: ContestsViewProps): JSX.Element | null => {
   const { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
@@ -136,7 +138,10 @@ export const ContestsView = ({
         <PageQueryError
           error={failure.error}
           isRetrying={catalogQuery.isFetching}
-          onRetry={async () => await catalogQuery.refetch()}
+          onRetry={async () => {
+            await beforeCatalogRetry?.(failure.error);
+            await catalogQuery.refetch();
+          }}
         />
         {accountUser !== undefined && catalogRecovery?.(failure.error)}
       </>
