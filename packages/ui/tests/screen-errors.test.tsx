@@ -299,7 +299,6 @@ describe("screen errors", () => {
         reason: "MISSING_RECEIPT",
         userMessage: "Проверь посылку в разделе <Посылки>.",
       }),
-      expected: "HTTP 502 on https://judge.example/cgi-bin/new-client by submit-run",
     },
     {
       label: "timeout",
@@ -311,7 +310,6 @@ describe("screen errors", () => {
           resource: "https://judge.example/cgi-bin/new-client",
         },
       }),
-      expected: "Timeout after 10000 ms on https://judge.example/cgi-bin/new-client by submit-run",
     },
     {
       label: "invalid reply",
@@ -322,12 +320,10 @@ describe("screen errors", () => {
           resource: "https://judge.example/cgi-bin/new-client",
         },
       }),
-      expected: "invalid reply on https://judge.example/cgi-bin/new-client by submit-run",
     },
   ])(
-    "shows and copies the concrete cause of an unknown submission result ($label)",
-    async ({ error, expected }) => {
-      const user = userEvent.setup();
+    "explains an unknown submission result without a line that would repeat the same request ($label)",
+    ({ error }) => {
       render(
         <SubmitErrorBanner
           error={describeUiError(error)}
@@ -340,11 +336,9 @@ describe("screen errors", () => {
       expect(alert).toHaveTextContent("Подтверждение от сервера не получено — посылка могла дойти");
       expect(screen.getByRole("button", { name: "Проверить посылки" })).toBeVisible();
       expect(screen.queryByRole("button", { name: /Повторить/u })).toBeNull();
-      const diagnostic = alert.querySelector("code")?.textContent;
-      expect(diagnostic).toBe(expected);
-      expect(alert).not.toHaveTextContent("sensitive reply");
-      await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-      expect(await navigator.clipboard.readText()).toBe(expected);
+      expect(alert.querySelector("code")).toBeNull();
+      expect(alert).not.toHaveTextContent(/sensitive reply|submit-run|judge\.example/u);
+      expect(screen.queryByRole("button", { name: "Скопировать ошибку" })).toBeNull();
     },
   );
 

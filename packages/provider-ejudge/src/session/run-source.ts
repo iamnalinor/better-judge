@@ -57,19 +57,10 @@ const isAttachmentDisposition = (headers: HttpResponse["headers"]): boolean =>
   (headers.get("content-disposition") ?? "").trim().toLowerCase().split(";", 1)[0]?.trim() ===
   "attachment";
 
-function checkFullDownload(res: HttpResponse, bytes: Uint8Array): void {
+// The body length is not compared with Content-Length: for a compressed reply from another origin the
+// browser shows the encoded length and hides Content-Encoding. `fetch` itself rejects a cut body.
+function checkFullDownload(res: HttpResponse): void {
   if (res.status !== 200 || res.headers.get("content-range") !== null) {
-    throw malformed();
-  }
-  const lengthHeader = res.headers.get("content-length")?.trim();
-  if (
-    lengthHeader === undefined ||
-    lengthHeader === "" ||
-    res.headers.get("content-encoding") !== null
-  ) {
-    return;
-  }
-  if (!/^\d+$/u.test(lengthHeader) || bytes.length !== Number(lengthHeader)) {
     throw malformed();
   }
 }
@@ -103,7 +94,7 @@ export const downloadRun = async <T>(
           throw malformed();
         }
       }
-      checkFullDownload(res, bytes);
+      checkFullDownload(res);
       return await consume({ bytes, mime, isAttachment });
     },
     signal,
