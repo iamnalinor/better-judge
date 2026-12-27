@@ -1,46 +1,52 @@
-import type { ExtensionApi } from "@better-judge/transport-ext";
+import { installConnectionRules, type ExtensionApi } from "@better-judge/transport-ext";
 
 import type { ParsedMessage } from "../domain/messages.ts";
 
+import { hasAccess } from "./open-tabs.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 
 type Actions = {
-  readonly finishConnection: () => void;
-  readonly openApp: (tabId: number) => Promise<void>;
+  readonly finishConnection: (requestId: string) => Promise<void>;
+  readonly replaceInTab: (message: Extract<ParsedMessage, { type: "open-app" }>) => Promise<void>;
+  readonly changeSetting: (message: Extract<ParsedMessage, { type: "setting" }>) => Promise<void>;
 };
 
 type Sender = { readonly tab?: { readonly url?: string | undefined } };
 
-/** Answers the pages of the extension. */
 export const createAnswer =
   (
-    { declarativeNetRequest, permissions }: ExtensionApi,
-    { finishConnection, openApp }: Actions,
+    api: ExtensionApi & { readonly runtime: { readonly getURL: (path: string) => string } },
+    actions: Actions,
   ): ((message: ParsedMessage, sender: Sender) => Promise<boolean>) =>
   async (message, { tab }) => {
     switch (message.type) {
-      case "setting": return false;
       case "embed": {
-        // Another site may not show the app: it could steal clicks and passwords.
-        const { instance } = message.address;
+        const { origin } = message.address.instance;
         return (
-          URL.parse(tab?.url ?? "")?.origin === instance.origin &&
-          (await permissions.contains({ origins: [hostPattern(instance)] }))
+          URL.parse(tab?.url ?? "")?.origin === origin &&
+          (await hasAccess(api, hostPattern(message.address.instance)))
         );
       }
       case "has-access": {
-        return await permissions.contains({ origins: message.origins });
+        return await api.permissions.contains({ origins: message.origins });
       }
       case "update-rules": {
-        await declarativeNetRequest.updateSessionRules(message.rules);
+        if (!(await hasAccess(api, hostPattern({ origin: message.origin })))) {
+          return false;
+        }
+        await installConnectionRules(api, new URL(api.runtime.getURL("/")), message.origin);
+        return true;
+      }
+      case "setting": {
+        await actions.changeSetting(message);
         return true;
       }
       case "finish-connection": {
-        finishConnection();
+        await actions.finishConnection(message.requestId);
         return true;
       }
       case "open-app": {
-        await openApp(message.tabId);
+        await actions.replaceInTab(message);
         return true;
       }
     }

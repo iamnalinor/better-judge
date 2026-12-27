@@ -18,7 +18,7 @@ import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
-import { followPage, isEmbedded } from "./embedding.ts";
+import { followPage, isEmbedded, notifyPage } from "./embedding.ts";
 import { SiteLink } from "./site-link.tsx";
 
 const routerAdapter = reactRouterAdapter("");
@@ -95,9 +95,7 @@ const createRouter = ({ contestId }: JudgeAddress) => {
       ErrorBoundary: ShellError,
     })),
   );
-  if (isEmbedded) {
-    followPage(router);
-  }
+
   return router;
 };
 
@@ -118,6 +116,17 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
     };
   }, [address]);
   useEffect(installClassicScrollbarFade, []);
+  useEffect(() => {
+    if (!isEmbedded || screens === undefined) {
+      return;
+    }
+    const controller = new AbortController();
+    followPage(screens.router, controller.signal);
+    notifyPage(address, "better-judge:ready");
+    return () => {
+      controller.abort();
+    };
+  }, [address, screens]);
   if (screens === undefined) {
     return null;
   }

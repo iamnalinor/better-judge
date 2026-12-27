@@ -5,7 +5,7 @@ import {
   parseContestId,
   participantPageUrl,
 } from "../domain/judge-address.ts";
-import { APP_TAG } from "./replace-page.ts";
+import { APP_TAG } from "./page-cover.ts";
 
 const MEMORY_KEY = "better-judge:contest";
 const CONTEST_FIELD = 'input[name="contest_id"]';

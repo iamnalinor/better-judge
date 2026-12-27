@@ -1,50 +1,21 @@
 import { tabMemory } from "./tab-memory.ts";
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { isRoute, type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
-import { clearRoute, forgetStay, rememberStay, writeRoute } from "./view.ts";
+import { APP_STATE, forgetStay, rememberStay, writeRoute } from "./view.ts";
 
-export const APP_TAG = "better-judge-app";
-/** An app that says nothing for this long has not started, and the original page comes back. */
-const START_TIMEOUT_MS = 10_000;
+import { APP_TAG, type PageCover } from "./page-cover.ts";
 
-const ICONS = 'link[rel~="icon"]';
-
-/** Hides the page without touching its content. Styles set this way work under any policy. */
-export const hidePage = (): void => {
-  const { style } = document.documentElement;
-  style.setProperty("visibility", "hidden", "important");
-  style.setProperty("overflow", "hidden", "important");
-};
-
-export const showPage = (): void => {
-  const { style } = document.documentElement;
-  style.removeProperty("visibility");
-  style.removeProperty("overflow");
-};
-
-/** Gives the tab the title and the icon of the app. The result brings the original ones back. */
+/** Appending a new icon leaves the site's own links intact, even across an extension update. */
 const createLook = () => {
-  const { title: original } = document;
-  const icons = [...document.querySelectorAll(ICONS)];
   const icon = document.createElement("link");
   icon.rel = "icon";
-  return {
-    set: (title: string, href: string): void => {
-      document.title = title;
-      if (icon.href === href) {
-        return;
-      }
+  icon.dataset["betterJudgeIcon"] = "";
+  return (title: string, href: string): void => {
+    document.title = title;
+    if (href !== "" && icon.href !== href) {
       icon.href = href;
-      for (const old of icons) {
-        old.remove();
-      }
       document.head.append(icon);
-    },
-    restore: (): void => {
-      document.title = original;
-      icon.remove();
-      document.head.append(...icons);
-    },
+    }
   };
 };
 
@@ -66,6 +37,7 @@ const createFrame = (src: string) => {
 
 type Listeners = {
   readonly frame: HTMLIFrameElement;
+  readonly onFailure: () => void;
   readonly onReady: () => void;
   readonly onReturn: () => void;
   readonly setLook: (title: string, icon: string) => void;
@@ -73,13 +45,26 @@ type Listeners = {
 };
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
-const connectFrame = ({ frame, onReady, onReturn, setLook, signal }: Listeners): void => {
+const connectFrame = ({
+  frame,
+  onFailure,
+  onReady,
+  onReturn,
+  setLook,
+  signal,
+}: Listeners): void => {
   // Chrome loads the frame from a temporary address, and only the frame knows its real origin.
-  let { origin: appOrigin } = location;
+  let appOrigin: string | undefined;
+  let lastRoute = location.hash;
   const receive = ({ data, origin, source }: MessageEvent): void => {
     // Only the frame itself: the page could send the same messages.
-    const message = source === frame.contentWindow ? parseAppMessage(data) : undefined;
+    const message =
+      source !== null && source === frame.contentWindow ? parseAppMessage(data) : undefined;
     switch (message?.type) {
+      case "better-judge:failed": {
+        onFailure();
+        break;
+      }
       case "better-judge:ready": {
         appOrigin = origin;
         onReady();
@@ -90,6 +75,7 @@ const connectFrame = ({ frame, onReady, onReturn, setLook, signal }: Listeners):
         break;
       }
       case "better-judge:route": {
+        lastRoute = message.route;
         writeRoute(history, `${location.pathname}${message.route}`, message.isNew);
         break;
       }
@@ -103,67 +89,97 @@ const connectFrame = ({ frame, onReady, onReturn, setLook, signal }: Listeners):
     }
   };
   const follow = (): void => {
-    if (!isRoute(location.hash)) {
+    if (appOrigin === undefined || !isRoute(location.hash) || location.hash === lastRoute) {
       return;
     }
 
+    lastRoute = location.hash;
     const go: PageMessage = { type: "better-judge:go", route: location.hash };
     frame.contentWindow?.postMessage(go, appOrigin);
   };
   globalThis.addEventListener("message", receive, { signal });
   globalThis.addEventListener("popstate", follow, { signal });
+  globalThis.addEventListener("hashchange", follow, { signal });
+  // Removing a parsed meta refresh cannot unschedule it. Cancel automatic document navigations
+  // where the browser exposes them, leaving user actions and same-document history alone.
+  window.navigation?.addEventListener(
+    "navigate",
+    (event) => {
+      if (
+        event.cancelable &&
+        !event.userInitiated &&
+        !event.destination.sameDocument &&
+        event.navigationType !== "traverse"
+      ) {
+        event.preventDefault();
+      }
+    },
+    { signal },
+  );
 };
 
 type Options = {
-  /** Called when the original page is back. */
-  readonly getReturnUrl: () => string | undefined;
+  readonly cover: PageCover;
+  readonly getReturnUrl: () => undefined | string;
   readonly onReturn: () => void;
-  /** Address of `app.html` with the contest. */
   readonly src: string;
 };
 
-/**
-Shows Better Judge over the whole judge page, which stays loaded and hidden under it. The address
-and the history remain those of the judge; the app keeps its route in the part after `#`. Returns
-the way back, or nothing if the page has already been replaced.
-*/
-export const replacePage = ({ getReturnUrl, onReturn, src }: Options): (() => void) | undefined => {
-  if (document.querySelector(APP_TAG) !== null) {
-    return undefined;
-  }
-  document.querySelector(BANNER_TAG)?.remove();
-  const { pathname, search } = location;
-  const { frame, host } = createFrame(src);
-  const look = createLook();
-  const listeners = new AbortController();
+let afterReturn: AbortController | undefined;
+
+/** Never copy the original URL (which may contain SID) into the app history or storage. */
+const rememberPage = () => {
+  afterReturn?.abort();
+  const { href } = location;
+  const state: unknown = history.state;
   const restore = (): void => {
-    clearTimeout(timer);
-    listeners.abort();
-    const url = getReturnUrl();
-    host.remove();
-    look.restore();
-    showPage();
-    clearRoute(history, { pathname, search });
-    if (url !== undefined) {
-      location.replace(url);
+    if (history.state === APP_STATE) {
+      history.replaceState(state, "", href);
+    }
+  };
+  return (): void => {
+    restore();
+    afterReturn = new AbortController();
+    globalThis.addEventListener("popstate", restore, { signal: afterReturn.signal });
+  };
+};
+
+/** Returns the explicit way back. A failed start must not opt the user out of automatic opening. */
+export const replacePage = ({ cover, getReturnUrl, onReturn, src }: Options): (() => void) => {
+  document.querySelector(BANNER_TAG)?.remove();
+  const restoreHistory = rememberPage();
+  const { frame, host } = createFrame(src);
+  const leave = (): void => {
+    if (cover.signal.aborted) {
       return;
     }
+    const url = getReturnUrl();
     rememberStay(tabMemory);
-    onReturn();
+    cover.restore();
+    if (url !== undefined) {
+      location.replace(url);
+    }
   };
-  const timer = setTimeout(restore, START_TIMEOUT_MS);
+  cover.signal.addEventListener(
+    "abort",
+    () => {
+      restoreHistory();
+      onReturn();
+    },
+    { once: true },
+  );
   connectFrame({
     frame,
+    onFailure: cover.restore,
     onReady: () => {
-      clearTimeout(timer);
+      cover.ready();
+      forgetStay(tabMemory);
       frame.focus();
     },
-    onReturn: restore,
-    setLook: look.set,
-    signal: listeners.signal,
+    onReturn: leave,
+    setLook: createLook(),
+    signal: cover.signal,
   });
-  forgetStay(tabMemory);
-  hidePage();
   document.documentElement.append(host);
-  return restore;
+  return leave;
 };

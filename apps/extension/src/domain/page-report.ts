@@ -21,6 +21,7 @@ export type ActivePage =
       readonly isReplaced: boolean;
       readonly name: string;
       readonly tabId: number;
+      readonly documentId?: string;
     }
   /** `url` leads to the participant page of the same contest. */
   | { readonly kind: "jury"; readonly url: string }

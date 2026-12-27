@@ -17,16 +17,16 @@ export type IntentStorage = {
   };
 };
 
-export type Intent = { readonly address: JudgeAddress; readonly tabId: number };
+export type Intent = { readonly address: JudgeAddress; readonly tabId: number; readonly documentId?: string };
 
 /** A refusal in one window must never cancel another window's request. */
 export const saveIntent = async (
   api: IntentStorage,
-  { address, tabId }: Intent,
+  { address, tabId, documentId }: Intent,
 ): Promise<string> => {
   const key = `${PREFIX}${crypto.randomUUID()}`;
   await api.storage.session.set({
-    [key]: { search: appSearch(address), tabId, expiresAt: Date.now() + INTENT_TTL_MS },
+    [key]: { search: appSearch(address), tabId, ...(documentId !== undefined && {documentId}), expiresAt: Date.now() + INTENT_TTL_MS },
   });
   return key;
 };
@@ -40,12 +40,14 @@ const parseIntent = (stored: unknown): Intent | undefined => {
   if (typeof stored !== "object" || stored === null) {
     return undefined;
   }
-  const { expiresAt, search, tabId } = stored as {
+  const { documentId, expiresAt, search, tabId } = stored as {
+    documentId?: unknown;
     expiresAt?: unknown;
     search?: unknown;
     tabId?: unknown;
   };
   if (
+    (documentId !== undefined && typeof documentId !== "string") ||
     typeof expiresAt !== "number" ||
     typeof search !== "string" ||
     typeof tabId !== "number" ||
@@ -55,7 +57,7 @@ const parseIntent = (stored: unknown): Intent | undefined => {
   }
   const parsed = parseAppAddress(search);
   return parsed.kind === "ok" && !isInsecureUrl(new URL(parsed.address.instance.origin))
-    ? { address: parsed.address, tabId }
+    ? { address: parsed.address, tabId, ...(documentId !== undefined && {documentId}) }
     : undefined;
 };
 

@@ -1,10 +1,9 @@
-import type { ExtensionApi } from "@better-judge/transport-ext";
-
-import type { JudgeAddress } from "./judge-address.ts";
+import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
 import { parseAppAddress } from "./app-address.ts";
 
-export type RuleUpdate = Parameters<ExtensionApi["declarativeNetRequest"]["updateSessionRules"]>[0];
+export type Answer = boolean | { readonly error: string };
+export type TabTarget = { readonly tabId: number; readonly documentId?: string };
 
 /**
 `open-app` shows the contest in the given tab. `finish-connection` does the same for the connection
@@ -13,47 +12,53 @@ the user has just allowed, unless the background has already done it.
 The rest comes from `app.html` inside a page of the judge: `embed` asks whether it may work there,
 and the other two stand for the calls that Firefox gives an extension page only in its own tab.
 */
-export type BannerSetting = {
-  readonly type: "setting";
-  readonly key: "auto-open" | "banner";
-  readonly pattern: string;
-  readonly isOn: boolean;
-};
 export type ExtensionMessage =
-  | BannerSetting
   | { readonly type: "embed"; readonly search: string }
-  | { readonly type: "finish-connection" }
+  | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "has-access"; readonly origins: string[] }
-  | { readonly type: "open-app"; readonly tabId: number }
-  | { readonly type: "update-rules"; readonly rules: RuleUpdate };
+  | ({ readonly type: "open-app"; readonly search: string } & TabTarget)
+  | {
+      readonly type: "setting";
+      readonly key: "auto-open" | "banner";
+      readonly pattern: string;
+      readonly isOn: boolean;
+    }
+  | { readonly type: "update-rules"; readonly origin: string };
 
 export type ParsedMessage =
   | Exclude<ExtensionMessage, { readonly type: "embed" }>
   | { readonly type: "embed"; readonly address: JudgeAddress };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null;
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 type Fields = Readonly<Record<string, unknown>>;
 
 const parsers = {
   embed: ({ search }: Fields) => {
     const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
-    return parsed?.kind === "ok" ? { type: "embed", address: parsed.address } : undefined;
+    return parsed?.kind === "ok" && isJudgeServer(new URL(parsed.address.instance.origin)) ? { type: "embed", address: parsed.address } : undefined;
   },
-  "finish-connection": () => ({ type: "finish-connection" }),
+  "finish-connection": ({ requestId }: Fields) =>
+    typeof requestId === "string" ? { type: "finish-connection", requestId } : undefined,
   "has-access": ({ origins }: Fields) =>
     Array.isArray(origins) ? { type: "has-access", origins: origins.map(String) } : undefined,
-  "open-app": ({ tabId }: Fields) =>
-    typeof tabId === "number" ? { type: "open-app", tabId } : undefined,
+  "open-app": ({ tabId, documentId, search }: Fields) =>
+    typeof tabId === "number" && typeof search === "string" && parseAppAddress(search).kind === "ok"
+      ? { type: "open-app", tabId, search, ...(typeof documentId === "string" && { documentId }) }
+      : undefined,
   setting: ({ key, pattern, isOn }: Fields) =>
     (key === "auto-open" || key === "banner") &&
     typeof pattern === "string" &&
     typeof isOn === "boolean"
       ? { type: "setting", key, pattern, isOn }
       : undefined,
-  "update-rules": ({ rules }: Fields) =>
-    isRecord(rules) ? { type: "update-rules", rules: rules as RuleUpdate } : undefined,
+  "update-rules": ({ origin }: Fields) => {
+    const url = typeof origin === "string" ? URL.parse(origin) : null;
+    return url !== null && url.origin === origin && isJudgeServer(url)
+      ? { type: "update-rules", origin: url.origin }
+      : undefined;
+  },
 } satisfies Record<ExtensionMessage["type"], (fields: Fields) => ParsedMessage | undefined>;
 
 const isKnownType = (type: unknown): type is keyof typeof parsers =>

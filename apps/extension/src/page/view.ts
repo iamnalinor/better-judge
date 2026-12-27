@@ -4,7 +4,7 @@ import { RETURN_HASH } from "../domain/original-page.ts";
 
 const STAY_KEY = "better-judge:stay";
 /** Marks the entries of the tab history that show Better Judge. It outlives a reload. */
-const APP_STATE = "better-judge";
+export const APP_STATE = "better-judge";
 
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type PageHistory = Pick<History, "pushState" | "replaceState" | "state">;
@@ -43,17 +43,8 @@ export const writeRoute = (history: PageHistory, address: string, isNew: boolean
   history[isNew ? "pushState" : "replaceState"](APP_STATE, "", address);
 };
 
-/** Gives the original page its own address back. */
-export const clearRoute = (
-  history: PageHistory,
-  { pathname, search }: Pick<Location, "pathname" | "search">,
-): void => {
-  history.replaceState(null, "", `${pathname}${search}`);
-};
-
-const isContestAddress = ({ hash, origin, pathname, searchParams }: URL): boolean =>
+const isContestAddress = ({ hash, searchParams }: URL): boolean =>
   !searchParams.has("SID") &&
-  parseEntryUrl(`${origin}${pathname}`) !== undefined &&
   (isRoute(hash) ||
     (hash === "" && parseContestId(searchParams.get("contest_id") ?? "") !== undefined));
 
@@ -76,17 +67,28 @@ the pages after a successful one have no contest number in the address.
 */
 export const chooseView = ({ history, href, memory }: Visit): View => {
   const url = new URL(href);
-  const isApp = history.state === APP_STATE;
-  // Whoever signs in on the site has chosen it: signing out there leads to a sign-in page again,
-  // and it must not throw the user into Better Judge.
-  if (url.hash === RETURN_HASH || (!isApp && url.searchParams.has("SID"))) {
-    rememberStay(memory);
-  }
-  if (url.hash === RETURN_HASH || hasStayed(memory)) {
+  if (
+    parseEntryUrl(`${url.origin}${url.pathname}`) === undefined ||
+    url.hash === RETURN_HASH ||
+    hasStayed(memory)
+  ) {
     return "site";
   }
-  if (isApp) {
+  if (history.state === APP_STATE) {
     return "app";
   }
   return isContestAddress(url) ? "sign-in" : "site";
+};
+
+/** Only a confirmed participant document can record a preference for the original site. */
+export const noteSiteVisit = (url: URL, memory: Memory): void => {
+  if (parseEntryUrl(`${url.origin}${url.pathname}`) === undefined) {
+    return;
+  }
+  if (url.hash === RETURN_HASH) {
+    history.replaceState(history.state, "", `${url.pathname}${url.search}`);
+  } else if (!url.searchParams.has("SID")) {
+    return;
+  }
+  rememberStay(memory);
 };

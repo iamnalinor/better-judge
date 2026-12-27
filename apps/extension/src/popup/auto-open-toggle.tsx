@@ -1,7 +1,8 @@
 import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { readAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
+import { askBackground } from "../domain/ask-background.ts";
+import { readAutoOpen } from "../domain/auto-open.ts";
 
 /** Switches the automatic opening of one site. The settings list the same choice for all sites. */
 export const AutoOpenToggle = ({ pattern }: { readonly pattern: string }) => {
@@ -20,8 +21,9 @@ export const AutoOpenToggle = ({ pattern }: { readonly pattern: string }) => {
         className="size-4 cursor-pointer accent-ink"
         disabled={isOn === undefined}
         onChange={async (event) => {
-          setIsOn(event.target.checked);
-          await setAutoOpen(browser, pattern, event.target.checked);
+          const checked = event.target.checked;
+          await askBackground({ type: "setting", key: "auto-open", pattern, isOn: checked });
+          setIsOn(checked);
         }}
         type="checkbox"
       />

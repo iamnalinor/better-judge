@@ -32,17 +32,21 @@ const detectPage = async (
       target: { tabId },
     }),
   );
-  return injection === null || injection === undefined
-    ? { kind: "system" }
-    : parsePageReport(injection.result, tabId);
+  if (injection === null || injection === undefined) {
+    return { kind: "system" };
+  }
+  const page = parsePageReport(injection.result, tabId);
+  return page.kind === "contest" && injection.documentId !== undefined
+    ? { ...page, documentId: injection.documentId }
+    : page;
 };
 
 export const detectContest = async (
   api: Pick<ActiveTabApi, "scripting">,
   tabId: number,
-): Promise<JudgeAddress | undefined> => {
+): Promise<Extract<ActivePage, {kind:"contest"}> | undefined> => {
   const page = await detectPage(api, tabId);
-  return page.kind === "contest" ? page.address : undefined;
+  return page.kind === "contest" ? page : undefined;
 };
 
 export type FoundPage = Extract<ActivePage, { kind: "contest" }> &

@@ -1,4 +1,5 @@
 export type Injections = readonly (null | {
+  readonly documentId?: string | undefined;
   readonly result?: unknown;
   readonly error?: unknown;
 })[];

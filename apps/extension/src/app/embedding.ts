@@ -1,25 +1,18 @@
+import { reportFailure } from "../domain/diagnostic.ts";
 import type { createHashRouter } from "react-router";
 
 import { browser } from "@wxt-dev/browser";
 
-import type { ExtensionApi } from "@better-judge/transport-ext";
+import type { TransportApi } from "@better-judge/transport-ext";
 
 import type { JudgeAddress } from "../domain/judge-address.ts";
-import type { ExtensionMessage } from "../domain/messages.ts";
+import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
 
 import { appSearch } from "../domain/app-address.ts";
 import { type AppMessage, parsePageMessage, visibleRoute } from "../domain/frame-messages.ts";
 
 /** Whether another page shows this one. Usually it is the page of the judge. */
 export const isEmbedded = globalThis.parent !== globalThis.self;
-
-const hasConfirmed = async (message: ExtensionMessage): Promise<boolean> => {
-  const answer: unknown = await browser.runtime.sendMessage(message);
-  if (typeof answer !== "boolean") {
-    throw new TypeError("The background could not answer");
-  }
-  return answer;
-};
 
 /**
 Any page can put `app.html` into a frame, so the app starts only right inside a tab of the judge it
@@ -30,17 +23,15 @@ export const isFrameAllowed = async (address: JudgeAddress): Promise<boolean> =>
   (await hasConfirmed({ type: "embed", search: appSearch(address) }));
 
 /** Firefox keeps these calls from an extension page inside another one, so the background makes them. */
-export const extensionApi: ExtensionApi =
+export const extensionApi: TransportApi =
   "declarativeNetRequest" in browser
     ? browser
     : {
         permissions: {
           contains: async ({ origins }) => await hasConfirmed({ type: "has-access", origins }),
         },
-        declarativeNetRequest: {
-          updateSessionRules: async (rules) => {
-            await hasConfirmed({ type: "update-rules", rules });
-          },
+        installConnectionRules: async (origin) => {
+          await askBackground({ type: "update-rules", origin });
         },
       };
 
@@ -57,6 +48,9 @@ export const returnToSite = ({ instance }: JudgeAddress): void => {
 
 const readIcon = async (): Promise<string> => {
   const response = await fetch("/favicon.svg");
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
   return `data:image/svg+xml,${encodeURIComponent(await response.text())}`;
 };
 
@@ -65,7 +59,13 @@ Connects the frame to the page of the judge around it. The history of the tab be
 entries made inside a frame do not survive a reload. So the app adds none, reports its route, and
 follows «Back» and «Forward» of the tab.
 */
-export const connectToPage = async ({ instance }: JudgeAddress): Promise<void> => {
+export const connectToPage = (address: JudgeAddress): void => {
+  const { instance } = address;
+  window.addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) {
+      void recheckAccess(address);
+    }
+  });
   const send = createSend(instance.origin);
   const replace = history.replaceState.bind(history);
   const write =
@@ -74,10 +74,10 @@ export const connectToPage = async ({ instance }: JudgeAddress): Promise<void> =
       replace(state, unused, url);
       send({ type: "better-judge:route", isNew, route: visibleRoute(location.hash) });
     };
+  // React Router looks up these methods on each navigation. Install before creating the router.
   history.pushState = write(true);
   history.replaceState = write(false);
-  send({ type: "better-judge:ready" });
-  const icon = await readIcon();
+  let icon = "";
   const sendLook = (): void => {
     send({ type: "better-judge:look", icon, title: document.title });
   };
@@ -87,14 +87,48 @@ export const connectToPage = async ({ instance }: JudgeAddress): Promise<void> =
     subtree: true,
   });
   sendLook();
+  const updateIcon = async (): Promise<void> => {
+    try {
+      icon = await readIcon();
+      sendLook();
+    } catch (error) {
+      reportFailure("favicon.svg", error);
+    }
+  };
+  void updateIcon();
+};
+
+export const notifyPage = (
+  { instance }: JudgeAddress,
+  type: "better-judge:ready" | "better-judge:failed",
+): void => {
+  createSend(instance.origin)({ type });
 };
 
 /** Goes where the history of the tab goes. */
-export const followPage = (router: ReturnType<typeof createHashRouter>): void => {
-  globalThis.addEventListener("message", ({ data, source }) => {
-    const message = source === window.parent ? parsePageMessage(data) : undefined;
-    if (message !== undefined) {
-      void router.navigate(message.route.slice(1), { replace: true });
+export const followPage = (
+  router: ReturnType<typeof createHashRouter>,
+  signal: AbortSignal,
+): void => {
+  globalThis.addEventListener(
+    "message",
+    ({ data, source }) => {
+      const message = source === window.parent ? parsePageMessage(data) : undefined;
+      if (message !== undefined) {
+        void router.navigate(message.route.slice(1), { replace: true });
+      }
+    },
+    { signal },
+  );
+};
+
+const recheckAccess = async (address: JudgeAddress): Promise<void> => {
+  try {
+    if (await isFrameAllowed(address)) {
+      return;
     }
-  });
+  } catch (error) {
+    reportFailure("embed", error);
+  }
+  notifyPage(address, "better-judge:failed");
 };

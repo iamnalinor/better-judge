@@ -1,0 +1,81 @@
+export const APP_TAG = "better-judge-app";
+
+const properties = ["visibility", "overflow-x", "overflow-y"] as const;
+
+/** Keep just these properties in the document so a new extension context can undo the cover. */
+const hidePage = (): void => {
+  const { dataset, style } = document.documentElement;
+  const previous = document.createElement("div").style;
+  for (const name of properties) {
+    previous.setProperty(name, style.getPropertyValue(name), style.getPropertyPriority(name));
+  }
+  dataset["betterJudgeStyles"] = previous.cssText;
+  for (const name of properties) {
+    style.setProperty(name, "hidden", "important");
+  }
+};
+
+const showPage = (): void => {
+  const { dataset, style } = document.documentElement;
+  const saved = dataset["betterJudgeStyles"];
+  if (saved === undefined) {
+    return;
+  }
+  const previous = document.createElement("div").style;
+  previous.cssText = saved;
+  for (const name of properties) {
+    if (
+      style.getPropertyValue(name) === "hidden" &&
+      style.getPropertyPriority(name) === "important"
+    ) {
+      style.setProperty(name, previous.getPropertyValue(name), previous.getPropertyPriority(name));
+    }
+  }
+  delete dataset["betterJudgeStyles"];
+};
+
+/** After a reload the closed shadow root belongs to the old, unreachable extension context. */
+export const uncoverPage = (): void => {
+  const host = document.querySelector<HTMLElement>(APP_TAG);
+  if (host !== null) {
+    // A previous release did not record the inline styles.
+    if (document.documentElement.dataset["betterJudgeStyles"] === undefined) {
+      const { style } = document.documentElement;
+      for (const name of ["visibility", "overflow"]) {
+        if (
+          style.getPropertyValue(name) === "hidden" &&
+          style.getPropertyPriority(name) === "important"
+        ) {
+          style.removeProperty(name);
+        }
+      }
+    }
+    document.title = host.dataset["title"] ?? document.title;
+    host.remove();
+    document.querySelector("link[data-better-judge-icon]")?.remove();
+  }
+  showPage();
+};
+
+/** One deadline from the first hidden paint through permission checks, parsing and React commit. */
+export const coverPage = () => {
+  const controller = new AbortController();
+  const restore = (): void => {
+    if (!controller.signal.aborted) {
+      clearTimeout(timer);
+      uncoverPage();
+      controller.abort();
+    }
+  };
+  const timer = setTimeout(restore, 10_000);
+  hidePage();
+  return {
+    signal: controller.signal,
+    ready: () => {
+      clearTimeout(timer);
+    },
+    restore,
+  };
+};
+
+export type PageCover = ReturnType<typeof coverPage>;

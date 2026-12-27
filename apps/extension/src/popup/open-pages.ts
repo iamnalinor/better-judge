@@ -4,17 +4,28 @@ import { safeDiagnostic } from "@better-judge/transport-ext";
 
 import type { AccessDecision } from "../permissions/request-access.ts";
 
+import { appSearch } from "../domain/app-address.ts";
 import { RETURN_MESSAGE } from "../domain/messages.ts";
 import { askBackground } from "../domain/ask-background.ts";
 import { type Intent, saveIntent } from "../storage/connection-intent.ts";
 
-export const openApp = async (tabId: number): Promise<void> => {
-  await askBackground({ type: "open-app", tabId });
+/** Request the very document inspected by the popup. */
+export const askToReplaceTab = async ({ tabId, documentId, address }: Intent): Promise<void> => {
+  await askBackground({
+    type: "open-app",
+    tabId,
+    search: appSearch(address),
+    ...(documentId !== undefined && { documentId }),
+  });
   window.close();
 };
 
+/** Brings back the page that Better Judge has replaced. */
 export const returnToSite = async (tabId: number): Promise<void> => {
-  await browser.tabs.sendMessage(tabId, RETURN_MESSAGE);
+  const answer: unknown = await browser.tabs.sendMessage(tabId, RETURN_MESSAGE);
+  if (answer !== true) {
+    throw new Error(`tabs.sendMessage(return-to-site): ${String(answer)}`);
+  }
   window.close();
 };
 
@@ -39,6 +50,7 @@ export const finishConnection = async (
     throw key.reason instanceof Error ? key.reason : new Error(safeDiagnostic(key.reason));
   }
   if (answer.status === "fulfilled" && answer.value === "granted") {
+    await askBackground({ type: "finish-connection", requestId: key.value });
     window.close();
     return "granted";
   }

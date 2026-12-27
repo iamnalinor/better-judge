@@ -3,20 +3,71 @@ import { browser } from "@wxt-dev/browser";
 
 import { appSearch } from "../domain/app-address.ts";
 import { isRoute, routeContestId } from "../domain/frame-messages.ts";
-import { readHiddenBanners } from "../domain/hidden-banners.ts";
+import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
-import { isReturnMessage } from "../domain/messages.ts";
+import { isRecord, isReturnMessage } from "../domain/messages.ts";
 import { originalPageUrl } from "../domain/original-page.ts";
 import { showBanner } from "./banner.ts";
-import { hasJudgeMarkup } from "./judge-page.ts";
+import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
 import { replacePage } from "./replace-page.ts";
 
-/** Offers Better Judge on the original page, unless the user has switched the banner off here. */
+import { APP_TAG, coverPage, type PageCover } from "./page-cover.ts";
+
+import { BANNER_TAG } from "../background/open-tabs.ts";
+
+let active: PageCover | undefined;
+let leave: (() => void) | undefined;
+
+export const isReplaced = (): boolean => document.querySelector(APP_TAG) !== null;
+
+let revision = 0;
+const lifetime = new AbortController();
+export const beginOpening = (): PageCover => {
+  active?.restore();
+  active = coverPage();
+  return active;
+};
+export const watchBanner = (): void => {
+  const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>): void => {
+    const change = changes[BANNERS_KEY];
+    if (change === undefined) {
+      return;
+    }
+    const pattern = hostPattern({ origin: location.origin, entryPath: "" });
+    const hasPattern = (items: unknown): boolean => Array.isArray(items) && items.includes(pattern);
+    if (hasPattern(change.oldValue) === hasPattern(change.newValue)) {
+      return;
+    }
+    revision += 1;
+    document.querySelector(BANNER_TAG)?.remove();
+    const address = readJudgePage(document, location.href, tabMemory)?.address;
+    if (!hasPattern(change.newValue) && address !== undefined && !isReplaced()) {
+      void offerApp(address);
+    }
+  };
+  browser.storage.local.onChanged.addListener(changed);
+  lifetime.signal.addEventListener(
+    "abort",
+    () => {
+      browser.storage.local.onChanged.removeListener(changed);
+      browser.runtime.onMessage.removeListener(handleTabMessage);
+      Reflect.deleteProperty(globalThis, "betterJudgePage");
+    },
+    { once: true },
+  );
+};
+
 export const offerApp = async (address: JudgeAddress): Promise<void> => {
+  const current = revision;
   const hidden = await readHiddenBanners(browser);
-  if (!hidden.includes(hostPattern(address.instance))) {
+  if (
+    !lifetime.signal.aborted &&
+    current === revision &&
+    !isReplaced() &&
+    !hidden.includes(hostPattern(address.instance))
+  ) {
     showBanner(document, tabMemory, () => {
-      openApp(address);
+      replaceWithApp(address);
     });
   }
 };
@@ -25,12 +76,6 @@ const appPageUrl = (address: JudgeAddress): string => {
   const route = isRoute(location.hash) ? location.hash : "";
   return `${browser.runtime.getURL("/app.html")}${appSearch(address)}${route}`;
 };
-
-/**
-Firefox does not trust any frame of a page that came over plain HTTP, and without that trust the app
-cannot check the files that run solutions. There the app takes the whole tab under its own address.
-*/
-const isFrameLimited = import.meta.env["FIREFOX"] === true && !isSecureContext;
 
 /**
 The page under the app is no use when the user has moved to another contest, or when it came from an
@@ -46,26 +91,58 @@ const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
   };
 };
 
-export const openApp = (address: JudgeAddress): void => {
-  if (isFrameLimited) {
-    // Replacing the entry keeps «Back» from leading to a page that opens the app again.
-    location.replace(appPageUrl(address));
-    return;
-  }
-  const leave = replacePage({
+export const replaceWithApp = (address: JudgeAddress, cover = beginOpening()): void => {
+  active = cover;
+  leave = replacePage({
+    cover,
     src: appPageUrl(address),
     getReturnUrl: createReturnUrl(address),
     onReturn: () => {
-      browser.runtime.onMessage.removeListener(onMessage);
-      void offerApp(address);
+      leave = undefined;
+      if (active === cover) {
+        active = undefined;
+        void offerApp(address);
+      }
     },
   });
-  const onMessage = (message: unknown): void => {
-    if (isReturnMessage(message)) {
-      leave?.();
+};
+
+/** Re-read the actual document, even when the browser can pin a message to its documentId. */
+export const handleTabMessage = (
+  message: unknown,
+  _sender: unknown,
+  respond: (ok: boolean) => void,
+): void => {
+  if (isReturnMessage(message)) {
+    const restore = leave;
+    restore?.();
+    respond(restore !== undefined);
+    return;
+  }
+  if (!isRecord(message)) {
+    return;
+  }
+  if (
+    message["type"] === "revoke" &&
+    message["pattern"] === hostPattern({ origin: location.origin, entryPath: "" })
+  ) {
+    lifetime.abort();
+    const cover = active;
+    active = undefined;
+    cover?.restore();
+    document.querySelector(BANNER_TAG)?.remove();
+    respond(true);
+    return;
+  }
+  if (message["type"] === "replace") {
+    const address = readJudgePage(document, location.href, tabMemory)?.address;
+    if (address === undefined || appSearch(address) !== message["search"]) {
+      respond(false);
+      return;
     }
-  };
-  if (leave !== undefined) {
-    browser.runtime.onMessage.addListener(onMessage);
+    if (!isReplaced()) {
+      replaceWithApp(address);
+    }
+    respond(true);
   }
 };

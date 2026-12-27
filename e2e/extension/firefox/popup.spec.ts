@@ -112,6 +112,7 @@ for (const answer of ["allow", "refuse"] as const) {
     }
     await firefox.run("await browser.permissions.remove({ origins: ['http://localhost/*'] });");
     await expect.poll(async () => await bannerHosts(firefox)).not.toContain("localhost");
+    await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual([]);
     await expect.poll(firefox.text).toContain(`Нет доступа к ${new URL(local).host}`);
   });
 }

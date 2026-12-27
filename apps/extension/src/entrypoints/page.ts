@@ -2,14 +2,22 @@ import { tabMemory } from "../page/tab-memory.ts";
 import { browser } from "@wxt-dev/browser";
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
+import { reportFailure } from "../domain/diagnostic.ts";
 import { readAutoOpen } from "../domain/auto-open.ts";
 import { isRoute } from "../domain/frame-messages.ts";
 import { hostPattern } from "../domain/judge-address.ts";
-import { originalPageUrl, RETURN_HASH } from "../domain/original-page.ts";
+import { originalPageUrl } from "../domain/original-page.ts";
 import { hasJudgeMarkup, readJudgePage } from "../page/judge-page.ts";
-import { offerApp, openApp } from "../page/judge-tab.ts";
-import { APP_TAG, hidePage, showPage } from "../page/replace-page.ts";
-import { chooseView, clearRoute, type View } from "../page/view.ts";
+import {
+  beginOpening,
+  handleTabMessage,
+  isReplaced,
+  offerApp,
+  watchBanner,
+  replaceWithApp,
+} from "../page/judge-tab.ts";
+import { uncoverPage } from "../page/page-cover.ts";
+import { chooseView, noteSiteVisit, type View } from "../page/view.ts";
 
 const untilParsed = async (): Promise<void> => {
   if (document.readyState === "loading") {
@@ -27,65 +35,61 @@ const isAppWanted = async (view: View): Promise<boolean> => {
   return view === "app";
 };
 
-const isReplaced = (): boolean => document.querySelector(APP_TAG) !== null;
-
 /** A page after sign-in opens only where the user has already chosen Better Judge. */
 const canOpen = (view: View): boolean =>
   view === "app" ||
   isRoute(location.hash) ||
   document.querySelector('input[type="password"]') !== null;
 
-/** Tells whether Better Judge has taken the page. */
-const hasOpened = async (view: View): Promise<boolean> => {
-  const isWanted = await isAppWanted(view);
-  if (!isWanted && view !== "site") {
-    showPage();
-  }
-  await untilParsed();
-  const address = readJudgePage(document, location.href, tabMemory)?.address;
-  if (address === undefined) {
-    return false;
-  }
-  if (isWanted && canOpen(view)) {
-    openApp(address);
-    return true;
-  }
-  if (!hasJudgeMarkup(document)) {
-    // An address of Better Judge where it does not open by itself: eJudge shows only an error there.
-    location.replace(originalPageUrl(address));
-    return false;
-  }
-  await offerApp(address);
-  return false;
-};
-
-const run = async (): Promise<void> => {
+const run = async (wasReplaced: boolean): Promise<void> => {
   const chosen = chooseView({ history, href: location.href, memory: tabMemory });
-  // In a tab that was open before the extension could reach it, the user may be busy already.
-  const view = document.readyState === "loading" ? chosen : "site";
-  if (location.hash === RETURN_HASH) {
-    clearRoute(history, location);
-  }
-  if (view === "site") {
-    await hasOpened(view);
-    return;
-  }
-  // Before the first paint: the original page must not flash.
-  hidePage();
-  let isTaken = false;
+  const view = document.readyState === "loading" || wasReplaced ? chosen : "site";
+  const cover = view === "site" ? undefined : beginOpening();
   try {
-    isTaken = await hasOpened(view);
+    const isWanted = await isAppWanted(view);
+    if (!isWanted) {
+      cover?.restore();
+    }
+    await untilParsed();
+    if (isReplaced() || (isWanted && cover?.signal.aborted === true)) {
+      return;
+    }
+    const address = readJudgePage(document, location.href, tabMemory)?.address;
+    if (address === undefined) {
+      return;
+    }
+    if (isWanted && cover !== undefined && !cover.signal.aborted && canOpen(view)) {
+      replaceWithApp(address, cover);
+      return;
+    }
+    cover?.restore();
+    if (!hasJudgeMarkup(document)) {
+      if (!isWanted) {
+        location.replace(originalPageUrl(address));
+      }
+      return;
+    }
+    noteSiteVisit(new URL(location.href), tabMemory);
+    await offerApp(address);
   } finally {
-    if (!isTaken) {
-      showPage();
+    if (!isReplaced()) {
+      cover?.restore();
     }
   }
 };
 
-/** Runs at the start of every page of the allowed hosts, and once in the tabs already open. */
+/** Repeated injections share the isolated world. A reloaded extension gets a fresh one. */
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript(() => {
-  if (!isReplaced()) {
-    void run();
+  if ("betterJudgePage" in globalThis) {
+    return;
   }
+  Object.assign(globalThis, { betterJudgePage: true });
+  const wasReplaced = isReplaced();
+  uncoverPage();
+  browser.runtime.onMessage.addListener(handleTabMessage);
+  watchBanner();
+  void run(wasReplaced).catch((error: unknown) => {
+    reportFailure("page.js", error);
+  });
 });

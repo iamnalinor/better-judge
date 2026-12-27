@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { INTENT_TTL_MS, saveIntent } from "../src/background/connection-intent.ts";
+import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
 import { PAGE_SCRIPT_ID } from "../src/background/page-scripts.ts";
 import { startBackground } from "../src/background/start-background.ts";
 import { appSearch } from "../src/domain/app-address.ts";
@@ -15,7 +15,7 @@ const address = {
 };
 const TAB = { id: 3, url: "https://judge.example/cgi-bin/new-client?contest_id=7" };
 const intent = { address, tabId: TAB.id };
-const replaced = [{ tabId: TAB.id, script: "/replace.js" }];
+const replaced = [{ tabId: TAB.id, script: "replace" }];
 
 const start = (origins?: readonly string[]) => {
   const browser = createFakeBrowser(origins);
@@ -42,7 +42,6 @@ test("attaches every listener in the first turn, so events can wake the backgrou
     api.runtime.onInstalled,
     api.runtime.onMessage,
     api.runtime.onStartup,
-    api.storage.local.onChanged,
   ]) {
     expect(event.listeners).toHaveLength(1);
   }
@@ -68,12 +67,12 @@ describe("banner registration", () => {
     await settle();
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*", PATTERN]);
     origins.delete(PATTERN);
-    api.permissions.onRemoved.emit();
+    api.permissions.onRemoved.emit({ origins: [PATTERN] });
     await settle();
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*"]);
     origins.clear();
-    api.permissions.onRemoved.emit();
-    api.permissions.onRemoved.emit();
+    api.permissions.onRemoved.emit({ origins: [PATTERN] });
+    api.permissions.onRemoved.emit({ origins: [PATTERN] });
     await settle();
     expect(scripts.size).toBe(0);
   });
@@ -109,29 +108,28 @@ describe("open tabs", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  test("lose the banner when the user switches it off and get it back", async () => {
+  test("preferences and unrelated writes do not reinject page scripts", async () => {
     const { api, injected, tabs } = start([PATTERN]);
     tabs.push({ id: 1, url: client });
     await setBannerHidden(api, PATTERN, true);
+    await setAutoOpen(api, PATTERN, true);
+    await api.storage.local.set({ draft: "abc" });
     await settle();
-    expect(injected).toEqual([{ tabId: 1, script: "removeBanner" }]);
-    await setBannerHidden(api, PATTERN, false);
-    await settle();
-    expect(injected.at(-1)).toEqual({ tabId: 1, script: "/page.js" });
+    expect(injected).toEqual([]);
   });
 
   test("lose the banner with the access, even while a click keeps the tab open", async () => {
     const { api, injected, origins, tabs } = start([PATTERN]);
     tabs.push({ id: 1, url: client });
     origins.clear();
-    api.permissions.onRemoved.emit();
+    api.permissions.onRemoved.emit({ origins: [PATTERN] });
     await settle();
-    expect(injected).toEqual([{ tabId: 1, script: "removeBanner" }]);
+    expect(injected).toEqual([{ tabId: 1, script: "revoke" }]);
   });
 });
 
 const send = async (api: ReturnType<typeof start>["api"], message: unknown, sender = {}) => {
-  const respond = vi.fn<(isDone?: boolean) => void>();
+  const respond = vi.fn<(answer: unknown) => void>();
   const own = { id: api.runtime.id, url: `${EXTENSION_URL}/app.html` };
   const [isHeard] = api.runtime.onMessage.emit(message, { ...own, ...sender }, respond);
   await settle();
@@ -139,7 +137,7 @@ const send = async (api: ReturnType<typeof start>["api"], message: unknown, send
 };
 
 const replacements = ({ injected }: Pick<ReturnType<typeof start>, "injected">) =>
-  injected.filter(({ script }) => script === "/replace.js");
+  injected.filter(({ script }) => script === "replace");
 
 describe("connection intent", () => {
   test("replaces the page once, whichever of the two signals comes first", async () => {
@@ -186,10 +184,9 @@ describe("connection intent", () => {
   test.each([
     { name: "after its time", delay: INTENT_TTL_MS },
     { name: "for access to another host", granted: "https://other.example/*" },
-    { name: "in a tab that has gone elsewhere", url: "https://news.example/" },
-  ])("does nothing $name", async ({ delay = 0, granted = PATTERN, url = TAB.url }) => {
+  ])("does nothing $name", async ({ delay = 0, granted = PATTERN }) => {
     const { api, injected, origins, tabs } = start();
-    tabs.push({ ...TAB, url });
+    tabs.push(TAB);
     await saveIntent(api, intent);
     origins.add(granted);
     vi.setSystemTime(Date.now() + delay);
@@ -204,7 +201,9 @@ describe("messages", () => {
 
   test("the popup replaces the page of its tab", async () => {
     const { api, injected } = start();
-    expect(await send(api, { type: "open-app", tabId: TAB.id })).toEqual([[true]]);
+    expect(
+      await send(api, { type: "open-app", tabId: TAB.id, search: appSearch(address) }),
+    ).toEqual([[true]]);
     expect(injected).toEqual(replaced);
   });
 
@@ -214,7 +213,9 @@ describe("messages", () => {
     ["another extension", { id: "other" }],
   ])("%s is not heard", async (_name, sender) => {
     const { api, injected } = start([PATTERN]);
-    expect(await send(api, { type: "open-app", tabId: TAB.id }, sender)).toBe("ignored");
+    expect(
+      await send(api, { type: "open-app", tabId: TAB.id, search: appSearch(address) }, sender),
+    ).toBe("ignored");
     expect(injected).toEqual([]);
   });
 
@@ -236,12 +237,30 @@ describe("messages", () => {
     expect(await send(api, { type: "has-access", origins: ["https://x.example/*"] })).toEqual([
       [false],
     ]);
-    const update = { removeRuleIds: [1] };
-    expect(await send(api, { type: "update-rules", rules: update })).toEqual([[true]]);
-    expect(rules).toEqual([update]);
+    expect(await send(api, { type: "update-rules", rules: { removeRuleIds: [1] } })).toBe(
+      "ignored",
+    );
+    expect(await send(api, { type: "update-rules", origin: "https://other.example" })).toEqual([
+      [false],
+    ]);
+    expect(rules).toEqual([]);
+    expect(await send(api, { type: "update-rules", origin: address.instance.origin })).toEqual([
+      [true],
+    ]);
+    expect(rules).toEqual([
+      {
+        removeRuleIds: [expect.any(Number)],
+        addRules: [
+          expect.objectContaining({
+            condition: expect.objectContaining({ urlFilter: "|https://judge.example/" }),
+          }),
+        ],
+      },
+    ]);
     vi.spyOn(api.permissions, "contains").mockRejectedValueOnce(new Error("busy"));
-    // An empty answer is an error for the page: it must not take a failure for a refusal.
-    expect(await send(api, { type: "has-access", origins: [PATTERN] })).toEqual([[]]);
+    expect(await send(api, { type: "has-access", origins: [PATTERN] })).toEqual([
+      [{ error: "has-access: Error: busy" }],
+    ]);
     expect(onError).toHaveBeenCalledOnce();
   });
 });
@@ -250,8 +269,35 @@ test("forgets another site without access but remembers the choice for the nativ
   const { api, local, origins } = start([PATTERN]);
   await setAutoOpen(api, PATTERN, true);
   await setAutoOpen(api, "https://contest.solutions/*", false);
+  await setBannerHidden(api, PATTERN, true);
   origins.clear();
-  api.permissions.onRemoved.emit();
+  api.permissions.onRemoved.emit({ origins: [PATTERN] });
   await settle();
   expect(local.get("auto-open")).toEqual({ "https://contest.solutions/*": false });
+  expect(local.get("hidden-banners")).toEqual([]);
+});
+
+test("serializes settings for different sites and reports failures", async () => {
+  const other = "https://other.example/*";
+  const { api, local } = start([PATTERN, other]);
+  const change = async (pattern: string) =>
+    await send(api, { type: "setting", pattern, key: "auto-open", isOn: true });
+  await Promise.all([change(PATTERN), change(other)]);
+  expect(local.get("auto-open")).toEqual({ [PATTERN]: true, [other]: true });
+  vi.spyOn(api.storage.local, "set").mockRejectedValueOnce(new Error("quota"));
+  expect(await change(other)).toEqual([[{ error: "setting: Error: quota" }]]);
+});
+
+test("waits for the inspected document to acknowledge the connection", async () => {
+  const { api } = start([PATTERN]);
+  await saveIntent(api, { ...intent, documentId: "first" });
+  const deliver = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
+  expect(await send(api, { type: "finish-connection" })).toEqual([
+    [{ error: expect.stringContaining("tabs.sendMessage") }],
+  ]);
+  expect(deliver).toHaveBeenCalledWith(
+    TAB.id,
+    { type: "replace", search: appSearch(address) },
+    { documentId: "first" },
+  );
 });

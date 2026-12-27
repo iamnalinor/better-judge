@@ -15,7 +15,7 @@ import { readIntents } from "../storage/connection-intent.ts";
 import { CheckFailure, Checking } from "./checking.tsx";
 import { AutoOpenToggle } from "./auto-open-toggle.tsx";
 import { Message } from "./message.tsx";
-import { finishConnection, openApp, returnToSite } from "./open-pages.ts";
+import { finishConnection, askToReplaceTab, returnToSite } from "./open-pages.ts";
 
 const contestTitle = ({ address, name }: FoundPage): string => {
   if (name !== "") {
@@ -120,7 +120,7 @@ export const ContestFound = ({
       <Button
         className="w-full"
         onClick={async () => {
-          await run("open-app", isReplaced ? returnToSite(tabId) : openApp(tabId));
+          await run("open-app", isReplaced ? returnToSite(tabId) : askToReplaceTab(page));
         }}
         variant={isReplaced ? "secondary" : "primary"}
       >

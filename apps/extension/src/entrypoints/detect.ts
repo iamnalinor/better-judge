@@ -4,7 +4,7 @@ import type { PageReport } from "../domain/page-report.ts";
 
 import { appSearch } from "../domain/app-address.ts";
 import { readJudgePage, readJuryPage } from "../page/judge-page.ts";
-import { APP_TAG } from "../page/replace-page.ts";
+import { APP_TAG } from "../page/page-cover.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 
 /** The popup runs this file in the active tab and gets its result. */

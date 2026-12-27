@@ -1,3 +1,4 @@
+import { isInsecureUrl } from "@better-judge/transport-ext";
 import type { InstanceRef } from "@better-judge/contract";
 
 /** A judge and, when known, one of its contests. */
@@ -5,6 +6,9 @@ export type JudgeAddress = {
   readonly instance: InstanceRef;
   readonly contestId?: string;
 };
+
+export const isJudgeServer = (url: URL): boolean =>
+  !url.hostname.includes("*") && ["http:", "https:"].includes(url.protocol) && !isInsecureUrl(url);
 
 const MAX_ADDRESS_LENGTH = 2048;
 const CLIENT_PATH = /\/new-client(?:\.cgi)?$/u;
@@ -31,7 +35,7 @@ export const parseContestId = (raw: string): string | undefined =>
   /^[1-9]\d{0,8}$/u.test(raw) ? raw : undefined;
 
 /** Match pattern for the host. Firefox rejects ports in patterns; one without a port covers all. */
-export const hostPattern = ({ origin }: InstanceRef): string => {
+export const hostPattern = ({ origin }: Pick<InstanceRef,"origin">): string => {
   const { hostname, protocol } = new URL(origin);
   return `${protocol}//${hostname}/*`;
 };

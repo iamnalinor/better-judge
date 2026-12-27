@@ -6,7 +6,13 @@ import {
   routeContestId,
   visibleRoute,
 } from "../src/domain/frame-messages.ts";
-import { chooseView, clearRoute, forgetStay, rememberStay, writeRoute } from "../src/page/view.ts";
+import {
+  chooseView,
+  noteSiteVisit,
+  forgetStay,
+  rememberStay,
+  writeRoute,
+} from "../src/page/view.ts";
 
 const createMemory = () => {
   const items = new Map<string, string>();
@@ -60,16 +66,18 @@ describe("choice between the site and Better Judge", () => {
     const href = "https://judge.example/cgi-bin/new-client?SID=0123";
     writeRoute(history, "/cgi-bin/new-client#/contests/7", false);
     expect(chooseView({ history, href, memory })).toBe("app");
-    clearRoute(history, { pathname: "/cgi-bin/new-client", search: "?SID=0123" });
+
     rememberStay(memory);
-    expect(history.replaceState).toHaveBeenLastCalledWith(null, "", "/cgi-bin/new-client?SID=0123");
+
     expect(chooseView({ history, href, memory })).toBe("site");
   });
 
   test("whoever signs in on the site stays there until they ask for Better Judge", () => {
     const history = createHistory();
     const memory = createMemory();
-    chooseView({ history, href: "https://judge.example/cgi-bin/new-client?SID=0123", memory });
+    noteSiteVisit(new URL("https://judge.example/news?SID=0123"), memory);
+    expect(chooseView({ history, href: SIGN_IN, memory })).toBe("sign-in");
+    noteSiteVisit(new URL("https://judge.example/cgi-bin/new-client?SID=0123"), memory);
     expect(chooseView({ history, href: SIGN_IN, memory })).toBe("site");
     forgetStay(memory);
     expect(chooseView({ history, href: SIGN_IN, memory })).toBe("sign-in");
