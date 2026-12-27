@@ -2,7 +2,15 @@ import { expect } from "@playwright/test";
 
 import { full } from "../../live/participant";
 import { startFramingSite } from "../frame-pages";
-import { appUrl, clickBanner, enterProblem, type Firefox, openedApp, signIn, test } from "./browser";
+import {
+  appUrl,
+  clickBanner,
+  enterProblem,
+  type Firefox,
+  openedApp,
+  signIn,
+  test,
+} from "./browser";
 
 const signInPage = (judge: string): string => `${judge}/cgi-bin/new-client?contest_id=${full.id}`;
 
