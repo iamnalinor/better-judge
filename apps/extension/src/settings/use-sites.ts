@@ -1,12 +1,15 @@
 import { type Browser, browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { webPatterns } from "../background/banner-registration.ts";
-import { readHiddenBanners } from "../domain/hidden-banners.ts";
+import { useBrowserOperation } from "../permissions/browser-operations.tsx";
+import { webPatterns } from "../domain/sites.ts";
+
+import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 
 export type Site = {
   readonly pattern: string;
   readonly hasBanner: boolean;
+
   /** Browsers do not let an extension give up the hosts from its manifest. */
   readonly isBuiltIn: boolean;
 };
@@ -20,6 +23,7 @@ const readSites = async (): Promise<readonly Site[]> => {
     browser.runtime.getManifest() as Browser.runtime.ManifestV3;
   return webPatterns(origins).map((pattern) => ({
     pattern,
+
     hasBanner: !hidden.includes(pattern),
     isBuiltIn: builtIn.includes(pattern),
   }));
@@ -27,33 +31,36 @@ const readSites = async (): Promise<readonly Site[]> => {
 
 /** Follows the granted hosts and the banner settings, which other pages can change too. */
 export const useSites = (): readonly Site[] | undefined => {
+  const run = useBrowserOperation();
   const [sites, setSites] = useState<readonly Site[]>();
   useEffect(() => {
-    let isActive = true;
+    let revision = 0;
     const load = async (): Promise<void> => {
+      revision += 1;
+      const current = revision;
       const loaded = await readSites();
-      if (isActive) {
+      if (current === revision) {
         setSites(loaded);
       }
     };
     const onChange = (): void => {
-      void load();
+      void run("permissions.getAll / storage.local.get", load());
     };
-    const events = [
-      browser.permissions.onAdded,
-      browser.permissions.onRemoved,
-      browser.storage.local.onChanged,
-    ];
-    for (const event of events) {
-      event.addListener(onChange);
-    }
-    onChange();
-    return () => {
-      isActive = false;
-      for (const event of events) {
-        event.removeListener(onChange);
+    const onSettings = (changes: object): void => {
+      if (BANNERS_KEY in changes) {
+        onChange();
       }
     };
-  }, []);
+    browser.permissions.onAdded.addListener(onChange);
+    browser.permissions.onRemoved.addListener(onChange);
+    browser.storage.local.onChanged.addListener(onSettings);
+    onChange();
+    return () => {
+      revision += 1;
+      browser.permissions.onAdded.removeListener(onChange);
+      browser.permissions.onRemoved.removeListener(onChange);
+      browser.storage.local.onChanged.removeListener(onSettings);
+    };
+  }, [run]);
   return sites;
 };

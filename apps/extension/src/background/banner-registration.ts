@@ -1,3 +1,4 @@
+import { webPatterns } from "../domain/sites.ts";
 import { BANNER_FILE } from "./open-tabs.ts";
 
 export const BANNER_SCRIPT_ID = "better-judge-banner";
@@ -10,6 +11,8 @@ type BannerScript = {
   runAt: "document_idle";
 };
 type RegisteredScript = {
+  readonly js?: string[] | undefined;
+  readonly runAt?: string | undefined;
   readonly excludeMatches?: string[] | undefined;
   readonly matches?: string[] | undefined;
 };
@@ -28,13 +31,13 @@ export type RegistrationApi = {
   };
 };
 
-export const webPatterns = (origins: readonly string[]): string[] =>
-  [...new Set(origins.filter((origin) => /^(?:https?|\*):\/\//u.test(origin)))].toSorted((a, b) =>
-    a.localeCompare(b),
-  );
-
-const hostsKey = ({ excludeMatches = [], matches = [] }: RegisteredScript): string =>
-  [webPatterns(matches), webPatterns(excludeMatches)].join(" except ");
+const scriptKey = ({
+  excludeMatches = [],
+  matches = [],
+  js = [],
+  runAt,
+}: RegisteredScript): string =>
+  JSON.stringify([webPatterns(matches), webPatterns(excludeMatches), js, runAt]);
 
 /**
 Makes the registered banner script match the hosts granted now, except those in `hidden`. A repeat
@@ -62,7 +65,7 @@ export const syncBannerScript = async (
   };
   if (registered === undefined) {
     await scripting.registerContentScripts([script]);
-  } else if (hostsKey(registered) !== hostsKey(script)) {
+  } else if (scriptKey(registered) !== scriptKey(script)) {
     await scripting.updateContentScripts([script]);
   }
 };

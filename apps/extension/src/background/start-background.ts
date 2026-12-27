@@ -1,9 +1,15 @@
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
 import { appSearch } from "../domain/app-address.ts";
-import { type BannerSettingsApi, readHiddenBanners } from "../domain/hidden-banners.ts";
+import type { SettingsStorage } from "../domain/settings-storage.ts";
+import {
+  BANNERS_KEY,
+  forgetHiddenBanners,
+  setBannerHidden,
+  readHiddenBanners,
+} from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
-import { parseMessage } from "../domain/messages.ts";
+import { type BannerSetting, parseMessage } from "../domain/messages.ts";
 import { type ActiveTabApi, detectContest } from "../popup/active-contest.ts";
 import {
   hasNewIntent,
@@ -18,7 +24,7 @@ type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = { readonly id?: string; readonly url?: string };
 type Answer = true | { readonly error: string };
 
-export type BackgroundApi = BannerSettingsApi &
+export type BackgroundApi = SettingsStorage &
   IntentStorage &
   OpenTabsApi &
   Pick<ActiveTabApi, "scripting"> &
@@ -38,7 +44,7 @@ export type BackgroundApi = BannerSettingsApi &
       readonly onStartup: Event<() => void>;
     };
     readonly storage: {
-      readonly local: { readonly onChanged: Event<() => void> };
+      readonly local: { readonly onChanged: Event<(changes: object) => void> };
       readonly session: {
         readonly onChanged: Event<(changes: Record<string, { newValue?: unknown }>) => void>;
       };
@@ -122,17 +128,20 @@ const removeBanners = async (api: BackgroundApi, origins: readonly string[]): Pr
   );
 };
 
-/** Attach listeners synchronously so the browser can wake the background for any event. */
-export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
-  // Keep the last unattended failure in memory for the popup, never in logs or on disk.
-  let pending: string | undefined;
-  const onError = (error: unknown): void => {
-    pending = safeDiagnostic(error);
-  };
-  const enqueue = createQueue(onError);
+type Enqueue = ReturnType<typeof createQueue>;
+
+const bindEvents = (
+  api: BackgroundApi,
+  enqueue: Enqueue,
+  onError: (error: unknown) => void,
+): void => {
   const enqueueTabs = createQueue(onError);
   const sync = (): void => {
     enqueue(async () => {
+      await forgetHiddenBanners(
+        api,
+        async (pattern) => await api.permissions.contains({ origins: [pattern] }),
+      );
       const hidden = await readHiddenBanners(api);
       await syncBannerScript(api, hidden);
       // A tab that is still loading holds back its queue, so opening a contest has another one.
@@ -146,7 +155,9 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       await finishConnections(api, onError);
     });
   };
-  api.storage.local.onChanged.addListener(sync);
+  api.storage.local.onChanged.addListener((changes) => {
+    if (BANNERS_KEY in changes) sync();
+  });
   api.runtime.onInstalled.addListener(sync);
   api.runtime.onStartup.addListener(sync);
   api.permissions.onAdded.addListener(() => {
@@ -162,11 +173,30 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
   api.permissions.onRemoved.addListener(({ origins = [] }) => {
     sync();
     if (origins.length > 0) {
-      enqueue(async () => {
-        await removeBanners(api, origins);
-      });
+      // Message already-injected scripts without waiting for tab loads or storage.
+      void removeBanners(api, origins).catch(onError);
     }
   });
+};
+
+const changeSetting = async (
+  api: BackgroundApi,
+  { pattern, isOn }: BannerSetting,
+): Promise<void> => {
+  const { origins = [] } = await api.permissions.getAll();
+  if (!origins.includes(pattern)) throw new Error(`permissions.contains(${pattern}): false`);
+  await setBannerHidden(api, pattern, !isOn);
+};
+
+/** Attach listeners synchronously so the browser can wake the background for any event. */
+export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
+  // Keep the last unattended failure in memory for the popup, never in logs or on disk.
+  let pending: string | undefined;
+  const onError = (error: unknown): void => {
+    pending = safeDiagnostic(error);
+  };
+  const enqueue = createQueue(onError);
+  bindEvents(api, enqueue, onError);
   api.runtime.onMessage.addListener((message, sender, respond) => {
     if (
       message === "take-background-error" &&
@@ -178,21 +208,28 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       return false;
     }
     const parsed = sender.id === api.runtime.id ? parseMessage(message) : undefined;
-    if (parsed === undefined || !canOpen(parsed.address, sender, api.runtime.getURL("/"))) {
+    if (parsed === undefined) return false;
+    const allowed =
+      parsed.type === "setting"
+        ? sender.url === api.runtime.getURL("/options.html")
+        : canOpen(parsed.address, sender, api.runtime.getURL("/"));
+    if (!allowed) {
       return false;
     }
     const reply = async (): Promise<void> => {
       try {
-        await openApp(api, parsed.address);
+        if (parsed.type === "setting") await changeSetting(api, parsed);
+        else await openApp(api, parsed.address);
         respond(true);
       } catch (error) {
-        if (sender.url !== api.runtime.getURL("/popup.html")) {
+        if (parsed.type === "open-app" && sender.url !== api.runtime.getURL("/popup.html")) {
           onError(error);
         }
         respond({ error: safeDiagnostic(error) });
       }
     };
-    void reply();
+    if (parsed.type === "setting") enqueue(reply);
+    else void reply();
     return true;
   });
   return onError;

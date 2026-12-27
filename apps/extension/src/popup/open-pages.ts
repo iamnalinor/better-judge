@@ -1,20 +1,16 @@
 import { browser } from "@wxt-dev/browser";
 
 import type { JudgeAddress } from "../domain/judge-address.ts";
-import type { ExtensionMessage } from "../domain/messages.ts";
+
 import type { AccessDecision } from "../permissions/request-access.ts";
 
 import { type Intent, saveIntent } from "../storage/connection-intent.ts";
-import { backgroundReply } from "../background-reply.ts";
+import { askBackground } from "../domain/ask-background.ts";
 import { safeDiagnostic } from "@better-judge/transport-ext";
 import { appSearch } from "../domain/app-address.ts";
 
-const send = async (message: ExtensionMessage): Promise<void> => {
-  backgroundReply(await browser.runtime.sendMessage(message));
-};
-
 export const openApp = async (address: JudgeAddress): Promise<void> => {
-  await send({ type: "open-app", search: appSearch(address) });
+  await askBackground({ type: "open-app", search: appSearch(address) });
   window.close();
 };
 

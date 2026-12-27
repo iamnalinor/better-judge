@@ -32,7 +32,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const local = new Map<string, unknown>();
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
-  const onLocalChanged = createEvent<[]>();
+  const onLocalChanged = createEvent<[object]>();
   const opened: string[] = [];
   const calls: string[] = [];
   const store = (script: Script | undefined, shouldExist: boolean) => {
@@ -99,7 +99,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
           for (const [key, value] of Object.entries(items)) {
             local.set(key, value);
           }
-          onLocalChanged.emit();
+          onLocalChanged.emit(items);
         },
       },
       session: {

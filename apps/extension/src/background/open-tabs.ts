@@ -48,18 +48,6 @@ const hideBanner = async ({ scripting }: OpenTabsApi, tabId: number): Promise<vo
   await scripting.executeScript({ args: [BANNER_TAG], func: removeBanner, target: { tabId } });
 };
 
-/** Takes the banner off the open tabs of one site. */
-export const hideBanners = async (api: OpenTabsApi, pattern: string): Promise<void> => {
-  const targets = await findJudgeTabs(api);
-  await Promise.allSettled(
-    targets
-      .filter((tab) => tab.pattern === pattern)
-      .map(async ({ tabId }) => {
-        await hideBanner(api, tabId);
-      }),
-  );
-};
-
 /** Registered scripts run only on new pages, so tabs that are already open get theirs here. */
 export const updateOpenTabs = async (
   api: OpenTabsApi,
