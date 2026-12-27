@@ -6,12 +6,14 @@ export type TargetBrowser = "chrome" | "firefox";
 
 export const EXTENSION_PAGES_POLICY = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
 
-/**
-Policy of the page that runs participants' code. Chrome gives it an opaque origin without extension
-APIs. Its own `<meta>` policy narrows this one: it allows the bootstrap by hash and no network.
-*/
-export const SANDBOX_POLICY =
-  "sandbox allow-scripts; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'";
+/** Both policies must authorize the inline bootstrap. Use the runner's exact hash in Chrome. */
+const sandboxPolicy = (html: string): string => {
+  const hash = /'sha256-[A-Za-z0-9+/]{43}='/u.exec(html)?.[0];
+  if (hash === undefined) {
+    throw new Error("Missing runner bootstrap hash");
+  }
+  return `sandbox allow-scripts; script-src ${hash} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'`;
+};
 
 /** Hosts of the local eJudge stands. `localhost` stays optional to test the permission request. */
 export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
@@ -27,7 +29,11 @@ const firefoxOnly = (): UserManifest => ({
   },
 });
 
-export const createManifest = (browser: TargetBrowser, isE2e: boolean): UserManifest => ({
+export const createManifest = (
+  browser: TargetBrowser,
+  isE2e: boolean,
+  sandboxHtml: string,
+): UserManifest => ({
   name: isE2e ? "Better Judge (test)" : "Better Judge",
   description: "Решай контесты eJudge в удобном интерфейсе",
   permissions: [
@@ -46,7 +52,7 @@ export const createManifest = (browser: TargetBrowser, isE2e: boolean): UserMani
   ],
   content_security_policy: {
     extension_pages: EXTENSION_PAGES_POLICY,
-    ...(browser === "chrome" && { sandbox: SANDBOX_POLICY }),
+    ...(browser === "chrome" && { sandbox: sandboxPolicy(sandboxHtml) }),
   },
   icons: { 16: "icon/16.png", 32: "icon/32.png", 48: "icon/48.png", 128: "icon/128.png" },
   action: {

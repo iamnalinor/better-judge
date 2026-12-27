@@ -4,11 +4,13 @@ import { createManifest, type TargetBrowser } from "../manifest.ts";
 import { entrypointProblems, manifestProblems } from "../scripts/check-manifest.ts";
 import { remoteReferences } from "../scripts/check-no-remote.ts";
 
+const bootstrap = `<meta content="script-src 'sha256-${"A".repeat(43)}='">`;
+
 /** WXT adds these keys to the declared ones. */
 const built = (browser: TargetBrowser, isE2e = false) => ({
   manifest_version: 3,
   version: "0.0.0",
-  ...createManifest(browser, isE2e),
+  ...createManifest(browser, isE2e, bootstrap),
   background:
     browser === "chrome" ? { service_worker: "background.js" } : { scripts: ["background.js"] },
   action: { default_popup: "popup.html" },
@@ -46,9 +48,34 @@ test("reports missing entrypoint files in an unpacked build", () => {
   );
 });
 
+test.each(["unsafe-eval", "unsafe-inline", "allow-same-origin"])(
+  "rejects a broader sandbox policy with %s",
+  (extra) => {
+    const manifest = built("chrome");
+    const policy = manifest.content_security_policy;
+    if (typeof policy !== "object" || typeof policy.sandbox !== "string") {
+      throw new Error("Missing sandbox policy");
+    }
+    expect(policy.sandbox).not.toContain("unsafe-inline");
+    const changed = {
+      ...manifest,
+      content_security_policy: { ...policy, sandbox: `${policy.sandbox}; ${extra}` },
+    };
+    expect(manifestProblems(changed, "chrome")).toContain("Unexpected sandbox policy");
+  },
+);
+
+test("rejects a runner without a bootstrap hash", () => {
+  expect(() => createManifest("chrome", false, "<script></script>")).toThrow(
+    "Missing runner bootstrap hash",
+  );
+});
+
 test("only Chrome asks for declarativeContent", () => {
-  expect(createManifest("chrome", false).permissions).toContain("declarativeContent");
-  expect(createManifest("firefox", false).permissions).not.toContain("declarativeContent");
+  expect(createManifest("chrome", false, bootstrap).permissions).toContain("declarativeContent");
+  expect(createManifest("firefox", false, bootstrap).permissions).not.toContain(
+    "declarativeContent",
+  );
 });
 
 describe("remote code", () => {

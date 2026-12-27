@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
 
 import { createManifest } from "./manifest.ts";
@@ -23,7 +24,12 @@ export default defineConfig({
     // A copy of this directory cannot be built: the sources for a store are the whole repository.
     zipSources: false,
   },
-  manifest: ({ browser }) => createManifest(browser === "firefox" ? "firefox" : "chrome", isE2e),
+  manifest: ({ browser }) =>
+    createManifest(
+      browser === "firefox" ? "firefox" : "chrome",
+      isE2e,
+      readFileSync("public/bj/runner/sandbox.html", "utf8"),
+    ),
   vite: () => ({
     plugins: [react(), tailwindcss()],
     worker: { format: "es" },

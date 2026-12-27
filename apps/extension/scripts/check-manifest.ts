@@ -79,14 +79,14 @@ const difference = (
 
 const chromeProblems = (manifest: z.infer<typeof schema>): string[] => {
   const policy = manifest.content_security_policy.sandbox ?? "";
+  const expected =
+    /^sandbox allow-scripts; script-src 'sha256-[A-Za-z0-9+/]{43}=' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'$/u;
   return [
     ...(manifest.background.service_worker === "background.js"
       ? []
       : ["background.service_worker: expected background.js"]),
     ...difference("sandbox.pages", manifest.sandbox?.pages ?? [], ["bj/runner/sandbox.html"]),
-    ...(policy.startsWith("sandbox allow-scripts;") && policy.includes("connect-src 'none'")
-      ? []
-      : ["The sandbox policy must keep an opaque origin and no network"]),
+    ...(expected.test(policy) ? [] : ["Unexpected sandbox policy"]),
   ];
 };
 
