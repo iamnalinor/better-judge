@@ -1,4 +1,4 @@
-import { isRoute, routeContestId } from "../domain/frame-messages.ts";
+import { isRoute, routeContestId } from "../domain/app-route.ts";
 import {
   type JudgeAddress,
   judgeInstance,

@@ -1,4 +1,4 @@
-import { isRoute } from "../domain/frame-messages.ts";
+import { isRoute } from "../domain/app-route.ts";
 import { isJudgeServer, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
 import { RETURN_HASH } from "../domain/original-page.ts";
 

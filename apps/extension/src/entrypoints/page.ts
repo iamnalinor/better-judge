@@ -3,11 +3,11 @@ import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
+import { isRoute } from "../domain/app-route.ts";
 import { readAutoOpen } from "../domain/auto-open.ts";
 import { reportFailure } from "../domain/diagnostic.ts";
-import { isRoute } from "../domain/frame-messages.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
-import { originalPageUrl } from "../domain/original-page.ts";
+import { sitePageUrl } from "../domain/original-page.ts";
 import { hasJudgeMarkup, readJudgePage } from "../page/judge-page.ts";
 import {
   beginOpening,
@@ -29,7 +29,10 @@ const untilParsed = async (): Promise<void> => {
   }
 };
 
-const isAppWanted = async (view: View): Promise<boolean> => {
+// A late injection installs the listener for the popup. It must not navigate away from its target.
+type InitialView = "existing" | View;
+
+const isAppWanted = async (view: InitialView): Promise<boolean> => {
   if (view === "sign-in") {
     const patterns = await readAutoOpen(browser);
     return patterns.includes(hostPattern(location));
@@ -38,20 +41,20 @@ const isAppWanted = async (view: View): Promise<boolean> => {
 };
 
 /** A page after sign-in opens only where the user has already chosen Better Judge. */
-const canOpen = (view: View): boolean =>
+const canOpen = (view: InitialView): boolean =>
   view === "app" ||
   isRoute(location.hash) ||
   document.querySelector('input[type="password"]') !== null;
 
-const initialView = (wasReplaced: boolean): View =>
+const initialView = (wasReplaced: boolean): InitialView =>
   wasReplaced || document.readyState === "loading"
     ? chooseView({ history, href: location.href, memory: tabMemory })
-    : "site";
+    : "existing";
 
-const showSite = async (address: JudgeAddress, isWanted: boolean): Promise<void> => {
+const showSite = async (address: JudgeAddress, view: InitialView): Promise<void> => {
   if (!hasJudgeMarkup(document)) {
-    if (!isWanted) {
-      location.replace(originalPageUrl(address));
+    if (view !== "existing") {
+      location.replace(sitePageUrl(address));
     }
     return;
   }
@@ -59,7 +62,11 @@ const showSite = async (address: JudgeAddress, isWanted: boolean): Promise<void>
   await offerApp(address);
 };
 
-const show = async (view: View, cover: PageCover | undefined, isWanted: boolean): Promise<void> => {
+const show = async (
+  view: InitialView,
+  cover: PageCover | undefined,
+  isWanted: boolean,
+): Promise<void> => {
   if (isWanted && cover?.signal.aborted === true) {
     return;
   }
@@ -72,11 +79,11 @@ const show = async (view: View, cover: PageCover | undefined, isWanted: boolean)
     return;
   }
   cover?.restore();
-  await showSite(address, isWanted);
+  await showSite(address, view);
 };
 
-const run = async (view: View): Promise<void> => {
-  const cover = view === "site" ? undefined : beginOpening();
+const run = async (view: InitialView): Promise<void> => {
+  const cover = view === "site" || view === "existing" ? undefined : beginOpening();
   try {
     const isWanted = await isAppWanted(view);
     if (!isWanted) {

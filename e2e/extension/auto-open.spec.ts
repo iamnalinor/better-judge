@@ -1,7 +1,7 @@
 import { type BrowserContext, expect, type Page, type Worker } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
-import { fillPassword, full, problemA, signIn } from "../live/participant";
+import { fillPassword, full, minimal, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browser";
 import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
 import { openPopup, returnToSite } from "./popup";
@@ -78,6 +78,30 @@ test("an enabled site turns into Better Judge and back in the same tab", async (
   await returnToSite(context, background, short);
   await expectOriginal(short);
   await expect(short).toHaveURL(url);
+});
+
+test("the popup returns to the current contest or the site root after a catalog reload", async ({
+  background,
+  context,
+  judge,
+}) => {
+  await startAutoOpen(background);
+  const page = await visit(context, signInPage(judge));
+  await expectApp(page);
+  await page.evaluate((id) => {
+    location.hash = `#/contests/${id}`;
+  }, minimal.id);
+  await returnToSite(context, background, page);
+  await expectOriginal(page);
+  await expect(page).toHaveURL(`${judge}/cgi-bin/new-client?contest_id=${minimal.id}`);
+
+  const catalog = await visit(context, `${judge}/cgi-bin/new-client#/`);
+  await openedApp(catalog);
+  await catalog.reload();
+  await openedApp(catalog);
+  await returnToSite(context, background, catalog);
+  await expect(catalog).toHaveURL(`${judge}/#better-judge-return`);
+  await expect(catalog.locator("better-judge-app")).toHaveCount(0);
 });
 
 test("the original page never shows before Better Judge", async ({

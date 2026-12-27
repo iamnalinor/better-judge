@@ -7,9 +7,10 @@ import type { TransportApi } from "@better-judge/transport-ext";
 import type { JudgeAddress } from "../domain/judge-address.ts";
 
 import { appSearch } from "../domain/app-address.ts";
+import { visibleRoute } from "../domain/app-route.ts";
 import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
 import { reportFailure } from "../domain/diagnostic.ts";
-import { type AppMessage, parsePageMessage, visibleRoute } from "../domain/frame-messages.ts";
+import { type AppMessage, parsePageMessage } from "../domain/frame-messages.ts";
 
 /** Whether another page shows this one. Usually it is the page of the judge. */
 export const isEmbedded = globalThis.parent !== globalThis.self;

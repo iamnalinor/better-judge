@@ -21,7 +21,6 @@ export const SiteLink = ({
         : "flex min-h-11 items-center gap-2 text-subhead text-ink underline underline-offset-3"
     }
     href={originalPageUrl(address)}
-    target="_top"
     title="Показать исходную страницу eJudge"
   >
     <External size={16} />

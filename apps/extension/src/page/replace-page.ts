@@ -1,5 +1,6 @@
 import { BANNER_TAG } from "../background/open-tabs.ts";
-import { isRoute, type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
+import { isRoute } from "../domain/app-route.ts";
+import { type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
 import { APP_TAG, type PageCover } from "./page-cover.ts";
 import { tabMemory } from "./tab-memory.ts";
 import { APP_STATE, forgetStay, rememberStay, writeRoute } from "./view.ts";
@@ -45,13 +46,7 @@ type Listeners = {
 };
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
-const connectFrame = ({
-  frame,
-  onFailure,
-  onReady,
-  setLook,
-  signal,
-}: Listeners): void => {
+const connectFrame = ({ frame, onFailure, onReady, setLook, signal }: Listeners): void => {
   // Chrome loads the frame from a temporary address, and only the frame knows its real origin.
   let appOrigin: string | undefined;
   let lastRoute = location.hash;

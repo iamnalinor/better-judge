@@ -4,7 +4,10 @@ import type { JudgeAddress } from "./judge-address.ts";
 export const RETURN_HASH = "#better-judge-return";
 
 /** The same contest on the site of the judge, or its front page when the contest is unknown. */
-export const originalPageUrl = ({ contestId, instance }: JudgeAddress): string =>
+export const sitePageUrl = ({ contestId, instance }: JudgeAddress): string =>
   contestId === undefined
-    ? `${instance.origin}/${RETURN_HASH}`
-    : `${instance.origin}${instance.entryPath}?contest_id=${contestId}${RETURN_HASH}`;
+    ? `${instance.origin}/`
+    : `${instance.origin}${instance.entryPath}?contest_id=${contestId}`;
+
+export const originalPageUrl = (address: JudgeAddress): string =>
+  `${sitePageUrl(address)}${RETURN_HASH}`;

@@ -2,7 +2,7 @@ import { browser } from "@wxt-dev/browser";
 
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { appSearch } from "../domain/app-address.ts";
-import { isRoute, routeContestId } from "../domain/frame-messages.ts";
+import { isRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { isRecord, isReturnMessage } from "../domain/messages.ts";
@@ -77,13 +77,13 @@ const appPageUrl = (address: JudgeAddress): string => {
 The page under the app is no use when the user has moved to another contest, or when it came from an
 address of the app and shows an error. Then the way back leads to the page of the current contest.
 */
-const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
+export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
   const isPageAlive = hasJudgeMarkup(document);
   return (): string | undefined => {
     const current = routeContestId(location.hash) ?? contestId;
-    return current === undefined || (isPageAlive && current === contestId)
+    return isPageAlive && current === contestId
       ? undefined
-      : originalPageUrl({ instance, contestId: current });
+      : originalPageUrl({ instance, ...(current !== undefined && { contestId: current }) });
   };
 };
 

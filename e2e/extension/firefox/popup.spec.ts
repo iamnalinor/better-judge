@@ -44,17 +44,22 @@ const clickBrowser = async (firefox: Firefox, selector: string, fromBottom = 0):
 };
 
 /** The first tab keeps an extension page: from there the test can see the popup and the scripts. */
-const openPopup = async (firefox: Firefox, extensionUrl: string, judge: string): Promise<void> => {
+const openPopup = async (
+  firefox: Firefox,
+  extensionUrl: string,
+  judge: string,
+  suffix = `?contest_id=${full.id}`,
+): Promise<void> => {
   await firefox.open(appUrl(extensionUrl, judge));
   await firefox.runInChrome(
     `CustomizableUI.addWidgetToArea(args[0] + "-browser-action", "nav-bar");
      const tab = gBrowser.addTrustedTab(args[1]);
      tab.id = "judge-tab";
-     while (!tab.linkedBrowser.contentTitle.includes("login page")) {
+     while (tab.linkedBrowser.currentURI.spec !== args[1] || tab.linkedBrowser.webProgress.isLoadingDocument) {
        await new Promise((resolve) => setTimeout(resolve, 100));
      }`,
     WIDGET,
-    `${judge}/cgi-bin/new-client?contest_id=${full.id}`,
+    `${judge}/cgi-bin/new-client${suffix}`,
   );
   await clickBrowser(firefox, "#judge-tab");
   await clickBrowser(firefox, `#${WIDGET}-BAP`);
@@ -118,3 +123,33 @@ for (const answer of ["allow", "refuse"] as const) {
     await expect.poll(firefox.text).toContain(`Нет доступа к ${new URL(local).host}`);
   });
 }
+
+test("granting access on a short address opens the app and the popup returns to eJudge", async ({
+  extensionUrl,
+  firefox,
+  judge,
+}) => {
+  const site = judge.replace("127.0.0.1", "localhost");
+  await openPopup(firefox, extensionUrl, site, `#/contests/${full.id}`);
+  await expect.poll(async () => await popupText(firefox)).toContain("Разрешить и открыть");
+  await clickBrowser(firefox, "browser.webextension-popup-browser", 36);
+  await clickBrowser(firefox, `${PROMPT} .popup-notification-primary-button`);
+  await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual(["/app.html"]);
+  await expect.poll(async () => await popupText(firefox)).toBe("");
+  await clickBrowser(firefox, `#${WIDGET}-BAP`);
+  await expect.poll(async () => await popupText(firefox)).toContain("Вернуться на сайт");
+  await firefox.run(
+    `const popup = browser.extension.getViews({ type: "popup" })[0];
+     [...popup.document.querySelectorAll("button")].find((button) =>
+       button.textContent.includes("Вернуться на сайт")).click();`,
+  );
+  await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual([]);
+  await expect
+    .poll(
+      async () =>
+        await firefox.runInChrome(
+          'return document.querySelector("#judge-tab").linkedBrowser.currentURI.spec;',
+        ),
+    )
+    .toBe(`${site}/cgi-bin/new-client?contest_id=${full.id}`);
+});

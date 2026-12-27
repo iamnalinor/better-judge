@@ -1,11 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  parseAppMessage,
-  parsePageMessage,
-  routeContestId,
-  visibleRoute,
-} from "../src/domain/frame-messages.ts";
+import { routeContestId, visibleRoute } from "../src/domain/app-route.ts";
+import { parseAppMessage, parsePageMessage } from "../src/domain/frame-messages.ts";
 import {
   chooseView,
   forgetStay,
@@ -97,6 +93,8 @@ describe("route in the address", () => {
     ["#/login?next=%2Fcontests%2F7%2Fstandings", "#/contests/7/standings"],
     ["#/login?next=%2F%2Fevil.example", "#/login?next=%2F%2Fevil.example"],
     ["#/login", "#/login"],
+    ["#/login?next=/contests/7/problem/1?tab=runs", "#/contests/7/problem/1?tab=runs"],
+    ["#/login?next=/contests/7?SID=marker", "#/"],
     ["#/login?next=%2Fcontests%2F7%3FSID%3Dmarker", "#/"],
     ["#/contests/7/runs?tab=1", "#/contests/7/runs?tab=1"],
   ])("%s is shown as %s", (route, shown) => {
@@ -130,6 +128,7 @@ describe("messages between the page and the frame", () => {
     null,
     "better-judge:ready",
     { type: "other" },
+    { type: "better-judge:return" },
     { type: "better-judge:look", title: "A" },
     { type: "better-judge:route", route: "https://evil.example/" },
     { type: "better-judge:route", route: "#//evil.example" },

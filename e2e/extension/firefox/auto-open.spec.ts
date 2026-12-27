@@ -34,7 +34,7 @@ const openEnabled = async (firefox: Firefox, extensionUrl: string, url: string):
   }).toPass();
 };
 
-test("an enabled site turns into Better Judge and back in the same tab", async ({
+test("a return link keeps the original site on reload", async ({
   extensionUrl,
   firefox,
   judge,
