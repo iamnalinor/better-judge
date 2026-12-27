@@ -19,9 +19,9 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
   type Listener = Parameters<AppStorageApi["storage"]["local"]["onChanged"]["addListener"]>[0];
   const saved = new Map(Object.entries(initial));
   const listeners: Listener[] = [];
-  const writes: PromiseWithResolvers<void>[] = [];
+  const writes: PromiseWithResolvers<undefined>[] = [];
   const pause = async () => {
-    const gate = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<undefined>();
     writes.push(gate);
     await gate.promise;
   };
@@ -70,12 +70,12 @@ describe("storage of the app", () => {
     storage.removeItem("other");
     expect(writes).toHaveLength(2);
     expect(storage.getItem("draft")).toBe("print(1)");
-    writes[0]?.resolve();
-    writes[1]?.resolve();
+    writes[0]?.resolve(undefined);
+    writes[1]?.resolve(undefined);
     await settle();
     expect(writes).toHaveLength(4);
-    writes[2]?.resolve();
-    writes[3]?.resolve();
+    writes[2]?.resolve(undefined);
+    writes[3]?.resolve(undefined);
     await settle();
     expect(Object.fromEntries(saved)).toEqual({ "auto-open": {}, "app:draft": "print(1)" });
     expect((await open()).getItem("draft")).toBe("print(1)");
@@ -96,9 +96,9 @@ describe("storage of the app", () => {
     const storage = await open();
     storage.setItem("draft", "a");
     storage.setItem("draft", "ab");
-    writes[0]?.resolve();
+    writes[0]?.resolve(undefined);
     await settle();
-    writes[1]?.resolve();
+    writes[1]?.resolve(undefined);
     await settle();
     echo("app:draft", "a");
     await settle();
@@ -109,7 +109,7 @@ describe("storage of the app", () => {
     const { api, echo, open, saved, writes } = createLocal();
     const storage = await open();
     storage.setItem("draft", "a");
-    writes[0]?.resolve();
+    writes[0]?.resolve(undefined);
     await Promise.resolve();
     await Promise.resolve();
     saved.set("app:draft", "other");
@@ -146,7 +146,7 @@ describe("storage of the app", () => {
     expect(background).toHaveBeenCalledOnce();
     expect(JSON.stringify(report.mock.calls)).not.toContain("uploaded code");
     storage.setItem("draft", "edited");
-    writes[1]?.resolve();
+    writes[1]?.resolve(undefined);
     await settle();
     expect(report).toHaveBeenLastCalledWith(undefined);
     expect((await open()).getItem("draft")).toBe("edited");

@@ -39,12 +39,15 @@ export const createJudgeApp = (
     instance,
     runner,
   });
+  const recordSignIn = async (): Promise<void> => {
+    try {
+      await askBackground({ type: "first-sign-in", pattern: hostPattern(instance) });
+    } catch (error) {
+      reportFailure("first-sign-in", error);
+    }
+  };
   onFirstSignIn(app, () => {
-    void askBackground({ type: "first-sign-in", pattern: hostPattern(instance) }).catch(
-      (error: unknown) => {
-        reportFailure("first-sign-in", error);
-      },
-    );
+    void recordSignIn();
   });
   const course: CoursePages = {
     loadTitle: async (contestId, signal) =>

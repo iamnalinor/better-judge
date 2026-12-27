@@ -41,11 +41,13 @@ const fail = (error?: unknown): void => {
   if (isEmbedded && parsed.kind === "ok") {
     notifyPage(parsed.address, "better-judge:failed");
   }
-  if (error !== undefined) {
-    reportFailure("app.html", error);
-    if (!isEmbedded) {
-      report(diagnostic("app.html", error));
-    }
+  if (error === undefined) {
+    return;
+  }
+
+  reportFailure("app.html", error);
+  if (!isEmbedded) {
+    report(diagnostic("app.html", error));
   }
 };
 const outlet = document.createElement("div");
@@ -56,7 +58,9 @@ const root = createRoot(container, { onUncaughtError: fail });
 const installStorage = async (): Promise<void> => {
   const local = await openAppStorage(browser, {
     report,
-    write: async (name, value) => await askBackground({ type: "app-write", name, value }),
+    write: async (name, value) => {
+      await askBackground({ type: "app-write", name, value });
+    },
   });
   Object.defineProperties(globalThis, {
     localStorage: { configurable: true, value: local },

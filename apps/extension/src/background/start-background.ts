@@ -5,8 +5,8 @@ import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { type Answer, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
-import { createAppWrites } from "./app-writes.ts";
 import { createAnswer } from "./answer.ts";
+import { createAppWrites } from "./app-writes.ts";
 import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
 import { hasAccess, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
@@ -116,7 +116,7 @@ const bindMessages = (
 ): void => {
   const extensionUrl = api.runtime.getURL("/");
   const popup = api.runtime.getURL("/popup.html");
-  const acceptsSender = (type: string, url: string, frameId = 0): boolean => {
+  const isSenderAllowed = (type: string, url: string, frameId = 0): boolean => {
     const isApp = new URL(url).pathname === "/app.html";
     switch (type) {
       case "app-write":
@@ -135,11 +135,7 @@ const bindMessages = (
     }
   };
   api.runtime.onMessage.addListener((message, sender, respond) => {
-    if (
-      sender.id !== api.runtime.id ||
-      sender.url === undefined ||
-      !sender.url.startsWith(extensionUrl)
-    ) {
+    if (sender.id !== api.runtime.id || sender.url?.startsWith(extensionUrl) !== true) {
       return false;
     }
     if (message === "take-background-error" && sender.url === popup) {
@@ -147,7 +143,7 @@ const bindMessages = (
       return false;
     }
     const parsed = parseMessage(message);
-    if (parsed === undefined || !acceptsSender(parsed.type, sender.url, sender.frameId)) {
+    if (parsed === undefined || !isSenderAllowed(parsed.type, sender.url ?? "", sender.frameId)) {
       return false;
     }
     const reply = async (): Promise<void> => {

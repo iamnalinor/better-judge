@@ -25,18 +25,24 @@ const updateCache = (theme: unknown): void => {
 
 /** Only popup and options use the native cache. The app installs its own storage before render. */
 const followTheme = async (): Promise<void> => {
-  let hasChanged = false;
+  const state = { hasChanged: false };
   const key = APP_PREFIX + THEME_KEY;
   browser.storage.local.onChanged.addListener((changes) => {
     const change = changes[key];
-    if (change !== undefined) {
-      hasChanged = true;
-      updateCache(change.newValue);
+    if (change === undefined) {
+      return;
     }
+
+    state.hasChanged = true;
+    updateCache(change.newValue);
   });
-  const saved = await readSavedTheme(browser);
-  if (!hasChanged) {
-    updateCache(saved);
+  try {
+    const saved = await readSavedTheme(browser);
+    if (!state.hasChanged) {
+      updateCache(saved);
+    }
+  } catch {
+    // Keep the first paint if the browser cannot read the saved preference.
   }
 };
 
@@ -50,9 +56,7 @@ export default defineUnlistedScript(() => {
     } catch {
       // The first paint uses the system theme.
     }
-    void followTheme().catch(() => {
-      // Keep the first paint if the browser cannot read the saved preference.
-    });
+    void followTheme();
   }
   const root = document.documentElement;
   const probe = document.createElement("div");

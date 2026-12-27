@@ -31,6 +31,13 @@ export const createAnswer = (
   api: ExtensionApi & { readonly runtime: { readonly getURL: (path: string) => string } },
   actions: Actions,
 ): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
+  const hasUpdatedRules = async (origin: string): Promise<boolean> => {
+    if (!(await hasAccess(api, hostPattern({ origin })))) {
+      return false;
+    }
+    await installConnectionRules(api, new URL(api.runtime.getURL("/")), origin);
+    return true;
+  };
   const answerFrame = async (
     message: Extract<ParsedMessage, { type: "embed" | "take-login" }>,
     tab: Sender["tab"],
@@ -66,11 +73,7 @@ export const createAnswer = (
         return await api.permissions.contains({ origins: message.origins });
       }
       case "update-rules": {
-        if (!(await hasAccess(api, hostPattern({ origin: message.origin })))) {
-          return false;
-        }
-        await installConnectionRules(api, new URL(api.runtime.getURL("/")), message.origin);
-        return true;
+        return await hasUpdatedRules(message.origin);
       }
       case "first-sign-in":
       case "setting": {

@@ -102,16 +102,16 @@ export const openAppStorage = async (
     if (pending.has(key)) {
       return;
     }
-    const token = Symbol();
-    reading.set(key, token);
+    const revision = Symbol();
+    reading.set(key, revision);
     try {
       const saved = await local.get(key);
-      if (reading.get(key) === token) {
+      if (reading.get(key) === revision) {
         put(items, key, saved[key]);
         status(key);
       }
     } catch (error) {
-      if (reading.get(key) === token) {
+      if (reading.get(key) === revision) {
         status(key, diagnostic("storage.local.get", error));
       }
     }
@@ -120,23 +120,25 @@ export const openAppStorage = async (
     void refresh(key);
   });
   const save = async (name: string, value: null | string): Promise<void> => {
-    const token = Symbol();
+    const revision = Symbol();
     const key = APP_PREFIX + name;
     reading.delete(key);
-    pending.set(key, token);
+    pending.set(key, revision);
     try {
       await write(name, value);
     } catch (error) {
-      if (pending.get(key) === token) {
+      if (pending.get(key) === revision) {
         status(key, diagnostic("storage.local", error));
       }
       return;
     }
-    if (pending.get(key) === token) {
-      pending.delete(key);
-      status(key);
-      await refresh(key);
+    if (pending.get(key) !== revision) {
+      return;
     }
+
+    pending.delete(key);
+    status(key);
+    await refresh(key);
   };
   return createStorage(items, (name, value) => {
     void save(name, value);
