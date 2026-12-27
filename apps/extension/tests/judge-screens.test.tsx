@@ -17,7 +17,11 @@ const { apps, clears, disposals, routers, runners } = vi.hoisted(() => {
     apps: vi.fn(() => {
       const clear = vi.fn<() => void>();
       cleared.push(clear);
-      return { ...createDisposable(), queryClient: { clear } };
+      return {
+        ...createDisposable(),
+        queryClient: { clear },
+        subscribeSessions: () => () => undefined,
+      };
     }),
     clears: cleared,
     disposals: disposed,
