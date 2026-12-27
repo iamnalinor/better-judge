@@ -19,6 +19,58 @@ const reply = async <Value>(value: Value): Promise<Value> => {
 
 export const EXTENSION_URL = "chrome-extension://better-judge";
 
+type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
+
+export const createLocalArea = (initial: Record<string, unknown> = {}) => {
+  const saved = new Map(Object.entries(initial));
+  const onChanged = createEvent<[Changes]>();
+  const delayed: Changes[] = [];
+  let paused = false;
+  const notify = (changes: Changes): void => {
+    if (paused) {
+      delayed.push(changes);
+    } else {
+      onChanged.emit(changes);
+    }
+  };
+  const local = {
+    onChanged,
+    get: async (key: null | string): Promise<Record<string, unknown>> =>
+      await reply(
+        key === null ? Object.fromEntries(saved) : saved.has(key) ? { [key]: saved.get(key) } : {},
+      ),
+    remove: async (key: string) => {
+      await Promise.resolve();
+      const oldValue = saved.get(key);
+      if (saved.delete(key)) {
+        notify({ [key]: { oldValue } });
+      }
+    },
+    set: async (items: Record<string, unknown>) => {
+      await Promise.resolve();
+      const changes: Changes = {};
+      for (const [key, newValue] of Object.entries(items)) {
+        changes[key] = { ...(saved.has(key) && { oldValue: saved.get(key) }), newValue };
+        saved.set(key, newValue);
+      }
+      notify(changes);
+    },
+  };
+  return {
+    local,
+    saved,
+    pauseEvents: () => {
+      paused = true;
+    },
+    resumeEvents: () => {
+      paused = false;
+      for (const changes of delayed.splice(0)) {
+        onChanged.emit(changes);
+      }
+    },
+  };
+};
+
 /** An in-memory browser that rejects what real ones reject, such as a repeated script id. */
 export const createFakeBrowser = (initial: readonly string[] = ["https://contest.solutions/*"]) => {
   type Script = Parameters<BackgroundApi["scripting"]["registerContentScripts"]>[0][number];
@@ -26,8 +78,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const session = new Map<string, unknown>();
   const scripts = new Map<string, Script>();
   const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
-  const onLocalChanged = createEvent<[object]>();
-  const local = new Map<string, unknown>();
+  const { local: localArea, saved: local } = createLocalArea();
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
 
@@ -41,23 +92,6 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       throw new Error("Content script id conflict");
     }
     scripts.set(script.id, script);
-  };
-  // Pages listen to these changes, the background does not.
-  const localArea = {
-    get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
-    onChanged: onLocalChanged,
-    remove: async (key: string) => {
-      await Promise.resolve();
-      local.delete(key);
-      onLocalChanged.emit({ [key]: {} });
-    },
-    set: async (items: Record<string, unknown>) => {
-      await Promise.resolve();
-      for (const [key, value] of Object.entries(items)) {
-        local.set(key, value);
-      }
-      onLocalChanged.emit(items);
-    },
   };
   const api = {
     declarativeNetRequest: {

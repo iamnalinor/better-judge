@@ -80,7 +80,7 @@ test("a failed first sign-in preference write gets an explicit reply", async () 
 test("app writes are namespaced and failures survive the originating frame", async () => {
   const { api, local, takeFailure } = start();
   const app = { url: api.runtime.getURL("/app.html") };
-  const message = { type: "app-write", name: "auto-open", value: "private draft" };
+  const message = { type: "app-write", writer: "a", name: "auto-open", value: "private draft" };
   expect(await send(api, message)).toBe("ignored");
   expect(await send(api, message, app)).toEqual([[true]]);
   expect(local.get("app:auto-open")).toBe("private draft");
@@ -100,7 +100,7 @@ test("a return waits only for accepted writes from the requested tab, including 
   const pending = Promise.withResolvers<undefined>();
   vi.spyOn(api.storage.local, "set").mockReturnValueOnce(pending.promise);
   const app = { url: api.runtime.getURL("/app.html"), tab: TAB, frameId: 2 };
-  const save = await send(api, { type: "app-write", name: "draft", value: "private" }, app);
+  const save = await send(api, { type: "app-write", writer: "a", name: "draft", value: "private" }, app);
   expect(save).toEqual([]);
   const flush = { type: "flush-app", tabId: TAB.id };
   expect(await send(api, { ...flush, tabId: 8 })).toEqual([[true]]);

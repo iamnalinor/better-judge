@@ -67,10 +67,11 @@ const root = createRoot(container, {
 });
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
+  const writer = crypto.randomUUID();
   const local = await openAppStorage(browser, {
     report,
     write: async (name, value) => {
-      await askBackground({ type: "app-write", name, value });
+      await askBackground({ type: "app-write", name, value, writer });
     },
   });
   Object.defineProperties(globalThis, {

@@ -8,7 +8,7 @@ import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { hasAccess } from "./open-tabs.ts";
 
 type Actions = {
-  readonly write: (name: string, value: null | string) => Promise<void>;
+  readonly write: (name: string, value: null | string, writer: string) => Promise<void>;
   readonly takeLogin: (
     tabId: number,
     request: { type: "take-login"; search: string; nonce: string },
@@ -44,7 +44,7 @@ const trackWrites = (write: Actions["write"]) => {
       await Promise.allSettled(tasks);
       return;
     }
-    const task = write(message.name, message.value);
+    const task = write(message.name, message.value, message.writer);
     pending.set(task, tab?.id);
     try {
       await task;

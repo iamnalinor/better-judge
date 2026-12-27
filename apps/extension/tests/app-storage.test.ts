@@ -1,9 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { createAppWrites } from "../src/background/app-writes.ts";
-import { type AppStorageApi, openAppStorage, readSavedTheme } from "../src/storage/app-storage.ts";
+import { openAppStorage, readSavedTheme } from "../src/storage/app-storage.ts";
 import { createOnce } from "../src/storage/once.ts";
 import { createMemoryStorage } from "../src/storage/web-storage.ts";
+
+import { createLocalArea } from "./support/fake-browser.ts";
 
 const settle = async (): Promise<void> => {
   await new Promise((resolve) => {
@@ -12,47 +14,73 @@ const settle = async (): Promise<void> => {
 };
 
 const createLocal = (initial: Record<string, unknown> = {}) => {
-  type Listener = Parameters<AppStorageApi["storage"]["local"]["onChanged"]["addListener"]>[0];
-  const saved = new Map(Object.entries(initial));
-  const listeners: Listener[] = [];
+  const { local, saved, pauseEvents, resumeEvents } = createLocalArea(initial);
   const writes: PromiseWithResolvers<undefined>[] = [];
   const pause = async () => {
     const gate = Promise.withResolvers<undefined>();
     writes.push(gate);
     await gate.promise;
   };
-  const local = {
-    get: vi.fn<(key: null | string) => Promise<Record<string, unknown>>>(() =>
-      Promise.resolve(Object.fromEntries(saved)),
-    ),
-    onChanged: {
-      addListener: (listener: Listener) => {
-        listeners.push(listener);
-      },
-    },
-    remove: async (key: string) => {
-      await pause();
-      saved.delete(key);
-    },
-    set: async (items: Record<string, unknown>) => {
-      await pause();
-      for (const [key, value] of Object.entries(items)) {
-        saved.set(key, value);
-      }
-    },
-  };
+  const api = { storage: { local: { ...local, get: vi.fn(local.get) } } };
   const echo = (key: string, newValue?: unknown): void => {
-    for (const listener of listeners) {
-      listener({ [key]: { newValue } });
-    }
+    local.onChanged.emit({ [key]: { newValue } });
   };
   const report = vi.fn<(failure: string | undefined) => void>();
   const background = vi.fn<(error: unknown) => void>();
-  const api = { storage: { local } };
-  const write = createAppWrites(local, background);
-  const open = async () => await openAppStorage(api, { write, report });
-  return { api, background, echo, open, report, saved, writes };
+  const queue = createAppWrites(
+    {
+      set: async (items) => {
+        await pause();
+        await local.set(items);
+      },
+      remove: async (key) => {
+        await pause();
+        await local.remove(key);
+      },
+    },
+    background,
+  );
+  const open = async (onFailure = report) => {
+    const writer = crypto.randomUUID();
+    return await openAppStorage(api, {
+      write: async (name, value) => await queue(name, value, writer),
+      report: onFailure,
+    });
+  };
+  return { api, background, echo, open, report, saved, writes, pauseEvents, resumeEvents };
 };
+
+test.each([true, false])(
+  "a second document waits for the upload (accepted: %s)",
+  async (accepted) => {
+    const { open, report, saved, writes, pauseEvents, resumeEvents } = createLocal();
+    const first = await open();
+    const otherReport = vi.fn<(error: string | undefined) => void>();
+    const other = await open(otherReport);
+    pauseEvents();
+    first.setItem("draft", "first");
+    first.setItem("draft", "upload A");
+    other.setItem("draft", "other B");
+    writes[0]?.resolve(undefined);
+    await settle();
+    if (accepted) {
+      writes[1]?.resolve(undefined);
+    } else {
+      writes[1]?.reject(new Error("upload refused"));
+    }
+    await settle();
+    expect(saved.get("app:draft")).toBe(accepted ? "upload A" : "first");
+    expect(writes).toHaveLength(3);
+    writes[2]?.resolve(undefined);
+    await settle();
+    resumeEvents();
+    await settle();
+    expect(saved.get("app:draft")).toBe("other B");
+    expect(otherReport).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledTimes(accepted ? 0 : 1);
+    expect(first.getItem("draft")).toBe(accepted ? "other B" : "upload A");
+  },
+);
 
 describe("storage of the app", () => {
   test("background finishes the last edit after the frame is gone and collapses a burst", async () => {
@@ -105,11 +133,12 @@ describe("storage of the app", () => {
     const { api, echo, open, saved, writes } = createLocal();
     const storage = await open();
     storage.setItem("draft", "a");
+    api.storage.local.onChanged.addListener((changes) => {
+      if (changes["app:draft"]?.newValue === "a") {
+        void api.storage.local.set({ "app:draft": "other" });
+      }
+    });
     writes[0]?.resolve(undefined);
-    await Promise.resolve();
-    await Promise.resolve();
-    saved.set("app:draft", "other");
-    echo("app:draft", "other");
     await settle();
     expect(storage.getItem("draft")).toBe("other");
     const slow = Promise.withResolvers<Record<string, unknown>>();
