@@ -15,6 +15,7 @@ import {
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
+import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 
@@ -67,7 +68,7 @@ const createRouter = ({ contestId }: JudgeAddress) => {
     history.replaceState(null, "", `#${contestHref.problem("", contestId)}`);
   }
   return createHashRouter(
-    createContestRoutes({ layout: Shell, login: Login }).map((route) => ({
+    createContestRoutes({ layout: Shell, login: Login, contests: ContestList }).map((route) => ({
       ...route,
       ErrorBoundary: ShellError,
     })),

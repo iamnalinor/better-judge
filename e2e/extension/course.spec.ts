@@ -155,3 +155,23 @@ test("the course title leaves the choice of task to the variant", async ({
     site.close();
   }
 });
+
+test("a signed-in student can enter a number when the catalog fails", async ({
+  context,
+  extensionUrl,
+  judge,
+}) => {
+  const site = await startCourseSite(judge, DEADLINES["course-pages-down"]);
+  try {
+    const app = await context.newPage();
+    const server = encodeURIComponent(`${site.origin}/cgi-bin/new-client`);
+    await app.goto(`${extensionUrl}app.html?server=${server}`);
+    await signIn(app, student);
+    await expect(app.getByRole("alert")).toContainText("503");
+    await app.getByRole("textbox", { name: "Номер контеста" }).fill(full.id);
+    await app.getByRole("button", { name: "Открыть контест" }).click();
+    await expect(app.getByRole("tabpanel", { name: "Описание" })).toContainText("Память 64");
+  } finally {
+    site.close();
+  }
+});

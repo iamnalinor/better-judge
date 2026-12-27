@@ -7,6 +7,7 @@ export type CreateContestRoutesOptions = {
   readonly basePath?: string;
   readonly layout?: ComponentType;
   readonly login?: ComponentType;
+  readonly contests?: ComponentType;
   readonly handle?: unknown;
 };
 
@@ -58,7 +59,9 @@ React Router 8 forbids returning `children` from `route.lazy`, so the route tree
 */
 export const createContestRoutes = (options: CreateContestRoutesOptions = {}): RouteObject[] => {
   const children: RouteObject[] = [
-    { index: true, lazy: loadContests },
+    options.contests === undefined
+      ? { index: true, lazy: loadContests }
+      : { index: true, Component: options.contests },
     loginRoute(options.login),
     { path: CONTEST_ROUTE_PATTERNS.contest, lazy: loadProblem },
     { path: CONTEST_ROUTE_PATTERNS.problem, lazy: loadProblem },
