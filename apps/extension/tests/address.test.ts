@@ -66,10 +66,14 @@ describe("app.html parameters", () => {
   });
 });
 
-test("a host pattern has no port, which Firefox rejects", () => {
-  const instance = parseEntryUrl("http://127.0.0.1:8080/cgi-bin/new-client");
-  expect(instance).toBeDefined();
-  expect(instance === undefined ? "" : hostPattern(instance)).toBe("http://127.0.0.1/*");
+test.each([
+  ["http://127.0.0.1:8080/cgi-bin/new-client", "http://127.0.0.1/*"],
+  ["http://[::1]:8080/cgi-bin/new-client", "http://[::1]/*"],
+  ["https://пример.рф/new-client", "https://xn--e1afmkfd.xn--p1ai/*"],
+  ["https://judge.example:8443/new-client", "https://judge.example/*"],
+])("a host pattern uses the canonical hostname without a port for %s", (url, pattern) => {
+  const instance = parseEntryUrl(url);
+  expect(instance === undefined ? "" : hostPattern(instance)).toBe(pattern);
 });
 
 describe("messages", () => {

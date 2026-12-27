@@ -1,5 +1,7 @@
 import type { UserManifest } from "wxt";
 
+import { LOOPBACK_HOSTS } from "@better-judge/transport-ext";
+
 export type TargetBrowser = "chrome" | "firefox";
 
 export const EXTENSION_PAGES_POLICY = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
@@ -36,8 +38,12 @@ export const createManifest = (browser: TargetBrowser, isE2e: boolean): UserMani
     ...(browser === "chrome" ? ["declarativeContent" as const] : []),
   ],
   host_permissions: ["https://contest.solutions/*", ...(isE2e ? E2E_HOSTS : [])],
-  // eslint-disable-next-line sonarjs/no-clear-text-protocols -- Some judges have no HTTPS; the user allows each host.
-  optional_host_permissions: ["https://*/*", "http://*/*"],
+  optional_host_permissions: [
+    "https://*/*",
+    ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`).filter(
+      (pattern) => !isE2e || !E2E_HOSTS.includes(pattern),
+    ),
+  ],
   content_security_policy: {
     extension_pages: EXTENSION_PAGES_POLICY,
     ...(browser === "chrome" && { sandbox: SANDBOX_POLICY }),

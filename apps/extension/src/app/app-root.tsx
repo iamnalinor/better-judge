@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 
+import { isInsecureUrl } from "@better-judge/transport-ext";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "@better-judge/ui";
 
 import type { ParsedAppAddress } from "../domain/app-address.ts";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
-import { AccessButton } from "../permissions/access-button.tsx";
+import { HttpsRequired } from "../permissions/https-required.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { JudgeScreens } from "./judge-screens.tsx";
 
@@ -27,18 +28,24 @@ const ConnectedJudge = ({ address }: { readonly address: JudgeAddress }) => {
   return (
     <Notice>
       <ErrorPanel
-        actions={<AccessButton instance={address.instance}>Разрешить доступ</AccessButton>}
-        description="Без разрешения расширение не может обращаться к серверу."
+        description="Открой контест на сайте eJudge и нажми на значок расширения."
         title={`Нет доступа к ${host}`}
       />
     </Notice>
   );
 };
 
-export const AppRoot = ({ parsed }: { readonly parsed: ParsedAppAddress }) =>
-  parsed.kind === "ok" ? (
-    <ConnectedJudge address={parsed.address} />
-  ) : (
+export const AppRoot = ({ parsed }: { readonly parsed: ParsedAppAddress }) => {
+  if (parsed.kind === "ok") {
+    return isInsecureUrl(new URL(parsed.address.instance.origin)) ? (
+      <Notice>
+        <HttpsRequired address={parsed.address} />
+      </Notice>
+    ) : (
+      <ConnectedJudge address={parsed.address} />
+    );
+  }
+  return (
     <Notice>
       <ErrorPanel
         description="Открой контест на сайте eJudge и нажми на значок расширения."
@@ -46,3 +53,4 @@ export const AppRoot = ({ parsed }: { readonly parsed: ParsedAppAddress }) =>
       />
     </Notice>
   );
+};

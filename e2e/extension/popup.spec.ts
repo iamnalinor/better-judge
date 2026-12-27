@@ -63,7 +63,7 @@ test("the banner keeps the contest number after sign-in on the judge", async ({
   expect(address.searchParams.get("contest")).toBe(full.id);
 });
 
-test("app.html refuses a wrong address and asks for access to a new host", async ({
+test("app.html refuses a wrong address and never requests access from an unverified link", async ({
   context,
   extensionUrl,
 }) => {
@@ -73,5 +73,6 @@ test("app.html refuses a wrong address and asks for access to a new host", async
   const server = encodeURIComponent("https://judge.example/cgi-bin/new-client");
   await page.goto(`${extensionUrl}app.html?server=${server}`);
   await expect(page.getByRole("heading", { name: "Нет доступа к judge.example" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Разрешить/u })).toHaveCount(0);
   await picture(page, "access");
 });

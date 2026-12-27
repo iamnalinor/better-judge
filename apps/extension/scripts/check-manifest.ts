@@ -20,7 +20,12 @@ const PERMISSIONS = {
 } as const;
 const HOSTS = ["https://contest.solutions/*"];
 // eslint-disable-next-line sonarjs/no-clear-text-protocols -- The expected value of the manifest, not an address to call.
-const OPTIONAL_HOSTS = ["http://*/*", "https://*/*"];
+const OPTIONAL_HOSTS = [
+  "http://localhost/*",
+  "http://127.0.0.1/*",
+  "http://[::1]/*",
+  "https://*/*",
+];
 const PAGE_POLICY = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
 const COMMON_KEYS = [
   "action",

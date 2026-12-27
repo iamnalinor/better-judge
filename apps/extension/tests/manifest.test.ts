@@ -18,12 +18,13 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
   });
 
   test("the test hosts do not pass as a release", () => {
-    expect(manifestProblems(built(browser, true), browser)).toEqual([
-      expect.stringContaining("http://127.0.0.1/*"),
-    ]);
+    expect(manifestProblems(built(browser, true), browser).join("\n")).toContain(
+      "http://127.0.0.1/*",
+    );
   });
 
   test.each([
+    ["optional_host_permissions", { optional_host_permissions: ["https://*/*", "http://*/*"] }],
     ["permissions", { permissions: ["activeTab", "cookies"] }],
     ["extension_pages", { content_security_policy: { extension_pages: "script-src 'self'" } }],
     ["keys", { externally_connectable: { matches: ["https://*/*"] } }],

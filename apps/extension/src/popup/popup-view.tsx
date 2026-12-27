@@ -1,6 +1,7 @@
 import { browser } from "@wxt-dev/browser";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { isInsecureUrl } from "@better-judge/transport-ext";
 import { BrandMark, BrandWordmark, Button } from "@better-judge/ui";
 
 import type { ExtensionMessage } from "../domain/messages.ts";
@@ -10,6 +11,7 @@ import { clearIntent, saveIntent } from "../background/connection-intent.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { CONTEST_SOLUTIONS, type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { AccessButton } from "../permissions/access-button.tsx";
+import { HttpsRequired } from "../permissions/https-required.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { findActiveContest } from "./active-contest.ts";
 
@@ -114,7 +116,12 @@ export const PopupView = () => {
         </span>
       </span>
       {found === undefined && <NoContest />}
-      {typeof found === "object" && <FoundContest address={found} />}
+      {typeof found === "object" &&
+        (isInsecureUrl(new URL(found.instance.origin)) ? (
+          <HttpsRequired address={found} target="_blank" />
+        ) : (
+          <FoundContest address={found} />
+        ))}
     </main>
   );
 };
