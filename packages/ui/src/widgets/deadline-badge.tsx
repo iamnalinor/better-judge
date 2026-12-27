@@ -1,6 +1,11 @@
 import type { JSX } from "react";
 
-import type { DeadlineNote, ProblemId } from "@better-judge/contract";
+import {
+  type ContestSession,
+  type DeadlineNote,
+  type ProblemId,
+  problemId,
+} from "@better-judge/contract";
 
 import { useSession } from "../app/contest-app-provider.tsx";
 import { Clock } from "../kit/primitives/icons.tsx";
@@ -131,39 +136,55 @@ const formatDeadlineDisplay = (
 
 const visibleDeadlines = (
   notes: readonly DeadlineNote[],
-  problem: string | undefined,
+  problem: ProblemId | undefined,
   variant: readonly ProblemId[] | undefined,
 ) => {
   if (problem !== undefined) {
     const own = notes.filter((note) => note.problemId === problem);
     return own.length === 0 ? notes.filter((note) => note.problemId === undefined) : own;
   }
-  if (variant === undefined || variant.length === 0) {
-    return notes;
-  }
-  return notes.filter((note) => note.problemId === undefined || variant.includes(note.problemId));
+  return variant === undefined || variant.length === 0
+    ? notes
+    : notes.filter((note) => note.problemId === undefined || variant.includes(note.problemId));
+};
+
+const useDeadlineContext = (contestIdProp: string | undefined) => {
+  const { contestRef, parsedRoute } = useContestRoute(contestIdProp);
+  const session = useSession(contestRef);
+  const notes = useDeadlinesQuery(contestRef).data ?? [];
+  const isActive = contestRef !== undefined && session?.deadlines !== undefined && notes.length > 0;
+  const id = parsedRoute.contestId === contestRef?.contestId ? parsedRoute.problemId : undefined;
+  return { contestRef, isActive, notes, id, session };
+};
+
+const deadlineScope = (
+  session: ContestSession | undefined,
+  id: string | undefined,
+  isActive: boolean,
+) => {
+  const problem =
+    id === undefined || session?.publication === undefined ? undefined : problemId(id);
+  const shouldLoadVariant =
+    isActive &&
+    problem === undefined &&
+    session?.publication !== undefined &&
+    session.variant !== undefined;
+  return { problem, shouldLoadVariant };
 };
 
 const useDeadlineBadgeDisplay = (
   contestIdProp: string | undefined,
   isCompact: boolean,
 ): DeadlineDisplay | undefined => {
-  const { contestRef, parsedRoute } = useContestRoute(contestIdProp);
-  const session = useSession(contestRef);
-  const deadlinesQuery = useDeadlinesQuery(contestRef);
-  const notes = deadlinesQuery.data ?? [];
-  const isActive = contestRef !== undefined && session?.deadlines !== undefined && notes.length > 0;
+  const { contestRef, isActive, notes, id, session } = useDeadlineContext(contestIdProp);
   const statusQuery = useContestStatusQuery(isActive ? contestRef : undefined);
-  const problem =
-    parsedRoute.contestId === contestRef?.contestId ? parsedRoute.problemId : undefined;
-  const needsVariant = isActive && problem === undefined && session.variant !== undefined;
-  const variant = useVariantQuery(needsVariant ? contestRef : undefined);
+  const { problem, shouldLoadVariant } = deadlineScope(session, id, isActive);
+  const variant = useVariantQuery(shouldLoadVariant ? contestRef : undefined);
   const nowMs = useNow(isActive, 1000) + (statusQuery.data?.clockOffsetMs ?? 0);
 
-  if (!isActive || (needsVariant && variant.isPending)) {
-    return undefined;
-  }
-  return formatDeadlineDisplay(visibleDeadlines(notes, problem, variant.data), nowMs, isCompact);
+  return !isActive || (shouldLoadVariant && variant.isPending)
+    ? undefined
+    : formatDeadlineDisplay(visibleDeadlines(notes, problem, variant.data), nowMs, isCompact);
 };
 
 /** Header deadline indicator driven by session.deadlines and the contest clock. */

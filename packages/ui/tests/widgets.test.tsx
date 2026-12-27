@@ -397,9 +397,20 @@ describe("header widgets", () => {
   });
 });
 
-it.each(["problem/7", "runs"])(
-  "uses only the selected problem or visible variant deadline on %s",
-  async (route) => {
+const publication: NonNullable<ContestSession["publication"]> = {
+  subscribe: () => vi.fn(),
+  snapshot: () => ({ version: 1, publishedVersion: 1 }),
+  retry: () => Promise.resolve(),
+  selectDeadlines: (loaded) => loaded,
+};
+
+it.each([
+  ["problem/7", true, "Штраф задачи 7"],
+  ["runs", true, "Штраф задачи 7"],
+  ["problem/7", false, "Срок задачи 8"],
+] as const)(
+  "selects the header deadline on %s with publication %s",
+  async (route, hasPublication, expected) => {
     const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
     const session = createMockSession();
     const now = Date.now();
@@ -407,6 +418,7 @@ it.each(["problem/7", "runs"])(
     app.setSession({
       ...session,
       status: async () => ({ ...(await session.status()), problems }),
+      ...(hasPublication && { publication }),
       variant: { load: () => Promise.resolve([problemId("7")]) },
       deadlines: {
         load: () =>
@@ -433,8 +445,7 @@ it.each(["problem/7", "runs"])(
         </MemoryRouter>
       </ContestAppProvider>,
     );
-    expect(await screen.findByText("Штраф задачи 7")).toBeVisible();
-    expect(screen.queryByText("Срок задачи 8")).toBeNull();
+    expect(await screen.findByText(expected)).toBeVisible();
     app.dispose();
   },
 );
