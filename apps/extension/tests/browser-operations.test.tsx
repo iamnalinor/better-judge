@@ -12,11 +12,16 @@ const { sendMessage, addListener, get } = vi.hoisted(() => ({
 }));
 
 vi.mock("@wxt-dev/browser", () => {
+  const granted = ["https://judge.example/*"];
   const event = { addListener: vi.fn(), removeListener: vi.fn() };
   return {
     browser: {
       permissions: {
-        getAll: vi.fn().mockResolvedValue({ origins: ["https://judge.example/*"] }),
+        contains: vi.fn(
+          ({ origins }: { origins: string[] }): Promise<boolean> =>
+            Promise.resolve(origins.every((origin) => granted.includes(origin))),
+        ),
+        getAll: vi.fn().mockResolvedValue({ origins: granted }),
         onAdded: event,
         onRemoved: event,
       },
