@@ -28,7 +28,7 @@ const ConnectedJudge = ({ address }: { readonly address: JudgeAddress }) => {
   if (typeof access === "object") {
     return (
       <Notice>
-        <ErrorPanel title={`Не удалось проверить доступ к ${host}`} summary={access.failed} />
+        <ErrorPanel summary={access.failed} title={`Не удалось проверить доступ к ${host}`} />
       </Notice>
     );
   }

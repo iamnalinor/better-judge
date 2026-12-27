@@ -224,6 +224,20 @@ describe("messages", () => {
     expect(opened).toHaveLength(count);
   });
 
+  test("a failed banner click leaves a redacted cause for the popup", async () => {
+    const { api, takeFailure } = start();
+    vi.spyOn(api.tabs, "create").mockRejectedValue(
+      new Error("No window https://judge.example/client?SID=fixture"),
+    );
+    api.runtime.onMessage.emit(
+      message,
+      { id: api.runtime.id, url: "https://judge.example/client" },
+      vi.fn(),
+    );
+    await settle();
+    expect(takeFailure()).toEqual({ error: "Error: No window https://judge.example/client" });
+  });
+
   test("ignores other extensions", async () => {
     const { api, opened } = start();
     api.runtime.onMessage.emit(message, { id: "other", url: "https://judge.example/" }, vi.fn());

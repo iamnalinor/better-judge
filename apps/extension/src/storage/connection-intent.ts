@@ -22,7 +22,7 @@ export const saveIntent = async (
   api: IntentStorage,
   { address, tabId }: Intent,
 ): Promise<string> => {
-  const key = PREFIX + crypto.randomUUID();
+  const key = `${PREFIX}${crypto.randomUUID()}`;
   await api.storage.session.set({
     [key]: { search: appSearch(address), tabId, expiresAt: Date.now() + INTENT_TTL_MS },
   });

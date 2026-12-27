@@ -12,8 +12,8 @@ type Sender = { readonly id?: string; readonly url?: string };
 type Answer = true | { readonly error: string };
 
 export type BackgroundApi = IntentStorage &
-  RegistrationApi &
-  Pick<ActiveTabApi, "scripting"> & {
+  Pick<ActiveTabApi, "scripting"> &
+  RegistrationApi & {
     readonly permissions: {
       readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
       readonly onAdded: Event<() => void>;
@@ -96,6 +96,18 @@ const finishConnections = async (
   }
 };
 
+const removeBanners = async (api: BackgroundApi, origins: readonly string[]): Promise<void> => {
+  // After revocation even the URL may be hidden. Only an existing script can undo its work.
+  const tabs = await api.tabs.query({});
+  await Promise.allSettled(
+    tabs.map(async ({ id }) => {
+      if (id !== undefined) {
+        await api.tabs.sendMessage(id, { type: "remove-banner", origins });
+      }
+    }),
+  );
+};
+
 /** Attach listeners synchronously so the browser can wake the background for any event. */
 export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
   // Keep the last unattended failure in memory for the popup, never in logs or on disk.
@@ -130,15 +142,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     sync();
     if (origins.length > 0) {
       enqueue(async () => {
-        // After revocation even the URL may be hidden. Only an existing script can undo its work.
-        const tabs = await api.tabs.query({});
-        await Promise.allSettled(
-          tabs.map(async ({ id }) => {
-            if (id !== undefined) {
-              await api.tabs.sendMessage(id, { type: "remove-banner", origins });
-            }
-          }),
-        );
+        await removeBanners(api, origins);
       });
     }
   });
@@ -161,6 +165,9 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
         await openApp(api, parsed.address);
         respond(true);
       } catch (error) {
+        if (sender.url !== api.runtime.getURL("/popup.html")) {
+          onError(error);
+        }
         respond({ error: safeDiagnostic(error) });
       }
     };
