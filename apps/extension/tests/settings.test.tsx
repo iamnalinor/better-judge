@@ -114,30 +114,33 @@ test("a stale read failure cannot replace a newer successful read", async () => 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test.each([true, false])(
-  "verifies permission after remove returned false, access remains %s",
-  async (granted) => {
-    const user = userEvent.setup();
-    remove.mockResolvedValue(false);
-    contains.mockResolvedValue(granted);
-    render(<SettingsView />);
-    const button = await screen.findByRole("button", { name: /Отозвать/u });
-    if (!granted) {
-      getAll.mockResolvedValue({ origins: [] });
-    }
-    await user.click(button);
-    if (granted) {
-      await user.click(await screen.findByRole("button", { name: "Скопировать ошибку" }));
-      expect(await navigator.clipboard.readText()).toMatch(
-        /permissions\.remove\(judge\.example\).*false/u,
-      );
-      expect(button.isConnected).toBe(true);
-    } else {
-      await screen.findByText("Пока ни одного сайта");
-      expect(screen.queryByRole("alert")).toBeNull();
-    }
-  },
-);
+const removeRefused = async (granted: boolean) => {
+  const user = userEvent.setup();
+  remove.mockResolvedValue(false);
+  contains.mockResolvedValue(granted);
+  render(<SettingsView />);
+  const button = await screen.findByRole("button", { name: /Отозвать/u });
+  if (!granted) {
+    getAll.mockResolvedValue({ origins: [] });
+  }
+  await user.click(button);
+  return { button, user };
+};
+
+test("reports a refused removal when the permission remains", async () => {
+  const { button, user } = await removeRefused(true);
+  await user.click(await screen.findByRole("button", { name: "Скопировать ошибку" }));
+  expect(await navigator.clipboard.readText()).toMatch(
+    /permissions\.remove\(judge\.example\).*false/u,
+  );
+  expect(button.isConnected).toBe(true);
+});
+
+test("refreshes the list when another tab already removed access", async () => {
+  await removeRefused(false);
+  await screen.findByText("Пока ни одного сайта");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 
 test("a successful write to another setting or site cannot clear a failed banner write", async () => {
   const user = userEvent.setup();

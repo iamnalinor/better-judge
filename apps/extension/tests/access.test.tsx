@@ -351,8 +351,6 @@ test.each(["tabs.query", "scripting.executeScript"])(
     const text = await navigator.clipboard.readText();
     expect(text).toContain(operation);
     expect(text).not.toContain("private");
-    if (operation !== "tabs.query") {
-      expect(text).toContain("judge.example");
-    }
+    expect(text.includes("judge.example")).toBe(operation === "scripting.executeScript");
   },
 );

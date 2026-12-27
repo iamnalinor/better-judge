@@ -22,14 +22,14 @@ export type PageReport =
   | { readonly kind: "jury"; readonly url: string };
 
 export type ActivePage =
+  /** `url` leads to the participant page of the same contest. */
+  | (ParticipantPage & { readonly kind: "jury" })
   | (TabTarget & {
       readonly kind: "contest";
       /** The tab shows Better Judge now. */
       readonly isReplaced: boolean;
       readonly name: string;
     })
-  /** `url` leads to the participant page of the same contest. */
-  | ({ readonly kind: "jury" } & ParticipantPage)
   /** Pages closed to extensions: for good or until they load. */
   | { readonly kind: "loading" }
   | { readonly kind: "system" }

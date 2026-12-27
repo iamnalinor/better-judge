@@ -1,12 +1,12 @@
 import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { diagnostic } from "../domain/diagnostic.ts";
 import { Button } from "@better-judge/ui";
 
 import type { FoundPage } from "./active-contest.ts";
 
 import { appSearch } from "../domain/app-address.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
 import { hostPattern, judgeHost } from "../domain/judge-address.ts";
 import { AccessButton } from "../permissions/access-button.tsx";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";

@@ -115,10 +115,11 @@ const focusPrimary = (element: HTMLDivElement | null) => {
     return;
   }
   const focus = () => {
-    if (document.activeElement === document.body) {
-      const primary = element.querySelector<HTMLElement>("[data-primary]");
-      (primary ?? element.querySelector<HTMLElement>("input,button:not(:disabled),a"))?.focus();
+    if (document.activeElement !== document.body) {
+      return;
     }
+    const primary = element.querySelector<HTMLElement>("[data-primary]");
+    (primary ?? element.querySelector<HTMLElement>("input,button:not(:disabled),a"))?.focus();
   };
   const observer = new MutationObserver(focus);
   observer.observe(element, { childList: true, subtree: true });

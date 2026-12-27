@@ -6,8 +6,8 @@ import { Button, Field, TextInput } from "@better-judge/ui";
 import {
   type AddressProblem,
   CONTEST_SOLUTIONS,
-  type ParticipantPage,
   parseParticipantPage,
+  type ParticipantPage,
 } from "../domain/judge-address.ts";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";

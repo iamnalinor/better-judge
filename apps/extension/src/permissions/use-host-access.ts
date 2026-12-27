@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import type { InstanceRef } from "@better-judge/contract";
 
 import { diagnostic } from "../domain/diagnostic.ts";
-
 import { hostPattern } from "../domain/judge-address.ts";
 
 export type HostAccess = "checking" | "denied" | "granted" | { readonly failed: string };

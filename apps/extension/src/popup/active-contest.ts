@@ -54,13 +54,19 @@ const originalPathFor = (
   return source?.origin === origin && source.pathname === registration ? registration : entryPath;
 };
 
-export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
-  let tab;
+const checkPage = async <T>(operation: string, check: () => Promise<T>): Promise<T> => {
   try {
-    [tab] = await api.tabs.query({ active: true, currentWindow: true });
+    return await check();
   } catch (error) {
-    throw new Error(diagnostic("tabs.query", error));
+    throw new Error(diagnostic(operation, error), { cause: error });
   }
+};
+
+export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
+  const [tab] = await checkPage(
+    "tabs.query",
+    async () => await api.tabs.query({ active: true, currentWindow: true }),
+  );
   const source = URL.parse(tab?.url ?? "");
   if (tab?.id === undefined || (source !== null && isRestricted(source))) {
     return { kind: "system" };
@@ -68,13 +74,12 @@ export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
   if (tab.status === "loading") {
     return { kind: "loading" };
   }
-  let page;
-  try {
-    page = await (source === null ? hiddenPage(api, tab.id) : detectPage(api, tab.id));
-  } catch (error) {
-    const host = source === null ? "" : ` (${source.host})`;
-    throw new Error(diagnostic(`scripting.executeScript${host}`, error));
-  }
+  const host = source === null ? "" : ` (${source.host})`;
+  const tabId = tab.id;
+  const page = await checkPage(
+    `scripting.executeScript${host}`,
+    async () => await (source === null ? hiddenPage(api, tabId) : detectPage(api, tabId)),
+  );
   return page.kind === "contest"
     ? { ...page, originalPath: originalPathFor(source, page.address) }
     : page;
