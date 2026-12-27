@@ -85,7 +85,7 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
          Object.entries(localStorage), Object.entries(sessionStorage), location.href]);`,
   );
   if (typeof stored !== "string" || !Array.isArray(JSON.parse(stored))) {
-    throw new Error("Missing storage snapshot");
+    throw new TypeError("Missing storage snapshot");
   }
   expect(
     hasStoredSession(stored) || manifest.users.some((user) => stored.includes(user.password)),

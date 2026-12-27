@@ -19,7 +19,6 @@ const PERMISSIONS = {
   firefox: ["activeTab", "declarativeNetRequestWithHostAccess", "scripting", "storage"],
 } as const;
 const HOSTS = ["https://contest.solutions/*"];
-// eslint-disable-next-line sonarjs/no-clear-text-protocols -- The expected value of the manifest, not an address to call.
 const OPTIONAL_HOSTS = [
   "http://localhost/*",
   "http://127.0.0.1/*",

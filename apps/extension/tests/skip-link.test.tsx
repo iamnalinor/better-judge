@@ -24,7 +24,7 @@ test.each([
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("link"));
     await user.keyboard("{Enter}");
-    expect(document.activeElement?.id).toBe("main-content");
+    expect(document.activeElement).toHaveProperty("id", "main-content");
     expect(location.href).toBe(href);
     expect(router.state.location.pathname).toBe("/contests/7");
   } finally {

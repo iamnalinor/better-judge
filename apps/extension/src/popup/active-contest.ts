@@ -20,6 +20,16 @@ export type ActiveTabApi = {
   };
 };
 
+/** The error crosses from the page, so it can arrive as a plain object with a message. */
+const injectionError = (error: unknown): Error => {
+  if (error instanceof Error) {
+    return error;
+  }
+  const reason =
+    typeof error === "object" && error !== null && "message" in error ? error.message : error;
+  return new Error(typeof reason === "string" ? reason : "Unknown error");
+};
+
 export const detectContest = async (
   api: Pick<ActiveTabApi, "scripting">,
   tabId: number,
@@ -29,7 +39,7 @@ export const detectContest = async (
     target: { tabId },
   });
   if (injection?.error !== undefined) {
-    throw injection.error instanceof Error ? injection.error : new Error(String(injection.error));
+    throw injectionError(injection.error);
   }
   const search = injection?.result;
   const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
@@ -38,10 +48,13 @@ export const detectContest = async (
 
 export type ActiveContest = Intent & { readonly originalPath: string };
 
+/** Browsers refuse scripts on their own pages: that is no contest, not a failure. */
+const isWebPage = (url: string | undefined): boolean => url === undefined || /^https?:/u.test(url);
+
 /** Looks for a contest in the active tab, which `activeTab` opens for the popup. */
 export const findActiveContest = async (api: ActiveTabApi): Promise<ActiveContest | undefined> => {
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id === undefined) {
+  if (tab?.id === undefined || !isWebPage(tab.url)) {
     return undefined;
   }
   const address = await detectContest(api, tab.id);

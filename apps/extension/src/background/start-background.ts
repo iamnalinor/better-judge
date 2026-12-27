@@ -4,7 +4,12 @@ import { appSearch } from "../domain/app-address.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { parseMessage } from "../domain/messages.ts";
 import { type ActiveTabApi, detectContest } from "../popup/active-contest.ts";
-import { hasNewIntent, type IntentStorage, readIntents } from "../storage/connection-intent.ts";
+import {
+  hasNewIntent,
+  type Intent,
+  type IntentStorage,
+  readIntents,
+} from "../storage/connection-intent.ts";
 import { type RegistrationApi, syncBannerScript } from "./banner-registration.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
@@ -67,27 +72,31 @@ const openApp = async (api: BackgroundApi, address: JudgeAddress): Promise<void>
 };
 
 /** A changed or closed tab no longer authorizes opening the old contest. */
+const isStillShown = async (api: BackgroundApi, { address, tabId }: Intent): Promise<boolean> => {
+  const { url = "" } = await api.tabs.get(tabId);
+  if (URL.parse(url)?.origin !== address.instance.origin) {
+    return false;
+  }
+  const current = await detectContest(api, tabId);
+  return current !== undefined && appSearch(current) === appSearch(address);
+};
+
+/** Opens each contest that now has access, at most one per tab. */
 const finishConnections = async (
   api: BackgroundApi,
   onError: (error: unknown) => void,
 ): Promise<void> => {
   const opened = new Set<number>();
-  for (const { key, address, tabId } of await readIntents(api)) {
+  const intents = await readIntents(api);
+  for (const { key, address, tabId } of intents) {
     try {
-      if (!(await api.permissions.contains({ origins: [hostPattern(address.instance)] }))) {
+      const origins = [hostPattern(address.instance)];
+      if (!(await api.permissions.contains({ origins }))) {
         continue;
       }
       await api.storage.session.remove(key);
-      if (opened.has(tabId)) {
-        continue;
-      }
-      const { url = "" } = await api.tabs.get(tabId);
-      if (URL.parse(url)?.origin !== address.instance.origin) {
-        continue;
-      }
-      const current = await detectContest(api, tabId);
-      if (current !== undefined && appSearch(current) === appSearch(address)) {
-        await openApp(api, current);
+      if (!opened.has(tabId) && (await isStillShown(api, { address, tabId }))) {
+        await openApp(api, address);
         opened.add(tabId);
       }
     } catch (error) {

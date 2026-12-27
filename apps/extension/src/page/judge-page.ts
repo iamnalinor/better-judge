@@ -52,8 +52,8 @@ const visibleContestId = (page: Document, url: URL): null | string | undefined =
   if (values.size === 0) {
     return undefined;
   }
-  const [value] = values;
-  return values.size === 1 ? (parseContestId(value ?? "") ?? null) : null;
+  const [value = ""] = values;
+  return values.size === 1 ? (parseContestId(value) ?? null) : null;
 };
 
 const recall = (memory: Memory, entry: string, name: string): string | undefined => {

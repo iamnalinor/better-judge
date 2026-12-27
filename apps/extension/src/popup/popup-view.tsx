@@ -131,7 +131,7 @@ const NoContest = () => (
 export const PopupView = () => {
   const [backgroundFailure, setBackgroundFailure] = useState<string>();
   const [found, setFound] = useState<
-    undefined | "searching" | ActiveContest | { readonly failed: string }
+    "searching" | ActiveContest | undefined | { readonly failed: string }
   >("searching");
   useEffect(() => {
     const search = async (): Promise<void> => {

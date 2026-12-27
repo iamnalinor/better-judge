@@ -15,7 +15,7 @@ const readIcon = async (size: number, url: string): Promise<ImageData> => {
 
 /** These declarative events are callback-only. lastError exists only inside the callback. */
 export const updateIconRules = async (
-  runtime: { readonly lastError?: { readonly message?: string | undefined } | undefined },
+  runtime: { readonly lastError?: undefined | { readonly message?: string | undefined } },
   apply: (done: () => void) => void,
 ): Promise<void> => {
   await new Promise<void>((resolve, reject) => {

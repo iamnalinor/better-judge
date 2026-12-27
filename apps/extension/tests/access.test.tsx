@@ -101,71 +101,79 @@ test("an unverified deep link cannot offer a host permission", async () => {
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-test.each([
-  "query",
-  "inject",
-  "script",
-  "contains",
-  "request",
-  "save",
-  "open",
-  "background",
-] as const)("shows and copies the concrete %s failure", async (stage) => {
-  const user = userEvent.setup();
-  const reason = `${stage} failed`;
-  const error = new Error(
-    `${reason} https://judge.example/client?SID=private password=secret token=private EJSID=secret\nCookie: abc=private\nAuthorization: Bearer private`,
-  );
-  query.mockResolvedValue([{ id: 1 }]);
-  executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
-  contains.mockResolvedValue(stage === "open");
-  switch (stage) {
-    case "query":
-      query.mockRejectedValue(error);
-      break;
-    case "inject":
-      executeScript.mockRejectedValue(error);
-      break;
-    case "script":
-      executeScript.mockResolvedValue([{ error }]);
-      break;
-    case "contains":
-      contains.mockRejectedValue(error);
-      break;
-    case "request":
-      request.mockRejectedValue(error);
-      break;
-    case "save":
-      set.mockRejectedValue(error);
-      request.mockResolvedValue(true);
-      break;
-    case "open":
-      sendMessage.mockResolvedValueOnce(true).mockResolvedValue({ error: error.message });
-      break;
-    case "background":
-      sendMessage.mockResolvedValue({ error: error.message });
-      break;
-  }
-  render(
-    stage === "contains" ? (
-      <AppRoot parsed={parseAppAddress(search("https://judge.example"))} />
-    ) : (
-      <PopupView />
-    ),
-  );
-  if (stage === "open" || stage === "request" || stage === "save") {
-    await user.click(
-      await screen.findByRole("button", {
-        name: stage === "open" ? "Открыть в Better Judge" : "Разрешить и открыть",
-      }),
+const failures: Record<string, (error: Error) => void> = {
+  query: (error) => {
+    query.mockRejectedValue(error);
+  },
+  inject: (error) => {
+    executeScript.mockRejectedValue(error);
+  },
+  script: (error) => {
+    executeScript.mockResolvedValue([{ error }]);
+  },
+  "plain script": ({ message }) => {
+    executeScript.mockResolvedValue([{ error: { message } }]);
+  },
+  contains: (error) => {
+    contains.mockRejectedValue(error);
+  },
+  request: (error) => {
+    request.mockRejectedValue(error);
+  },
+  save: (error) => {
+    set.mockRejectedValue(error);
+    request.mockResolvedValue(true);
+  },
+  open: ({ message }) => {
+    sendMessage.mockResolvedValueOnce(true).mockResolvedValue({ error: message });
+  },
+  background: ({ message }) => {
+    sendMessage.mockResolvedValue({ error: message });
+  },
+};
+
+test.each(Object.entries(failures))(
+  "shows and copies the concrete %s failure",
+  async (stage, fail) => {
+    const user = userEvent.setup();
+    const reason = `${stage} failed`;
+    const error = new Error(
+      `${reason} https://judge.example/client?SID=private password=secret token=private EJSID=secret\nCookie: abc=private\nAuthorization: Bearer private`,
     );
-  }
-  const alert = await screen.findByRole("alert");
-  const text = alert.querySelector("code")?.textContent;
-  expect(text).toContain(reason);
-  expect(text).not.toMatch(/secret|private/u);
-  await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-  expect(await navigator.clipboard.readText()).toBe(text);
+    query.mockResolvedValue([{ id: 1 }]);
+    executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
+    contains.mockResolvedValue(stage === "open");
+    fail(error);
+    render(
+      stage === "contains" ? (
+        <AppRoot parsed={parseAppAddress(search("https://judge.example"))} />
+      ) : (
+        <PopupView />
+      ),
+    );
+    if (["open", "request", "save"].includes(stage)) {
+      await user.click(
+        await screen.findByRole("button", {
+          name: stage === "open" ? "Открыть в Better Judge" : "Разрешить и открыть",
+        }),
+      );
+    }
+    const alert = await screen.findByRole("alert");
+    const text = alert.querySelector("code")?.textContent;
+    expect(text).toContain(reason);
+    expect(text).not.toMatch(/secret|private/u);
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(text);
+  },
+);
+
+test("a page of the browser itself is not a failure", async () => {
+  query.mockResolvedValue([{ id: 1, url: "chrome://extensions/" }]);
+  executeScript.mockRejectedValue(new Error("Cannot access a chrome:// URL"));
+  render(<PopupView />);
+  await screen.findByText("Контест не найден");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(executeScript).not.toHaveBeenCalled();
 });
 
 test("a refusal is distinct from a request failure and clears its own intent", async () => {

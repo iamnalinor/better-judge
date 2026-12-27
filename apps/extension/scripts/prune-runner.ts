@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, unlinkSync } from "node:fs";
+import { readdirSync, readFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 
@@ -9,7 +9,8 @@ export const pruneRunner = (directory: string): void => {
   const chunks = new Set(
     ["native", "python"].flatMap((engine) => {
       const file = path.join(directory, `${engine}.json`);
-      return Object.values(manifest.parse(JSON.parse(readFileSync(file, "utf8")))).flat();
+      const engines = manifest.parse(JSON.parse(readFileSync(file, "utf8")));
+      return Object.values(engines).flat();
     }),
   );
   for (const file of readdirSync(directory)) {

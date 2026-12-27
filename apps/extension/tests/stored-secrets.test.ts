@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+// eslint-disable-next-line import-x/no-relative-packages -- The browser tests own this check and cannot run unit tests.
 import { hasStoredSession } from "../../../e2e/extension/stored-secrets.ts";
 
 test.each([

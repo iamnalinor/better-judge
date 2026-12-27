@@ -35,7 +35,8 @@ export const safeDiagnostic = (error: unknown, request?: HttpRequest): string =>
     /(\bhttps?:\/\/[^\s?#]*)[?#]\S*/giu,
     "$1",
   );
-  for (const secret of request === undefined ? [] : requestSecrets(request)) {
+  const secrets = request === undefined ? [] : requestSecrets(request);
+  for (const secret of secrets) {
     text = text.replaceAll(secret, "[скрыто]");
   }
   return redactDiagnosticSecrets(text);

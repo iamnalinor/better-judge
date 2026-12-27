@@ -25,17 +25,18 @@ export default defineUnlistedScript(() => {
   }
   const remove = (message: unknown): void => {
     if (
-      typeof message === "object" &&
-      message !== null &&
-      "type" in message &&
-      message.type === "remove-banner" &&
-      "origins" in message &&
-      Array.isArray(message.origins) &&
-      message.origins.includes(hostPattern(address.instance))
+      typeof message !== "object" ||
+      message === null ||
+      !("type" in message) ||
+      message.type !== "remove-banner" ||
+      !("origins" in message) ||
+      !Array.isArray(message.origins) ||
+      !message.origins.includes(hostPattern(address.instance))
     ) {
-      banner.remove();
-      browser.runtime.onMessage.removeListener(remove);
+      return;
     }
+    banner.remove();
+    browser.runtime.onMessage.removeListener(remove);
   };
   browser.runtime.onMessage.addListener(remove);
 });

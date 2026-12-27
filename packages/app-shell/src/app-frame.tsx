@@ -27,10 +27,11 @@ export const AppFrame = ({ after, children, contestId }: AppFrameProps) => {
         href="#main-content"
         onClick={(event) => {
           const main = mainRef.current;
-          if (main !== null) {
-            event.preventDefault();
-            main.focus();
+          if (main === null) {
+            return;
           }
+          event.preventDefault();
+          main.focus();
         }}
       >
         Перейти к содержимому

@@ -31,6 +31,7 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     ["action", { action: {} }],
     ["background", { background: {} }],
     ["background", { background: { service_worker: "missing.js", scripts: ["missing.js"] } }],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- The wide access that the check must reject.
     ["optional_host_permissions", { optional_host_permissions: ["https://*/*", "http://*/*"] }],
     ["permissions", { permissions: ["activeTab", "cookies"] }],
     ["extension_pages", { content_security_policy: { extension_pages: "script-src 'self'" } }],
@@ -54,7 +55,7 @@ test.each(["unsafe-eval", "unsafe-inline", "allow-same-origin"])(
     const manifest = built("chrome");
     const policy = manifest.content_security_policy;
     if (typeof policy !== "object" || typeof policy.sandbox !== "string") {
-      throw new Error("Missing sandbox policy");
+      throw new TypeError("Missing sandbox policy");
     }
     expect(policy.sandbox).not.toContain("unsafe-inline");
     const changed = {

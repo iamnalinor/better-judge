@@ -63,6 +63,7 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
   useEffect(() => {
     const { app, dispose } = createJudgeApp(address.instance);
     const router = createRouter(address);
+    // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
     setScreens({ app, router });
     return () => {
       router.dispose();

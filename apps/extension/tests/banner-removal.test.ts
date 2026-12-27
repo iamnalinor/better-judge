@@ -28,5 +28,5 @@ test("an injected script removes only its own revoked banner without dismissing 
   remove?.({ type: "remove-banner", origins: ["https://judge.example/*"] });
   expect(banner?.isConnected).toBe(false);
   expect(removeListener).toHaveBeenCalledExactlyOnceWith(remove);
-  expect(sessionStorage.length).toBe(0);
+  expect(sessionStorage).toHaveLength(0);
 });

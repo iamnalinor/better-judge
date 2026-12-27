@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/prefer-global-this -- In Marionette `globalThis` is the sandbox of the driver, not the window. */
 /** Self-contained: both Playwright and Marionette run this in the sandbox's own window. */
 export const sandboxAccess = async () => {
   type Extension = {
@@ -14,18 +15,18 @@ export const sandboxAccess = async () => {
       api?.storage !== undefined ||
       api?.tabs !== undefined,
   );
-  let hasStorage = false;
-  try {
-    hasStorage = window.localStorage.length >= 0;
-  } catch (error) {
-    if (
-      typeof error !== "object" ||
-      error === null ||
-      !("name" in error) ||
-      error.name !== "SecurityError"
-    ) {
+  /** Compares names: the driver runs this in another realm, where `instanceof` does not work. */
+  // eslint-disable-next-line unicorn/consistent-function-scoping -- Only the source of this function reaches the browser.
+  const expectError = (error: unknown, name: string): void => {
+    if (typeof error !== "object" || error === null || !("name" in error) || error.name !== name) {
       throw error;
     }
+  };
+  let hasStorage = false;
+  try {
+    hasStorage = "length" in window.localStorage;
+  } catch (error) {
+    expectError(error, "SecurityError");
   }
   // An otherwise valid data URL exercises connect-src without contacting a server.
   let canFetch = false;
@@ -33,17 +34,11 @@ export const sandboxAccess = async () => {
     await window.fetch("data:text/plain,better-judge-csp-probe");
     canFetch = true;
   } catch (error) {
-    if (
-      typeof error !== "object" ||
-      error === null ||
-      !("name" in error) ||
-      error.name !== "TypeError"
-    ) {
-      throw error;
-    }
+    expectError(error, "TypeError");
   }
   return { origin: window.origin, hasExtensionAccess, hasStorage, canFetch };
 };
+/* eslint-enable unicorn/prefer-global-this -- The rest runs in Node. */
 
 export const ISOLATED = {
   origin: "null",
