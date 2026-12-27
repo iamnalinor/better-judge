@@ -161,13 +161,13 @@ describe("open tabs", () => {
 
   test("never checks access for an insecure tab or a stored insecure address", async () => {
     const { api, tabs, session } = start();
-    const contains = vi.spyOn(api.permissions, "contains");
+    const hasAccess = vi.spyOn(api.permissions, "contains");
     tabs.push({ id: 1, url: client.replace("https:", "http:") });
     const instance = { ...address.instance, origin: "http://judge.example" };
     await saveIntent(api, { address: { instance }, tabId: 1 });
     api.runtime.onStartup.emit();
     await settle();
-    expect(contains).not.toHaveBeenCalled();
+    expect(hasAccess).not.toHaveBeenCalled();
     expect(session.size).toBe(0);
   });
 

@@ -1,7 +1,7 @@
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
-import { checkInjection, type Injections } from "../injection-result.ts";
 import { hostPattern, judgeInstance } from "../domain/judge-address.ts";
+import { checkInjection, type Injections } from "../injection-result.ts";
 
 type Target = { readonly tabId: number };
 type Tab = {

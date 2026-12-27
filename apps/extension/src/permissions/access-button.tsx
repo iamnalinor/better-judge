@@ -1,5 +1,6 @@
-import { browser } from "@wxt-dev/browser";
 import type { ReactNode } from "react";
+
+import { browser } from "@wxt-dev/browser";
 
 import type { InstanceRef } from "@better-judge/contract";
 

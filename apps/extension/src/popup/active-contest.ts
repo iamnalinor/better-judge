@@ -1,8 +1,8 @@
 import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { Intent } from "../storage/connection-intent.ts";
 
-import { checkInjection, type Injections } from "../injection-result.ts";
 import { type ActivePage, parsePageReport } from "../domain/page-report.ts";
+import { checkInjection, type Injections } from "../injection-result.ts";
 
 export type ActiveTabApi = {
   readonly scripting: {

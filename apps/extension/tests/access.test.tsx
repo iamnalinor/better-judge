@@ -206,7 +206,7 @@ test("a page of the browser itself is not a failure", async () => {
 
 test("a failed write stays visible after access was granted and the prompt unmounted", async () => {
   const user = userEvent.setup();
-  const saved = Promise.withResolvers<void>();
+  const saved = Promise.withResolvers<undefined>();
   api.set.mockReturnValueOnce(saved.promise);
   api.request.mockResolvedValue(true);
   api.contains.mockResolvedValueOnce(false).mockResolvedValue(true);
