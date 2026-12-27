@@ -14,11 +14,16 @@ type Sender = {
 
 export const sendTabCommand = async (
   api: Sender,
-  { address, documentId, token, tabId }: TabTarget,
+  { address, documentId, token, tabId, writer }: TabTarget,
   action: { type: "replace"; requestId?: string; expiresAt?: number } | { type: "return-to-site" },
 ): Promise<void> => {
   const options = documentId === undefined ? { frameId: 0 } : { documentId };
-  const command = { ...action, token, search: appSearch(address) };
+  const command = {
+    ...action,
+    token,
+    search: appSearch(address),
+    ...(action.type === "return-to-site" && writer !== undefined && { writer }),
+  };
   if ((await api.tabs.sendMessage(tabId, command, options)) !== true) {
     throw new Error(`tabs.sendMessage(${action.type}): target unavailable`);
   }

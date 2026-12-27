@@ -262,7 +262,10 @@ const hasAppliedCommand = (search: unknown, shouldReturn: boolean): boolean => {
 const delivered = new Set<string>();
 const hasAcceptedCommand = (message: Readonly<Record<string, unknown>>): boolean => {
   const { requestId, expiresAt, token: documentToken, search, type } = message;
-  if (documentToken !== pageState.token) {
+  if (
+    documentToken !== pageState.token ||
+    (type === "return-to-site" && message["writer"] !== pageState.writer)
+  ) {
     return false;
   }
   if (typeof requestId !== "string") {

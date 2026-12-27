@@ -111,6 +111,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     runtime: {
       getURL: (path: string) => `${EXTENSION_URL}${path}`,
       id: "better-judge",
+      sendMessage: async (_message: unknown): Promise<unknown> => await reply(true),
       onInstalled: createEvent<[]>(),
       onMessage: createEvent<
         [

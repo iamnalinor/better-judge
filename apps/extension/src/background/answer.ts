@@ -2,6 +2,7 @@ import { type ExtensionApi, installConnectionRules } from "@better-judge/transpo
 
 import type { Answer, ParsedMessage } from "../domain/messages.ts";
 
+import { hasAcknowledged } from "../background-reply.ts";
 import { appSearch, parseAppAddress } from "../domain/app-address.ts";
 import { parseFilledLogin } from "../domain/filled-login.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
@@ -32,22 +33,48 @@ const isJudgeTab = (
   return url?.origin === origin && url.pathname === entryPath;
 };
 
+/** A stuck storage backend must not trap a participant or bypass the live guard. */
+const waitForWrites = async (tasks: Promise<void>[]): Promise<void> => {
+  if (tasks.length === 0) {
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 2000);
+  });
+  try {
+    await Promise.race([Promise.allSettled(tasks), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+type Runtime = {
+  readonly getURL: (path: string) => string;
+  readonly sendMessage: (message: unknown) => Promise<unknown>;
+};
+
 /** Snapshot only writes the background has already accepted from this tab. */
-const trackWrites = (write: Actions["write"]) => {
+const trackWrites = (write: Actions["write"], runtime: Runtime) => {
   const pending = new Map<Promise<void>, number | undefined>();
   return async (
     message: Extract<ParsedMessage, { type: "app-write" | "flush-app" }>,
     tab: Sender["tab"],
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     if (message.type === "flush-app") {
       const tasks = [...pending].filter(([, id]) => id === message.tabId).map(([task]) => task);
-      await Promise.allSettled(tasks);
-      return;
+      await waitForWrites(tasks);
+      // A restarted background has no record of earlier refusals. Ask the live document.
+      return (
+        message.writer === undefined ||
+        hasAcknowledged(await runtime.sendMessage({ type: "is-saved", writer: message.writer }))
+      );
     }
     const task = write(message.name, message.value, message.writer);
     pending.set(task, tab?.id);
     try {
       await task;
+      return true;
     } finally {
       pending.delete(task);
     }
@@ -55,10 +82,10 @@ const trackWrites = (write: Actions["write"]) => {
 };
 
 export const createAnswer = (
-  api: ExtensionApi & { readonly runtime: { readonly getURL: (path: string) => string } },
+  api: ExtensionApi & { readonly runtime: Runtime },
   actions: Actions,
 ): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
-  const handleWrite = trackWrites(actions.write);
+  const hasSaved = trackWrites(actions.write, api.runtime);
   const hasUpdatedRules = async (origin: string, { tab, url = "" }: Sender): Promise<boolean> => {
     const parsed = parseAppAddress(new URL(url).search);
     if (
@@ -100,8 +127,7 @@ export const createAnswer = (
     switch (message.type) {
       case "flush-app":
       case "app-write": {
-        await handleWrite(message, sender.tab);
-        return true;
+        return await hasSaved(message, sender.tab);
       }
       case "take-login":
       case "embed": {

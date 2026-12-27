@@ -8,12 +8,14 @@ export type TabTarget = {
   readonly address: JudgeAddress;
   readonly token: string;
   readonly documentId?: string;
+  readonly writer?: string;
 };
 
 export type PageReport =
   | null
   | {
       readonly kind: "contest";
+      readonly writer?: string;
       readonly isReplaced: boolean;
       readonly name: string;
       readonly search: string;
@@ -37,12 +39,17 @@ export type ActivePage =
 
 const hasToken = (token: unknown): token is string => typeof token === "string" && token !== "";
 
+const juryPage = (url: string): ActivePage => {
+  const page = parseParticipantPage(url);
+  return "problem" in page ? { kind: "unknown" } : { kind: "jury", ...page };
+};
+
 /** The report comes from a page, so its addresses are checked like any other input. */
 export const parsePageReport = (report: unknown, tabId: number): ActivePage => {
   if (!isRecord(report)) {
     return { kind: "unknown" };
   }
-  const { isReplaced, kind, token, name, search, url } = report;
+  const { isReplaced, kind, token, name, search, url, writer } = report;
   if (
     kind === "contest" &&
     typeof search === "string" &&
@@ -55,17 +62,12 @@ export const parsePageReport = (report: unknown, tabId: number): ActivePage => {
           kind: "contest",
           address: parsed.address,
           isReplaced: isReplaced === true,
+          ...(hasToken(writer) && { writer }),
           name,
           tabId,
           token,
         }
       : { kind: "unknown" };
   }
-  if (kind === "jury" && typeof url === "string") {
-    const page = parseParticipantPage(url);
-    if (!("problem" in page)) {
-      return { kind: "jury", ...page };
-    }
-  }
-  return { kind: "unknown" };
+  return kind === "jury" && typeof url === "string" ? juryPage(url) : { kind: "unknown" };
 };

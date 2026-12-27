@@ -47,6 +47,7 @@ beforeEach(() => {
     '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
 });
 afterEach(() => {
+  hasFlushed.mockReset().mockResolvedValue(true);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -108,6 +109,11 @@ test("stale popup commands cannot open a reload or close another contest", () =>
   expect(reply).toHaveBeenLastCalledWith(false);
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   history.replaceState(history.state, "", "#/contests/7");
+  pageState.writer = "reopened";
+  handleTabMessage({ ...message, type: "return-to-site", writer: "old" }, {}, reply);
+  expect(reply).toHaveBeenLastCalledWith(false);
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  pageState.writer = undefined;
   handleTabMessage({ ...message, type: "return-to-site" }, {}, reply);
   expect(reply).toHaveBeenLastCalledWith(true);
 });
@@ -158,6 +164,36 @@ test("only the inserted frame can renew its login handshake after ready", () => 
   expect(askForLogin("reload")).not.toHaveBeenCalled();
 });
 
+test("manual return asks the live frame after flushing and only leaves on confirmation", async () => {
+  const close = vi.spyOn(globalThis, "close").mockImplementation(() => undefined);
+  const hasConfirmed = vi
+    .spyOn(globalThis, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  const current = { ...target, writer: "frame" };
+  hasSent.mockClear().mockResolvedValue(true);
+  hasFlushed.mockClear().mockResolvedValueOnce(false);
+  await returnToSite(current);
+  expect(hasFlushed.mock.calls).toEqual([
+    [{ type: "flush-app", tabId: target.tabId, writer: current.writer }],
+  ]);
+  expect(hasConfirmed).toHaveBeenCalledExactlyOnceWith("Есть несохранённые изменения. Всё равно уйти?");
+  expect(hasSent).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+  hasFlushed.mockResolvedValueOnce(false);
+  await returnToSite(current);
+  expect(hasConfirmed).toHaveBeenCalledTimes(2);
+  expect(hasSent).toHaveBeenCalledExactlyOnceWith(
+    target.tabId,
+    { ...message, type: "return-to-site", writer: current.writer },
+    { frameId: 0 },
+  );
+  expect(close).toHaveBeenCalledOnce();
+  await returnToSite(current);
+  expect(hasConfirmed).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
 test("a late banner cannot cover the app and revocation restores the site without a banner", async () => {
   history.replaceState(null, "", "/new-client?contest_id=7");
   const pending = offerApp(address);
@@ -190,24 +226,6 @@ test("a replacement form cannot be returned as the wrong contest", () => {
     `${location.origin}/new-client?contest_id=9#better-judge-return`,
   );
 });
-
-test("manual return waits for accepted writes with a deadline", async () => {
-  vi.useFakeTimers();
-  try {
-    vi.spyOn(globalThis, "close").mockImplementation(() => undefined);
-    hasSent.mockClear().mockResolvedValue(true);
-    hasFlushed.mockReturnValueOnce(new Promise(() => undefined));
-    const returning = returnToSite(target);
-    await vi.advanceTimersByTimeAsync(500);
-    expect(hasSent).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1500);
-    await returning;
-    expect(hasSent).toHaveBeenCalledOnce();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 test("sign-in form with mismatched action does not transfer credentials", async () => {
   const { readSignInForm } = await import("../src/page/sign-in-form.ts");
   history.replaceState(null, "", "/new-client?contest_id=7");
@@ -245,11 +263,9 @@ test("a stale pageshow check-page-access response cannot revoke a revived script
   const staleCheck = Promise.withResolvers<boolean>();
   hasFlushed.mockReturnValueOnce(staleCheck.promise);
   globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  handleTabMessage(
-    { type: "revoke", pattern: `${location.protocol}//${location.hostname}/*` },
-    {},
-    vi.fn(),
-  );
+  hasFlushed.mockResolvedValueOnce(false);
+  handleTabMessage({ type: "revoke" }, {}, vi.fn());
+  await Promise.resolve();
   watchBanner();
   await offerApp(address);
   expect(document.querySelector("better-judge-banner")).not.toBeNull();

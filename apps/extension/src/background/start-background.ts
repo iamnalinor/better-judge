@@ -31,6 +31,7 @@ export type BackgroundApi = ConnectionApi &
     readonly runtime: {
       readonly getURL: (path: string) => string;
       readonly id: string;
+      readonly sendMessage: (message: unknown) => Promise<unknown>;
       readonly onInstalled: Event<() => void>;
       readonly onMessage: Event<
         (message: unknown, sender: Sender, respond: (answer: Answer) => void) => boolean

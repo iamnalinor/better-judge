@@ -150,3 +150,33 @@ test("broad access covers a concrete sign-in and is rechecked for the sending pa
   expect(await send(api, "check-page-access", page)).toEqual([[false]]);
   expect(hasPermission).toHaveBeenLastCalledWith({ origins: [PATTERN] });
 });
+
+test("only the popup can query the saved state of a live writer after the background wakes", async () => {
+  const { api } = start();
+  const ask = vi.spyOn(api.runtime, "sendMessage").mockResolvedValueOnce(false);
+  const message = { type: "flush-app", tabId: TAB.id, writer: "document" };
+  expect(await send(api, message, { url: api.runtime.getURL("/app.html") })).toBe("ignored");
+  expect(await send(api, message)).toEqual([[false]]);
+  expect(ask).toHaveBeenCalledExactlyOnceWith({ type: "is-saved", writer: "document" });
+  expect(await send(api, message)).toEqual([[true]]);
+  ask.mockResolvedValueOnce(undefined);
+  expect(await send(api, message)).toEqual([
+    [{ error: expect.stringContaining("could not answer") as unknown }],
+  ]);
+});
+
+test("a stalled save has a deadline but must not bypass an existing guard", async () => {
+  const { api } = start();
+  const ask = vi.spyOn(api.runtime, "sendMessage").mockResolvedValueOnce(false);
+  const pending = Promise.withResolvers<undefined>();
+  vi.spyOn(api.storage.local, "set").mockReturnValueOnce(pending.promise);
+  const app = { url: api.runtime.getURL("/app.html"), tab: TAB, frameId: 2 };
+  await send(api, { type: "app-write", writer: "a", name: "bj:draft:1", value: "private" }, app);
+  const result = await send(api, { type: "flush-app", tabId: TAB.id, writer: "a" });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ask).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(result).toEqual([[false]]);
+  pending.resolve(undefined);
+  await settle();
+});

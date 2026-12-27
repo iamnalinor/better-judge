@@ -21,6 +21,7 @@ import { THEME_KEY } from "../../domain/app-keys.ts";
 import { publicRoute } from "../../domain/app-route.ts";
 import { askBackground } from "../../domain/ask-background.ts";
 import { diagnostic } from "../../domain/diagnostic.ts";
+import { isRecord } from "../../domain/messages.ts";
 import { reportStartupError } from "../../startup-error.ts";
 import { openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
@@ -31,6 +32,7 @@ if (container === null) {
   throw new Error("Root container #root not found");
 }
 
+const writer = crypto.randomUUID();
 const parsed = parseAppAddress(location.search);
 const search = parsed.kind === "ok" ? appSearch(parsed.address) : "";
 history.replaceState(null, "", location.pathname + search + (publicRoute(location.hash) ?? ""));
@@ -61,9 +63,10 @@ const warnBeforeLeaving = (event: BeforeUnloadEvent): void => {
 
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
-  const writer = crypto.randomUUID();
+  let hasUnsaved = false;
   const local = await openAppStorage(browser, {
     onUnsaved: (active) => {
+      hasUnsaved = active;
       if (active) {
         window.addEventListener("beforeunload", warnBeforeLeaving);
       } else {
@@ -77,6 +80,18 @@ const installStorage = async (): Promise<void> => {
       await askBackground({ type: "app-write", name, value, writer });
     },
   });
+  if (isEmbedded) {
+    browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+      if (
+        sender.id === browser.runtime.id &&
+        isRecord(message) &&
+        message["type"] === "is-saved" &&
+        message["writer"] === writer
+      ) {
+        respond(!hasUnsaved);
+      }
+    });
+  }
   Object.defineProperties(globalThis, {
     localStorage: { configurable: true, value: local },
     ...(isEmbedded && { sessionStorage: { configurable: true, value: createMemoryStorage() } }),
@@ -93,7 +108,7 @@ const start = async (): Promise<void> => {
     const filled =
       parsed.kind === "ok" &&
       (await isFrameAllowed(parsed.address)) &&
-      (await takeFilledLogin(parsed.address));
+      (await takeFilledLogin(parsed.address, writer));
     if (filled === false) {
       // Any page can insert the app. That is not a failure of the extension to report.
       fail();

@@ -21,7 +21,7 @@ export type ExtensionMessage =
   | { readonly type: "embed"; readonly search: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "first-sign-in"; readonly pattern: string }
-  | { readonly type: "flush-app"; readonly tabId: number }
+  | { readonly type: "flush-app"; readonly tabId: number; readonly writer?: string }
   | { readonly type: "has-access"; readonly origins: string[] }
   | {
       readonly type: "setting";
@@ -50,8 +50,10 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
-  "flush-app": ({ tabId }: Fields) =>
-    typeof tabId === "number" ? { type: "flush-app", tabId } : undefined,
+  "flush-app": ({ tabId, writer }: Fields) =>
+    typeof tabId === "number" && (writer === undefined || typeof writer === "string")
+      ? { type: "flush-app", tabId, ...(writer !== undefined && { writer }) }
+      : undefined,
   "app-write": ({ name, value, writer }: Fields) =>
     typeof writer === "string" &&
     writer !== "" &&

@@ -2,14 +2,21 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
-const { sendMessage, connected } = vi.hoisted(() => ({
+type Listener = (
+  message: unknown,
+  sender: { id: string },
+  respond: (isSaved: boolean) => void,
+) => void;
+const { addListener, sendMessage, connected, takeFilledLogin } = vi.hoisted(() => ({
   sendMessage: vi.fn<() => Promise<unknown>>(),
   connected: vi.fn(),
+  addListener: vi.fn<(listen: Listener) => void>(),
+  takeFilledLogin: vi.fn<(address: unknown, writer: string) => void>(),
 }));
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
-    runtime: { sendMessage },
+    runtime: { id: "extension", sendMessage, onMessage: { addListener } },
     storage: { local: { get: vi.fn().mockResolvedValue({}), onChanged: { addListener: vi.fn() } } },
   },
 }));
@@ -17,7 +24,7 @@ vi.mock("../src/styles.css", () => ({}));
 vi.mock("../src/app/embedding.ts", () => ({
   isEmbedded: true,
   connectToPage: connected,
-  takeFilledLogin: vi.fn(),
+  takeFilledLogin,
   isFrameAllowed: vi.fn().mockResolvedValue(true),
   notifyPage: vi.fn(),
 }));
@@ -42,6 +49,15 @@ test("the app guards refused content without a panel and copies unrelated failur
   await vi.waitFor(() => {
     expect(connected).toHaveBeenCalledOnce();
   });
+  const writer = takeFilledLogin.mock.calls[0]?.[1];
+  expect(writer).toBeTruthy();
+  const respond = vi.fn();
+  const check = (id = writer) =>
+    addListener.mock.calls[0]?.[0]({ type: "is-saved", writer: id }, { id: "extension" }, respond);
+  check("other");
+  expect(respond).not.toHaveBeenCalled();
+  check();
+  expect(respond).toHaveBeenLastCalledWith(true);
   const draft = "bj:draft:1";
   sendMessage.mockResolvedValueOnce({ error: "Error: refused" });
   localStorage.setItem(draft, "uploaded");
@@ -49,6 +65,8 @@ test("the app guards refused content without a panel and copies unrelated failur
   await vi.waitFor(() => {
     expect(isGuarded()).toBe(true);
   });
+  check();
+  expect(respond).toHaveBeenLastCalledWith(false);
   expect(document.body.textContent).toBe("Editor");
   expect(localStorage.getItem(draft)).toBe("uploaded");
   sendMessage
@@ -64,6 +82,8 @@ test("the app guards refused content without a panel and copies unrelated failur
     expect(document.querySelector('[role="alert"] code')?.textContent).toBe(cause);
   });
   expect(isGuarded()).toBe(false);
+  check();
+  expect(respond).toHaveBeenLastCalledWith(true);
   const copy = document.querySelector('[title="Скопировать ошибку"]');
   if (copy === null) {
     throw new Error("Missing copy button");

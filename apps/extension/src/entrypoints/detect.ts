@@ -17,6 +17,7 @@ export default defineUnlistedScript((): PageReport => {
       kind: "contest",
       isReplaced: isActive,
       token: pageState.token,
+      ...(isActive && pageState.writer !== undefined && { writer: pageState.writer }),
       name: contest.name,
       search: appSearch(contest.address),
     };

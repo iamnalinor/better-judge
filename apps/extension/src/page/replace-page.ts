@@ -106,6 +106,7 @@ const connectFrame = ({
     if (!isTrusted || origin !== expectedOrigin || !isFrame(source) || !isIdentity(data, origin)) {
       return;
     }
+    pageState.writer = data.nonce;
     onIdentify(data.nonce);
     frame.contentWindow?.postMessage(data.nonce, origin);
   };
@@ -191,6 +192,7 @@ export const replacePage = ({
     () => {
       observer.disconnect();
       pageState.host = undefined;
+      pageState.writer = undefined;
       const url = routes.isOwned() ? getReturnUrl(isExplicit) : undefined;
       routes.restore(url === undefined);
       if (url !== undefined) {
