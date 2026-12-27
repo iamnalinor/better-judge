@@ -124,11 +124,21 @@ const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 
 const isLost = ({ kind }: ProviderError): boolean => kind === "offline" || kind === "timeout";
 
+function failedHttpStatus({ httpStatus, requestDiagnostic }: ProviderError): number | undefined {
+  const status = httpStatus ?? requestDiagnostic?.status;
+  return status !== undefined && status >= 400 ? status : undefined;
+}
+
 function lostReceipt(error: ProviderError): ProviderError {
+  const httpStatus = failedHttpStatus(error);
   return providerError(
     { kind: "submitOutcomeUnknown", retryable: false },
     "missing submission receipt",
     {
+      ...(httpStatus !== undefined && { httpStatus }),
+      ...(error.timeoutMs !== undefined && { timeoutMs: error.timeoutMs }),
+      ...(error.retryAfterMs !== undefined && { retryAfterMs: error.retryAfterMs }),
+      ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
       uiDiagnostic: error.uiDiagnostic ?? error.message,
       ...(error.requestDiagnostic !== undefined && {
         requestDiagnostic: error.requestDiagnostic,

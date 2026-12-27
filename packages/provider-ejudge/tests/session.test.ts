@@ -195,6 +195,38 @@ describe("participant session", () => {
     expect(actions().slice(2)).toEqual(["run-status-json", "download-run", "run-status-json"]);
   });
 
+  it.each([
+    [403, "forbidden"],
+    [503, "protocol"],
+  ] as const)(
+    "keeps the verdict on download-run HTTP %i and recovers the source without re-login",
+    async (status, kind) => {
+      const { send, provider } = fixture();
+      const run = { run_id: 15, prob_id: 1, run_time: 1, status: 0 };
+      const source = "print(42)\n";
+      send
+        .mockResolvedValueOnce(running())
+        .mockResolvedValueOnce(ok({ run }))
+        .mockResolvedValueOnce(new Response("gateway failure", { status }))
+        .mockResolvedValueOnce(ok({ run }))
+        .mockResolvedValueOnce(new Response(source, { headers: { "content-type": "text/plain" } }));
+      const session = await provider.login(ref, credentials);
+      const firstRead = await session.run(runId("15"));
+      expect(firstRead).toMatchObject({
+        verdict: { kind: "OK" },
+        sourceError: {
+          kind,
+          httpStatus: status,
+          requestDiagnostic: { operation: "download-run", status },
+        },
+      });
+      expect(firstRead.source).toBeUndefined();
+      const secondRead = await session.run(runId("15"));
+      expect(secondRead).toMatchObject({ verdict: { kind: "OK" }, source });
+      expect(secondRead.sourceError).toBeUndefined();
+    },
+  );
+
   it("posts both tokens for get-file and returns only the binary payload", async () => {
     const { send, provider } = fixture();
     const header = new TextEncoder().encode(

@@ -116,28 +116,23 @@ async function hasSource(
   { id, source }: { readonly id: RunId; readonly source: string },
   signal: AbortSignal,
 ): Promise<boolean> {
-  const isEqual = await downloadRun(
+  return await downloadRun(
     api,
     {
       id,
-      consume: async (res, mime) => {
-        // The media type follows the language's configuration. Equal bytes need no other proof.
-        const bytes = await res.bytes();
+      consume: ({ bytes, mime, isAttachment }) => {
         if (isSource(bytes, source)) {
           return true;
         }
-        if (mime === "text/html") {
+        if (!isAttachment && mime === "text/html") {
           checkLoginPage(new TextDecoder().decode(bytes));
+          throw malformed();
         }
         return false;
       },
     },
     signal,
   );
-  if (isEqual === undefined) {
-    throw malformed();
-  }
-  return isEqual;
 }
 
 async function isSameRun(

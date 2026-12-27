@@ -57,6 +57,67 @@ describe("participant replies", () => {
     expect(() => unwrap(JSON.stringify(reply), "submit-run")).toThrow("protocol (999)");
   });
 
+  it("preserves submit rejection messages in uiDiagnostic while scrubbing echoed source and secrets", async () => {
+    const source = "print('unique_solution_body_42')\n";
+    const send = vi
+      .fn<Transport["send"]>()
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: false,
+          server_time: 1_700_000_000,
+          error: {
+            num: 78,
+            symbol: "ERR_RUN_QUOTA_EXCEEDED",
+            message: "Max total size 1024 bytes",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ ok: true, server_time: 1_700_000_000, result: { runs: [] } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: false,
+          server_time: 1_700_000_000,
+          error: {
+            num: 901,
+            symbol: "ERR_COMPILER_UNAVAILABLE",
+            message: "Python 3 compiler is unavailable",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: false,
+          server_time: 1_700_000_000,
+          error: {
+            num: 901,
+            symbol: "ERR_COMPILER_UNAVAILABLE",
+            message: `Rejected ${source.trim()}; api_token=testA; Cookie=key=testB; Authorization=Basic testC`,
+          },
+        }),
+      );
+    const api = submissions(
+      client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() }),
+    );
+    await expect(api.submit({ ...input, source })).rejects.toMatchObject({
+      kind: "forbidden",
+      message: "forbidden (ERR_RUN_QUOTA_EXCEEDED)",
+      userMessage: "Квота на посылки исчерпана",
+      uiDiagnostic: "Max total size 1024 bytes",
+    });
+    await expect(api.submit({ ...input, source })).rejects.toMatchObject({
+      kind: "protocol",
+      message: "protocol (901)",
+      uiDiagnostic: "Python 3 compiler is unavailable",
+    });
+    await expect(api.submit({ ...input, source })).rejects.toMatchObject({
+      kind: "protocol",
+      message: "protocol (901)",
+      uiDiagnostic: "Rejected [скрыто]",
+    });
+  });
+
   it("distinguishes a login form from an unrelated HTML page", () => {
     expect(() => unwrap('<form><input type="password"></form>', "list-runs-json")).toThrow(
       "sessionExpired",

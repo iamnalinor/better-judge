@@ -401,3 +401,25 @@ it.each([
     now.mockRestore();
   }
 });
+
+it("keeps HTTP 503 Retry-After when an ambiguous submit reply is malformed JSON", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const send = vi.fn<Transport["send"]>().mockResolvedValueOnce(
+      new Response("{}", {
+        status: 503,
+        headers: { "content-type": "application/json", "Retry-After": "12" },
+      }),
+    );
+    const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
+    await expect(api.json({ action: "submit-run" }, () => undefined)).rejects.toMatchObject({
+      kind: "submitOutcomeUnknown",
+      retryable: false,
+      httpStatus: 503,
+      retryAfterMs: 12_000,
+      retryAt: 13_000,
+    });
+  } finally {
+    now.mockRestore();
+  }
+});

@@ -100,14 +100,20 @@ function assertJudgeRejection(error: z.infer<typeof failure>, expectedNum?: numb
   }
 }
 
-// Structured messages from submission and logout can echo source or credentials.
+// Logout errors can echo earlier credentials; submit-run source echoes are scrubbed in the client.
 function judgeDiagnostic(action: string, message: unknown): string | undefined {
-  return typeof message === "string" && action !== "submit-run" && action !== "logout"
-    ? message
-    : undefined;
+  return typeof message === "string" && action !== "logout" ? message : undefined;
 }
 
-function reject(value: unknown, action: string, requiresJudgeRejection = false): never {
+function reject(
+  value: unknown,
+  action: string,
+  options: {
+    readonly requiresJudgeRejection?: boolean;
+    readonly onValidated?: () => void;
+  } = {},
+): never {
+  const { requiresJudgeRejection = false, onValidated } = options;
   const error = decode(failure, value);
   if (requiresJudgeRejection) {
     assertJudgeRejection(error);
@@ -117,11 +123,20 @@ function reject(value: unknown, action: string, requiresJudgeRejection = false):
     error.symbol === undefined ? num === error.num : symbol === error.symbol,
   );
   if (row === undefined) {
+    if (
+      !(
+        (requiresJudgeRejection || error.num === undefined) &&
+        !/^ERR_[A-Z0-9_]+$/u.test(error.symbol ?? "")
+      )
+    ) {
+      onValidated?.();
+    }
     rejectUnmapped(error, requiresJudgeRejection, diagnostic);
   }
   if (requiresJudgeRejection) {
     assertJudgeRejection(error, row[0]);
   }
+  onValidated?.();
   const isDeniedLogin = action === "login-json" && row[1] === "ERR_PERMISSION_DENIED";
   throw providerError(
     { kind: isDeniedLogin ? "invalidCredentials" : row[2], retryable: false },
@@ -210,7 +225,54 @@ export function checkJsonError(text: string, action: string): void {
   }
 }
 
-export function unwrap(text: string, action: string, requiresJudgeRejection = false): Reply {
+const isJudgeErrorShape = (value: unknown): boolean => {
+  const parsed = failure.safeParse(value);
+  if (!parsed.success) {
+    return false;
+  }
+  const { symbol, num } = parsed.data;
+  return (
+    (symbol !== undefined && /^ERR_[A-Z0-9_]+$/u.test(symbol)) ||
+    (num !== undefined && reasons.some(([known]) => known === num))
+  );
+};
+
+/**
+Recognizes a CGI error envelope in an ambiguous JSON download without claiming ordinary JSON files
+or gateway error bodies. Returns `"okEnvelope"` if the body is an unexpected `ok: true` CGI envelope.
+*/
+export function checkDownloadJson(text: string, action: string): "okEnvelope" | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const parsed = envelope.safeParse(value);
+  if (!parsed.success || (parsed.data.action !== undefined && parsed.data.action !== action)) {
+    return undefined;
+  }
+  const { ok, server_time: serverTime, error, result } = parsed.data;
+  if (!ok && error !== undefined && (serverTime !== undefined || isJudgeErrorShape(error))) {
+    reject(error, action);
+  }
+  if (ok && (serverTime !== undefined || parsed.data.action === action || result !== undefined)) {
+    return "okEnvelope";
+  }
+  return undefined;
+}
+
+type UnwrapOptions =
+  | boolean
+  | {
+      readonly requiresJudgeRejection?: boolean;
+      readonly onServerTime?: (serverTimeMs: number) => void;
+    };
+
+export function unwrap(text: string, action: string, options: UnwrapOptions = false): Reply {
+  const requiresJudgeRejection =
+    typeof options === "boolean" ? options : (options.requiresJudgeRejection ?? false);
+  const onServerTime = typeof options === "boolean" ? undefined : options.onServerTime;
   if (text.trimStart().startsWith("<")) {
     checkLoginPage(text);
     throw malformed();
@@ -225,11 +287,17 @@ export function unwrap(text: string, action: string, requiresJudgeRejection = fa
   if (parsed.action !== undefined && parsed.action !== action) {
     throw malformed();
   }
+  const reportTime = () => {
+    if (parsed.server_time !== undefined && Number.isFinite(parsed.server_time)) {
+      onServerTime?.(parsed.server_time * 1000);
+    }
+  };
   if (!parsed.ok) {
     if (requiresJudgeRejection && parsed.server_time === undefined) {
       throw malformed();
     }
-    reject(parsed.error, action, requiresJudgeRejection);
+    reject(parsed.error, action, { requiresJudgeRejection, onValidated: reportTime });
   }
+  reportTime();
   return { result: parsed.result, action: parsed.action, server_time: parsed.server_time };
 }

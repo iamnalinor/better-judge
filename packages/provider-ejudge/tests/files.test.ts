@@ -41,18 +41,52 @@ const get = async (fixture: ReturnType<typeof fileResponse>) =>
   await fixture.api.attachment(problemId("1"), "file");
 
 describe("binary CGI responses", () => {
-  it("reuses source for the same submission and respects a judge refusal", async () => {
+  it("reuses source for the same submission and respects a permanent judge refusal", async () => {
     const id = runId("15");
     const source = fileResponse("#error intentional\n", {
       headers: { "content-type": "text/plain" },
     });
-    await expect(source.source(id)).resolves.toBe("#error intentional\n");
-    await expect(source.source(id)).resolves.toBe("#error intentional\n");
-    expect(source.text).toHaveBeenCalledTimes(1);
+    await expect(source.source(id)).resolves.toEqual({ source: "#error intentional\n" });
+    await expect(source.source(id)).resolves.toEqual({ source: "#error intentional\n" });
+    expect(source.bytes).toHaveBeenCalledTimes(1);
     const refused = fileResponse('{"ok":false,"error":{"symbol":"ERR_SOURCE_VIEW_DISABLED"}}', {
       headers: { "content-type": "text/json" },
     });
-    await expect(refused.source(id)).resolves.toBeUndefined();
+    await expect(refused.source(id)).resolves.toEqual({});
+    await expect(refused.source(id)).resolves.toEqual({});
+    expect(refused.bytes).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads JSON source attachments and surfaces partial or gateway failures without caching", async () => {
+    const id = runId("15");
+    const jsonAttachment = fileResponse('{"ok":false,"solution":1}\n', {
+      headers: {
+        "content-type": "application/json",
+        "content-disposition": 'attachment; filename="solution.json"',
+      },
+    });
+    await expect(jsonAttachment.source(id)).resolves.toEqual({
+      source: '{"ok":false,"solution":1}\n',
+    });
+
+    const partial = fileResponse("print(1)\n", {
+      status: 206,
+      headers: {
+        "content-type": "text/plain",
+        "content-range": "bytes 0-8/22",
+      },
+    });
+    await expect(partial.source(id)).resolves.toMatchObject({
+      error: { kind: "protocol", uiDiagnostic: "invalid reply" },
+    });
+
+    const gatewayJson = fileResponse('{"error":"busy"}', {
+      status: 429,
+      headers: { "content-type": "application/json" },
+    });
+    await expect(gatewayJson.source(id)).resolves.toMatchObject({
+      error: { kind: "rateLimited", httpStatus: 429 },
+    });
   });
 
   it.each([

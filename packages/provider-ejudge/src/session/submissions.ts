@@ -74,8 +74,8 @@ async function recoveredReceipt(
 export function submissions(
   api: Client,
   onSubmit?: () => void,
+  listed: Set<RunId> = new Set<RunId>(),
 ): Pick<ContestSession, "runs" | "submit"> {
-  const listed = new Set<RunId>();
   const returned = new Set<RunId>();
   return {
     submit: async (input, signal) => {
