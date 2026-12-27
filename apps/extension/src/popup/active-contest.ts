@@ -62,11 +62,41 @@ const checkPage = async <T>(operation: string, check: () => Promise<T>): Promise
   }
 };
 
-export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
-  const [tab] = await checkPage(
-    "tabs.query",
-    async () => await api.tabs.query({ active: true, currentWindow: true }),
-  );
+const LOAD_TIMEOUT_MS = 3000;
+const POLL_MS = 200;
+
+const activeTab = async (api: ActiveTabApi, signal?: AbortSignal) => {
+  const query = async () => {
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+    signal?.throwIfAborted();
+    return tab;
+  };
+  const initial = await query();
+  const id = initial?.id;
+  if (id === undefined || initial?.status !== "loading") {
+    return initial;
+  }
+  const until = Date.now() + LOAD_TIMEOUT_MS;
+  let tab = initial;
+  while (tab.status === "loading" && Date.now() < until) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, POLL_MS);
+    });
+    signal?.throwIfAborted();
+    const current = await query();
+    if (current?.id !== id) {
+      return undefined;
+    }
+    tab = current;
+  }
+  return tab;
+};
+
+export const findActivePage = async (
+  api: ActiveTabApi,
+  signal?: AbortSignal,
+): Promise<PopupPage> => {
+  const tab = await checkPage("tabs.query", async () => await activeTab(api, signal));
   const source = URL.parse(tab?.url ?? "");
   if (tab?.id === undefined || (source !== null && isRestricted(source))) {
     return { kind: "system" };

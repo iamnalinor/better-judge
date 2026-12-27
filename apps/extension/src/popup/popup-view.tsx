@@ -46,14 +46,20 @@ const PageScreen = ({ page, retry }: { readonly page: PopupPage; readonly retry:
 const Search = ({ retry }: { readonly retry: () => void }) => {
   const [page, setPage] = useState<PopupPage | string>();
   useEffect(() => {
+    const controller = new AbortController();
     const search = async (): Promise<void> => {
       try {
-        setPage(await findActivePage(browser));
+        setPage(await findActivePage(browser, controller.signal));
       } catch (error) {
-        setPage(safeDiagnostic(error));
+        if (!controller.signal.aborted) {
+          setPage(safeDiagnostic(error));
+        }
       }
     };
     void search();
+    return () => {
+      controller.abort();
+    };
   }, []);
   if (page === undefined) {
     return <Checking />;

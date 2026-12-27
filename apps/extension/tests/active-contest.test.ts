@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { type ActiveTabApi, findActivePage } from "../src/popup/active-contest.ts";
 
@@ -21,9 +21,46 @@ test("tells a page that is not eJudge from one closed to extensions", async () =
   await expect(find(refused())).rejects.toThrow("Cannot access contents of the page");
 });
 
-test("asks to wait when the page was still loading at the click", async () => {
-  await expect(find(Promise.resolve([]), "loading")).resolves.toEqual({ kind: "loading" });
+afterEach(() => {
+  vi.useRealTimers();
 });
+
+const loadingTab = { id: 1, url: "https://judge.example/", status: "loading" };
+const watchTab = (next: typeof loadingTab) => {
+  vi.useFakeTimers();
+  const query = vi.fn().mockResolvedValueOnce([loadingTab]).mockResolvedValue([next]);
+  const executeScript = vi.fn().mockResolvedValue([{ result: null }]);
+  const page = findActivePage({ tabs: { query }, scripting: { executeScript } });
+  return { page, executeScript, query };
+};
+
+test("waits for the same tab to finish loading before detecting a page", async () => {
+  const { page, executeScript } = watchTab({ ...loadingTab, status: "complete" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(executeScript).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(3000);
+  await expect(page).resolves.toMatchObject({ kind: "unknown" });
+  expect(executeScript).toHaveBeenCalledTimes(1);
+});
+
+test("stops waiting after three seconds", async () => {
+  const { page, executeScript, query } = watchTab(loadingTab);
+  await vi.advanceTimersByTimeAsync(3000);
+  await expect(page).resolves.toEqual({ kind: "loading" });
+  expect(query.mock.calls.length).toBeGreaterThan(1);
+  expect(executeScript).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each([{ id: 2 }, { url: "chrome://settings/" }])(
+  "does not inject after switching tabs or redirecting to a restricted page (%j)",
+  async (change) => {
+    const { page, executeScript } = watchTab({ ...loadingTab, status: "complete", ...change });
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(page).resolves.toEqual({ kind: "system" });
+    expect(executeScript).not.toHaveBeenCalled();
+  },
+);
 
 test.each([
   "about:blank",
