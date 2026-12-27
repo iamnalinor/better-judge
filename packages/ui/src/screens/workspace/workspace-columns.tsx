@@ -204,7 +204,7 @@ export const useWorkspaceEditorColumn = (
 ): { readonly editorCard: ReactNode; readonly bottomCard: ReactNode } => {
   const { contestRef, model, onAfterSubmit, renderLocalRun } = props;
   const { activeProblemId, selectedLangId, user, isDeferred, controlsRef } = model;
-  const { runner } = useContestApp();
+  const { runner, toasts } = useContestApp();
   const [running, setRunning] = useState(false);
   const loadPublishedByLang = useContestPublishedOptionsLoader(contestRef);
   const rawLoadPublishedCompilerOptions = usePublishedCompilerOptions(
@@ -231,7 +231,14 @@ export const useWorkspaceEditorColumn = (
   });
   const compileOptions: LangCompileOptionsConfig = {
     getOverride,
-    setOverride,
+    setOverride: (langId, next) => {
+      const isChanged = langId === selectedLangId && next !== manualOverride;
+      const wasStopped = isChanged && controlsRef.current?.stop() === true;
+      setOverride(langId, next);
+      if (wasStopped) {
+        toasts.push({ title: "Запуск остановлен" });
+      }
+    },
     loadPublished: loadPublishedByLang,
   };
   return {

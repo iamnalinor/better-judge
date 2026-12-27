@@ -64,13 +64,18 @@ const focusedControl = (main: HTMLElement): Restore => {
   };
 };
 
+/** Scrolling to the statement must not take the text being typed out of view. */
+const isTyping = (): boolean => {
+  const { activeElement } = document;
+  return (
+    activeElement !== null &&
+    activeElement.closest('textarea, [role="textbox"], [contenteditable]') !== null
+  );
+};
+
 const statementPosition = (main: HTMLElement, wasWide: boolean): Restore => {
-  const active = document.activeElement;
   const pane = main.querySelector<HTMLElement>("[data-bj-reading]");
-  return pane === null ||
-    (active !== document.body && active !== pane.parentElement && !pane.contains(active))
-    ? null
-    : readingPosition(pane, wasWide);
+  return pane === null || isTyping() ? null : readingPosition(pane, wasWide);
 };
 
 // getSnapshotBeforeUpdate runs before React removes the focused control or collapses the
@@ -83,7 +88,12 @@ export class WorkspaceFrame extends Component<Props, unknown, Restore> {
       return null;
     }
     if (previous.isWide !== this.props.isWide) {
-      return focusedControl(main) ?? statementPosition(main, previous.isWide);
+      const focus = focusedControl(main);
+      const scroll = statementPosition(main, previous.isWide);
+      return () => {
+        focus?.();
+        scroll?.();
+      };
     }
     return previous.isListOpen === this.props.isListOpen ? null : focusedControl(main);
   }

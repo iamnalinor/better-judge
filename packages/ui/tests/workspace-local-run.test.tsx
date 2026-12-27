@@ -444,6 +444,30 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("says that new compiler arguments stopped the running solution", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn<Runner["run"]>(() => Promise.withResolvers<RunReport>().promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const saveArguments = async () => {
+      await user.click(screen.getByRole("button", { name: /^Язык:/u }));
+      await user.click(await screen.findByRole("button", { name: /^Аргументы компилятора:/u }));
+      const field = await screen.findByRole("textbox", { name: "Аргументы компилятора" });
+      await user.clear(field);
+      await user.type(field, "-O2");
+      await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    };
+    const notes = () => app.toasts.getSnapshot().map(({ title }) => title);
+    await user.click(await screen.findByRole("button", { name: "Запустить" }));
+    await saveArguments();
+    expect(run.mock.calls[0]?.[1]?.aborted).toBe(true);
+    expect(notes()).toEqual(["Запуск остановлен"]);
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    await saveArguments();
+    expect(run.mock.calls[1]?.[1]?.aborted).toBe(false);
+    expect(notes()).toEqual(["Запуск остановлен"]);
+    app.dispose();
+  });
+
   it("keeps the result when the window becomes narrow and wide again", async () => {
     let isWide = true;
     const listeners = new Set<() => void>();
@@ -812,6 +836,17 @@ it("transfers the visible paragraph between scrollers unless the editor has focu
     viewport.resize(1440);
     expect(scrollPane).toHaveBeenCalledExactlyOnceWith(0, 500);
     pane.scrollTop = 500;
+    vi.spyOn(paragraph, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 90 : 240, 300, 50),
+    );
+    for (const control of ["Отправить", "Добавить тест"]) {
+      scroll.mockClear();
+      screen.getByRole("button", { name: control }).focus();
+      viewport.resize(390);
+      expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 250);
+      expect(screen.getByRole("button", { name: control })).toHaveFocus();
+      viewport.resize(1440);
+    }
     scroll.mockClear();
     const editor = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Редактор кода" });
     editor.focus();

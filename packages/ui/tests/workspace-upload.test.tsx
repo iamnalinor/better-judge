@@ -61,6 +61,7 @@ describe("workspace source upload", () => {
         "Не удалось прочитать файл broken.c. NotReadableError: Cannot read data SID=[скрыто]",
       ]);
       expect(app.toasts.getSnapshot()[0]?.action).toBeUndefined();
+      expect(app.toasts.getSnapshot()[0]?.durationMs).toBe(0);
       expect(screen.getByText(/Не удалось прочитать файл/u)).not.toHaveClass("bj-fading-text");
       const privateFile = new File([], 'source SID="secret value" test.c');
       vi.spyOn(privateFile, "text").mockRejectedValue(new Error("Cannot read at offset 128"));

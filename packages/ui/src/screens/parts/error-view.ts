@@ -100,12 +100,17 @@ export const describePageError = (error: unknown, resource?: "problem"): ErrorCo
     copy.description === copy.title ||
     (isForbidden && copy.description === "Эта задача недоступна");
   const description = isDuplicate ? "" : copy.description;
-  const isUseMessage =
-    description !== "" && copy.userMessage !== undefined && visibleSummary(copy) === undefined;
-  return isUseMessage
-    ? { ...copy, title, description: "", summary: description }
-    : { ...copy, title, description };
+  return withCopyableMessage({ ...copy, title, description });
 };
+
+/** Without a technical line, the message of the provider becomes the line that can be copied. */
+export const withCopyableMessage = (copy: ErrorCopy): ErrorCopy =>
+  copy.kind !== "submitOutcomeUnknown" &&
+  copy.description !== "" &&
+  copy.userMessage !== undefined &&
+  visibleSummary(copy) === undefined
+    ? { ...copy, description: "", summary: copy.description }
+    : copy;
 
 const visibleSummary = (copy: ErrorCopy): string | undefined =>
   copy.summary === copy.kind ? undefined : copy.summary;

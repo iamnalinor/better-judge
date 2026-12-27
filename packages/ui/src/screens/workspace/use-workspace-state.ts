@@ -156,7 +156,7 @@ const useProblemWorkspaceData = ({
   );
   const controlsRef = useRef<WorkspaceRunControls>(null);
   const upload = useFileUpload({
-    stopRun: () => controlsRef.current?.stopIfRunning?.() ?? false,
+    stopRun: () => controlsRef.current?.stop() ?? false,
     availableLanguages: languages.availableLanguages,
     draftKey,
     onApplyUpload: replaceWithUpload,

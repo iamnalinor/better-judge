@@ -15,7 +15,7 @@ import { RunPanelSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { RetryButton } from "../../kit/primitives/button.tsx";
 import { ChevronLeft, External } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
-import { describeUiError, errorPanelSummary } from "../parts/error-view.ts";
+import { describeUiError, errorPanelSummary, withCopyableMessage } from "../parts/error-view.ts";
 import { useHighlightedRunCode } from "../parts/run-detail/compiler-log.tsx";
 import { RunCode, type RunCodeHandle } from "../parts/run-detail/run-code.tsx";
 import { RunEvidence } from "../parts/run-detail/run-evidence.tsx";
@@ -136,7 +136,7 @@ export const EmbeddedRunDetail = ({
     return <RunPanelSkeleton />;
   }
   if (runQuery.isError) {
-    const copy = describeUiError(runQuery.error);
+    const copy = withCopyableMessage(describeUiError(runQuery.error));
     const operation = /^\d{1,15}$/u.test(runId)
       ? `Не удалось загрузить посылку №${runId}`
       : "Не удалось загрузить посылку";

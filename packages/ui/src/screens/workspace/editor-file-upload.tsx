@@ -195,7 +195,12 @@ export const useFileUpload = ({
       return;
     }
     if (!result.ok) {
-      toasts.push({ shouldWrapTitle: true, title: readFailureTitle(file.name, result.error) });
+      // The reason is shown nowhere else, so it stays until the user closes it.
+      toasts.push({
+        shouldWrapTitle: true,
+        durationMs: 0,
+        title: readFailureTitle(file.name, result.error),
+      });
       return;
     }
     applyUploadedContent(latestRef.current, { content: result.content, name: file.name }, active);

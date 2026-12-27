@@ -25,9 +25,8 @@ import { useWorkspaceTests } from "./workspace-tests.ts";
 
 export type WorkspaceRunControls = {
   readonly run: () => void;
-  readonly stop: () => void;
   /** True only when this call cancelled the active job. */
-  readonly stopIfRunning?: () => boolean;
+  readonly stop: () => boolean;
   readonly showResult: () => void;
   readonly addTest: () => void;
 };
@@ -167,10 +166,7 @@ const useWorkspaceRunControls = ({
   useImperativeHandle(controls, () => ({
     addTest: handleAddTest,
     showResult,
-    stop: () => {
-      onStop();
-    },
-    stopIfRunning: onStop,
+    stop: onStop,
     run: () => {
       if (!canRun || running) {
         return;

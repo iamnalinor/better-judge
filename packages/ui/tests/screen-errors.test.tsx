@@ -456,6 +456,22 @@ describe("screen errors", () => {
     expect(screen.queryByRole("button", { name: "Проверить посылки" })).toBeNull();
   });
 
+  it("copies the message of a refused submission when it has no technical line", async () => {
+    const user = userEvent.setup();
+    const userMessage = "Индивидуальный доступ приостановлен";
+    const error = providerError({ kind: "forbidden", retryable: false }, null, { userMessage });
+    render(
+      <SubmitErrorBanner
+        error={describeUiError(error)}
+        onCheckRuns={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText(userMessage)).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(userMessage);
+  });
+
   it("falls back to the error kind without a user message", () => {
     const error = providerError({ kind: "contestNotRunning", retryable: false }, null, {
       reason: "CONTEST_STATE",
