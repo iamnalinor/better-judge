@@ -103,31 +103,52 @@ const checkPage = async <T>(operation: string, check: () => Promise<T>): Promise
 const LOAD_TIMEOUT_MS = 3000;
 const POLL_MS = 200;
 
+const queryTab = async (api: ActiveTabApi, signal?: AbortSignal) => {
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  signal?.throwIfAborted();
+  return tab;
+};
+
 const activeTab = async (api: ActiveTabApi, signal?: AbortSignal) => {
-  const query = async () => {
-    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-    signal?.throwIfAborted();
-    return tab;
-  };
-  const initial = await query();
+  const initial = await queryTab(api, signal);
   const id = initial?.id;
   if (id === undefined || initial?.status !== "loading") {
     return initial;
   }
-  const until = Date.now() + LOAD_TIMEOUT_MS;
-  let tab = initial;
-  while (tab.status === "loading" && Date.now() < until) {
+  const loaded = await waitForLoad(api, id, signal);
+  return loaded === null ? initial : loaded;
+};
+
+const waitForLoad = async (api: ActiveTabApi, id: number, signal?: AbortSignal) => {
+  const timeout = Promise.withResolvers<null>();
+  const limit = setTimeout(() => {
+    timeout.resolve(null);
+  }, LOAD_TIMEOUT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const poll = async () => {
     await new Promise<void>((resolve) => {
-      setTimeout(resolve, POLL_MS);
+      timer = setTimeout(resolve, POLL_MS);
     });
     signal?.throwIfAborted();
-    const current = await query();
-    if (current?.id !== id) {
-      return;
+    return await queryTab(api, signal);
+  };
+  try {
+    for (;;) {
+      const current = await Promise.race([poll(), timeout.promise]);
+      if (current === null) {
+        return null;
+      }
+      if (current?.id !== id) {
+        return;
+      }
+      if (current.status !== "loading") {
+        return current;
+      }
     }
-    tab = current;
+  } finally {
+    clearTimeout(limit);
+    clearTimeout(timer);
   }
-  return tab;
 };
 
 export const findActivePage = async (

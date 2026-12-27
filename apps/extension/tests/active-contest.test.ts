@@ -52,6 +52,18 @@ test("stops waiting after three seconds", async () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
+test("limits the wait even if a tab status check stalls", async () => {
+  const { page, executeScript, query } = watchTab(loadingTab);
+  const stalled = Promise.withResolvers<(typeof loadingTab)[]>();
+  query.mockReturnValueOnce(stalled.promise);
+  await vi.advanceTimersByTimeAsync(3000);
+  const outcome = await Promise.race([page, Promise.resolve("still waiting")]);
+  stalled.resolve([{ ...loadingTab, status: "complete" }]);
+  await page;
+  expect(outcome).toEqual({ kind: "loading" });
+  expect(executeScript).not.toHaveBeenCalled();
+});
+
 test.each([{ id: 2 }, { url: "chrome://settings/" }])(
   "does not inject after switching tabs or redirecting to a restricted page (%j)",
   async (change) => {
