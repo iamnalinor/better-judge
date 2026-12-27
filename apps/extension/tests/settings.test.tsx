@@ -89,3 +89,19 @@ test("revocation never waits for tabs and locks the button until confirmed", asy
   });
   await screen.findByText("Доступ к judge.example отозван");
 });
+
+test("a stale read failure cannot replace a newer successful read", async () => {
+  const slow = Promise.withResolvers<object>();
+  get.mockReturnValueOnce(slow.promise);
+  render(<SettingsView />);
+  await act(async () => {
+    addListener.mock.calls[0]?.[0]?.({ "hidden-banners": {} });
+    await Promise.resolve();
+  });
+  await screen.findByRole("checkbox");
+  await act(async () => {
+    slow.reject(new Error("Old failure"));
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+});

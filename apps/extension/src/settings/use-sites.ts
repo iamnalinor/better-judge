@@ -22,7 +22,6 @@ const readSites = async (): Promise<readonly Site[]> => {
     browser.runtime.getManifest() as Browser.runtime.ManifestV3;
   return webPatterns(origins).map((pattern) => ({
     pattern,
-
     hasBanner: !hidden.includes(pattern),
     isBuiltIn: builtIn.includes(pattern),
   }));
@@ -34,16 +33,17 @@ export const useSites = (): readonly Site[] | undefined => {
   const [sites, setSites] = useState<readonly Site[]>();
   useEffect(() => {
     let revision = 0;
-    const load = async (): Promise<void> => {
+    const onChange = (): void => {
       revision += 1;
       const current = revision;
-      const loaded = await readSites();
-      if (current === revision) {
-        setSites(loaded);
-      }
-    };
-    const onChange = (): void => {
-      void run("permissions.getAll / storage.local.get", load());
+      const isCurrent = () => current === revision;
+      const load = async (): Promise<void> => {
+        const loaded = await readSites();
+        if (isCurrent()) {
+          setSites(loaded);
+        }
+      };
+      void run("permissions.getAll / storage.local.get", load(), isCurrent);
     };
     const onSettings = (changes: object): void => {
       if (Object.hasOwn(changes, BANNERS_KEY)) {

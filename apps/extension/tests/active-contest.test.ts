@@ -41,3 +41,11 @@ test.each([
   ).toEqual({ kind: "system" });
   expect(executeScript).not.toHaveBeenCalled();
 });
+
+test.each(["Cannot access a chrome:// URL", "The extensions gallery cannot be scripted."])(
+  "recognizes a browser restriction even when the URL is hidden: %s",
+  async (reason) => {
+    const failure = Promise.reject(new Error(reason));
+    await expect(find(failure)).resolves.toEqual({ kind: "system" });
+  },
+);

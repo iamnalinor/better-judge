@@ -57,6 +57,23 @@ const isRestricted = (url: URL): boolean =>
   (url.hostname === "chrome.google.com" && url.pathname.startsWith("/webstore")) ||
   /\.pdf$/iu.test(url.pathname);
 
+/** On protected tabs Chrome can withhold the URL even after the icon click. */
+const hiddenPage = async (api: ActiveTabApi, tabId: number): Promise<ActivePage> => {
+  try {
+    return await detectPage(api, tabId);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      /^(?:Cannot access a chrome:\/\/ URL|The extensions gallery cannot be scripted)\.?$/u.test(
+        error.message,
+      )
+    ) {
+      return { kind: "system" };
+    }
+    throw error;
+  }
+};
+
 const originalPathFor = (
   source: null | URL,
   { instance: { entryPath, origin } }: JudgeAddress,
@@ -74,7 +91,7 @@ export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
   if (tab.status === "loading") {
     return { kind: "loading" };
   }
-  const page = await detectPage(api, tab.id);
+  const page = await (source === null ? hiddenPage(api, tab.id) : detectPage(api, tab.id));
   return page.kind === "contest"
     ? { ...page, tabId: tab.id, originalPath: originalPathFor(source, page.address) }
     : page;
