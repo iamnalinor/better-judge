@@ -135,6 +135,14 @@ type Options = {
   readonly isStrict: boolean;
 };
 
+const extensionRoot = async (firefox: Firefox): Promise<string> => {
+  const host = await firefox.runInChrome(
+    "return WebExtensionPolicy.getByID(args[0]).mozExtensionHostname;",
+    EXTENSION_ID,
+  );
+  return `moz-extension://${z.string().parse(host)}/`;
+};
+
 export const test = standTest.extend<Fixtures & Options>({
   isStrict: [false, { option: true }],
   firefox: async ({ isStrict }, use) => {
@@ -157,11 +165,7 @@ export const test = standTest.extend<Fixtures & Options>({
     }
   },
   extensionUrl: async ({ firefox }, use) => {
-    const host = await firefox.runInChrome(
-      "return WebExtensionPolicy.getByID(args[0]).mozExtensionHostname;",
-      EXTENSION_ID,
-    );
-    await use(`moz-extension://${z.string().parse(host)}/`);
+    await use(await extensionRoot(firefox));
   },
 });
 
@@ -171,13 +175,24 @@ export const clickBanner = async (
   judge: string,
   prepare?: () => Promise<void>,
 ): Promise<void> => {
-  const hasBanner = async () =>
-    await firefox.run("return document.querySelector('better-judge-banner') !== null;");
+  const { protocol, hostname } = new URL(judge);
+  await firefox.open(`${await extensionRoot(firefox)}options.html`);
   await expect
-    .poll(async () => {
-      await firefox.open(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
-      return await hasBanner();
-    })
+    .poll(
+      async () =>
+        await firefox.run(
+          `return (await browser.scripting.getRegisteredContentScripts()).some(s =>
+      s.id === "better-judge-page" && s.runAt === "document_start" && s.matches.includes(args[0]));`,
+          `${protocol}//${hostname}/*`,
+        ),
+    )
+    .toBe(true);
+  await firefox.open(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
+  await expect
+    .poll(
+      async () =>
+        await firefox.run("return document.querySelector('better-judge-banner') !== null;"),
+    )
     .toBe(true);
   await prepare?.();
   // The shadow root is closed, so the test clicks where the button is drawn.
