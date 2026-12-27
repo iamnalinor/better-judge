@@ -3,15 +3,16 @@ import { expect } from "@playwright/test";
 import type { Firefox } from "./browser";
 
 import { hasCleanSnapshot, readWebStorage } from "../secrets";
+import { runInExtension } from "./extension-page";
 
-/** Read the extension areas from the live app, without destroying the frame or its memory store. */
+/** Keep the app and its in-memory Web Storage alive while reading both extension areas. */
 export const expectNoSecrets = async (firefox: Firefox, tokens: readonly string[] = []) => {
   const web = `return (${readWebStorage.toString()})(window.wrappedJSObject ?? window);`;
   const frame = await firefox.run(web);
-  const extension = await firefox.run(
+  const extension = await runInExtension(
+    firefox,
     "return [await browser.storage.local.get(null), await browser.storage.session.get(null)];",
   );
-  await firefox.leaveFrame();
   const top = await firefox.run(web);
   expect(frame !== null && hasCleanSnapshot({ extension, top, frame }, tokens)).toBe(true);
   await firefox.enterFrame("better-judge-app");

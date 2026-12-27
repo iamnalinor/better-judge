@@ -4,15 +4,17 @@ import { z } from "zod";
 import type { Firefox } from "./browser";
 
 import { isGuarded, refuseWrites } from "../refused-writes";
+import { runInExtension } from "./extension-page";
 
 export const control = async (firefox: Firefox, kind: "draft" | "tests" | null): Promise<void> => {
-  await firefox.run(
-    `const page = await browser.runtime.getBackgroundPage?.()
-       ?? browser.extension.getViews().find((view) => view.location.pathname.includes("background"));
+  await runInExtension(
+    firefox,
+    `const page = await browser.runtime.getBackgroundPage();
      if (!page) throw new Error("Missing extension background");
      (${refuseWrites.toString()})(args[0], page.wrappedJSObject ?? page);`,
     kind,
   );
+  await firefox.enterFrame("better-judge-app");
 };
 
 export const hasPrompt = async (firefox: Firefox, expected?: string): Promise<boolean> => {
