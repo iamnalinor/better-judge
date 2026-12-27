@@ -346,7 +346,7 @@ describe("a file uploaded before the language list", () => {
     });
     expect(alert).not.toHaveBeenCalled();
     expect(page.notes()).toEqual([
-      'Не удалось прочитать файл "broken.py". NotReadableError: I/O error',
+      "Не удалось прочитать файл broken.py. NotReadableError: I/O error",
     ]);
     expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
     page.close();

@@ -76,7 +76,7 @@ const fileReadReason = (error: unknown): string => {
 };
 
 const readFailureTitle = (fileName: string, error: unknown): string => {
-  const name = JSON.stringify(redactDiagnosticSecrets(fileName));
+  const name = redactDiagnosticSecrets(fileName);
   const reason = redactDiagnosticSecrets(fileReadReason(error));
   const detail = reason.trim() === "" ? "Браузер не сообщил причину" : reason;
   return `Не удалось прочитать файл ${name}. ${detail}`;

@@ -58,7 +58,7 @@ describe("workspace source upload", () => {
       await user.upload(input, broken);
       expect(alert).not.toHaveBeenCalled();
       expect(app.toasts.getSnapshot().map(({ title }) => title)).toEqual([
-        'Не удалось прочитать файл "broken.c". NotReadableError: Cannot read data SID=[скрыто]',
+        "Не удалось прочитать файл broken.c. NotReadableError: Cannot read data SID=[скрыто]",
       ]);
       expect(app.toasts.getSnapshot()[0]?.action).toBeUndefined();
       expect(screen.getByText(/Не удалось прочитать файл/u)).not.toHaveClass("bj-fading-text");
@@ -66,7 +66,7 @@ describe("workspace source upload", () => {
       vi.spyOn(privateFile, "text").mockRejectedValue(new Error("Cannot read at offset 128"));
       await user.upload(input, privateFile);
       expect(app.toasts.getSnapshot().at(-1)?.title).toBe(
-        'Не удалось прочитать файл "source SID=[скрыто] test.c". Error: Cannot read at offset 128',
+        "Не удалось прочитать файл source SID=[скрыто] test.c. Error: Cannot read at offset 128",
       );
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.queryByRole("button", { name: "Скопировать ошибку" })).toBeNull();
