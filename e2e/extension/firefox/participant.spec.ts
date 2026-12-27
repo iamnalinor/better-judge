@@ -63,6 +63,12 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
         ),
     )
     .toEqual(["allow-scripts", null]);
+  // Each Python test gets a new sandbox, and none is left after the last one.
+  await expect(async () => {
+    expect(await firefox.inSandbox(`return await (${sandboxAccess.toString()})();`)).toEqual(
+      ISOLATED,
+    );
+  }).toPass({ timeout: 40_000 });
   await expect
     .poll(
       async () =>
@@ -74,9 +80,6 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
       { timeout: 40_000 },
     )
     .toBe("OK");
-  expect(await firefox.inSandbox(`return await (${sandboxAccess.toString()})();`)).toEqual(
-    ISOLATED,
-  );
   await submitAndWait(firefox, marker);
 
   const stored = await firefox.run(
