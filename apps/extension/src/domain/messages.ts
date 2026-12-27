@@ -15,6 +15,7 @@ The rest comes from `app.html` inside a page of the judge: `embed` asks whether 
 */
 export type ExtensionMessage =
   | (TabTarget & { readonly type: "open-app"; readonly search: string })
+  | { readonly type: "app-write"; readonly name: string; readonly value: null | string }
   | { readonly type: "embed"; readonly search: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "first-sign-in"; readonly pattern: string }
@@ -46,6 +47,10 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
+  "app-write": ({ name, value }: Fields) =>
+    typeof name === "string" && (typeof value === "string" || value === null)
+      ? { type: "app-write", name, value }
+      : undefined,
   embed: ({ search }: Fields) => {
     const address = parseTarget(search);
     return address === undefined ? undefined : { type: "embed", address };

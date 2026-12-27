@@ -76,3 +76,21 @@ test("a failed first sign-in preference write gets an explicit reply", async () 
     [{ error: "first-sign-in: Error: quota" }],
   ]);
 });
+
+test("app writes are namespaced and failures survive the originating frame", async () => {
+  const { api, local, takeFailure } = start();
+  const app = { url: api.runtime.getURL("/app.html") };
+  const message = { type: "app-write", name: "auto-open", value: "private draft" };
+  expect(await send(api, message)).toBe("ignored");
+  expect(await send(api, message, app)).toEqual([[true]]);
+  expect(local.get("app:auto-open")).toBe("private draft");
+  expect(local.has("auto-open")).toBe(false);
+  vi.spyOn(api.storage.local, "remove").mockRejectedValueOnce(new Error("quota"));
+  const remove = { ...message, value: null };
+  expect(await send(api, remove, app)).toEqual([
+    [{ error: expect.stringContaining("storage.local.remove") as unknown }],
+  ]);
+  expect(takeFailure()).toEqual({ error: expect.stringContaining("quota") as unknown });
+  expect(await send(api, remove, app)).toEqual([[true]]);
+  expect(local.has("app:auto-open")).toBe(false);
+});

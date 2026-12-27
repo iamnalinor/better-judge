@@ -1,28 +1,33 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
 
 type Changes = Readonly<Record<string, { readonly newValue?: unknown }>>;
 
 export type AppStorageApi = {
   readonly storage: {
     readonly local: {
-      readonly get: (key: null) => Promise<Readonly<Record<string, unknown>>>;
+      readonly get: (key: null | string) => Promise<Readonly<Record<string, unknown>>>;
       readonly onChanged: { readonly addListener: (listener: (changes: Changes) => void) => void };
-      readonly remove: (key: string) => Promise<void>;
-      readonly set: (items: Record<string, unknown>) => Promise<void>;
     };
   };
 };
 
-type WebStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
-
-const createStorage = (
-  items: Map<string, string>,
-  save: (key: string, value: string | undefined) => void,
-): WebStorage => ({
+type Save = (name: string, value: null | string) => void;
+const createStorage = (items: Map<string, string>, save: Save): Storage => ({
+  get length() {
+    return items.size;
+  },
+  key: (index) => [...items.keys()][index] ?? null,
+  clear: () => {
+    for (const name of items.keys()) {
+      items.delete(name);
+      save(name, null);
+    }
+  },
   getItem: (key) => items.get(key) ?? null,
   removeItem: (key) => {
     items.delete(key);
-    save(key, undefined);
+    save(key, null);
   },
   setItem: (key, value) => {
     items.set(key, value);
@@ -30,78 +35,117 @@ const createStorage = (
   },
 });
 
-/** Lasts as long as the page, like everything else that is only about this tab. */
-export const createMemoryStorage = (): WebStorage => createStorage(new Map(), () => undefined);
+export const createMemoryStorage = (): Storage => createStorage(new Map(), () => undefined);
 
-/**
-Stands for `localStorage`. The app lives in a frame on the page of another site, and with
-third-party cookies blocked Chrome takes `localStorage` away from it and tells the user so. The
-storage of the extension always works. It is asynchronous, so the app reads a copy in memory.
-*/
-export const openAppStorage = async ({
-  storage: { local },
-}: AppStorageApi): Promise<WebStorage> => {
-  const items = new Map<string, string>();
-  const unsaved = new Map<string, number>();
-  const put = (key: string, value: unknown): void => {
-    if (!key.startsWith(APP_PREFIX)) {
-      return;
-    }
-    const name = key.slice(APP_PREFIX.length);
-    // The browser reports our own writes too, and an old one must not undo a newer one.
-    if (unsaved.has(name)) {
-      return;
-    }
-    if (typeof value === "string") {
-      items.set(name, value);
-    } else {
-      items.delete(name);
-    }
-  };
-  // Other tabs change the same data.
+type Operations = {
+  readonly write: (name: string, value: null | string) => Promise<void>;
+  readonly report: (failure: string | undefined) => void;
+};
+
+const put = (items: Map<string, string>, key: string, value: unknown): void => {
+  const name = key.slice(APP_PREFIX.length);
+  if (typeof value === "string") {
+    items.set(name, value);
+  } else {
+    items.delete(name);
+  }
+};
+
+/** Subscribe before reading. Changes, including deletions, take precedence over the initial snapshot. */
+const loadItems = async (
+  local: AppStorageApi["storage"]["local"],
+  items: Map<string, string>,
+  refresh: (key: string) => void,
+): Promise<void> => {
+  let touched: Set<string> | undefined = new Set();
   local.onChanged.addListener((changes) => {
     for (const [key, { newValue }] of Object.entries(changes)) {
-      put(key, newValue);
+      if (!key.startsWith(APP_PREFIX)) {
+        continue;
+      }
+      if (touched === undefined) {
+        refresh(key);
+      } else {
+        touched.add(key);
+        put(items, key, newValue);
+      }
     }
   });
-  try {
-    const saved = await local.get(null);
-    for (const [key, value] of Object.entries(saved)) {
-      put(key, value);
+  const saved = await local.get(null);
+  for (const [key, value] of Object.entries(saved)) {
+    if (key.startsWith(APP_PREFIX) && !touched.has(key)) {
+      put(items, key, value);
     }
-  } catch {
-    // The app works without its saved data.
   }
-  const write = async (name: string, value: string | undefined): Promise<void> => {
-    unsaved.set(name, (unsaved.get(name) ?? 0) + 1);
-    const key = `${APP_PREFIX}${name}`;
-    try {
-      await (value === undefined ? local.remove(key) : local.set({ [key]: value }));
-    } catch {
-      // The storage is full: the data stays in memory until the page is closed.
+  touched = undefined;
+};
+
+/** Read the current value instead of trusting the order of local and foreign change events.
+A pending or failed write owns the in-memory copy until the latest edit succeeds. */
+export const openAppStorage = async (
+  { storage: { local } }: AppStorageApi,
+  { write, report }: Operations,
+): Promise<Storage> => {
+  const items = new Map<string, string>();
+  const pending = new Map<string, symbol>();
+  const reading = new Map<string, symbol>();
+  const failures = new Map<string, string>();
+  const status = (key: string, failure?: string): void => {
+    if (failure !== undefined) {
+      failures.set(key, failure);
+    } else if (!failures.delete(key)) {
+      return;
     }
-    const left = (unsaved.get(name) ?? 1) - 1;
-    if (left === 0) {
-      unsaved.delete(name);
-    } else {
-      unsaved.set(name, left);
+    report(failures.values().next().value);
+  };
+  const refresh = async (key: string): Promise<void> => {
+    if (pending.has(key)) {
+      return;
+    }
+    const token = Symbol();
+    reading.set(key, token);
+    try {
+      const saved = await local.get(key);
+      if (reading.get(key) === token) {
+        put(items, key, saved[key]);
+        status(key);
+      }
+    } catch (error) {
+      if (reading.get(key) === token) {
+        status(key, diagnostic("storage.local.get", error));
+      }
+    }
+  };
+  await loadItems(local, items, (key) => {
+    void refresh(key);
+  });
+  const save = async (name: string, value: null | string): Promise<void> => {
+    const token = Symbol();
+    const key = APP_PREFIX + name;
+    reading.delete(key);
+    pending.set(key, token);
+    try {
+      await write(name, value);
+    } catch (error) {
+      if (pending.get(key) === token) {
+        status(key, diagnostic("storage.local", error));
+      }
+      return;
+    }
+    if (pending.get(key) === token) {
+      pending.delete(key);
+      status(key);
+      await refresh(key);
     }
   };
   return createStorage(items, (name, value) => {
-    void write(name, value);
+    void save(name, value);
   });
 };
 
-/** The theme chosen in the app, for the other pages of the extension. */
-export const readSavedTheme = async ({
-  storage,
-}: {
-  readonly storage: {
-    readonly local: { readonly get: (key: string) => Promise<Readonly<Record<string, unknown>>> };
-  };
-}): Promise<string | undefined> => {
-  const key = `${APP_PREFIX}${THEME_KEY}`;
+export const readSavedTheme = async ({ storage }: AppStorageApi): Promise<string | undefined> => {
+  const key = APP_PREFIX + THEME_KEY;
   const items = await storage.local.get(key);
   const theme = items[key];
-  return typeof theme === "string" ? theme : undefined;
+  return theme === "light" || theme === "dark" ? theme : undefined;
 };

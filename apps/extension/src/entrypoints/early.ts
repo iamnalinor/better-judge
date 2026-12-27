@@ -1,34 +1,58 @@
 import { browser } from "@wxt-dev/browser";
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
-import { THEME_KEY } from "../domain/app-keys.ts";
+import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
 import { readSavedTheme } from "../storage/app-storage.ts";
 
-const applyTheme = (saved: null | string): void => {
+const applyTheme = (saved: unknown): void => {
   const isDark =
-    saved === null ? matchMedia("(prefers-color-scheme: dark)").matches : saved === "dark";
+    saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset["theme"] = isDark ? "dark" : "light";
 };
 
-/** The storage of the extension answers too late for the first paint, so the page keeps a copy. */
-const updateTheme = async (): Promise<void> => {
-  const saved = await readSavedTheme(browser);
-  if (saved === undefined || saved === localStorage.getItem(THEME_KEY)) {
-    return;
+const updateCache = (theme: unknown): void => {
+  applyTheme(theme);
+  try {
+    if (theme === "light" || theme === "dark") {
+      localStorage.setItem(THEME_KEY, theme);
+    } else {
+      localStorage.removeItem(THEME_KEY);
+    }
+  } catch {
+    // A denied cache must not prevent the saved theme from taking effect.
   }
-  localStorage.setItem(THEME_KEY, saved);
-  applyTheme(saved);
+};
+
+/** Only popup and options use the native cache. The app installs its own storage before render. */
+const followTheme = async (): Promise<void> => {
+  let hasChanged = false;
+  const key = APP_PREFIX + THEME_KEY;
+  browser.storage.local.onChanged.addListener((changes) => {
+    const change = changes[key];
+    if (change !== undefined) {
+      hasChanged = true;
+      updateCache(change.newValue);
+    }
+  });
+  const saved = await readSavedTheme(browser);
+  if (!hasChanged) {
+    updateCache(saved);
+  }
 };
 
 /** Runs before the first paint, so the saved theme does not flash. Inline scripts are forbidden. */
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript(() => {
-  if (globalThis.parent === globalThis.self) {
-    applyTheme(localStorage.getItem(THEME_KEY));
-    void updateTheme();
-  } else {
-    // Chrome may forbid `localStorage` in a frame. The app sets the saved theme before it appears.
-    applyTheme(null);
+  applyTheme(null);
+  if (["/popup.html", "/options.html"].includes(location.pathname)) {
+    try {
+      applyTheme(localStorage.getItem(THEME_KEY));
+    } catch {
+      // The first paint uses the system theme.
+    }
+    void followTheme().catch(() => {
+      // Keep the first paint if the browser cannot read the saved preference.
+    });
   }
   const root = document.documentElement;
   const probe = document.createElement("div");

@@ -7,6 +7,8 @@ import { createRoot } from "react-dom/client";
 
 import type { Credentials } from "@better-judge/contract";
 
+import { ErrorPanel } from "@better-judge/ui";
+
 import { AppRoot, ForeignPage } from "../../app/app-root.tsx";
 import {
   connectToPage,
@@ -17,7 +19,8 @@ import {
 } from "../../app/embedding.ts";
 import { parseAppAddress } from "../../domain/app-address.ts";
 import { THEME_KEY } from "../../domain/app-keys.ts";
-import { reportFailure } from "../../domain/diagnostic.ts";
+import { askBackground } from "../../domain/ask-background.ts";
+import { diagnostic, reportFailure } from "../../domain/diagnostic.ts";
 import { createMemoryStorage, openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
 
@@ -28,24 +31,39 @@ if (container === null) {
 
 const parsed = parseAppAddress(location.search);
 
+const report = (failure: string | undefined): void => {
+  diagnostics.render(
+    failure === undefined ? null : <ErrorPanel compact summary={failure} title="Better Judge" />,
+  );
+};
+
 const fail = (error?: unknown): void => {
   if (isEmbedded && parsed.kind === "ok") {
     notifyPage(parsed.address, "better-judge:failed");
   }
   if (error !== undefined) {
     reportFailure("app.html", error);
+    if (!isEmbedded) {
+      report(diagnostic("app.html", error));
+    }
   }
 };
+const outlet = document.createElement("div");
+container.before(outlet);
+const diagnostics = createRoot(outlet);
 const root = createRoot(container, { onUncaughtError: fail });
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
-  const local = await openAppStorage(browser);
+  const local = await openAppStorage(browser, {
+    report,
+    write: async (name, value) => await askBackground({ type: "app-write", name, value }),
+  });
   Object.defineProperties(globalThis, {
-    localStorage: { value: local },
-    ...(isEmbedded && { sessionStorage: { value: createMemoryStorage() } }),
+    localStorage: { configurable: true, value: local },
+    ...(isEmbedded && { sessionStorage: { configurable: true, value: createMemoryStorage() } }),
   });
   const theme = local.getItem(THEME_KEY);
-  if (theme !== null) {
+  if (theme === "dark" || theme === "light") {
     document.documentElement.dataset["theme"] = theme;
   }
 };

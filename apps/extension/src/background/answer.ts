@@ -8,6 +8,7 @@ import { hostPattern } from "../domain/judge-address.ts";
 import { hasAccess } from "./open-tabs.ts";
 
 type Actions = {
+  readonly write: (name: string, value: null | string) => Promise<void>;
   readonly takeLogin: (
     tabId: number,
     request: { type: "take-login"; search: string; nonce: string },
@@ -53,6 +54,10 @@ export const createAnswer = (
   };
   return async (message, { tab }) => {
     switch (message.type) {
+      case "app-write": {
+        await actions.write(message.name, message.value);
+        return true;
+      }
       case "take-login":
       case "embed": {
         return await answerFrame(message, tab);

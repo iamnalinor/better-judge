@@ -5,6 +5,7 @@ import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { type Answer, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
+import { createAppWrites } from "./app-writes.ts";
 import { createAnswer } from "./answer.ts";
 import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
 import { hasAccess, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
@@ -35,6 +36,7 @@ export type BackgroundApi = ConnectionApi &
       readonly onStartup: Event<() => void>;
     };
     readonly storage: {
+      readonly local: { readonly remove: (key: string) => Promise<void> };
       readonly session: {
         readonly onChanged: Event<(changes: Record<string, { newValue?: unknown }>) => void>;
       };
@@ -117,6 +119,7 @@ const bindMessages = (
   const acceptsSender = (type: string, url: string, frameId = 0): boolean => {
     const isApp = new URL(url).pathname === "/app.html";
     switch (type) {
+      case "app-write":
       case "first-sign-in": {
         return isApp;
       }
@@ -174,6 +177,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
   };
   bindEvents(api, enqueue, { finish, report });
   const answer = createAnswer(api, {
+    write: createAppWrites(api.storage.local, report),
     finishConnection: finish,
     takeLogin: async (tabId, request) => {
       try {

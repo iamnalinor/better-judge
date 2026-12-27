@@ -45,6 +45,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const localArea = {
     get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
     onChanged: onLocalChanged,
+    remove: async (key: string) => {
+      await Promise.resolve();
+      local.delete(key);
+      onLocalChanged.emit({ [key]: {} });
+    },
     set: async (items: Record<string, unknown>) => {
       await Promise.resolve();
       for (const [key, value] of Object.entries(items)) {

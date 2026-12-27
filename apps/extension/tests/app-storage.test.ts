@@ -1,6 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { type AppStorageApi, openAppStorage, readSavedTheme } from "../src/storage/app-storage.ts";
+import { createAppWrites } from "../src/background/app-writes.ts";
+import {
+  type AppStorageApi,
+  createMemoryStorage,
+  openAppStorage,
+  readSavedTheme,
+} from "../src/storage/app-storage.ts";
 import { createOnce } from "../src/storage/once.ts";
 
 const settle = async (): Promise<void> => {
@@ -9,17 +15,15 @@ const settle = async (): Promise<void> => {
   });
 };
 
-/** The storage of the extension, which reports a write when the test says so. */
 const createLocal = (initial: Record<string, unknown> = {}) => {
   type Listener = Parameters<AppStorageApi["storage"]["local"]["onChanged"]["addListener"]>[0];
   const saved = new Map(Object.entries(initial));
   const listeners: Listener[] = [];
-  const writes: PromiseWithResolvers<undefined>[] = [];
-  const write = async (change: () => void): Promise<void> => {
-    const { promise, resolve, reject } = Promise.withResolvers<undefined>();
-    writes.push({ promise, resolve, reject });
-    change();
-    await promise;
+  const writes: PromiseWithResolvers<void>[] = [];
+  const pause = async () => {
+    const gate = Promise.withResolvers<void>();
+    writes.push(gate);
+    await gate.promise;
   };
   const local = {
     get: vi.fn<(key: null | string) => Promise<Record<string, unknown>>>(() =>
@@ -31,70 +35,138 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
       },
     },
     remove: async (key: string) => {
-      await write(() => saved.delete(key));
+      await pause();
+      saved.delete(key);
     },
     set: async (items: Record<string, unknown>) => {
-      await write(() => {
-        for (const [key, value] of Object.entries(items)) {
-          saved.set(key, value);
-        }
-      });
+      await pause();
+      for (const [key, value] of Object.entries(items)) {
+        saved.set(key, value);
+      }
     },
   };
-  const change = (key: string, newValue?: unknown): void => {
+  const echo = (key: string, newValue?: unknown): void => {
     for (const listener of listeners) {
       listener({ [key]: { newValue } });
     }
   };
-  return { api: { storage: { local } }, change, saved, writes };
+  const report = vi.fn<(failure: string | undefined) => void>();
+  const background = vi.fn<(error: unknown) => void>();
+  const api = { storage: { local } };
+  const write = createAppWrites(local, background);
+  const open = async () => await openAppStorage(api, { write, report });
+  return { api, background, echo, open, report, saved, writes };
 };
 
 describe("storage of the app", () => {
-  test("keeps its data next to the settings of the extension and brings it back", async () => {
-    const { api, saved } = createLocal({ "auto-open": {} });
-    const storage = await openAppStorage(api);
+  test("background finishes the last edit after the frame is gone and collapses a burst", async () => {
+    const { open, saved, writes } = createLocal({ "auto-open": {} });
+    const storage = await open();
     expect(storage.getItem("auto-open")).toBeNull();
+    storage.setItem("draft", "p");
+    storage.setItem("draft", "pr");
     storage.setItem("draft", "print(1)");
-    storage.setItem("gone", "1");
-    storage.removeItem("gone");
+    storage.setItem("other", "x");
+    storage.removeItem("other");
+    expect(writes).toHaveLength(2);
+    expect(storage.getItem("draft")).toBe("print(1)");
+    writes[0]?.resolve();
+    writes[1]?.resolve();
+    await settle();
+    expect(writes).toHaveLength(4);
+    writes[2]?.resolve();
+    writes[3]?.resolve();
+    await settle();
     expect(Object.fromEntries(saved)).toEqual({ "auto-open": {}, "app:draft": "print(1)" });
-    const reopened = await openAppStorage(api);
-    expect([reopened.getItem("draft"), reopened.getItem("gone")]).toEqual(["print(1)", null]);
+    expect((await open()).getItem("draft")).toBe("print(1)");
   });
 
-  test("follows other tabs, but an echo of an old write does not undo a new one", async () => {
-    const { api, change, writes } = createLocal();
-    const storage = await openAppStorage(api);
-    change("app:draft", "from another tab");
-    expect(storage.getItem("draft")).toBe("from another tab");
+  test("startup changes and deletions win over a stale snapshot", async () => {
+    const { echo, open } = createLocal({ "app:draft": "old", "app:removed": "x" });
+    const result = open();
+    echo("app:draft", "new");
+    echo("app:removed");
+    const storage = await result;
+    expect(storage.getItem("draft")).toBe("new");
+    expect(storage.getItem("removed")).toBeNull();
+  });
+
+  test("an old echo after both acknowledgements cannot undo the last write", async () => {
+    const { echo, open, writes } = createLocal();
+    const storage = await open();
     storage.setItem("draft", "a");
     storage.setItem("draft", "ab");
-    writes[0]?.resolve(undefined);
+    writes[0]?.resolve();
     await settle();
-    change("app:draft", "a");
+    writes[1]?.resolve();
+    await settle();
+    echo("app:draft", "a");
+    await settle();
     expect(storage.getItem("draft")).toBe("ab");
-    writes[1]?.resolve(undefined);
+  });
+
+  test("reconciles an intervening foreign write and ignores an older read", async () => {
+    const { api, echo, open, saved, writes } = createLocal();
+    const storage = await open();
+    storage.setItem("draft", "a");
+    writes[0]?.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    saved.set("app:draft", "other");
+    echo("app:draft", "other");
     await settle();
-    change("app:draft");
+    expect(storage.getItem("draft")).toBe("other");
+    const slow = Promise.withResolvers<Record<string, unknown>>();
+    api.storage.local.get.mockReturnValueOnce(slow.promise);
+    echo("app:draft", "other");
+    saved.delete("app:draft");
+    echo("app:draft");
+    await settle();
+    slow.resolve({ "app:draft": "other" });
+    await settle();
     expect(storage.getItem("draft")).toBeNull();
   });
 
-  test("goes on in memory when the browser fails to read or to save", async () => {
-    const { api, writes } = createLocal({ "app:draft": "x" });
+  test("a failed read cannot silently start a blank workspace", async () => {
+    const { api, open } = createLocal();
     api.storage.local.get.mockRejectedValueOnce(new Error("broken"));
-    const storage = await openAppStorage(api);
-    expect(storage.getItem("draft")).toBeNull();
-    storage.setItem("draft", "y");
-    writes[0]?.reject(new Error("full"));
-    await settle();
-    expect(storage.getItem("draft")).toBe("y");
+    await expect(open()).rejects.toThrow("broken");
   });
 
-  test("tells the other pages of the extension the theme", async () => {
-    const { api } = createLocal();
+  test("keeps a failed upload in memory, reports once and recovers on the next edit", async () => {
+    const { background, echo, open, report, writes } = createLocal({ "app:draft": "old" });
+    const storage = await open();
+    storage.setItem("draft", "uploaded code");
+    writes[0]?.reject(new Error("quota"));
+    await settle();
+    echo("app:draft", "old");
+    await settle();
+    expect(storage.getItem("draft")).toBe("uploaded code");
+    expect(report).toHaveBeenCalledWith(expect.stringContaining("quota"));
+    expect(background).toHaveBeenCalledOnce();
+    expect(JSON.stringify(report.mock.calls)).not.toContain("uploaded code");
+    storage.setItem("draft", "edited");
+    writes[1]?.resolve();
+    await settle();
+    expect(report).toHaveBeenLastCalledWith(undefined);
+    expect((await open()).getItem("draft")).toBe("edited");
+  });
+
+  test("enumerates the complete memory store and clears it", () => {
+    const storage = createMemoryStorage();
+    storage.setItem("marker", "value");
+    expect(storage.length).toBe(1);
+    expect(storage.key(0)).toBe("marker");
+    expect(storage.key(1)).toBeNull();
+    storage.clear();
+    expect(storage.length).toBe(0);
+    expect(storage.getItem("marker")).toBeNull();
+  });
+
+  test("only accepts known themes", async () => {
+    const { api, saved } = createLocal({ "app:bej-theme": "unexpected" });
     expect(await readSavedTheme(api)).toBeUndefined();
-    const storage = await openAppStorage(api);
-    storage.setItem("bej-theme", "dark");
+    saved.set("app:bej-theme", "dark");
     expect(await readSavedTheme(api)).toBe("dark");
   });
 });
