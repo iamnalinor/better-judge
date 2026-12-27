@@ -74,9 +74,9 @@ Both releases check other conditions before duplicates, in this order: suspended
 
 1. `list-runs-json` with `prob_id` returns run IDs, times in whole seconds and `server_time`. It has no language.
 2. `run-status-json` adds `lang_id` and `run_time_us`.
-3. `download-run` returns the stored source byte for byte. The provider also accepts the source without its byte order mark, because `ignore_bom` removes it.
+3. `download-run` returns the stored source byte for byte. Because eJudge does not report whether `ignore_bom` is enabled, a BOM-only difference is treated as inconclusive rather than confirmed.
 
-A run belongs to the submission if its problem, language and source match and it appeared after the submission started. The start is `server_time` minus the time elapsed in the browser, so a wrong clock on the participant's computer does not matter. Runs that this session listed before the submission or already returned for another one are excluded.
+A run belongs to the submission if its problem, language and source match byte for byte and its microsecond timestamp fits the start window inferred from the session's `server_time` bounds (both request and response times, so a delayed list response cannot turn an older run into a new one). Runs that this session observed before the submission — via `runs()`, `run()`, earlier recovery reads or previous receipts — are excluded, and overlapping identical submissions in the same session do not claim a shared run.
 
 | What the search shows                                          | Result of `submit`                                                                                                |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -106,7 +106,7 @@ EJ_BASE_3_10_3=http://127.0.0.1:8080 EJ_BASE_3_14_0=http://127.0.0.1:8081 \
 
 ```sh
 EJ_IMAGE_3_10_3=better-judge-ejudge:3.10.3 EJ_IMAGE_3_14_0=better-judge-ejudge:3.14.0 \
-  bun --cwd packages/provider-ejudge test:live submit-limits
+  bunx --no-install vitest run --project node packages/provider-ejudge/tests/live/submit-limits.test.ts
 ```
 
 ## Sandbox and runtime

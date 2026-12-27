@@ -1,19 +1,30 @@
-import { isProviderError, type RunId, type SubmitInput } from "@better-judge/contract";
+import { z } from "zod";
+
+import {
+  isProviderError,
+  languageId,
+  problemId,
+  type RunId,
+  runId,
+  type SubmitInput,
+} from "@better-judge/contract";
 
 import type { Client } from "../client/ejudge-client.ts";
 
 import { checkLoginPage } from "../client/envelope.ts";
 import { checkAborted } from "../client/retry-policy.ts";
-import { malformed, numericId } from "../client/validation.ts";
-import { decodeRun } from "../decode/run-details.ts";
+import { decode, malformed, numericId } from "../client/validation.ts";
 import { decodeRuns } from "../decode/runs.ts";
 import { downloadRun } from "./run-source.ts";
+import { type ServerClock, serverClock, type StartWindow } from "./server-clock.ts";
 
 /** Pauses before each look at the run list. A server can finish a submission after the connection drops. */
 const PAUSES_MS = [0, 1000, 2000];
 const TIME_LIMIT_MS = 10_000;
 const MAX_REQUESTS = 10;
 const MAX_CANDIDATES = 3;
+const BOM = "\u{FEFF}";
+const BUDGET_EXHAUSTED = new Error("recovery budget exhausted");
 
 export type LostSubmission = {
   readonly input: SubmitInput;
@@ -21,22 +32,51 @@ export type LostSubmission = {
   readonly startedAt: number;
   /** The judge answered, so it is done with any earlier copy and one look at the list is enough. */
   readonly isRejected: boolean;
+  /** Server-requested retry moment (Unix ms) from the initial rejection, when present. */
+  readonly initialRetryAt?: number;
   /** Runs that cannot belong to this submission: seen before it or already returned for another one. */
   readonly isTaken: (id: RunId) => boolean;
+  /** Records any run ID observed during recovery so later submissions never mistake it for a new one. */
+  readonly rememberRun: (id: RunId) => void;
+  /** Atomically reserves a unique matching run ID if no overlapping identical submission can own it. */
+  readonly claim: (id: RunId) => boolean;
 };
+
 /**
 - `found`: exactly one run with this source and language appeared since the submission started.
 - `absent`: the list was read and holds no such run.
-- `unknown`: the search failed, ran out of its limits or found several such runs.
+- `unknown`: the search failed, ran out of its limits, saw incomplete data or found several matches.
 */
 export type Recovery =
   | { readonly kind: "absent" | "unknown" }
   | { readonly kind: "found"; readonly runId: RunId };
 
+type CandidateVerdict = "match" | "other" | "uncertain";
+type ListedCandidate = { readonly id: RunId; readonly listedAt: number };
+type Step = Recovery | { readonly kind: "retry"; readonly retryAt?: number };
+type SearchContext = { readonly clock: ServerClock; readonly lost: LostSubmission };
+
 const UNKNOWN: Recovery = { kind: "unknown" };
+const ABSENT: Recovery = { kind: "absent" };
+
+const candidateStatusSchema = z
+  .object({
+    run: z
+      .object({
+        run_id: z.int().nonnegative(),
+        prob_id: z.int().positive(),
+        lang_id: z.int().positive().optional(),
+        run_time: z.number(),
+        run_time_us: z.number().optional(),
+      })
+      .loose(),
+  })
+  .loose();
+
+type CandidateRow = z.infer<typeof candidateStatusSchema>["run"];
 
 async function pause(ms: number, signal: AbortSignal): Promise<void> {
-  if (ms === 0 || signal.aborted) {
+  if (ms <= 0 || signal.aborted) {
     return;
   }
   const { promise, resolve } = Promise.withResolvers<undefined>();
@@ -55,11 +95,12 @@ function limited(api: Client): Client {
   let left = MAX_REQUESTS;
   const spend = () => {
     if (left === 0) {
-      throw malformed();
+      throw BUDGET_EXHAUSTED;
     }
     left--;
   };
   return {
+    ...(api.clock !== undefined && { clock: api.clock }),
     read: async (call, consume, signal) => {
       spend();
       return await api.read({ ...call, shouldRetryRead: false }, consume, signal);
@@ -71,126 +112,235 @@ function limited(api: Client): Client {
   };
 }
 
-/**
-Runs that may have appeared since the submission started, by the server's clock. The browser's clock
-only measures the time elapsed, so its offset does not matter.
-*/
-async function recentRuns(api: Client, lost: LostSubmission, signal: AbortSignal) {
-  const { problemId } = lost.input;
-  const { runs, serverTime } = await api.json(
-    { action: "list-runs-json", params: { prob_id: numericId(problemId) } },
-    (r) => {
-      if (r.server_time === undefined) {
-        throw malformed();
-      }
-      return { runs: decodeRuns(r.result), serverTime: r.server_time * 1000 };
-    },
-    signal,
-  );
-  // server_time drops the fraction of a second, so this bound is never later than the real start.
-  const earliest = serverTime - (performance.now() - lost.startedAt);
-  return {
-    earliest,
-    // The list drops it from run times too: such a run may be up to a second newer than it looks.
-    ids: runs
-      .filter(
-        (r) => r.problemId === problemId && r.submittedAt + 1000 > earliest && !lost.isTaken(r.id),
-      )
-      .map((r) => r.id),
-  };
+function bytesEqual(bytes: Uint8Array, text: string): boolean {
+  const expected = new TextEncoder().encode(text);
+  return expected.length === bytes.length && expected.every((byte, i) => byte === bytes[i]);
 }
 
-const BOM = "\u{FEFF}";
-
-function isSource(bytes: Uint8Array, source: string): boolean {
-  // With ignore_bom the judge stores the source without its byte order mark.
-  const variants = source.startsWith(BOM) ? [source, source.slice(BOM.length)] : [source];
-  return variants.some((text) => {
-    const expected = new TextEncoder().encode(text);
-    return expected.length === bytes.length && expected.every((byte, i) => byte === bytes[i]);
-  });
+function compareSourceBytes(bytes: Uint8Array, source: string): CandidateVerdict {
+  if (bytesEqual(bytes, source)) {
+    return "match";
+  }
+  // eJudge does not tell participants whether ignore_bom is enabled: treat a BOM-only difference as uncertain.
+  if (source.startsWith(BOM) && bytesEqual(bytes, source.slice(BOM.length))) {
+    return "uncertain";
+  }
+  return "other";
 }
 
-async function hasSource(
+async function checkSource(
   api: Client,
   { id, source }: { readonly id: RunId; readonly source: string },
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<CandidateVerdict> {
   return await downloadRun(
     api,
     {
       id,
       consume: ({ bytes, mime, isAttachment }) => {
-        if (isSource(bytes, source)) {
-          return true;
+        const verdict = compareSourceBytes(bytes, source);
+        if (verdict !== "other") {
+          return verdict;
         }
         if (!isAttachment && mime === "text/html") {
           checkLoginPage(new TextDecoder().decode(bytes));
           throw malformed();
         }
-        return false;
+        return "other";
       },
     },
     signal,
   );
 }
 
-async function isSameRun(
+async function recentRuns(
   api: Client,
-  {
-    id,
-    input,
-    earliest,
-  }: { readonly id: RunId; readonly input: SubmitInput; readonly earliest: number },
+  { clock, lost }: SearchContext,
   signal: AbortSignal,
-): Promise<boolean> {
-  // The list has neither the language nor the exact time of a run.
-  const run = await api.json(
-    { action: "run-status-json", params: { run_id: numericId(id, true) } },
-    (r) => decodeRun(r.result),
+): Promise<readonly ListedCandidate[]> {
+  const { problemId: targetProblem } = lost.input;
+  const sentAt = performance.now();
+  const { runs, serverTime } = await api.json(
+    { action: "list-runs-json", params: { prob_id: numericId(targetProblem) } },
+    (r) => {
+      if (r.server_time === undefined || !Number.isFinite(r.server_time)) {
+        throw malformed();
+      }
+      return { runs: decodeRuns(r.result), serverTime: r.server_time * 1000 };
+    },
     signal,
   );
-  if (run.id !== id) {
+  if (api.clock === undefined) {
+    clock.observe({ sentAt, receivedAt: performance.now(), serverTimeMs: serverTime });
+  }
+  for (const run of runs) {
+    lost.rememberRun(run.id);
+  }
+  const window = clock.startWindow(lost.startedAt);
+  if (window === undefined) {
     throw malformed();
   }
-  return (
-    run.problemId === input.problemId &&
-    run.languageId === input.languageId &&
-    run.submittedAt >= earliest &&
-    (await hasSource(api, { id, source: input.source }, signal))
-  );
+  // list-runs timestamps drop sub-second fractions, so a run may be up to a second newer than listedAt.
+  return runs
+    .filter(
+      (r) =>
+        r.problemId === targetProblem &&
+        r.submittedAt + 1000 > window.earliestStart &&
+        !lost.isTaken(r.id),
+    )
+    .map((r) => ({ id: r.id, listedAt: r.submittedAt }));
 }
 
-async function look(api: Client, lost: LostSubmission, signal: AbortSignal): Promise<Recovery> {
-  const { earliest, ids } = await recentRuns(api, lost, signal);
-  if (ids.length > MAX_CANDIDATES) {
+type TimingCheck =
+  | { readonly kind: "fresh"; readonly submittedAt: number }
+  | { readonly kind: "other" | "uncertain" };
+
+function checkCandidateTime(
+  run: CandidateRow,
+  { listedAt, earliestStart }: { readonly listedAt: number; readonly earliestStart: number },
+): TimingCheck {
+  if (!Number.isFinite(run.run_time) || run.run_time * 1000 !== listedAt) {
+    return { kind: "uncertain" };
+  }
+  if (run.run_time_us === undefined) {
+    return run.run_time * 1000 + 1000 <= earliestStart ? { kind: "other" } : { kind: "uncertain" };
+  }
+  if (
+    !Number.isFinite(run.run_time_us) ||
+    Math.floor(run.run_time_us / 1_000_000) !== Math.floor(run.run_time)
+  ) {
+    return { kind: "uncertain" };
+  }
+  const submittedAt = run.run_time_us / 1000;
+  return submittedAt < earliestStart ? { kind: "other" } : { kind: "fresh", submittedAt };
+}
+
+function checkCandidateMetadata(
+  run: CandidateRow,
+  {
+    candidate,
+    input,
+    window,
+  }: {
+    readonly candidate: ListedCandidate;
+    readonly input: SubmitInput;
+    readonly window: StartWindow;
+  },
+): TimingCheck {
+  if (problemId(String(run.prob_id)) !== input.problemId || run.lang_id === undefined) {
+    return { kind: "uncertain" };
+  }
+  if (languageId(String(run.lang_id)) !== input.languageId) {
+    return { kind: "other" };
+  }
+  return checkCandidateTime(run, {
+    listedAt: candidate.listedAt,
+    earliestStart: window.earliestStart,
+  });
+}
+
+async function readCandidateStatus(
+  api: Client,
+  { id, clock }: { readonly id: RunId; readonly clock: ServerClock },
+  signal: AbortSignal,
+): Promise<CandidateRow> {
+  const sentAt = performance.now();
+  const { run, serverTime } = await api.json(
+    { action: "run-status-json", params: { run_id: numericId(id, true) } },
+    (r) => ({
+      run: decode(candidateStatusSchema, r.result).run,
+      serverTime:
+        r.server_time !== undefined && Number.isFinite(r.server_time)
+          ? r.server_time * 1000
+          : undefined,
+    }),
+    signal,
+  );
+  if (api.clock === undefined && serverTime !== undefined) {
+    clock.observe({ sentAt, receivedAt: performance.now(), serverTimeMs: serverTime });
+  }
+  return run;
+}
+
+async function checkCandidate(
+  api: Client,
+  { candidate, clock, lost }: SearchContext & { readonly candidate: ListedCandidate },
+  signal: AbortSignal,
+): Promise<CandidateVerdict> {
+  const run = await readCandidateStatus(api, { id: candidate.id, clock }, signal);
+  if (runId(String(run.run_id)) !== candidate.id) {
+    return "uncertain";
+  }
+  lost.rememberRun(candidate.id);
+  const window = clock.startWindow(lost.startedAt);
+  if (window === undefined) {
+    return "uncertain";
+  }
+  const timing = checkCandidateMetadata(run, { candidate, input: lost.input, window });
+  if (timing.kind !== "fresh") {
+    return timing.kind;
+  }
+  const sourceVerdict = await checkSource(
+    api,
+    { id: candidate.id, source: lost.input.source },
+    signal,
+  );
+  if (sourceVerdict !== "match") {
+    return sourceVerdict;
+  }
+  // latestStart - 1000 > trueStart - 1000 regardless of response delivery delay.
+  return timing.submittedAt >= Math.max(window.earliestStart, window.latestStart - 1000)
+    ? "match"
+    : "uncertain";
+}
+
+async function look(api: Client, context: SearchContext, signal: AbortSignal): Promise<Recovery> {
+  const candidates = await recentRuns(api, context, signal);
+  if (candidates.length > MAX_CANDIDATES) {
     return UNKNOWN;
   }
   const matches: RunId[] = [];
-  for (const id of ids) {
-    if (await isSameRun(api, { id, input: lost.input, earliest }, signal)) {
-      matches.push(id);
+  for (const candidate of candidates) {
+    const verdict = await checkCandidate(api, { ...context, candidate }, signal);
+    if (verdict === "uncertain") {
+      return UNKNOWN;
+    }
+    if (verdict === "match") {
+      matches.push(candidate.id);
+      if (matches.length > 1) {
+        return UNKNOWN;
+      }
     }
   }
-  const [runId, ...others] = matches;
-  if (runId === undefined) {
-    return { kind: "absent" };
+  const [matchedId] = matches;
+  if (matchedId === undefined) {
+    return ABSENT;
   }
-  return others.length > 0 || lost.isTaken(runId) ? UNKNOWN : { kind: "found", runId };
+  return context.lost.claim(matchedId) ? { kind: "found", runId: matchedId } : UNKNOWN;
 }
 
-/** One look at the run list, and whether another one could change the answer. */
-async function attempt(
-  api: Client,
-  lost: LostSubmission,
-  signal: AbortSignal,
-): Promise<{ readonly result: Recovery; readonly isFinal: boolean }> {
+/** One look at the run list, returning a settled outcome or a retry instruction. */
+async function attempt(api: Client, context: SearchContext, signal: AbortSignal): Promise<Step> {
   try {
-    const result = await look(api, lost, signal);
-    return { result, isFinal: result.kind !== "absent" || lost.isRejected };
+    return await look(api, context, signal);
   } catch (error) {
-    return { result: UNKNOWN, isFinal: !isProviderError(error) || !error.retryable };
+    if (error === BUDGET_EXHAUSTED || !isProviderError(error) || !error.retryable) {
+      return UNKNOWN;
+    }
+    return error.retryAt === undefined
+      ? { kind: "retry" }
+      : { kind: "retry", retryAt: error.retryAt };
   }
+}
+
+function waitWithinBudget(
+  pauseMs: number,
+  retryAt: number | undefined,
+  deadlineAt: number,
+): number | undefined {
+  const retryWaitMs = retryAt === undefined ? 0 : Math.max(0, retryAt - Date.now());
+  const waitMs = Math.max(pauseMs, retryWaitMs);
+  return waitMs > 0 && waitMs >= deadlineAt - performance.now() ? undefined : waitMs;
 }
 
 /**
@@ -203,16 +353,30 @@ export async function recoverSubmission(
   signal?: AbortSignal,
 ): Promise<Recovery> {
   const reads = limited(api);
+  const context: SearchContext = { clock: reads.clock ?? serverClock(), lost };
+  const deadlineAt = performance.now() + TIME_LIMIT_MS;
   const deadline = AbortSignal.timeout(TIME_LIMIT_MS);
   const active = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
+  let retryAt = lost.initialRetryAt;
   let result: Recovery = UNKNOWN;
-  for (const ms of PAUSES_MS) {
-    await pause(ms, active);
+  for (const pauseMs of PAUSES_MS) {
+    const waitMs = waitWithinBudget(pauseMs, retryAt, deadlineAt);
+    if (waitMs === undefined) {
+      break;
+    }
+    await pause(waitMs, active);
     checkAborted(signal);
-    const latest = await attempt(reads, lost, active);
+    if (active.aborted) {
+      break;
+    }
+    const step = await attempt(reads, context, active);
     checkAborted(signal);
-    result = latest.result;
-    if (latest.isFinal || active.aborted) {
+    if (step.kind === "found" || step.kind === "unknown") {
+      return step;
+    }
+    result = step.kind === "absent" ? step : UNKNOWN;
+    retryAt = step.kind === "retry" ? step.retryAt : undefined;
+    if ((step.kind === "absent" && lost.isRejected) || active.aborted) {
       break;
     }
   }

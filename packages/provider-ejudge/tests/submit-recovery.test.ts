@@ -172,15 +172,51 @@ describe("a submission accepted without a receipt", () => {
     expect(stand.submitted()).toBe(1);
   });
 
-  it("matches a source whose byte order mark the judge dropped", async () => {
-    const stand = judge();
-    stand.replies["submit-run"] = () => {
-      stand.add(input.source);
+  it("treats a BOM-only difference as inconclusive while confirming exact BOM bytes", async () => {
+    const bomInput = { ...input, source: `\u{FEFF}${input.source}` };
+    const stripped = judge();
+    stripped.replies["submit-run"] = () => {
+      stripped.add(input.source);
       throw lost();
     };
-    await expect(
-      settle(stand.api.submit({ ...input, source: `\u{FEFF}${input.source}` })),
-    ).resolves.toEqual({ runId: "0" });
+    await expect(settle(stripped.api.submit(bomInput))).rejects.toMatchObject({
+      kind: "submitOutcomeUnknown",
+    });
+
+    const dupStripped = judge();
+    dupStripped.replies["submit-run"] = () => {
+      dupStripped.add(input.source);
+      return failure(82, "ERR_DUPLICATE_SUBMIT");
+    };
+    await expect(settle(dupStripped.api.submit(bomInput))).rejects.toMatchObject({
+      message: "protocol (ERR_DUPLICATE_SUBMIT)",
+      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+    });
+
+    const exact = judge();
+    exact.replies["submit-run"] = () => {
+      exact.add(bomInput.source);
+      throw lost();
+    };
+    await expect(settle(exact.api.submit(bomInput))).resolves.toEqual({ runId: "0" });
+  });
+
+  it("matches a JSON source attachment returned by download-run", async () => {
+    const jsonInput = { ...input, source: '{"answer":42}\n' };
+    const stand = judge();
+    stand.replies["submit-run"] = async (request) => {
+      await stand.accept(request);
+      throw lost();
+    };
+    stand.replies["download-run"] = () =>
+      new Response(jsonInput.source, {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "content-disposition": 'attachment; filename="solution.json"',
+        },
+      });
+    await expect(settle(stand.api.submit(jsonInput))).resolves.toEqual({ runId: "0" });
   });
 
   it("recognizes a new run after the same source was sent before another one", async () => {
@@ -282,6 +318,338 @@ describe("a submission that cannot be confirmed", () => {
     stand.replies["submit-run"] = () => failure(60, "ERR_INV_PROB_ID");
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({ kind: "notFound" });
     expect(stand.actions()).toEqual(["submit-run"]);
+  });
+});
+
+describe("conservative freshness, concurrency, completeness and Retry-After", () => {
+  it.each([100, 3600])(
+    "does not turn an older run into a new one when the list arrives after %i ms",
+    async (deliveryMs) => {
+      vi.setSystemTime(100_100);
+      const stand = judge();
+      const oldTime = 97_250 + CLOCK_OFFSET;
+      stand.runs.push({ id: 7, lang: PYTHON, source: input.source, time: oldTime });
+      const listServerTime = Math.floor((100_200 + CLOCK_OFFSET) / 1000);
+      stand.replies["submit-run"] = () => {
+        throw lost();
+      };
+      stand.replies["list-runs-json"] = async () => {
+        await new Promise((resolve) => setTimeout(resolve, deliveryMs));
+        return Response.json({
+          ok: true,
+          server_time: listServerTime,
+          result: {
+            runs: [{ run_id: 7, prob_id: 1, status: 0, run_time: Math.floor(oldTime / 1000) }],
+          },
+        });
+      };
+      stand.replies["run-status-json"] = async () => {
+        await new Promise((resolve) => setTimeout(resolve, deliveryMs));
+        return Response.json({
+          ok: true,
+          server_time: listServerTime,
+          result: {
+            run: {
+              run_id: 7,
+              prob_id: 1,
+              status: 0,
+              lang_id: PYTHON,
+              run_time: Math.floor(oldTime / 1000),
+              run_time_us: oldTime * 1000,
+            },
+          },
+        });
+      };
+      await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+        kind: "submitOutcomeUnknown",
+      });
+      expect(stand.onSubmit).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses server_time from the submit rejection to reject an older run even when the list is delayed", async () => {
+    vi.setSystemTime(100_100);
+    const stand = judge();
+    const oldTime = 97_250 + CLOCK_OFFSET;
+    stand.runs.push({ id: 7, lang: PYTHON, source: input.source, time: oldTime });
+    const serverSec = Math.floor((100_200 + CLOCK_OFFSET) / 1000);
+    stand.replies["submit-run"] = () =>
+      Response.json({
+        ok: false,
+        server_time: serverSec,
+        error: { num: 147, symbol: "ERR_PROB_TOO_MANY_ATTEMPTS" },
+      });
+    stand.replies["list-runs-json"] = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3500));
+      return Response.json({
+        ok: true,
+        server_time: serverSec,
+        result: {
+          runs: [{ run_id: 7, prob_id: 1, status: 0, run_time: Math.floor(oldTime / 1000) }],
+        },
+      });
+    };
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      kind: "forbidden",
+      code: "ERR_PROB_TOO_MANY_ATTEMPTS",
+    });
+    expect(stand.actions()).toEqual(["submit-run", "list-runs-json"]);
+    expect(stand.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("rejects an older run across the second boundary even when delivery is slow", async () => {
+    vi.setSystemTime(100_100);
+    const stand = judge();
+    const oldTime = 99_050 + CLOCK_OFFSET;
+    stand.runs.push({ id: 7, lang: PYTHON, source: input.source, time: oldTime });
+    const serverSec = Math.floor((100_150 + CLOCK_OFFSET) / 1000);
+    stand.replies["submit-run"] = () => {
+      throw lost();
+    };
+    stand.replies["list-runs-json"] = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      return Response.json({
+        ok: true,
+        server_time: serverSec,
+        result: {
+          runs: [{ run_id: 7, prob_id: 1, status: 0, run_time: Math.floor(oldTime / 1000) }],
+        },
+      });
+    };
+    stand.replies["run-status-json"] = () =>
+      Response.json({
+        ok: true,
+        server_time: serverSec,
+        result: {
+          run: {
+            run_id: 7,
+            prob_id: 1,
+            status: 0,
+            lang_id: PYTHON,
+            run_time: Math.floor(oldTime / 1000),
+            run_time_us: oldTime * 1000,
+          },
+        },
+      });
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      kind: "submitOutcomeUnknown",
+    });
+  });
+
+  it("never hands the same recovered run to two simultaneous identical submissions", async () => {
+    const stand = judge();
+    stand.add(input.source);
+    stand.replies["submit-run"] = () => failure(82, "ERR_DUPLICATE_SUBMIT");
+    const [first, second] = await settle(
+      Promise.allSettled([stand.api.submit(input), stand.api.submit(input)]),
+    );
+    expect(first).toMatchObject({
+      status: "rejected",
+      reason: {
+        message: "protocol (ERR_DUPLICATE_SUBMIT)",
+        userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      },
+    });
+    expect(second).toMatchObject({
+      status: "rejected",
+      reason: {
+        message: "protocol (ERR_DUPLICATE_SUBMIT)",
+        userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      },
+    });
+    expect(stand.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("lets a delayed direct server receipt win over a concurrent lost submission", async () => {
+    const stand = judge();
+    const directReply = Promise.withResolvers<Response>();
+    let calls = 0;
+    stand.replies["submit-run"] = async () => {
+      calls++;
+      if (calls === 1) {
+        stand.add(input.source);
+        return await directReply.promise;
+      }
+      throw lost();
+    };
+    const direct = stand.api.submit(input);
+    const lostCall = stand.api.submit(input);
+    await expect(settle(lostCall)).rejects.toMatchObject({ kind: "submitOutcomeUnknown" });
+    directReply.resolve(success({ run_id: 0 }));
+    await expect(direct).resolves.toEqual({ runId: "0" });
+    expect(stand.onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it("remembers run IDs observed during a failed recovery search on the next submission", async () => {
+    const stand = judge();
+    stand.add(input.source);
+    const download = stand.replies["download-run"];
+    let downloads = 0;
+    stand.replies["submit-run"] = () => failure(82, "ERR_DUPLICATE_SUBMIT");
+    stand.replies["download-run"] = async (request, signal) => {
+      downloads++;
+      if (downloads === 1) {
+        return failure(154, "ERR_OPERATION_FAILED");
+      }
+      if (download === undefined) {
+        throw new Error("Missing download handler");
+      }
+      return await download(request, signal);
+    };
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      message: "protocol (ERR_DUPLICATE_SUBMIT)",
+      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+    });
+    await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+      message: "protocol (ERR_DUPLICATE_SUBMIT)",
+      userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+    });
+    expect(downloads).toBe(1);
+  });
+
+  it("treats a missing lang_id as uncertain for both one and two candidates", async () => {
+    const one = judge();
+    one.add(input.source);
+    one.replies["submit-run"] = () => failure(82, "ERR_DUPLICATE_SUBMIT");
+    one.replies["run-status-json"] = () =>
+      success({
+        run: {
+          run_id: 0,
+          prob_id: 1,
+          status: 0,
+          run_time: Math.floor((one.runs[0]?.time ?? 0) / 1000),
+          run_time_us: (one.runs[0]?.time ?? 0) * 1000,
+        },
+      });
+    await expect(settle(one.api.submit(input))).rejects.toMatchObject({
+      message: "protocol (ERR_DUPLICATE_SUBMIT)",
+      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+    });
+
+    const two = judge();
+    two.add(input.source);
+    two.add(input.source);
+    two.replies["submit-run"] = () => failure(82, "ERR_DUPLICATE_SUBMIT");
+    two.replies["run-status-json"] = ({ body }) => {
+      const id = Number(body?.get("run_id"));
+      const run = two.runs[id];
+      if (run === undefined) {
+        return failure(70, "ERR_INV_RUN_ID");
+      }
+      return success({
+        run: {
+          run_id: run.id,
+          prob_id: 1,
+          status: 0,
+          ...(id === 1 && { lang_id: PYTHON }),
+          run_time: Math.floor(run.time / 1000),
+          run_time_us: run.time * 1000,
+        },
+      });
+    };
+    await expect(settle(two.api.submit(input))).rejects.toMatchObject({
+      message: "protocol (ERR_DUPLICATE_SUBMIT)",
+      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+    });
+  });
+
+  it("rejects partial HTTP 206 or Content-Range source downloads even if the prefix matches", async () => {
+    const stand = judge();
+    const prefixInput = { ...input, source: "0123456789" };
+    stand.replies["submit-run"] = async (request) => {
+      await stand.accept(request);
+      throw lost();
+    };
+    stand.replies["download-run"] = () =>
+      new Response("0123456789", {
+        status: 206,
+        headers: {
+          "content-type": "text/plain",
+          "content-range": "bytes 0-9/22",
+        },
+      });
+    await expect(settle(stand.api.submit(prefixInput))).rejects.toMatchObject({
+      kind: "submitOutcomeUnknown",
+    });
+    expect(stand.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([429, 503] as const)(
+    "stops immediately on list HTTP %i when Retry-After exceeds the search budget",
+    async (status) => {
+      const stand = judge();
+      stand.replies["submit-run"] = async (request) => {
+        await stand.accept(request);
+        throw lost();
+      };
+      stand.replies["list-runs-json"] = () =>
+        new Response('{"error":"busy"}', {
+          status,
+          headers: { "content-type": "application/json", "Retry-After": "60" },
+        });
+      await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
+        kind: "submitOutcomeUnknown",
+      });
+      expect(stand.actions()).toEqual(["submit-run", "list-runs-json"]);
+    },
+  );
+
+  it.each([429, 503] as const)(
+    "honors a short Retry-After on list HTTP %i before retrying",
+    async (status) => {
+      const stand = judge();
+      const list = stand.replies["list-runs-json"];
+      const callTimes: number[] = [];
+      stand.replies["submit-run"] = async (request) => {
+        await stand.accept(request);
+        throw lost();
+      };
+      stand.replies["list-runs-json"] = async (request, signal) => {
+        callTimes.push(Date.now());
+        if (callTimes.length === 1) {
+          return new Response("busy", { status, headers: { "Retry-After": "3" } });
+        }
+        if (list === undefined) {
+          throw new Error("Missing list handler");
+        }
+        return await list(request, signal);
+      };
+      await expect(settle(stand.api.submit(input))).resolves.toEqual({ runId: "0" });
+      expect(callTimes).toHaveLength(2);
+      expect((callTimes[1] ?? 0) - (callTimes[0] ?? 0)).toBeGreaterThanOrEqual(3000);
+    },
+  );
+
+  it("honors Retry-After on the initial HTTP 503 submit-run response", async () => {
+    const longWait = judge();
+    longWait.replies["submit-run"] = async (request) => {
+      await longWait.accept(request);
+      return new Response("busy", { status: 503, headers: { "Retry-After": "15" } });
+    };
+    await expect(settle(longWait.api.submit(input))).rejects.toMatchObject({
+      kind: "submitOutcomeUnknown",
+      httpStatus: 503,
+      retryAfterMs: 15_000,
+    });
+    expect(longWait.actions()).toEqual(["submit-run"]);
+
+    const shortWait = judge();
+    const list = shortWait.replies["list-runs-json"];
+    const startedAt = Date.now();
+    let listedAt = 0;
+    shortWait.replies["submit-run"] = async (request) => {
+      await shortWait.accept(request);
+      return new Response("busy", { status: 503, headers: { "Retry-After": "2" } });
+    };
+    shortWait.replies["list-runs-json"] = async (request, signal) => {
+      listedAt = Date.now();
+      if (list === undefined) {
+        throw new Error("Missing list handler");
+      }
+      return await list(request, signal);
+    };
+    await expect(settle(shortWait.api.submit(input))).resolves.toEqual({ runId: "0" });
+    expect(listedAt - startedAt).toBeGreaterThanOrEqual(2000);
   });
 });
 
