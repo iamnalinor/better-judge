@@ -5,11 +5,14 @@ import { picture, test, uploadSolution } from "./browser";
 import {
   type CoursePage,
   DEADLINE_STATES,
+  deadlineLabel,
   DEADLINES,
-  LABELS,
   startCourseSite,
   student,
 } from "./course-site";
+
+const browserZone = async (app: Page): Promise<string> =>
+  await app.evaluate(() => new Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 const visibleDeadline = (app: Page) =>
   app.locator("header span[title^='Дедлайн']").filter({ visible: true });
@@ -27,10 +30,10 @@ for (const name of DEADLINE_STATES) {
     const state: CoursePage = DEADLINES[name];
     const site = await startCourseSite(judge, state);
     const isUp = state.isDown !== true;
-    const label = LABELS[name];
     try {
       const app = await context.newPage();
       await openCourse(app, extensionUrl, site.origin);
+      const label = deadlineLabel(name, await browserZone(app));
       const header = app.locator("[data-site-header]");
       await expect(header).toContainText(isUp ? "ДЗ 2. Массивы и строки" : full.name);
       const tasks = app.getByRole("button", { name: /^(?:7|8|11|12) / });
@@ -76,7 +79,9 @@ test("shows the group results and asks for the old ones again", async ({
     const failure = app.getByRole("alert").filter({ hasText: "hse-group" });
     await expect(failure.first()).toContainText("503");
     // The known data stays while the course site is down.
-    await expect(visibleDeadline(app)).toHaveText(LABELS["more-than-a-day"] ?? "");
+    await expect(visibleDeadline(app)).toHaveText(
+      deadlineLabel("more-than-a-day", await browserZone(app)) ?? "",
+    );
     await expect(table).toContainText("Примеров Х. Я.");
 
     site.show({ ...DEADLINES["less-than-a-day"], newcomer: "Новиков Н. Н." });

@@ -4,8 +4,8 @@ import { full } from "../../live/participant";
 import {
   type CoursePage,
   DEADLINE_STATES,
+  deadlineLabel,
   DEADLINES,
-  LABELS,
   startCourseSite,
   student,
 } from "../course-site";
@@ -24,11 +24,14 @@ for (const name of DEADLINE_STATES) {
       await signIn(firefox, student);
       await expect.poll(firefox.text).toContain("Память 64");
       await expect.poll(firefox.text).toContain(isUp ? "ДЗ 2. Массивы и строки" : full.name);
+      const zone = await firefox.run(
+        "return new Intl.DateTimeFormat().resolvedOptions().timeZone;",
+      );
+      const label = deadlineLabel(name, String(zone)) ?? /^$/u;
       for (const width of [1440, 900, 500]) {
         await firefox.command("WebDriver:SetWindowRect", { width, height: 900 });
-        await expect
-          .poll(async () => String(await firefox.run(DEADLINE)))
-          .toMatch(LABELS[name] ?? /^$/u);
+        const actual = expect.poll(async () => String(await firefox.run(DEADLINE)));
+        await (typeof label === "string" ? actual.toBe(label) : actual.toMatch(label));
         expect(
           await firefox.run(
             "const page = document.documentElement; return page.scrollWidth - page.clientWidth;",
