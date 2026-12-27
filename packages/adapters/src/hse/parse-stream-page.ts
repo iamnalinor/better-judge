@@ -1,0 +1,28 @@
+export type HseContest = { readonly contestId: string; readonly title: string };
+
+export const textOf = (element: Element | null | undefined): string =>
+  (element?.textContent ?? "").trim().replaceAll(/\s+/gu, " ");
+
+export function participantContestId(link: Element, pageUrl: URL): null | string {
+  const href = link.getAttribute("href");
+  const url = href === null ? null : URL.parse(href, pageUrl);
+  if (url?.origin !== pageUrl.origin || !url.pathname.endsWith("/new-client")) {
+    return null;
+  }
+  const [contestId, duplicate] = url.searchParams.getAll("contest_id");
+  return contestId !== undefined && duplicate === undefined && /^[1-9]\d*$/u.test(contestId)
+    ? contestId
+    : null;
+}
+
+export function parseStreamPage(document: Document, pageUrl: URL): readonly HseContest[] {
+  const contests = new Map<string, HseContest>();
+  for (const link of document.querySelectorAll("a[href]")) {
+    const contestId = participantContestId(link, pageUrl);
+    const title = textOf(link);
+    if (contestId !== null && title !== "" && !contests.has(contestId)) {
+      contests.set(contestId, { contestId, title });
+    }
+  }
+  return [...contests.values()];
+}

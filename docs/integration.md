@@ -21,6 +21,51 @@ import { providerError, summarizeLocalRun } from "@iamnalinor/better-judge/contr
 
 The package also exposes `/provider-ejudge`, `/auth`, `/adapters`, `/runner` and `/ui`. Installing the package for `/contract` does not install React, React DOM or TanStack Query.
 
+## Add the HSE course pages
+
+`createHseAdapter` connects Better Judge to the course pages at `https://contest.solutions/hse/`. It adds contest titles, the student's variant, deadlines and group results. Pass it to `withAdapters` together with a provider that exposes its anonymous `transport`. On other origins the adapter does nothing.
+
+```ts
+import { createHseAdapter } from "@iamnalinor/better-judge/adapters";
+import { withAdapters } from "@iamnalinor/better-judge/contract";
+
+const hse = createHseAdapter();
+const adapted = withAdapters(provider, [hse]);
+```
+
+The adapter parses pages with `DOMParser`, so it needs a browser.
+
+`session.status()` keeps the judge's contest title. To show the course title on a direct visit, keep the adapter and ask for it separately. `ref` is the open contest, `session` comes from `adapted` and `signal` cancels the wait.
+
+```ts
+const courseTitle = await hse.loadTitle(ref, provider.transport, signal);
+const title = courseTitle ?? (await session.status({ signal })).title;
+```
+
+`loadTitle` returns `null` when the course page does not list the contest, and rejects when the page cannot be read. Do not cache a rejection as a missing title.
+
+A group page is kept for an hour. `hse.isGroupExpired(instance, user)` only reports that the hour has passed. The page is requested again on the next read of the variant, deadlines or standings.
+
+If a group page cannot be read, the variant and deadlines fall back to the judge's own data, and the logger receives the reason. If the stream page cannot be read, `catalog.load` rejects: an account then has no list of contests.
+
+### Describe transport failures
+
+By default the adapter shows the provider error's `uiDiagnostic`, or the error's own text, and builds the logged code from the error kind, HTTP status, timeout and a list of known codes. Pass `describeError` when your transport keeps failure details outside `ProviderError`.
+
+```ts
+const hse = createHseAdapter({
+  describeError: (error) => ({
+    code: transportCode(error),
+    detail: transportMessage(error),
+  }),
+});
+```
+
+`transportCode` and `transportMessage` are functions of your host. The adapter calls them when a course page request fails without an HTTP response.
+
+- `code` becomes part of the error message, which can reach logs. Return a known code or a numeric detail without request data. The adapter replaces a code that looks like a query, an address or a credential.
+- `detail` is shown to the user, who can copy it. Remove credentials before returning it. The adapter also hides the credentials it recognizes.
+
 ## Using the UI
 
 Install these dependencies in the host before importing `@iamnalinor/better-judge/ui`. Use the same version of React and React DOM.

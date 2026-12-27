@@ -107,5 +107,7 @@ export const formatInlineError = (error: unknown, title?: string): string => {
   // A sentence of one ends before the colon without its period, as it does in a panel's description.
   const label = omitTerminalPeriod(title ?? copy.userMessage ?? copy.title);
   const diagnostic = copy.summary === "invalidCredentials" ? undefined : copy.summary;
-  return diagnostic === undefined ? label : redactDiagnosticSecrets(`${label}: ${diagnostic}`);
+  // The summary is already redacted. Redacting the joined line would take the cause after "или пароль:" for a password.
+  const safeLabel = redactDiagnosticSecrets(label);
+  return diagnostic === undefined ? safeLabel : `${safeLabel}: ${diagnostic}`;
 };

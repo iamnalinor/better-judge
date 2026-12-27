@@ -87,6 +87,10 @@ const MONACO_DYNAMIC_IMPORT_RULES = [
 const HTML_BRANDING_ALLOWED = [
   "packages/contract/src/index.ts",
   "packages/provider-*/src/sanitize/sanitize-html.ts",
+  // Only removes sample blocks from HTML a provider has already sanitized.
+  "packages/adapters/src/hse/examples.ts",
+  // Fixed strings written in the tests.
+  "packages/adapters/tests/support/fixture-html.ts",
 ];
 
 export default defineConfig([
@@ -362,7 +366,7 @@ export default defineConfig([
               regex:
                 "(^|/)contract(/|$)|^\\./index(\\.[cm]?[jt]s)?$|(^|/)statement(\\.[cm]?[jt]s)?$",
               importNames: ["assumeSanitizedHtml"],
-              message: "Only a provider HTML sanitizer or the mock provider may brand HTML.",
+              message: "Only the files in HTML_BRANDING_ALLOWED may brand HTML as sanitized.",
             },
           ],
         },
