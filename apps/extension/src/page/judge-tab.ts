@@ -29,6 +29,7 @@ const tab: {
 } = { lifetime: new AbortController(), revision: 0 };
 export const beginOpening = (): PageCover => {
   tab.active?.restore();
+  tab.revision += 1;
   tab.active = coverPage();
   return tab.active;
 };
@@ -153,6 +154,17 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
     showBanner(document, tabMemory, () => {
       openWithForm(address);
     });
+  }
+};
+
+/** The deadline exposed the site. Only offer manual opening on a confirmed participant page. */
+export const offerAfterTimeout = async (cover: PageCover): Promise<void> => {
+  if (tab.active !== cover || !hasJudgeMarkup(document)) {
+    return;
+  }
+  const site = readJudgePage(document, location.href, tabMemory);
+  if (site !== undefined) {
+    await offerApp(site.address);
   }
 };
 

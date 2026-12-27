@@ -23,6 +23,7 @@ vi.mock("@wxt-dev/browser", () => ({
 }));
 
 afterEach(() => {
+  document.querySelector("better-judge-banner")?.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -49,6 +50,8 @@ test("a hung preference read cannot leave a hidden form or replace it after the 
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(style.visibility).toBe("");
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
 });
 
 test("a late injection on grant keeps the short address until the popup replaces the document", async () => {
@@ -208,4 +211,23 @@ test("return mark cleanup leaves unrelated pages and their history state untouch
     );
   });
   expect(history.state).toEqual(siteState);
+});
+
+test("a slow matching form offers the app after the deadline without opening or redirecting", async () => {
+  vi.useFakeTimers();
+  get.mockResolvedValue({});
+  vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+  history.replaceState(APP_STATE, "", "/new-client#/contests/7");
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
+  document.body.innerHTML =
+    '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
+  await page.main();
+  await vi.advanceTimersByTimeAsync(10_000);
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
+  expect(replace).not.toHaveBeenCalled();
 });

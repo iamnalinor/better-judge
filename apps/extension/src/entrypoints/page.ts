@@ -13,6 +13,7 @@ import {
   beginOpening,
   createReturnUrl,
   handleTabMessage,
+  offerAfterTimeout,
   offerApp,
   replaceWithApp,
   watchBanner,
@@ -94,6 +95,10 @@ const show = async (
   { cover, isWanted, onAbort }: ShowOptions,
 ): Promise<void> => {
   const isTimedOut = isWanted && cover?.signal.aborted === true;
+  if (isTimedOut && hasJudgeMarkup(document)) {
+    await offerAfterTimeout(cover);
+    return;
+  }
   const address = resolveAddress(view);
   if (address === undefined) {
     clearReturnMark(new URL(location.href));
