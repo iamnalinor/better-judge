@@ -6,6 +6,7 @@ import type { WorkspaceModel } from "./use-workspace-state.ts";
 import type { WorkspaceTabState } from "./workspace-route.ts";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { PageQueryError } from "../parts/page-query-error.tsx";
 import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { WorkspaceStatementPane } from "./workspace-statement-pane.tsx";
 
@@ -87,6 +88,19 @@ export const WorkspaceStatement = ({
       problemRuns={problemRunsQuery.data ?? []}
       problemSummary={model.activeProblemSummary}
       runsError={failures.runsError}
+      statusFailure={
+        statusQuery.isError &&
+        statusQuery.data !== undefined && (
+          <div className="max-h-[40dvh] overflow-auto">
+            <PageQueryError
+              as="div"
+              error={statusQuery.error}
+              isRetrying={statusQuery.isFetching}
+              onRetry={async () => await statusQuery.refetch()}
+            />
+          </div>
+        )
+      }
       statement={model.statementQuery.data}
       statementError={failures.statementError}
       width={width}

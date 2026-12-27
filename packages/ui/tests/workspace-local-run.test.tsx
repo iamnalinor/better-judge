@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
@@ -402,6 +402,41 @@ describe("workspace shared LocalRunPanel integration", () => {
     fireEvent.keyDown(editor, { ctrlKey: true, altKey: true, key: "Enter" });
     fireEvent.keyDown(editor, { ctrlKey: true, metaKey: true, key: "Enter" });
     expect(onKeyDown).toHaveBeenCalledTimes(3);
+    app.dispose();
+  });
+
+  it("keeps a running solution and its result through a failed status refresh and retry", async () => {
+    const user = userEvent.setup();
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    await user.click(await screen.findByRole("button", { name: "Запустить" }));
+    const editor = screen.getByRole("textbox", { name: "Редактор кода" });
+    const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+    const session = app.getSession(TEST_CONTEST_REF);
+    if (session === undefined) {
+      throw new Error("Missing session");
+    }
+    const status = vi.spyOn(session, "status").mockRejectedValueOnce(new Error("HTTP 503"));
+    await act(async () => {
+      await app.queryClient.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey.at(-1) === "status",
+      });
+    });
+    expect(await screen.findByText("Error: HTTP 503")).toBeVisible();
+    expect(run.mock.calls[0]?.[1]?.aborted).toBe(false);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toBe(editor);
+    deferred.resolve({
+      kind: "executed",
+      approximate: false,
+      tests: [{ id: "sample-1", verdict: "WA", stdout: "4", expected: "5", stderr: "" }],
+    });
+    expect(await within(output).findByText("4")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() => expect(screen.queryByText("Error: HTTP 503")).toBeNull());
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toBe(editor);
+    expect(within(output).getByText("4")).toBeVisible();
     app.dispose();
   });
 

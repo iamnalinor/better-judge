@@ -181,7 +181,7 @@ const WorkspaceContent = ({
     renderLocalRun,
   });
 
-  if (statusFailure !== undefined) {
+  if (statusFailure !== undefined && model.statusQuery.data === undefined) {
     return (
       <PageQueryError
         error={statusFailure.error}

@@ -37,6 +37,7 @@ export type WorkspaceStatementPaneProps = {
   readonly problemDetails?: ProblemDetails | undefined;
   readonly statement?: Statement | undefined;
   readonly isStatementPending: boolean;
+  readonly statusFailure?: ReactNode;
   readonly problemError: Error | null;
   readonly onRetryProblem: () => unknown;
   readonly statementError: unknown;
@@ -265,6 +266,7 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
         ]}
         value={props.leftTab}
       />
+      {props.statusFailure}
       {props.problemError !== null && (
         <PaneQueryError
           context="Не удалось загрузить данные задачи"
