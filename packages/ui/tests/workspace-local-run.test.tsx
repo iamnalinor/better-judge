@@ -1,3 +1,5 @@
+import { hydrateRoot } from "react-dom/client";
+import { useIsWideViewport } from "../src/screens/workspace/use-workspace-state.ts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
@@ -592,3 +594,142 @@ it("renders the workspace on a server without a DOM", () => {
     vi.unstubAllGlobals();
   }
 });
+const mockWidth = (initial: number) => {
+  let width = initial;
+  const listeners = new Set<() => void>();
+  const observed = new Set<Element>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return width >= (query === "(min-width: 1024px)" ? 1024 : 1280);
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly targets = new Set<Element>();
+      readonly resize: () => void;
+      constructor(resize: () => void) {
+        this.resize = resize;
+      }
+      observe(element: Element) {
+        this.targets.add(element);
+        observed.add(element);
+        listeners.add(this.resize);
+      }
+      disconnect() {
+        for (const target of this.targets) {
+          observed.delete(target);
+        }
+        listeners.delete(this.resize);
+      }
+    },
+  );
+  const spy = vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => width);
+  return {
+    observed,
+    restore: () => {
+      spy.mockRestore();
+      vi.unstubAllGlobals();
+    },
+    resize: (next: number) => {
+      act(() => {
+        width = next;
+        for (const listener of [...listeners]) {
+          listener();
+        }
+      });
+    },
+  };
+};
+
+it("reserves editor space without overwriting the preferred width", async () => {
+  const viewport = mockWidth(1440);
+  localStorage.setItem("bj:workspace-split", JSON.stringify({ listW: 480 }));
+  try {
+    const { app } = await mountWorkspace();
+    await screen.findByRole("button", { name: "Отправить" });
+    fireEvent.click(screen.getByRole("button", { name: "Свернуть список задач" }));
+    fireEvent.click(screen.getByRole("button", { name: "Развернуть список задач" }));
+    const list = () => screen.getByRole("separator", { name: "Изменить ширину списка задач" });
+    for (const width of [1024, 1023, 1024, 1440]) {
+      viewport.resize(width);
+      expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
+      if (width >= 1024) {
+        const size = width === 1024 ? "356" : "480";
+        expect(list()).toHaveAttribute("aria-valuemax", size);
+        expect(list()).toHaveAttribute("aria-valuenow", size);
+      }
+    }
+    app.dispose();
+  } finally {
+    viewport.restore();
+    localStorage.clear();
+  }
+});
+
+it("observes only desktop geometry and respects an explicit list choice", async () => {
+  const viewport = mockWidth(800);
+  try {
+    const { app } = await mountWorkspace();
+    await screen.findByRole("button", { name: "Отправить" });
+    const main = screen.getByRole("main");
+    expect(viewport.observed.has(main)).toBe(false);
+    viewport.resize(1400);
+    expect(viewport.observed.has(main)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Свернуть список задач" }));
+    viewport.resize(800);
+    expect(viewport.observed.has(main)).toBe(false);
+    viewport.resize(1400);
+    expect(screen.getByRole("button", { name: "Развернуть список задач" })).toBeVisible();
+    app.dispose();
+  } finally {
+    viewport.restore();
+  }
+});
+
+it.each([390, 1400])(
+  "hydrates the default workspace before applying the %i px layout",
+  async (width) => {
+    const Layout = () => (
+      <WorkspacePanes
+        bottomCard="Run panel"
+        editorCard="Editor"
+        isWide={useIsWideViewport()}
+        onPickProblem={vi.fn()}
+        problems={[]}
+        renderStatement={(size) => String(size)}
+        sidebar={{
+          results: new Map(),
+          unavailable: new Set(),
+          isPending: false,
+          isActivePending: false,
+          areRunsUnavailable: false,
+          failure: undefined,
+        }}
+      />
+    );
+    const container = document.createElement("div");
+    const onRecoverableError = vi.fn();
+    const storage = globalThis.localStorage;
+    try {
+      vi.stubGlobal("localStorage", undefined);
+      vi.stubGlobal("matchMedia", undefined);
+      container.innerHTML = renderToString(<Layout />);
+      vi.stubGlobal("localStorage", storage);
+      storage.setItem("bj:workspace-split", JSON.stringify({ stmtW: 390 }));
+      mockWidth(width);
+      const root = await act(async () =>
+        hydrateRoot(container, <Layout />, { onRecoverableError }),
+      );
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(container.textContent).toContain(width === 390 ? "undefined" : "390");
+      act(() => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      storage.clear();
+    }
+  },
+);

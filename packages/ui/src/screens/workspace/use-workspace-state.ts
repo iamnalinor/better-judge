@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import {
   problemId as brandProblemId,
@@ -42,6 +42,7 @@ import {
 import { useFileUpload, useSettledUpload } from "./editor-file-upload.tsx";
 import { resolveUploadLanguage } from "./language-detect.ts";
 import { type SidebarResults, useSidebarResults } from "./use-sidebar-results.ts";
+import { useWorkspaceMedia } from "./workspace-viewport.ts";
 import { entryProblem } from "./workspace-entry.ts";
 
 export type WorkspaceModel = {
@@ -70,26 +71,7 @@ export type WorkspaceModel = {
   readonly user: undefined | UserIdentity;
 };
 
-export const useIsWideViewport = (): boolean => {
-  const query = "(min-width: 1024px)";
-  const [isMatches, setIsMatches] = useState(
-    () => typeof globalThis.matchMedia !== "function" || globalThis.matchMedia(query).matches,
-  );
-  useEffect(() => {
-    if (typeof globalThis.matchMedia !== "function") {
-      return;
-    }
-    const mq = globalThis.matchMedia(query);
-    const onChange = (): void => {
-      setIsMatches(mq.matches);
-    };
-    mq.addEventListener("change", onChange);
-    return () => {
-      mq.removeEventListener("change", onChange);
-    };
-  }, []);
-  return isMatches;
-};
+export const useIsWideViewport = (): boolean => useWorkspaceMedia("(min-width: 1024px)", true);
 
 const filterAllowedLanguages = (
   all: readonly Language[],
