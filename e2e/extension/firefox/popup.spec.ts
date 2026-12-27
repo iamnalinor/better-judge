@@ -47,8 +47,7 @@ const clickBrowser = async (firefox: Firefox, selector: string, fromBottom = 0):
 const openPopup = async (
   firefox: Firefox,
   extensionUrl: string,
-  judge: string,
-  suffix = `?contest_id=${full.id}`,
+  { judge, suffix = `?contest_id=${full.id}` }: { judge: string; suffix?: string },
 ): Promise<void> => {
   await firefox.open(appUrl(extensionUrl, judge));
   await firefox.runInChrome(
@@ -88,7 +87,7 @@ for (const answer of ["allow", "refuse"] as const) {
     judge,
   }) => {
     const local = judge.replace("127.0.0.1", "localhost");
-    await openPopup(firefox, extensionUrl, local);
+    await openPopup(firefox, extensionUrl, { judge: local });
     await expect.poll(async () => await popupText(firefox)).toContain(full.name);
     expect(await popupText(firefox)).toContain(new URL(local).hostname);
     // The button is at the bottom of the popup.
@@ -130,7 +129,7 @@ test("granting access on a short address opens the app and the popup returns to 
   judge,
 }) => {
   const site = judge.replace("127.0.0.1", "localhost");
-  await openPopup(firefox, extensionUrl, site, `#/contests/${full.id}`);
+  await openPopup(firefox, extensionUrl, { judge: site, suffix: `#/contests/${full.id}` });
   await expect.poll(async () => await popupText(firefox)).toContain("Разрешить и открыть");
   await clickBrowser(firefox, "browser.webextension-popup-browser", 36);
   await clickBrowser(firefox, `${PROMPT} .popup-notification-primary-button`);

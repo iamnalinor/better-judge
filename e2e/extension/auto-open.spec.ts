@@ -89,7 +89,7 @@ test("the popup returns to the current contest or the site root after a catalog 
   const page = await visit(context, signInPage(judge));
   await expectApp(page);
   await page.evaluate((id) => {
-    location.hash = `#/contests/${id}`;
+    globalThis.location.hash = `#/contests/${id}`;
   }, minimal.id);
   await returnToSite(context, background, page);
   await expectOriginal(page);
