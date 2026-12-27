@@ -23,7 +23,9 @@ export const hasCleanSnapshot = (data: unknown, tokens: readonly string[] = []):
 };
 
 /** Runs in both browsers. Storage may be a Map-backed adapter with no enumerable data properties. */
-export const readWebStorage = (page: Window = globalThis) => {
+export const readWebStorage = (
+  page: Pick<Window, "localStorage" | "location" | "sessionStorage"> = globalThis,
+) => {
   // eslint-disable-next-line unicorn/consistent-function-scoping -- This function is serialized into the inspected document.
   const read = (storage: Storage): Record<string, string> => {
     const entries = new Map<string, string>();

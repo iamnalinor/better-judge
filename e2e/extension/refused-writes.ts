@@ -34,5 +34,5 @@ export const refuseWrites = (
 };
 
 /** Wait for the async acknowledgement before attempting a real top-level navigation. */
-export const isGuarded = (page: Window = globalThis) =>
+export const isGuarded = (page: Pick<Window, "dispatchEvent"> = globalThis) =>
   !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
