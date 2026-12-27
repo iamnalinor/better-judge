@@ -109,6 +109,19 @@ export const fallbackPadding = (value: string): string => {
   return `calc(round(nearest, ${String(digits)}ch, 1px) + ${String(DECORATIONS_WIDTH)}px)`;
 };
 
+export const viewportOptions = (
+  embedded: boolean | undefined,
+): Pick<Parameters<MonacoEditorInstance["updateOptions"]>[0], "scrollbar" | "wordWrap"> => ({
+  wordWrap: embedded === true ? "on" : "off",
+  scrollbar: {
+    vertical: embedded === true ? "hidden" : "auto",
+    verticalScrollbarSize: 10,
+    horizontalScrollbarSize: 10,
+    useShadows: false,
+    alwaysConsumeMouseWheel: false,
+  },
+});
+
 const createEditorInstance = (params: {
   readonly monaco: MonacoApi;
   readonly host: HTMLDivElement;
@@ -148,16 +161,9 @@ const createEditorInstance = (params: {
     suggest: { showWords: true, preview: true },
     tabCompletion: "on",
     acceptSuggestionOnEnter: "smart",
-    wordWrap: params.embedded === true ? "on" : "off",
+    ...viewportOptions(params.embedded),
     bracketPairColorization: { enabled: false },
     guides: { indentation: true, bracketPairs: false },
-    scrollbar: {
-      vertical: params.embedded === true ? "hidden" : "auto",
-      verticalScrollbarSize: 10,
-      horizontalScrollbarSize: 10,
-      useShadows: false,
-      alwaysConsumeMouseWheel: false,
-    },
     stickyScroll: { enabled: false },
     contextmenu: false,
     fixedOverflowWidgets: true,
