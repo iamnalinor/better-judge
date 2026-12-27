@@ -29,7 +29,11 @@ export type StatusRequest = {
 };
 type LoadStatus = (request?: StatusRequest) => Promise<ContestStatus>;
 
-export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
+export type ContestCatalogFeature = {
+  readonly load: Load<readonly ContestSummary[]>;
+  /** A publication may identify a course contest without confirming its title. */
+  readonly useNativeTitleIfEmpty?: boolean;
+};
 export type StandingsFeature = {
   readonly load: (
     signal?: AbortSignal,
@@ -121,8 +125,8 @@ export type ContestSession = {
   readonly publication?: {
     readonly subscribe: (listener: () => void) => () => void;
     readonly snapshot: () =>
-      | { readonly version: number; readonly publishedVersion: number }
-      | undefined;
+      | undefined
+      | { readonly version: number; readonly publishedVersion: number };
     readonly selectDeadlines: (loaded: readonly DeadlineNote[]) => readonly DeadlineNote[];
     readonly retry: () => Promise<void>;
   };

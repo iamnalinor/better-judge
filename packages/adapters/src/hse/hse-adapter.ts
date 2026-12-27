@@ -147,6 +147,7 @@ export function createHseAdapter({
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
     catalog: (context: CatalogContext) => ({
+      useNativeTitleIfEmpty: true,
       load: async (signal?: AbortSignal) => await titles.load(context, signal),
     }),
     decorate: (session: ContestSession, context: AdapterContext): ContestSession => {

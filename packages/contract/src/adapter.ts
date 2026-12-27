@@ -68,7 +68,10 @@ const accountCatalog = (
           : {
               ...match,
               ...contest,
-              title: contest.title === "" ? match.title : contest.title,
+              title:
+                published.useNativeTitleIfEmpty === true && contest.title === ""
+                  ? match.title
+                  : contest.title,
               ref: match.ref,
             };
       })
