@@ -91,7 +91,7 @@ describe("choice between the site and Better Judge", () => {
 describe("route in the address", () => {
   test.each([
     ["#/login?next=%2Fcontests%2F7%2Fstandings", "#/contests/7/standings"],
-    ["#/login?next=%2F%2Fevil.example", "#/login?next=%2F%2Fevil.example"],
+    ["#/login?next=%2F%2Fevil.example", "#/"],
     ["#/login", "#/login"],
     ["#/login?next=/contests/7/problem/1?tab=runs", "#/contests/7/problem/1?tab=runs"],
     ["#/login?next=/contests/7?SID=marker", "#/"],
@@ -104,7 +104,7 @@ describe("route in the address", () => {
   test.each([
     ["#/contests/7", "7"],
     ["#/contests/7/problem/1", "7"],
-    ["#/contests/7?next=1", "7"],
+    ["#/contests/7?next=1", undefined],
     ["#/contests/7a", undefined],
     ["#/contests/0", undefined],
     ["#/", undefined],
@@ -144,6 +144,20 @@ describe("messages between the page and the frame", () => {
     const message = { type: "better-judge:go", route: "#/contests/7" };
     expect(parsePageMessage(message)).toEqual(message);
   });
+});
+
+test.each([
+  "#/contests/7?tab=?&SID=marker",
+  "#/contests/7?tab=runs?SID=marker",
+  "#/login?next=" +
+    encodeURIComponent("/login?next=" + encodeURIComponent("/contests/7?EJSID=marker")),
+  "#/login?next=/contests/7&next=/contests/8",
+  "#/login?contestId=7&next=/contests/9",
+  "#/contests/7/problem/SID%3Dmarker",
+])("rejects ambiguous routes in both directions %#", (route) => {
+  expect(parsePageMessage({ type: "better-judge:go", route }) === undefined).toBe(true);
+  expect(parseAppMessage({ type: "better-judge:route", route }) === undefined).toBe(true);
+  expect(visibleRoute(route) === "#/").toBe(true);
 });
 
 test("reads routes where Firefox hides the iterator of parameter names", () => {

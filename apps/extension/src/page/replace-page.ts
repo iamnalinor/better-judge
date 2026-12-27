@@ -1,5 +1,5 @@
 import { BANNER_TAG } from "../background/open-tabs.ts";
-import { isRoute } from "../domain/app-route.ts";
+import { publicRoute } from "../domain/app-route.ts";
 import { type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
 import { isRecord } from "../domain/messages.ts";
 import { APP_TAG, type PageCover } from "./page-cover.ts";
@@ -96,7 +96,11 @@ const connectFrame = ({
     }
   };
   const follow = (): void => {
-    if (appOrigin === undefined || !isRoute(location.hash) || location.hash === lastRoute) {
+    if (
+      appOrigin === undefined ||
+      publicRoute(location.hash) === undefined ||
+      location.hash === lastRoute
+    ) {
       return;
     }
 
@@ -143,7 +147,7 @@ const rememberPage = () => {
   const { href } = location;
   const state: unknown = history.state;
   // The catalog can mount without a router write. Drop eJudge parameters before inserting the frame.
-  const route = isRoute(location.hash) ? location.hash : "#/";
+  const route = publicRoute(location.hash) ?? "#/";
   writeRoute(history, `${location.pathname}${route}`, false);
   const restore = (): void => {
     if (history.state === APP_STATE) {

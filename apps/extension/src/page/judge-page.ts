@@ -1,4 +1,4 @@
-import { isRoute, routeContestId } from "../domain/app-route.ts";
+import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import {
   type JudgeAddress,
   judgeInstance,
@@ -128,7 +128,8 @@ const pageContestId = (
 
 /** Reloads of the catalog or a contest may reach eJudge without its original query. */
 const isAppAddress = (hash: string): boolean =>
-  isRoute(hash) && (hash === "#/" || hash === "#/login" || routeContestId(hash) !== undefined);
+  publicRoute(hash) !== undefined &&
+  (hash === "#/" || hash === "#/login" || routeContestId(hash) !== undefined);
 
 /**
 Recognizes a participant page of eJudge, or an address with a route of Better Judge. The route names

@@ -41,9 +41,14 @@ test.each([true, false])("a failed start releases the host (allowed: %s)", async
   document.body.innerHTML = '<div id="root"></div>';
   vi.stubGlobal("localStorage", localStorage);
   vi.stubGlobal("sessionStorage", sessionStorage);
-  history.replaceState(null, "", "/app.html?server=https://judge.test/new-client");
+  history.replaceState(
+    null,
+    "",
+    "/app.html?server=https://judge.test/new-client&SID=marker#/contests/7?EJSID=marker",
+  );
   isFrameAllowed.mockResolvedValue(isAllowed);
   await import("../src/entrypoints/app/main.tsx");
+  expect(location.href.includes("marker")).toBe(false);
   await vi.waitFor(() => {
     expect(notifyPage.mock.calls).toEqual([[expect.anything(), "better-judge:failed"]]);
   });

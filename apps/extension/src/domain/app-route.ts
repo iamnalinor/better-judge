@@ -1,38 +1,61 @@
 import { parseContestId } from "./judge-address.ts";
 
-const routeParams = (route: string): URLSearchParams => {
-  const index = route.indexOf("?");
-  return new URLSearchParams(index === -1 ? "" : route.slice(index + 1));
-};
+const contestPath =
+  /^#\/contests\/([1-9]\d{0,8})(?:\/(?:problem(?:\/[\w.-]+)?|runs(?:\/\d+)?|standings))?$/u;
 
-/** Firefox does not let a content script iterate over `params.keys()`, only over `params` itself. */
-const hasSession = (params: URLSearchParams): boolean =>
-  [...params].some(([key]) => /^(?:EJ)?SID$/iu.test(key));
-
-/** A route can also be the encoded destination of a sign-in. Neither may carry a session. */
-export const isRoute = (mark: string): boolean => {
-  if (!/^#\/(?!\/)/u.test(mark)) {
-    return false;
+const contestIdOf = (mark: string): string | undefined => {
+  const index = mark.indexOf("?");
+  const path = index === -1 ? mark : mark.slice(0, index);
+  if (
+    index !== -1 &&
+    !mark
+      .slice(index + 1)
+      .split("&")
+      .every((pair) => /^(?:tab=(?:runs|subs)|(?:tab|page|run)=\d+)$/u.test(pair))
+  ) {
+    return undefined;
   }
-  const params = routeParams(mark);
-  return (
-    !hasSession(params) && params.getAll("next").every((next) => !hasSession(routeParams(next)))
-  );
+  return contestPath.exec(path)?.[1];
 };
 
-/** Contest that a route of the app belongs to. */
-export const routeContestId = (mark: string): string | undefined =>
-  parseContestId(/^#\/contests\/(\d+)(?=[/?]|$)/u.exec(mark)?.[1] ?? "");
+/** Only public screen parameters may cross the frame boundary or enter history. */
+export const publicRoute = (mark: string): string | undefined => {
+  if (mark === "#/" || mark === "#/login" || contestIdOf(mark) !== undefined) {
+    return mark;
+  }
+  if (!mark.startsWith("#/login?")) {
+    return undefined;
+  }
+  const params = new URLSearchParams(mark.slice(8));
+  const id = params.get("contestId");
+  const next = params.get("next");
+  if (
+    params.size !== Number(id !== null) + Number(next !== null) ||
+    (id !== null && parseContestId(id) === undefined)
+  ) {
+    return undefined;
+  }
+  if (next !== null) {
+    const target = contestIdOf(`#${next}`);
+    if (target === undefined || (id !== null && target !== id)) {
+      return undefined;
+    }
+  }
+  return params.size === 0 ? "#/login" : `#/login?${params.toString()}`;
+};
 
-/**
-Route for the address of the tab. The sign-in form gives way to the screen that it leads to: without
-a session that screen asks to sign in anyway.
-*/
+/** In the tab, show the contest that the sign-in form leads to. */
 export const visibleRoute = (mark: string): string => {
-  if (!isRoute(mark)) {
-    return "#/";
-  }
-  const next = mark.startsWith("#/login?") ? routeParams(mark).get("next") : null;
-  const target = `#${next ?? ""}`;
-  return isRoute(target) ? target : mark;
+  const route = publicRoute(mark) ?? "#/";
+  const next = route.startsWith("#/login?")
+    ? new URLSearchParams(route.slice(8)).get("next")
+    : null;
+  return next === null ? route : `#${next}`;
+};
+
+export const routeContestId = (mark: string): string | undefined => {
+  const route = visibleRoute(mark);
+  return route.startsWith("#/login?")
+    ? (new URLSearchParams(route.slice(8)).get("contestId") ?? undefined)
+    : contestIdOf(route);
 };

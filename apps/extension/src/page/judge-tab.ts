@@ -4,7 +4,7 @@ import type { Credentials } from "@better-judge/contract";
 
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { appSearch } from "../domain/app-address.ts";
-import { isRoute, routeContestId } from "../domain/app-route.ts";
+import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { isRecord, isReturnMessage, isTakeLoginMessage } from "../domain/messages.ts";
@@ -76,7 +76,7 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
 };
 
 const appPageUrl = (address: JudgeAddress): string => {
-  const route = isRoute(location.hash) ? location.hash : "";
+  const route = publicRoute(location.hash) ?? "";
   return `${browser.runtime.getURL("/app.html")}${appSearch(address)}${route}`;
 };
 

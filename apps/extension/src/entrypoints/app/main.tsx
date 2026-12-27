@@ -17,7 +17,8 @@ import {
   notifyPage,
   takeFilledLogin,
 } from "../../app/embedding.ts";
-import { parseAppAddress } from "../../domain/app-address.ts";
+import { publicRoute } from "../../domain/app-route.ts";
+import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
 import { THEME_KEY } from "../../domain/app-keys.ts";
 import { askBackground } from "../../domain/ask-background.ts";
 import { diagnostic, reportFailure } from "../../domain/diagnostic.ts";
@@ -31,6 +32,8 @@ if (container === null) {
 }
 
 const parsed = parseAppAddress(location.search);
+const search = parsed.kind === "ok" ? appSearch(parsed.address) : "";
+history.replaceState(null, "", location.pathname + search + (publicRoute(location.hash) ?? ""));
 
 const report = (failure: string | undefined): void => {
   diagnostics.render(

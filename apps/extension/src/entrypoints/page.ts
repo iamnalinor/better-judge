@@ -3,7 +3,7 @@ import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
-import { isRoute } from "../domain/app-route.ts";
+import { publicRoute } from "../domain/app-route.ts";
 import { readAutoOpen } from "../domain/auto-open.ts";
 import { reportFailure } from "../domain/diagnostic.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
@@ -43,7 +43,7 @@ const isAppWanted = async (view: InitialView): Promise<boolean> => {
 /** A page after sign-in opens only where the user has already chosen Better Judge. */
 const canOpen = (view: InitialView): boolean =>
   view === "app" ||
-  isRoute(location.hash) ||
+  publicRoute(location.hash) !== undefined ||
   document.querySelector('input[type="password"]') !== null;
 
 const initialView = (wasReplaced: boolean): InitialView =>

@@ -1,4 +1,4 @@
-import { isRoute } from "../domain/app-route.ts";
+import { publicRoute } from "../domain/app-route.ts";
 import { isJudgeServer, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
 import { RETURN_HASH } from "../domain/original-page.ts";
 
@@ -45,7 +45,7 @@ export const writeRoute = (history: PageHistory, address: string, isNew: boolean
 
 const isContestAddress = ({ hash, searchParams }: URL): boolean =>
   !searchParams.has("SID") &&
-  (isRoute(hash) ||
+  (publicRoute(hash) !== undefined ||
     (hash === "" && parseContestId(searchParams.get("contest_id") ?? "") !== undefined));
 
 /**
