@@ -98,6 +98,31 @@ test("the original page never shows before Better Judge", async ({
   expect(new Set(seen)).toEqual(new Set(["hidden"]));
 });
 
+test("the hidden judge cannot refresh away the active app", async ({
+  background,
+  context,
+  judge,
+}) => {
+  await startAutoOpen(background);
+  const page = await visit(context, signInPage(judge));
+  const app = await expectApp(page);
+  const isCancelled = await page.evaluate(async () => {
+    const refresh = document.createElement("meta");
+    refresh.httpEquiv = "refresh";
+    refresh.content = "0; url=/after-refresh";
+    const attempt = new Promise<NavigateEvent>((resolve) => {
+      navigation.addEventListener("navigate", resolve, { once: true });
+    });
+    document.head.append(refresh);
+    const event = await attempt;
+    return event.defaultPrevented;
+  });
+  expect(isCancelled).toBe(true);
+  await expect(app.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
+  await expectOriginal(page);
+});
+
 test("the history and a reload follow the screens of Better Judge", async ({
   background,
   context,
