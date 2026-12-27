@@ -9,7 +9,7 @@ import {
   type Transport,
 } from "@better-judge/contract";
 
-import type { ExtensionApi } from "./extension-api.ts";
+import type { TransportApi } from "./extension-api.ts";
 
 import { createConnectionRules } from "./connection-rule.ts";
 import { safeDiagnostic } from "./diagnostic.ts";
@@ -24,7 +24,7 @@ export const isInsecureUrl = (target: URL): boolean =>
 
 export type ExtTransportOptions = {
   /** `chrome` or `browser`. */
-  readonly api: ExtensionApi;
+  readonly api: TransportApi;
   /** Origin of the extension page that sends the requests: `location.origin`. */
   readonly extensionOrigin: string;
 };
@@ -117,7 +117,7 @@ const withoutQuery = (url: URL): string => `${url.origin}${url.pathname}`;
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
 
 const checkHostPermission = async (
-  api: ExtensionApi,
+  api: TransportApi,
   { request, signal, target }: Exchange,
 ): Promise<void> => {
   // Firefox rejects match patterns with a port. A pattern without one covers every port.

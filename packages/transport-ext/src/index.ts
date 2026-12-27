@@ -1,3 +1,4 @@
+export { installConnectionRules } from "./connection-rule.ts";
 export { safeDiagnostic } from "./diagnostic.ts";
 export {
   createExtTransport,
@@ -5,4 +6,4 @@ export {
   isInsecureUrl,
   LOOPBACK_HOSTS,
 } from "./ext-transport.ts";
-export type { ConnectionRule, ExtensionApi } from "./extension-api.ts";
+export type { ConnectionRule, ExtensionApi, TransportApi } from "./extension-api.ts";
