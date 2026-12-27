@@ -1,10 +1,11 @@
-import { type BrowserContext, expect, type Frame, type Page } from "@playwright/test";
+import { type BrowserContext, expect, type Frame, type Page, type Worker } from "@playwright/test";
 import { z } from "zod";
 
 import { alice } from "../ejudge/stand-manifest";
 import { action, full } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, test } from "./browser";
 import { openPopup, returnToSite } from "./popup";
+import { observeSession } from "./secrets";
 
 const signInPage = (judge: string): string => `${judge}/cgi-bin/new-client?contest_id=${full.id}`;
 const OUR_FORM = ['input[name="username"]', 'input[type="password"]'] as const;
@@ -44,6 +45,17 @@ const openForm = async (page: Page): Promise<Frame> => {
   return app;
 };
 
+const checkSignIn = async (background: Worker, app: Frame): Promise<void> => {
+  const { observe, verifiedTokens } = observeSession();
+  app.page().on("request", (request) => {
+    observe(request.postData() ?? "");
+  });
+  await expectNoSecrets(background, app);
+  await app.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
+  await expectNoSecrets(background, app, verifiedTokens());
+};
+
 const visit = async (context: BrowserContext, url: string): Promise<Page> => {
   const page = await context.newPage();
   await page.goto(url);
@@ -68,11 +80,14 @@ test("the banner takes the filled login along, once, and does not sign in", asyn
   await expectNoSecrets(background, app);
   await expectNoSecrets(background, page);
   // The tab entry names this opening and holds nothing else of the site.
-  expect(await page.evaluate((): unknown => globalThis.history.state)).toEqual({
-    app: "better-judge",
-    opening: expect.any(String),
-    initial: true,
-  });
+  expect(
+    await page.evaluate(() => {
+      const state = globalThis.history.state as null | Record<string, unknown>;
+      return state?.["app"] === "better-judge" &&
+        typeof state["opening"] === "string" && state["opening"] !== "" &&
+        state["initial"] === true && Object.keys(state).length === 3;
+    }),
+  ).toBe(true);
 
   // A reload of the frame alone asks again and gets nothing. The form comes back after a moment.
   await app.evaluate(() => {
@@ -91,8 +106,7 @@ test("the banner takes the filled login along, once, and does not sign in", asyn
   await clickBanner(page);
   const other = await openForm(page);
   expect(await hasLogin(other, alice)).toBe(true);
-  await other.getByRole("button", { name: "Войти", exact: true }).click();
-  await expect(other.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
+  await checkSignIn(background, other);
 });
 
 test("an empty form of the site leaves ours empty", async ({
@@ -113,7 +127,9 @@ test("the popup takes the filled login along", async ({ background, context, jud
   const popup = await openPopup(context, background, page);
   await expect.poll(popup.text).toContain("Открыть в Better Judge");
   await popup.click();
-  expect(await hasLogin(await openForm(page), alice)).toBe(true);
+  const app = await openForm(page);
+  expect(await hasLogin(app, alice)).toBe(true);
+  await checkSignIn(background, app);
 });
 
 test("the page of the judge cannot read the login or send its own", async ({
@@ -218,17 +234,15 @@ const visitSaved = async (context: BrowserContext, judge: string) => {
   return { page, look };
 };
 
-test("a password saved in Chrome reaches the form", async ({
-  background: _ready,
-  context,
-  judge,
-}) => {
+test("a password saved in Chrome reaches the form", async ({ background, context, judge }) => {
   const { page, look } = await visitSaved(context, judge);
   const place = `(({ x, y, height }) => ({ x: x + 60, y: y + height / 2 }))(
     document.querySelector("better-judge-banner").getBoundingClientRect())`;
   const { x, y } = z.object({ x: z.number(), y: z.number() }).parse(await look(place));
   await page.mouse.click(x, y);
-  expect(await hasLogin(await openForm(page), alice)).toBe(true);
+  const app = await openForm(page);
+  expect(await hasLogin(app, alice)).toBe(true);
+  await checkSignIn(background, app);
 });
 
 test("the popup copies exactly what Chrome exposes without a click on the judge", async ({

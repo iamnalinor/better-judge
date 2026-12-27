@@ -9,6 +9,7 @@ import { alice } from "../../ejudge/stand-manifest";
 import { full, problemA } from "../../live/participant";
 import { BANNER_BUTTON_OFFSET, solution, standTest } from "../stand";
 import { type Command, freePort, startFirefox } from "./marionette";
+import { observeJudge } from "../proxy";
 
 const build = fileURLToPath(
   new URL("../../../apps/extension/dist/e2e/firefox-mv3", import.meta.url),
@@ -128,6 +129,7 @@ export type Firefox = ReturnType<typeof createFirefox>;
 
 type Fixtures = {
   readonly firefox: Firefox;
+  readonly observedJudge: Awaited<ReturnType<typeof observeJudge>>;
   readonly extensionUrl: string;
 };
 type Options = {
@@ -144,6 +146,14 @@ const extensionRoot = async (firefox: Firefox): Promise<string> => {
 };
 
 export const test = standTest.extend<Fixtures & Options>({
+  observedJudge: async ({ judge }, use) => {
+    const proxy = await observeJudge(judge);
+    try {
+      await use(proxy);
+    } finally {
+      proxy.close();
+    }
+  },
   isStrict: [false, { option: true }],
   firefox: async ({ isStrict }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-firefox-"));

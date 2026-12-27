@@ -4,6 +4,7 @@ import { alice } from "../ejudge/stand-manifest";
 import { action, full, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, openedApp, picture, test, uploadSolution } from "./browser";
 import { ISOLATED, sandboxAccess } from "./isolation";
+import { observeSession } from "./secrets";
 
 test("opens a contest from the banner and gets a verdict", async ({
   background,
@@ -30,15 +31,9 @@ test("opens a contest from the banner and gets a verdict", async ({
   });
   await expect(app.getByRole("heading", { name: `Вход на ${new URL(judge).host}` })).toBeVisible();
   await picture(page, "login");
-  const tokens = new Set<string>();
+  const { observe, verifiedTokens } = observeSession();
   page.on("request", (request) => {
-    const body = new URLSearchParams(request.postData() ?? "");
-    for (const key of ["SID", "EJSID"]) {
-      const token = body.get(key);
-      if (token !== null && token !== "") {
-        tokens.add(token);
-      }
-    }
+    observe(request.postData() ?? "");
   });
   await signIn(app);
   await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
@@ -89,7 +84,6 @@ test("opens a contest from the banner and gets a verdict", async ({
   });
   expect(writes).toBe(1);
   await picture(page, "verdict");
-  expect(tokens.size).toBeGreaterThanOrEqual(2);
-  await expectNoSecrets(background, app, [...tokens]);
-  expect(failures).toEqual([]);
+  await expectNoSecrets(background, app, verifiedTokens());
+  expect(failures.length === 0).toBe(true);
 });

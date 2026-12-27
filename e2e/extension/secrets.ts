@@ -23,7 +23,7 @@ export const hasCleanSnapshot = (data: unknown, tokens: readonly string[] = []):
 };
 
 /** Runs in both browsers. Storage may be a Map-backed adapter with no enumerable data properties. */
-export const readWebStorage = () => {
+export const readWebStorage = (page: Window = window) => {
   // eslint-disable-next-line unicorn/consistent-function-scoping -- This function is serialized into the inspected document.
   const read = (storage: Storage): Record<string, string> => {
     const entries = new Map<string, string>();
@@ -37,5 +37,38 @@ export const readWebStorage = () => {
     }
     return Object.fromEntries(entries);
   };
-  return [read(globalThis.localStorage), read(globalThis.sessionStorage), globalThis.location.href];
+  return [read(page.localStorage), read(page.sessionStorage), page.location.href];
+};
+
+/** Only observe session pairs that this app actually sent back to the stand. */
+export const observeSession = () => {
+  const tokens = new Set<string>();
+  const observe = (body: string): void => {
+    const params = new URLSearchParams(body);
+    const sid = params.get("SID");
+    const ejsid = params.get("EJSID");
+    const valid = /^[\da-f]{16}$/u;
+    if (sid !== null && ejsid !== null && valid.test(sid) && valid.test(ejsid)) {
+      tokens.add(sid);
+      tokens.add(ejsid);
+    }
+  };
+  return {
+    observe,
+    verifiedTokens: (): readonly string[] => {
+      const pair = [...tokens];
+      // A neutral key defeats a detector that only recognizes the names SID and EJSID.
+      const clean = { top: [{}, {}, "top"], frame: [{}, {}, "frame"] };
+      const detected = (value: string) =>
+        !hasCleanSnapshot({ ...clean, extension: [{ probe: value }, {}] }, pair);
+      if (
+        pair.length < 2 ||
+        !hasCleanSnapshot({ ...clean, extension: [{}, {}] }, pair) ||
+        !pair.every(detected)
+      ) {
+        throw new Error("Missing session pair or failed leak detector control");
+      }
+      return pair;
+    },
+  };
 };

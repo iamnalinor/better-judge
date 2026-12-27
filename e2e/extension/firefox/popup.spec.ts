@@ -6,6 +6,7 @@ import { z } from "zod";
 import { full } from "../../live/participant";
 import { appUrl, type Firefox, openedApp, test } from "./browser";
 import { hasLogin, savePassword, waitForAutofill } from "./password-manager";
+import { signInWithSavedLogin } from "./session";
 
 const WIDGET = "better-judge_iamnalinor_github_io";
 const POPUP = "browser.webextension-popup-browser";
@@ -185,9 +186,9 @@ test("granting access on a short address opens the app and the popup returns to 
 
 test("granting access carries Firefox's saved login from the inspected document", async ({
   firefox,
-  judge,
+  observedJudge,
 }) => {
-  const site = judge.replace("127.0.0.1", "localhost");
+  const site = observedJudge.origin.replace("127.0.0.1", "localhost");
   await savePassword(firefox, site);
   await firefox.runInChrome(
     'CustomizableUI.addWidgetToArea(args[0] + "-browser-action", "nav-bar");',
@@ -209,5 +210,5 @@ test("granting access carries Firefox's saved login from the inspected document"
   await clickBrowser(firefox, `${PROMPT} .popup-notification-primary-button`);
   await openedApp(firefox);
   await expect.poll(async () => await hasLogin(firefox)).toBe(true);
-  await expect.poll(firefox.text).toContain("Войти");
+  await signInWithSavedLogin(firefox, observedJudge.verifiedTokens);
 });
