@@ -39,7 +39,7 @@ const DESCRIPTIONS: Readonly<Partial<Record<ProviderErrorKind, string>>> = {
   contestNotRunning: "Контест ещё не начался или уже завершён",
   rateLimited: "Подожди немного и повтори",
   submitOutcomeUnknown:
-    "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
+    "Подтверждение от сервера не получено — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
 };
 
 // The sentence ends at a period, question mark, exclamation mark or ellipsis followed by a space or the end.

@@ -2,9 +2,15 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { providerError, providerFailureForUi } from "@better-judge/contract";
+import {
+  languageId,
+  problemId,
+  providerError,
+  providerFailureForUi,
+  runId,
+} from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
-import { LoginView } from "@better-judge/ui/screens";
+import { LoginView, RunDetailView } from "@better-judge/ui/screens";
 
 import { projectErrorForLog } from "../src/app/safe-error.ts";
 import {
@@ -14,7 +20,13 @@ import {
 } from "../src/screens/parts/error-view.ts";
 import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
-import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
+import {
+  createMockProvider,
+  createMockRouter,
+  createMockSession,
+  TEST_CONTEST_REF,
+  TEST_INSTANCE,
+} from "./support/mock-provider.ts";
 
 const RATE_LIMITED_LINE = "HTTP 429 on https://judge.example/cgi-bin/client by standings";
 
@@ -274,11 +286,10 @@ describe("screen errors", () => {
     app.dispose();
   });
 
-  it("explains an unknown submission result without a line that would repeat the same request", () => {
-    const error = providerError(
-      { kind: "submitOutcomeUnknown", retryable: false },
-      "sensitive reply",
-      {
+  it.each([
+    {
+      label: "HTTP 502",
+      error: providerError({ kind: "submitOutcomeUnknown", retryable: false }, "sensitive reply", {
         httpStatus: 502,
         requestDiagnostic: {
           operation: "submit-run",
@@ -287,20 +298,121 @@ describe("screen errors", () => {
         },
         reason: "MISSING_RECEIPT",
         userMessage: "Проверь посылку в разделе <Посылки>.",
+      }),
+      expected: "HTTP 502 on https://judge.example/cgi-bin/new-client by submit-run",
+    },
+    {
+      label: "timeout",
+      error: providerError({ kind: "submitOutcomeUnknown", retryable: false }, "sensitive reply", {
+        timeoutMs: 10_000,
+        uiDiagnostic: "Timeout after 10000 ms",
+        requestDiagnostic: {
+          operation: "submit-run",
+          resource: "https://judge.example/cgi-bin/new-client",
+        },
+      }),
+      expected: "Timeout after 10000 ms on https://judge.example/cgi-bin/new-client by submit-run",
+    },
+    {
+      label: "invalid reply",
+      error: providerError({ kind: "submitOutcomeUnknown", retryable: false }, "sensitive reply", {
+        uiDiagnostic: "invalid reply",
+        requestDiagnostic: {
+          operation: "submit-run",
+          resource: "https://judge.example/cgi-bin/new-client",
+        },
+      }),
+      expected: "invalid reply on https://judge.example/cgi-bin/new-client by submit-run",
+    },
+  ])(
+    "shows and copies the concrete cause of an unknown submission result ($label)",
+    async ({ error, expected }) => {
+      const user = userEvent.setup();
+      render(
+        <SubmitErrorBanner
+          error={describeUiError(error)}
+          onCheckRuns={vi.fn()}
+          onDismiss={vi.fn()}
+        />,
+      );
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("Результат отправки неизвестен");
+      expect(alert).toHaveTextContent("Подтверждение от сервера не получено — посылка могла дойти");
+      expect(screen.getByRole("button", { name: "Проверить посылки" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Повторить/u })).toBeNull();
+      const diagnostic = alert.querySelector("code")?.textContent;
+      expect(diagnostic).toBe(expected);
+      expect(alert).not.toHaveTextContent("sensitive reply");
+      await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      expect(await navigator.clipboard.readText()).toBe(expected);
+    },
+  );
+
+  it.each([
+    "Server rejected; api_token=testA; Cookie=key=testB; Authorization=Basic testC",
+    "Server rejected; api_token: testA; Cookie: key=testB; Authorization: Basic testC",
+  ])("redacts tokens, Cookie and Authorization in panel and clipboard (%s)", async (raw) => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "protocol", retryable: false }, null, {
+      reason: "ERR_OPERATION_FAILED",
+      uiDiagnostic: raw,
+      requestDiagnostic: {
+        operation: "contest-status-json",
+        resource: "https://judge.example/cgi-bin/new-client",
       },
-    );
+    });
+    render(<PageQueryError error={error} onRetry={vi.fn()} />);
+    const expected =
+      "protocol ERR_OPERATION_FAILED on https://judge.example/cgi-bin/new-client by contest-status-json, Server rejected";
+    const alert = screen.getByRole("alert");
+    expect(alert.querySelector("code")?.textContent).toBe(expected);
+    expect(alert).not.toHaveTextContent(/testA|testB|testC|Cookie|Authorization|api_token/u);
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(expected);
+  });
+
+  it("keeps the verdict and shows a copyable retryable error when run source fails to load", async () => {
+    const user = userEvent.setup();
+    const sourceError = providerError({ kind: "protocol", retryable: true }, null, {
+      httpStatus: 503,
+      requestDiagnostic: {
+        operation: "download-run",
+        resource: "https://judge.example/cgi-bin/new-client",
+        status: 503,
+      },
+    });
+    const baseRun = {
+      id: runId("7"),
+      problemId: problemId("1"),
+      languageId: languageId("2"),
+      submittedAt: 1_700_000_000_000,
+      verdict: { kind: "OK" as const },
+      protocolDepth: "verdict" as const,
+    };
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce({ ...baseRun, sourceError })
+      .mockResolvedValueOnce({ ...baseRun, source: "print(42)\n" });
+    const app = createContestApp({
+      provider: createMockProvider(),
+      instance: TEST_INSTANCE,
+    });
+    app.setSession({ ...createMockSession(), run });
     render(
-      <SubmitErrorBanner
-        error={describeUiError(error)}
-        onCheckRuns={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
+      <ContestAppProvider app={app} router={createMockRouter()}>
+        <RunDetailView contestId={TEST_CONTEST_REF.contestId} runId="7" />
+      </ContestAppProvider>,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("Результат отправки неизвестен");
-    expect(screen.getByText(/^Проверь посылку в разделе <Посылки>\./u)).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("посылка могла дойти");
-    expect(screen.queryByText(/submit-run|MISSING_RECEIPT|judge\.example/u)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Скопировать ошибку" })).toBeNull();
+    expect(await screen.findByText("Не удалось загрузить исходный код")).toBeVisible();
+    const expected = "HTTP 503 on https://judge.example/cgi-bin/new-client by download-run";
+    expect(screen.getByText(expected)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(expected);
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByText("42")).toBeVisible();
+    expect(screen.queryByText("Не удалось загрузить исходный код")).toBeNull();
+    expect(screen.getByRole("main")).toHaveTextContent("print(42)");
+    app.dispose();
   });
 
   it("shows and copies the line beside a submission the judge refused", async () => {

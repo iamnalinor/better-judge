@@ -176,8 +176,7 @@ const TOKEN_LABEL = `(?:${CREDENTIAL_LABEL}|токен|(?:${TOKEN_KIND}[-_]?)?to
 // After "логин или" or "login or" the word ends a sentence about a refused sign-in, and its cause follows.
 const LABEL_START = /(?<![\p{L}\p{N}])(?<!(?:логин или|login or|username or)[ \t])/u.source;
 const STDERR_LABEL_START = /(?<![\p{L}\p{N}_])/u.source;
-const HEADER_NAME = /(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*[:=][ \t]*/u
-  .source;
+const HEADER_NAME = `${LABEL_START}(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \\t]*[:=][ \\t]*`;
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
 const SECRET_VALUE = new RegExp(
   String.raw`(${LABEL_START}${TOKEN_LABEL}["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
