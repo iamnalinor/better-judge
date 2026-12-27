@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 
 const workspaceAliases = [
   {
-    find: /^@better-judge\/([^/]+)\/(.+)$/,
+    find: /^@better-judge\/([^/]+)\/([^.?]+)$/,
     replacement: fileURLToPath(new URL("packages/$1/src/$2.ts", import.meta.url)),
   },
   {

@@ -1,6 +1,4 @@
-/// <reference types="vite/client" />
-// eslint-disable-next-line import-x/no-relative-packages -- The script on the page needs the font itself, not the styles of the app.
-import font from "../../../../packages/app-shell/src/fonts/hse-sans-600.woff2?inline";
+import font from "@better-judge/app-shell/fonts/hse-sans-600.woff2?inline";
 
 export const BANNER_FONT = "Better Judge HSE Sans";
 
