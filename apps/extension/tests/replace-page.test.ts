@@ -101,8 +101,13 @@ test("hashchange and popstate forward the same route only once", () => {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   window.dispatchEvent(new PopStateEvent("popstate"));
   expect(post).toHaveBeenCalledOnce();
+  expect(history.state).toBe(APP_STATE);
   leave();
   expectOriginal();
+  history.replaceState(null, "", "/new-client#/site");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(location.hash).toBe("#/site");
+  expect(location.search).toBe("");
 });
 
 test("a new extension context can undo the old cover", () => {

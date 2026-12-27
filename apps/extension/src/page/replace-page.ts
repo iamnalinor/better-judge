@@ -94,6 +94,10 @@ const connectFrame = ({
     }
 
     lastRoute = location.hash;
+    // Editing the fragment in the address bar creates an entry without our history state.
+    if (history.state === null) {
+      writeRoute(history, `${location.pathname}${lastRoute}`, false);
+    }
     const go: PageMessage = { type: "better-judge:go", route: location.hash };
     frame.contentWindow?.postMessage(go, appOrigin);
   };
@@ -117,7 +121,7 @@ const rememberPage = () => {
   const { href } = location;
   const state: unknown = history.state;
   const restore = (): void => {
-    if (history.state === APP_STATE || (history.state === null && isRoute(location.hash))) {
+    if (history.state === APP_STATE) {
       history.replaceState(state, "", href);
     }
   };
