@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { languageId, problemId } from "@better-judge/contract";
@@ -44,6 +44,49 @@ describe("workspace storage", () => {
     expect(loadCompileOverride(first.flags)).toBe("-O2");
     expect(loadProblemDraft(second.code)).toEqual({ code: "print(1)" });
     expect(loadCompileOverride(second.flags)).toBe("");
+  });
+
+  it("does not write stale tests while the adapter is still reading another tab's edit", async () => {
+    const draftKey = keys("/cgi-bin/new-client").code;
+    const key = `${draftKey}:tests`;
+    const stale = [{ id: "custom-1", input: "old" }];
+    const latest = [{ id: "custom-1", input: "new", expected: "42" }];
+    const pending = Promise.withResolvers<string>();
+    let cached = JSON.stringify({ tests: stale });
+    localStorage.setItem(key, JSON.stringify({ tests: latest }));
+    const refresh = async () => {
+      cached = await pending.promise;
+    };
+    const refreshing = refresh();
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => cached);
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const hook = renderHook(() => useWorkspaceTestDrafts(draftKey), { reactStrictMode: true });
+    expect(hook.result.current.customTests).toEqual(stale);
+    expect(write).not.toHaveBeenCalled();
+    pending.resolve(JSON.stringify({ tests: latest }));
+    await refreshing;
+    hook.unmount();
+    const next = renderHook(() => useWorkspaceTestDrafts(draftKey));
+    expect(next.result.current.customTests).toEqual(latest);
+    expect(write).not.toHaveBeenCalled();
+    read.mockRestore();
+    expect(localStorage.getItem(key)).toBe(JSON.stringify({ tests: latest }));
+    act(() => {
+      next.result.current.addEmptyTest();
+    });
+    expect(write).toHaveBeenCalledExactlyOnceWith(
+      key,
+      JSON.stringify({ tests: [...latest, { id: "custom-2", input: "" }] }),
+    );
+    const edited = [{ id: "custom-1", input: "edited", expected: "42" }];
+    act(() => {
+      next.result.current.setCustomTests(edited);
+    });
+    expect(localStorage.getItem(key)).toBe(JSON.stringify({ tests: edited }));
+    act(() => {
+      next.result.current.setCustomTests([]);
+    });
+    expect(localStorage.getItem(key)).toBe(JSON.stringify({ tests: [] }));
   });
 
   it("ignores legacy unscoped custom tests and persists scoped custom tests", () => {

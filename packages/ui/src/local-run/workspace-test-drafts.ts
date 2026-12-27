@@ -49,10 +49,16 @@ export const useWorkspaceTestDrafts = (
 } => {
   const key = draftKey === undefined || draftKey === "" ? undefined : `${draftKey}:tests`;
   const [customTests, setCustomTests] = useState(() => readTests(key));
+  const [hasEdits, setHasEdits] = useState(false);
+  const editTests: Dispatch<SetStateAction<readonly LocalTest[]>> = (change) => {
+    setHasEdits(true);
+    setCustomTests(change);
+  };
   const nextIdRef = useRef(0);
 
   useEffect(() => {
-    if (key === undefined) {
+    // The panel is keyed by draft. Its first read can lag behind another tab's changes.
+    if (!hasEdits || key === undefined) {
       return;
     }
     try {
@@ -60,7 +66,7 @@ export const useWorkspaceTestDrafts = (
     } catch {
       // Keep tests editable when storage is disabled.
     }
-  }, [customTests, key]);
+  }, [customTests, hasEdits, key]);
 
   return {
     addEmptyTest: (): string => {
@@ -70,10 +76,10 @@ export const useWorkspaceTestDrafts = (
       );
       nextIdRef.current = highest + 1;
       const id = `custom-${nextIdRef.current}`;
-      setCustomTests((previous) => [...previous, { id, input: "" }]);
+      editTests((previous) => [...previous, { id, input: "" }]);
       return id;
     },
     customTests,
-    setCustomTests,
+    setCustomTests: editTests,
   };
 };
