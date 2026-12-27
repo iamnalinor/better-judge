@@ -12,7 +12,7 @@ _Действует с 26 декабря 2026 года. [English version](#priva
 - код решений и выбранный язык при отправке;
 - запросы за задачами, посылками и результатами.
 
-Когда ты нажимаешь «Открыть в Better Judge» или «Разрешить и открыть» на странице входа eJudge, расширение читает логин и пароль, которые уже стоят в её форме, и подставляет их в форму входа Better Judge. До этого нажатия оно их не читает. На сервер они уходят, только когда ты нажмёшь «Войти».
+Когда ты нажимаешь «Открыть в Better Judge» или «Разрешить и открыть» на странице входа eJudge, расширение читает логин и пароль, которые браузер разрешает прочитать в её форме, и подставляет их в форму входа Better Judge. До этого нажатия оно их не читает. На сервер они уходят, только когда ты нажмёшь «Войти».
 
 На `contest.solutions` расширение также читает страницы курсов ВШЭ на том же сервере, чтобы показать дедлайны. Что делает с данными сам сервер, решает его владелец. Удалённые серверы открываются только по HTTPS; незашифрованный HTTP допускается только для локальных адресов (`localhost`, `127.0.0.1`, `[::1]`).
 
@@ -22,9 +22,9 @@ _Действует с 26 декабря 2026 года. [English version](#priva
 
 - Пароль и сессия eJudge живут только в памяти браузера и исчезают после закрытия или перезагрузки вкладки. Расширение их не сохраняет, в том числе логин и пароль, взятые из формы сайта.
 - В локальном хранилище расширения (`storage.local`) сохраняются черновики решений, твои локальные тесты (входные данные и ожидаемые ответы), параметры локальной компиляции, последняя открытая задача, тема и настройки интерфейса. Ключи черновиков, тестов, параметров компиляции и последней задачи содержат адрес сервера, путь, номер контеста и ID участника. Эти данные остаются в профиле браузера, пока ты не очистишь данные расширения или не удалишь его — учитывай это на общем компьютере.
-- Отметка последней просмотренной посылки (с привязкой к серверу, контесту и ID участника) хранится в памяти вкладки до её закрытия или перезагрузки.
+- Отметка последней просмотренной посылки (с привязкой к серверу, контесту и ID участника) во фрейме хранится в памяти до перезагрузки. В отдельной вкладке приложения она хранится в `sessionStorage` до закрытия вкладки.
 - Список сайтов, где ты выключил кнопку «Открыть в Better Judge», хранится до её включения или отзыва доступа.
-- Список сайтов, где Better Judge открывается сам. Сайт попадает туда после первого входа, и его можно выключить. Список хранится до отзыва доступа, а для `contest.solutions` до удаления расширения.
+- После первого входа через Better Judge расширение открывает контесты этого сайта автоматически. Это можно выключить. Расширение хранит выбор до отзыва доступа к сайту, а для `contest.solutions` до удаления расширения.
 - Для каждого запроса доступа расширение сохраняет адрес контеста, номер вкладки, идентификатор запроса и, если доступен, идентификатор документа в `storage.session`. Запрос действует две минуты. Расширение удаляет запись при обработке ответа. Если окно закрылось раньше, просроченная запись удалится при следующем чтении или при завершении сеанса браузера.
 - Номер и название контеста, отметка о закрытой кнопке и отметка о возврате на исходный сайт хранятся в `sessionStorage` вкладки eJudge до её закрытия.
 - Открытый экран Better Judge записывается в адрес страницы после `#` и остаётся в истории браузера. Серверу эта часть адреса не отправляется.
@@ -57,7 +57,7 @@ The extension contacts only the eJudge server that you open. It sends:
 - the code of your solution and its language when you submit it;
 - requests for problems, submissions and standings.
 
-When you press “Открыть в Better Judge” (Open in Better Judge) or “Разрешить и открыть” (Allow and open) on an eJudge sign-in page, the extension reads the login and password already present in its form and puts them into the sign-in form of Better Judge. It does not read them before that. They are sent to the server only when you press “Войти” (Sign in).
+When you press “Открыть в Better Judge” (Open in Better Judge) or “Разрешить и открыть” (Allow and open) on an eJudge sign-in page, the extension reads the login and password that the browser makes available in its form and puts them into the sign-in form of Better Judge. It does not read them before that. They are sent to the server only when you press “Войти” (Sign in).
 
 On `contest.solutions` the extension also reads the HSE course pages of the same server to show deadlines. The owner of the server decides how the server handles the data. Remote servers are contacted only over HTTPS; unencrypted HTTP is allowed only for local addresses (`localhost`, `127.0.0.1`, `[::1]`).
 
@@ -67,9 +67,9 @@ The browser password manager may separately save a password for the extension pa
 
 - The password and the eJudge session stay in the memory of the browser and disappear when you close or reload the tab. The extension never saves them, including the login and password taken from the form of the site.
 - In the extension's local storage (`storage.local`), we keep solution drafts, your custom local tests (inputs and expected outputs), local compiler settings, the last opened problem, the theme and interface settings. The keys for drafts, custom tests, compiler settings and the last opened problem include the server address, path, contest number and participant ID. This data stays in your browser profile until you clear extension data or remove the extension—keep this in mind on a shared computer.
-- A mark of the latest seen submission (keyed by server, contest and participant ID) is kept in the memory of the tab until you close or reload it.
+- A mark of the latest seen submission (keyed by server, contest and participant ID) stays in memory until the frame reloads. In a separate app tab it stays in `sessionStorage` until you close the tab.
 - The list of sites where you turned off the “Открыть в Better Judge” button is kept until you turn it on again or revoke the access.
-- Your choice of sites where Better Judge opens by itself is kept until you revoke the access, and for `contest.solutions` until you remove the extension.
+- After you first sign in through Better Judge on a site, the extension opens contests there automatically. You can turn this off. The extension keeps your choice until you revoke access to the site. For `contest.solutions`, it keeps your choice until you remove the extension.
 - For each access request the extension saves the contest address, tab ID, request ID and, when available, document ID in `storage.session`. A request is valid for two minutes. The extension removes the record when it handles the response. If the popup closes first, the expired record is cleared on the next read or when the browser session ends.
 - The number and title of the contest, a mark that you closed the button and a mark that you returned to the original site stay in `sessionStorage` of the eJudge tab until you close it.
 - The open screen of Better Judge is written to the page address after `#` and stays in the browser history. This part of the address is not sent to the server.
