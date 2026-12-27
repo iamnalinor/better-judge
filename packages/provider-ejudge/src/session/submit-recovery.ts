@@ -1,29 +1,18 @@
-import { z } from "zod";
-
-import {
-  isProviderError,
-  languageId,
-  problemId,
-  type RunId,
-  runId,
-  type SubmitInput,
-} from "@better-judge/contract";
+import { isProviderError, type RunId, type SubmitInput } from "@better-judge/contract";
 
 import type { Client } from "../client/ejudge-client.ts";
 
-import { checkLoginPage } from "../client/envelope.ts";
 import { checkAborted } from "../client/retry-policy.ts";
-import { decode, malformed, numericId } from "../client/validation.ts";
+import { malformed, numericId } from "../client/validation.ts";
 import { decodeRuns } from "../decode/runs.ts";
-import { downloadRun } from "./run-source.ts";
-import { type ServerClock, serverClock, type StartWindow } from "./server-clock.ts";
+import { checkCandidate, type ListedCandidate } from "./recovery-candidate.ts";
+import { type ServerClock, serverClock } from "./server-clock.ts";
 
 /** Pauses before each look at the run list. A server can finish a submission after the connection drops. */
 const PAUSES_MS = [0, 1000, 2000];
 const TIME_LIMIT_MS = 10_000;
 const MAX_REQUESTS = 10;
 const MAX_CANDIDATES = 3;
-const BOM = "\u{FEFF}";
 const BUDGET_EXHAUSTED = new Error("recovery budget exhausted");
 
 export type LostSubmission = {
@@ -51,29 +40,11 @@ export type Recovery =
   | { readonly kind: "absent" | "unknown" }
   | { readonly kind: "found"; readonly runId: RunId };
 
-type CandidateVerdict = "match" | "other" | "uncertain";
-type ListedCandidate = { readonly id: RunId; readonly listedAt: number };
 type Step = Recovery | { readonly kind: "retry"; readonly retryAt?: number };
 type SearchContext = { readonly clock: ServerClock; readonly lost: LostSubmission };
 
 const UNKNOWN: Recovery = { kind: "unknown" };
 const ABSENT: Recovery = { kind: "absent" };
-
-const candidateStatusSchema = z
-  .object({
-    run: z
-      .object({
-        run_id: z.int().nonnegative(),
-        prob_id: z.int().positive(),
-        lang_id: z.int().positive().optional(),
-        run_time: z.number(),
-        run_time_us: z.number().optional(),
-      })
-      .loose(),
-  })
-  .loose();
-
-type CandidateRow = z.infer<typeof candidateStatusSchema>["run"];
 
 async function pause(ms: number, signal: AbortSignal): Promise<void> {
   if (ms <= 0 || signal.aborted) {
@@ -110,47 +81,6 @@ function limited(api: Client): Client {
       return await api.json({ ...call, shouldRetryRead: false }, parse, signal);
     },
   };
-}
-
-function bytesEqual(bytes: Uint8Array, text: string): boolean {
-  const expected = new TextEncoder().encode(text);
-  return expected.length === bytes.length && expected.every((byte, i) => byte === bytes[i]);
-}
-
-function compareSourceBytes(bytes: Uint8Array, source: string): CandidateVerdict {
-  if (bytesEqual(bytes, source)) {
-    return "match";
-  }
-  // eJudge does not tell participants whether ignore_bom is enabled: treat a BOM-only difference as uncertain.
-  if (source.startsWith(BOM) && bytesEqual(bytes, source.slice(BOM.length))) {
-    return "uncertain";
-  }
-  return "other";
-}
-
-async function checkSource(
-  api: Client,
-  { id, source }: { readonly id: RunId; readonly source: string },
-  signal: AbortSignal,
-): Promise<CandidateVerdict> {
-  return await downloadRun(
-    api,
-    {
-      id,
-      consume: ({ bytes, mime, isAttachment }) => {
-        const verdict = compareSourceBytes(bytes, source);
-        if (verdict !== "other") {
-          return verdict;
-        }
-        if (!isAttachment && mime === "text/html") {
-          checkLoginPage(new TextDecoder().decode(bytes));
-          throw malformed();
-        }
-        return "other";
-      },
-    },
-    signal,
-  );
 }
 
 async function recentRuns(
@@ -191,117 +121,25 @@ async function recentRuns(
     .map((r) => ({ id: r.id, listedAt: r.submittedAt }));
 }
 
-type TimingCheck =
-  | { readonly kind: "fresh"; readonly submittedAt: number }
-  | { readonly kind: "other" | "uncertain" };
-
-function checkCandidateTime(
-  run: CandidateRow,
-  { listedAt, earliestStart }: { readonly listedAt: number; readonly earliestStart: number },
-): TimingCheck {
-  if (!Number.isFinite(run.run_time) || run.run_time * 1000 !== listedAt) {
-    return { kind: "uncertain" };
-  }
-  if (run.run_time_us === undefined) {
-    return run.run_time * 1000 + 1000 <= earliestStart ? { kind: "other" } : { kind: "uncertain" };
-  }
-  if (
-    !Number.isFinite(run.run_time_us) ||
-    Math.floor(run.run_time_us / 1_000_000) !== Math.floor(run.run_time)
-  ) {
-    return { kind: "uncertain" };
-  }
-  const submittedAt = run.run_time_us / 1000;
-  return submittedAt < earliestStart ? { kind: "other" } : { kind: "fresh", submittedAt };
-}
-
-function checkCandidateMetadata(
-  run: CandidateRow,
-  {
-    candidate,
-    input,
-    window,
-  }: {
-    readonly candidate: ListedCandidate;
-    readonly input: SubmitInput;
-    readonly window: StartWindow;
-  },
-): TimingCheck {
-  if (problemId(String(run.prob_id)) !== input.problemId || run.lang_id === undefined) {
-    return { kind: "uncertain" };
-  }
-  if (languageId(String(run.lang_id)) !== input.languageId) {
-    return { kind: "other" };
-  }
-  return checkCandidateTime(run, {
-    listedAt: candidate.listedAt,
-    earliestStart: window.earliestStart,
-  });
-}
-
-async function readCandidateStatus(
-  api: Client,
-  { id, clock }: { readonly id: RunId; readonly clock: ServerClock },
-  signal: AbortSignal,
-): Promise<CandidateRow> {
-  const sentAt = performance.now();
-  const { run, serverTime } = await api.json(
-    { action: "run-status-json", params: { run_id: numericId(id, true) } },
-    (r) => ({
-      run: decode(candidateStatusSchema, r.result).run,
-      serverTime:
-        r.server_time !== undefined && Number.isFinite(r.server_time)
-          ? r.server_time * 1000
-          : undefined,
-    }),
-    signal,
-  );
-  if (api.clock === undefined && serverTime !== undefined) {
-    clock.observe({ sentAt, receivedAt: performance.now(), serverTimeMs: serverTime });
-  }
-  return run;
-}
-
-async function checkCandidate(
-  api: Client,
-  { candidate, clock, lost }: SearchContext & { readonly candidate: ListedCandidate },
-  signal: AbortSignal,
-): Promise<CandidateVerdict> {
-  const run = await readCandidateStatus(api, { id: candidate.id, clock }, signal);
-  if (runId(String(run.run_id)) !== candidate.id) {
-    return "uncertain";
-  }
-  lost.rememberRun(candidate.id);
-  const window = clock.startWindow(lost.startedAt);
-  if (window === undefined) {
-    return "uncertain";
-  }
-  const timing = checkCandidateMetadata(run, { candidate, input: lost.input, window });
-  if (timing.kind !== "fresh") {
-    return timing.kind;
-  }
-  const sourceVerdict = await checkSource(
-    api,
-    { id: candidate.id, source: lost.input.source },
-    signal,
-  );
-  if (sourceVerdict !== "match") {
-    return sourceVerdict;
-  }
-  // latestStart - 1000 > trueStart - 1000 regardless of response delivery delay.
-  return timing.submittedAt >= Math.max(window.earliestStart, window.latestStart - 1000)
-    ? "match"
-    : "uncertain";
-}
-
 async function look(api: Client, context: SearchContext, signal: AbortSignal): Promise<Recovery> {
   const candidates = await recentRuns(api, context, signal);
   if (candidates.length > MAX_CANDIDATES) {
     return UNKNOWN;
   }
+  const { clock, lost } = context;
   const matches: RunId[] = [];
   for (const candidate of candidates) {
-    const verdict = await checkCandidate(api, { ...context, candidate }, signal);
+    const verdict = await checkCandidate(
+      api,
+      {
+        candidate,
+        clock,
+        input: lost.input,
+        startedAt: lost.startedAt,
+        rememberRun: lost.rememberRun,
+      },
+      signal,
+    );
     if (verdict === "uncertain") {
       return UNKNOWN;
     }
@@ -316,7 +154,7 @@ async function look(api: Client, context: SearchContext, signal: AbortSignal): P
   if (matchedId === undefined) {
     return ABSENT;
   }
-  return context.lost.claim(matchedId) ? { kind: "found", runId: matchedId } : UNKNOWN;
+  return lost.claim(matchedId) ? { kind: "found", runId: matchedId } : UNKNOWN;
 }
 
 /** One look at the run list, returning a settled outcome or a retry instruction. */

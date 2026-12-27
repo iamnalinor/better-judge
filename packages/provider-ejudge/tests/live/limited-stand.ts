@@ -31,24 +31,18 @@ print(now)
 
 async function waitHealthy(id: string): Promise<void> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
-  for (;;) {
-    const state = await docker(
-      "inspect",
-      "--format",
-      "{{.State.Running}} {{.State.Health.Status}}",
-      id,
-    );
+  let state = "";
+  while (Date.now() < deadline) {
+    state = await docker("inspect", "--format", "{{.State.Running}} {{.State.Health.Status}}", id);
     if (state === "true healthy") {
       return;
     }
     if (state !== "true starting") {
       throw new Error(`Limited stand did not become healthy (${state})`);
     }
-    if (Date.now() >= deadline) {
-      throw new Error(`Limited stand readiness timed out (${state})`);
-    }
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
+  throw new Error(`Limited stand readiness timed out (${state})`);
 }
 
 /**

@@ -71,8 +71,15 @@ const failure = z
   .loose();
 function rejectUnmapped(
   error: z.infer<typeof failure>,
-  requiresJudgeRejection: boolean,
-  diagnostic: string | undefined,
+  {
+    requiresJudgeRejection,
+    diagnostic,
+    onValidated,
+  }: {
+    readonly requiresJudgeRejection: boolean;
+    readonly diagnostic: string | undefined;
+    readonly onValidated: (() => void) | undefined;
+  },
 ): never {
   // During an ambiguous submission, an unmapped number could be a gateway's error code.
   if (
@@ -81,6 +88,7 @@ function rejectUnmapped(
   ) {
     throw malformed();
   }
+  onValidated?.();
   // A server-controlled symbol can contain request data. Only publish known symbols or a numeric code.
   const detail =
     diagnostic === undefined && error.num === undefined
@@ -123,15 +131,7 @@ function reject(
     error.symbol === undefined ? num === error.num : symbol === error.symbol,
   );
   if (row === undefined) {
-    if (
-      !(
-        (requiresJudgeRejection || error.num === undefined) &&
-        !/^ERR_[A-Z0-9_]+$/u.test(error.symbol ?? "")
-      )
-    ) {
-      onValidated?.();
-    }
-    rejectUnmapped(error, requiresJudgeRejection, diagnostic);
+    rejectUnmapped(error, { requiresJudgeRejection, diagnostic, onValidated });
   }
   if (requiresJudgeRejection) {
     assertJudgeRejection(error, row[0]);
@@ -206,22 +206,27 @@ export function checkLoginPage(text: string, isBareFile = false): void {
   throw providerError({ kind: "sessionExpired", retryable: false }, "login form");
 }
 
-/** Recognizes a CGI error envelope without claiming ordinary JSON file contents. */
-export function checkJsonError(text: string, action: string): void {
+function parseOptionalEnvelope(text: string): undefined | z.infer<typeof envelope> {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    return;
+    return undefined;
   }
   const parsed = envelope.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** Recognizes a CGI error envelope without claiming ordinary JSON file contents. */
+export function checkJsonError(text: string, action: string): void {
+  const data = parseOptionalEnvelope(text);
   if (
-    parsed.success &&
-    !parsed.data.ok &&
-    parsed.data.server_time !== undefined &&
-    parsed.data.error !== undefined
+    data !== undefined &&
+    !data.ok &&
+    data.server_time !== undefined &&
+    data.error !== undefined
   ) {
-    reject(parsed.data.error, action);
+    reject(data.error, action);
   }
 }
 
@@ -242,21 +247,15 @@ Recognizes a CGI error envelope in an ambiguous JSON download without claiming o
 or gateway error bodies. Returns `"okEnvelope"` if the body is an unexpected `ok: true` CGI envelope.
 */
 export function checkDownloadJson(text: string, action: string): "okEnvelope" | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
+  const data = parseOptionalEnvelope(text);
+  if (data === undefined || (data.action !== undefined && data.action !== action)) {
     return undefined;
   }
-  const parsed = envelope.safeParse(value);
-  if (!parsed.success || (parsed.data.action !== undefined && parsed.data.action !== action)) {
-    return undefined;
-  }
-  const { ok, server_time: serverTime, error, result } = parsed.data;
+  const { ok, server_time: serverTime, error, result } = data;
   if (!ok && error !== undefined && (serverTime !== undefined || isJudgeErrorShape(error))) {
     reject(error, action);
   }
-  if (ok && (serverTime !== undefined || parsed.data.action === action || result !== undefined)) {
+  if (ok && (serverTime !== undefined || data.action === action || result !== undefined)) {
     return "okEnvelope";
   }
   return undefined;
@@ -269,10 +268,26 @@ type UnwrapOptions =
       readonly onServerTime?: (serverTimeMs: number) => void;
     };
 
+function parseUnwrapOptions(options: UnwrapOptions) {
+  return typeof options === "boolean"
+    ? { requiresJudgeRejection: options, onServerTime: undefined }
+    : {
+        requiresJudgeRejection: options.requiresJudgeRejection ?? false,
+        onServerTime: options.onServerTime,
+      };
+}
+
+function reportServerTime(
+  serverTime: number | undefined,
+  onServerTime: ((serverTimeMs: number) => void) | undefined,
+): void {
+  if (serverTime !== undefined && Number.isFinite(serverTime)) {
+    onServerTime?.(serverTime * 1000);
+  }
+}
+
 export function unwrap(text: string, action: string, options: UnwrapOptions = false): Reply {
-  const requiresJudgeRejection =
-    typeof options === "boolean" ? options : (options.requiresJudgeRejection ?? false);
-  const onServerTime = typeof options === "boolean" ? undefined : options.onServerTime;
+  const { requiresJudgeRejection, onServerTime } = parseUnwrapOptions(options);
   if (text.trimStart().startsWith("<")) {
     checkLoginPage(text);
     throw malformed();
@@ -287,17 +302,15 @@ export function unwrap(text: string, action: string, options: UnwrapOptions = fa
   if (parsed.action !== undefined && parsed.action !== action) {
     throw malformed();
   }
-  const reportTime = () => {
-    if (parsed.server_time !== undefined && Number.isFinite(parsed.server_time)) {
-      onServerTime?.(parsed.server_time * 1000);
-    }
+  const onValidated = () => {
+    reportServerTime(parsed.server_time, onServerTime);
   };
   if (!parsed.ok) {
     if (requiresJudgeRejection && parsed.server_time === undefined) {
       throw malformed();
     }
-    reject(parsed.error, action, { requiresJudgeRejection, onValidated: reportTime });
+    reject(parsed.error, action, { requiresJudgeRejection, onValidated });
   }
-  reportTime();
+  onValidated();
   return { result: parsed.result, action: parsed.action, server_time: parsed.server_time };
 }

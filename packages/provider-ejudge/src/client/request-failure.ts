@@ -1,0 +1,191 @@
+import {
+  type HttpRequest,
+  type HttpResponse,
+  parseRetryAfterMs,
+  type ProviderError,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
+
+import type { Call, SessionPair } from "./ejudge-client.ts";
+
+import { isSubmission } from "./retry-policy.ts";
+
+const BOM = "\u{FEFF}";
+const MIN_WHOLE_LEN = 4;
+const MIN_LINE_LEN = 8;
+const MIN_PREFIX_LEN = 16;
+// Only interpret an unqualified code as an authorization code during sign-in.
+const AUTH_CODE = /(\bcode["']?[ \t]*[=:][ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&"']+)/giu;
+
+function scrubLongPrefix(text: string, needle: string): string {
+  if (needle.length < MIN_PREFIX_LEN) {
+    return text;
+  }
+  const head = needle.slice(0, MIN_PREFIX_LEN);
+  let out = text;
+  let start = out.indexOf(head);
+  while (start !== -1) {
+    let len = MIN_PREFIX_LEN;
+    while (len < needle.length && out[start + len] === needle[len]) {
+      len++;
+    }
+    out = `${out.slice(0, start)}[скрыто]${out.slice(start + len)}`;
+    start = out.indexOf(head, start + "[скрыто]".length);
+  }
+  return out;
+}
+
+function sourceVariants(source: string): readonly string[] {
+  const withoutBom = source.startsWith(BOM) ? source.slice(BOM.length) : source;
+  const lf = withoutBom.replaceAll("\r\n", "\n");
+  const crlf = lf.replaceAll("\n", "\r\n");
+  return [
+    ...new Set([
+      source,
+      withoutBom,
+      source.trim(),
+      withoutBom.trim(),
+      lf,
+      lf.trim(),
+      crlf,
+      crlf.trim(),
+    ]),
+  ]
+    .filter((variant) => variant !== "")
+    .toSorted((a, b) => b.length - a.length);
+}
+
+/** Removes echoed submission source (whole, line, or long prefix) from a judge rejection message. */
+function scrubSubmittedSource(diagnostic: string, source: string): string | undefined {
+  const variants = sourceVariants(source);
+  if (variants.length === 0) {
+    return diagnostic;
+  }
+  if (variants.some((variant) => diagnostic.trim() === variant)) {
+    return undefined;
+  }
+  let text = diagnostic;
+  for (const variant of variants) {
+    if (variant.length >= MIN_WHOLE_LEN) {
+      text = text.replaceAll(variant, "[скрыто]");
+    }
+  }
+  const lf = (source.startsWith(BOM) ? source.slice(BOM.length) : source).replaceAll("\r\n", "\n");
+  text = scrubLongPrefix(text, lf.trim());
+  for (const line of lf.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length >= MIN_LINE_LEN) {
+      text = text.replaceAll(trimmed, "[скрыто]");
+    }
+  }
+  return text.trim() === "[скрыто]" || text.trim() === "" ? undefined : text;
+}
+
+function diagnosticWithoutCredentials(
+  diagnostic: string,
+  requestBody: HttpRequest["body"],
+  pair?: SessionPair,
+): string {
+  let text = diagnostic;
+  for (const secret of [requestBody?.get("password"), pair?.SID, pair?.EJSID]) {
+    if (typeof secret === "string" && secret !== "") {
+      text = text.replaceAll(secret, "[скрыто]");
+    }
+  }
+  return redactDiagnosticSecrets(text);
+}
+
+function retryDetails(
+  error: ProviderError,
+  response: HttpResponse | undefined,
+): { readonly retryAfterMs?: number; readonly retryAt?: number } {
+  const retryHeader =
+    response?.status === 429 || response?.status === 503
+      ? parseRetryAfterMs(response.headers.get("retry-after"))
+      : undefined;
+  const delay = error.retryAfterMs ?? retryHeader;
+  const retryAt = error.retryAt ?? (delay === undefined ? undefined : Date.now() + delay);
+  return {
+    ...(delay !== undefined && { retryAfterMs: delay }),
+    ...(retryAt !== undefined && { retryAt }),
+  };
+}
+
+function redactedUiDiagnostic(
+  diagnostic: string | undefined,
+  {
+    call,
+    req,
+    pair,
+    submittedSource,
+  }: {
+    readonly call: Call;
+    readonly req: HttpRequest;
+    readonly pair?: SessionPair;
+    readonly submittedSource?: string;
+  },
+): string | undefined {
+  if (diagnostic === undefined) {
+    return undefined;
+  }
+  const withoutSource =
+    submittedSource === undefined ? diagnostic : scrubSubmittedSource(diagnostic, submittedSource);
+  if (withoutSource === undefined) {
+    return undefined;
+  }
+  const masked =
+    call.action === "login-json" || call.action === "enter-contest-json"
+      ? withoutSource.replaceAll(AUTH_CODE, "$1[скрыто]")
+      : withoutSource;
+  const cleaned = diagnosticWithoutCredentials(masked, req.body, pair);
+  return cleaned.trim() === "" || cleaned.trim() === "[скрыто]" ? undefined : cleaned;
+}
+
+async function submittedFileText(call: Call, req: HttpRequest): Promise<string | undefined> {
+  if (!isSubmission(call.action) || !(req.body instanceof FormData)) {
+    return undefined;
+  }
+  const file = req.body.get("file");
+  return file instanceof Blob ? await file.text() : undefined;
+}
+
+export async function requestFailure(
+  error: ProviderError,
+  {
+    call,
+    req,
+    pair,
+    url,
+    response,
+  }: {
+    readonly call: Call;
+    readonly req: HttpRequest;
+    readonly pair: SessionPair | undefined;
+    readonly url: URL;
+    readonly response: HttpResponse | undefined;
+  },
+): Promise<ProviderError> {
+  const status = response?.status;
+  const submittedSource =
+    error.uiDiagnostic === undefined ? undefined : await submittedFileText(call, req);
+  const uiDiagnostic = redactedUiDiagnostic(error.uiDiagnostic, {
+    call,
+    req,
+    ...(pair !== undefined && { pair }),
+    ...(submittedSource !== undefined && { submittedSource }),
+  });
+  Object.assign(error, {
+    ...retryDetails(error, response),
+    requestDiagnostic: {
+      operation: call.action,
+      resource: `${url.origin}${url.pathname}`,
+      ...(status !== undefined && status > 0 && { status }),
+    },
+  });
+  if (uiDiagnostic === undefined) {
+    Reflect.deleteProperty(error, "uiDiagnostic");
+  } else {
+    Object.assign(error, { uiDiagnostic });
+  }
+  return error;
+}

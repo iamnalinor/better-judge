@@ -3,6 +3,7 @@ import {
   isProviderError,
   type ProviderError,
   providerFailureForUi,
+  type RunDetails,
   type RunId,
 } from "@better-judge/contract";
 
@@ -27,6 +28,15 @@ export type RunSourceResult = {
   readonly source?: string;
   readonly error?: ProviderError;
 };
+
+export const withRunSource = (
+  details: RunDetails,
+  { source, error }: RunSourceResult,
+): RunDetails => ({
+  ...details,
+  ...(source !== undefined && { source }),
+  ...(source === undefined && error !== undefined && { sourceError: error }),
+});
 
 export const parseRunRequest = (
   request?: AbortSignal | { readonly includeSource?: boolean; readonly signal?: AbortSignal },

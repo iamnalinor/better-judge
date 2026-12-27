@@ -26,7 +26,7 @@ import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
 import { pageDiscovery } from "./page-discovery.ts";
-import { parseRunRequest, runSource } from "./run-source.ts";
+import { parseRunRequest, runSource, withRunSource } from "./run-source.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
@@ -153,14 +153,7 @@ function sessionReads(
     if (inline !== "unknown") {
       context.observe("inlineTests", inline);
     }
-    if (!includeSource) {
-      return result;
-    }
-    const { source, error } = await readSource(id, signal);
-    if (source !== undefined) {
-      return { ...result, source };
-    }
-    return error === undefined ? result : { ...result, sourceError: error };
+    return includeSource ? withRunSource(result, await readSource(id, signal)) : result;
   };
   return {
     run,

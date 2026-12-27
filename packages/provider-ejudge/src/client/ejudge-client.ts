@@ -5,18 +5,15 @@ import {
   isProviderError,
   parseRetryAfterMs,
   providerError,
-  type ProviderError,
-  redactDiagnosticSecrets,
   type Transport,
 } from "@better-judge/contract";
 
 import type { Observe } from "../profile/instance-profile.ts";
-import type { ServerClock } from "../session/server-clock.ts";
 
-import { serverClock } from "../session/server-clock.ts";
+import { type ServerClock, serverClock } from "../session/server-clock.ts";
 import { checkPasswordChangePage, type Reply, unwrap } from "./envelope.ts";
+import { requestFailure } from "./request-failure.ts";
 import { execute, isReadOnlyAction, isSubmission, transportOperation } from "./retry-policy.ts";
-import { scrubSubmittedSource } from "./scrub-source.ts";
 import { entryUrl, mediaType } from "./validation.ts";
 
 export type SessionPair = { readonly SID: string; readonly EJSID: string };
@@ -35,6 +32,7 @@ export type Client = {
   readonly json: <T>(call: Call, parse: (reply: Reply) => T, signal?: AbortSignal) => Promise<T>;
   readonly clock?: ServerClock;
 };
+
 function anonymousRequest(url: URL, call: Call): HttpRequest {
   const target = new URL(url);
   if (
@@ -181,117 +179,6 @@ type Connection = {
   readonly transport: Transport;
   readonly observe: Observe;
 };
-// Only interpret an unqualified code as an authorization code during sign-in.
-const AUTH_CODE = /(\bcode["']?[ \t]*[=:][ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;&"']+)/giu;
-
-function diagnosticWithoutCredentials(
-  diagnostic: string,
-  requestBody: HttpRequest["body"],
-  pair?: SessionPair,
-): string {
-  let text = diagnostic;
-  for (const secret of [requestBody?.get("password"), pair?.SID, pair?.EJSID]) {
-    if (typeof secret === "string" && secret !== "") {
-      text = text.replaceAll(secret, "[скрыто]");
-    }
-  }
-  return redactDiagnosticSecrets(text);
-}
-
-function retryDetails(
-  error: ProviderError,
-  response: HttpResponse | undefined,
-): { readonly retryAfterMs?: number; readonly retryAt?: number } {
-  const retryHeader =
-    response?.status === 429 || response?.status === 503
-      ? parseRetryAfterMs(response.headers.get("retry-after"))
-      : undefined;
-  const delay = error.retryAfterMs ?? retryHeader;
-  const retryAt = error.retryAt ?? (delay === undefined ? undefined : Date.now() + delay);
-  return {
-    ...(delay !== undefined && { retryAfterMs: delay }),
-    ...(retryAt !== undefined && { retryAt }),
-  };
-}
-
-function redactedUiDiagnostic(
-  diagnostic: string | undefined,
-  {
-    call,
-    req,
-    pair,
-    submittedSource,
-  }: {
-    readonly call: Call;
-    readonly req: HttpRequest;
-    readonly pair?: SessionPair;
-    readonly submittedSource?: string;
-  },
-): string | undefined {
-  if (diagnostic === undefined) {
-    return undefined;
-  }
-  const withoutSource =
-    submittedSource === undefined ? diagnostic : scrubSubmittedSource(diagnostic, submittedSource);
-  if (withoutSource === undefined) {
-    return undefined;
-  }
-  const masked =
-    call.action === "login-json" || call.action === "enter-contest-json"
-      ? withoutSource.replaceAll(AUTH_CODE, "$1[скрыто]")
-      : withoutSource;
-  const cleaned = diagnosticWithoutCredentials(masked, req.body, pair);
-  return cleaned.trim() === "" || cleaned.trim() === "[скрыто]" ? undefined : cleaned;
-}
-
-async function submittedFileText(call: Call, req: HttpRequest): Promise<string | undefined> {
-  if (!isSubmission(call.action) || !(req.body instanceof FormData)) {
-    return undefined;
-  }
-  const file = req.body.get("file");
-  return file instanceof Blob ? await file.text() : undefined;
-}
-
-async function requestFailure(
-  error: ProviderError,
-  {
-    call,
-    req,
-    pair,
-    url,
-    response,
-  }: {
-    readonly call: Call;
-    readonly req: HttpRequest;
-    readonly pair: SessionPair | undefined;
-    readonly url: URL;
-    readonly response: HttpResponse | undefined;
-  },
-): Promise<ProviderError> {
-  const status = response?.status;
-  const submittedSource =
-    error.uiDiagnostic === undefined ? undefined : await submittedFileText(call, req);
-  const uiDiagnostic = redactedUiDiagnostic(error.uiDiagnostic, {
-    call,
-    req,
-    ...(pair !== undefined && { pair }),
-    ...(submittedSource !== undefined && { submittedSource }),
-  });
-  Object.assign(error, {
-    ...retryDetails(error, response),
-    requestDiagnostic: {
-      operation: call.action,
-      resource: `${url.origin}${url.pathname}`,
-      ...(status !== undefined && status > 0 && { status }),
-    },
-  });
-  if (uiDiagnostic === undefined) {
-    Reflect.deleteProperty(error, "uiDiagnostic");
-  } else {
-    Object.assign(error, { uiDiagnostic });
-  }
-  return error;
-}
 
 function readAttempt(
   { instance, transport }: Connection,
