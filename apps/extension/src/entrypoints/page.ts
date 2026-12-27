@@ -5,7 +5,7 @@ import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 import { reportFailure } from "../domain/diagnostic.ts";
 import { readAutoOpen } from "../domain/auto-open.ts";
 import { isRoute } from "../domain/frame-messages.ts";
-import { hostPattern } from "../domain/judge-address.ts";
+import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { originalPageUrl } from "../domain/original-page.ts";
 import { hasJudgeMarkup, readJudgePage } from "../page/judge-page.ts";
 import {
@@ -30,7 +30,7 @@ const untilParsed = async (): Promise<void> => {
 const isAppWanted = async (view: View): Promise<boolean> => {
   if (view === "sign-in") {
     const patterns = await readAutoOpen(browser);
-    return patterns.includes(hostPattern({ origin: location.origin, entryPath: "" }));
+    return patterns.includes(hostPattern(location));
   }
   return view === "app";
 };
@@ -41,9 +41,23 @@ const canOpen = (view: View): boolean =>
   isRoute(location.hash) ||
   document.querySelector('input[type="password"]') !== null;
 
-const run = async (wasReplaced: boolean): Promise<void> => {
-  const chosen = chooseView({ history, href: location.href, memory: tabMemory });
-  const view = document.readyState === "loading" || wasReplaced ? chosen : "site";
+const initialView = (wasReplaced: boolean): View =>
+  document.readyState === "loading" || wasReplaced
+    ? chooseView({ history, href: location.href, memory: tabMemory })
+    : "site";
+
+const showSite = async (address: JudgeAddress, isWanted: boolean): Promise<void> => {
+  if (!hasJudgeMarkup(document)) {
+    if (!isWanted) {
+      location.replace(originalPageUrl(address));
+    }
+    return;
+  }
+  noteSiteVisit(new URL(location.href), tabMemory);
+  await offerApp(address);
+};
+
+const run = async (view: View): Promise<void> => {
   const cover = view === "site" ? undefined : beginOpening();
   try {
     const isWanted = await isAppWanted(view);
@@ -58,24 +72,27 @@ const run = async (wasReplaced: boolean): Promise<void> => {
     if (address === undefined) {
       return;
     }
-    if (isWanted && cover !== undefined && !cover.signal.aborted && canOpen(view)) {
+    if (isWanted && cover !== undefined && canOpen(view)) {
       replaceWithApp(address, cover);
       return;
     }
     cover?.restore();
-    if (!hasJudgeMarkup(document)) {
-      if (!isWanted) {
-        location.replace(originalPageUrl(address));
-      }
-      return;
-    }
-    noteSiteVisit(new URL(location.href), tabMemory);
-    await offerApp(address);
+    await showSite(address, isWanted);
   } finally {
     if (!isReplaced()) {
       cover?.restore();
     }
   }
+};
+
+const start = (): void => {
+  const wasReplaced = isReplaced();
+  uncoverPage();
+  browser.runtime.onMessage.addListener(handleTabMessage);
+  watchBanner();
+  void run(initialView(wasReplaced)).catch((error: unknown) => {
+    reportFailure("page.js", error);
+  });
 };
 
 /** Repeated injections share the isolated world. A reloaded extension gets a fresh one. */
@@ -85,11 +102,15 @@ export default defineUnlistedScript(() => {
     return;
   }
   Object.assign(globalThis, { betterJudgePage: true });
-  const wasReplaced = isReplaced();
-  uncoverPage();
-  browser.runtime.onMessage.addListener(handleTabMessage);
-  watchBanner();
-  void run(wasReplaced).catch((error: unknown) => {
-    reportFailure("page.js", error);
+  if (document.documentElement !== null) {
+    start();
+    return;
+  }
+  const observer = new MutationObserver(() => {
+    if (document.documentElement !== null) {
+      observer.disconnect();
+      start();
+    }
   });
+  observer.observe(document, { childList: true });
 });

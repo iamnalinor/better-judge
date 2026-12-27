@@ -100,22 +100,6 @@ const connectFrame = ({
   globalThis.addEventListener("message", receive, { signal });
   globalThis.addEventListener("popstate", follow, { signal });
   globalThis.addEventListener("hashchange", follow, { signal });
-  // Removing a parsed meta refresh cannot unschedule it. Cancel automatic document navigations
-  // where the browser exposes them, leaving user actions and same-document history alone.
-  window.navigation?.addEventListener(
-    "navigate",
-    (event) => {
-      if (
-        event.cancelable &&
-        !event.userInitiated &&
-        !event.destination.sameDocument &&
-        event.navigationType !== "traverse"
-      ) {
-        event.preventDefault();
-      }
-    },
-    { signal },
-  );
 };
 
 type Options = {
@@ -133,7 +117,7 @@ const rememberPage = () => {
   const { href } = location;
   const state: unknown = history.state;
   const restore = (): void => {
-    if (history.state === APP_STATE) {
+    if (history.state === APP_STATE || (history.state === null && isRoute(location.hash))) {
       history.replaceState(state, "", href);
     }
   };

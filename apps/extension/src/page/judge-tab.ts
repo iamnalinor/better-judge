@@ -33,7 +33,7 @@ export const watchBanner = (): void => {
     if (change === undefined) {
       return;
     }
-    const pattern = hostPattern({ origin: location.origin, entryPath: "" });
+    const pattern = hostPattern(location);
     const hasPattern = (items: unknown): boolean => Array.isArray(items) && items.includes(pattern);
     if (hasPattern(change.oldValue) === hasPattern(change.newValue)) {
       return;
@@ -122,10 +122,7 @@ export const handleTabMessage = (
   if (!isRecord(message)) {
     return;
   }
-  if (
-    message["type"] === "revoke" &&
-    message["pattern"] === hostPattern({ origin: location.origin, entryPath: "" })
-  ) {
+  if (message["type"] === "revoke" && message["pattern"] === hostPattern(location)) {
     lifetime.abort();
     const cover = active;
     active = undefined;

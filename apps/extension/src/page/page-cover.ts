@@ -57,6 +57,25 @@ export const uncoverPage = (): void => {
   showPage();
 };
 
+const preventRefresh = (signal: AbortSignal): void => {
+  // Removing a parsed meta refresh cannot unschedule it. Cancel automatic document navigations
+  // where the browser exposes them, leaving user actions and same-document history alone.
+  window.navigation?.addEventListener(
+    "navigate",
+    (event) => {
+      if (
+        event.cancelable &&
+        !event.userInitiated &&
+        !event.destination.sameDocument &&
+        event.navigationType !== "traverse"
+      ) {
+        event.preventDefault();
+      }
+    },
+    { signal },
+  );
+};
+
 /** One deadline from the first hidden paint through permission checks, parsing and React commit. */
 export const coverPage = () => {
   const controller = new AbortController();
@@ -68,6 +87,7 @@ export const coverPage = () => {
     }
   };
   const timer = setTimeout(restore, 10_000);
+  preventRefresh(controller.signal);
   hidePage();
   return {
     signal: controller.signal,

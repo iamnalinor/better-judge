@@ -97,11 +97,12 @@ test("hashchange and popstate forward the same route only once", () => {
   const { send, leave } = open();
   const post = vi.spyOn(window, "postMessage").mockImplementation(() => undefined);
   send(ready);
-  history.replaceState(APP_STATE, "", "/cgi-bin/new-client#/contests/9");
+  history.replaceState(null, "", "/cgi-bin/new-client#/contests/9");
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   window.dispatchEvent(new PopStateEvent("popstate"));
   expect(post).toHaveBeenCalledOnce();
   leave();
+  expectOriginal();
 });
 
 test("a new extension context can undo the old cover", () => {
@@ -116,7 +117,7 @@ test("only automatic cross-document navigation is cancelled under the app", () =
   const navigation = new EventTarget();
   vi.stubGlobal("navigation", navigation);
   const { leave } = open();
-  const navigate = (userInitiated: boolean, sameDocument: boolean) =>
+  const isAccepted = (userInitiated: boolean, sameDocument: boolean) =>
     navigation.dispatchEvent(
       Object.assign(new Event("navigate", { cancelable: true }), {
         userInitiated,
@@ -124,11 +125,11 @@ test("only automatic cross-document navigation is cancelled under the app", () =
         navigationType: "replace",
       }),
     );
-  expect(navigate(false, false)).toBe(false);
-  expect(navigate(true, false)).toBe(true);
-  expect(navigate(false, true)).toBe(true);
+  expect(isAccepted(false, false)).toBe(false);
+  expect(isAccepted(true, false)).toBe(true);
+  expect(isAccepted(false, true)).toBe(true);
   leave();
-  expect(navigate(false, false)).toBe(true);
+  expect(isAccepted(false, false)).toBe(true);
 });
 
 test("removed banners no longer measure the form on resize", async () => {
