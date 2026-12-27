@@ -22,7 +22,8 @@ const openEditor = async (page: Page) => {
 
 const cancelClose = async (app: Frame) => {
   await expect.poll(async () => await inWindow(app, isGuarded)).toBe(true);
-  await expect(app.getByRole("alert")).toHaveCount(0);
+  // Monaco keeps two empty live regions for screen readers; the panels of the app are what must be absent.
+  await expect(app.locator('[role="alert"]:not(.monaco-alert)')).toHaveCount(0);
   const page = app.page();
   const dialog = page.waitForEvent("dialog", { timeout: 10_000 });
   await page.close({ runBeforeUnload: true });
