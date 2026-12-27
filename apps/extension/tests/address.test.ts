@@ -79,6 +79,7 @@ describe("app.html parameters", () => {
 
   test("survives a round trip", () => {
     const address = { instance: judge, contestId: "3" };
+    expect(appSearch(address)).toBe("?server=https://judge.example/cgi-bin/new-client&contest=3");
     expect(parseAppAddress(appSearch(address))).toEqual({ kind: "ok", address });
   });
 });
