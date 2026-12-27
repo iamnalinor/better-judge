@@ -70,13 +70,12 @@ export const startHistory = (
   const isEdit = (event: Event) =>
     history.state === null && (event.type === "hashchange" || history.length > length);
   const follow = (event: Event): void => {
-    const route = publicRoute(location.hash);
     const isEdited = isEdit(event);
+    const route = publicRoute(location.hash) ?? (isEdited ? last : undefined);
     if (
       route === undefined ||
       (!isEdited && !isOwned()) ||
-      location.pathname !== path ||
-      location.search !== ""
+      location.pathname + location.search !== path
     ) {
       onExit();
       return;

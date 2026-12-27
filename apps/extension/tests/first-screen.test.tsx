@@ -13,16 +13,17 @@ const { notifyPage, load } = vi.hoisted(() => ({
 vi.mock("../src/startup-error.ts", () => ({ reportStartupError: vi.fn() }));
 vi.mock("../src/app/embedding.ts", () => ({ isEmbedded: true, notifyPage, followPage: vi.fn() }));
 vi.mock("../src/app/create-judge-app.ts", () => ({
-  createJudgeApp: () => ({ app: {}, course: {}, dispose: vi.fn() }),
+  createJudgeApp: () => ({ app: {subscribeSessions: () => vi.fn()}, course: {}, dispose: vi.fn() }),
 }));
 vi.mock("../src/app/course.ts", () => ({ useCourse: () => ({}) }));
 vi.mock("@better-judge/ui/react-router", () => ({
   reactRouterAdapter: () => ({}),
   createContestRoutes: ({ layout }: { layout: ComponentType }) => [
-    { Component: layout, children: [{ path: "contests/:contestId", lazy: load }] },
+    { Component: layout, children: [{ path: "contests/:contestId", lazy: load },{path:"contests/:contestId/*", Component:()=> "not found"}] },
   ],
 }));
-vi.mock("@better-judge/ui", () => ({
+vi.mock("@better-judge/ui", async (importOriginal) => ({
+  parseContestPath: (await importOriginal<typeof import("@better-judge/ui")>()).parseContestPath,
   ContestAppProvider: ({ children }: { children: ReactNode }) => children,
   installClassicScrollbarFade: () => undefined,
 }));
@@ -65,3 +66,13 @@ test.each([true, false])(
     );
   },
 );
+
+
+test("a regular 404 in the same contest discards the handover before a later login", async () => {
+  history.replaceState(null, "", "/app.html#/contests/7/PROBLEM/1");
+  const takeLogin = vi.fn<()=> undefined>();
+  const address = {instance: {origin:"https://judge.example",entryPath:"/new-client"},contestId:"7"};
+  render(<JudgeScreens address={address} takeLogin={takeLogin}/>);
+  await screen.findByText("not found");
+  expect(takeLogin).toHaveBeenCalled();
+});

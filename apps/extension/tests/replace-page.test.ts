@@ -288,3 +288,15 @@ test("another origin in the same frame cannot cancel the deadline", () => {
   vi.advanceTimersByTime(10_000);
   expect(style.visibility).toBe("visible");
 });
+
+test("an unknown hash edit keeps the live screen and its way back", () => {
+  const {send,leave,onReturn}=open();
+  send(ready);
+  send(route(false));
+  history.replaceState(null,"","#/missing");
+  globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(onReturn).not.toHaveBeenCalled();
+  expect(location.hash).toBe("#/contests/7");
+  leave();
+  expect(onReturn).toHaveBeenCalledOnce();
+});
