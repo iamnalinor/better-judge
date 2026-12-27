@@ -150,6 +150,8 @@ const createRouter = ({ contestId }: JudgeAddress) => {
     createContestRoutes({ layout: Shell, login: Login }).map((route) => ({
       ...route,
       ErrorBoundary: ShellError,
+      // The page of the judge or its cover stays until the first screen is ready.
+      HydrateFallback: () => null,
     })),
   );
 

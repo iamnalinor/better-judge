@@ -7,22 +7,32 @@ messages, so they carry nothing but the title and the route.
 */
 export type AppMessage =
   | { readonly type: "better-judge:failed" }
+  /** Answers `may-leave`. */
+  | { readonly type: "better-judge:leave"; readonly isSaved: boolean }
   | { readonly type: "better-judge:look"; readonly icon: string; readonly title: string }
   | { readonly type: "better-judge:ready" }
   | { readonly type: "better-judge:route"; readonly isNew: boolean; readonly route: string };
 
 /** Scripts on the site share window.parent with us. Only allow navigation here, never privileged actions. */
-export type PageMessage = { readonly type: "better-judge:go"; readonly route: string };
+export type PageMessage =
+  | { readonly type: "better-judge:go"; readonly route: string }
+  | { readonly type: "better-judge:may-leave" };
+
+const cleanRoute = (route: unknown): string | undefined =>
+  typeof route === "string" ? publicRoute(route) : undefined;
 
 export const parseAppMessage = (message: unknown): AppMessage | undefined => {
   if (!isRecord(message)) {
     return undefined;
   }
-  const { icon, isNew, route, title, type } = message;
+  const { icon, isNew, title, type } = message;
   switch (type) {
     case "better-judge:failed":
     case "better-judge:ready": {
       return { type };
+    }
+    case "better-judge:leave": {
+      return { type, isSaved: message["isSaved"] === true };
     }
     case "better-judge:look": {
       return typeof icon === "string" && typeof title === "string"
@@ -30,7 +40,7 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
         : undefined;
     }
     case "better-judge:route": {
-      const clean = typeof route === "string" ? publicRoute(route) : undefined;
+      const clean = cleanRoute(message["route"]);
       return clean === undefined ? undefined : { type, isNew: isNew === true, route: clean };
     }
     default: {
@@ -40,13 +50,12 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
 };
 
 export const parsePageMessage = (message: unknown): PageMessage | undefined => {
-  if (
-    !isRecord(message) ||
-    message["type"] !== "better-judge:go" ||
-    typeof message["route"] !== "string"
-  ) {
+  if (!isRecord(message)) {
     return undefined;
   }
-  const route = publicRoute(message["route"]);
+  if (message["type"] === "better-judge:may-leave") {
+    return { type: message["type"] };
+  }
+  const route = message["type"] === "better-judge:go" ? cleanRoute(message["route"]) : undefined;
   return route === undefined ? undefined : { type: "better-judge:go", route };
 };

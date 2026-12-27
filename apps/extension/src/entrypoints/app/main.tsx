@@ -16,6 +16,7 @@ import {
   notifyPage,
   takeFilledLogin,
 } from "../../app/embedding.ts";
+import { isAllSaved } from "../../app/unsaved.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
 import { THEME_KEY } from "../../domain/app-keys.ts";
 import { publicRoute } from "../../domain/app-route.ts";
@@ -63,7 +64,6 @@ const warnBeforeLeaving = (event: BeforeUnloadEvent): void => {
 
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
-  let hasUnsaved = false;
   // Before the first read: the popup may ask at once, and silence would look like a dead frame.
   if (isEmbedded) {
     browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
@@ -73,13 +73,12 @@ const installStorage = async (): Promise<void> => {
         message["type"] === "is-saved" &&
         message["writer"] === writer
       ) {
-        respond(!hasUnsaved);
+        respond(isAllSaved());
       }
     });
   }
   const local = await openAppStorage(browser, {
     onUnsaved: (active) => {
-      hasUnsaved = active;
       if (active) {
         window.addEventListener("beforeunload", warnBeforeLeaving);
       } else {

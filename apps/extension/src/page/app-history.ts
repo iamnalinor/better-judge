@@ -17,6 +17,9 @@ const isForeignContest = (
 ): targetId is string =>
   event !== undefined && id !== undefined && targetId !== undefined && targetId !== id;
 
+/** A frame that has died cannot answer. */
+const ANSWER_MS = 1000;
+
 /** The original state belongs only to the initial entry. Never retain the site's private URL. */
 const rememberSite = (opening: string, clientPath: string, lifetime?: AbortSignal) => {
   cleanup.afterReturn?.abort();
@@ -60,6 +63,43 @@ const initialRoute = (target: URL): string => {
   return publicRoute(target.hash) ?? (id === undefined ? "#/" : `#/contests/${id}`);
 };
 
+type AppFrame = {
+  readonly go: (route: string) => void;
+  readonly askToLeave: () => void;
+};
+
+/** Text that is not saved keeps the app open, as the browser's own question would. */
+const createExit = (onExit: () => void, signal: AbortSignal) => {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const stay = (): void => {
+    clearTimeout(deadline);
+    deadline = undefined;
+  };
+  signal.addEventListener("abort", stay, { once: true });
+  return {
+    stay,
+    ask: (app: AppFrame | undefined): void => {
+      if (app === undefined) {
+        onExit();
+        return;
+      }
+      deadline ??= setTimeout(onExit, ANSWER_MS);
+      app.askToLeave();
+    },
+    answer: (isSaved: boolean): void => {
+      if (deadline === undefined) {
+        return;
+      }
+      stay();
+      if (isSaved) {
+        onExit();
+      } else {
+        history.forward();
+      }
+    },
+  };
+};
+
 export const startHistory = (
   src: string,
   { signal, restore: onExit }: PageCover,
@@ -70,7 +110,8 @@ export const startHistory = (
   const restore = rememberSite(opening, path, lifetime);
   let last = initialRoute(new URL(src));
   let pending: string | undefined;
-  let go: ((route: string) => void) | undefined;
+  let app: AppFrame | undefined;
+  const exit = createExit(onExit, signal);
   writeRoute(history, path + last, { opening, isInitial: true });
   let length = history.length;
   const isOwned = (): boolean => {
@@ -83,9 +124,10 @@ export const startHistory = (
     const isEdited = isEdit(event);
     const route = publicRoute(location.hash) ?? last;
     if ((!isEdited && !isOwned()) || location.pathname + location.search !== path) {
-      onExit();
+      exit.ask(app);
       return;
     }
+    exit.stay();
     if (isEdited) {
       writeRoute(history, path + route, { opening });
       length = history.length;
@@ -94,9 +136,9 @@ export const startHistory = (
       return;
     }
 
-    pending = go === undefined ? route : undefined;
+    pending = app === undefined ? route : undefined;
     last = route;
-    go?.(route);
+    app?.go(route);
   };
   for (const event of ["popstate", "hashchange", "pageshow"]) {
     globalThis.addEventListener(event, follow, { signal });
@@ -104,15 +146,16 @@ export const startHistory = (
   return {
     isOwned,
     restore,
-    ready: (send: (route: string) => void) => {
-      go = send;
+    ready: (frame: AppFrame) => {
+      app = frame;
       if (pending === undefined) {
         return;
       }
 
-      send(pending);
+      frame.go(pending);
       pending = undefined;
     },
+    answerLeaving: exit.answer,
     write: (route: string, isNew: boolean) => {
       if (pending !== undefined || !isOwned()) {
         return;

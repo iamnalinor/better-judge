@@ -258,17 +258,46 @@ test("return never copies a session through Back, Forward or a second opening", 
 });
 
 test.each(["#rules", "#/contests/7"])(
-  "Back to an unowned entry %s uncovers without rewriting it",
+  "Back to an unowned entry %s uncovers without rewriting it once everything is saved",
   (hash) => {
     const { send } = open();
     send(ready);
     history.replaceState(null, "", `/new-client?contest_id=9${hash}`);
     globalThis.dispatchEvent(new PopStateEvent("popstate"));
+    expect(style.visibility).toBe("hidden");
+    send({ type: "better-judge:leave", isSaved: true });
     expect(style.visibility).toBe("visible");
     expect(location.hash).toBe(hash);
     expect(location.search).toBe("?contest_id=9");
   },
 );
+
+test("Back with text that is not saved returns to the app", () => {
+  const { send, leave, onReturn } = open();
+  const forward = vi.spyOn(history, "forward").mockImplementation(() => undefined);
+  send(ready);
+  const owned: unknown = history.state;
+  const { href } = location;
+  history.replaceState(null, "", "/new-client?contest_id=9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  send({ type: "better-judge:leave", isSaved: false });
+  expect(forward).toHaveBeenCalledOnce();
+  history.replaceState(owned, "", href);
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  vi.advanceTimersByTime(10_000);
+  expect(onReturn).not.toHaveBeenCalled();
+  expect(style.visibility).toBe("hidden");
+  leave();
+});
+
+test("Back uncovers the site when the app does not answer", () => {
+  const { send, onReturn } = open();
+  send(ready);
+  history.replaceState(null, "", "/new-client?contest_id=9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  vi.advanceTimersByTime(1000);
+  expect(onReturn).toHaveBeenCalledOnce();
+});
 
 test("navigation during startup wins over the first router write", () => {
   const { send, leave } = open();

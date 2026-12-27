@@ -51,9 +51,30 @@ type Listeners = {
   readonly frame: HTMLIFrameElement;
   readonly onIdentify: (nonce: string) => void;
   readonly onFailure: () => void;
-  readonly onReady: () => void;
+  readonly onReady: (requests: ReturnType<typeof requestsTo>) => void;
   readonly setLook: (title: string, icon: string) => void;
   readonly signal: AbortSignal;
+};
+
+/**
+Only the frame itself: the page could send the same messages, or dispatch an event that copies the
+origin and the window of the frame.
+*/
+const isSentBy = (frame: HTMLIFrameElement, { isTrusted, source }: MessageEvent): boolean =>
+  isTrusted && source !== null && Object.is(source, frame.contentWindow);
+
+const requestsTo = (frame: HTMLIFrameElement, origin: string) => {
+  const send = (request: PageMessage): void => {
+    frame.contentWindow?.postMessage(request, origin);
+  };
+  return {
+    go: (route: string): void => {
+      send({ type: "better-judge:go", route });
+    },
+    askToLeave: (): void => {
+      send({ type: "better-judge:may-leave" });
+    },
+  };
 };
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
@@ -67,26 +88,23 @@ const connectFrame = ({
   setLook,
   signal,
 }: Listeners): void => {
-  const isFrame = (source: unknown): boolean =>
-    source !== null && Object.is(source, frame.contentWindow);
-  const receive = ({ data, origin, source, isTrusted }: MessageEvent): void => {
-    // Only the frame itself: the page could send the same messages, or dispatch an event that
-    // copies the origin and the window of the frame.
-    if (!isTrusted || origin !== expectedOrigin || !isFrame(source)) {
+  const requests = requestsTo(frame, expectedOrigin);
+  const receive = (event: MessageEvent): void => {
+    if (event.origin !== expectedOrigin || !isSentBy(frame, event)) {
       return;
     }
-    const message = parseAppMessage(data);
+    const message = parseAppMessage(event.data);
     switch (message?.type) {
       case "better-judge:failed": {
         onFailure();
         break;
       }
       case "better-judge:ready": {
-        routes.ready((route) => {
-          const go: PageMessage = { type: "better-judge:go", route };
-          frame.contentWindow?.postMessage(go, origin);
-        });
-        onReady();
+        onReady(requests);
+        break;
+      }
+      case "better-judge:leave": {
+        routes.answerLeaving(message.isSaved);
         break;
       }
       case "better-judge:look": {
@@ -102,8 +120,12 @@ const connectFrame = ({
       }
     }
   };
-  const identify = ({ data, origin, source, isTrusted }: MessageEvent): void => {
-    if (!isTrusted || origin !== expectedOrigin || !isFrame(source) || !isIdentity(data, origin)) {
+  const identify = (event: MessageEvent<unknown>): void => {
+    if (event.origin !== expectedOrigin || !isSentBy(frame, event)) {
+      return;
+    }
+    const { data, origin } = event;
+    if (!isIdentity(data, origin)) {
       return;
     }
     pageState.writer = data.nonce;
@@ -213,8 +235,9 @@ export const replacePage = ({
       onIdentify?.(nonce);
     },
     onFailure: cover.restore,
-    onReady: () => {
+    onReady: (requests) => {
       deadline.ready();
+      routes.ready(requests);
       onReady?.();
       forgetStay(tabMemory);
       frame.focus();

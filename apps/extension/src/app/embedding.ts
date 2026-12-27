@@ -14,6 +14,7 @@ import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
 import { reportFailure } from "../domain/diagnostic.ts";
 import { parseFilledLogin } from "../domain/filled-login.ts";
 import { type AppMessage, parsePageMessage } from "../domain/frame-messages.ts";
+import { isAllSaved } from "./unsaved.ts";
 
 /** Whether another page shows this one. Usually it is the page of the judge. */
 export const isEmbedded = globalThis.parent !== globalThis.self;
@@ -90,6 +91,7 @@ follows «Back» and «Forward» of the tab.
 */
 export const connectToPage = (address: JudgeAddress): void => {
   const { instance } = address;
+  answerLeaving(address);
   const send = createSend(instance.origin);
   const replace = history.replaceState.bind(history);
   const write =
@@ -129,6 +131,20 @@ export const notifyPage = (
   createSend(instance.origin)({ type });
 };
 
+/** Browsers do not ask before a page removes a frame, so the page asks on the way back to the site. */
+const answerLeaving = ({ instance }: JudgeAddress): void => {
+  const send = createSend(instance.origin);
+  globalThis.addEventListener("message", ({ data, source, origin }) => {
+    if (
+      origin === instance.origin &&
+      source === window.parent &&
+      parsePageMessage(data)?.type === "better-judge:may-leave"
+    ) {
+      send({ type: "better-judge:leave", isSaved: isAllSaved() });
+    }
+  });
+};
+
 /** Goes where the history of the tab goes. */
 export const followPage = (
   router: ReturnType<typeof createHashRouter>,
@@ -140,7 +156,7 @@ export const followPage = (
     ({ data, source, origin: sender }) => {
       const message =
         sender === origin && source === window.parent ? parsePageMessage(data) : undefined;
-      if (message !== undefined) {
+      if (message?.type === "better-judge:go") {
         void router.navigate(message.route.slice(1), { replace: true });
       }
     },
