@@ -737,3 +737,15 @@ it.each([390, 1400])(
     }
   },
 );
+
+it("leaves extra new-test modifiers to the focused control", async () => {
+  const { app } = await mountWorkspace();
+  const editor = await screen.findByRole("textbox", { name: "Редактор кода" });
+  const shortcut = { code: "KeyN", ctrlKey: true, altKey: true };
+  expect(fireEvent.keyDown(editor, { ...shortcut, shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(editor, { ...shortcut, metaKey: true })).toBe(true);
+  expect(screen.queryByRole("button", { name: "Тест 2" })).toBeNull();
+  expect(fireEvent.keyDown(editor, shortcut)).toBe(false);
+  expect(await screen.findByRole("button", { name: "Тест 2" })).toBeVisible();
+  app.dispose();
+});
