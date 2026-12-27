@@ -103,10 +103,10 @@ const followLayout = (page: Document, host: HTMLElement): AbortController => {
     }
   };
   const changes = new MutationObserver(() => {
-    if (!host.isConnected) {
-      lifetime.abort();
-    } else {
+    if (host.isConnected) {
       schedule();
+    } else {
+      lifetime.abort();
     }
   });
   changes.observe(page.documentElement, { childList: true, subtree: true });
@@ -136,7 +136,7 @@ export const showBanner = (
   page: Document,
   memory: Pick<Storage, "getItem" | "setItem">,
   onOpen: () => void,
-): { readonly remove: () => void; readonly signal: AbortSignal } | undefined => {
+): undefined | { readonly remove: () => void; readonly signal: AbortSignal } => {
   page.querySelector(BANNER_TAG)?.remove();
   if (isDismissed(memory)) {
     return undefined;

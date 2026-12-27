@@ -5,7 +5,7 @@ import type { ContestSession } from "@better-judge/contract";
 
 import { contestQueryKeys } from "@better-judge/ui";
 
-import { refreshGroup } from "../src/app/course.ts";
+import { hasRefreshedGroup } from "../src/app/course.ts";
 
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" };
 const ref = { instance, contestId: "840" };
@@ -32,13 +32,13 @@ const setup = (isExpired: boolean, answer: Promise<boolean>) => {
   }
   const session = { ref, user, standings: {} } as unknown as ContestSession;
   const refresh = async () => {
-    await refreshGroup({ getSession: () => session, queryClient }, { refreshGroup: update }, ref);
+    await hasRefreshedGroup({ getSession: () => session, queryClient }, { refreshGroup: update }, ref);
   };
   const stale = () => keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
   return { refresh, stale };
 };
 
-describe("refreshGroup", () => {
+describe("hasRefreshedGroup", () => {
   test("asks again for everything that comes from the group page", async () => {
     const { refresh, stale } = setup(true, Promise.resolve(true));
     await refresh();

@@ -6,8 +6,8 @@ import {
   ContestAppProvider,
   contestHref,
   describeUiError,
-  errorPanelSummary,
   ErrorPanel,
+  errorPanelSummary,
   installClassicScrollbarFade,
   LoginView,
   useContestApp,
@@ -34,7 +34,7 @@ const Shell = () => {
   return (
     <AppFrame contestId={contestId} contestTitle={title}>
       {copy !== undefined && (
-        <ErrorPanel compact title={copy.title} summary={errorPanelSummary(copy)} />
+        <ErrorPanel compact summary={errorPanelSummary(copy)} title={copy.title} />
       )}
       {contestId === undefined ? (
         <Outlet />
@@ -53,7 +53,7 @@ const Login = () => {
   return (
     <LoginView
       footnote={
-        <span className="text-footnote text-muted wrap-anywhere">
+        <span className="text-footnote wrap-anywhere text-muted">
           Вход на {judgeHost(instance)}
         </span>
       }

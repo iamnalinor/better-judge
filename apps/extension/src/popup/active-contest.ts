@@ -68,7 +68,7 @@ const isRestricted = (url: URL): boolean =>
   /\.pdf$/iu.test(url.pathname);
 
 const originalPathFor = (
-  source: URL | null,
+  source: null | URL,
   { instance: { entryPath, origin } }: JudgeAddress,
 ): string => {
   const registration = entryPath.replace(/\/new-client(\.cgi)?$/u, "/new-register$1");
@@ -85,8 +85,5 @@ export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
     return { kind: "loading" };
   }
   const page = await detectPage(api, tab.id);
-  if (page.kind !== "contest") {
-    return page;
-  }
-  return { ...page, tabId: tab.id, originalPath: originalPathFor(source, page.address) };
+  return page.kind === "contest" ? { ...page, tabId: tab.id, originalPath: originalPathFor(source, page.address) } : page;
 };

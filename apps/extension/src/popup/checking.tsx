@@ -2,7 +2,7 @@ import { Button, ErrorPanel, Spinner } from "@better-judge/ui";
 
 export const Checking = () => (
   <p
-    className="m-0 gap-2 text-footnote text-muted flex flex-1 animate-[bj-fade-in_200ms_250ms_both] items-center justify-center"
+    className="m-0 flex flex-1 animate-[bj-fade-in_200ms_250ms_both] items-center justify-center gap-2 text-footnote text-muted"
     role="status"
   >
     <Spinner size={16} />

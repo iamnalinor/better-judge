@@ -41,13 +41,13 @@ export const judgeHost = ({ origin }: InstanceRef): string => new URL(origin).ho
 export const judgeInstance = (url: URL): InstanceRef | undefined =>
   parseEntryUrl(`${url.origin}${participantPath(url.pathname)}`);
 
-export type ParticipantPage = { readonly address: JudgeAddress; readonly url: string };
+type ParticipantPage = { readonly address: JudgeAddress; readonly url: string };
 export type AddressProblem = "contest" | "path" | "scheme";
 
 /** Never forward credentials, the session, or unrelated parameters from a pasted link. */
 export const parseParticipantPage = (
   raw: string,
-): { readonly problem: AddressProblem } | ParticipantPage => {
+): ParticipantPage | { readonly problem: AddressProblem } => {
   const text = raw.trim();
   const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`);
   if (url === null || !["http:", "https:"].includes(url.protocol)) {

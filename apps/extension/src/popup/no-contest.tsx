@@ -50,7 +50,7 @@ export const UnknownPage = () => {
       <Message title="Страница не похожа на eJudge">
         Открой свой контест и там снова нажми на значок Better Judge
       </Message>
-      <form className="gap-3 flex flex-col" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <Field
           errorId={errorId}
           hint="Например, judge.example/cgi-bin/new-client?contest_id=1"

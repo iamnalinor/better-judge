@@ -78,7 +78,7 @@ const Popup = () => {
     void readFailure();
   }, []);
   return (
-    <main className="min-h-44 w-80 gap-4 bg-paper p-4 text-ink flex flex-col">
+    <main className="flex min-h-44 w-80 flex-col gap-4 bg-paper p-4 text-ink">
       <header className="-mt-1 -mr-2 flex items-center justify-between">
         <Brand small />
         <Button
@@ -96,7 +96,7 @@ const Popup = () => {
       {backgroundFailure !== undefined && (
         <ErrorPanel compact summary={backgroundFailure} title="Ошибка расширения" />
       )}
-      <div className="gap-4 flex flex-1 flex-col" ref={focusPrimary}>
+      <div className="flex flex-1 flex-col gap-4" ref={focusPrimary}>
         <Search
           key={attempt}
           retry={() => {

@@ -26,10 +26,10 @@ export const ContestNumber = () => {
         <TextInput
           id={id}
           inputMode="numeric"
-          value={value}
           onChange={(event) => {
             setValue(event.target.value);
           }}
+          value={value}
         />
       </Field>
       <Button disabled={number === undefined} type="submit" variant="primary">

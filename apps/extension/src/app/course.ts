@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { type ContestRef, isProviderError } from "@better-judge/contract";
-
 import { type ContestApp, contestQueryKeys, useContestApp } from "@better-judge/ui";
 
 import type { CoursePages } from "./create-judge-app.ts";
@@ -18,7 +17,7 @@ const retryInterval = (error: unknown): number =>
 The adapter keeps the page of a group for an hour, but asks for it again only when a query runs. The
 header never leaves the screen, so without this a tab open for days shows the old deadline and results.
 */
-export const refreshGroup = async (
+export const hasRefreshedGroup = async (
   app: Pick<ContestApp, "getSession" | "queryClient">,
   course: Pick<CoursePages, "refreshGroup">,
   ref: ContestRef,
@@ -51,8 +50,8 @@ const useFreshGroup = (course: CoursePages, contestId: string | undefined): unkn
     }
     const refresh = async (): Promise<void> => {
       try {
-        const updated = await refreshGroup(app, course, { instance: app.instance, contestId });
-        if (updated) {
+        const isUpdated = await hasRefreshedGroup(app, course, { instance: app.instance, contestId });
+        if (isUpdated) {
           setFailure(undefined);
         }
       } catch (error) {
