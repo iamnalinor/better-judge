@@ -7,7 +7,7 @@
     "**/*.css"
   ],
   "scripts": {
-    "assets": "better-judge-runner copy-assets public/bj/runner",
+    "assets": "better-judge-runner copy-assets public/bj/runner && bun scripts/prune-runner.ts",
     "build": "wxt build --browser chrome && wxt build --browser firefox",
     "check": "bun scripts/check-manifest.ts && bun scripts/check-no-remote.ts",
     "lint:firefox": "web-ext lint --source-dir dist/firefox-mv3",
