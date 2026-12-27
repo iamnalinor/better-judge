@@ -52,9 +52,9 @@ export const showBanner = (
   page: Document,
   memory: Pick<Storage, "getItem" | "setItem">,
   onOpen: () => void,
-): void => {
+): HTMLElement | undefined => {
   if (page.querySelector(TAG) !== null || isDismissed(memory)) {
-    return;
+    return undefined;
   }
   const host = page.createElement(TAG);
   host.style.cssText =
@@ -69,4 +69,5 @@ export const showBanner = (
   };
   host.attachShadow({ mode: "closed" }).append(createCard(page, onOpen, close));
   page.documentElement.append(host);
+  return host;
 };

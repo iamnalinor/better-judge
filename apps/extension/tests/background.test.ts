@@ -90,14 +90,22 @@ describe("banner registration", () => {
       PATTERN,
     ]);
     origins.delete(PATTERN);
-    api.permissions.onRemoved.emit();
+    api.permissions.onRemoved.emit({});
     await settle();
     expect(scripts.get(BANNER_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*"]);
     origins.clear();
-    api.permissions.onRemoved.emit();
-    api.permissions.onRemoved.emit();
+    api.permissions.onRemoved.emit({});
+    api.permissions.onRemoved.emit({});
     await settle();
     expect(scripts.size).toBe(0);
+  });
+
+  test("notifies injected scripts even when a revoked tab has no visible URL", async () => {
+    const { api } = start();
+    const send = vi.spyOn(api.tabs, "sendMessage");
+    api.permissions.onRemoved.emit({ origins: [PATTERN] });
+    await settle();
+    expect(send).toHaveBeenCalledExactlyOnceWith(1, { type: "remove-banner", origins: [PATTERN] });
   });
 
   test("a failed step does not stop the next one", async () => {

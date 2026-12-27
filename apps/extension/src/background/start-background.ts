@@ -17,7 +17,7 @@ export type BackgroundApi = IntentStorage &
     readonly permissions: {
       readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
       readonly onAdded: Event<() => void>;
-      readonly onRemoved: Event<() => void>;
+      readonly onRemoved: Event<(changes: { origins?: string[] | undefined }) => void>;
     };
     readonly runtime: {
       readonly getURL: (path: string) => string;
@@ -35,6 +35,8 @@ export type BackgroundApi = IntentStorage &
     };
     readonly tabs: {
       readonly create: (tab: { url: string }) => Promise<unknown>;
+      readonly query: (query: object) => Promise<readonly { readonly id?: number | undefined }[]>;
+      readonly sendMessage: (id: number, message: object) => Promise<unknown>;
       readonly get: (id: number) => Promise<{ readonly url?: string | undefined }>;
     };
   };
@@ -124,7 +126,22 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       finish();
     }
   });
-  api.permissions.onRemoved.addListener(sync);
+  api.permissions.onRemoved.addListener(({ origins = [] }) => {
+    sync();
+    if (origins.length > 0) {
+      enqueue(async () => {
+        // After revocation even the URL may be hidden. Only an existing script can undo its work.
+        const tabs = await api.tabs.query({});
+        await Promise.allSettled(
+          tabs.map(async ({ id }) => {
+            if (id !== undefined) {
+              await api.tabs.sendMessage(id, { type: "remove-banner", origins });
+            }
+          }),
+        );
+      });
+    }
+  });
   api.runtime.onMessage.addListener((message, sender, respond) => {
     if (
       message === "take-background-error" &&
