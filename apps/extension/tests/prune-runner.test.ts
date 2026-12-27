@@ -18,13 +18,15 @@ test("prunes stale chunks only once both manifests are ready", () => {
     }
     write("native.json", JSON.stringify({ engine: ["native.gz"] }));
     expect(() => pruneRunner(directory)).toThrow();
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Own temporary directory.
     expect(readdirSync(directory)).toContain("old.gz");
     write("python.json", JSON.stringify({ engine: ["python.1.gz", "python.2.gz"] }));
     pruneRunner(directory);
-    expect(readdirSync(directory).toSorted()).toEqual(
-      [...current, "native.json", "python.json"].toSorted(),
-    );
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Own temporary directory.
+    const files = readdirSync(directory);
+    expect(new Set(files)).toEqual(new Set([...current, "native.json", "python.json"]));
   } finally {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Own temporary directory.
     rmSync(directory, { recursive: true, force: true });
   }
 });
