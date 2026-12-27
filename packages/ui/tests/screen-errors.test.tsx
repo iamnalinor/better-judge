@@ -351,7 +351,9 @@ describe("screen errors", () => {
       );
       const alert = screen.getByRole("alert");
       expect(alert).toHaveTextContent("Результат отправки неизвестен");
-      expect(alert).toHaveTextContent("Подтверждение от сервера не получено — посылка могла дойти");
+      expect(alert).toHaveTextContent(
+        "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
+      );
       expect(screen.getByRole("button", { name: "Проверить посылки" })).toBeVisible();
       expect(screen.queryByRole("button", { name: /Повторить/u })).toBeNull();
       expect(alert.querySelector("code")).toBeNull();
