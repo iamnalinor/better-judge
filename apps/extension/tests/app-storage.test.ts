@@ -39,14 +39,14 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
     },
     background,
   );
-  const open = async (onFailure = report) => {
+  const open = async (onFailure = report, guard = onUnsaved) => {
     const writer = crypto.randomUUID();
     return await openAppStorage(api, {
       write: async (name, value) => {
         await queue(name, value, writer);
       },
       report: onFailure,
-      onUnsaved,
+      onUnsaved: guard,
     });
   };
   return {
@@ -66,14 +66,16 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
 test.each([true, false])(
   "a second document waits for the upload (accepted: %s)",
   async (accepted) => {
-    const { open, report, saved, writes, pauseEvents, resumeEvents } = createLocal();
+    const { open, report, onUnsaved, saved, writes, pauseEvents, resumeEvents } = createLocal();
     const first = await open();
     const otherReport = vi.fn<(error: string | undefined) => void>();
-    const other = await open(otherReport);
+    const otherGuard = vi.fn<(isActive: boolean) => void>();
+    const other = await open(otherReport, otherGuard);
+    const key = "bj:draft:1";
     pauseEvents();
-    first.setItem("draft", "first");
-    first.setItem("draft", "upload A");
-    other.setItem("draft", "other B");
+    first.setItem(key, "first");
+    first.setItem(key, "upload A");
+    other.setItem(key, "other B");
     writes[0]?.resolve(undefined);
     await settle();
     if (accepted) {
@@ -82,16 +84,18 @@ test.each([true, false])(
       writes[1]?.reject(new Error("upload refused"));
     }
     await settle();
-    expect(saved.get("app:draft")).toBe(accepted ? "upload A" : "first");
+    expect(saved.get(`app:${key}`)).toBe(accepted ? "upload A" : "first");
     expect(writes).toHaveLength(3);
     writes[2]?.resolve(undefined);
     await settle();
     resumeEvents();
     await settle();
-    expect(saved.get("app:draft")).toBe("other B");
+    expect(saved.get(`app:${key}`)).toBe("other B");
     expect(otherReport).not.toHaveBeenCalled();
-    expect(report).toHaveBeenCalledTimes(accepted ? 0 : 1);
-    expect(first.getItem("draft")).toBe(accepted ? "other B" : "upload A");
+    expect(report).not.toHaveBeenCalled();
+    expect(otherGuard).not.toHaveBeenCalled();
+    expect(onUnsaved.mock.calls).toEqual(accepted ? [] : [[true]]);
+    expect(first.getItem(key)).toBe(accepted ? "other B" : "upload A");
   },
 );
 
