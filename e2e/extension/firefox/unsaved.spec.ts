@@ -10,10 +10,12 @@ import {
 } from "./browser";
 import { control, editorContains, guard, hasPrompt } from "./unsaved";
 
-// WebDriver's navigation commands can accept beforeunload automatically. Trigger a normal reload.
+test.use({ shouldKeepBeforeUnload: true });
+
 const reload = async (firefox: Firefox) => {
   await firefox.leaveFrame();
-  await firefox.run("requestAnimationFrame(() => location.reload());");
+  // The cover cancels page-initiated refreshes. Use Firefox's own reload command.
+  await firefox.runInChrome("BrowserCommands.reload();");
 };
 
 const cancelReload = async (firefox: Firefox): Promise<void> => {

@@ -114,6 +114,7 @@ type Fixtures = {
 type Options = {
   /** Turns the strict protection against tracking on, as a user can do in the settings. */
   readonly isStrict: boolean;
+  readonly shouldKeepBeforeUnload: boolean;
 };
 
 export const test = standTest.extend<Fixtures & Options>({
@@ -126,16 +127,13 @@ export const test = standTest.extend<Fixtures & Options>({
     }
   },
   isStrict: [false, { option: true }],
-  firefox: async ({ isStrict }, use) => {
+  shouldKeepBeforeUnload: [false, { option: true }],
+  firefox: async ({ isStrict, shouldKeepBeforeUnload }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-firefox-"));
     const port = await freePort();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- A temporary directory created above.
     await writeFile(path.join(profile, "user.js"), preferences(port, isStrict));
-    const { close, command } = await startFirefox(
-      process.env["BJ_FIREFOX"] ?? "firefox",
-      profile,
-      port,
-    );
+    const { close, command } = await startFirefox(profile, port, shouldKeepBeforeUnload);
     try {
       await command("WebDriver:SetWindowRect", { width: 1500, height: 1050 });
       await command("Addon:Install", { path: build, temporary: true });

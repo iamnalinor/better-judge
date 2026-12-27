@@ -77,13 +77,18 @@ const createCommand = (socket: Socket): Command => {
 };
 
 /** Starts an ordinary Firefox: the build Playwright ships cannot load extensions. */
-export const startFirefox = async (binary: string, profile: string, port: number) => {
+export const startFirefox = async (
+  profile: string,
+  port: number,
+  shouldKeepBeforeUnload: boolean,
+) => {
   const firefox = spawn(
-    binary,
+    process.env["BJ_FIREFOX"] ?? "firefox",
     [
       ...(isHeaded ? [] : ["--headless"]),
       "--remote-allow-system-access",
       "--marionette",
+      ...(shouldKeepBeforeUnload ? ["--remote-debugging-port=0"] : []),
       "--profile",
       profile,
     ],
@@ -99,7 +104,14 @@ export const startFirefox = async (binary: string, profile: string, port: number
   };
   try {
     const command = createCommand(await connectTo(port));
-    await command("WebDriver:NewSession");
+    // Classic Marionette accepts beforeunload even for reloads started by the page.
+    // Upgrade this session to BiDi and leave the real prompt open for DismissAlert.
+    await command(
+      "WebDriver:NewSession",
+      shouldKeepBeforeUnload
+        ? { webSocketUrl: true, unhandledPromptBehavior: { beforeUnload: "ignore" } }
+        : {},
+    );
     return { command, close };
   } catch (error) {
     await close();
