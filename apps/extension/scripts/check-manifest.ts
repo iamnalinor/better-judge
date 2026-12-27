@@ -197,18 +197,8 @@ export const checkManifestDir = (directory: string, browser: Browser): void => {
   console.log(`${browser}: the manifest and locales match the agreed permissions and policies`);
 };
 
-const isBrowser = (value: string): value is Browser => value === "chrome" || value === "firefox";
-
 if (import.meta.main) {
-  const [browserArg, dirArg] = process.argv.slice(2);
-  if (browserArg === undefined) {
-    for (const browser of ["chrome", "firefox"] as const) {
-      checkManifestDir(path.join(RELEASE, `${browser}-mv3`), browser);
-    }
-  } else {
-    if (dirArg === undefined || dirArg === "" || !isBrowser(browserArg)) {
-      throw new Error("Usage: check-manifest.ts [<chrome|firefox> <dir>]");
-    }
-    checkManifestDir(path.resolve(dirArg), browserArg);
+  for (const browser of ["chrome", "firefox"] as const) {
+    checkManifestDir(path.join(RELEASE, `${browser}-mv3`), browser);
   }
 }

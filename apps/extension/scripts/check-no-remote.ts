@@ -116,14 +116,6 @@ export const checkNoRemoteDir = (directory: string, browser: string): void => {
 };
 
 if (import.meta.main) {
-  const [browserArg, dirArg] = process.argv.slice(2);
-  if (browserArg === undefined) {
-    checkNoRemoteDir(path.join(RELEASE, "chrome-mv3"), "chrome");
-    checkNoRemoteDir(path.join(RELEASE, "firefox-mv3"), "firefox");
-  } else {
-    if (dirArg === undefined || dirArg === "") {
-      throw new Error("Usage: check-no-remote.ts [<browser> <dir>]");
-    }
-    checkNoRemoteDir(path.resolve(dirArg), browserArg);
-  }
+  checkNoRemoteDir(path.join(RELEASE, "chrome-mv3"), "chrome");
+  checkNoRemoteDir(path.join(RELEASE, "firefox-mv3"), "firefox");
 }
