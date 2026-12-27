@@ -1,15 +1,16 @@
 import type { JSX } from "react";
 
-import type {
-  ContestStatus,
-  ContestSummary,
-  DeadlineNote,
-  DeadlinePublication,
+import {
+  type ContestStatus,
+  type ContestSummary,
+  type DeadlineNote,
+  type DeadlinePublication,
+  formatMoscowDeadline,
 } from "@better-judge/contract";
 
 import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
 import { DeadlineInfo } from "../parts/deadline-info.tsx";
-import { formatDeadlineDate, formatShortDate, formatTimeLeft } from "../parts/format.ts";
+import { formatDeadlineDate, formatTimeLeft } from "../parts/format.ts";
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
 type ContestTimeProps = {
@@ -28,7 +29,9 @@ const contestEndLabel = ({ deadline, endsAt, now, publication }: ContestTimeProp
     if (isCountingDown(endsAt, now)) {
       return formatTimeLeft(endsAt, now);
     }
-    return deadline === undefined ? formatShortDate(endsAt) : formatDeadlineDate(deadline, "short");
+    return deadline === undefined
+      ? formatMoscowDeadline(endsAt, "short")
+      : formatDeadlineDate(deadline, "short");
   }
   return publication?.kind === "none" ? "Без срока" : "—";
 };

@@ -11,8 +11,8 @@ import {
 } from "@better-judge/contract";
 import { ContestAppProvider } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
+import { ContestsView } from "@better-judge/ui/screens";
 
-import { ContestList } from "../src/app/contest-list.tsx";
 import { CourseContext, useCourse } from "../src/app/course.ts";
 import { type CoursePages, createJudgeApp } from "../src/app/create-judge-app.ts";
 
@@ -48,7 +48,7 @@ const List = ({ course }: { readonly course: CoursePages }) => {
   useCourse(course, undefined);
   return (
     <CourseContext value={course}>
-      <ContestList />
+      <ContestsView />
     </CourseContext>
   );
 };

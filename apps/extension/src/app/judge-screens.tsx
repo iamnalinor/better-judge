@@ -25,7 +25,6 @@ import { routeContestId } from "../domain/app-route.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { reportStartupError } from "../startup-error.ts";
 import { createOnce } from "../storage/once.ts";
-import { ContestList } from "./contest-list.tsx";
 import { CourseContext, useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { followPage, isEmbedded, notifyPage } from "./embedding.ts";
@@ -145,7 +144,7 @@ const createRouter = ({ contestId }: JudgeAddress) => {
     history.replaceState(null, "", `#${contestHref.problem("", contestId)}`);
   }
   const router = createHashRouter(
-    createContestRoutes({ layout: Shell, login: Login, contests: ContestList }).map((route) => ({
+    createContestRoutes({ layout: Shell, login: Login }).map((route) => ({
       ...route,
       ErrorBoundary: ShellError,
     })),

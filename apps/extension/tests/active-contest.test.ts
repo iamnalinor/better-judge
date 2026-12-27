@@ -64,6 +64,34 @@ test("limits the wait even if a tab status check stalls", async () => {
   expect(executeScript).not.toHaveBeenCalled();
 });
 
+test("stops waiting at once when the popup check is cancelled", async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce([loadingTab])
+    .mockReturnValue(Promise.withResolvers<never>().promise);
+  const page = findActivePage(
+    { tabs: { query }, scripting: { executeScript: vi.fn() } },
+    controller.signal,
+  );
+  await vi.advanceTimersByTimeAsync(250);
+  controller.abort(new Error("popup closed"));
+  await expect(page).rejects.toThrow("popup closed");
+  expect(query).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("keeps password and token parameters out of the suggested address", async () => {
+  const url =
+    "https://judge.example/page?oldpasswd=a&newpasswd1=b&new_passwd2=c&passwd1=d&api_token=e&contest_id=7";
+  const page = await findActivePage({
+    scripting: { executeScript: vi.fn().mockResolvedValue([{ result: null }]) },
+    tabs: { query: vi.fn().mockResolvedValue([{ id: 1, url }]) },
+  });
+  expect(page).toEqual({ kind: "unknown", url: "https://judge.example/page?contest_id=7" });
+});
+
 test.each([{ id: 2 }, { url: "chrome://settings/" }])(
   "does not inject after switching tabs or redirecting to a restricted page (%j)",
   async (change) => {

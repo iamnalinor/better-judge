@@ -20,13 +20,15 @@ export const visiblePublication = (
     ? undefined
     : publication?.snapshot()?.deadline;
 
+const seconds = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+
 const cause = (reason: DeadlineFailure): string => {
   switch (reason.kind) {
     case "http": {
       return `Страница курса недоступна: HTTP ${reason.status}`;
     }
     case "timeout": {
-      return `Страница курса не ответила за ${reason.timeoutMs / 1000} с`;
+      return `Страница курса не ответила за ${seconds.format(reason.timeoutMs / 1000)} с`;
     }
     case "network": {
       return `Страница курса недоступна: ${reason.message}`;

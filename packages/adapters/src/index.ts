@@ -1,4 +1,5 @@
 export { hseDeadlineHeaderLabel } from "./hse/deadline-label.ts";
+export type { DeadlineStorage } from "./hse/deadline-storage.ts";
 export {
   type HomeworkStatus,
   normalizeHomeworkStudentName,

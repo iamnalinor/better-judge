@@ -342,3 +342,41 @@ test.each([
   await view.deadlines?.load();
   expect(view.publication?.snapshot()?.deadline).toEqual({ kind: "unknown", reason });
 });
+
+const nameless = { ...user, displayName: user.login };
+
+test("explains an unknown deadline to a participant without a name and keeps dates confirmed by name", async () => {
+  await seedCache();
+  const saved = localStorage.getItem(localStorage.key(0) ?? "");
+  const view = setup(localStorage).session("1", nameless);
+  expect(await view.deadlines?.load()).toEqual([]);
+  expect(view.publication?.snapshot()?.deadline).toEqual({
+    kind: "unknown",
+    reason: { kind: "absent" },
+  });
+  expect(localStorage.getItem(localStorage.key(0) ?? "")).toBe(saved);
+});
+
+test("finds a participant without a name by a login on the course page", async () => {
+  const { page, session } = setup();
+  page.html = tab("1", "7").replace("Тестов А.", () => user.login);
+  const view = session("1", nameless);
+  expect(await view.deadlines?.load()).toHaveLength(1);
+  expect(await view.variant?.load(undefined, problems)).toEqual(["7"]);
+});
+
+test("does not take an empty student cell for a participant with a blank name", async () => {
+  const { page, session } = setup();
+  page.html = tab("1", "7").replace("Тестов А.", "");
+  const view = session("1", { ...user, displayName: "" });
+  expect(await view.deadlines?.load()).toEqual([]);
+  expect(view.publication?.snapshot()?.deadline).toMatchObject({ kind: "unknown" });
+});
+
+test("does not clear a cache that is already empty", async () => {
+  const removeItem = vi.fn();
+  const { page, session } = setup({ getItem: () => null, setItem: vi.fn(), removeItem });
+  page.html = tab("1", "7").replace("Тестов", "Другой");
+  await session("1").deadlines?.load();
+  expect(removeItem).not.toHaveBeenCalled();
+});

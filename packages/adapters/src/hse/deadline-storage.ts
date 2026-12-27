@@ -101,10 +101,10 @@ export function deadlineCache(
             : { contestId, deadlineAt, noDeadline: noDeadline === true, deadlineConfirmedAt },
       );
       try {
-        if (homeworks === undefined || homeworks.length === 0) {
-          storage.removeItem(key);
-        } else {
+        if (homeworks !== undefined && homeworks.length > 0) {
           storage.setItem(key, JSON.stringify({ url: group?.url, homeworks }));
+        } else if (storage.getItem(key) !== null) {
+          storage.removeItem(key);
         }
       } catch {
         // An unavailable cache must not invalidate a successful publication.

@@ -66,6 +66,9 @@ const createStreams = (reporting: Reporting, notify: () => void) => {
 const groupKey = (origin: string, user: UserIdentity) =>
   JSON.stringify([origin, user.id, user.login, user.displayName]);
 
+const hasName = ({ displayName, login }: UserIdentity) =>
+  displayName.trim() !== "" && displayName !== login;
+
 /** One student's group page serves every contest session of that student. */
 const createGroupCache = (
   { describeError, logger }: Reporting,
@@ -80,11 +83,8 @@ const createGroupCache = (
       (await groups.get(groupKey(instance.origin, user))?.refresh()) ?? false,
     isExpired: (instance: InstanceRef, user: UserIdentity) =>
       groups.get(groupKey(instance.origin, user))?.isExpired() ?? false,
-    get: (context: AdapterContext, candidates: readonly string[]): SessionGroup | undefined => {
+    get: (context: AdapterContext, candidates: readonly string[]): SessionGroup => {
       const user = context.user;
-      if (user.displayName.trim() === "" || user.displayName === user.login) {
-        return undefined;
-      }
       const key = groupKey(context.instance.origin, user);
       const existing = groups.get(key);
       if (existing !== undefined) {
@@ -94,7 +94,8 @@ const createGroupCache = (
         {
           context: { ...context, user },
           candidates,
-          storage,
+          // Without a name the page can only match a login. A miss must not erase dates confirmed by name.
+          storage: hasName(user) ? storage : undefined,
           describeError,
           logger,
         },

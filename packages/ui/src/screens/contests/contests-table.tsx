@@ -64,7 +64,6 @@ const ContestProgressError = ({ error }: { readonly error: unknown }): JSX.Eleme
 
 const ContestRow = ({
   isLoading,
-  hideDeadlines,
   contest,
   deadline,
   endsAt,
@@ -73,7 +72,6 @@ const ContestRow = ({
   preview,
 }: {
   readonly contest: ContestSummary;
-  readonly hideDeadlines: boolean;
   readonly isLoading: boolean;
   readonly deadline: DeadlineNote | undefined;
   readonly endsAt: number | undefined;
@@ -114,12 +112,12 @@ const ContestRow = ({
         />
       )}
       <ContestTime
-        deadline={hideDeadlines ? undefined : deadline}
-        endsAt={hideDeadlines ? undefined : endsAt}
+        deadline={deadline}
+        endsAt={endsAt}
         isLoading={isLoading}
         now={now}
         phase={phase}
-        publication={hideDeadlines ? undefined : preview?.data?.publication}
+        publication={preview?.data?.publication}
       />
     </div>
   );
@@ -171,13 +169,11 @@ const buildContestRow = (
 
 export const ContestsTable = ({
   contests,
-  hideDeadlines = false,
   now,
   previews,
 }: {
   readonly previews: ReadonlyMap<string, ContestPreview>;
   readonly contests: readonly ContestSummary[];
-  readonly hideDeadlines?: boolean;
   readonly now: number;
 }): JSX.Element => {
   const hasPending = [...previews.values()].some((row) => row.data === undefined && !row.isError);
@@ -212,7 +208,6 @@ export const ContestsTable = ({
           contest={contest}
           deadline={deadline}
           endsAt={endsAt}
-          hideDeadlines={hideDeadlines}
           isLoading={isLoading}
           key={contest.ref.contestId}
           now={now}

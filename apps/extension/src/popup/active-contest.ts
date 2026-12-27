@@ -31,9 +31,9 @@ const isPrivate = (pair: string): boolean => {
   }
   const name = pair.slice(0, separator).toLowerCase().replaceAll(/[-_]/gu, "");
   return (
-    /^(?:ejsid|sid|session|sessionid|phpsessid|jsessionid|password|passwd|secret|auth|cookie|hseallowance)$/u.test(
+    /^(?:ejsid|sid|session|sessionid|phpsessid|jsessionid|password|(?:old|new)?passwd[12]?|secret|auth|cookie|hseallowance)$/u.test(
       name,
-    ) || /^(?:session|access|refresh|id|auth|csrf)?token$/u.test(name)
+    ) || /^(?:session|access|refresh|api|id|auth|csrf)?token$/u.test(name)
   );
 };
 
@@ -119,22 +119,35 @@ const activeTab = async (api: ActiveTabApi, signal?: AbortSignal) => {
   return loaded === null ? initial : loaded;
 };
 
-const waitForLoad = async (api: ActiveTabApi, id: number, signal?: AbortSignal) => {
-  const timeout = Promise.withResolvers<null>();
-  const limit = setTimeout(() => {
-    timeout.resolve(null);
+/** Resolves to null after the time limit and rejects as soon as the signal aborts. */
+const loadLimit = (signal?: AbortSignal) => {
+  const { promise, reject, resolve } = Promise.withResolvers<null>();
+  const timer = setTimeout(() => {
+    resolve(null);
   }, LOAD_TIMEOUT_MS);
+  const abort = () => {
+    reject(signal?.reason);
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  const clear = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  };
+  return { promise, clear };
+};
+
+const waitForLoad = async (api: ActiveTabApi, id: number, signal?: AbortSignal) => {
+  const limit = loadLimit(signal);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const poll = async () => {
     await new Promise<void>((resolve) => {
       timer = setTimeout(resolve, POLL_MS);
     });
-    signal?.throwIfAborted();
     return await queryTab(api, signal);
   };
   try {
     for (;;) {
-      const current = await Promise.race([poll(), timeout.promise]);
+      const current = await Promise.race([poll(), limit.promise]);
       if (current === null) {
         return null;
       }
@@ -146,7 +159,7 @@ const waitForLoad = async (api: ActiveTabApi, id: number, signal?: AbortSignal) 
       }
     }
   } finally {
-    clearTimeout(limit);
+    limit.clear();
     clearTimeout(timer);
   }
 };

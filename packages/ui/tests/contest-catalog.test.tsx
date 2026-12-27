@@ -15,7 +15,6 @@ import {
 import { ContestAppProvider, contestQueryKeys, createContestApp } from "@better-judge/ui";
 import { ContestsView } from "@better-judge/ui/screens";
 
-import { formatShortDate } from "../src/screens/parts/format.ts";
 import { receiptKey, refreshProblemResult } from "../src/screens/parts/refresh-problem-result.ts";
 import {
   createMockProvider,
@@ -58,8 +57,8 @@ it("orders one catalog strictly by contest ID ascending and keeps links with and
     "Скоро начнётся",
     "Недавно закрытый",
   ]);
-  expect(screen.getByText(formatShortDate(now + 2 * day))).toBeInTheDocument();
-  expect(screen.queryByText(formatShortDate(now + day))).not.toBeInTheDocument();
+  expect(screen.getByText(formatMoscowDeadline(now + 2 * day, "short"))).toBeInTheDocument();
+  expect(screen.queryByText(formatMoscowDeadline(now + day, "short"))).not.toBeInTheDocument();
   expect(links[3]).toHaveAttribute("href", "/ejudge/contests/4");
   expect(links[1]).toHaveAttribute(
     "href",
@@ -344,20 +343,20 @@ it("keeps contest ID order while cached account previews refresh with different 
   );
 
   try {
-    expect(await screen.findByText(formatShortDate(now + 4 * day))).toBeVisible();
+    expect(await screen.findByText(formatMoscowDeadline(now + 4 * day, "short"))).toBeVisible();
     expect(contestTitles()).toEqual([second.title, first.title]);
     isRefreshing = true;
     const refresh = app.queryClient.invalidateQueries({
       predicate: (query) => query.queryKey.includes("catalogPreview"),
     });
     try {
-      expect(await screen.findByText(formatShortDate(now + 10 * day))).toBeVisible();
+      expect(await screen.findByText(formatMoscowDeadline(now + 10 * day, "short"))).toBeVisible();
       expect(contestTitles()).toEqual([second.title, first.title]);
     } finally {
       secondRead.resolve(6);
       await refresh;
     }
-    expect(await screen.findByText(formatShortDate(now + 6 * day))).toBeVisible();
+    expect(await screen.findByText(formatMoscowDeadline(now + 6 * day, "short"))).toBeVisible();
     expect(contestTitles()).toEqual([second.title, first.title]);
   } finally {
     app.dispose();
@@ -667,7 +666,7 @@ it("renders a deadline skeleton while previews load, then the deadline date or a
   try {
     expect(await screen.findByText("Первый")).toBeVisible();
     expect(container.querySelectorAll("[data-bj-deadline-skeleton]")).toHaveLength(2);
-    expect(screen.queryByText(formatShortDate(fallbackEnd))).toBeNull();
+    expect(screen.queryByText(formatMoscowDeadline(fallbackEnd, "short"))).toBeNull();
     expect(screen.queryByText("—")).toBeNull();
 
     release.resolve(true);

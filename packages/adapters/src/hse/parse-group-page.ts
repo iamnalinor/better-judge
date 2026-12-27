@@ -35,7 +35,7 @@ const addInitialLabels = (
 const studentLabels = ({ displayName, login }: Student): ReadonlySet<string> => {
   const name = normalizeComparableName(displayName);
   const parts = name.split(" ").filter(Boolean);
-  const labels = new Set([login.toLowerCase(), name]);
+  const labels = new Set([login.toLowerCase(), name].filter(Boolean));
   const [first, second, ...rest] = parts;
   if (first !== undefined && second !== undefined) {
     addInitialLabels(labels, [first, second, rest[0]]);

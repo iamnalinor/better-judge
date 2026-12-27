@@ -38,19 +38,19 @@ async function statusProblems(
 
 type HomeworkSource = {
   readonly session: ContestSession;
-  readonly loadGroup: () => SessionGroup | undefined;
+  readonly loadGroup: () => SessionGroup;
   readonly logger: AdapterLogger;
   readonly subscribe: (listener: () => void) => () => void;
 };
 
 const standingsFeature = ({ session, loadGroup }: HomeworkSource): StandingsFeature => {
   const publishedRows = async (signal?: AbortSignal) => {
-    const state = await loadGroup()?.read(signal);
+    const state = await loadGroup().read(signal);
     const rows =
-      state?.value?.homeworks.find(({ contestId }) => contestId === session.ref.contestId)
+      state.value?.homeworks.find(({ contestId }) => contestId === session.ref.contestId)
         ?.publishedRows ?? [];
     if (
-      state?.error !== undefined &&
+      state.error !== undefined &&
       (state.publishedVersion !== state.version || rows.length === 0)
     ) {
       throw state.error;
@@ -82,11 +82,11 @@ const deadline = ({ at, problemId }: Pick<DeadlineNote, "at" | "problemId">): De
 
 const publishedDeadline = (
   entry: ConfirmedGroup["homeworks"][number] | undefined,
-  state: ReturnType<SessionGroup["snapshot"]> | undefined,
+  state: ReturnType<SessionGroup["snapshot"]>,
 ): readonly DeadlineNote[] => {
   const at = entry?.deadlineAt ?? null;
   const confirmedAt = entry?.deadlineConfirmedAt;
-  const isStale = state?.version !== state?.publishedVersion || entry?.deadlineStale === true;
+  const isStale = state.version !== state.publishedVersion || entry?.deadlineStale === true;
   return at === null || confirmedAt === undefined
     ? []
     : [{ ...deadline({ at }), publication: { confirmedAt, stale: isStale } }];
@@ -99,10 +99,7 @@ const publication = ({
 }: HomeworkSource): NonNullable<ContestSession["publication"]> => ({
   subscribe,
   snapshot: () => {
-    const state = loadGroup()?.snapshot();
-    if (state === undefined) {
-      return;
-    }
+    const state = loadGroup().snapshot();
     const { version, publishedVersion } = state;
     const entry = state.value?.homeworks.find((item) => item.contestId === session.ref.contestId);
     const currentDeadline = deadlinePublication(state, entry);
@@ -117,14 +114,14 @@ const publication = ({
     };
   },
   retry: async () => {
-    await loadGroup()?.read(undefined, true);
+    await loadGroup().read(undefined, true);
   },
   selectDeadlines: (loaded) => {
     if (loaded.some((note) => note.publication === undefined)) {
       return loaded;
     }
-    const state = loadGroup()?.snapshot();
-    const entry = state?.value?.homeworks.find((item) => item.contestId === session.ref.contestId);
+    const state = loadGroup().snapshot();
+    const entry = state.value?.homeworks.find((item) => item.contestId === session.ref.contestId);
     return publishedDeadline(entry, state);
   },
 });
@@ -134,8 +131,8 @@ export function decorateHomework(
 ): Required<Pick<ContestSession, "deadlines" | "publication" | "standings" | "variant">> {
   const { session, loadGroup, logger } = source;
   const homework = async (signal?: AbortSignal) => {
-    const state = await loadGroup()?.read(signal);
-    const group = state?.value ?? null;
+    const state = await loadGroup().read(signal);
+    const group = state.value ?? null;
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
     if (entry === undefined && group !== null) {
       logger.warn("Unable to read the HSE homework for this contest.");
@@ -171,7 +168,7 @@ export function decorateHomework(
         ]);
         return native.length > 0
           ? native.map((note) => deadline(note))
-          : publishedDeadline(entry, loadGroup()?.snapshot());
+          : publishedDeadline(entry, loadGroup().snapshot());
       },
     },
   };

@@ -46,7 +46,13 @@ const title = courseTitle ?? (await session.status({ signal })).title;
 
 Call `hse.refreshGroup(instance, user)` periodically and when a hidden tab becomes visible. It returns false when no read is due, true after a successful refresh, and rejects on failure. `hse.isGroupExpired(instance, user)` reports whether a previously requested group is due for another attempt. The usual interval is one hour. Failed and incomplete reads back off from one minute to one hour and respect Retry-After. Only an explicit retry can bypass the local delay.
 
-Subscribe with `hse.subscribe(listener)` and read `hse.groupSnapshot(instance, user)` for the current version, last confirmation time, error and next attempt time. A read by any feature can publish a new version. Deadlines and variants can reuse confirmed homework from the same student and group during an outage. A published deadline carries its confirmation time and stale flag. For the variant, read the same fields from `session.publication?.snapshot()?.variant`. Standings report the failure when their own rows are unavailable. Losing confirmed membership clears the group's data.
+Subscribe with `hse.subscribe(listener)` and read `hse.groupSnapshot(instance, user)` for the current version, last confirmation time, error and next attempt time. A read by any feature can publish a new version. Deadlines and variants can reuse confirmed homework from the same student and group during an outage. A published deadline carries its confirmation time and stale flag. For the variant, read the same fields from `session.publication?.snapshot()?.variant`. The `deadline` field of that snapshot is `date`, `none` or `unknown`, and an outdated or unknown state carries its reason. Standings report the failure when their own rows are unavailable. Losing confirmed membership clears the group's data.
+
+Pass `deadlineStorage` to keep confirmed deadlines between page loads. It needs synchronous `getItem`, `setItem` and `removeItem`, so `localStorage` fits. The adapter stores the group page address, contest numbers, dates and confirmation times. The key contains the participant ID, but no login or name.
+
+```ts
+const hse = createHseAdapter({ deadlineStorage: localStorage });
+```
 
 The catalog and contest titles share `hse.stream(context)` per origin. A failed catalog read rejects. A manual retry can call `stream.read(undefined, true)` before reloading the account catalog.
 

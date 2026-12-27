@@ -6,25 +6,28 @@ import type { DeadlineFailure, DeadlinePublication } from "@better-judge/contrac
 import { ContestTime } from "../src/screens/contests/contest-timing.tsx";
 import { formatShortDate } from "../src/screens/parts/format.ts";
 
-it("shows a native deadline in Moscow while keeping submission timestamps local", () => {
-  vi.stubEnv("TZ", "Europe/Berlin");
-  try {
-    const at = Date.UTC(2026, 11, 25, 21, 30);
-    render(
-      <ContestTime
-        deadline={{ at, title: "Дедлайн" }}
-        endsAt={at}
-        now={at - 172_800_000}
-        phase="open"
-        publication={undefined}
-      />,
-    );
-    expect(screen.getByText("26 дек, 00:30 МСК")).toBeVisible();
-    expect(formatShortDate(at)).toBe("25 дек, 22:30");
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
+it.each([true, false])(
+  "shows Moscow time in the deadline column (course deadline: %s)",
+  (isCourse) => {
+    vi.stubEnv("TZ", "Europe/Berlin");
+    try {
+      const at = Date.UTC(2026, 11, 25, 21, 30);
+      render(
+        <ContestTime
+          deadline={isCourse ? { at, title: "Дедлайн" } : undefined}
+          endsAt={at}
+          now={at - 172_800_000}
+          phase="open"
+          publication={undefined}
+        />,
+      );
+      expect(screen.getByText("26 дек, 00:30 МСК")).toBeVisible();
+      expect(formatShortDate(at)).toBe("25 дек, 22:30");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
 
 const now = Date.UTC(2026, 11, 12, 0);
 const renderTime = (publication?: DeadlinePublication, isLoading = false) => {
@@ -92,4 +95,10 @@ it.each(cases)("describes an unknown deadline on click for %j", (reason, sentenc
   const button = screen.getByRole("button", { name: "Почему дедлайн неизвестен" });
   fireEvent.click(button);
   expect(button).toHaveAccessibleDescription(`Не удалось уточнить дедлайн. ${sentence}`);
+});
+
+it("writes a fractional timeout with a comma", () => {
+  renderTime({ kind: "unknown", reason: { kind: "timeout", timeoutMs: 1500 } });
+  fireEvent.focus(screen.getByRole("button", { name: why }));
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Страница курса не ответила за 1,5 с");
 });

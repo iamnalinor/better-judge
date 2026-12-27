@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useEffect } from "react";
+import { type JSX, useEffect } from "react";
 
 import type { ContestSummary } from "@better-judge/contract";
 
@@ -23,8 +23,6 @@ import { type ContestPreview, useAccountPreviews } from "./use-account-previews.
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
-  readonly hideDeadlines?: boolean;
-  readonly catalogRecovery?: (error: unknown) => ReactNode;
 };
 
 const useCatalogRedirect = ({
@@ -84,12 +82,10 @@ const useCatalogScreen = (defaultContestId?: string) => {
 
 const ContestsCatalogBody = ({
   contests,
-  hideDeadlines,
   now,
   previews,
 }: {
   readonly contests: readonly ContestSummary[];
-  readonly hideDeadlines: boolean;
   readonly now: number;
   readonly previews: ReadonlyMap<string, ContestPreview>;
 }): JSX.Element => {
@@ -104,23 +100,14 @@ const ContestsCatalogBody = ({
       {isEmpty ? (
         <p className="m-0 text-footnote text-muted">Пока нет :(</p>
       ) : (
-        <ContestsTable
-          contests={contests}
-          hideDeadlines={hideDeadlines}
-          now={now}
-          previews={previews}
-        />
+        <ContestsTable contests={contests} now={now} previews={previews} />
       )}
     </main>
   );
 };
 
 /** Contest catalog screen with contextual entry when the provider has no catalog. */
-export const ContestsView = ({
-  defaultContestId,
-  catalogRecovery,
-  hideDeadlines,
-}: ContestsViewProps): JSX.Element | null => {
+export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
   const { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
   const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
@@ -141,25 +128,15 @@ export const ContestsView = ({
   }
   if (failure !== undefined) {
     return (
-      <>
-        <PageQueryError
-          error={failure.error}
-          isRetrying={catalogQuery.isFetching}
-          onRetry={async () => await catalogQuery.refetch()}
-        />
-        {accountUser !== undefined && catalogRecovery?.(failure.error)}
-      </>
+      <PageQueryError
+        error={failure.error}
+        isRetrying={catalogQuery.isFetching}
+        onRetry={async () => await catalogQuery.refetch()}
+      />
     );
   }
   if (catalogQuery.isPending) {
     return <ContestsSkeleton />;
   }
-  return (
-    <ContestsCatalogBody
-      contests={contests}
-      hideDeadlines={hideDeadlines === true}
-      now={now}
-      previews={previews}
-    />
-  );
+  return <ContestsCatalogBody contests={contests} now={now} previews={previews} />;
 };
