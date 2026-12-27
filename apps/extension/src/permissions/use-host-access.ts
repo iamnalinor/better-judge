@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 
 import type { InstanceRef } from "@better-judge/contract";
 
+import { safeDiagnostic } from "@better-judge/transport-ext";
+
 import { hostPattern } from "../domain/judge-address.ts";
 
-export type HostAccess = "checking" | "denied" | "granted";
+export type HostAccess = "checking" | "denied" | "granted" | { readonly failed: string };
 
 /** Follows the host permission, which the user can grant or revoke in the browser at any time. */
 export const useHostAccess = (instance: InstanceRef): HostAccess => {
@@ -14,9 +16,15 @@ export const useHostAccess = (instance: InstanceRef): HostAccess => {
   useEffect(() => {
     let isActive = true;
     const check = async (): Promise<void> => {
-      const isGranted = await browser.permissions.contains({ origins: [pattern] });
+      let next: HostAccess;
+      try {
+        const isGranted = await browser.permissions.contains({ origins: [pattern] });
+        next = isGranted ? "granted" : "denied";
+      } catch (error) {
+        next = { failed: safeDiagnostic(error) };
+      }
       if (isActive) {
-        setAccess(isGranted ? "granted" : "denied");
+        setAccess(next);
       }
     };
     const onChange = (): void => {

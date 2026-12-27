@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { AppRoot } from "../src/app/app-root.tsx";
 import { appSearch, parseAppAddress } from "../src/domain/app-address.ts";
 import { PopupView } from "../src/popup/popup-view.tsx";
 
-const { contains, executeScript, query, request } = vi.hoisted(() => ({
+const { contains, executeScript, query, request, sendMessage, set, remove } = vi.hoisted(() => ({
+  sendMessage: vi.fn(),
+  set: vi.fn(),
+  remove: vi.fn(),
   contains: vi.fn<() => Promise<boolean>>(),
   executeScript: vi.fn(),
   query: vi.fn(),
@@ -20,10 +24,16 @@ vi.mock("@wxt-dev/browser", () => {
       permissions: { contains, request, onAdded: change, onRemoved: change },
       scripting: { executeScript },
       tabs: { query },
+      runtime: { sendMessage },
+      storage: { session: { set, remove } },
     },
   };
 });
 vi.mock("../src/app/judge-screens.tsx", () => ({ JudgeScreens: () => <form>Login</form> }));
+
+beforeEach(() => {
+  sendMessage.mockResolvedValue(true);
+});
 
 afterEach(() => {
   cleanup();
@@ -70,4 +80,78 @@ test("an unverified deep link cannot offer a host permission", async () => {
   render(<AppRoot parsed={parseAppAddress(search("https://judge.example"))} />);
   await screen.findByText("Нет доступа к judge.example");
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+test.each(["query", "inject", "script", "contains", "request", "save", "open", "background"])(
+  "shows and copies the concrete %s failure",
+  async (stage) => {
+    const user = userEvent.setup();
+    const reason = `${stage} failed`;
+    const error = new Error(
+      `${reason} https://judge.example/client?SID=private password=secret token=private EJSID=secret\nCookie: abc=private\nAuthorization: Bearer private`,
+    );
+    query.mockResolvedValue([{ id: 1 }]);
+    executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
+    contains.mockResolvedValue(stage === "open");
+    switch (stage) {
+      case "query":
+        query.mockRejectedValue(error);
+        break;
+      case "inject":
+        executeScript.mockRejectedValue(error);
+        break;
+      case "script":
+        executeScript.mockResolvedValue([{ error }]);
+        break;
+      case "contains":
+        contains.mockRejectedValue(error);
+        break;
+      case "request":
+        request.mockRejectedValue(error);
+        break;
+      case "save":
+        set.mockRejectedValue(error);
+        request.mockResolvedValue(true);
+        break;
+      case "open":
+        sendMessage.mockResolvedValueOnce(true).mockResolvedValue({ error: error.message });
+        break;
+      case "background":
+        sendMessage.mockResolvedValue({ error: error.message });
+        break;
+    }
+    render(
+      stage === "contains" ? (
+        <AppRoot parsed={parseAppAddress(search("https://judge.example"))} />
+      ) : (
+        <PopupView />
+      ),
+    );
+    if (stage === "open" || stage === "request" || stage === "save") {
+      await user.click(
+        await screen.findByRole("button", {
+          name: stage === "open" ? "Открыть в Better Judge" : "Разрешить и открыть",
+        }),
+      );
+    }
+    const alert = await screen.findByRole("alert");
+    const text = alert.querySelector("code")?.textContent;
+    expect(text).toContain(reason);
+    expect(text).not.toMatch(/secret|private/u);
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(text);
+  },
+);
+
+test("a refusal is distinct from a request failure and clears its own intent", async () => {
+  const user = userEvent.setup();
+  query.mockResolvedValue([{ id: 1 }]);
+  executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
+  contains.mockResolvedValue(false);
+  request.mockResolvedValue(false);
+  render(<PopupView />);
+  await user.click(await screen.findByRole("button", { name: "Разрешить и открыть" }));
+  await screen.findByText("Доступ не выдан");
+  expect(remove).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^connection-intent:/u));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

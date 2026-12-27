@@ -1,42 +1,46 @@
 import { browser } from "@wxt-dev/browser";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { isInsecureUrl } from "@better-judge/transport-ext";
-import { BrandMark, BrandWordmark, Button } from "@better-judge/ui";
+import { isInsecureUrl, safeDiagnostic } from "@better-judge/transport-ext";
+import { BrandMark, BrandWordmark, Button, ErrorPanel } from "@better-judge/ui";
 
 import type { ExtensionMessage } from "../domain/messages.ts";
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import { clearIntent, saveIntent } from "../background/connection-intent.ts";
+import { backgroundReply } from "../background-reply.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { CONTEST_SOLUTIONS, type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { AccessButton } from "../permissions/access-button.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
+import { type Intent, saveIntent } from "../storage/connection-intent.ts";
 import { findActiveContest } from "./active-contest.ts";
 
-const send = async (message: ExtensionMessage): Promise<void> => {
-  await browser.runtime.sendMessage(message);
-};
-
 const openApp = async (address: JudgeAddress): Promise<void> => {
-  await send({ type: "open-app", search: appSearch(address) });
+  const message: ExtensionMessage = { type: "open-app", search: appSearch(address) };
+  backgroundReply(await browser.runtime.sendMessage(message));
   window.close();
 };
 
-/** The prompt can close the popup at any moment, so the background opens the contest. */
+/** Start the write in the same click. The background observes both the write and the grant. */
 const finishConnection = async (
-  address: JudgeAddress,
+  intent: Intent,
   decision: Promise<AccessDecision>,
-): Promise<void> => {
-  const saved = saveIntent(browser, address);
-  const [answer] = await Promise.all([decision, saved]);
-  if (answer === "granted") {
-    await send({ type: "finish-connection" });
-    window.close();
-  } else {
-    await clearIntent(browser);
+): Promise<AccessDecision> => {
+  const saved = saveIntent(browser, intent);
+  const [answer, key] = await Promise.allSettled([decision, saved]);
+  if (key.status === "rejected") {
+    throw key.reason instanceof Error ? key.reason : new Error(safeDiagnostic(key.reason));
   }
+  if (answer.status === "fulfilled" && answer.value === "granted") {
+    window.close();
+    return "granted";
+  }
+  await browser.storage.session.remove(key.value);
+  if (answer.status === "rejected") {
+    throw answer.reason instanceof Error ? answer.reason : new Error(safeDiagnostic(answer.reason));
+  }
+  return "denied";
 };
 
 const Message = ({ children, title }: { readonly children: ReactNode; readonly title: string }) => (
@@ -52,24 +56,47 @@ const OpenButton = ({
 }: {
   readonly address: JudgeAddress;
   readonly children: ReactNode;
-}) => (
-  <Button
-    className="w-full"
-    onClick={async () => {
-      await openApp(address);
-    }}
-    variant="primary"
-  >
-    {children}
-  </Button>
-);
+}) => {
+  const [failure, setFailure] = useState<string>();
+  return (
+    <>
+      <Button
+        className="w-full"
+        onClick={async () => {
+          try {
+            await openApp(address);
+          } catch (error) {
+            setFailure(safeDiagnostic(error));
+          }
+        }}
+        variant="primary"
+      >
+        {children}
+      </Button>
+      {failure !== undefined && (
+        <ErrorPanel
+          compact
+          summary={failure}
+          title={`Не удалось открыть ${judgeHost(address.instance)}`}
+        />
+      )}
+    </>
+  );
+};
 
-const FoundContest = ({ address }: { readonly address: JudgeAddress }) => {
+const FoundContest = ({ page }: { readonly page: Intent }) => {
+  const { address } = page;
+  const [isDenied, setIsDenied] = useState(false);
   const access = useHostAccess(address.instance);
   if (access === "checking") {
     return null;
   }
   const host = judgeHost(address.instance);
+  if (typeof access === "object") {
+    return (
+      <ErrorPanel compact summary={access.failed} title={`Не удалось проверить доступ к ${host}`} />
+    );
+  }
   const title = address.contestId === undefined ? "eJudge" : `Контест ${address.contestId}`;
   return access === "granted" ? (
     <>
@@ -78,12 +105,14 @@ const FoundContest = ({ address }: { readonly address: JudgeAddress }) => {
     </>
   ) : (
     <>
-      <Message title={title}>Чтобы открыть контест, разреши расширению доступ к {host}</Message>
+      <Message title={isDenied ? "Доступ не выдан" : title}>
+        Чтобы открыть контест, разреши расширению доступ к {host}
+      </Message>
       <AccessButton
         className="w-full"
         instance={address.instance}
         onDecision={async (decision) => {
-          await finishConnection(address, decision);
+          setIsDenied((await finishConnection(page, decision)) === "denied");
         }}
       >
         Разрешить и открыть
@@ -100,11 +129,26 @@ const NoContest = () => (
 );
 
 export const PopupView = () => {
-  const [found, setFound] = useState<"searching" | JudgeAddress | undefined>("searching");
+  const [backgroundFailure, setBackgroundFailure] = useState<string>();
+  const [found, setFound] = useState<
+    undefined | "searching" | Intent | { readonly failed: string }
+  >("searching");
   useEffect(() => {
     const search = async (): Promise<void> => {
-      setFound(await findActiveContest(browser));
+      try {
+        setFound(await findActiveContest(browser));
+      } catch (error) {
+        setFound({ failed: safeDiagnostic(error) });
+      }
     };
+    const readFailure = async (): Promise<void> => {
+      try {
+        backgroundReply(await browser.runtime.sendMessage("take-background-error"));
+      } catch (error) {
+        setBackgroundFailure(safeDiagnostic(error));
+      }
+    };
+    void readFailure();
     void search();
   }, []);
   return (
@@ -115,12 +159,19 @@ export const PopupView = () => {
           <BrandWordmark />
         </span>
       </span>
+      {backgroundFailure !== undefined && (
+        <ErrorPanel compact summary={backgroundFailure} title="Ошибка расширения" />
+      )}
       {found === undefined && <NoContest />}
+      {typeof found === "object" && "failed" in found && (
+        <ErrorPanel compact summary={found.failed} title="Не удалось проверить страницу" />
+      )}
       {typeof found === "object" &&
-        (isInsecureUrl(new URL(found.instance.origin)) ? (
-          <HttpsRequired address={found} target="_blank" />
+        "address" in found &&
+        (isInsecureUrl(new URL(found.address.instance.origin)) ? (
+          <HttpsRequired address={found.address} target="_blank" />
         ) : (
-          <FoundContest address={found} />
+          <FoundContest page={found} />
         ))}
     </main>
   );

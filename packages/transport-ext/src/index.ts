@@ -1,3 +1,4 @@
+export { safeDiagnostic } from "./diagnostic.ts";
 export {
   createExtTransport,
   type ExtTransportOptions,

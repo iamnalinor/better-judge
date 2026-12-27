@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { BANNER_SCRIPT_ID } from "../src/background/banner-registration.ts";
-import { INTENT_TTL_MS, saveIntent } from "../src/background/connection-intent.ts";
+import { updateIconRules } from "../src/background/contest-icon.ts";
 import { startBackground } from "../src/background/start-background.ts";
 import { appSearch } from "../src/domain/app-address.ts";
+import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
 import { createFakeBrowser, EXTENSION_URL } from "./support/fake-browser.ts";
 
 const PATTERN = "https://judge.example/*";
@@ -16,9 +17,20 @@ const appUrl = `${EXTENSION_URL}/app.html${appSearch(address)}`;
 
 const start = () => {
   const browser = createFakeBrowser();
-  const onError = vi.fn<(error: unknown) => void>();
-  startBackground(browser.api, onError);
-  return { ...browser, onError };
+  vi.spyOn(browser.api.scripting, "executeScript").mockResolvedValue([
+    { result: appSearch(address) },
+  ]);
+  startBackground(browser.api);
+  const takeFailure = () => {
+    const respond = vi.fn();
+    browser.api.runtime.onMessage.emit(
+      "take-background-error",
+      { id: browser.api.runtime.id, url: `${EXTENSION_URL}/popup.html` },
+      respond,
+    );
+    return respond.mock.calls[0]?.[0] as unknown;
+  };
+  return { ...browser, takeFailure };
 };
 const settle = async () => {
   await vi.advanceTimersByTimeAsync(0);
@@ -39,21 +51,32 @@ test("attaches every listener in the first turn, so events can wake the backgrou
     api.runtime.onInstalled,
     api.runtime.onMessage,
     api.runtime.onStartup,
+    api.storage.session.onChanged,
   ]) {
     expect(event.listeners).toHaveLength(1);
   }
 });
 
+test("declarative icon rules report lastError inside their callback", async () => {
+  const runtime: { lastError?: { message: string } } = {};
+  const result = updateIconRules(runtime, (done) => {
+    runtime.lastError = { message: "Duplicate rule" };
+    done();
+    delete runtime.lastError;
+  });
+  await expect(result).rejects.toThrow("Duplicate rule");
+});
+
 describe("banner registration", () => {
   test("repeated events register the script once", async () => {
-    const { api, calls, onError, scripts } = start();
+    const { api, calls, takeFailure, scripts } = start();
     api.runtime.onInstalled.emit();
     api.runtime.onStartup.emit();
     api.runtime.onStartup.emit();
     await settle();
     expect(calls).toEqual(["register"]);
     expect(scripts.get(BANNER_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*"]);
-    expect(onError).not.toHaveBeenCalled();
+    expect(takeFailure()).toBe(true);
   });
 
   test("follows granted and revoked hosts and disappears with the last one", async () => {
@@ -78,12 +101,13 @@ describe("banner registration", () => {
   });
 
   test("a failed step does not stop the next one", async () => {
-    const { api, onError, scripts } = start();
+    const { api, takeFailure, scripts } = start();
     vi.spyOn(api.permissions, "getAll").mockRejectedValueOnce(new Error("busy"));
     api.runtime.onInstalled.emit();
     api.runtime.onStartup.emit();
     await settle();
-    expect(onError).toHaveBeenCalledOnce();
+    expect(takeFailure()).toEqual({ error: "Error: busy" });
+    expect(takeFailure()).toBe(true);
     expect(scripts.size).toBe(1);
   });
 });
@@ -91,40 +115,87 @@ describe("banner registration", () => {
 describe("connection intent", () => {
   test("opens the contest once, whichever of the two signals comes first", async () => {
     const { api, opened, origins, session } = start();
-    await saveIntent(api, address);
+    await saveIntent(api, { address, tabId: 1 });
     origins.add(PATTERN);
     api.permissions.onAdded.emit();
-    api.runtime.onMessage.emit({ type: "finish-connection" }, { id: api.runtime.id });
     await settle();
     expect(opened).toEqual([appUrl]);
     expect(session.size).toBe(0);
   });
 
-  test("waits for the popup when access is granted before the intent is stored", async () => {
+  test("finishes without the popup when the grant precedes the write", async () => {
     const { api, opened, origins } = start();
     origins.add(PATTERN);
     api.permissions.onAdded.emit();
     await settle();
     expect(opened).toEqual([]);
-    await saveIntent(api, address);
-    api.runtime.onMessage.emit({ type: "finish-connection" }, { id: api.runtime.id });
+    await saveIntent(api, { address, tabId: 1 });
     await settle();
     expect(opened).toEqual([appUrl]);
   });
 
   test("expires", async () => {
-    const { api, opened, origins } = start();
-    await saveIntent(api, address);
+    const { api, opened, origins, session } = start();
+    await saveIntent(api, { address, tabId: 1 });
     origins.add(PATTERN);
     vi.setSystemTime(Date.now() + INTENT_TTL_MS);
     api.permissions.onAdded.emit();
     await settle();
     expect(opened).toEqual([]);
+    expect(session.size).toBe(0);
   });
+
+  test("retrying a closed prompt opens the same tab's contest only once", async () => {
+    const { api, opened, origins } = start();
+    await saveIntent(api, { address, tabId: 1 });
+    await saveIntent(api, { address, tabId: 1 });
+    await settle();
+    origins.add(PATTERN);
+    api.permissions.onAdded.emit();
+    await settle();
+    expect(opened).toEqual([appUrl]);
+  });
+
+  test("a refusal only cancels its own window", async () => {
+    const { api, opened, origins } = start();
+    const first = await saveIntent(api, { address, tabId: 1 });
+    await saveIntent(api, { address, tabId: 2 });
+    await api.storage.session.remove(first);
+    origins.add(PATTERN);
+    api.permissions.onAdded.emit();
+    await settle();
+    expect(api.scripting.executeScript).toHaveBeenCalledExactlyOnceWith({
+      files: ["/detect.js"],
+      target: { tabId: 2 },
+    });
+    expect(opened).toEqual([appUrl]);
+  });
+
+  test.each(["closed", "other origin", "other contest"])(
+    "ignores a tab that changed: %s",
+    async (change) => {
+      const { api, opened, origins, session } = start();
+      await saveIntent(api, { address, tabId: 1 });
+      if (change === "closed") {
+        vi.spyOn(api.tabs, "get").mockRejectedValue(new Error("Tab closed"));
+      } else if (change === "other origin") {
+        vi.spyOn(api.tabs, "get").mockResolvedValue({ url: "https://other.example/" });
+      } else {
+        vi.mocked(api.scripting.executeScript).mockResolvedValue([
+          { result: appSearch({ ...address, contestId: "9" }) },
+        ]);
+      }
+      origins.add(PATTERN);
+      api.permissions.onAdded.emit();
+      await settle();
+      expect(opened).toEqual([]);
+      expect(session.size).toBe(0);
+    },
+  );
 
   test("ignores access granted to another host", async () => {
     const { api, opened, origins } = start();
-    await saveIntent(api, address);
+    await saveIntent(api, { address, tabId: 1 });
     origins.add("https://other.example/*");
     api.permissions.onAdded.emit();
     await settle();
@@ -140,18 +211,35 @@ describe("messages", () => {
     ["an extension with a similar address", `${EXTENSION_URL}-evil/popup.html`, 0],
   ])("open-app from %s", async (_name, url, count) => {
     const { api, opened } = start();
-    api.runtime.onMessage.emit(message, { id: api.runtime.id, url });
+    api.runtime.onMessage.emit(message, { id: api.runtime.id, url }, vi.fn());
     await settle();
     expect(opened).toHaveLength(count);
   });
 
-  test("ignores other extensions and a tab that tries to finish a connection", async () => {
-    const { api, opened, origins } = start();
-    await saveIntent(api, address);
-    origins.add(PATTERN);
-    api.runtime.onMessage.emit(message, { id: "other", url: "https://judge.example/" });
-    api.runtime.onMessage.emit({ type: "finish-connection" }, { id: api.runtime.id, tab: {} });
+  test("ignores other extensions", async () => {
+    const { api, opened } = start();
+    api.runtime.onMessage.emit(message, { id: "other", url: "https://judge.example/" }, vi.fn());
     await settle();
     expect(opened).toEqual([]);
   });
+
+  test.each(["Tab closed", "No window"])(
+    "returns the cause from tabs.create: %s",
+    async (reason) => {
+      const { api } = start();
+      const respond = vi.fn();
+      vi.spyOn(api.tabs, "create").mockRejectedValue(
+        new Error(`${reason} https://judge.example/page?SID=secret`),
+      );
+      api.runtime.onMessage.emit(
+        message,
+        { id: api.runtime.id, url: `${EXTENSION_URL}/popup.html` },
+        respond,
+      );
+      await settle();
+      expect(respond).toHaveBeenCalledExactlyOnceWith({
+        error: `Error: ${reason} https://judge.example/page`,
+      });
+    },
+  );
 });

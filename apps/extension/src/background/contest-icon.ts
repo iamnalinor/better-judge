@@ -13,6 +13,23 @@ const readIcon = async (size: number, url: string): Promise<ImageData> => {
   return context.getImageData(0, 0, size, size);
 };
 
+/** These declarative events are callback-only. lastError exists only inside the callback. */
+export const updateIconRules = async (
+  runtime: { readonly lastError?: { readonly message?: string | undefined } | undefined },
+  apply: (done: () => void) => void,
+): Promise<void> => {
+  await new Promise<void>((resolve, reject) => {
+    apply(() => {
+      const error = runtime.lastError;
+      if (error === undefined) {
+        resolve();
+      } else {
+        reject(new Error(error.message));
+      }
+    });
+  });
+};
+
 /**
 Chrome only: marks the toolbar icon on participant pages without access to any host. `SetIcon` is
 used because `ShowAction` would disable the button, and with it the popup, on all other pages.
@@ -27,22 +44,25 @@ export const installContestIcon = async (
     ),
   );
   const { onPageChanged, PageStateMatcher, SetIcon } = api.declarativeContent;
-  await new Promise<void>((resolve) => {
-    onPageChanged.removeRules(undefined, () => {
-      resolve();
-    });
+  await updateIconRules(api.runtime, (done) => {
+    onPageChanged.removeRules(undefined, done);
   });
-  onPageChanged.addRules([
-    {
-      conditions: [
-        new PageStateMatcher({
-          pageUrl: {
-            schemes: ["http", "https"],
-            urlMatches: String.raw`^[^?#]*/new-(client|register)(\.cgi)?([?#]|$)`,
-          },
-        }),
+  await updateIconRules(api.runtime, (done) => {
+    onPageChanged.addRules(
+      [
+        {
+          conditions: [
+            new PageStateMatcher({
+              pageUrl: {
+                schemes: ["http", "https"],
+                urlMatches: String.raw`^[^?#]*/new-(client|register)(\.cgi)?([?#]|$)`,
+              },
+            }),
+          ],
+          actions: [new SetIcon({ imageData: Object.fromEntries(icons) })],
+        },
       ],
-      actions: [new SetIcon({ imageData: Object.fromEntries(icons) })],
-    },
-  ]);
+      done,
+    );
+  });
 };

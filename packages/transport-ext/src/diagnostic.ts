@@ -30,12 +30,12 @@ const requestSecrets = (request: HttpRequest): readonly string[] => {
 };
 
 /** Browser error text for the user, without URL queries or credentials from the request. */
-export const safeDiagnostic = (error: unknown, request: HttpRequest): string => {
+export const safeDiagnostic = (error: unknown, request?: HttpRequest): string => {
   let text = (diagnosticErrorText(error) ?? "Unknown error").replaceAll(
     /(\bhttps?:\/\/[^\s?#]*)[?#]\S*/giu,
     "$1",
   );
-  for (const secret of requestSecrets(request)) {
+  for (const secret of request === undefined ? [] : requestSecrets(request)) {
     text = text.replaceAll(secret, "[скрыто]");
   }
   return redactDiagnosticSecrets(text);

@@ -27,6 +27,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   type Script = Parameters<BackgroundApi["scripting"]["registerContentScripts"]>[0][number];
   const origins = new Set(initial);
   const session = new Map<string, unknown>();
+  const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
   const scripts = new Map<string, Script>();
   const opened: string[] = [];
   const calls: string[] = [];
@@ -48,10 +49,16 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       getURL: (path: string) => `${EXTENSION_URL}${path}`,
       id: "better-judge",
       onInstalled: createEvent<[]>(),
-      onMessage: createEvent<[unknown, { id?: string; tab?: object; url?: string }]>(),
+      onMessage:
+        createEvent<
+          [unknown, { id?: string; tab?: object; url?: string }, (answer: unknown) => void]
+        >(),
       onStartup: createEvent<[]>(),
     },
     scripting: {
+      executeScript: async (_injection: {
+        target: { tabId: number };
+      }): Promise<{ result: string }[]> => await reply([]),
       getRegisteredContentScripts: async ({ ids }: { ids: string[] }) =>
         await reply([...scripts.values()].filter(({ id }) => ids.includes(id))),
       registerContentScripts: async ([script]: Script[]) => {
@@ -74,8 +81,8 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     },
     storage: {
       session: {
-        get: async (key: string) =>
-          await reply(session.has(key) ? { [key]: session.get(key) } : {}),
+        onChanged,
+        get: async () => await reply(Object.fromEntries(session)),
         remove: async (key: string) => {
           await Promise.resolve();
           session.delete(key);
@@ -84,11 +91,13 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
           await Promise.resolve();
           for (const [key, value] of Object.entries(items)) {
             session.set(key, value);
+            onChanged.emit({ [key]: { newValue: value } });
           }
         },
       },
     },
     tabs: {
+      get: async (_id: number) => await reply({ url: "https://judge.example/cgi-bin/new-client" }),
       create: async ({ url }: { url: string }) => {
         await Promise.resolve();
         opened.push(url);

@@ -1,14 +1,19 @@
+import { safeDiagnostic } from "@better-judge/transport-ext";
+
 import { appSearch } from "../domain/app-address.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { parseMessage } from "../domain/messages.ts";
+import { type ActiveTabApi, detectContest } from "../popup/active-contest.ts";
+import { hasNewIntent, type IntentStorage, readIntents } from "../storage/connection-intent.ts";
 import { type RegistrationApi, syncBannerScript } from "./banner-registration.ts";
-import { clearIntent, type IntentStorage, readIntent } from "./connection-intent.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
-type Sender = { readonly id?: string; readonly tab?: object; readonly url?: string };
+type Sender = { readonly id?: string; readonly url?: string };
+type Answer = true | { readonly error: string };
 
 export type BackgroundApi = IntentStorage &
-  RegistrationApi & {
+  RegistrationApi &
+  Pick<ActiveTabApi, "scripting"> & {
     readonly permissions: {
       readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
       readonly onAdded: Event<() => void>;
@@ -18,10 +23,20 @@ export type BackgroundApi = IntentStorage &
       readonly getURL: (path: string) => string;
       readonly id: string;
       readonly onInstalled: Event<() => void>;
-      readonly onMessage: Event<(message: unknown, sender: Sender) => void>;
+      readonly onMessage: Event<
+        (message: unknown, sender: Sender, respond: (answer: Answer) => void) => boolean
+      >;
       readonly onStartup: Event<() => void>;
     };
-    readonly tabs: { readonly create: (tab: { url: string }) => Promise<unknown> };
+    readonly storage: {
+      readonly session: {
+        readonly onChanged: Event<(changes: Record<string, { newValue?: unknown }>) => void>;
+      };
+    };
+    readonly tabs: {
+      readonly create: (tab: { url: string }) => Promise<unknown>;
+      readonly get: (id: number) => Promise<{ readonly url?: string | undefined }>;
+    };
   };
 
 /** A judge page may open only its own server; extension pages may open any. */
@@ -45,53 +60,95 @@ const createQueue = (onError: (error: unknown) => void) => {
   };
 };
 
-/**
-Listeners are attached synchronously: the browser wakes the background for an event only if the
-listener exists by the end of the first turn.
-*/
-export const startBackground = (api: BackgroundApi, onError: (error: unknown) => void): void => {
-  const enqueue = createQueue(onError);
-  const openApp = async (address: JudgeAddress): Promise<void> => {
-    await api.tabs.create({ url: `${api.runtime.getURL("/app.html")}${appSearch(address)}` });
+const openApp = async (api: BackgroundApi, address: JudgeAddress): Promise<void> => {
+  await api.tabs.create({ url: `${api.runtime.getURL("/app.html")}${appSearch(address)}` });
+};
+
+/** A changed or closed tab no longer authorizes opening the old contest. */
+const finishConnections = async (
+  api: BackgroundApi,
+  onError: (error: unknown) => void,
+): Promise<void> => {
+  const opened = new Set<number>();
+  for (const { key, address, tabId } of await readIntents(api)) {
+    try {
+      if (!(await api.permissions.contains({ origins: [hostPattern(address.instance)] }))) {
+        continue;
+      }
+      await api.storage.session.remove(key);
+      if (opened.has(tabId)) {
+        continue;
+      }
+      const { url = "" } = await api.tabs.get(tabId);
+      if (URL.parse(url)?.origin !== address.instance.origin) {
+        continue;
+      }
+      const current = await detectContest(api, tabId);
+      if (current !== undefined && appSearch(current) === appSearch(address)) {
+        await openApp(api, current);
+        opened.add(tabId);
+      }
+    } catch (error) {
+      onError(error);
+    }
+  }
+};
+
+/** Attach listeners synchronously so the browser can wake the background for any event. */
+export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
+  // Keep the last unattended failure in memory for the popup, never in logs or on disk.
+  let pending: string | undefined;
+  const onError = (error: unknown): void => {
+    pending = safeDiagnostic(error);
   };
+  const enqueue = createQueue(onError);
   const sync = (): void => {
     enqueue(async () => {
       await syncBannerScript(api);
     });
   };
-  const finishConnection = (): void => {
+  const finish = (): void => {
     enqueue(async () => {
-      const address = await readIntent(api);
-      if (
-        address === undefined ||
-        !(await api.permissions.contains({ origins: [hostPattern(address.instance)] }))
-      ) {
-        return;
-      }
-      // Removing before opening keeps a repeated event from opening a second tab.
-      await clearIntent(api);
-      await openApp(address);
+      await finishConnections(api, onError);
     });
   };
-
   api.runtime.onInstalled.addListener(sync);
   api.runtime.onStartup.addListener(sync);
   api.permissions.onAdded.addListener(() => {
     sync();
-    finishConnection();
+    finish();
   });
-  api.permissions.onRemoved.addListener(sync);
-  api.runtime.onMessage.addListener((message, sender) => {
-    const parsed = sender.id === api.runtime.id ? parseMessage(message) : undefined;
-    if (parsed?.type === "finish-connection" && sender.tab === undefined) {
-      finishConnection();
-    } else if (
-      parsed?.type === "open-app" &&
-      canOpen(parsed.address, sender, api.runtime.getURL("/"))
-    ) {
-      enqueue(async () => {
-        await openApp(parsed.address);
-      });
+  // A grant can precede the write. Neither order requires the popup to stay open.
+  api.storage.session.onChanged.addListener((changes) => {
+    if (hasNewIntent(changes)) {
+      finish();
     }
   });
+  api.permissions.onRemoved.addListener(sync);
+  api.runtime.onMessage.addListener((message, sender, respond) => {
+    if (
+      message === "take-background-error" &&
+      sender.id === api.runtime.id &&
+      sender.url === api.runtime.getURL("/popup.html")
+    ) {
+      respond(pending === undefined ? true : { error: pending });
+      pending = undefined;
+      return false;
+    }
+    const parsed = sender.id === api.runtime.id ? parseMessage(message) : undefined;
+    if (parsed === undefined || !canOpen(parsed.address, sender, api.runtime.getURL("/"))) {
+      return false;
+    }
+    const reply = async (): Promise<void> => {
+      try {
+        await openApp(api, parsed.address);
+        respond(true);
+      } catch (error) {
+        respond({ error: safeDiagnostic(error) });
+      }
+    };
+    void reply();
+    return true;
+  });
+  return onError;
 };
