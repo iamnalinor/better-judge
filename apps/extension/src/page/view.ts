@@ -1,5 +1,5 @@
 import { publicRoute } from "../domain/app-route.ts";
-import { isJudgeServer, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
+import { isJudgeServer, judgeInstance, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
 import { RETURN_HASH } from "../domain/original-page.ts";
 
 const STAY_KEY = "better-judge:stay";
@@ -69,16 +69,17 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
   const url = new URL(href);
   if (
     !isJudgeServer(url) ||
-    parseEntryUrl(`${url.origin}${url.pathname}`) === undefined ||
+    judgeInstance(url) === undefined ||
     url.hash === RETURN_HASH ||
     hasStayed(memory)
   ) {
     return "site";
   }
-  if (history.state === APP_STATE) {
+  const isClient = parseEntryUrl(url.origin + url.pathname) !== undefined;
+  if (history.state === APP_STATE && (isClient || /\/new-register(?:\.cgi)?$/u.test(url.pathname))) {
     return "app";
   }
-  return isContestAddress(url) ? "sign-in" : "site";
+  return isClient && isContestAddress(url) ? "sign-in" : "site";
 };
 
 /** Only a confirmed participant document can record a preference for the original site. */

@@ -70,7 +70,7 @@ const show = async (
   if (isWanted && cover?.signal.aborted === true) {
     return;
   }
-  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  const address = readJudgePage(document, location.href, tabMemory, view === "app")?.address;
   if (address === undefined) {
     return;
   }

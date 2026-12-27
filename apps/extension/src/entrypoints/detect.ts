@@ -10,11 +10,12 @@ import { tabMemory } from "../page/tab-memory.ts";
 /** The popup runs this file in the active tab and gets its result. */
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript((): PageReport => {
-  const contest = readJudgePage(document, location.href, tabMemory);
+  const isReplaced = document.querySelector(APP_TAG) !== null;
+  const contest = readJudgePage(document, location.href, tabMemory, isReplaced);
   if (contest !== undefined) {
     return {
       kind: "contest",
-      isReplaced: document.querySelector(APP_TAG) !== null,
+      isReplaced,
       name: contest.name,
       search: appSearch(contest.address),
     };

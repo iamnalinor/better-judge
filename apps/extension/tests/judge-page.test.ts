@@ -52,10 +52,11 @@ describe("judge page", () => {
     });
   });
 
-  test("the route of Better Judge names the contest, even over the page of another one", () => {
+  test("only an owned route overrides the contest of a live form", () => {
     const url = `${CLIENT}#/contests/9/standings`;
     const routed = { address: { instance, contestId: "9" }, name: "" };
-    expect(readJudgePage(signIn("Graphs"), url, memory)).toEqual(routed);
+    expect(readJudgePage(signIn("Graphs"), url, memory)?.address.contestId).toBe("4");
+    expect(readJudgePage(signIn("Graphs"), url, memory, true)).toEqual(routed);
     expect(readJudgePage(createPage("Error: Invalid contest", ""), url, memory)).toEqual(routed);
   });
 
@@ -278,4 +279,16 @@ describe("sign-in form", () => {
   ])("takes nothing from $name", ({ body }) => {
     expect(readSignInForm(createPage("", body))).toBeUndefined();
   });
+});
+
+test.each(["SID=marker", "EJSID=marker", "https://judge.test/?sid=marker", "password=marker"])("keeps sensitive titles out of tab memory %#", (name) => {
+  expect(readJudgePage(signIn(name), CLIENT, memory)?.name === "").toBe(true);
+  expect(memory).toHaveLength(0);
+});
+
+test("a route alone cannot turn an unrelated page into a judge or cache its title", () => {
+  const page = createPage("CRM [Contact]", "");
+  expect(readJudgePage(page, CLIENT + "#/", memory)).toBeUndefined();
+  expect(readJudgePage(page, CLIENT + "?contest_id=7#/contests/7", memory)).toBeUndefined();
+  expect(memory).toHaveLength(0);
 });

@@ -42,7 +42,7 @@ const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknow
   }
   tab.revision += 1;
   document.querySelector(BANNER_TAG)?.remove();
-  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  const address = readJudgePage(document, location.href, tabMemory, isReplaced())?.address;
   if (address !== undefined && !hasPattern(change.newValue) && !isReplaced()) {
     void offerApp(address);
   }
@@ -76,7 +76,8 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
 };
 
 const appPageUrl = (address: JudgeAddress): string => {
-  const route = publicRoute(location.hash) ?? "";
+  const id = routeContestId(location.hash);
+  const route = id === address.contestId ? publicRoute(location.hash) ?? "" : "";
   return `${browser.runtime.getURL("/app.html")}${appSearch(address)}${route}`;
 };
 
@@ -154,7 +155,7 @@ const revoke = (): void => {
 
 /** Re-read the actual document, even when the browser can pin a message to its documentId. */
 const hasReplaced = (search: unknown): boolean => {
-  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  const address = readJudgePage(document, location.href, tabMemory, isReplaced())?.address;
   if (address === undefined || appSearch(address) !== search || lifetime.signal.aborted) {
     return false;
   }

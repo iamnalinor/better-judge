@@ -171,3 +171,13 @@ test("reads routes where Firefox hides the iterator of parameter names", () => {
     keys.mockRestore();
   }
 });
+
+test.each(["new-register", "new-register.cgi"])("only reloads an owned registration route on %s", (path) => {
+  const history = createHistory();
+  const memory = createMemory();
+  const href = "https://judge.example/" + path + "#/contests/7";
+  expect(chooseView({history,href,memory})).toBe("site");
+  writeRoute(history, href, false);
+  expect(chooseView({history,href,memory})).toBe("app");
+  expect(chooseView({history,href:href.replace(path,"new-judge"),memory})).toBe("site");
+});
