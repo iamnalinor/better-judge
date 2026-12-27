@@ -171,20 +171,16 @@ describe("CodeEditor", () => {
     });
     rerender(<CodeEditor {...props} embedded />);
     expect(container.firstElementChild).toHaveStyle({ height: "404px" });
-    expect(editor.updateOptions).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        wordWrap: "on",
-        scrollbar: expect.objectContaining({ vertical: "hidden" }),
-      }),
-    );
+    expect(editor.updateOptions.mock.lastCall?.[0]).toMatchObject({
+      wordWrap: "on",
+      scrollbar: { vertical: "hidden" },
+    });
     rerender(<CodeEditor {...props} />);
     expect(dispose).toHaveBeenCalledTimes(2);
-    expect(editor.updateOptions).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        wordWrap: "off",
-        scrollbar: expect.objectContaining({ vertical: "auto" }),
-      }),
-    );
+    expect(editor.updateOptions.mock.lastCall?.[0]).toMatchObject({
+      wordWrap: "off",
+      scrollbar: { vertical: "auto" },
+    });
     expect(container.firstElementChild).not.toHaveStyle({ height: "404px" });
     rerender(<CodeEditor {...props} embedded />);
     expect(container.firstElementChild).toHaveStyle({ height: "514px" });

@@ -26,13 +26,15 @@ const waitForHeading = (main: HTMLElement): (() => void) => {
       return;
     }
     const heading = main.querySelector("h1");
-    if (heading !== null) {
-      stop();
-      if (!heading.hasAttribute("tabindex")) {
-        heading.tabIndex = -1;
-      }
-      heading.focus({ preventScroll: true });
+    if (heading === null) {
+      return;
     }
+
+    stop();
+    if (!heading.hasAttribute("tabindex")) {
+      heading.tabIndex = -1;
+    }
+    heading.focus({ preventScroll: true });
   };
   const observer = new MutationObserver(check);
   const frame = globalThis.requestAnimationFrame(() => {
@@ -45,7 +47,7 @@ const waitForHeading = (main: HTMLElement): (() => void) => {
     check();
   });
   for (const event of events) {
-    document.addEventListener(event, stop, true);
+    document.addEventListener(event, stop, { capture: true });
   }
   return stop;
 };

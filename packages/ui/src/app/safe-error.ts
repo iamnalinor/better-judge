@@ -65,10 +65,9 @@ const timeoutHead = (detail = ""): string => {
 const failureHead = (
   error: ProviderError,
   detail: string | undefined,
-  status: number | undefined,
   diagnostic: string | undefined,
 ): string => {
-  const http = httpLabel(status);
+  const http = httpLabel(failureStatus(error));
   if (http !== undefined) {
     return http;
   }
@@ -95,9 +94,8 @@ const withoutRequestSuffix = ({
 
 const providerSummary = (error: ProviderError, detail: string | undefined): string => {
   const diagnostic = withoutRequestSuffix(error);
-  const status = failureStatus(error);
-  const head = failureHead(error, detail, status, diagnostic);
-  const http = httpLabel(status);
+  const head = failureHead(error, detail, diagnostic);
+  const http = httpLabel(failureStatus(error));
   const reason = detail ?? (error.message === error.kind ? undefined : error.message);
   const seen = new Set([head]);
   if (http !== undefined) {
@@ -111,7 +109,7 @@ const providerSummary = (error: ProviderError, detail: string | undefined): stri
   }
   const details = [reason, diagnostic].map((part) => {
     if (part === undefined || seen.has(part)) {
-      return undefined;
+      return;
     }
     seen.add(part);
     return redactDiagnosticSecrets(part);

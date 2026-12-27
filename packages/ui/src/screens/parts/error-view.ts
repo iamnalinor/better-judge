@@ -84,26 +84,27 @@ export const describeUiError = (error: unknown): ErrorCopy => {
   };
 };
 
+const isResourceRefusal = (error: unknown): boolean =>
+  isProviderError(error) &&
+  error.kind === "forbidden" &&
+  error.code !== "host_permission" &&
+  error.code !== "host_permission_check_failed";
+
 export const describePageError = (error: unknown, resource?: "problem"): ErrorCopy => {
   const copy = describeUiError(error);
-  const isHostPermission =
-    isProviderError(error) &&
-    (error.code === "host_permission" || error.code === "host_permission_check_failed");
-  const isForbidden = copy.kind === "forbidden" && !isHostPermission;
-  const title = isForbidden
-    ? resource === "problem"
-      ? "Эта задача недоступна"
-      : "Нет доступа к ресурсу"
-    : copy.title;
-  const duplicate =
+  const isForbidden = isResourceRefusal(error);
+  const refusalTitle = resource === "problem" ? "Эта задача недоступна" : "Нет доступа к ресурсу";
+  const title = isForbidden ? refusalTitle : copy.title;
+  const isDuplicate =
     copy.description === title ||
     copy.description === copy.title ||
     (isForbidden && copy.description === "Эта задача недоступна");
-  const description = duplicate ? "" : copy.description;
-  if (copy.userMessage !== undefined && description !== "" && !visibleSummary(copy)) {
-    return { ...copy, title, description: "", summary: description };
-  }
-  return { ...copy, title, description };
+  const description = isDuplicate ? "" : copy.description;
+  const useMessage =
+    description !== "" && copy.userMessage !== undefined && visibleSummary(copy) === undefined;
+  return useMessage
+    ? { ...copy, title, description: "", summary: description }
+    : { ...copy, title, description };
 };
 
 const visibleSummary = (copy: ErrorCopy): string | undefined =>

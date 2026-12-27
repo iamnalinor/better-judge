@@ -39,20 +39,20 @@ const formatLoadError = (error: unknown): string => {
   const reason = redactDiagnosticSecrets(diagnosticErrorText(error) ?? "")
     .replaceAll(/\s+/gu, " ")
     .trim();
-  return `Редактор работает в базовом режиме: ${reason || "Браузер не сообщил причину"}`;
+  return `Редактор работает в базовом режиме: ${reason === "" ? "Браузер не сообщил причину" : reason}`;
 };
 
 const LoadFailure = ({ line }: { readonly line: string }): JSX.Element => {
-  const source = useRef<HTMLSpanElement>(null);
+  const sourceRef = useRef<HTMLSpanElement>(null);
   return (
     <div
       className="flex items-start gap-1 border-t border-rule bg-wash2 px-3 py-1.5 text-caption text-muted"
       role="status"
     >
-      <span className="min-w-0 wrap-break-word" ref={source}>
+      <span className="min-w-0 wrap-break-word" ref={sourceRef}>
         {line}
       </span>
-      <CopyIcon compact copySource={source} text={line} title="Скопировать ошибку" />
+      <CopyIcon compact copySource={sourceRef} text={line} title="Скопировать ошибку" />
     </div>
   );
 };

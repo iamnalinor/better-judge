@@ -1,6 +1,6 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 // @vitest-environment jsdom
 import userEvent from "@testing-library/user-event";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, it } from "vitest";
 
@@ -54,19 +54,30 @@ it.each(["blur", "pointer", "keyboard", "no heading"])("stops waiting after %s",
   rerender(<Page path="/b" />);
   await nextFrame();
   const menu = screen.getByRole("button");
-  if (action === "blur") {
-    menu.focus();
-    menu.blur();
-  } else if (action === "pointer") {
-    fireEvent.pointerDown(menu);
-  } else if (action === "keyboard") {
-    fireEvent.keyDown(menu, { key: "ArrowDown" });
-  } else {
-    const panel = document.createElement("article");
-    panel.setAttribute("data-bj-no-heading", "");
-    screen.getByTestId("main").append(panel);
-    await nextFrame();
-    panel.remove();
+  switch (action) {
+    case "blur": {
+      menu.focus();
+      menu.blur();
+
+      break;
+    }
+    case "pointer": {
+      fireEvent.pointerDown(menu);
+
+      break;
+    }
+    case "keyboard": {
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+
+      break;
+    }
+    default: {
+      const panel = document.createElement("article");
+      panel.dataset["bjNoHeading"] = "";
+      screen.getByTestId("main").append(panel);
+      await nextFrame();
+      panel.remove();
+    }
   }
   rerender(<Page heading="B" path="/b" />);
   await nextFrame();
