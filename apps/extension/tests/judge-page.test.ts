@@ -234,14 +234,19 @@ const field = (type: string, name: string, value: string) =>
 
 describe("sign-in form", () => {
   const form = (login: string, password: string) =>
-    `<form>${field("text", "login", login)}${field("password", "password", password)}</form>`;
+    `<form method="post">${field("hidden", "contest_id", "7")}${field("text", "login", login)}${field("password", "password", password)}</form>`;
 
   test.each([
     { name: "a filled form", body: form("student", " s3cret "), password: " s3cret " },
     { name: "a form with the login only", body: form("student", ""), password: "" },
     {
-      name: "the first of two forms",
-      body: `${form("student", "s3cret")}${form("other", "x")}`,
+      name: "only visible inputs of the contest form",
+      body:
+        '<form><input name="login"><input type="password" name="password"></form>' +
+        form("student", "s3cret").replace(
+          '<input type="text"',
+          '<input type="hidden" name="login" value="x"><input type="text"',
+        ),
       password: "s3cret",
     },
   ])("reads $name", ({ body, password }) => {
@@ -249,6 +254,7 @@ describe("sign-in form", () => {
   });
 
   test.each([
+    { name: "ambiguous forms", body: form("student", "s3cret") + form("other", "x") },
     { name: "an empty form", body: form("", "") },
     { name: "a page without a form", body: "" },
     {

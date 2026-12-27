@@ -3,7 +3,7 @@ import type { Credentials } from "@better-judge/contract";
 import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
-export type Answer = Credentials | boolean | { readonly error: string };
+export type Answer = boolean | Credentials | { readonly error: string };
 export type TabTarget = { readonly tabId: number; readonly documentId?: string };
 
 /**
@@ -15,10 +15,9 @@ The rest comes from `app.html` inside a page of the judge: `embed` asks whether 
 */
 export type ExtensionMessage =
   | (TabTarget & { readonly type: "open-app"; readonly search: string })
-  | { readonly type: "take-login"; readonly search: string }
   | { readonly type: "embed"; readonly search: string }
-  | { readonly type: "first-sign-in"; readonly pattern: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
+  | { readonly type: "first-sign-in"; readonly pattern: string }
   | { readonly type: "has-access"; readonly origins: string[] }
   | {
       readonly type: "setting";
@@ -26,11 +25,13 @@ export type ExtensionMessage =
       readonly pattern: string;
       readonly isOn: boolean;
     }
+  | { readonly type: "take-login"; readonly search: string; readonly nonce: string }
   | { readonly type: "update-rules"; readonly origin: string };
 
 export type ParsedMessage =
   | Exclude<ExtensionMessage, { readonly type: "embed" | "take-login" }>
-  | { readonly type: "embed" | "take-login"; readonly address: JudgeAddress };
+  | { readonly type: "embed"; readonly address: JudgeAddress }
+  | { readonly type: "take-login"; readonly address: JudgeAddress; readonly nonce: string };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -49,9 +50,11 @@ const parsers = {
     const address = parseTarget(search);
     return address === undefined ? undefined : { type: "embed", address };
   },
-  "take-login": ({ search }: Fields) => {
+  "take-login": ({ search, nonce }: Fields) => {
     const address = parseTarget(search);
-    return address === undefined ? undefined : { type: "take-login", address };
+    return address === undefined || typeof nonce !== "string" || nonce === ""
+      ? undefined
+      : { type: "take-login", address, nonce };
   },
   "first-sign-in": ({ pattern }: Fields) =>
     typeof pattern === "string" ? { type: "first-sign-in", pattern } : undefined,
@@ -88,9 +91,8 @@ export const parseMessage = (message: unknown): ParsedMessage | undefined =>
 Goes to the script on a judge page and is answered with the login once. A page cannot send or read
 messages of the extension, unlike those between windows.
 */
-export const TAKE_LOGIN_MESSAGE = { type: "take-login" } as const;
 export const isTakeLoginMessage = (message: unknown): boolean =>
-  isRecord(message) && message["type"] === TAKE_LOGIN_MESSAGE.type;
+  isRecord(message) && message["type"] === "take-login";
 
 /** Goes to the script on a judge page: the popup asks it to bring the original page back. */
 export const RETURN_MESSAGE = { type: "return-to-site" } as const;

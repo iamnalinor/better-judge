@@ -57,10 +57,10 @@ export const ForeignPage = () => (
 
 export const AppRoot = ({
   parsed,
-  takeLogin,
+  takeLogin = () => undefined,
 }: {
   readonly parsed: ParsedAppAddress;
-  readonly takeLogin: () => Credentials | undefined;
+  readonly takeLogin?: () => Credentials | undefined;
 }) => {
   if (parsed.kind === "ok") {
     if (isInsecureUrl(new URL(parsed.address.instance.origin))) {

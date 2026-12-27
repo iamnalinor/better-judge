@@ -47,6 +47,13 @@ const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) =
 
 const Shell = () => {
   const { contestId } = useParams<{ contestId?: string }>();
+  const takeLogin = use(LoginContext);
+  const address = use(AddressContext);
+  useEffect(() => {
+    if (contestId === undefined || contestId !== address?.contestId) {
+      takeLogin?.();
+    }
+  }, [address, contestId, takeLogin]);
   const course = use(CourseContext);
   if (course === null) {
     throw new Error("Missing CourseContext");

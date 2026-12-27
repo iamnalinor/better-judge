@@ -1,6 +1,7 @@
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { isRoute } from "../domain/app-route.ts";
 import { type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
+import { isRecord } from "../domain/messages.ts";
 import { APP_TAG, type PageCover } from "./page-cover.ts";
 import { tabMemory } from "./tab-memory.ts";
 import { APP_STATE, forgetStay, rememberStay, writeRoute } from "./view.ts";
@@ -37,8 +38,15 @@ const createFrame = (src: string) => {
   return { frame, host };
 };
 
+const isIdentity = (data: unknown, origin: string): data is { nonce: string } =>
+  /^(?:chrome|moz)-extension:\/\//u.test(origin) &&
+  isRecord(data) &&
+  data["type"] === "better-judge:identify" &&
+  typeof data["nonce"] === "string";
+
 type Listeners = {
   readonly frame: HTMLIFrameElement;
+  readonly onIdentify: (nonce: string) => void;
   readonly onFailure: () => void;
   readonly onReady: () => void;
   readonly setLook: (title: string, icon: string) => void;
@@ -46,14 +54,23 @@ type Listeners = {
 };
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
-const connectFrame = ({ frame, onFailure, onReady, setLook, signal }: Listeners): void => {
+const connectFrame = ({
+  frame,
+  onIdentify,
+  onFailure,
+  onReady,
+  setLook,
+  signal,
+}: Listeners): void => {
   // Chrome loads the frame from a temporary address, and only the frame knows its real origin.
   let appOrigin: string | undefined;
   let lastRoute = location.hash;
   const receive = ({ data, origin, source }: MessageEvent): void => {
     // Only the frame itself: the page could send the same messages.
-    const message =
-      source !== null && Object.is(source, frame.contentWindow) ? parseAppMessage(data) : undefined;
+    if (source === null || !Object.is(source, frame.contentWindow)) {
+      return;
+    }
+    const message = parseAppMessage(data);
     switch (message?.type) {
       case "better-judge:failed": {
         onFailure();
@@ -91,6 +108,19 @@ const connectFrame = ({ frame, onFailure, onReady, setLook, signal }: Listeners)
     const go: PageMessage = { type: "better-judge:go", route: location.hash };
     frame.contentWindow?.postMessage(go, appOrigin);
   };
+  const identify = ({ data, origin, source, isTrusted }: MessageEvent): void => {
+    if (
+      !isTrusted ||
+      source === null ||
+      !Object.is(source, frame.contentWindow) ||
+      !isIdentity(data, origin)
+    ) {
+      return;
+    }
+    onIdentify(data.nonce);
+    frame.contentWindow?.postMessage(data.nonce, origin);
+  };
+  globalThis.addEventListener("message", identify, { signal });
   globalThis.addEventListener("message", receive, { signal });
   globalThis.addEventListener("popstate", follow, { signal });
   globalThis.addEventListener("hashchange", follow, { signal });
@@ -98,6 +128,8 @@ const connectFrame = ({ frame, onFailure, onReady, setLook, signal }: Listeners)
 
 type Options = {
   readonly cover: PageCover;
+  readonly onIdentify?: (nonce: string) => void;
+  readonly onReady?: () => void;
   readonly getReturnUrl: () => string | undefined;
   readonly onReturn: () => void;
   readonly src: string;
@@ -126,7 +158,14 @@ const rememberPage = () => {
 };
 
 /** Returns the explicit way back. A failed start must not opt the user out of automatic opening. */
-export const replacePage = ({ cover, getReturnUrl, onReturn, src }: Options): (() => void) => {
+export const replacePage = ({
+  cover,
+  getReturnUrl,
+  onReturn,
+  src,
+  onIdentify,
+  onReady,
+}: Options): (() => void) => {
   document.querySelector(BANNER_TAG)?.remove();
   const restoreHistory = rememberPage();
   const { frame, host } = createFrame(src);
@@ -151,8 +190,10 @@ export const replacePage = ({ cover, getReturnUrl, onReturn, src }: Options): ((
   );
   connectFrame({
     frame,
+    onIdentify: onIdentify ?? (() => undefined),
     onFailure: cover.restore,
     onReady: () => {
+      onReady?.();
       cover.ready();
       forgetStay(tabMemory);
       frame.focus();

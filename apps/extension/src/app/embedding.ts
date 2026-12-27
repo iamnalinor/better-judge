@@ -26,10 +26,28 @@ export const isFrameAllowed = async (address: JudgeAddress): Promise<boolean> =>
   window.parent === window.top &&
   (await hasConfirmed({ type: "embed", search: appSearch(address) }));
 
+/** The site can observe this id but cannot choose the id sent by an app to the background. */
+const identifyFrame = async (origin: string): Promise<string> => {
+  const nonce = crypto.randomUUID();
+  await new Promise<void>((resolve) => {
+    const confirmed = (event: MessageEvent): void => {
+      if (event.origin !== origin || event.source !== window.parent || event.data !== nonce) {
+        return;
+      }
+      window.removeEventListener("message", confirmed);
+      resolve();
+    };
+    window.addEventListener("message", confirmed);
+    window.parent.postMessage({ type: "better-judge:identify", nonce }, origin);
+  });
+  return nonce;
+};
+
 export const takeFilledLogin = async (address: JudgeAddress): Promise<Credentials | undefined> => {
   try {
     const reply: unknown = await browser.runtime.sendMessage({
       type: "take-login",
+      nonce: await identifyFrame(address.instance.origin),
       search: appSearch(address),
     });
     return parseFilledLogin(backgroundReply(reply));

@@ -9,9 +9,9 @@ import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { isRecord, isReturnMessage, isTakeLoginMessage } from "../domain/messages.ts";
 import { originalPageUrl } from "../domain/original-page.ts";
-import { createOnce } from "../storage/once.ts";
 import { showBanner } from "./banner.ts";
 import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
+import { createHandover } from "./login-handover.ts";
 import { APP_TAG, coverPage, type PageCover } from "./page-cover.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
@@ -20,7 +20,6 @@ import { tabMemory } from "./tab-memory.ts";
 export const isReplaced = (): boolean => document.querySelector(APP_TAG) !== null;
 
 const tab: {
-  takeLogin?: (() => Credentials | undefined) | undefined;
   active?: PageCover | undefined;
   leave?: (() => void) | undefined;
   revision: number;
@@ -71,7 +70,7 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
     !hidden.includes(hostPattern(address.instance))
   ) {
     showBanner(document, tabMemory, () => {
-      replaceWithApp(address, beginOpening(), readSignInForm(document));
+      openWithForm(address);
     });
   }
 };
@@ -95,19 +94,45 @@ export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
   };
 };
 
+const openWithForm = (address: JudgeAddress): void => {
+  const filled = readSignInForm(document);
+  replaceWithApp(address, beginOpening(), filled);
+};
+
 export const replaceWithApp = (
   address: JudgeAddress,
-  cover = beginOpening(),
+  cover: PageCover,
   filled?: Credentials,
 ): void => {
   tab.active = cover;
-  tab.takeLogin = createOnce(filled);
+  const hasLogin = filled !== undefined;
+  const handover = createHandover(appSearch(address), filled);
+  const onLogin = (
+    message: unknown,
+    _sender: unknown,
+    respond: (value?: Credentials) => void,
+  ): void => {
+    if (isTakeLoginMessage(message)) {
+      respond(handover.answer(message));
+    }
+  };
+  if (hasLogin) {
+    browser.runtime.onMessage.addListener(onLogin);
+  }
+  const discard = (): void => {
+    handover.discard();
+    if (hasLogin) {
+      browser.runtime.onMessage.removeListener(onLogin);
+    }
+  };
+  cover.signal.addEventListener("abort", discard, { once: true });
   tab.leave = replacePage({
     cover,
+    onIdentify: handover.identify,
+    onReady: discard,
     src: appPageUrl(address),
     getReturnUrl: createReturnUrl(address),
     onReturn: () => {
-      tab.takeLogin = undefined;
       tab.leave = undefined;
       if (tab.active !== cover) {
         return;
@@ -134,7 +159,7 @@ const hasReplaced = (search: unknown): boolean => {
     return false;
   }
   if (!isReplaced()) {
-    replaceWithApp(address, beginOpening(), readSignInForm(document));
+    openWithForm(address);
   }
   return true;
 };
@@ -142,12 +167,8 @@ const hasReplaced = (search: unknown): boolean => {
 export const handleTabMessage = (
   message: unknown,
   _sender: unknown,
-  respond: (answer: boolean | Credentials | undefined) => void,
+  respond: (isDone: boolean) => void,
 ): void => {
-  if (isTakeLoginMessage(message)) {
-    respond(tab.takeLogin?.());
-    return;
-  }
   if (isReturnMessage(message)) {
     const restore = tab.leave;
     restore?.();

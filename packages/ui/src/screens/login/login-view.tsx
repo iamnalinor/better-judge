@@ -72,6 +72,11 @@ export const LoginView = ({
 }: LoginViewProps): JSX.Element | null => {
   const route = useLoginRoute(contestIdProp);
   const user = useAccountUser();
+  useEffect(() => {
+    if (route.shouldShowCatalog || (user !== undefined && route.isAccountLogin)) {
+      takeFilled?.();
+    }
+  }, [route.shouldShowCatalog, route.isAccountLogin, user, takeFilled]);
   if (route.shouldShowCatalog) {
     return null;
   }

@@ -3,7 +3,7 @@ import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
-import { type Answer, parseMessage, TAKE_LOGIN_MESSAGE } from "../domain/messages.ts";
+import { type Answer, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
@@ -13,6 +13,7 @@ import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = {
   readonly id?: string;
+  readonly frameId?: number;
   readonly tab?: { readonly id?: number | undefined; readonly url?: string | undefined };
   readonly url?: string;
 };
@@ -113,8 +114,29 @@ const bindMessages = (
 ): void => {
   const extensionUrl = api.runtime.getURL("/");
   const popup = api.runtime.getURL("/popup.html");
+  const acceptsSender = (type: string, url: string, frameId = 0): boolean => {
+    const isApp = new URL(url).pathname === "/app.html";
+    switch (type) {
+      case "first-sign-in": {
+        return isApp;
+      }
+      case "take-login": {
+        return frameId > 0 && isApp;
+      }
+      case "setting": {
+        return url === popup || url === api.runtime.getURL("/options.html");
+      }
+      default: {
+        return true;
+      }
+    }
+  };
   api.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== api.runtime.id || sender.url?.startsWith(extensionUrl) !== true) {
+    if (
+      sender.id !== api.runtime.id ||
+      sender.url === undefined ||
+      !sender.url.startsWith(extensionUrl)
+    ) {
       return false;
     }
     if (message === "take-background-error" && sender.url === popup) {
@@ -122,13 +144,7 @@ const bindMessages = (
       return false;
     }
     const parsed = parseMessage(message);
-    if (
-      parsed === undefined ||
-      (parsed.type === "first-sign-in" && new URL(sender.url).pathname !== "/app.html") ||
-      (parsed.type === "setting" &&
-        sender.url !== popup &&
-        sender.url !== api.runtime.getURL("/options.html"))
-    ) {
+    if (parsed === undefined || !acceptsSender(parsed.type, sender.url, sender.frameId)) {
       return false;
     }
     const reply = async (): Promise<void> => {
@@ -157,10 +173,16 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     });
   };
   bindEvents(api, enqueue, { finish, report });
-  const hasAnswered = createAnswer(api, {
+  const answer = createAnswer(api, {
     finishConnection: finish,
-    takeLogin: async (tabId) =>
-      await api.tabs.sendMessage(tabId, TAKE_LOGIN_MESSAGE, { frameId: 0 }),
+    takeLogin: async (tabId, request) => {
+      try {
+        return await api.tabs.sendMessage(tabId, request, { frameId: 0 });
+      } catch {
+        // The document may have gone away. Never include a form reply in diagnostics.
+        return false;
+      }
+    },
     replaceInTab: async (message) => {
       await replaceInTab(api, message);
     },
@@ -181,7 +203,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       });
     },
   });
-  bindMessages(api, hasAnswered, () => {
+  bindMessages(api, answer, () => {
     const error = pending;
     pending = undefined;
     return error === undefined ? true : { error };

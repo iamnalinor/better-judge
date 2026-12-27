@@ -1,17 +1,33 @@
 import type { Credentials } from "@better-judge/contract";
 
-/**
-Reads what is typed or filled by the browser into the sign-in form of the judge. Chrome shows a
-saved password at once but gives it to scripts only after the user has pressed something, so this
-works in answer to a press and not before it.
-*/
-export const readSignInForm = (page: Document): Credentials | undefined => {
-  // The form for changing the password has other names.
-  const password = page.querySelector<HTMLInputElement>('input[type="password"][name="password"]');
-  const login = password?.closest("form")?.querySelector<HTMLInputElement>('input[name="login"]');
-  if (password === null || login === null || login === undefined) {
+/** Ignore hidden controls and unrelated forms. Never guess between two sign-in forms. */
+const readForm = (form: HTMLFormElement): Credentials | undefined => {
+  if (
+    form.method !== "post" ||
+    form.querySelector('input[type="hidden"][name="contest_id"]') === null
+  ) {
     return undefined;
   }
-  const filled = { login: login.value, password: password.value };
-  return filled.login === "" && filled.password === "" ? undefined : filled;
+  const field = (selector: string) =>
+    [...form.querySelectorAll<HTMLInputElement>(selector)].find(
+      (input) =>
+        input.closest("[hidden]") === null &&
+        (input.ownerDocument.defaultView === null ||
+          input.checkVisibility({ visibilityProperty: true })),
+    );
+  const password = field('input[type="password"][name="password"]');
+  const login = field('input[name="login"]:not([type="hidden"])');
+  return password === undefined ||
+    login === undefined ||
+    (login.value === "" && password.value === "")
+    ? undefined
+    : { login: login.value, password: password.value };
+};
+
+/** Only on a user's request. Chrome may show a password while still hiding it from scripts. */
+export const readSignInForm = (page: Document): Credentials | undefined => {
+  const forms = [...page.forms]
+    .map((form) => readForm(form))
+    .filter((value) => value !== undefined);
+  return forms.length === 1 ? forms[0] : undefined;
 };

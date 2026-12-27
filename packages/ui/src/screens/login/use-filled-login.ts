@@ -10,12 +10,12 @@ export const useFilledLogin = (
   takeFilled: (() => Credentials | undefined) | undefined,
 ): void => {
   useEffect(() => {
+    const filled = takeFilled?.();
     const login = loginRef.current;
     const password = passwordRef.current;
     if (login === null || password === null || login.value !== "" || password.value !== "") {
       return;
     }
-    const filled = takeFilled?.();
     if (filled === undefined) {
       return;
     }

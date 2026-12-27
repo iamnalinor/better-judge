@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { appSearch } from "../src/domain/app-address.ts";
+import { createHandover } from "../src/page/login-handover.ts";
 import { address, PATTERN, send, start, TAB } from "./support/background.ts";
 import { EXTENSION_URL } from "./support/fake-browser.ts";
+const frame = { url: `${EXTENSION_URL}/app.html`, frameId: 2 };
 const LOGIN = { login: "student", password: "s3cret" };
 beforeEach(() => {
   vi.useFakeTimers();
@@ -22,10 +24,10 @@ test.each([
   async ({ answer = false, origins = [PATTERN], tab, ...rest }) => {
     const { api, local, page, sent, session } = start(origins);
     page.login = "login" in rest ? rest.login : LOGIN;
-    const message = { type: "take-login", search: appSearch(address) };
-    expect(await send(api, message, { tab })).toEqual([[answer]]);
+    const message = { type: "take-login", nonce: "frame", search: appSearch(address) };
+    expect(await send(api, message, { ...frame, tab })).toEqual([[answer]]);
     // Only the page itself is asked, and not its frames.
-    const question = [TAB.id, { type: "take-login" }, { frameId: 0 }];
+    const question = [TAB.id, message, { frameId: 0 }];
     expect(sent).toEqual(tab === TAB && origins.length > 0 ? [question] : []);
     expect([local.size, session.size]).toEqual([0, 0]);
   },
@@ -34,7 +36,32 @@ test.each([
 test("a page of the judge cannot ask for the login", async () => {
   const { api, page, sent } = start([PATTERN]);
   page.login = LOGIN;
-  const message = { type: "take-login", search: appSearch(address) };
+  const message = { type: "take-login", nonce: "frame", search: appSearch(address) };
   expect(await send(api, message, { tab: TAB, url: TAB.url })).toBe("ignored");
+  expect(sent).toEqual([]);
+});
+
+test("only the inserted frame can take the form, once, for this contest", () => {
+  const search = appSearch(address);
+  const handover = createHandover(search, LOGIN);
+  const message = { type: "take-login", search, nonce: "frame" };
+  expect(handover.answer(message)).toBeUndefined();
+  handover.identify("frame");
+  handover.identify("other");
+  expect(handover.answer({ ...message, nonce: "other" })).toBeUndefined();
+  expect(handover.answer({ ...message, search: "?contest=8" })).toBeUndefined();
+  expect(handover.answer(message)).toEqual(LOGIN);
+  expect(handover.answer(message)).toBeUndefined();
+  const aborted = createHandover(search, LOGIN);
+  aborted.identify("frame");
+  aborted.discard();
+  expect(aborted.answer(message)).toBeUndefined();
+});
+
+test("the popup and a top-level app cannot collect credentials", async () => {
+  const { api, sent } = start([PATTERN]);
+  const message = { type: "take-login", nonce: "frame", search: appSearch(address) };
+  expect(await send(api, message, { tab: TAB, frameId: 1 })).toBe("ignored");
+  expect(await send(api, message, { ...frame, tab: TAB, frameId: 0 })).toBe("ignored");
   expect(sent).toEqual([]);
 });

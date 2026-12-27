@@ -187,6 +187,27 @@ describe("login screen", () => {
     expect(logger.text()).not.toContain("s3cret");
   });
 
+  it("discards the handover when the initial login is already set", () => {
+    const takeFilled = vi
+      .fn<NonNullable<LoginViewProps["takeFilled"]>>()
+      .mockReturnValueOnce({ login: "student", password: "s3cret" });
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    const view = (initialLogin: string) => (
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={["/ejudge/login?contestId=2401"]}>
+          <LoginView initialLogin={initialLogin} key={initialLogin} takeFilled={takeFilled} />
+        </MemoryRouter>
+      </ContestAppProvider>
+    );
+    const { rerender } = render(view("already"), { reactStrictMode: true });
+    expect(screen.getByLabelText("Логин")).toHaveValue("already");
+    expect(passwordInput()).toHaveValue("");
+    rerender(view(""));
+    expect(passwordInput()).toHaveValue("");
+    expect(screen.getByLabelText("Логин")).toHaveValue("");
+    app.dispose();
+  });
+
   it("opens the contest catalog if sign-in was opened without a contest link", async () => {
     const { app } = mountLogin(createMockProvider(), "/ejudge/login");
     await waitFor(() => {
