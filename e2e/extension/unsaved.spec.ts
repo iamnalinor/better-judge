@@ -88,3 +88,67 @@ test("a refused upload and local test guard the tab only until saved", async ({
   await expect(reloaded.getByLabel("Ожидаемый вывод")).toHaveValue("50");
   await expect(await openFlags(reloaded)).toHaveValue("-DBJ_RELOAD=1");
 });
+
+// Load the real popup document in a tab so Playwright can observe its native dialog.
+// Keep the judge active while the popup inspects it, then focus the button for the click.
+const returnButton = async (page: Page, extensionUrl: string) => {
+  const popup = await page.context().newPage();
+  await page.bringToFront();
+  await popup.goto(new URL("popup.html", extensionUrl).href);
+  const button = popup.getByRole("button", { name: "Вернуться на сайт", exact: true });
+  await expect(button).toBeVisible();
+  await popup.bringToFront();
+  return { button, popup };
+};
+
+for (const kind of ["draft", "tests", "saved"] as const) {
+  test(`return from the popup after a ${kind} write`, async ({
+    background,
+    context,
+    extensionUrl,
+    judge,
+  }) => {
+    const page = await context.newPage();
+    await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
+    await clickBanner(page);
+    const app = await openEditor(page);
+    if (kind !== "saved") {
+      await background.evaluate(refuseWrites, kind);
+    }
+    const marker = await uploadSolution(app);
+    if (kind === "tests") {
+      await app.getByRole("button", { name: "Добавить тест" }).click();
+      await app.locator("[data-test-input]").fill("31 19");
+    }
+    await expect.poll(async () => await inWindow(app, isGuarded)).toBe(kind !== "saved");
+    const { button, popup } = await returnButton(page, extensionUrl);
+    const answers: boolean[] = [];
+    popup.on("dialog", async (dialog) => {
+      answers.push(
+        dialog.type() === "confirm" &&
+          dialog.message() === "Есть несохранённые изменения. Всё равно уйти?",
+      );
+      if (answers.length === 1) {
+        await dialog.dismiss();
+      } else {
+        await dialog.accept();
+      }
+    });
+    await button.click();
+    if (kind !== "saved") {
+      await expect.poll(() => answers.length).toBe(1);
+      expect(answers).toEqual([true]);
+      await page.bringToFront();
+      await expect(app.locator(".monaco-editor .view-lines").first()).toContainText(marker);
+      if (kind === "tests") {
+        await expect(app.locator("[data-test-input]")).toHaveValue("31 19");
+      }
+      expect(await inWindow(app, isGuarded)).toBe(true);
+      await popup.bringToFront();
+      await button.click();
+    }
+    await expect(page.locator("better-judge-app")).toHaveCount(0);
+    await expect(page.locator('input[name="login"]')).toBeVisible();
+    expect(answers).toEqual(kind === "saved" ? [] : [true, true]);
+  });
+}

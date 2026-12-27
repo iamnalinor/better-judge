@@ -1,6 +1,5 @@
 import { expect } from "@playwright/test";
 
-import { isGuarded, refuseWrites } from "../refused-writes";
 import {
   clickBanner,
   enterProblem,
@@ -9,35 +8,7 @@ import {
   test,
   uploadSolution,
 } from "./browser";
-
-const control = async (firefox: Firefox, kind: "draft" | "tests" | null): Promise<void> => {
-  await firefox.run(
-    `const page = await browser.runtime.getBackgroundPage?.()
-       ?? browser.extension.getViews().find((view) => view.location.pathname.includes("background"));
-     if (!page) throw new Error("Missing extension background");
-     (${refuseWrites.toString()})(args[0], page.wrappedJSObject ?? page);`,
-    kind,
-  );
-};
-
-const hasPrompt = async (firefox: Firefox): Promise<boolean> => {
-  try {
-    await firefox.command("WebDriver:GetAlertText");
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("no such alert")) {
-      return false;
-    }
-    throw error;
-  }
-};
-
-const guard = async (firefox: Firefox, isActive: boolean) => {
-  await expect
-    .poll(async () => await firefox.run(`return (${isGuarded.toString()})(window);`))
-    .toBe(isActive);
-  expect(await firefox.run('return document.querySelector("[role=alert]") === null;')).toBe(true);
-};
+import { control, editorContains, guard, hasPrompt } from "./unsaved";
 
 // WebDriver's navigation commands can accept beforeunload automatically. Trigger a normal reload.
 const reload = async (firefox: Firefox) => {
@@ -52,18 +23,6 @@ const cancelReload = async (firefox: Firefox): Promise<void> => {
   await firefox.command("WebDriver:DismissAlert");
   await openedApp(firefox);
   await guard(firefox, true);
-};
-
-const editorContains = async (firefox: Firefox, marker: string) => {
-  await expect
-    .poll(
-      async () =>
-        await firefox.run(
-          'return document.querySelector(".view-lines")?.innerText.includes(args[0]);',
-          marker,
-        ),
-    )
-    .toBe(true);
 };
 
 test("a refused upload and local test guard the tab only until saved", async ({

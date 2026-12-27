@@ -2,10 +2,11 @@ import { expect } from "@playwright/test";
 import { z } from "zod";
 
 import { full } from "../../live/participant";
-import { appUrl, type Firefox, openedApp, test } from "./browser";
+import { appUrl, enterProblem, type Firefox, openedApp, test, uploadSolution } from "./browser";
 import { answerPrompt, clickBrowser, clickPopup } from "./controls";
 import { hasLogin, savePassword, waitForAutofill } from "./password-manager";
 import { signInWithSavedLogin } from "./session";
+import { control, editorContains, guard, hasPrompt } from "./unsaved";
 
 const WIDGET = "better-judge_iamnalinor_github_io";
 const handles = async (firefox: Firefox): Promise<string[]> => {
@@ -134,6 +135,16 @@ for (const answer of ["allow", "refuse"] as const) {
   });
 }
 
+const clickReturn = async (firefox: Firefox, helper: string) => {
+  await firefox.leaveFrame();
+  await switchTab(firefox, helper);
+  await clickBrowser(firefox, "#judge-tab");
+  await expect.poll(async () => await popupText(firefox)).toBe("");
+  await clickBrowser(firefox, `#${WIDGET}-BAP`);
+  await expect.poll(async () => await popupText(firefox)).toContain("Вернуться на сайт");
+  await clickPopup(firefox, "Вернуться на сайт");
+};
+
 test("granting access on a short address opens the app and the popup returns to eJudge", async ({
   extensionUrl,
   firefox,
@@ -158,13 +169,8 @@ test("granting access on a short address opens the app and the popup returns to 
         ),
     )
     .toBe(true);
-  await firefox.leaveFrame();
-  await switchTab(firefox, helper);
-  await clickBrowser(firefox, "#judge-tab");
-  await expect.poll(async () => await popupText(firefox)).toBe("");
-  await clickBrowser(firefox, `#${WIDGET}-BAP`);
-  await expect.poll(async () => await popupText(firefox)).toContain("Вернуться на сайт");
-  await clickPopup(firefox, "Вернуться на сайт");
+  await clickReturn(firefox, helper);
+  expect(await hasPrompt(firefox)).toBe(false);
   await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual([]);
   await expect
     .poll(
@@ -192,3 +198,50 @@ test("granting access carries Firefox's saved login from the inspected document"
   await expect.poll(async () => await hasLogin(firefox)).toBe(true);
   await signInWithSavedLogin(firefox, observedJudge.verifiedTokens);
 });
+
+for (const kind of ["draft", "tests"] as const) {
+  test(`cancel and then confirm returning to the site after a refused ${kind} write`, async ({
+    firefox,
+    extensionUrl,
+    judge,
+  }) => {
+    const { helper, target } = await openPopup(firefox, extensionUrl, { judge });
+    await clickPopup(firefox, "Открыть в Better Judge");
+    await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual(["/app.html"]);
+    await switchTab(firefox, target);
+    await openedApp(firefox);
+    await enterProblem(firefox);
+    await control(firefox, kind);
+    const marker = await uploadSolution(firefox);
+    if (kind === "tests") {
+      await firefox.click('button[aria-label="Добавить тест"]');
+      await firefox.type("[data-test-input]", "31 19");
+    }
+    await guard(firefox, true);
+    const question = "Есть несохранённые изменения. Всё равно уйти?";
+    await clickReturn(firefox, helper);
+    await expect.poll(async () => await hasPrompt(firefox, question)).toBe(true);
+    await firefox.command("WebDriver:DismissAlert");
+    await switchTab(firefox, target);
+    await openedApp(firefox);
+    await guard(firefox, true);
+    await editorContains(firefox, marker);
+    if (kind === "tests") {
+      expect(
+        await firefox.run('return document.querySelector("[data-test-input]").value === "31 19";'),
+      ).toBe(true);
+    }
+
+    await clickReturn(firefox, helper);
+    await expect.poll(async () => await hasPrompt(firefox, question)).toBe(true);
+    await firefox.command("WebDriver:AcceptAlert");
+    await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual([]);
+    await switchTab(firefox, target);
+    await expect
+      .poll(
+        async () =>
+          await firefox.run('return document.querySelector("input[name=login]") !== null;'),
+      )
+      .toBe(true);
+  });
+}
