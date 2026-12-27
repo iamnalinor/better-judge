@@ -7,14 +7,15 @@ import { appSearch } from "../domain/app-address.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { showBanner } from "../page/banner.ts";
 import { readJudgePage } from "../page/judge-page.ts";
+import { tabMemory } from "../page/tab-memory.ts";
 
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript(() => {
-  const address = readJudgePage(document, location.href, sessionStorage);
+  const address = readJudgePage(document, location.href, tabMemory);
   if (address === undefined) {
     return;
   }
-  const banner = showBanner(document, sessionStorage, () => {
+  const banner = showBanner(document, tabMemory, () => {
     void browser.runtime.sendMessage({
       type: "open-app",
       search: appSearch(address),
@@ -36,7 +37,13 @@ export default defineUnlistedScript(() => {
       return;
     }
     banner.remove();
-    browser.runtime.onMessage.removeListener(remove);
   };
   browser.runtime.onMessage.addListener(remove);
+  banner.signal.addEventListener(
+    "abort",
+    () => {
+      browser.runtime.onMessage.removeListener(remove);
+    },
+    { once: true },
+  );
 });

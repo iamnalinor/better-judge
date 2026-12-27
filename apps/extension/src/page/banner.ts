@@ -87,6 +87,47 @@ const placeBanner = (page: Document, host: HTMLElement): void => {
   );
 };
 
+/** Reinjection and external removal must release both layout and runtime listeners. */
+const followLayout = (page: Document, host: HTMLElement): AbortController => {
+  const lifetime = new AbortController();
+  const view = page.defaultView;
+  let frame = 0;
+  const schedule = (): void => {
+    if (view !== null && frame === 0) {
+      frame = view.requestAnimationFrame(() => {
+        frame = 0;
+        if (host.isConnected) {
+          placeBanner(page, host);
+        }
+      });
+    }
+  };
+  const changes = new MutationObserver(() => {
+    if (!host.isConnected) {
+      lifetime.abort();
+    } else {
+      schedule();
+    }
+  });
+  changes.observe(page.documentElement, { childList: true, subtree: true });
+  const size = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : undefined;
+  size?.observe(page.body);
+  view?.addEventListener("resize", schedule);
+  view?.addEventListener("scroll", schedule, true);
+  lifetime.signal.addEventListener(
+    "abort",
+    () => {
+      changes.disconnect();
+      size?.disconnect();
+      view?.cancelAnimationFrame(frame);
+      view?.removeEventListener("resize", schedule);
+      view?.removeEventListener("scroll", schedule, true);
+    },
+    { once: true },
+  );
+  return lifetime;
+};
+
 /**
 Shows the banner. Closing it hides the banner until the tab is closed. A second call replaces the
 banner: after an update of the extension the old one can no longer open anything.
@@ -95,15 +136,20 @@ export const showBanner = (
   page: Document,
   memory: Pick<Storage, "getItem" | "setItem">,
   onOpen: () => void,
-): HTMLElement | undefined => {
+): { readonly remove: () => void; readonly signal: AbortSignal } | undefined => {
   page.querySelector(BANNER_TAG)?.remove();
   if (isDismissed(memory)) {
     return undefined;
   }
   const host = page.createElement(BANNER_TAG);
   host.style.cssText = "all:initial;z-index:2147483647;color-scheme:light";
-  const close = (): void => {
+  const lifetime = followLayout(page, host);
+  const remove = (): void => {
+    lifetime.abort();
     host.remove();
+  };
+  const close = (): void => {
+    remove();
     try {
       memory.setItem(DISMISSED_KEY, "1");
     } catch {
@@ -113,8 +159,5 @@ export const showBanner = (
   host.attachShadow({ mode: "closed" }).append(createCard(page, onOpen, close));
   page.documentElement.append(host);
   placeBanner(page, host);
-  page.defaultView?.addEventListener("resize", () => {
-    placeBanner(page, host);
-  });
-  return host;
+  return { remove, signal: lifetime.signal };
 };

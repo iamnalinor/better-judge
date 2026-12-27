@@ -143,3 +143,32 @@ describe("banner", () => {
     expect(page.querySelector("better-judge-banner")).toBeNull();
   });
 });
+
+test("scroll and late layout remeasure only the live banner", async () => {
+  const frame = vi.spyOn(window, "requestAnimationFrame");
+  const form = document.createElement("form");
+  form.innerHTML = '<input type="password">';
+  document.body.append(form);
+  const measure = vi.spyOn(form, "getBoundingClientRect").mockReturnValue(at(150, 700));
+  const banner = showBanner(document, memory, () => undefined);
+  try {
+    await Promise.resolve();
+    measure.mockClear();
+    window.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+    expect(measure).toHaveBeenCalledOnce();
+    banner?.remove();
+    frame.mockClear();
+    window.dispatchEvent(new Event("scroll"));
+    expect(frame).not.toHaveBeenCalled();
+  } finally {
+    banner?.remove();
+    form.remove();
+    frame.mockRestore();
+  }
+});

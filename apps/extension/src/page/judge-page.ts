@@ -1,7 +1,7 @@
 import {
   type JudgeAddress,
-  parseContestId,
   judgeInstance,
+  parseContestId,
   participantPageUrl,
 } from "../domain/judge-address.ts";
 
@@ -95,7 +95,7 @@ export const readJudgePage = (
 ): JudgeAddress | undefined => {
   const url = new URL(href);
   const instance = judgeInstance(url);
-  if (JURY_PATH.test(url.pathname) || instance === undefined || !hasJudgeMarkup(page, url)) {
+  if (instance === undefined || JURY_PATH.test(url.pathname) || !hasJudgeMarkup(page, url)) {
     return undefined;
   }
   const entry = `${instance.origin}${instance.entryPath}`;
