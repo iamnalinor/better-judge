@@ -6,11 +6,11 @@ import { fileURLToPath } from "node:url";
 
 import { manifest } from "../ejudge/stand-manifest";
 import { full, problemA } from "../live/participant";
-import { solution, standTest } from "./stand";
+import { BANNER_BUTTON_OFFSET, solution, standTest } from "./stand";
+import { hasStoredSession } from "./stored-secrets";
 
 const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
 const binary = process.env["BJ_CHROMIUM"];
-const EXPOSED_SESSION = /\bSID[=:]|\bEJSID\b/u;
 
 const countBannerScripts = async (background: Worker): Promise<number> =>
   await background.evaluate(async () => {
@@ -52,7 +52,7 @@ const storedData = async (background: Worker, page: Page): Promise<string> => {
 
 export const expectNoSecrets = async (background: Worker, page: Page): Promise<void> => {
   const data = await storedData(background, page);
-  expect(EXPOSED_SESSION.test(data)).toBe(false);
+  expect(hasStoredSession(data)).toBe(false);
   expect(manifest.users.some((user) => data.includes(user.password))).toBe(false);
 };
 
@@ -101,7 +101,7 @@ export const clickBanner = async (page: Page): Promise<void> => {
   if (box === null) {
     throw new Error("Missing banner");
   }
-  await page.mouse.click(box.x + 60, box.y + box.height / 2);
+  await page.mouse.click(box.x + BANNER_BUTTON_OFFSET, box.y + box.height / 2);
 };
 
 export const uploadSolution = async (app: Page): Promise<string> => {

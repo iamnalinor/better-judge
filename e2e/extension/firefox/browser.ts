@@ -15,6 +15,7 @@ const build = fileURLToPath(
 );
 const EXTENSION_ID = "better-judge@iamnalinor.github.io";
 const value = z.object({ value: z.unknown() });
+const scriptResult = z.union([z.object({ error: z.string() }), z.object({ result: z.unknown() })]);
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const element = z.object({ [ELEMENT]: z.string() });
 
@@ -43,10 +44,14 @@ const createFirefox = (command: Command) => {
   const run = async (body: string, ...args: readonly unknown[]): Promise<unknown> => {
     const reply = await command("WebDriver:ExecuteAsyncScript", {
       script: `const done = arguments[arguments.length - 1];
-        (async (...args) => { ${body} })(...arguments).then(done, (error) => done("Error: " + error));`,
+        (async (...args) => { ${body} })(...arguments).then((result) => done({result:result ?? null}), (error) => done({error:String(error)}));`,
       args,
     });
-    return value.parse(reply).value;
+    const answer = scriptResult.parse(value.parse(reply).value);
+    if ("error" in answer) {
+      throw new Error(answer.error);
+    }
+    return answer.result;
   };
   /** Runs a function body in the browser's own window, with its privileges. */
   const runInChrome = async (body: string, ...args: readonly unknown[]): Promise<unknown> => {
@@ -69,6 +74,15 @@ const createFirefox = (command: Command) => {
     command,
     run,
     runInChrome,
+    inSandbox: async (script: string) => {
+      const frame = await find('iframe[src$="/bj/runner/sandbox.html"]');
+      await command("WebDriver:SwitchToFrame", { element: frame });
+      try {
+        return await run(script);
+      } finally {
+        await command("WebDriver:SwitchToParentFrame");
+      }
+    },
     open: async (url: string) => {
       await command("WebDriver:Navigate", { url });
     },

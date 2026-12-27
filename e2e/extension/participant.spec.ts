@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import { alice } from "../ejudge/stand-manifest";
 import { action, full, problemA, signIn } from "../live/participant";
 import { clickBanner, expectNoSecrets, picture, test, uploadSolution } from "./browser";
+import { ISOLATED, sandboxAccess } from "./isolation";
 
 test("opens a contest from the banner and gets a verdict", async ({
   background,
@@ -18,7 +19,10 @@ test("opens a contest from the banner and gets a verdict", async ({
   await clickBanner(page);
   const app = await opened;
   app.on("console", (message) => {
-    if (message.type() === "error") {
+    if (
+      message.type() === "error" &&
+      !message.text().includes("data:text/plain,better-judge-csp-probe")
+    ) {
       failures.push(message.text());
     }
   });
@@ -53,6 +57,11 @@ test("opens a contest from the banner and gets a verdict", async ({
       .or(output.locator('.bj-vtext[data-v="OK"]'))
       .first(),
   ).toBeVisible({ timeout: 40_000 });
+  const sandbox = app.frames().find((frame) => frame.url().endsWith("/bj/runner/sandbox.html"));
+  if (sandbox === undefined) {
+    throw new Error("Missing runner sandbox");
+  }
+  expect(await sandbox.evaluate(sandboxAccess)).toEqual(ISOLATED);
   await picture(app, "workspace");
 
   let writes = 0;

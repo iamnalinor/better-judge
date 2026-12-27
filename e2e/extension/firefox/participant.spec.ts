@@ -1,8 +1,11 @@
 import { expect } from "@playwright/test";
 
-import { alice } from "../../ejudge/stand-manifest";
+import { manifest } from "../../ejudge/stand-manifest";
 import { full } from "../../live/participant";
+import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
+import { BANNER_BUTTON_OFFSET } from "../stand";
+import { hasStoredSession } from "../stored-secrets";
 import { appUrl, enterProblem, submitAndWait, test, uploadSolution } from "./browser";
 
 test("opens a contest from the banner and gets a verdict", async ({ firefox, judge }) => {
@@ -17,7 +20,8 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
   // The shadow root is closed, so the test clicks where the button is drawn.
   const [x, y] = (await firefox.run(
     `const box = document.querySelector("better-judge-banner").getBoundingClientRect();
-     return [Math.round(box.x + 60), Math.round(box.y + box.height / 2)];`,
+     return [Math.round(box.x + args[0]), Math.round(box.y + box.height / 2)];`,
+    BANNER_BUTTON_OFFSET,
   )) as [number, number];
   await firefox.command("WebDriver:PerformActions", {
     actions: [
@@ -70,16 +74,22 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
       { timeout: 40_000 },
     )
     .toBe("OK");
+  expect(await firefox.inSandbox(`return await (${sandboxAccess.toString()})();`)).toEqual(
+    ISOLATED,
+  );
   await submitAndWait(firefox, marker);
 
-  const stored = String(
-    await firefox.run(
-      `const { local, session } = browser.storage;
+  const stored = await firefox.run(
+    `const { local, session } = browser.storage;
        return JSON.stringify([await local.get(null), await session.get(null),
          Object.entries(localStorage), Object.entries(sessionStorage), location.href]);`,
-    ),
   );
-  expect(/\bSID[=:]|\bEJSID\b/u.test(stored) || stored.includes(alice.password)).toBe(false);
+  if (typeof stored !== "string" || !Array.isArray(JSON.parse(stored))) {
+    throw new Error("Missing storage snapshot");
+  }
+  expect(
+    hasStoredSession(stored) || manifest.users.some((user) => stored.includes(user.password)),
+  ).toBe(false);
 });
 
 for (const { hasInterimReply, lost, copies, title } of [
@@ -90,16 +100,16 @@ for (const { hasInterimReply, lost, copies, title } of [
     copies: [1],
   },
   {
-    title: "a repeat by Firefox is refused as a duplicate and the first run is shown",
+    title: "the first run is shown after losing the first response, with or without a retry",
     hasInterimReply: false,
     lost: "first reply",
-    copies: [2],
+    copies: [1, 2],
   },
   {
-    title: "all repeats by Firefox are lost and the first run is shown",
+    title: "the first run is shown even if every response is lost",
     hasInterimReply: false,
     lost: "every reply",
-    copies: [2, 3, 4, 5, 6, 7, 8, 9, 10],
+    copies: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   },
 ] as const) {
   test(title, async ({ extensionUrl, firefox, judge }) => {

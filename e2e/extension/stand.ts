@@ -1,6 +1,9 @@
 import { test as base } from "@playwright/test";
 import { z } from "zod";
 
+/** Horizontal offset of the open button in the closed shadow root. */
+export const BANNER_BUTTON_OFFSET = 60;
+
 /** The part of the tests that does not depend on the browser: the address of the stand. */
 export const standTest = base.extend<{ readonly judge: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
