@@ -19,6 +19,7 @@ import {
   buildDraftKey,
   loadProblemDraft,
   saveProblemDraft,
+  starterTemplate,
 } from "../src/screens/workspace/drafts.ts";
 import {
   detectLanguageFamily,
@@ -649,4 +650,49 @@ describe("detectLanguageFamily and resolveUploadLanguage", () => {
     });
     expect(resolveUploadLanguage(LANGUAGES, GCC, null)).toEqual({ kind: "none" });
   });
+});
+
+it.each(["file", "typing"])(
+  "keeps a starter copied by %s after language changes and reload",
+  async (source) => {
+    const page = await openSlowWorkspace();
+    await page.deliverLanguages();
+    const code = starterTemplate(PYTHON3);
+    if (source === "file") {
+      await page.upload("solution.py", code);
+    } else {
+      fireEvent.change(screen.getByRole("textbox", { name: "Редактор кода" }), {
+        target: { value: code },
+      });
+    }
+    page.close();
+    const reopened = await openSlowWorkspace();
+    await reopened.deliverLanguages();
+    await reopened.pickLanguage(/GNU C\+\+/u);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(code);
+    reopened.close();
+  },
+);
+
+it("changes an untouched automatic starter even after reload", async () => {
+  const page = await openSlowWorkspace();
+  await page.deliverLanguages();
+  await page.pickLanguage(/GNU C\+\+/u);
+  page.close();
+  const reopened = await openSlowWorkspace();
+  await reopened.deliverLanguages();
+  await reopened.pickLanguage(/Python 3/u);
+  expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(
+    starterTemplate(PYTHON3),
+  );
+  reopened.close();
+});
+
+it("migrates only unversioned drafts with the old Python starter", () => {
+  const code = "def main():\n    \n\n\nmain()\n";
+  const key = buildDraftKey(TEST_CONTEST_REF, first.id, TEST_USER.id);
+  localStorage.setItem(key, JSON.stringify({ code }));
+  expect(loadProblemDraft(key)?.code).toBe(starterTemplate(PYTHON3));
+  saveProblemDraft(key, { code });
+  expect(loadProblemDraft(key)?.code).toBe(code);
 });

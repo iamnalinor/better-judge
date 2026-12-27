@@ -33,7 +33,6 @@ import { useNow } from "../parts/use-now.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 import {
   buildDraftKey,
-  isStarterTemplate,
   type ProblemDraft,
   starterTemplate,
   useProblemDraft,
@@ -181,9 +180,7 @@ const useProblemWorkspaceData = ({
     setLanguageId: (id: LanguageId) => {
       upload.markManualLanguage();
       const language = languages.availableLanguages.find((item) => item.id === id);
-      const isReplaceable =
-        code.trim() === "" || isStarterTemplate(code) || draft.code === undefined;
-      setLanguageId(id, isReplaceable ? starterTemplate(language) : code);
+      setLanguageId(id, starterTemplate(language));
     },
     statementQuery,
     uploadFile: upload.selectFile,
