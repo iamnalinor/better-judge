@@ -255,6 +255,7 @@ export const EditorFileUpload = ({
         accept={UPLOAD_FILE_ACCEPT}
         aria-label="Загрузить файл"
         className="absolute size-px opacity-0"
+        data-bj-control="upload"
         onChange={handleFileChange}
         type="file"
       />

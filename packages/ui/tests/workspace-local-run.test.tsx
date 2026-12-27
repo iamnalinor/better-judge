@@ -749,3 +749,77 @@ it("leaves extra new-test modifiers to the focused control", async () => {
   expect(await screen.findByRole("button", { name: "Тест 2" })).toBeVisible();
   app.dispose();
 });
+
+it("keeps keyboard focus on the equivalent workspace control when its location changes", async () => {
+  const viewport = mockWidth(1440);
+  try {
+    const { app } = await mountWorkspace({
+      families: ["c"],
+      run: () => Promise.resolve({ kind: "executed", approximate: false, tests: [] }),
+    });
+    await screen.findByRole("button", { name: "Запустить" });
+    const editor = screen.getByRole("textbox", { name: "Редактор кода" });
+    for (const control of [
+      () => screen.getByRole("button", { name: "Запустить" }),
+      () => screen.getByLabelText("Загрузить файл"),
+      () => screen.getByRole("button", { name: "Отправить" }),
+      () => screen.getByRole("button", { name: /A\+B/u }),
+      () => editor,
+    ]) {
+      control().focus();
+      for (const width of [390, 1440]) {
+        viewport.resize(width);
+        expect(control()).toHaveFocus();
+      }
+    }
+    app.dispose();
+  } finally {
+    viewport.restore();
+  }
+});
+
+it("transfers the visible paragraph between scrollers unless the editor has focus", async () => {
+  const viewport = mockWidth(1440);
+  try {
+    const { app } = await mountWorkspace();
+    const paragraph = await screen.findByText("Sum two numbers");
+    const pane = paragraph.closest('[role="tabpanel"]')?.firstElementChild;
+    if (!(pane instanceof HTMLElement)) {
+      throw new TypeError("Missing statement");
+    }
+    const isDesktop = () =>
+      screen.queryByRole("separator", { name: "Изменить ширину условия" }) !== null;
+    const scroll = vi.fn();
+    vi.stubGlobal("scrollBy", scroll);
+    const scrollPane = vi.fn();
+    pane.scrollBy = scrollPane;
+    pane.scrollTop = 500;
+    vi.spyOn(pane, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 100 : -500, 300, 1200),
+    );
+    vi.spyOn(paragraph, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 90 : 240, 300, 50),
+    );
+    viewport.resize(390);
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 250);
+    pane.scrollTop = 0;
+    vi.spyOn(paragraph, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 590 : -10, 300, 50),
+    );
+    viewport.resize(1440);
+    expect(scrollPane).toHaveBeenCalledExactlyOnceWith(0, 500);
+    pane.scrollTop = 500;
+    scroll.mockClear();
+    const editor = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Редактор кода" });
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+    viewport.resize(390);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(editor).toHaveFocus();
+    expect(editor.selectionStart).toBe(editor.value.length);
+    app.dispose();
+  } finally {
+    viewport.restore();
+    vi.restoreAllMocks();
+  }
+});

@@ -14,6 +14,7 @@ import {
   type SplitSizes,
 } from "./drafts.ts";
 import { useWorkspaceHeight, workspaceBounds } from "./workspace-bounds.ts";
+import { WorkspaceFrame } from "./workspace-frame.tsx";
 import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
 import { useIsClientLayout, useMatchesWorkspaceMedia } from "./workspace-viewport.ts";
 
@@ -228,14 +229,7 @@ export const WorkspacePanes = ({
   const statementWidth = Math.min(split.stmtW, maxStatement);
   const bottomHeight = Math.min(split.bottomH, maxBottom);
   return (
-    <main
-      className={
-        isWide
-          ? "flex h-[calc(100dvh-var(--bj-workspace-top,61px))] min-h-0 flex-none overflow-hidden bg-ground p-2"
-          : "flex flex-col gap-2 bg-ground p-2 pb-24"
-      }
-      ref={mainRef}
-    >
+    <WorkspaceFrame isWide={isWide} mainRef={mainRef}>
       {isWide ? (
         <ResizableSidebar
           isListOpen={isListOpen}
@@ -277,6 +271,6 @@ export const WorkspacePanes = ({
         maxHeight={maxBottom}
         {...controls("bottomH")}
       />
-    </main>
+    </WorkspaceFrame>
   );
 };

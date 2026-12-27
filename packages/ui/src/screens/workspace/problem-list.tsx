@@ -119,6 +119,7 @@ export const ProblemRow = ({
         isPlaceholder ? `${problem.shortName} ${nonBreakingHyphen(titleText)}` : undefined
       }
       className="hov bj-press flex w-full items-center gap-3 border-0 border-b border-rule pr-4 pl-5 text-left text-subhead not-disabled:hover:bg-wash"
+      data-bj-control={`problem-${problem.id}`}
       onClick={() => {
         onPick(problem.id);
       }}
@@ -239,6 +240,7 @@ export const RailItem = (props: RailItemProps): JSX.Element => {
       aria-current={isCurrent ? "true" : undefined}
       aria-label={`${problem.shortName}. ${titleText}: ${state}`}
       className={`bj-press flex flex-none items-center justify-center border-0 ${horizontal ? "size-11 rounded-md" : "h-12 w-full border-b border-rule"} ${isCurrent ? "bg-wash" : "bg-transparent not-disabled:hover:bg-wash"}`}
+      data-bj-control={`problem-${problem.id}`}
       onClick={() => {
         onPick(problem.id);
       }}
