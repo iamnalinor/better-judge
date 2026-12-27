@@ -132,14 +132,6 @@ export const starterTemplate = (language: Language | undefined): string => {
 
 export type WorkspaceDraftState = ProblemDraft & { readonly key: string };
 
-export type UploadDraftUpdate = {
-  readonly code: string;
-  readonly languageId?: LanguageId;
-  readonly uploadedFamily?: LanguageFamily;
-};
-
-type StoredDraftState = Omit<WorkspaceDraftState, "code"> & { readonly code: string | undefined };
-
 // Scoped under contestScope so logout removes in-memory unsaved drafts with the rest of private data.
 const unsavedDraftsKey = (ref: ContestRef) =>
   [...contestQueryKeys.contestScope(ref), "unsavedDrafts"] as const;
@@ -148,6 +140,7 @@ const useDraftStorage = (contestRef: ContestRef) => {
   type UnsavedDraftMap = Readonly<Record<string, ProblemDraft>>;
   const { queryClient } = useContestApp();
   const cacheKey = useMemo(() => unsavedDraftsKey(contestRef), [contestRef]);
+  // Keep unsaved drafts in the cache even when no workspace is mounted. Logout clears the scope.
   useQuery<UnsavedDraftMap>({ queryKey: cacheKey, queryFn: skipToken, gcTime: Infinity });
 
   const readDraft = (key: string): null | ProblemDraft => {
@@ -175,88 +168,95 @@ const useDraftStorage = (contestRef: ContestRef) => {
   return { persistDraft, readDraft };
 };
 
+const draftWithLanguage = (code: string, id: LanguageId | undefined): ProblemDraft => ({
+  code,
+  ...(id !== undefined && { languageId: id }),
+});
+
 export const useProblemDraft = (
   contestRef: ContestRef,
   draftKey: string,
 ): {
-  readonly draft: StoredDraftState;
+  readonly draft: null | ProblemDraft;
   readonly setCode: (code: string) => void;
   /** Replaces the draft with an uploaded file, clearing any earlier pending family unless set. */
-  readonly replaceWithUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
+  readonly replaceWithUpload: (upload: ProblemDraft) => void;
   readonly setLanguageId: (id: LanguageId, template: string) => void;
   /** Ends the wait of an uploaded file for the language list; `id` is the resolved language. */
   readonly settleUpload: (id: LanguageId | undefined) => void;
 } => {
   type PendingPersist = { readonly key: string; readonly draft: ProblemDraft };
-  type DraftState = StoredDraftState & { readonly pending?: PendingPersist };
+  type LoadedDraft = {
+    readonly key: string;
+    readonly draft: null | ProblemDraft;
+    readonly pending?: PendingPersist;
+  };
+
   const { persistDraft, readDraft } = useDraftStorage(contestRef);
-  const [draft, setDraft] = useState<DraftState>({ key: "", code: undefined });
+  const [loaded, setLoaded] = useState<LoadedDraft>({ key: "", draft: null });
   const persistedRef = useRef<null | PendingPersist>(null);
 
-  if (draftKey.length > 0 && draft.key !== draftKey) {
-    setDraft({
-      code: undefined,
-      ...readDraft(draftKey),
+  if (draftKey.length > 0 && loaded.key !== draftKey) {
+    setLoaded({
       key: draftKey,
-      ...(draft.pending !== undefined && { pending: draft.pending }),
+      draft: readDraft(draftKey),
+      // A batched edit and navigation still need to save the edit under the previous key.
+      ...(loaded.pending !== undefined && { pending: loaded.pending }),
     });
   }
 
   useLayoutEffect(() => {
-    const pending = draft.pending;
+    const pending = loaded.pending;
     if (pending === undefined || persistedRef.current === pending) {
       return;
     }
     persistedRef.current = pending;
     persistDraft(pending.key, pending.draft);
-  }, [draft.pending, persistDraft]);
+  }, [loaded.pending, persistDraft]);
 
-  const update = (
-    targetKey: string,
-    change: (prev: Omit<StoredDraftState, "key">) => ProblemDraft,
-  ): void => {
-    setDraft((prev) => {
-      if (prev.key !== targetKey) {
+  const update = (change: (prev: null | ProblemDraft) => null | ProblemDraft): void => {
+    setLoaded((prev) => {
+      // Ignore handlers from a workspace that has already switched problems.
+      if (prev.key !== draftKey) {
         return prev;
       }
-      const { key, pending: _pending, ...rest } = prev;
-      const next = change(rest);
+      const draft = change(prev.draft);
+      if (draft === null) {
+        return prev;
+      }
       return {
-        ...next,
-        key,
-        ...(key.length > 0 && { pending: { key, draft: next } }),
+        key: draftKey,
+        draft,
+        ...(draftKey.length > 0 && { pending: { key: draftKey, draft } }),
       };
     });
   };
 
-  const { pending: _pending, ...publicDraft } = draft;
   return {
-    draft: publicDraft,
+    draft: loaded.draft,
     setCode: (code) => {
-      update(draftKey, ({ isStarter: _isStarter, ...prev }) => ({ ...prev, code }));
-    },
-    replaceWithUpload: (targetKey, upload) => {
-      update(targetKey, ({ languageId: previousId }) => {
-        const resolvedId = upload.languageId ?? previousId;
-        return {
-          code: upload.code,
-          ...(resolvedId !== undefined && { languageId: resolvedId }),
-          ...(upload.uploadedFamily !== undefined && { uploadedFamily: upload.uploadedFamily }),
-        };
+      update((prev) => {
+        const { isStarter: _isStarter, ...rest } = prev ?? { code };
+        return { ...rest, code };
       });
     },
+    replaceWithUpload: (upload) => {
+      update((prev) => ({
+        ...draftWithLanguage(upload.code, upload.languageId ?? prev?.languageId),
+        ...(upload.uploadedFamily !== undefined && { uploadedFamily: upload.uploadedFamily }),
+      }));
+    },
     setLanguageId: (id, template) => {
-      update(draftKey, ({ code, isStarter }) =>
-        code === undefined || isStarter === true
+      update((prev) =>
+        prev === null || prev.isStarter === true
           ? { code: template, languageId: id, isStarter: true }
-          : { code, languageId: id },
+          : { code: prev.code, languageId: id },
       );
     },
     settleUpload: (id) => {
-      update(draftKey, ({ code = "", languageId: previousId }) => {
-        const settledId = id ?? previousId;
-        return { code, ...(settledId !== undefined && { languageId: settledId }) };
-      });
+      update((prev) =>
+        prev === null ? null : draftWithLanguage(prev.code, id ?? prev.languageId),
+      );
     },
   };
 };
