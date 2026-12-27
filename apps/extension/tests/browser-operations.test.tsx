@@ -6,7 +6,9 @@ import { AccessButton } from "../src/permissions/access-button.tsx";
 import { BrowserOperations } from "../src/permissions/browser-operations.tsx";
 import { AutoOpenToggle } from "../src/popup/auto-open-toggle.tsx";
 
-const { request, sendMessage } = vi.hoisted(() => ({
+const { request, sendMessage, addListener, get } = vi.hoisted(() => ({
+  addListener: vi.fn<(listen: (changes: object) => void) => void>(),
+  get: vi.fn<() => Promise<object>>().mockResolvedValue({}),
   request: vi.fn<() => Promise<boolean>>(),
   sendMessage: vi.fn<() => Promise<unknown>>(),
 }));
@@ -22,12 +24,13 @@ vi.mock("@wxt-dev/browser", () => {
         onRemoved: event,
       },
       runtime: { getManifest: () => ({}), sendMessage },
-      storage: { local: { get: async () => await Promise.resolve({}), onChanged: event } },
+      storage: { local: { get, onChanged: { addListener, removeListener: vi.fn() } } },
     },
   };
 });
 
 vi.mock("@better-judge/ui", async () => ({
+  // eslint-disable-next-line import-x/no-relative-packages -- Exercise the real panel without loading the editor and runner in jsdom.
   ...(await import("../../../packages/ui/src/kit/feedback/error-panel.tsx")),
   Button: "button",
 }));
@@ -90,4 +93,21 @@ test("a failed setting write leaves the confirmed checkbox unchanged", async () 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("quota");
   expect(toggle.checked).toBe(false);
+});
+
+test("an unrelated storage change does not refresh site preferences", async () => {
+  render(
+    <BrowserOperations>
+      <AutoOpenToggle pattern="https://judge.example/*" />
+    </BrowserOperations>,
+  );
+  const toggle = await screen.findByRole<HTMLInputElement>("checkbox");
+  await waitFor(() => {
+    expect(toggle.disabled).toBe(false);
+  });
+  const listener = addListener.mock.calls.at(-1)?.[0];
+  expect(listener).toBeDefined();
+  get.mockClear();
+  listener?.({ draft: {} });
+  expect(get).not.toHaveBeenCalled();
 });
