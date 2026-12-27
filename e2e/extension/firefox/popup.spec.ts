@@ -83,8 +83,8 @@ for (const answer of ["allow", "refuse"] as const) {
   }) => {
     const local = judge.replace("127.0.0.1", "localhost");
     await openPopup(firefox, extensionUrl, local);
-    await expect.poll(async () => await popupText(firefox)).toContain(`Контест ${full.id}`);
-    expect(await popupText(firefox)).toContain(new URL(local).host);
+    await expect.poll(async () => await popupText(firefox)).toContain(full.name);
+    expect(await popupText(firefox)).toContain(new URL(local).hostname);
     // The button is at the bottom of the popup.
     await clickBrowser(firefox, "browser.webextension-popup-browser", 36);
 
@@ -102,6 +102,16 @@ for (const answer of ["allow", "refuse"] as const) {
       .poll(async () => await appTabs(firefox))
       .toEqual(answer === "allow" ? [expected, expected] : [expected]);
 
+    if (answer === "refuse") {
+      if ((await popupText(firefox)) === "") {
+        await clickBrowser(firefox, `#${WIDGET}-BAP`);
+      }
+      await expect.poll(async () => await popupText(firefox)).toContain("Доступ не выдан");
+      expect(await popupText(firefox)).toContain("Попробовать снова");
+      await clickBrowser(firefox, "browser.webextension-popup-browser", 36);
+      await clickBrowser(firefox, `${PROMPT} .popup-notification-primary-button`);
+      await expect.poll(async () => await appTabs(firefox)).toEqual([expected, expected]);
+    }
     await firefox.run("await browser.permissions.remove({ origins: ['http://localhost/*'] });");
     await expect.poll(async () => await bannerHosts(firefox)).not.toContain("localhost");
     await expect.poll(firefox.text).toContain(`Нет доступа к ${new URL(local).host}`);

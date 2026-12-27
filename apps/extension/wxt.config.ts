@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
 
-import { createManifest } from "./manifest.ts";
+import { createManifest, E2E_COURSE_ORIGIN } from "./manifest.ts";
 
 const isE2e = process.env["WXT_E2E"] === "1";
 
@@ -33,5 +33,7 @@ export default defineConfig({
   vite: () => ({
     plugins: [react(), tailwindcss()],
     worker: { format: "es" },
+    // The adapter of the course site takes any other origin only in the test build.
+    define: { COURSE_TEST_ORIGIN: isE2e ? JSON.stringify(E2E_COURSE_ORIGIN) : "undefined" },
   }),
 });

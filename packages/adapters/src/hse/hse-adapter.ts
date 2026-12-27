@@ -77,6 +77,8 @@ const groupKey = (origin: string, user: UserIdentity) =>
 const createGroupCache = ({ describeError, logger }: Reporting) => {
   const groups = new Map<string, SessionGroup>();
   return {
+    refresh: async (instance: InstanceRef, user: UserIdentity) =>
+      (await groups.get(groupKey(instance.origin, user))?.refresh()) ?? false,
     isExpired: (instance: InstanceRef, user: UserIdentity) =>
       groups.get(groupKey(instance.origin, user))?.isExpired() ?? false,
     get: (context: AdapterContext, candidates: readonly string[]): SessionGroup | undefined => {
@@ -103,6 +105,8 @@ const createGroupCache = ({ describeError, logger }: Reporting) => {
 
 export type HseAdapter = SiteAdapter & {
   readonly catalog: NonNullable<SiteAdapter["catalog"]>;
+  /** Refresh an expired group, also reporting changes from a manual retry. */
+  readonly refreshGroup: (instance: InstanceRef, user: UserIdentity) => Promise<boolean>;
   readonly isGroupExpired: (instance: InstanceRef, user: UserIdentity) => boolean;
   /** The title on the course page, or `null` if the page does not list the contest. Rejects if it cannot be read. */
   readonly loadTitle: (
@@ -152,6 +156,7 @@ export function createHseAdapter({
       const published = await titles.load({ instance, transport }, signal);
       return published.find(({ ref }) => ref.contestId === contestId)?.title ?? null;
     },
+    refreshGroup: groups.refresh,
     isGroupExpired: (instance: InstanceRef, user: UserIdentity) => groups.isExpired(instance, user),
   });
 }

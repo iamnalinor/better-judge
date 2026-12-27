@@ -116,7 +116,9 @@ async function resolveGroup(
 
 export type SessionGroup = {
   readonly isExpired: () => boolean;
-  /** The group page, or `null` when there is none for any reason. Decorations fall back to the judge's data. */
+  /** Whether another feature should reread the group after a timer or a manual retry. */
+  readonly refresh: () => Promise<boolean>;
+  /** Decorations may use the last known page during an outage. */
   readonly load: (signal?: AbortSignal) => Promise<GroupPage | null>;
   /** The group page, or `null` only when no page lists the student. Rejects when a page is unavailable. */
   readonly loadPublished: (signal?: AbortSignal) => Promise<GroupPage | null>;
@@ -133,28 +135,86 @@ type GroupLookup = {
 const canKeep = (result: GroupResult): boolean =>
   result.kind === "absent" || (result.kind === "found" && result.page.partial !== true);
 
+const FIRST_RETRY_MS = 60_000;
+
+const retryLimit = (error: unknown, now: number): number =>
+  isProviderError(error) ? Math.max(error.retryAt ?? 0, now + (error.retryAfterMs ?? 0)) : 0;
+
+/** Automatic retries back off. Explicit reads may retry sooner unless the server forbids it. */
+const groupCache = () => {
+  let previous: GroupResult | undefined;
+  let failure: Extract<GroupResult, { kind: "failed" }> | undefined;
+  let nextAttemptAt = Infinity;
+  let retryAt = 0;
+  let delay = FIRST_RETRY_MS;
+  let isChanged = false;
+  const remember = (result: GroupResult): void => {
+    const now = Date.now();
+    if (result.kind === "failed") {
+      failure = result;
+      retryAt = retryLimit(result.error, now);
+      nextAttemptAt = Math.max(now + delay, retryAt);
+      return;
+    }
+    isChanged ||= previous !== undefined || failure !== undefined;
+    failure = undefined;
+    previous = result;
+    delay = FIRST_RETRY_MS;
+    nextAttemptAt = now + (canKeep(result) ? GROUP_PAGE_TTL_MS : FIRST_RETRY_MS);
+  };
+  return {
+    remember,
+    isExpired: () => Date.now() >= nextAttemptAt,
+    advanceRetry: () => {
+      if (failure !== undefined) {
+        delay = Math.min(delay * 2, GROUP_PAGE_TTL_MS);
+      }
+    },
+    cached: () => {
+      if (failure !== undefined) {
+        return Date.now() < retryAt ? failure : undefined;
+      }
+      return previous !== undefined && canKeep(previous) && Date.now() < nextAttemptAt
+        ? previous
+        : undefined;
+    },
+    fallback: () => (previous?.kind === "found" ? previous.page : null),
+    takeChange: () => {
+      const isValue = isChanged;
+      isChanged = false;
+      return isValue;
+    },
+  };
+};
+
+const publishedPage = (result: GroupResult): GroupPage | null => {
+  if (result.kind === "failed") {
+    throw result.error;
+  }
+  return result.kind === "found" ? result.page : null;
+};
+
 export function loadSessionGroup(lookup: GroupLookup): SessionGroup {
   type PendingGroup = {
     readonly controller: AbortController;
     readonly result: Promise<GroupResult>;
     readers: number;
   };
-  let settled: undefined | { readonly result: GroupResult; readonly expiresAt: number };
+  const cache = groupCache();
   let pending: PendingGroup | undefined;
 
   const settle = async (signal: AbortSignal) => {
     const result = await resolveGroup(lookup, signal);
     signal.throwIfAborted();
-    if (canKeep(result)) {
-      settled = { result, expiresAt: Date.now() + GROUP_PAGE_TTL_MS };
-    }
+    cache.remember(result);
     return result;
   };
 
   const read = async (signal?: AbortSignal): Promise<GroupResult> => {
     signal?.throwIfAborted();
-    if (settled !== undefined && Date.now() < settled.expiresAt) {
-      return settled.result;
+    const cached = cache.cached();
+    if (cached !== undefined) {
+      return cached;
     }
 
     if (pending === undefined) {
@@ -178,17 +238,18 @@ export function loadSessionGroup(lookup: GroupLookup): SessionGroup {
     }
   };
   return {
-    isExpired: () => settled !== undefined && Date.now() >= settled.expiresAt,
+    isExpired: cache.isExpired,
+    refresh: async () => {
+      if (cache.isExpired()) {
+        cache.advanceRetry();
+        publishedPage(await read());
+      }
+      return cache.takeChange();
+    },
     load: async (signal) => {
       const result = await read(signal);
-      return result.kind === "found" ? result.page : null;
+      return result.kind === "found" ? result.page : cache.fallback();
     },
-    loadPublished: async (signal) => {
-      const result = await read(signal);
-      if (result.kind === "failed") {
-        throw result.error;
-      }
-      return result.kind === "found" ? result.page : null;
-    },
+    loadPublished: async (signal) => publishedPage(await read(signal)),
   };
 }

@@ -44,6 +44,8 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
 
   test.each([
     ["action", { action: {} }],
+    ["options_ui", { options_ui: { page: "missing.html", open_in_tab: true } }],
+    ["options_ui", { options_ui: { page: "options.html", open_in_tab: false } }],
     ["background", { background: {} }],
     ["background", { background: { service_worker: "missing.js", scripts: ["missing.js"] } }],
     // eslint-disable-next-line sonarjs/no-clear-text-protocols -- The wide access that the check must reject.
@@ -62,7 +64,11 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
 
 test("reports missing entrypoint files in an unpacked build", () => {
   expect(entrypointProblems(import.meta.dirname)).toEqual(
-    expect.arrayContaining(["popup.html is missing", "background.js is missing"]),
+    expect.arrayContaining([
+      "options.html is missing",
+      "popup.html is missing",
+      "background.js is missing",
+    ]),
   );
 });
 
@@ -148,6 +154,7 @@ test("extension public directory ships both store locales", () => {
 
 describe("remote code", () => {
   test.each([
+    "http://127.0.0.1:8090/hse/",
     '<script src="https://example.com/a.js">',
     '<script src = "https://example.com/a.js">',
     '<link href = "HTTPS://example.com/style.css">',

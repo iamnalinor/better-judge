@@ -18,6 +18,9 @@ const sandboxPolicy = (html: string): string => {
 /** Hosts of the local eJudge stands. `localhost` stays optional to test the permission request. */
 export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
 
+/** Test server with synthetic course pages, see `e2e/extension/course-site.ts`. */
+export const E2E_COURSE_ORIGIN = "http://127.0.0.1:8090";
+
 const chromeOnly = (): UserManifest => ({
   minimum_chrome_version: "130",
   sandbox: { pages: ["bj/runner/sandbox.html"] },
@@ -67,5 +70,6 @@ export const createManifest = (
     default_title: "Better Judge",
     default_icon: { 16: "icon/16.png", 32: "icon/32.png" },
   },
+  options_ui: { page: "options.html", open_in_tab: true },
   ...(browser === "chrome" ? chromeOnly() : firefoxOnly()),
 });

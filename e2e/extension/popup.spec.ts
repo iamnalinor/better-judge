@@ -9,7 +9,8 @@ test("the popup opens the contest of the active tab", async ({ background, conte
   const page = await context.newPage();
   await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
   const popup = await openPopup(context, background, page);
-  await expect.poll(popup.text).toContain(`Контест ${full.id}`);
+  await expect.poll(popup.text).toContain(`Контест ${full.id} на ${new URL(judge).host}`);
+  expect(await popup.text()).toContain(full.name);
   await popup.picture("popup");
   const opened = context.waitForEvent("page");
   await popup.click();
@@ -17,26 +18,75 @@ test("the popup opens the contest of the active tab", async ({ background, conte
   await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
 });
 
-test("the popup offers contest.solutions on other pages", async ({
+test("the popup asks for an address on other pages", async ({ background, context, judge }) => {
+  const page = await context.newPage();
+  await page.goto(`${judge}/`);
+  await expect(page.locator("better-judge-banner")).toHaveCount(0);
+  const popup = await openPopup(context, background, page);
+  await expect.poll(popup.text).toContain("Страница не похожа на eJudge");
+  await popup.picture("popup-unknown");
+});
+
+test("the popup leads from a jury page to the participant page", async ({
   background,
   context,
   judge,
 }) => {
   const page = await context.newPage();
-  await page.goto(`${judge}/`);
-  await expect(page.locator("better-judge-banner")).toHaveCount(0);
+  await page.goto(`${judge}/cgi-bin/new-master?contest_id=${full.id}`);
   const popup = await openPopup(context, background, page);
-  await expect.poll(popup.text).toContain("Контест не найден");
-  await popup.picture("popup-no-contest");
+  await expect.poll(popup.text).toContain("Это страница жюри");
   const opened = context.waitForEvent("page");
   await popup.click();
-  const app = await opened;
-  await expect(app).toHaveURL(
-    (url) =>
-      url.pathname === "/app.html" &&
-      url.searchParams.get("server") === "https://contest.solutions/cgi-bin/new-client" &&
-      !url.searchParams.has("contest"),
-  );
+  const participant = await opened;
+  await expect(participant.locator("better-judge-banner")).toBeVisible();
+  expect(participant.url()).toBe(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
+});
+
+test("a closed banner stays closed in its tab only", async ({
+  background: _ready,
+  context,
+  judge,
+}) => {
+  const address = `${judge}/cgi-bin/new-client?contest_id=${full.id}`;
+  const page = await context.newPage();
+  await page.goto(address);
+  const banner = page.locator("better-judge-banner");
+  const box = await banner.boundingBox();
+  if (box === null) {
+    throw new Error("Missing banner");
+  }
+  await page.mouse.click(box.x + box.width - 22, box.y + box.height / 2);
+  await expect(banner).toHaveCount(0);
+  await page.reload();
+  const other = await context.newPage();
+  await other.goto(address);
+  await expect(other.locator("better-judge-banner")).toBeVisible();
+  await expect(banner).toHaveCount(0);
+});
+
+test("the settings switch the banner off and on in open tabs", async ({
+  background,
+  context,
+  judge,
+}) => {
+  const page = await context.newPage();
+  await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
+  const banner = page.locator("better-judge-banner");
+  await expect(banner).toBeVisible();
+  const popup = await openPopup(context, background, page);
+  await expect.poll(popup.text).toContain(full.name);
+  const opened = context.waitForEvent("page");
+  await popup.settings();
+  const settings = await opened;
+  await expect(settings).toHaveURL(/\/options\.html$/u);
+  const toggle = settings.getByRole("checkbox", { name: "Показывать баннер на http://127.0.0.1" });
+  // The box follows the storage, so its state changes a moment after the click.
+  await toggle.click();
+  await expect(banner).toHaveCount(0);
+  await page.reload();
+  await toggle.click();
+  await expect(banner).toBeVisible();
 });
 
 test("the banner keeps the contest number after sign-in on the judge", async ({

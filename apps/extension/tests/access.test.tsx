@@ -7,40 +7,42 @@ import { AppRoot } from "../src/app/app-root.tsx";
 import { appSearch, parseAppAddress } from "../src/domain/app-address.ts";
 import { PopupView } from "../src/popup/popup-view.tsx";
 
-const { contains, executeScript, query, request, sendMessage, set, remove, onRemoved } = vi.hoisted(
-  () => ({
-    onRemoved: vi.fn<(handler: () => void) => void>(),
-    sendMessage: vi.fn(),
-    set: vi.fn(),
-    remove: vi.fn(),
-    contains: vi.fn<() => Promise<boolean>>(),
-    executeScript: vi.fn(),
-    query: vi.fn(),
-    request: vi.fn<() => Promise<boolean>>(),
-  }),
-);
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  create: vi.fn(),
+  openOptionsPage: vi.fn(),
+  onChange: vi.fn<(handler: () => void) => void>(),
+  sendMessage: vi.fn(),
+  set: vi.fn(),
+  remove: vi.fn(),
+  contains: vi.fn<() => Promise<boolean>>(),
+  executeScript: vi.fn(),
+  query: vi.fn(),
+  request: vi.fn<() => Promise<boolean>>(),
+}));
 
 vi.mock("@wxt-dev/browser", () => {
-  const change = { addListener: vi.fn(), removeListener: vi.fn() };
+  const change = { addListener: api.onChange, removeListener: vi.fn() };
   return {
     browser: {
       permissions: {
-        contains,
-        request,
+        contains: api.contains,
+        request: api.request,
         onAdded: change,
-        onRemoved: { ...change, addListener: onRemoved },
+        onRemoved: change,
       },
-      scripting: { executeScript },
-      tabs: { query },
-      runtime: { sendMessage },
-      storage: { session: { set, remove } },
+      scripting: { executeScript: api.executeScript },
+      tabs: { query: api.query, create: api.create },
+      runtime: { sendMessage: api.sendMessage, openOptionsPage: api.openOptionsPage },
+      storage: { session: { set: api.set, remove: api.remove, get: api.get } },
     },
   };
 });
 vi.mock("../src/app/judge-screens.tsx", () => ({ JudgeScreens: () => <form>Login</form> }));
 
 beforeEach(() => {
-  sendMessage.mockResolvedValue(true);
+  api.get.mockResolvedValue({});
+  api.sendMessage.mockResolvedValue(true);
 });
 
 afterEach(() => {
@@ -56,79 +58,95 @@ const search = (origin: string) =>
 
 test.each(["app", "popup"])("%s stops before permissions and login on plain HTTP", async (view) => {
   const origin = "http://judge.example:8080";
-  contains.mockResolvedValue(true);
+  api.contains.mockResolvedValue(true);
   if (view === "app") {
     render(<AppRoot parsed={parseAppAddress(`${search(origin)}&SID=secret`)} />);
   } else {
-    query.mockResolvedValue([{ id: 4, url: `${origin}/cgi-bin/new-client?SID=secret` }]);
-    executeScript.mockResolvedValue([{ result: search(origin) }]);
+    api.query.mockResolvedValue([{ id: 4, url: `${origin}/cgi-bin/new-client?SID=secret` }]);
+    api.executeScript.mockResolvedValue([
+      { result: { kind: "contest", name: "", search: search(origin) } },
+    ]);
     render(<PopupView />);
   }
   const link = await screen.findByRole("link", { name: "Вернуться обратно" });
   expect(link.getAttribute("href")).toBe(`${origin}/cgi-bin/new-client?contest_id=7`);
   expect(link.parentElement?.textContent).toBe("Не можем открыть этот сайт. Вернуться обратно");
   expect(screen.getByRole("heading").textContent).toBe("У judge.example:8080 нет HTTPS");
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Разрешить|Открыть/u })).toBeNull();
   expect(screen.queryByText("Login")).toBeNull();
-  expect(contains).not.toHaveBeenCalled();
-  expect(request).not.toHaveBeenCalled();
+  expect(api.contains).not.toHaveBeenCalled();
+  expect(api.request).not.toHaveBeenCalled();
 });
 
 test("the return link retains the registration path but discards the original session", async () => {
   const origin = "http://judge.example";
   const registration = `${origin}/cgi-bin/new-register`;
-  query.mockResolvedValue([{ id: 4, url: `${registration}?SID=secret&contest_id=7#EJSID=secret` }]);
-  executeScript.mockResolvedValue([{ result: search(origin) }]);
+  api.query.mockResolvedValue([
+    { id: 4, url: `${registration}?SID=secret&contest_id=7#EJSID=secret` },
+  ]);
+  api.executeScript.mockResolvedValue([
+    { result: { kind: "contest", name: "", search: search(origin) } },
+  ]);
   render(<PopupView />);
   const link = await screen.findByRole("link", { name: "Вернуться обратно" });
   expect(link.getAttribute("href")).toBe(`${registration}?contest_id=7`);
-  expect(contains).not.toHaveBeenCalled();
+  expect(api.contains).not.toHaveBeenCalled();
 });
 
 test.each(["http://localhost", "http://127.0.0.1", "http://[::1]", "https://judge.example"])(
   "the connected judge %s can show the login form",
   async (origin) => {
-    contains.mockResolvedValue(true);
+    api.contains.mockResolvedValue(true);
     render(<AppRoot parsed={parseAppAddress(search(origin))} />);
     expect(await screen.findByText("Login")).toBeDefined();
   },
 );
 
 test("an unverified deep link cannot offer a host permission", async () => {
-  contains.mockResolvedValue(false);
+  api.contains.mockResolvedValue(false);
   render(<AppRoot parsed={parseAppAddress(search("https://judge.example"))} />);
   await screen.findByText("Нет доступа к judge.example");
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Разрешить|Открыть/u })).toBeNull();
 });
 
 const failures: Record<string, (error: Error) => void> = {
+  intent: (error) => {
+    api.get.mockRejectedValue(error);
+  },
+  settings: (error) => {
+    api.openOptionsPage.mockRejectedValue(error);
+  },
+  page: (error) => {
+    api.query.mockResolvedValue([{ id: 1, url: "about:blank" }]);
+    api.create.mockRejectedValue(error);
+  },
   query: (error) => {
-    query.mockRejectedValue(error);
+    api.query.mockRejectedValue(error);
   },
   inject: (error) => {
-    executeScript.mockRejectedValue(error);
+    api.executeScript.mockRejectedValue(error);
   },
   script: (error) => {
-    executeScript.mockResolvedValue([{ error }]);
+    api.executeScript.mockResolvedValue([{ error }]);
   },
   "plain script": ({ message }) => {
-    executeScript.mockResolvedValue([{ error: { message } }]);
+    api.executeScript.mockResolvedValue([{ error: { message } }]);
   },
   contains: (error) => {
-    contains.mockRejectedValue(error);
+    api.contains.mockRejectedValue(error);
   },
   request: (error) => {
-    request.mockRejectedValue(error);
+    api.request.mockRejectedValue(error);
   },
   save: (error) => {
-    set.mockRejectedValue(error);
-    request.mockResolvedValue(true);
+    api.set.mockRejectedValue(error);
+    api.request.mockResolvedValue(true);
   },
   open: ({ message }) => {
-    sendMessage.mockResolvedValueOnce(true).mockResolvedValue({ error: message });
+    api.sendMessage.mockResolvedValueOnce(true).mockResolvedValue({ error: message });
   },
   background: ({ message }) => {
-    sendMessage.mockResolvedValue({ error: message });
+    api.sendMessage.mockResolvedValue({ error: message });
   },
 };
 
@@ -140,9 +158,11 @@ test.each(Object.entries(failures))(
     const error = new Error(
       `${reason} https://judge.example/client?SID=private password=secret token=private EJSID=secret\nCookie: abc=private\nAuthorization: Bearer private`,
     );
-    query.mockResolvedValue([{ id: 1 }]);
-    executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
-    contains.mockResolvedValue(stage === "open");
+    api.query.mockResolvedValue([{ id: 1 }]);
+    api.executeScript.mockResolvedValue([
+      { result: { kind: "contest", name: "", search: search("https://judge.example") } },
+    ]);
+    api.contains.mockResolvedValue(stage === "open");
     fail(error);
     render(
       stage === "contains" ? (
@@ -151,6 +171,13 @@ test.each(Object.entries(failures))(
         <PopupView />
       ),
     );
+    if (stage === "page" || stage === "settings") {
+      await user.click(
+        await screen.findByRole("button", {
+          name: stage === "page" ? "Открыть contest.solutions" : "Настройки",
+        }),
+      );
+    }
     if (["open", "request", "save"].includes(stage)) {
       await user.click(
         await screen.findByRole("button", {
@@ -159,6 +186,7 @@ test.each(Object.entries(failures))(
       );
     }
     const alert = await screen.findByRole("alert");
+    expect(api.remove).toHaveBeenCalledTimes(stage === "request" ? 1 : 0);
     const text = alert.querySelector("code")?.textContent;
     expect(text).toContain(reason);
     expect(text).not.toMatch(/secret|private/u);
@@ -168,32 +196,57 @@ test.each(Object.entries(failures))(
 );
 
 test("a page of the browser itself is not a failure", async () => {
-  query.mockResolvedValue([{ id: 1, url: "chrome://extensions/" }]);
-  executeScript.mockRejectedValue(new Error("Cannot access a chrome:// URL"));
+  api.query.mockResolvedValue([{ id: 1, url: "chrome://extensions/" }]);
+  api.executeScript.mockRejectedValue(new Error("Cannot access a chrome:// URL"));
   render(<PopupView />);
-  await screen.findByText("Контест не найден");
+  await screen.findByText("Здесь нет контеста");
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(executeScript).not.toHaveBeenCalled();
+  expect(api.executeScript).not.toHaveBeenCalled();
+});
+
+test("a failed write stays visible after access was granted and the prompt unmounted", async () => {
+  const user = userEvent.setup();
+  const saved = Promise.withResolvers<undefined>();
+  api.set.mockReturnValueOnce(saved.promise);
+  api.request.mockResolvedValue(true);
+  api.contains.mockResolvedValueOnce(false).mockResolvedValue(true);
+  api.query.mockResolvedValue([{ id: 1 }]);
+  api.executeScript.mockResolvedValue([
+    { result: { kind: "contest", name: "", search: search("https://judge.example:8443") } },
+  ]);
+  render(<PopupView />);
+  const button = await screen.findByRole("button", { name: "Разрешить и открыть" });
+  expect(screen.getByText(/разреши/u).textContent).toMatch(/https:\/\/judge\.example$/u);
+  await user.click(button);
+  await act(async () => {
+    api.onChange.mock.calls[0]?.[0]?.();
+    await Promise.resolve();
+  });
+  await screen.findByRole("button", { name: "Открыть в Better Judge" });
+  saved.reject(new Error("Session write failed"));
+  expect((await screen.findByRole("alert")).textContent).toContain("Session write failed");
 });
 
 test("a refusal is distinct from a request failure and clears its own intent", async () => {
   const user = userEvent.setup();
-  query.mockResolvedValue([{ id: 1 }]);
-  executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
-  contains.mockResolvedValue(false);
-  request.mockResolvedValue(false);
+  api.query.mockResolvedValue([{ id: 1 }]);
+  api.executeScript.mockResolvedValue([
+    { result: { kind: "contest", name: "", search: search("https://judge.example") } },
+  ]);
+  api.contains.mockResolvedValue(false);
+  api.request.mockResolvedValue(false);
   render(<PopupView />);
   await user.click(await screen.findByRole("button", { name: "Разрешить и открыть" }));
   await screen.findByText("Доступ не выдан");
-  expect(remove).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^connection-intent:/u));
+  expect(api.remove).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^connection-intent:/u));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("an older permission check cannot restore access after revocation", async () => {
   const previous = Promise.withResolvers<boolean>();
-  contains.mockReturnValueOnce(previous.promise).mockResolvedValue(false);
+  api.contains.mockReturnValueOnce(previous.promise).mockResolvedValue(false);
   render(<AppRoot parsed={parseAppAddress(search("https://judge.example"))} />);
-  const notify = onRemoved.mock.calls[0]?.[0];
+  const notify = api.onChange.mock.calls[0]?.[0];
   await act(async () => {
     notify?.();
     await Promise.resolve();
@@ -205,3 +258,42 @@ test("an older permission check cannot restore access after revocation", async (
   });
   expect(screen.queryByText("Login")).toBeNull();
 });
+
+test.each([1, 2])("a closed prompt belongs to tab %i only", async (tabId) => {
+  const origin = "https://judge.example";
+  api.query.mockResolvedValue([{ id: 1 }]);
+  api.executeScript.mockResolvedValue([
+    { result: { kind: "contest", name: "", search: search(origin) } },
+  ]);
+  api.contains.mockResolvedValue(false);
+  api.get.mockResolvedValue({
+    "connection-intent:old": { tabId, search: search(origin), expiresAt: Date.now() + 10_000 },
+  });
+  render(<PopupView />);
+  const button = await screen.findByRole("button", {
+    name: tabId === 1 ? "Попробовать снова" : "Разрешить и открыть",
+  });
+  expect(document.activeElement).toBe(button);
+  expect(Boolean(screen.queryByText("Доступ не выдан"))).toBe(tabId === 1);
+});
+
+test.each(["jury", "manual"])(
+  "blocks insecure %s navigation before opening a tab",
+  async (kind) => {
+    const user = userEvent.setup();
+    const url = "http://judge.example/new-client?contest_id=7&SID=secret";
+    api.query.mockResolvedValue([{ id: 1 }]);
+    api.executeScript.mockResolvedValue([{ result: kind === "jury" ? { kind, url } : null }]);
+    render(<PopupView />);
+    if (kind === "manual") {
+      const input = await screen.findByRole("textbox");
+      await user.type(input, url);
+      await user.keyboard("{Enter}");
+    }
+    await screen.findByText("У judge.example нет HTTPS");
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.contains).not.toHaveBeenCalled();
+    expect(api.request).not.toHaveBeenCalled();
+    expect(screen.getByRole("link").getAttribute("href")).toBe(url.split("&", 1)[0]);
+  },
+);

@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { createContext, use, useEffect, useState } from "react";
 import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
 
 import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-shell";
 import {
   ContestAppProvider,
   contestHref,
+  describeUiError,
+  ErrorPanel,
+  errorPanelSummary,
   installClassicScrollbarFade,
   LoginView,
   useContestApp,
@@ -12,14 +15,27 @@ import {
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
-import { createJudgeApp } from "./create-judge-app.ts";
+import { ContestList } from "./contest-list.tsx";
+import { useCourse } from "./course.ts";
+import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 
 const routerAdapter = reactRouterAdapter("");
 
+const CourseContext = createContext<CoursePages | null>(null);
+
 const Shell = () => {
   const { contestId } = useParams<{ contestId?: string }>();
+  const course = use(CourseContext);
+  if (course === null) {
+    throw new Error("Missing CourseContext");
+  }
+  const { title, failure } = useCourse(course, contestId);
+  const copy = failure === undefined ? undefined : describeUiError(failure);
   return (
-    <AppFrame contestId={contestId}>
+    <AppFrame contestId={contestId} contestTitle={title}>
+      {copy !== undefined && (
+        <ErrorPanel compact summary={errorPanelSummary(copy)} title={copy.title} />
+      )}
       {contestId === undefined ? (
         <Outlet />
       ) : (
@@ -36,7 +52,11 @@ const Login = () => {
   const { instance } = useContestApp();
   return (
     <LoginView
-      footnote={<span className="text-footnote text-muted">Вход на {judgeHost(instance)}</span>}
+      footnote={
+        <span className="text-footnote wrap-anywhere text-muted">
+          Вход на {judgeHost(instance)}
+        </span>
+      }
     />
   );
 };
@@ -48,7 +68,7 @@ const createRouter = ({ contestId }: JudgeAddress) => {
     history.replaceState(null, "", `#${contestHref.problem("", contestId)}`);
   }
   return createHashRouter(
-    createContestRoutes({ layout: Shell, login: Login }).map((route) => ({
+    createContestRoutes({ layout: Shell, login: Login, contests: ContestList }).map((route) => ({
       ...route,
       ErrorBoundary: ShellError,
     })),
@@ -57,14 +77,15 @@ const createRouter = ({ contestId }: JudgeAddress) => {
 
 export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) => {
   const [screens, setScreens] = useState<{
+    readonly course: CoursePages;
     readonly app: ReturnType<typeof createJudgeApp>["app"];
     readonly router: ReturnType<typeof createRouter>;
   }>();
   useEffect(() => {
-    const { app, dispose } = createJudgeApp(address.instance);
+    const { app, course, dispose } = createJudgeApp(address.instance);
     const router = createRouter(address);
     // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
-    setScreens({ app, router });
+    setScreens({ app, course, router });
     return () => {
       router.dispose();
       dispose();
@@ -74,10 +95,12 @@ export const JudgeScreens = ({ address }: { readonly address: JudgeAddress }) =>
   if (screens === undefined) {
     return null;
   }
-  const { app, router } = screens;
+  const { app, course, router } = screens;
   return (
     <ContestAppProvider app={app} router={routerAdapter}>
-      <RouterProvider router={router} />
+      <CourseContext value={course}>
+        <RouterProvider router={router} />
+      </CourseContext>
     </ContestAppProvider>
   );
 };

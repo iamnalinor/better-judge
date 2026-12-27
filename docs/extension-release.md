@@ -37,6 +37,7 @@ apps/extension/scripts/pack-sources.sh better-judge-sources.zip
 ## Отправить
 
 1. **Chrome.** Зарегистрируйся в [панели разработчика](https://chrome.google.com/webstore/devconsole), оплати разовый взнос и включи двухэтапную проверку. Загрузи `better-judge-<версия>-chrome.zip`, заполни карточку (доступны локали `ru` и `en`), раздел Privacy practices и вкладку **Test instructions** (адрес нашего стенда eJudge, тестовый аккаунт и шаги проверки).
+   До отправки посмотри, предупреждает ли панель о долгой проверке из-за необязательного доступа ко всем сайтам. Если да, замени его в манифесте списком известных серверов eJudge.
 2. **Firefox.** Открой [Developer Hub](https://addons.mozilla.org/developers/), выбери публикацию на сайте и загрузи `better-judge-<версия>-firefox.zip`. На вопрос об исходниках ответь «да» и приложи `better-judge-sources.zip`. На странице **Describe Add-on** отметь наличие политики конфиденциальности и вставь текст из [privacy.md](privacy.md), выбери лицензию (`PolyForm Noncommercial 1.0.0`, текст из [LICENSE](../LICENSE)), а в закрытые **Notes for Reviewers** вставь заметки из [store/review.md](../apps/extension/store/review.md) вместе с адресом стенда, тестовым аккаунтом и шагами входа, запуска теста и отправки решения.
 
 Chrome [обычно проверяет несколько дней, иногда до нескольких недель](https://developer.chrome.com/docs/webstore/review-process). Если ответа нет больше трёх недель, напиши в поддержку. При ошибке в опубликованной версии выпусти исправление с новым номером (в AMO также доступен откат версии в Developer Hub).

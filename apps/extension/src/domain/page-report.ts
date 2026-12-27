@@ -1,0 +1,35 @@
+import { parseAppAddress } from "./app-address.ts";
+import { type JudgeAddress, participantPageUrl } from "./judge-address.ts";
+import { isRecord } from "./messages.ts";
+
+/** What `detect.js` says about the active tab. `null` means the page is not eJudge. */
+export type PageReport =
+  | null
+  | { readonly kind: "contest"; readonly name: string; readonly search: string }
+  | { readonly kind: "jury"; readonly url: string };
+
+export type ActivePage =
+  | { readonly kind: "contest"; readonly address: JudgeAddress; readonly name: string }
+  /** `url` leads to the participant page of the same contest. */
+  | { readonly kind: "jury"; readonly url: string }
+  /** Pages closed to extensions: for good or until they load. */
+  | { readonly kind: "loading" }
+  | { readonly kind: "system" }
+  | { readonly kind: "unknown" };
+
+/** The report comes from a page, so its addresses are checked like any other input. */
+export const parsePageReport = (report: unknown): ActivePage => {
+  if (!isRecord(report)) {
+    return { kind: "unknown" };
+  }
+  const { kind, name, search, url } = report;
+  if (kind === "contest" && typeof search === "string" && typeof name === "string") {
+    const parsed = parseAppAddress(search);
+    return parsed.kind === "ok"
+      ? { kind: "contest", address: parsed.address, name }
+      : { kind: "unknown" };
+  }
+  const participantUrl =
+    kind === "jury" && typeof url === "string" ? participantPageUrl(url) : undefined;
+  return participantUrl === undefined ? { kind: "unknown" } : { kind: "jury", url: participantUrl };
+};

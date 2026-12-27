@@ -50,6 +50,11 @@ test("opens a contest from the banner and gets a verdict", async ({
     .first()
     .click();
   await expect(app.locator('iframe[src$="/bj/runner/sandbox.html"]')).toBeAttached();
+  // Each Python test gets a new sandbox, and none is left after the last one.
+  await expect(async () => {
+    const sandbox = app.frames().find((frame) => frame.url().endsWith("/bj/runner/sandbox.html"));
+    expect(await sandbox?.evaluate(sandboxAccess)).toEqual(ISOLATED);
+  }).toPass({ timeout: 40_000 });
   const output = app.getByRole("tabpanel", { name: "Вывод запуска" });
   await expect(
     output
@@ -57,11 +62,6 @@ test("opens a contest from the banner and gets a verdict", async ({
       .or(output.locator('.bj-vtext[data-v="OK"]'))
       .first(),
   ).toBeVisible({ timeout: 40_000 });
-  const sandbox = app.frames().find((frame) => frame.url().endsWith("/bj/runner/sandbox.html"));
-  if (sandbox === undefined) {
-    throw new Error("Missing runner sandbox");
-  }
-  expect(await sandbox.evaluate(sandboxAccess)).toEqual(ISOLATED);
   await picture(app, "workspace");
 
   let writes = 0;

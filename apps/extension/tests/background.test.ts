@@ -4,6 +4,7 @@ import { BANNER_SCRIPT_ID } from "../src/background/banner-registration.ts";
 import { updateIconRules } from "../src/background/contest-icon.ts";
 import { startBackground } from "../src/background/start-background.ts";
 import { appSearch } from "../src/domain/app-address.ts";
+import { setBannerHidden } from "../src/domain/hidden-banners.ts";
 import { INTENT_TTL_MS, saveIntent } from "../src/storage/connection-intent.ts";
 import { createFakeBrowser, EXTENSION_URL } from "./support/fake-browser.ts";
 
@@ -15,11 +16,14 @@ const address = {
 const message = { type: "open-app", search: appSearch(address) };
 const appUrl = `${EXTENSION_URL}/app.html${appSearch(address)}`;
 
-const start = () => {
-  const browser = createFakeBrowser();
-  vi.spyOn(browser.api.scripting, "executeScript").mockResolvedValue([
-    { result: appSearch(address) },
-  ]);
+const start = (origins?: readonly string[]) => {
+  const browser = createFakeBrowser(origins);
+  const execute = browser.api.scripting.executeScript;
+  vi.spyOn(browser.api.scripting, "executeScript").mockImplementation(async (injection) =>
+    injection.files?.[0] === "/detect.js"
+      ? [{ result: { kind: "contest", name: "", search: appSearch(address) } }]
+      : await execute(injection),
+  );
   startBackground(browser.api);
   const takeFailure = () => {
     const respond = vi.fn();
@@ -52,6 +56,7 @@ test("attaches every listener in the first turn, so events can wake the backgrou
     api.runtime.onMessage,
     api.runtime.onStartup,
     api.storage.session.onChanged,
+    api.storage.local.onChanged,
   ]) {
     expect(event.listeners).toHaveLength(1);
   }
@@ -102,6 +107,7 @@ describe("banner registration", () => {
 
   test("notifies injected scripts even when a revoked tab has no visible URL", async () => {
     const { api } = start();
+    vi.spyOn(api.tabs, "query").mockResolvedValue([{ id: 1 }]);
     const send = vi.spyOn(api.tabs, "sendMessage");
     api.permissions.onRemoved.emit({ origins: [PATTERN] });
     await settle();
@@ -117,6 +123,74 @@ describe("banner registration", () => {
     expect(takeFailure()).toEqual({ error: "Error: busy" });
     expect(takeFailure()).toBe(true);
     expect(scripts.size).toBe(1);
+  });
+});
+
+describe("open tabs", () => {
+  const client = "https://judge.example/cgi-bin/new-client?contest_id=1";
+  test("get the banner without a reload when the extension is installed", async () => {
+    const { api, injected, takeFailure, tabs } = start([PATTERN]);
+    tabs.push(
+      { id: 1, url: client },
+      { id: 2, url: "https://judge.example/news" },
+      { id: 3 },
+      { id: 4, url: client, discarded: true },
+    );
+    vi.spyOn(api.scripting, "executeScript").mockRejectedValueOnce(new Error("Injection failed"));
+    api.runtime.onInstalled.emit();
+    await settle();
+    expect(injected).toEqual([]);
+    expect(takeFailure()).toEqual({ error: "Error: Injection failed" });
+    api.permissions.onAdded.emit();
+    await settle();
+    expect(injected).toEqual([{ tabId: 1, script: "/banner.js" }]);
+    expect(takeFailure()).toBe(true);
+  });
+
+  test("reports a script error returned alongside a successful injection", async () => {
+    const { api, injected, tabs, takeFailure } = start([PATTERN]);
+    tabs.push({ id: 1, url: client }, { id: 2, url: client });
+    vi.mocked(api.scripting.executeScript).mockResolvedValueOnce([
+      { error: { message: "Banner failed" } },
+    ]);
+    api.runtime.onStartup.emit();
+    await settle();
+    expect(injected).toEqual([{ tabId: 2, script: "/banner.js" }]);
+    expect(takeFailure()).toEqual({ error: "Error: Banner failed" });
+  });
+
+  test("never checks access for an insecure tab or a stored insecure address", async () => {
+    const { api, tabs, session } = start();
+    const hasAccess = vi.spyOn(api.permissions, "contains");
+    tabs.push({ id: 1, url: client.replace("https:", "http:") });
+    const instance = { ...address.instance, origin: "http://judge.example" };
+    await saveIntent(api, { address: { instance }, tabId: 1 });
+    api.runtime.onStartup.emit();
+    await settle();
+    expect(hasAccess).not.toHaveBeenCalled();
+    expect(session.size).toBe(0);
+  });
+
+  test("lose the banner when the user switches it off and get it back", async () => {
+    const { api, injected, scripts, tabs } = start([PATTERN]);
+    tabs.push({ id: 1, url: client });
+    await setBannerHidden(api, PATTERN, true);
+    await settle();
+    expect(injected).toEqual([{ tabId: 1, script: "removeBanner" }]);
+    expect(scripts.get(BANNER_SCRIPT_ID)?.excludeMatches).toEqual([PATTERN]);
+    await setBannerHidden(api, PATTERN, false);
+    await settle();
+    expect(injected.at(-1)).toEqual({ tabId: 1, script: "/banner.js" });
+    expect(scripts.get(BANNER_SCRIPT_ID)?.excludeMatches).toEqual([]);
+  });
+
+  test("lose the banner with the access, even while a click keeps the tab open", async () => {
+    const { api, injected, origins, tabs } = start([PATTERN]);
+    tabs.push({ id: 1, url: client });
+    origins.clear();
+    api.permissions.onRemoved.emit({});
+    await settle();
+    expect(injected).toEqual([{ tabId: 1, script: "removeBanner" }]);
   });
 });
 
@@ -204,7 +278,13 @@ describe("connection intent", () => {
         vi.spyOn(api.tabs, "get").mockResolvedValue({ url: "https://other.example/" });
       } else {
         vi.mocked(api.scripting.executeScript).mockResolvedValue([
-          { result: appSearch({ ...address, contestId: "9" }) },
+          {
+            result: {
+              kind: "contest",
+              name: "",
+              search: appSearch({ ...address, contestId: "9" }),
+            },
+          },
         ]);
       }
       origins.add(PATTERN);

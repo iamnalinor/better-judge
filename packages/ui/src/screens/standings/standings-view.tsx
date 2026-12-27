@@ -196,7 +196,13 @@ const StandingsBody = ({
   return (
     <main
       className="mx-auto w-full px-4 pt-10 pb-24 sm:px-6 sm:pt-14"
-      style={{ "--place-w": `${layout.placeWidth}px`, maxWidth: layout.maxWidth } as CSSProperties}
+      style={
+        {
+          "--penalty-w": `${layout.penaltyWidth}px`,
+          "--place-w": `${layout.placeWidth}px`,
+          maxWidth: layout.maxWidth,
+        } as CSSProperties
+      }
     >
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink">Результаты</h1>

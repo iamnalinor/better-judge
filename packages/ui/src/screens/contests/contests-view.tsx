@@ -1,4 +1,4 @@
-import { type JSX, useEffect } from "react";
+import { type JSX, type ReactNode, useEffect } from "react";
 
 import type { ContestSummary } from "@better-judge/contract";
 
@@ -23,6 +23,7 @@ import { type ContestPreview, useAccountPreviews } from "./use-account-previews.
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
+  readonly catalogRecovery?: (error: unknown) => ReactNode;
 };
 
 const useCatalogRedirect = ({
@@ -76,7 +77,8 @@ const useCatalogScreen = (defaultContestId?: string) => {
     isCatalogUnavailable,
     requiresAccountLogin,
   });
-  return { accountUser, catalogQuery, isCatalogUnavailable, redirect };
+  const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
+  return { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect };
 };
 
 const ContestsCatalogBody = ({
@@ -106,10 +108,12 @@ const ContestsCatalogBody = ({
 };
 
 /** Contest catalog screen with contextual entry when the provider has no catalog. */
-export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
-  const { accountUser, catalogQuery, isCatalogUnavailable, redirect } =
+export const ContestsView = ({
+  defaultContestId,
+  catalogRecovery,
+}: ContestsViewProps): JSX.Element | null => {
+  const { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
-  const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
   const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
   const now = useNow(contests.length > 0, 60_000);
   const failure = useRetainedFailure(catalogQuery, accountUser?.id);
@@ -128,11 +132,14 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
   }
   if (failure !== undefined) {
     return (
-      <PageQueryError
-        error={failure.error}
-        isRetrying={catalogQuery.isFetching}
-        onRetry={async () => await catalogQuery.refetch()}
-      />
+      <>
+        <PageQueryError
+          error={failure.error}
+          isRetrying={catalogQuery.isFetching}
+          onRetry={async () => await catalogQuery.refetch()}
+        />
+        {accountUser !== undefined && catalogRecovery?.(failure.error)}
+      </>
     );
   }
   if (catalogQuery.isPending) {

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { showBanner } from "../src/page/banner.ts";
-import { readJudgePage } from "../src/page/judge-page.ts";
+import { readJudgePage, readJuryPage } from "../src/page/judge-page.ts";
 
 const CLIENT = "https://judge.example/cgi-bin/new-client";
 const instance = { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" };
@@ -12,6 +12,7 @@ const createPage = (title: string, body: string) => {
   page.body.innerHTML = body;
   return page;
 };
+const at = (left: number, top: number) => new DOMRect(left, top, 200, 50);
 const signIn = (name: string) =>
   createPage(
     `User login page [${name}]`,
@@ -81,6 +82,38 @@ describe("judge page", () => {
   });
 });
 
+describe("jury page", () => {
+  const JURY = "https://judge.example/cgi-bin/new-master";
+  const juryPage = createPage(
+    "Administrator [?, 4]: Login page",
+    `<form method="post"><input type="text" name="contest_id" value="4">
+      <input name="login"><input type="password" name="password"></form>`,
+  );
+  test("leads to the participant page of the same contest", () => {
+    expect(readJuryPage(juryPage, JURY)).toBe(`${CLIENT}?contest_id=4`);
+    expect(readJudgePage(juryPage, JURY, memory)).toBeUndefined();
+  });
+
+  test("does not copy the session", () => {
+    const page = createPage("admin", `<a href="${JURY}?SID=0123&amp;action=2">Main</a>`);
+    expect(readJuryPage(page, `${JURY}.cgi?SID=0123&action=2`)).toBe(`${CLIENT}.cgi`);
+  });
+
+  test("ignores other sites on the same path", () => {
+    expect(readJuryPage(createPage("CRM", "<p>Hello</p>"), JURY)).toBeUndefined();
+    expect(
+      readJuryPage(createPage("CRM", '<input name="contest_id" value="4">'), JURY),
+    ).toBeUndefined();
+    const foreign = createPage(
+      "CRM",
+      '<a href="https://other.example/new-judge?SID=1&amp;action=2">Admin</a>',
+    );
+    expect(readJuryPage(foreign, JURY)).toBeUndefined();
+    expect(readJuryPage(juryPage, CLIENT)).toBeUndefined();
+    expect(readJuryPage(juryPage, `${JURY}?contest_id=5`)).toBeUndefined();
+  });
+});
+
 describe("banner", () => {
   test("keeps its content in a closed shadow root and appears once", () => {
     const page = signIn("Graphs");
@@ -93,10 +126,67 @@ describe("banner", () => {
     expect(page.body.textContent).not.toContain("Better Judge");
   });
 
+  test("moves away from the sign-in form", () => {
+    const page = createPage("Login [Graphs]", '<form><input type="password"></form>');
+    const form = page.querySelector("form");
+    const spies = [
+      vi.spyOn(form ?? page.body, "getBoundingClientRect").mockReturnValue(at(150, 700)),
+      vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockReturnValueOnce(at(200, 720))
+        .mockReturnValueOnce(at(16, 720))
+        .mockReturnValue(at(200, 16)),
+    ];
+    showBanner(page, memory, () => undefined);
+    const style = page.querySelector<HTMLElement>("better-judge-banner")?.style;
+    expect([style?.position, style?.top, style?.right]).toEqual(["fixed", "16px", "16px"]);
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+  });
+
   test("stays hidden after it was closed in this tab", () => {
     const page = signIn("Graphs");
     memory.setItem("better-judge:banner-closed", "1");
     showBanner(page, memory, () => undefined);
     expect(page.querySelector("better-judge-banner")).toBeNull();
   });
+});
+
+test("scroll and late layout remeasure only the live banner", async () => {
+  const frame = vi.spyOn(globalThis, "requestAnimationFrame");
+  const form = document.createElement("form");
+  form.innerHTML = '<input type="password">';
+  document.body.append(form);
+  const measure = vi.spyOn(form, "getBoundingClientRect").mockReturnValue(at(150, 700));
+  const banner = showBanner(document, memory, () => undefined);
+  try {
+    await Promise.resolve();
+    const host = document.querySelector<HTMLElement>("better-judge-banner");
+    if (host === null) {
+      throw new Error("Missing banner");
+    }
+    vi.spyOn(host, "getBoundingClientRect")
+      .mockReturnValueOnce(at(200, 720))
+      .mockReturnValueOnce(at(16, 720))
+      .mockReturnValue(at(200, 16));
+    measure.mockClear();
+    globalThis.dispatchEvent(new Event("scroll"));
+    globalThis.dispatchEvent(new Event("resize"));
+    await new Promise<void>((resolve) => {
+      globalThis.requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+    expect(measure).toHaveBeenCalledTimes(3);
+    expect(host.style.top).toBe("16px");
+    banner?.remove();
+    frame.mockClear();
+    globalThis.dispatchEvent(new Event("scroll"));
+    expect(frame).not.toHaveBeenCalled();
+  } finally {
+    banner?.remove();
+    form.remove();
+    frame.mockRestore();
+  }
 });

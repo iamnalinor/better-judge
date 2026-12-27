@@ -1,16 +1,24 @@
-import { type JudgeAddress, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
+import {
+  type JudgeAddress,
+  judgeInstance,
+  parseContestId,
+  participantPageUrl,
+} from "../domain/judge-address.ts";
 
 const MEMORY_KEY = "better-judge:contest";
 const CONTEST_FIELD = 'input[name="contest_id"]';
 
-const hasJudgeMarkup = (page: Document, url: URL): boolean => {
-  const hasLogin = [...page.forms].some(
+const hasLoginForm = (page: Document, field: string): boolean =>
+  [...page.forms].some(
     (form) =>
       form.method === "post" &&
-      form.querySelector('input[type="hidden"][name="contest_id"]') !== null &&
+      form.querySelector(field) !== null &&
       form.querySelector('input[name="login"]') !== null &&
       form.querySelector('input[type="password"][name="password"]') !== null,
   );
+
+const hasJudgeMarkup = (page: Document, url: URL): boolean => {
+  const hasLogin = hasLoginForm(page, 'input[type="hidden"][name="contest_id"]');
   if (hasLogin) {
     return true;
   }
@@ -32,11 +40,24 @@ const hasJudgeMarkup = (page: Document, url: URL): boolean => {
   );
 };
 
+const JURY_PATH = /\/new-(?:judge|master)(?:\.cgi)?$/u;
+const hasJuryMarkup = (page: Document, url: URL): boolean =>
+  hasLoginForm(page, CONTEST_FIELD) ||
+  [...page.querySelectorAll("a[href]")].some((link) => {
+    const target = URL.parse(link.getAttribute("href") ?? "", url);
+    return (
+      target?.origin === url.origin &&
+      JURY_PATH.test(target.pathname) &&
+      target.searchParams.has("SID") &&
+      target.searchParams.has("action")
+    );
+  });
+
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type Seen = { readonly contestId: string; readonly entry: string; readonly name: string };
 
 /** eJudge puts the contest name in brackets: `login [Name]: section`. */
-const contestName = (title: string): string => {
+export const contestName = (title: string): string => {
   const start = title.indexOf("[");
   const end = title.lastIndexOf("]");
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
@@ -86,9 +107,8 @@ export const readJudgePage = (
   memory: Memory,
 ): JudgeAddress | undefined => {
   const url = new URL(href);
-  const path = url.pathname.replace(/\/new-register(\.cgi)?$/u, "/new-client$1");
-  const instance = parseEntryUrl(`${url.origin}${path}`);
-  if (instance === undefined || !hasJudgeMarkup(page, url)) {
+  const instance = judgeInstance(url);
+  if (instance === undefined || JURY_PATH.test(url.pathname) || !hasJudgeMarkup(page, url)) {
     return undefined;
   }
   const entry = `${instance.origin}${instance.entryPath}`;
@@ -102,4 +122,18 @@ export const readJudgePage = (
   }
   const contestId = visible ?? (name === "" ? undefined : recall(memory, entry, name));
   return { instance, ...(contestId !== undefined && { contestId }) };
+};
+
+/** Recognizes a jury page of eJudge and returns the participant page of the same contest. */
+export const readJuryPage = (page: Document, href: string): string | undefined => {
+  const url = new URL(href);
+  if (!JURY_PATH.test(url.pathname) || !hasJuryMarkup(page, url)) {
+    return undefined;
+  }
+  const contestId = visibleContestId(page, url);
+  if (contestId === null) {
+    return undefined;
+  }
+  const query = contestId === undefined ? "" : `?contest_id=${contestId}`;
+  return participantPageUrl(`${url.origin}${url.pathname}${query}`);
 };

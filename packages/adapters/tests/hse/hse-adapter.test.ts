@@ -979,3 +979,59 @@ test("shows the transport's own explanation before its code", async () => {
     userMessage: "Сервер закрыл соединение",
   });
 });
+
+test("the first failure schedules a retry and later failures preserve the last variant", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    const pages: Record<string, PageResponse> = { "/hse/261/": { status: 503 } };
+    const { adapter, context, session, requestPaths } = setup(pages);
+    const view = adapter.decorate(session, context);
+    const hasRefreshed = async () => await adapter.refreshGroup(instance, user);
+    expect(await hasRefreshed()).toBe(false);
+    expect(requestPaths()).toEqual([]);
+    expect(await view.variant?.load()).toEqual(allIds);
+    now.mockReturnValue(59_999);
+    expect(await hasRefreshed()).toBe(false);
+    now.mockReturnValue(60_000);
+    await expect(hasRefreshed()).rejects.toMatchObject({ httpStatus: 503 });
+    delete pages["/hse/261/"];
+    now.mockReturnValue(179_999);
+    expect(await hasRefreshed()).toBe(false);
+    now.mockReturnValue(180_000);
+    expect(await hasRefreshed()).toBe(true);
+    expect(await view.variant?.load()).toEqual(["1", "3"]);
+    expect(await hasRefreshed()).toBe(false);
+    now.mockReturnValue(4_000_000);
+    pages["/hse/261/"] = { status: 503 };
+    expect(await view.variant?.load()).toEqual(["1", "3"]);
+    await expect(view.standings?.isAvailable?.()).rejects.toMatchObject({ httpStatus: 503 });
+    delete pages["/hse/261/"];
+    await view.standings?.isAvailable?.();
+    expect(await hasRefreshed()).toBe(true);
+  } finally {
+    now.mockRestore();
+  }
+});
+
+test("respects the server retry time even for a manual group read", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    const pages: Record<string, PageResponse> = {
+      "/hse/261/": providerError({ kind: "rateLimited", retryable: false }, null, {
+        retryAt: 120_000,
+      }),
+    };
+    const { adapter, context, session, requestPaths } = setup(pages);
+    const view = adapter.decorate(session, context);
+    await view.variant?.load();
+    delete pages["/hse/261/"];
+    now.mockReturnValue(90_000);
+    expect(await adapter.refreshGroup(instance, user)).toBe(false);
+    expect(await view.variant?.load()).toEqual(allIds);
+    expect(requestPaths()).toHaveLength(2);
+    now.mockReturnValue(120_000);
+    expect(await adapter.refreshGroup(instance, user)).toBe(true);
+  } finally {
+    now.mockRestore();
+  }
+});

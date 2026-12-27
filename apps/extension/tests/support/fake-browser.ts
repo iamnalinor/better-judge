@@ -29,6 +29,10 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const session = new Map<string, unknown>();
   const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
   const scripts = new Map<string, Script>();
+  const local = new Map<string, unknown>();
+  const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
+  const injected: { tabId: number; script: string }[] = [];
+  const onLocalChanged = createEvent<[object]>();
   const opened: string[] = [];
   const calls: string[] = [];
   const store = (script: Script | undefined, shouldExist: boolean) => {
@@ -56,9 +60,16 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       onStartup: createEvent<[]>(),
     },
     scripting: {
-      executeScript: async (_injection: {
+      executeScript: async (injection: {
+        files?: string[];
+        func?: (tag: string) => void;
         target: { tabId: number };
-      }): Promise<{ result: string }[]> => await reply([]),
+      }) => {
+        await Promise.resolve();
+        const script = injection.files?.join(" ") ?? injection.func?.name ?? "";
+        injected.push({ tabId: injection.target.tabId, script });
+        return [] as { result?: unknown; error?: unknown }[];
+      },
       getRegisteredContentScripts: async ({ ids }: { ids: string[] }) =>
         await reply([...scripts.values()].filter(({ id }) => ids.includes(id))),
       registerContentScripts: async ([script]: Script[]) => {
@@ -80,6 +91,17 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     storage: {
+      local: {
+        get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
+        onChanged: onLocalChanged,
+        set: async (items: Record<string, unknown>) => {
+          await Promise.resolve();
+          for (const [key, value] of Object.entries(items)) {
+            local.set(key, value);
+          }
+          onLocalChanged.emit(items);
+        },
+      },
       session: {
         onChanged,
         get: async () => await reply(Object.fromEntries(session)),
@@ -97,7 +119,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     tabs: {
-      query: async () => await reply([{ id: 1 }]),
+      query: async () => await reply(tabs),
       sendMessage: async (_id: number, _message: object) => await reply<unknown>(undefined),
       get: async (_id: number) => await reply({ url: "https://judge.example/cgi-bin/new-client" }),
       create: async ({ url }: { url: string }) => {
@@ -106,5 +128,5 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
   } satisfies BackgroundApi;
-  return { api, calls, opened, origins, scripts, session };
+  return { api, calls, injected, opened, origins, scripts, session, tabs };
 };

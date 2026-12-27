@@ -13,6 +13,7 @@ const REMOTE_CODE: readonly (readonly [string, RegExp])[] = [
   ["remote importScripts", /\bimportScripts\s*\(\s*["'`]\/\//u],
   ["remote worker", /\bWorker\s*\(\s*["'`]\/\//u],
   ["remote style", /@import\s*["']\/\//u],
+  ["address of a test server", /\b127\.0\.0\.1:8090\b/u],
   ["remote resource in CSS", /\burl\(\s*["']?\/\//u],
 ];
 
