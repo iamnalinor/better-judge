@@ -86,3 +86,15 @@ test("the popup keeps a newer theme change while its first read is pending", asy
   expect(document.documentElement.dataset["theme"]).toBe("light");
   expect(localStorage.getItem(THEME_KEY)).toBeNull();
 });
+
+test("the popup receives the cause of an initial storage failure", async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  history.replaceState(null, "", "/app.html?server=https://judge.test/new-client");
+  isFrameAllowed.mockResolvedValue(true);
+  get.mockRejectedValueOnce(new Error("storage blocked"));
+  await import("../src/entrypoints/app/main.tsx");
+  await vi.waitFor(() => {
+    expect(sendMessage).toHaveBeenCalledWith({type: "startup-error",error: "storage.local.get: Error: storage blocked"});
+    expect(notifyPage).toHaveBeenCalledWith(expect.anything(), "better-judge:failed");
+  });
+});

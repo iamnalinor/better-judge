@@ -42,10 +42,10 @@ const report = (failure: string | undefined): void => {
   );
 };
 
-const fail = (error?: unknown): void => {
+const fail = (error?: unknown, operation = "app.html"): void => {
   if (isEmbedded && parsed.kind === "ok") {
     if (error !== undefined) {
-      void reportStartupError("app.html", error);
+      void reportStartupError(operation, error);
     }
     notifyPage(parsed.address, "better-judge:failed");
   }
@@ -54,13 +54,13 @@ const fail = (error?: unknown): void => {
   }
 
   if (!isEmbedded) {
-    report(diagnostic("app.html", error));
+    report(diagnostic(operation, error));
   }
 };
 const outlet = document.createElement("div");
 container.before(outlet);
 const diagnostics = createRoot(outlet);
-const root = createRoot(container, { onUncaughtError: fail });
+const root = createRoot(container, { onUncaughtError: (error) => { fail(error); } });
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
   const local = await openAppStorage(browser, {
@@ -77,6 +77,7 @@ const installStorage = async (): Promise<void> => {
   if (theme === "dark" || theme === "light") {
     document.documentElement.dataset["theme"] = theme;
   }
+
 };
 
 const start = async (): Promise<void> => {
@@ -88,11 +89,16 @@ const start = async (): Promise<void> => {
       return;
     }
     const filled = await takeFilledLogin(parsed.address);
-    await installStorage();
     takeLogin = createOnce(filled);
-    connectToPage(parsed.address);
-  } else {
+  }
+  try {
     await installStorage();
+  } catch (error) {
+    fail(error, "storage.local.get");
+    return;
+  }
+  if (isEmbedded && parsed.kind === "ok") {
+    connectToPage(parsed.address);
   }
   root.render(
     <StrictMode>
