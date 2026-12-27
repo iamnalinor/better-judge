@@ -3,12 +3,12 @@ import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 /** Reconstruct only the public contest URL, never the query or fragment from the judge. */
 export const HttpsRequired = ({
   address: { instance, contestId },
-  target = "_top",
+  originalPath,
 }: {
   readonly address: JudgeAddress;
-  readonly target?: "_blank" | "_top";
+  readonly originalPath?: string;
 }) => {
-  const page = new URL(instance.entryPath, instance.origin);
+  const page = new URL(originalPath ?? instance.entryPath, instance.origin);
   if (contestId !== undefined) {
     page.searchParams.set("contest_id", contestId);
   }
@@ -21,7 +21,7 @@ export const HttpsRequired = ({
           className="text-def underline underline-offset-2"
           href={page.href}
           rel="noreferrer"
-          target={target}
+          target={originalPath === undefined ? "_top" : "_blank"}
         >
           Вернуться обратно
         </a>

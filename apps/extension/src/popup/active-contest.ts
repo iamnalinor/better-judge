@@ -14,7 +14,9 @@ export type ActiveTabApi = {
     readonly query: (query: {
       active: boolean;
       currentWindow: boolean;
-    }) => Promise<readonly { readonly id?: number | undefined }[]>;
+    }) => Promise<
+      readonly { readonly id?: number | undefined; readonly url?: string | undefined }[]
+    >;
   };
 };
 
@@ -34,12 +36,23 @@ export const detectContest = async (
   return parsed?.kind === "ok" ? parsed.address : undefined;
 };
 
+export type ActiveContest = Intent & { readonly originalPath: string };
+
 /** Looks for a contest in the active tab, which `activeTab` opens for the popup. */
-export const findActiveContest = async (api: ActiveTabApi): Promise<Intent | undefined> => {
+export const findActiveContest = async (api: ActiveTabApi): Promise<ActiveContest | undefined> => {
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined) {
     return undefined;
   }
   const address = await detectContest(api, tab.id);
-  return address === undefined ? undefined : { address, tabId: tab.id };
+  if (address === undefined) {
+    return undefined;
+  }
+  // The participant program also handles contests detected on the registration page.
+  const source = URL.parse(tab.url ?? "");
+  const { entryPath, origin } = address.instance;
+  const registration = entryPath.replace(/\/new-client(\.cgi)?$/u, "/new-register$1");
+  const originalPath =
+    source?.origin === origin && source.pathname === registration ? registration : entryPath;
+  return { address, tabId: tab.id, originalPath };
 };

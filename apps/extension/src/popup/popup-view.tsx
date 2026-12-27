@@ -14,7 +14,7 @@ import { AccessButton } from "../permissions/access-button.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { type Intent, saveIntent } from "../storage/connection-intent.ts";
-import { findActiveContest } from "./active-contest.ts";
+import { type ActiveContest, findActiveContest } from "./active-contest.ts";
 
 const openApp = async (address: JudgeAddress): Promise<void> => {
   const message: ExtensionMessage = { type: "open-app", search: appSearch(address) };
@@ -131,7 +131,7 @@ const NoContest = () => (
 export const PopupView = () => {
   const [backgroundFailure, setBackgroundFailure] = useState<string>();
   const [found, setFound] = useState<
-    undefined | "searching" | Intent | { readonly failed: string }
+    undefined | "searching" | ActiveContest | { readonly failed: string }
   >("searching");
   useEffect(() => {
     const search = async (): Promise<void> => {
@@ -169,7 +169,7 @@ export const PopupView = () => {
       {typeof found === "object" &&
         "address" in found &&
         (isInsecureUrl(new URL(found.address.instance.origin)) ? (
-          <HttpsRequired address={found.address} target="_blank" />
+          <HttpsRequired address={found.address} originalPath={found.originalPath} />
         ) : (
           <FoundContest page={found} />
         ))}

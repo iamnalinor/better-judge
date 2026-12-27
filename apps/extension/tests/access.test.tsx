@@ -66,6 +66,17 @@ test.each(["app", "popup"])("%s stops before permissions and login on plain HTTP
   expect(request).not.toHaveBeenCalled();
 });
 
+test("the return link retains the registration path but discards the original session", async () => {
+  const origin = "http://judge.example";
+  const registration = `${origin}/cgi-bin/new-register`;
+  query.mockResolvedValue([{ id: 4, url: `${registration}?SID=secret&contest_id=7#EJSID=secret` }]);
+  executeScript.mockResolvedValue([{ result: search(origin) }]);
+  render(<PopupView />);
+  const link = await screen.findByRole("link", { name: "Вернуться обратно" });
+  expect(link.getAttribute("href")).toBe(`${registration}?contest_id=7`);
+  expect(contains).not.toHaveBeenCalled();
+});
+
 test.each(["http://localhost", "http://127.0.0.1", "http://[::1]", "https://judge.example"])(
   "the connected judge %s can show the login form",
   async (origin) => {
