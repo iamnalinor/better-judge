@@ -115,7 +115,7 @@ const useWorkspaceLanguages = (
     availableLanguages.find((item) => item.id === draftLanguage) ?? availableLanguages[0];
   // Resolved while rendering, so the default language is never on screen or submitted for the file.
   const uploadMatch =
-    availableLanguages.length > 0 && uploadedFamily !== undefined
+    uploadedFamily !== undefined && availableLanguages.length > 0
       ? resolveUploadLanguage(availableLanguages, draftedLanguage, uploadedFamily)
       : undefined;
   const selectedLanguage =

@@ -1,7 +1,6 @@
-import { type JSX, StrictMode } from "react";
-
 import { onlineManager } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
+import { type JSX, StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 

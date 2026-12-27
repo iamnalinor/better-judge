@@ -70,7 +70,7 @@ const sniffFamily = (content: string): LanguageFamily | null => {
 /** The language family of an uploaded file: by extension, or by its content for .h and .txt. */
 export const detectLanguageFamily = (fileName: string, content: string): LanguageFamily | null => {
   const dot = fileName.lastIndexOf(".");
-  if (dot < 0) {
+  if (dot === -1) {
     return null;
   }
   const extension = fileName.slice(dot + 1).toLowerCase();
