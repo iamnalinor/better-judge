@@ -2,6 +2,7 @@ import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { ActivePage } from "../domain/page-report.ts";
 
 import { type DetectionApi, detectPage } from "../detect-page.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
 
 export type ActiveTabApi = DetectionApi & {
   readonly tabs: {
@@ -54,7 +55,12 @@ const originalPathFor = (
 };
 
 export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
-  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  let tab;
+  try {
+    [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  } catch (error) {
+    throw new Error(diagnostic("tabs.query", error));
+  }
   const source = URL.parse(tab?.url ?? "");
   if (tab?.id === undefined || (source !== null && isRestricted(source))) {
     return { kind: "system" };
@@ -62,7 +68,13 @@ export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
   if (tab.status === "loading") {
     return { kind: "loading" };
   }
-  const page = await (source === null ? hiddenPage(api, tab.id) : detectPage(api, tab.id));
+  let page;
+  try {
+    page = await (source === null ? hiddenPage(api, tab.id) : detectPage(api, tab.id));
+  } catch (error) {
+    const host = source === null ? "" : ` (${source.host})`;
+    throw new Error(diagnostic(`scripting.executeScript${host}`, error));
+  }
   return page.kind === "contest"
     ? { ...page, originalPath: originalPathFor(source, page.address) }
     : page;

@@ -1,7 +1,7 @@
 import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { safeDiagnostic } from "@better-judge/transport-ext";
+import { diagnostic } from "../domain/diagnostic.ts";
 import { Button } from "@better-judge/ui";
 
 import type { FoundPage } from "./active-contest.ts";
@@ -47,7 +47,7 @@ const useRefusal = (page: FoundPage) => {
         );
         setIsDenied(denied.length > 0);
       } catch (error) {
-        setIsDenied(safeDiagnostic(error));
+        setIsDenied(diagnostic(`storage.session.get (${judgeHost(page.address.instance)})`, error));
       }
     };
     void check();

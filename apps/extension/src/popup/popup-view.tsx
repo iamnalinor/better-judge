@@ -6,6 +6,7 @@ import { Button, ErrorPanel, Sliders } from "@better-judge/ui";
 
 import { backgroundReply } from "../background-reply.ts";
 import { Brand } from "../brand.tsx";
+import { diagnostic } from "../domain/diagnostic.ts";
 import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { findActivePage, type PopupPage } from "./active-contest.ts";
@@ -72,7 +73,7 @@ const Popup = () => {
       try {
         backgroundReply(await browser.runtime.sendMessage("take-background-error"));
       } catch (error) {
-        setBackgroundFailure(safeDiagnostic(error));
+        setBackgroundFailure(diagnostic("take-background-error",error));
       }
     };
     void readFailure();
@@ -115,7 +116,8 @@ const focusPrimary = (element: HTMLDivElement | null) => {
   }
   const focus = () => {
     if (document.activeElement === document.body) {
-      element.querySelector<HTMLElement>("input,button:not(:disabled),a")?.focus();
+      const primary = element.querySelector<HTMLElement>("[data-primary]");
+      (primary ?? element.querySelector<HTMLElement>("input,button:not(:disabled),a"))?.focus();
     }
   };
   const observer = new MutationObserver(focus);
