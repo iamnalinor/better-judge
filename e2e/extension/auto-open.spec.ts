@@ -226,9 +226,10 @@ test("the popup and the settings switch it for a site", async ({
   judge,
 }) => {
   const url = signInPage(judge);
-  // This host has access, but nobody has agreed to open it automatically.
-  const page = await visit(context, url);
+  // Falling back from a shared address is not an explicit choice to stay on the site.
+  const page = await visit(context, `${judge}/cgi-bin/new-client#/contests/${full.id}`);
   await expectOriginal(page);
+  await expect(page).toHaveURL(url);
   const popup = await openPopup(context, background, page);
   await expect.poll(popup.text).toContain("Открывать автоматически");
   await popup.toggle();
@@ -237,6 +238,8 @@ test("the popup and the settings switch it for a site", async ({
     name: "Открывать автоматически контесты на http://127.0.0.1",
   });
   await expect(toggle).toBeChecked();
+  await page.reload();
+  await expectApp(page);
   await expectApp(await visit(context, url));
   await toggle.click();
   await expect(toggle).not.toBeChecked();
