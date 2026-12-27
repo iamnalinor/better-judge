@@ -32,10 +32,30 @@ const isJudgeTab = (
   return url?.origin === origin && url.pathname === entryPath;
 };
 
+/** Snapshot only writes the background has already accepted from this tab. */
+const trackWrites = (write: Actions["write"]) => {
+  const pending = new Map<Promise<void>, number | undefined>();
+  return async (message: Extract<ParsedMessage, {type:"app-write"|"flush-app"}>, tabId?: number): Promise<void> => {
+    if (message.type === "flush-app") {
+      const tasks = [...pending].filter(([,id])=>id===message.tabId).map(([task])=>task);
+      await Promise.allSettled(tasks);
+      return;
+    }
+    const task = write(message.name, message.value);
+    pending.set(task, tabId);
+    try {
+      await task;
+    } finally {
+      pending.delete(task);
+    }
+  };
+};
+
 export const createAnswer = (
   api: ExtensionApi & { readonly runtime: { readonly getURL: (path: string) => string } },
   actions: Actions,
 ): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
+  const handleWrite = trackWrites(actions.write);
   const hasUpdatedRules = async (origin: string, { tab, url = "" }: Sender): Promise<boolean> => {
     const parsed = parseAppAddress(new URL(url).search);
     if (
@@ -75,8 +95,9 @@ export const createAnswer = (
   };
   return async (message, sender) => {
     switch (message.type) {
+      case "flush-app":
       case "app-write": {
-        await actions.write(message.name, message.value);
+        await handleWrite(message, sender.tab?.id);
         return true;
       }
       case "take-login":

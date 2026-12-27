@@ -14,6 +14,16 @@ export const askToReplaceTab = async (target: TabTarget): Promise<void> => {
 };
 
 export const returnToSite = async (target: TabTarget): Promise<void> => {
+  // A stuck storage backend must not trap a participant inside the app.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 2000);
+  });
+  try {
+    await Promise.race([askBackground({ type: "flush-app", tabId: target.tabId }), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
   await sendTabCommand(browser, target, { type: "return-to-site" });
   window.close();
 };

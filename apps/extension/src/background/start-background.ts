@@ -117,7 +117,7 @@ const isSenderAllowed = (
   { url = "", frameId = 0 }: Sender,
 ): boolean => {
   const popup = api.runtime.getURL("/popup.html");
-  if (type === "finish-connection") {
+  if (type === "finish-connection" || type === "flush-app") {
     return url === popup && frameId === 0;
   }
   if (type === "setting") {

@@ -6,11 +6,13 @@ import { pageState } from "../src/page/document-state.ts";
 import { createReturnUrl, handleTabMessage, offerApp } from "../src/page/judge-tab.ts";
 import { returnToSite } from "../src/popup/open-pages.ts";
 
+const flush = vi.hoisted(()=>vi.fn<()=>Promise<boolean>>().mockResolvedValue(true));
 const hasSent = vi.hoisted(() => vi.fn<(id: number, data: unknown) => Promise<boolean>>());
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     tabs: { sendMessage: hasSent },
     runtime: {
+      sendMessage:flush,
       getURL: () => "about:blank",
       onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
     },
@@ -126,4 +128,19 @@ test("a replacement form cannot be returned as the wrong contest", () => {
   expect(createReturnUrl({ ...address, contestId: "9" })()).toBe(
     `${location.origin}/new-client?contest_id=9#better-judge-return`,
   );
+});
+
+test("manual return waits for accepted writes with a deadline", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(globalThis,"close").mockImplementation(()=>undefined);
+    hasSent.mockClear().mockResolvedValue(true);
+    flush.mockReturnValueOnce(new Promise(()=>undefined));
+    const returning=returnToSite(target);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(hasSent).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    await returning;
+    expect(hasSent).toHaveBeenCalledOnce();
+  } finally {vi.useRealTimers();}
 });
