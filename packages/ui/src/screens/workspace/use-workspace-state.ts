@@ -42,7 +42,7 @@ import { useFileUpload, useSettledUpload } from "./editor-file-upload.tsx";
 import { resolveUploadLanguage } from "./language-detect.ts";
 import { type SidebarResults, useSidebarResults } from "./use-sidebar-results.ts";
 import { entryProblem } from "./workspace-entry.ts";
-import { useMatchesWorkspaceMedia } from "./workspace-viewport.ts";
+import { useIsMediaMatch } from "./workspace-viewport.ts";
 
 export type WorkspaceModel = {
   readonly isDeferred: boolean;
@@ -70,8 +70,7 @@ export type WorkspaceModel = {
   readonly user: undefined | UserIdentity;
 };
 
-export const useIsWideViewport = (): boolean =>
-  useMatchesWorkspaceMedia("(min-width: 1024px)", true);
+export const useIsWideViewport = (): boolean => useIsMediaMatch("(min-width: 1024px)", true);
 
 const filterAllowedLanguages = (
   all: readonly Language[],

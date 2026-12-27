@@ -48,10 +48,9 @@ export const buildDraftKey = (ref: ContestRef, problemId: ProblemId, userId: str
   workspaceKey("draft", ref, problemId, userId);
 
 const storedCode = (code: string, record: Record<string, unknown>): ProblemDraft => {
-  if (record["version"] === undefined && code === LEGACY_PYTHON_STARTER) {
-    return { code: STARTER_TEMPLATES.python, isStarter: true };
-  }
-  return { code, ...(record["isStarter"] === true && { isStarter: true }) };
+  return code === LEGACY_PYTHON_STARTER && record["version"] === undefined
+    ? { code: STARTER_TEMPLATES.python, isStarter: true }
+    : { code, ...(record["isStarter"] === true && { isStarter: true }) };
 };
 
 export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {

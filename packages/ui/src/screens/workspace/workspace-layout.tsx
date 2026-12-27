@@ -16,7 +16,7 @@ import {
 import { useWorkspaceHeight, workspaceBounds } from "./workspace-bounds.ts";
 import { WorkspaceFrame } from "./workspace-frame.tsx";
 import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
-import { useIsClientLayout, useMatchesWorkspaceMedia } from "./workspace-viewport.ts";
+import { useIsClientLayout, useIsMediaMatch } from "./workspace-viewport.ts";
 
 type WorkspacePanesProps = {
   readonly isWide: boolean;
@@ -218,7 +218,7 @@ export const WorkspacePanes = ({
 }: WorkspacePanesProps): JSX.Element => {
   const { dimensions, mainRef } = useWorkspaceHeight(isWide);
   const [listChoice, setListChoice] = useState<boolean>();
-  const isDefaultOpen = useMatchesWorkspaceMedia("(min-width: 1280px)", false);
+  const isDefaultOpen = useIsMediaMatch("(min-width: 1280px)", false);
   const isListOpen = listChoice ?? isDefaultOpen;
   const { split, controls } = useSplitSizes();
   const { maxStatement, maxBottom, maxList, listWidth } = workspaceBounds(

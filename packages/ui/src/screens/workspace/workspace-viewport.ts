@@ -14,7 +14,7 @@ const mediaStore = (query: string, isDefault: boolean) => {
   };
 };
 
-export const useMatchesWorkspaceMedia = (query: string, isDefault: boolean): boolean => {
+export const useIsMediaMatch = (query: string, isDefault: boolean): boolean => {
   const store = useMemo(() => mediaStore(query, isDefault), [query, isDefault]);
   return useSyncExternalStore(store.subscribe, store.snapshot, store.server);
 };
