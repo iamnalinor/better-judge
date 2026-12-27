@@ -18,7 +18,7 @@ env:
 jobs:
   lint-and-unit-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -243,6 +243,7 @@ jobs:
           bun run --cwd apps/extension build
       - name: Install what the real mouse needs in the popup test of Firefox
         run: |
+          sudo apt-get update
           sudo apt-get install --yes --no-install-recommends openbox xdotool xvfb
           firefox --version
       - name: Test the stand, provider, participant app and extension

@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { full } from "../../live/participant";
 import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
-import { hasCleanSnapshot } from "../secrets";
+import { hasCleanSnapshot, readWebStorage } from "../secrets";
 import {
   clickBanner,
   enterProblem,
@@ -55,7 +55,7 @@ test("opens a contest from the banner and gets a verdict", async ({
     .toBe("OK");
   await submitAndWait(firefox, marker);
 
-  const web = "return [{...localStorage}, {...sessionStorage}, location.href];";
+  const web = `return (${readWebStorage.toString()})();`;
   const frame = await firefox.run(web);
   await firefox.leaveFrame();
   const top = await firefox.run(web);

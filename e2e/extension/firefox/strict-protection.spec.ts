@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 
+import { full, problemA } from "../../live/participant";
 import {
   clickBanner,
   enterProblem,
@@ -16,17 +17,22 @@ test("everything works and is kept under the strict protection", async ({ firefo
   await clickBanner(firefox, judge);
   await openedApp(firefox);
   await enterProblem(firefox);
-  await firefox.click("button", "DStatement formats");
+  const pictured = full.problems.find(({ shortName }) => shortName === "D");
+  if (pictured === undefined) {
+    throw new Error("Missing illustrated problem");
+  }
+  await firefox.click("button", `${pictured.shortName}${pictured.name}`);
   await expect
     .poll(
       async () =>
         await firefox.run("return document.querySelector('article img')?.naturalWidth > 0;"),
     )
     .toBe(true);
-  await firefox.click("button", "AA+B");
+  const first = problemA(full);
+  await firefox.click("button", `${first.shortName}${first.name}`);
   await expect
     .poll(async () => await firefox.run("return document.querySelector('h1')?.innerText;"))
-    .toContain("A+B");
+    .toContain(first.name);
   const marker = await uploadSolution(firefox);
   await firefox.click("button", "Запустить");
   await expect

@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { z } from "zod";
 
 import { full } from "../../live/participant";
-import { appUrl, type Firefox, test } from "./browser";
+import { appUrl, type Firefox, openedApp, test } from "./browser";
+import { hasLogin, savePassword, waitForAutofill } from "./password-manager";
 
 const WIDGET = "better-judge_iamnalinor_github_io";
 const PROMPT = "#addon-webext-permissions-notification";
@@ -151,4 +152,33 @@ test("granting access on a short address opens the app and the popup returns to 
         ),
     )
     .toBe(`${site}/cgi-bin/new-client?contest_id=${full.id}`);
+});
+
+test("granting access carries Firefox's saved login from the inspected document", async ({
+  firefox,
+  judge,
+}) => {
+  const site = judge.replace("127.0.0.1", "localhost");
+  await savePassword(firefox, site);
+  await firefox.runInChrome(
+    'CustomizableUI.addWidgetToArea(args[0] + "-browser-action", "nav-bar");',
+    WIDGET,
+  );
+  await firefox.open(`${site}/cgi-bin/new-client?contest_id=${full.id}`);
+  await waitForAutofill(firefox);
+  await clickBrowser(firefox, `#${WIDGET}-BAP`);
+  // Wait for the popup to finish measuring its text and button before clicking.
+  await expect
+    .poll(
+      async () =>
+        await firefox.runInChrome(
+          'return document.querySelector("browser.webextension-popup-browser")?.getBoundingClientRect().height > 176;',
+        ),
+    )
+    .toBe(true);
+  await clickBrowser(firefox, "browser.webextension-popup-browser", 36);
+  await clickBrowser(firefox, `${PROMPT} .popup-notification-primary-button`);
+  await openedApp(firefox);
+  await expect.poll(async () => await hasLogin(firefox)).toBe(true);
+  await expect.poll(firefox.text).toContain("Войти");
 });

@@ -128,6 +128,9 @@ test("the page of the judge cannot read the login or send its own", async ({
     globalThis.addEventListener(
       "message",
       ({ data, ports, source }) => {
+        if (source === globalThis) {
+          return;
+        }
         heard.push(`${JSON.stringify(data)} ${ports.length}`);
         // The message gives the page the window of the frame, and both have one origin for it.
         for (const type of ["take-login", "better-judge:login", "better-judge:go"]) {
@@ -200,21 +203,59 @@ const createLook = async (context: BrowserContext, page: Page) => {
   };
 };
 
-test("a password saved in Chrome reaches the form", async ({
-  background: _ready,
-  context,
-  judge,
-}) => {
+const visitSaved = async (context: BrowserContext, judge: string) => {
   await savePassword(context, signInPage(judge));
   const page = await visit(context, signInPage(judge));
   const look = await createLook(context, page);
   const field = `document.querySelector('${SITE_FORM[1]}')`;
   await expect.poll(async () => await look(`${field}.matches(":autofill")`)).toBe(true);
   // Chrome shows the password but hides it from scripts until the first press.
-  expect(await look(`${field}.value`)).toBe("");
+  expect(await look(`${field}.value === ""`)).toBe(true);
+  return { page, look };
+};
+
+test("a password saved in Chrome reaches the form", async ({
+  background: _ready,
+  context,
+  judge,
+}) => {
+  const { page, look } = await visitSaved(context, judge);
   const place = `(({ x, y, height }) => ({ x: x + 60, y: y + height / 2 }))(
     document.querySelector("better-judge-banner").getBoundingClientRect())`;
   const { x, y } = z.object({ x: z.number(), y: z.number() }).parse(await look(place));
   await page.mouse.click(x, y);
   expect(await hasLogin(await openForm(page), alice)).toBe(true);
+});
+
+test("the popup copies exactly what Chrome exposes without a click on the judge", async ({
+  context,
+  background,
+  judge,
+}) => {
+  const { page, look } = await visitSaved(context, judge);
+  const popup = await openPopup(context, background, page);
+  await expect.poll(popup.text).toContain("Открыть в Better Judge");
+  await popup.click();
+  const app = await openForm(page);
+  // A toolbar click need not release a password in the document. Read only presence bits.
+  const exposed = async (selector: string) =>
+    (await look(`document.querySelector('${selector}').value !== ""`)) === true;
+  const login = (await exposed(SITE_FORM[0])) ? alice.login : "";
+  const password = (await exposed(SITE_FORM[1])) ? alice.password : "";
+  expect(await hasLogin(app, { login, password })).toBe(true);
+  await expectNoSecrets(background, app);
+});
+
+test("the leak check sees secrets held only in the frame's replacement sessionStorage", async ({
+  context,
+  background,
+  judge,
+}) => {
+  const page = await visit(context, signInPage(judge));
+  await clickBanner(page);
+  const app = await openForm(page);
+  await expectNoSecrets(background, app);
+  const marker = crypto.randomUUID();
+  await app.evaluate((value) => globalThis.sessionStorage.setItem("probe", value), marker);
+  await expect(expectNoSecrets(background, app, [marker])).rejects.toThrow();
 });

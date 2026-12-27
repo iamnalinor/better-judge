@@ -55,9 +55,11 @@ export const ForeignPage = () => (
   </Notice>
 );
 
+const noLogin = () => undefined;
+
 export const AppRoot = ({
   parsed,
-  takeLogin = () => undefined,
+  takeLogin = noLogin,
 }: {
   readonly parsed: ParsedAppAddress;
   readonly takeLogin?: () => Credentials | undefined;

@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { full, problemA } from "../live/participant";
-import { hasCleanSnapshot } from "./secrets";
+import { hasCleanSnapshot, readWebStorage } from "./secrets";
 import { BANNER_BUTTON_OFFSET, solution, standTest } from "./stand";
 
 const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
@@ -41,12 +41,7 @@ type Options = {
 };
 
 /** Everything an extension keeps outside the memory of its pages. */
-const readWeb = async (page: Frame | Page) =>
-  await page.evaluate(() => [
-    Object.fromEntries(Object.entries(globalThis.localStorage)),
-    Object.fromEntries(Object.entries(globalThis.sessionStorage)),
-    globalThis.location.href,
-  ]);
+const readWeb = async (page: Frame | Page) => await page.evaluate(readWebStorage);
 
 export const expectNoSecrets = async (
   background: Worker,
