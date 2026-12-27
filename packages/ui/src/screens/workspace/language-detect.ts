@@ -23,6 +23,40 @@ const FAMILY_BY_EXTENSION: Readonly<Record<string, LanguageFamily>> = {
   pyw: "python",
 };
 
+const EXTRA_UPLOAD_EXTENSIONS = [
+  "h",
+  "rs",
+  "go",
+  "java",
+  "pas",
+  "cs",
+  "kt",
+  "js",
+  "ts",
+  "txt",
+] as const;
+
+export const UPLOAD_FILE_ACCEPT: string = [
+  ...Object.keys(FAMILY_BY_EXTENSION),
+  ...EXTRA_UPLOAD_EXTENSIONS,
+]
+  .map((extension) => `.${extension}`)
+  .join(",");
+
+const familyForExtension = (extension: string): LanguageFamily | null =>
+  Object.hasOwn(FAMILY_BY_EXTENSION, extension) ? (FAMILY_BY_EXTENSION[extension] ?? null) : null;
+
+const languageFamilyOf = (language: Language | undefined): LanguageFamily | null => {
+  if (language === undefined) {
+    return null;
+  }
+  if (language.toolchain !== undefined) {
+    return language.toolchain.family;
+  }
+  const extension = language.sourceExtension?.trim().replace(/^\./u, "").toLowerCase();
+  return extension === undefined || extension === "" ? null : familyForExtension(extension);
+};
+
 const sniffFamily = (content: string): LanguageFamily | null => {
   if (CPP_HINT.test(content)) {
     return "cpp";
@@ -35,21 +69,39 @@ const sniffFamily = (content: string): LanguageFamily | null => {
 
 /** The language family of an uploaded file: by extension, or by its content for .h and .txt. */
 export const detectLanguageFamily = (fileName: string, content: string): LanguageFamily | null => {
-  const extension = fileName.toLowerCase().split(".").pop() ?? "";
-  const byExtension = FAMILY_BY_EXTENSION[extension];
-  if (byExtension !== undefined) {
+  const dot = fileName.lastIndexOf(".");
+  if (dot === -1) {
+    return null;
+  }
+  const extension = fileName.slice(dot + 1).toLowerCase();
+  const byExtension = familyForExtension(extension);
+  if (byExtension !== null) {
     return byExtension;
   }
   return extension === "h" || extension === "txt" ? sniffFamily(content) : null;
 };
 
-/** The first contest language of the detected family, unless the current one already is. */
-export const languageForFile = (
+export type UploadLanguageMatch =
+  | { readonly kind: "matched"; readonly language: Language }
+  | { readonly kind: "none" }
+  | { readonly kind: "switched"; readonly language: Language }
+  | { readonly kind: "unavailable" };
+
+/**
+Matches an uploaded file's family against the problem's allowed languages, preferring the
+already-selected compiler when it belongs to the same family.
+*/
+export const resolveUploadLanguage = (
   languages: readonly Language[],
   current: Language | undefined,
   family: LanguageFamily | null,
-): Language | undefined => {
-  return family === null || current?.toolchain?.family === family
-    ? undefined
-    : languages.find((language) => language.toolchain?.family === family);
+): UploadLanguageMatch => {
+  if (family === null) {
+    return { kind: "none" };
+  }
+  if (current !== undefined && languageFamilyOf(current) === family) {
+    return { kind: "matched", language: current };
+  }
+  const found = languages.find((language) => languageFamilyOf(language) === family);
+  return found === undefined ? { kind: "unavailable" } : { kind: "switched", language: found };
 };

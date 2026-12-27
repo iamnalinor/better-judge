@@ -1,41 +1,65 @@
-import { type ChangeEvent, type JSX, useLayoutEffect, useRef } from "react";
+import {
+  type ChangeEvent,
+  type JSX,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { type Language, type LanguageId, redactDiagnosticSecrets } from "@better-judge/contract";
+
+import type { UploadDraftUpdate } from "./drafts.ts";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { Clip } from "../../kit/primitives/icons.tsx";
 import { formatLangDisplay } from "./compiler-settings.ts";
-import { detectLanguageFamily, languageForFile } from "./language-detect.ts";
+import {
+  detectLanguageFamily,
+  resolveUploadLanguage,
+  UPLOAD_FILE_ACCEPT,
+  type UploadLanguageMatch,
+} from "./language-detect.ts";
 
-/** A loaded file replaces the code and, when its language differs, switches the picker with a note. */
-export const useLoadedFile = ({
-  activeLanguage,
-  languages,
-  onCodeChange,
-  onSelectLang,
+const useLanguageSwitchNote = (): ((language: Language) => void) => {
+  const { toasts } = useContestApp();
+  return (language) => {
+    toasts.push({ title: `Язык переключён на ${formatLangDisplay(language).label}` });
+  };
+};
+
+/**
+A file uploaded before the language list waits with its family in the draft. Once the list is here,
+the screen already uses the matching language; this stores the choice and shows the usual note.
+*/
+export const useSettledUpload = ({
+  draftKey,
+  match,
+  onSettle,
 }: {
-  readonly activeLanguage: Language | undefined;
-  readonly languages: readonly Language[];
-  readonly onCodeChange: (value: string) => void;
-  readonly onSelectLang: (id: LanguageId, code?: string) => void;
-}): ((content: string, fileName: string) => void) => {
-  const app = useContestApp();
-  return (content, fileName) => {
-    const next = languageForFile(
-      languages,
-      activeLanguage,
-      detectLanguageFamily(fileName, content),
-    );
-    if (next === undefined) {
-      onCodeChange(content);
+  readonly draftKey: string;
+  readonly match: undefined | UploadLanguageMatch;
+  readonly onSettle: (id: LanguageId | undefined) => void;
+}): void => {
+  const noteSwitch = useLanguageSwitchNote();
+  const settle = useEffectEvent(() => {
+    if (match === undefined) {
       return;
     }
-
-    onSelectLang(next.id, content);
-    app.toasts.push({
-      title: `Язык переключён на ${formatLangDisplay(next).label}`,
-    });
-  };
+    const id =
+      match.kind === "matched" || match.kind === "switched" ? match.language.id : undefined;
+    onSettle(id);
+    if (match.kind === "switched") {
+      noteSwitch(match.language);
+    }
+  });
+  const isReady = match !== undefined;
+  useEffect(() => {
+    if (isReady) {
+      settle();
+    }
+  }, [draftKey, isReady]);
 };
 
 const fileReadReason = (error: unknown): string => {
@@ -45,45 +69,178 @@ const fileReadReason = (error: unknown): string => {
   return typeof error === "string" && error !== "" ? error : "Браузер не сообщил причину";
 };
 
-export const EditorFileUpload = ({
-  onLoaded,
-  tall = false,
-}: {
-  readonly onLoaded: (content: string, fileName: string) => void;
-  readonly tall?: boolean;
-}): JSX.Element => {
-  const generationRef = useRef(0);
+const reportReadFailure = (fileName: string, error: unknown): void => {
+  globalThis.alert(
+    redactDiagnosticSecrets(
+      `Не удалось прочитать файл ${JSON.stringify(fileName)}. ${fileReadReason(error)}`,
+    ),
+  );
+};
 
+type PendingRead = {
+  readonly id: number;
+  readonly draftKey: string;
+  readonly manualLanguageChosen: boolean;
+};
+
+type UploadContext = {
+  readonly availableLanguages: readonly Language[];
+  readonly noteSwitch: (language: Language) => void;
+  readonly onApplyUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
+  readonly selectedLanguage: Language | undefined;
+};
+
+const applyUploadedContent = (
+  context: UploadContext,
+  file: { readonly content: string; readonly name: string },
+  read: PendingRead,
+): void => {
+  const { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage } = context;
+  if (read.manualLanguageChosen) {
+    onApplyUpload(read.draftKey, { code: file.content });
+    return;
+  }
+  const family = detectLanguageFamily(file.name, file.content);
+  if (availableLanguages.length === 0) {
+    onApplyUpload(read.draftKey, {
+      code: file.content,
+      ...(family !== null && { uploadedFamily: family }),
+    });
+    return;
+  }
+  const match = resolveUploadLanguage(availableLanguages, selectedLanguage, family);
+  if (match.kind === "switched") {
+    onApplyUpload(read.draftKey, { code: file.content, languageId: match.language.id });
+    noteSwitch(match.language);
+    return;
+  }
+  onApplyUpload(read.draftKey, {
+    code: file.content,
+    ...(match.kind === "matched" && { languageId: match.language.id }),
+  });
+};
+
+type FileReadResult =
+  | { readonly content: string; readonly ok: true }
+  | { readonly error: unknown; readonly ok: false };
+
+const readSelectedFile = async (file: File): Promise<FileReadResult> => {
+  try {
+    const text = await file.text();
+    return { ok: true, content: text.replaceAll("\r\n", "\n") };
+  } catch (error) {
+    return { ok: false, error };
+  }
+};
+
+export type FileUploadController = {
+  readonly cancelRead: () => void;
+  readonly isReading: boolean;
+  readonly markManualLanguage: () => void;
+  readonly selectFile: (file: File) => void;
+};
+
+/**
+Owns the async file-read lifecycle for one problem draft: blocks stale completions across problem
+switches, preserves manual language picks made mid-read, and drops the read if the user starts typing.
+*/
+export const useFileUpload = ({
+  availableLanguages,
+  draftKey,
+  onApplyUpload,
+  selectedLanguage,
+}: {
+  readonly availableLanguages: readonly Language[];
+  readonly draftKey: string;
+  readonly onApplyUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
+  readonly selectedLanguage: Language | undefined;
+}): FileUploadController => {
+  const noteSwitch = useLanguageSwitchNote();
+  const [pendingRead, setPendingRead] = useState<null | PendingRead>(null);
+  const activeReadRef = useRef<null | PendingRead>(null);
+  const nextIdRef = useRef(0);
+  const context = { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage };
+  const latestRef = useRef<UploadContext>(context);
+
+  if (pendingRead !== null && pendingRead.draftKey !== draftKey) {
+    setPendingRead(null);
+  }
+  useLayoutEffect(() => {
+    latestRef.current = context;
+  });
   useLayoutEffect(
     () => () => {
-      generationRef.current += 1;
+      if (activeReadRef.current?.draftKey === draftKey) {
+        activeReadRef.current = null;
+      }
     },
-    [],
+    [draftKey],
   );
 
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+  const claimActiveRead = (id: number): null | PendingRead => {
+    const active = activeReadRef.current;
+    if (active?.id !== id) {
+      return null;
+    }
+    activeReadRef.current = null;
+    setPendingRead(null);
+    return active;
+  };
+
+  const startRead = async (file: File, read: PendingRead): Promise<void> => {
+    const result = await readSelectedFile(file);
+    const active = claimActiveRead(read.id);
+    if (active === null) {
+      return;
+    }
+    if (!result.ok) {
+      reportReadFailure(file.name, result.error);
+      return;
+    }
+    applyUploadedContent(latestRef.current, { content: result.content, name: file.name }, active);
+  };
+
+  return {
+    isReading: pendingRead !== null && pendingRead.draftKey === draftKey,
+    cancelRead: () => {
+      if (activeReadRef.current?.draftKey !== draftKey) {
+        return;
+      }
+      activeReadRef.current = null;
+      setPendingRead(null);
+    },
+    markManualLanguage: () => {
+      const active = activeReadRef.current;
+      if (active !== null && active.draftKey === draftKey) {
+        activeReadRef.current = { ...active, manualLanguageChosen: true };
+      }
+    },
+    selectFile: (file) => {
+      const read: PendingRead = {
+        id: ++nextIdRef.current,
+        draftKey,
+        manualLanguageChosen: false,
+      };
+      activeReadRef.current = read;
+      setPendingRead(read);
+      void startRead(file, read);
+    },
+  };
+};
+
+export const EditorFileUpload = ({
+  onSelectFile,
+  tall = false,
+}: {
+  readonly onSelectFile: (file: File) => void;
+  readonly tall?: boolean;
+}): JSX.Element => {
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
-    if (file === undefined) {
-      return;
-    }
-    const generation = ++generationRef.current;
-    let content: string;
-    try {
-      content = await file.text();
-    } catch (error) {
-      if (generation === generationRef.current) {
-        globalThis.alert(
-          redactDiagnosticSecrets(
-            `Не удалось прочитать файл ${JSON.stringify(file.name)}. ${fileReadReason(error)}`,
-          ),
-        );
-      }
-      return;
-    }
-    if (generation === generationRef.current) {
-      onLoaded(content.replaceAll("\r\n", "\n"), file.name);
+    if (file !== undefined) {
+      onSelectFile(file);
     }
   };
 
@@ -95,7 +252,7 @@ export const EditorFileUpload = ({
       <Clip size={tall ? 16 : 15} />
       <span className={tall ? "hidden sm:inline" : "hidden @min-[440px]:inline"}>Загрузить</span>
       <input
-        accept=".c,.cpp,.cc,.cxx,.h,.hpp,.py,.rs,.go,.java,.pas,.cs,.kt,.js,.ts,.txt"
+        accept={UPLOAD_FILE_ACCEPT}
         aria-label="Загрузить файл"
         className="absolute size-px opacity-0"
         onChange={handleFileChange}

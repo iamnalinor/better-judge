@@ -106,7 +106,7 @@ export const clickBanner = async (page: Page): Promise<void> => {
 
 export const uploadSolution = async (app: Page): Promise<string> => {
   const marker = crypto.randomUUID();
-  // The language list comes with the problem, and an upload before it cannot switch the language.
+  // Exercise upload with the language picker and Monaco ready.
   await expect(app.getByRole("heading", { name: problemA(full).name, exact: true })).toBeVisible();
   const language = app.getByRole("button", { name: /^Язык: /u });
   await expect(language).toBeVisible();

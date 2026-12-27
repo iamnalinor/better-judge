@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { languageId, problemId } from "@better-judge/contract";
 
@@ -29,6 +29,7 @@ const keys = (entryPath: string) => {
 
 describe("workspace storage", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
   });
 
@@ -76,5 +77,14 @@ describe("workspace storage", () => {
     expect(localStorage.getItem(oldDraft)).toBe(JSON.stringify(draft));
     saveCompileOverride(original.flags, null);
     expect(loadCompileOverride(original.flags)).toBeNull();
+  });
+
+  it("reports whether saving a problem draft succeeded", () => {
+    const { code } = keys("/cgi-bin/new-client");
+    expect(saveProblemDraft(code, draft)).toBe("saved");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+    expect(saveProblemDraft(code, { code: "print(1)" })).toBe("failed");
   });
 });

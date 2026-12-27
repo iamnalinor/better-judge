@@ -150,7 +150,7 @@ export const enterProblem = async (firefox: Firefox): Promise<void> => {
   const { name, shortName } = problemA(full);
   await expect.poll(firefox.text).toContain(name);
   await firefox.click("button", `${shortName}${name}`);
-  // The language list comes with the problem, and an upload before it cannot switch the language.
+  // Exercise upload with the language picker and Monaco ready.
   await expect
     .poll(
       async () =>
