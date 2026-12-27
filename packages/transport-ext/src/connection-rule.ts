@@ -68,12 +68,6 @@ const connectionRules = (origin: string, extensionUrl: URL): ConnectionRule[] =>
   ];
 };
 
-type Installation = {
-  done: boolean;
-  waiters: number;
-  readonly promise: Promise<void>;
-};
-
 const ignoreRejection = async (promise: Promise<void>): Promise<void> => {
   try {
     await promise;
@@ -102,7 +96,12 @@ export type ConnectionRules = {
 };
 
 export const createConnectionRules = (api: ExtensionApi, extensionUrl: URL): ConnectionRules => {
-  const installations = new Map<string, Installation>();
+  type Installation = {
+    waiters: number;
+    readonly promise: Promise<void>;
+  };
+  const installed = new Set<string>();
+  const pending = new Map<string, Installation>();
 
   const start = (origin: string): Installation => {
     const rules = connectionRules(origin, extensionUrl);
@@ -115,35 +114,34 @@ export const createConnectionRules = (api: ExtensionApi, extensionUrl: URL): Con
           removeRuleIds: rules.map(({ id }) => id),
           addRules: rules,
         });
-        entry.done = true;
-      } catch (error) {
-        if (installations.get(origin) === entry) {
-          installations.delete(origin);
+        installed.add(origin);
+      } finally {
+        if (pending.get(origin) === entry) {
+          pending.delete(origin);
         }
-        throw error;
       }
     };
     const promise = run();
-    const entry: Installation = { done: false, waiters: 0, promise };
-    installations.set(origin, entry);
+    const entry: Installation = { waiters: 0, promise };
+    pending.set(origin, entry);
     void ignoreRejection(promise);
     return entry;
   };
 
   return {
-    isInstalled: (origin) => installations.get(origin)?.done === true,
+    isInstalled: (origin) => installed.has(origin),
     ensure: async (origin, signal) => {
-      const entry = installations.get(origin) ?? start(origin);
-      if (entry.done) {
+      if (installed.has(origin)) {
         return;
       }
+      const entry = pending.get(origin) ?? start(origin);
       entry.waiters += 1;
       try {
         await untilAborted(entry.promise, signal);
       } finally {
         entry.waiters -= 1;
-        if (!entry.done && entry.waiters === 0 && installations.get(origin) === entry) {
-          installations.delete(origin);
+        if (entry.waiters === 0 && pending.get(origin) === entry) {
+          pending.delete(origin);
         }
       }
     },

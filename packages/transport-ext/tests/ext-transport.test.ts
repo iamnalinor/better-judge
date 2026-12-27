@@ -154,7 +154,7 @@ describe("request", () => {
     },
   );
 
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 2_147_483_648])(
+  it.each([0, -1, NaN, Infinity, 1.5, 2_147_483_648])(
     "rejects invalid timeoutMs %s before calling browser APIs",
     async (timeoutMs) => {
       const error = await failureOf(transport().send(submission({ timeoutMs })));
@@ -565,7 +565,7 @@ describe("failures", () => {
   });
 
   it("handles lone surrogates in secret headers without throwing URIError", async () => {
-    const malformed = "bad-\ud800-token";
+    const malformed = "bad-\u{D800}-token";
     fetchMock.mockRejectedValue(new TypeError(`Network reset: ${malformed}`));
     const error = await failureOf(
       transport().send(submission({ headers: { Authorization: malformed } })),

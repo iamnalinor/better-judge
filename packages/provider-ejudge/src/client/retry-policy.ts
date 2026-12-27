@@ -122,27 +122,29 @@ export const isReadOnlyAction = (action: string): boolean => READS.has(action);
 
 const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 
+const isLost = ({ kind }: ProviderError): boolean => kind === "offline" || kind === "timeout";
+
+function lostReceipt(error: ProviderError): ProviderError {
+  return providerError(
+    { kind: "submitOutcomeUnknown", retryable: false },
+    "missing submission receipt",
+    {
+      uiDiagnostic: error.uiDiagnostic ?? error.message,
+      ...(error.requestDiagnostic !== undefined && {
+        requestDiagnostic: error.requestDiagnostic,
+      }),
+    },
+  );
+}
+
 function canRetry(action: string, error: ProviderError, shouldRetryRead: boolean): boolean {
-  const isLost = error.kind === "offline" || error.kind === "timeout";
-  if (isSubmission(action)) {
-    if (error.code === "before_send_timeout") {
-      return false;
-    }
-    if (isLost || error.cause === "invalid reply") {
-      throw providerError(
-        { kind: "submitOutcomeUnknown", retryable: false },
-        "missing submission receipt",
-        {
-          uiDiagnostic: error.uiDiagnostic ?? error.message,
-          ...(error.requestDiagnostic !== undefined && {
-            requestDiagnostic: error.requestDiagnostic,
-          }),
-        },
-      );
-    }
-    return false;
+  if (!isSubmission(action)) {
+    return shouldRetryRead && error.retryable && isLost(error) && isReadOnlyAction(action);
   }
-  return shouldRetryRead && error.retryable && isLost && isReadOnlyAction(action);
+  if (error.code !== "before_send_timeout" && (isLost(error) || error.cause === "invalid reply")) {
+    throw lostReceipt(error);
+  }
+  return false;
 }
 
 export async function execute<T>(
