@@ -14,7 +14,7 @@ test("the popup opens the contest of the active tab", async ({ background, conte
   await popup.picture("popup");
   await popup.click();
   const app = await openedApp(page);
-  await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  await expect(app.getByRole("heading", { name: `Вход на ${new URL(judge).host}` })).toBeVisible();
   expect(context.pages().includes(page)).toBe(true);
 
   // The same place brings the original page back.
@@ -111,7 +111,7 @@ test("the banner keeps the contest number after sign-in on the judge", async ({
   const title = await page.title();
   await clickBanner(page);
   const app = await openedApp(page);
-  await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  await expect(app.getByRole("heading", { name: `Вход на ${new URL(judge).host}` })).toBeVisible();
   await expect.poll(() => new URL(page.url()).search === "").toBe(true);
   const address = new URL(app.url());
   expect([...address.searchParams.keys()]).toEqual(["server", "contest"]);

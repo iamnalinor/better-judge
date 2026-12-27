@@ -14,6 +14,7 @@ import { Spinner } from "../../kit/primitives/icons.tsx";
 import { CopyIcon } from "../parts/copy-icon.tsx";
 
 type LoginFormBodyProps = {
+  readonly title?: ReactNode;
   readonly footnote?: ReactNode;
   readonly canCopyError: boolean;
   readonly canSubmit: boolean;
@@ -139,6 +140,16 @@ const LoginButton = ({
   );
 };
 
+const LoginHeading = ({ title }: Pick<LoginFormBodyProps, "title">): JSX.Element => (
+  <h1 className="m-0 mb-3 text-headline font-bold tracking-[-0.01em] wrap-anywhere text-ink">
+    {title ?? (
+      <>
+        Вход в <span className="text-thm">ejudge</span>
+      </>
+    )}
+  </h1>
+);
+
 export const LoginFormBody = ({
   canCopyError,
   canSubmit,
@@ -156,6 +167,7 @@ export const LoginFormBody = ({
   passwordRef,
   retryAt,
   savedLogin,
+  title,
 }: LoginFormBodyProps): JSX.Element => {
   const formId = useId();
   const formRef = useNudge(nudgeKey);
@@ -181,9 +193,7 @@ export const LoginFormBody = ({
       onSubmit={onSubmit}
       ref={formRef}
     >
-      <h1 className="m-0 mb-3 text-headline font-bold tracking-[-0.01em] text-ink">
-        Вход в <span className="text-thm">ejudge</span>
-      </h1>
+      <LoginHeading title={title} />
       <LoginCredentials
         formId={formId}
         isBusy={isBusy}

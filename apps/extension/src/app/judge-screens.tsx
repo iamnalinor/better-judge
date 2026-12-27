@@ -69,13 +69,11 @@ const Login = () => {
   const { instance } = useContestApp();
   return (
     <LoginView
-      footnote={
-        <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <span className="text-footnote wrap-anywhere text-muted">
-            Вход на {judgeHost(instance)}
-          </span>
-          <OriginalLink />
-        </div>
+      footnote={<OriginalLink />}
+      title={
+        <>
+          Вход на <span className="text-thm">{judgeHost(instance)}</span>
+        </>
       }
     />
   );

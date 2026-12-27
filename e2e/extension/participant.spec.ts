@@ -26,7 +26,7 @@ test("opens a contest from the banner and gets a verdict", async ({
   page.on("pageerror", (error) => {
     failures.push(error.message);
   });
-  await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  await expect(app.getByRole("heading", { name: `Вход на ${new URL(judge).host}` })).toBeVisible();
   await picture(page, "login");
   const tokens = new Set<string>();
   page.on("request", (request) => {
