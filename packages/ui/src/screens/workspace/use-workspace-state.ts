@@ -123,6 +123,7 @@ const useWorkspaceLanguages = (
 
   return {
     availableLanguages,
+    draftedLanguage,
     selectedLangId: selectedLanguage?.id,
     selectedLanguage,
     uploadMatch,
@@ -164,7 +165,7 @@ const useProblemWorkspaceData = ({
     draftKey,
   );
 
-  const { uploadMatch, ...languages } = useWorkspaceLanguages(
+  const { draftedLanguage, uploadMatch, ...languages } = useWorkspaceLanguages(
     status?.languages,
     problemQuery.data?.languages,
     draft,
@@ -173,7 +174,7 @@ const useProblemWorkspaceData = ({
     availableLanguages: languages.availableLanguages,
     draftKey,
     onApplyUpload: replaceWithUpload,
-    selectedLanguage: languages.selectedLanguage,
+    selectedLanguage: draftedLanguage,
   });
   useSettledUpload({
     draftKey,

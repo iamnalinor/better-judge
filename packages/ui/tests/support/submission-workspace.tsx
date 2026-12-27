@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { type JSX, StrictMode } from "react";
 
 import { onlineManager } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
@@ -10,10 +10,11 @@ import {
   languageId,
   type ProblemDetails,
   problemId,
+  type Runner,
 } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
-import { ProblemWorkspace } from "@better-judge/ui/screens";
+import { ProblemWorkspace, type ProblemWorkspaceProps } from "@better-judge/ui/screens";
 
 import { buildDraftKey } from "../../src/screens/workspace/drafts.ts";
 import {
@@ -95,20 +96,31 @@ export const contestWithDraft = async (
   };
 };
 
-export const mountWorkspace = (session: ContestSession) => {
+export const mountWorkspace = (
+  session: ContestSession,
+  options?: {
+    readonly renderEditor?: ProblemWorkspaceProps["renderEditor"];
+    readonly runner?: Runner;
+    readonly strict?: boolean;
+  },
+) => {
   const app = createContestApp({
     provider: createMockProvider({ login: () => Promise.resolve({ ...session }) }),
     instance: TEST_INSTANCE,
+    ...(options?.runner !== undefined && { runner: options.runner }),
   });
   app.setSession(session);
-  const view = render(
+  const tree = (
     <ContestAppProvider app={app} router={adapter}>
       <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
         <LocationLine />
-        <ProblemWorkspace />
+        <ProblemWorkspace
+          {...(options?.renderEditor !== undefined && { renderEditor: options.renderEditor })}
+        />
       </MemoryRouter>
-    </ContestAppProvider>,
+    </ContestAppProvider>
   );
+  const view = render(options?.strict === true ? <StrictMode>{tree}</StrictMode> : tree);
   return { ...view, app };
 };
 
