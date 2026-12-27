@@ -145,3 +145,15 @@ describe("messages between the page and the frame", () => {
     expect(parsePageMessage(message)).toEqual(message);
   });
 });
+
+test("reads routes where Firefox hides the iterator of parameter names", () => {
+  const keys = vi.spyOn(URLSearchParams.prototype, "keys").mockImplementation(() => {
+    throw new TypeError("keys() is not iterable");
+  });
+  try {
+    expect(visibleRoute("#/contests/7?tab=subs")).toBe("#/contests/7?tab=subs");
+    expect(visibleRoute("#/contests/7?SID=demo")).toBe("#/");
+  } finally {
+    keys.mockRestore();
+  }
+});
