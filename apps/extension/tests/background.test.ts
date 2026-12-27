@@ -136,14 +136,39 @@ describe("open tabs", () => {
       { id: 3 },
       { id: 4, url: client, discarded: true },
     );
-    vi.spyOn(api.scripting, "executeScript").mockRejectedValueOnce(new Error("closed"));
+    vi.spyOn(api.scripting, "executeScript").mockRejectedValueOnce(new Error("Injection failed"));
     api.runtime.onInstalled.emit();
     await settle();
     expect(injected).toEqual([]);
+    expect(takeFailure()).toEqual({ error: "Error: Injection failed" });
     api.permissions.onAdded.emit();
     await settle();
     expect(injected).toEqual([{ tabId: 1, script: "/banner.js" }]);
     expect(takeFailure()).toBe(true);
+  });
+
+  test("reports a script error returned alongside a successful injection", async () => {
+    const { api, injected, tabs, takeFailure } = start([PATTERN]);
+    tabs.push({ id: 1, url: client }, { id: 2, url: client });
+    vi.mocked(api.scripting.executeScript).mockResolvedValueOnce([
+      { error: { message: "Banner failed" } },
+    ]);
+    api.runtime.onStartup.emit();
+    await settle();
+    expect(injected).toEqual([{ tabId: 2, script: "/banner.js" }]);
+    expect(takeFailure()).toEqual({ error: "Error: Banner failed" });
+  });
+
+  test("never checks access for an insecure tab or a stored insecure address", async () => {
+    const { api, tabs, session } = start();
+    const contains = vi.spyOn(api.permissions, "contains");
+    tabs.push({ id: 1, url: client.replace("https:", "http:") });
+    const instance = { ...address.instance, origin: "http://judge.example" };
+    await saveIntent(api, { address: { instance }, tabId: 1 });
+    api.runtime.onStartup.emit();
+    await settle();
+    expect(contains).not.toHaveBeenCalled();
+    expect(session.size).toBe(0);
   });
 
   test("lose the banner when the user switches it off and get it back", async () => {

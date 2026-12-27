@@ -1,3 +1,6 @@
+import { isInsecureUrl } from "@better-judge/transport-ext";
+
+import { checkInjection, type Injections } from "../domain/injection-result.ts";
 import { hostPattern, judgeInstance } from "../domain/judge-address.ts";
 
 type Target = { readonly tabId: number };
@@ -17,7 +20,7 @@ export type OpenTabsApi = {
       injection:
         | { args: [string]; func: (tag: string) => void; target: Target }
         | { files: string[]; target: Target },
-    ) => Promise<unknown>;
+    ) => Promise<Injections>;
   };
   readonly tabs: { readonly query: (query: object) => Promise<readonly Tab[]> };
 };
@@ -27,7 +30,7 @@ export const BANNER_TAG = "better-judge-banner";
 
 const judgePattern = (address: string): string | undefined => {
   const url = URL.parse(address);
-  const instance = url === null ? undefined : judgeInstance(url);
+  const instance = url === null || isInsecureUrl(url) ? undefined : judgeInstance(url);
   return instance === undefined ? undefined : hostPattern(instance);
 };
 
@@ -44,25 +47,31 @@ const removeBanner = (tag: string): void => {
   document.querySelector(tag)?.remove();
 };
 
-const hideBanner = async ({ scripting }: OpenTabsApi, tabId: number): Promise<void> => {
-  await scripting.executeScript({ args: [BANNER_TAG], func: removeBanner, target: { tabId } });
-};
-
 /** Registered scripts run only on new pages, so tabs that are already open get theirs here. */
 export const updateOpenTabs = async (
   api: OpenTabsApi,
   hidden: readonly string[],
 ): Promise<void> => {
   const targets = await findJudgeTabs(api);
-  // A tab can close or change its address meanwhile.
-  await Promise.allSettled(
+  // Wait for every tab before the next update can change the same banners.
+  const results = await Promise.allSettled(
     targets.map(async ({ pattern, tabId }) => {
       // A click on the icon opens the tab for a while even after the access has been revoked.
       const isShown =
         !hidden.includes(pattern) && (await api.permissions.contains({ origins: [pattern] }));
-      await (isShown
-        ? api.scripting.executeScript({ files: [BANNER_FILE], target: { tabId } })
-        : hideBanner(api, tabId));
+      const target = { tabId };
+      checkInjection(
+        await api.scripting.executeScript(
+          isShown
+            ? { files: [BANNER_FILE], target }
+            : { args: [BANNER_TAG], func: removeBanner, target },
+        ),
+      );
     }),
   );
+  for (const result of results) {
+    if (result.status === "rejected") {
+      throw result.reason;
+    }
+  }
 };

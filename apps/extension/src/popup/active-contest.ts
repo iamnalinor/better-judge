@@ -1,3 +1,4 @@
+import { checkInjection, type Injections } from "../domain/injection-result.ts";
 import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { Intent } from "../storage/connection-intent.ts";
 
@@ -8,7 +9,7 @@ export type ActiveTabApi = {
     readonly executeScript: (injection: {
       files: string[];
       target: { tabId: number };
-    }) => Promise<readonly (null | { readonly result?: unknown; readonly error?: unknown })[]>;
+    }) => Promise<Injections>;
   };
   readonly tabs: {
     readonly query: (query: { active: boolean; currentWindow: boolean }) => Promise<
@@ -21,27 +22,16 @@ export type ActiveTabApi = {
   };
 };
 
-/** The error crosses from the page, so it can arrive as a plain object with a message. */
-const injectionError = (error: unknown): Error => {
-  if (error instanceof Error) {
-    return error;
-  }
-  const reason =
-    typeof error === "object" && error !== null && "message" in error ? error.message : error;
-  return new Error(typeof reason === "string" ? reason : "Unknown error");
-};
-
 const detectPage = async (
   api: Pick<ActiveTabApi, "scripting">,
   tabId: number,
 ): Promise<ActivePage> => {
-  const [injection] = await api.scripting.executeScript({
-    files: ["/detect.js"],
-    target: { tabId },
-  });
-  if (injection?.error !== undefined) {
-    throw injectionError(injection.error);
-  }
+  const injection = checkInjection(
+    await api.scripting.executeScript({
+      files: ["/detect.js"],
+      target: { tabId },
+    }),
+  );
   return injection === null || injection === undefined
     ? { kind: "system" }
     : parsePageReport(injection.result);

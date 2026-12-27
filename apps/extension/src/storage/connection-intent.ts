@@ -1,3 +1,5 @@
+import { isInsecureUrl } from "@better-judge/transport-ext";
+
 import type { JudgeAddress } from "../domain/judge-address.ts";
 
 import { appSearch, parseAppAddress } from "../domain/app-address.ts";
@@ -52,7 +54,9 @@ const parseIntent = (stored: unknown): Intent | undefined => {
     return undefined;
   }
   const parsed = parseAppAddress(search);
-  return parsed.kind === "ok" ? { address: parsed.address, tabId } : undefined;
+  return parsed.kind === "ok" && !isInsecureUrl(new URL(parsed.address.instance.origin))
+    ? { address: parsed.address, tabId }
+    : undefined;
 };
 
 /** The background consumes these in its queue, removing only the exact keys it read. */

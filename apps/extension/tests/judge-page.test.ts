@@ -86,7 +86,8 @@ describe("jury page", () => {
   const JURY = "https://judge.example/cgi-bin/new-master";
   const juryPage = createPage(
     "Administrator [?, 4]: Login page",
-    '<input type="text" name="contest_id" value="4">',
+    `<form method="post"><input type="text" name="contest_id" value="4">
+      <input name="login"><input type="password" name="password"></form>`,
   );
   test("leads to the participant page of the same contest", () => {
     expect(readJuryPage(juryPage, JURY)).toBe(`${CLIENT}?contest_id=4`);
@@ -100,6 +101,14 @@ describe("jury page", () => {
 
   test("ignores other sites on the same path", () => {
     expect(readJuryPage(createPage("CRM", "<p>Hello</p>"), JURY)).toBeUndefined();
+    expect(
+      readJuryPage(createPage("CRM", '<input name="contest_id" value="4">'), JURY),
+    ).toBeUndefined();
+    const foreign = createPage(
+      "CRM",
+      '<a href="https://other.example/new-judge?SID=1&amp;action=2">Admin</a>',
+    );
+    expect(readJuryPage(foreign, JURY)).toBeUndefined();
     expect(readJuryPage(juryPage, CLIENT)).toBeUndefined();
     expect(readJuryPage(juryPage, `${JURY}?contest_id=5`)).toBeUndefined();
   });
@@ -153,6 +162,14 @@ test("scroll and late layout remeasure only the live banner", async () => {
   const banner = showBanner(document, memory, () => undefined);
   try {
     await Promise.resolve();
+    const host = document.querySelector<HTMLElement>("better-judge-banner");
+    if (host === null) {
+      throw new Error("Missing banner");
+    }
+    vi.spyOn(host, "getBoundingClientRect")
+      .mockReturnValueOnce(at(200, 720))
+      .mockReturnValueOnce(at(16, 720))
+      .mockReturnValue(at(200, 16));
     measure.mockClear();
     globalThis.dispatchEvent(new Event("scroll"));
     globalThis.dispatchEvent(new Event("resize"));
@@ -161,7 +178,8 @@ test("scroll and late layout remeasure only the live banner", async () => {
         resolve();
       });
     });
-    expect(measure).toHaveBeenCalledOnce();
+    expect(measure).toHaveBeenCalledTimes(3);
+    expect(host.style.top).toBe("16px");
     banner?.remove();
     frame.mockClear();
     globalThis.dispatchEvent(new Event("scroll"));

@@ -68,7 +68,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
         await Promise.resolve();
         const script = injection.files?.join(" ") ?? injection.func?.name ?? "";
         injected.push({ tabId: injection.target.tabId, script });
-        return [] as { result: unknown }[];
+        return [] as { result?: unknown; error?: unknown }[];
       },
       getRegisteredContentScripts: async ({ ids }: { ids: string[] }) =>
         await reply([...scripts.values()].filter(({ id }) => ids.includes(id))),
