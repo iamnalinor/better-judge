@@ -7,7 +7,7 @@ import { Button } from "@better-judge/ui";
 import type { FoundPage } from "./active-contest.ts";
 
 import { appSearch } from "../domain/app-address.ts";
-import { judgeHost } from "../domain/judge-address.ts";
+import { hostPattern, judgeHost } from "../domain/judge-address.ts";
 import { AccessButton } from "../permissions/access-button.tsx";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
@@ -57,7 +57,7 @@ const ConnectSite = ({ page, retry }: { readonly page: FoundPage; readonly retry
   if (typeof isDenied === "string") {
     return <CheckFailure reason={isDenied} retry={retry} title="Не удалось проверить доступ" />;
   }
-  const host = new URL(address.instance.origin).hostname;
+  const host = new URL(hostPattern(address.instance)).origin;
   return (
     <>
       {isDenied ? (
