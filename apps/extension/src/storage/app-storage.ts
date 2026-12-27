@@ -1,5 +1,10 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
-import { failureSummary, storageFailure, type StorageFailure } from "./storage-failures.ts";
+import {
+  isDraftKey,
+  failureSummary,
+  storageFailure,
+  type StorageFailure,
+} from "./storage-failures.ts";
 import { createStorage } from "./web-storage.ts";
 
 type Changes = Readonly<Record<string, { readonly newValue?: unknown }>>;
@@ -15,6 +20,7 @@ export type AppStorageApi = {
 
 type Operations = {
   readonly write: (name: string, value: null | string) => Promise<void>;
+  readonly onUnsaved: (active: boolean) => void;
   readonly report: (failure: string | undefined) => void;
 };
 
@@ -60,11 +66,12 @@ const loadItems = async (
 A pending or failed write owns the in-memory copy until the latest edit succeeds. */
 export const openAppStorage = async (
   { storage: { local } }: AppStorageApi,
-  { write, report }: Operations,
+  { write, report, onUnsaved }: Operations,
 ): Promise<Storage> => {
   const items = new Map<string, string>();
   const pending = new Map<string, symbol>();
   const reading = new Map<string, symbol>();
+  const unsaved = new Set<string>();
   const failures = new Map<string, StorageFailure>();
   const status = (key: string, failure?: StorageFailure): void => {
     if (failure !== undefined) {
@@ -103,7 +110,16 @@ export const openAppStorage = async (
     try {
       await write(name, value);
     } catch (error) {
-      if (pending.get(key) === revision) {
+      if (pending.get(key) !== revision) {
+        return;
+      }
+      if (isDraftKey(key)) {
+        if (unsaved.size === 0) {
+          onUnsaved(true);
+        }
+        unsaved.add(key);
+        status(key);
+      } else {
         status(key, storageFailure(key, value === null ? "remove" : "set", error));
       }
       return;
@@ -113,6 +129,9 @@ export const openAppStorage = async (
     }
 
     pending.delete(key);
+    if (unsaved.delete(key) && unsaved.size === 0) {
+      onUnsaved(false);
+    }
     status(key);
     await refresh(key);
   };

@@ -113,14 +113,23 @@ test("a return waits only for accepted writes from the requested tab, including 
 test("only the same writer can clear a popup failure by saving the key", async () => {
   const { api, takeFailure } = start();
   const app = { url: api.runtime.getURL("/app.html") };
-  const message = { type: "app-write", name: "bj:draft:1", value: "code", writer: "a" };
+  const message = { type: "app-write", name: "bej-theme", value: "code", writer: "a" };
   const set = vi.spyOn(api.storage.local, "set");
   for (const writer of ["b", "a"]) {
     set.mockRejectedValueOnce(new Error("quota"));
     await send(api, message, app);
     await send(api, { ...message, writer }, app);
     expect(await takeFailure()).toEqual(
-      writer === "a" ? true : { error: "draft storage.local.set: Error: quota" },
+      writer === "a" ? true : { error: "theme storage.local.set: Error: quota" },
     );
   }
+});
+
+test("refused drafts have no technical popup", async () => {
+  const { api, takeFailure } = start();
+  vi.spyOn(api.storage.local, "set").mockRejectedValueOnce(new Error("quota"));
+  const app = { url: api.runtime.getURL("/app.html") };
+  const message = { type: "app-write", name: "bj:draft:1", value: "code", writer: "a" };
+  expect(await send(api, message, app)).toEqual([[{ error: "Error: quota" }]]);
+  expect(await takeFailure()).toBe(true);
 });

@@ -55,10 +55,21 @@ const root = createRoot(container, {
     fail(error);
   },
 });
+const warnBeforeLeaving = (event: BeforeUnloadEvent): void => {
+  event.preventDefault();
+};
+
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
   const writer = crypto.randomUUID();
   const local = await openAppStorage(browser, {
+    onUnsaved: (active) => {
+      if (active) {
+        window.addEventListener("beforeunload", warnBeforeLeaving);
+      } else {
+        window.removeEventListener("beforeunload", warnBeforeLeaving);
+      }
+    },
     report: (failure) => {
       reportAppFailure("storage", failure);
     },

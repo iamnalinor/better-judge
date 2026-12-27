@@ -2,6 +2,8 @@ import { safeDiagnostic } from "@better-judge/transport-ext";
 
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
 
+export const isDraftKey = (key: string): boolean => key.startsWith(`${APP_PREFIX}bj:draft:`);
+
 // Never put a storage key (which can include a server and user id) in diagnostics.
 const dataKind = (name: string): string => {
   if (name === THEME_KEY) {

@@ -26,7 +26,8 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
     local.onChanged.emit({ [key]: { newValue } });
   };
   const report = vi.fn<(failure: string | undefined) => void>();
-  const background = vi.fn<(error: unknown) => void>();
+  const background = vi.fn();
+  const onUnsaved = vi.fn<(active: boolean) => void>();
   const queue = createAppWrites(
     {
       set: async (items) => {
@@ -45,9 +46,21 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
     return await openAppStorage(api, {
       write: async (name, value) => await queue(name, value, writer),
       report: onFailure,
+      onUnsaved,
     });
   };
-  return { api, background, echo, open, report, saved, writes, pauseEvents, resumeEvents };
+  return {
+    api,
+    background,
+    onUnsaved,
+    echo,
+    open,
+    report,
+    saved,
+    writes,
+    pauseEvents,
+    resumeEvents,
+  };
 };
 
 test.each([true, false])(
@@ -232,22 +245,22 @@ test.each([true, false])(
     const { open, report, writes } = createLocal();
     const storage = await open();
     storage.setItem("bej-theme", "dark");
-    storage.setItem("bj:draft:private", "source");
+    storage.setItem("bj:local-compile:private", "source");
     const theme = () => {
       writes[0]?.reject(new Error("theme denied"));
     };
-    const draft = () => {
-      writes[1]?.reject(new Error("draft refused"));
+    const compile = () => {
+      writes[1]?.reject(new Error("compile refused"));
     };
-    for (const fail of themeFirst ? [theme, draft] : [draft, theme]) {
+    for (const fail of themeFirst ? [theme, compile] : [compile, theme]) {
       fail();
       await settle();
     }
     const both = report.mock.lastCall?.[0];
     expect(both).toContain("theme storage.local.set: Error: theme denied");
-    expect(both).toContain("draft storage.local.set: Error: draft refused");
+    expect(both).toContain("local-compile storage.local.set: Error: compile refused");
     expect(both).not.toContain("private");
-    storage.setItem("bj:draft:private", "edited");
+    storage.setItem("bj:local-compile:private", "edited");
     writes[2]?.resolve(undefined);
     await settle();
     expect(report).toHaveBeenLastCalledWith("theme storage.local.set: Error: theme denied");
@@ -266,4 +279,28 @@ test("groups one cause across operations without hiding read failures", async ()
   expect(report).toHaveBeenLastCalledWith(
     "tests storage.local.get, local-compile storage.local.remove: Error: denied",
   );
+});
+
+test("only refused edits guard the document until every draft and test is saved", async () => {
+  const { open, report, onUnsaved, writes } = createLocal();
+  const storage = await open();
+  const draft = "bj:draft:1";
+  const tests = draft + ":tests";
+  storage.setItem(draft, "a");
+  storage.setItem(tests, "b");
+  expect(onUnsaved).not.toHaveBeenCalled();
+  writes[0]?.reject(new Error("quota"));
+  writes[1]?.reject(new Error("quota"));
+  await settle();
+  expect(onUnsaved.mock.calls).toEqual([[true]]);
+  expect(report).not.toHaveBeenCalled();
+  storage.setItem(draft, "c");
+  writes[2]?.resolve(undefined);
+  await settle();
+  expect(storage.getItem(tests)).toBe("b");
+  expect(onUnsaved.mock.calls).toEqual([[true]]);
+  storage.setItem(tests, "d");
+  writes[3]?.resolve(undefined);
+  await settle();
+  expect(onUnsaved.mock.calls).toEqual([[true], [false]]);
 });

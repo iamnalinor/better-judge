@@ -1,5 +1,5 @@
 import { APP_PREFIX } from "../domain/app-keys.ts";
-import { storageFailure, type StorageFailure } from "../storage/storage-failures.ts";
+import { isDraftKey, storageFailure, type StorageFailure } from "../storage/storage-failures.ts";
 
 type Local = {
   readonly set: (items: Record<string, unknown>) => Promise<void>;
@@ -31,7 +31,9 @@ export const createAppWrites = (
         report(id);
         done.resolve(undefined);
       } catch (error) {
-        report(id, storageFailure(key, value === null ? "remove" : "set", error));
+        if (!isDraftKey(key)) {
+          report(id, storageFailure(key, value === null ? "remove" : "set", error));
+        }
         done.reject(error);
       }
       batch = queue.shift();
