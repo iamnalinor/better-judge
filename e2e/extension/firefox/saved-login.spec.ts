@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 
 import { alice } from "../../ejudge/stand-manifest";
-import { clickBanner, type Firefox, openedApp, openPlainHttp, signIn, test } from "./browser";
+import { appUrl, clickBanner, type Firefox, openedApp, test } from "./browser";
 
 /** Saves a password in the browser itself, as its own prompt does. */
 const savePassword = async (firefox: Firefox, origin: string): Promise<void> => {
@@ -42,18 +42,8 @@ test("a password saved in Firefox reaches the form and signs in", async ({ firef
   await expect.poll(firefox.text).toContain("Результаты");
 });
 
-test("a page over plain HTTP gives nothing to the app in its own tab", async ({
-  firefox,
-  judge,
-}) => {
-  const site = await openPlainHttp(firefox, judge);
-  await clickBanner(firefox, site, async () => {
-    await firefox.type('input[name="login"]', alice.login);
-    await firefox.type('input[name="password"]', alice.password);
-  });
-  await expect.poll(firefox.text).toContain(`Вход на ${new URL(site).host}`);
-  expect(await hasLogin(firefox, { ...alice, login: "", password: "" })).toBe(true);
-  // The form itself works there.
-  await signIn(firefox);
-  await expect.poll(firefox.text).toContain("Результаты");
+test("a foreign HTTP server never gets a sign-in form", async ({ extensionUrl, firefox }) => {
+  await firefox.open(appUrl(extensionUrl, "http://judge.test"));
+  await expect.poll(firefox.text).toContain("У judge.test нет HTTPS");
+  expect(await firefox.run("return document.querySelector('input, button');")).toBeNull();
 });
