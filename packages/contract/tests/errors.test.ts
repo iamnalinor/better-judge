@@ -147,6 +147,32 @@ it("takes a hidden credential out of the text together with its separator", () =
   );
 });
 
+it.each([
+  "api_token=FAKE",
+  "sessionToken=FAKE",
+  "csrf-token: FAKE",
+  "Cookie=auth=FAKE; other=FAKE",
+  "Authorization=Basic FAKE",
+  '"accessToken":"FAKE"',
+  "newpasswd1=FAKE",
+  "user_password=FAKE",
+  "hsechatSessionToken=FAKE",
+  "hse_allowance=FAKE",
+  "Пароль: FAKE",
+  "токен=FAKE",
+])("hides the credential in %s and keeps the reason", (credential) => {
+  const once = redactDiagnosticSecrets(`Socket closed · ${credential}`);
+  expect(once).toMatch(/^Socket closed/u);
+  expect(once).not.toContain("FAKE");
+  expect(redactDiagnosticSecrets(once)).toBe(once);
+});
+
+it("keeps ordinary words that only contain a credential name", () => {
+  for (const text of ["inside=3", "беспароль=3", "mytoken=3", "cookies=3"]) {
+    expect(redactDiagnosticSecrets(text)).toBe(text);
+  }
+});
+
 it("carries the server's retry moment into the error shown for recovery", () => {
   const retryAt = Date.now() + 30_000;
   const error = Object.assign(

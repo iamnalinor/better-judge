@@ -1,32 +1,52 @@
-import type { ProblemSummary, StandingCell, StandingRow, Standings } from "@better-judge/contract";
+import {
+  type ProblemSummary,
+  providerError,
+  type StandingCell,
+  type StandingRow,
+  type Standings,
+} from "@better-judge/contract";
 
 import type { PublishedRow } from "./parse-group-page.ts";
 
-import { assignmentNumber } from "./display.ts";
+import { type AssignmentIndex, assignmentIndex, assignmentLabels } from "./assignment-numbers.ts";
+
+const PASSED = new Set(["AC", "OK", "RJ"]);
+
+const publishedCells = (
+  marks: PublishedRow["problems"],
+  index: AssignmentIndex,
+): readonly StandingCell[] =>
+  marks.flatMap<StandingCell>(({ number, verdict }) => {
+    const problem = index.get(number);
+    if (problem === "ambiguous" && verdict !== undefined) {
+      // A verdict in the wrong column is worse than no table.
+      throw providerError({ kind: "protocol", retryable: false }, "HSE results mismatch", {
+        reason: "ambiguous_problem",
+        uiDiagnostic: `Several problems of this contest have the number ${number} from the group page`,
+      });
+    }
+    return problem === undefined || problem === "ambiguous" || verdict === undefined
+      ? []
+      : { problemId: problem.id, verdict: { kind: verdict } };
+  });
 
 export function groupStandings(
   published: readonly PublishedRow[],
   problems: readonly ProblemSummary[],
 ): Standings {
+  const labels = assignmentLabels(problems);
+  const index = assignmentIndex(problems);
   const columns = problems.map((problem) => ({
     ...problem,
-    shortName: assignmentNumber(problem.shortName),
+    shortName: labels.get(problem.id) ?? problem.shortName,
   }));
-  const byNumber = new Map(columns.map((problem) => [problem.shortName, problem.id]));
   const entries = published
-    .map(({ displayName, isCurrentUser, problems: marks }) => ({
-      displayName,
-      isCurrentUser,
-      solved: marks.filter(
-        ({ verdict }) => verdict === "OK" || verdict === "AC" || verdict === "RJ",
-      ).length,
-      cells: marks.flatMap<StandingCell>(({ number, verdict }) => {
-        const problemId = byNumber.get(number);
-        return problemId === undefined || verdict === undefined
-          ? []
-          : { problemId, verdict: { kind: verdict } };
-      }),
-    }))
+    .map(({ displayName, isCurrentUser, problems: marks }) => {
+      const cells = publishedCells(marks, index);
+      // Counts the cells of the row, so that the sum always matches what the table shows.
+      const solved = cells.filter(({ verdict }) => PASSED.has(verdict?.kind ?? "")).length;
+      return { displayName, isCurrentUser, solved, cells };
+    })
     .toSorted((a, b) =>
       a.solved === b.solved
         ? Number(b.isCurrentUser) - Number(a.isCurrentUser)

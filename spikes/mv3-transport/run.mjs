@@ -1,7 +1,8 @@
 // Usage: node run.mjs chromium|firefox <browser binary>. See README.md.
 import { Buffer } from "node:buffer";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
@@ -29,7 +30,10 @@ const sockets = new WeakMap();
 /** @type {Map<number | undefined, import("node:net").Socket>} */
 const tcpByPort = new Map();
 const counters = { sockets: 0 };
-/** @type {PromiseWithResolvers<unknown>} */
+const MAX_BODY_BYTES = 1_000_000;
+/** The extension reads it from the server, so another process cannot finish the run by accident. */
+const runToken = randomUUID();
+/** @type {PromiseWithResolvers<Record<string, unknown>>} */
 const report = Promise.withResolvers();
 
 /** @type {(response: Response, value: unknown) => void} */
@@ -84,8 +88,9 @@ const routes = new Map([
   ],
   [
     "/set-cookie",
-    ({ response }) => {
-      response.setHeader("set-cookie", "EJSID=00000000000000aa; Path=/; SameSite=Lax");
+    ({ response, url }) => {
+      const value = url.searchParams.get("value") ?? "";
+      response.setHeader("set-cookie", `EJSID=${encodeURIComponent(value)}; Path=/; SameSite=Lax`);
       response.end("cookie set");
     },
   ],
@@ -102,13 +107,47 @@ const routes = new Map([
     },
   ],
   [
+    "/token",
+    ({ response }) => {
+      response.end(runToken);
+    },
+  ],
+  [
     "/report",
-    ({ body, response }) => {
-      report.resolve(JSON.parse(body.toString()));
+    ({ body, request, response, url }) => {
+      if (request.method !== "POST" || url.searchParams.get("token") !== runToken) {
+        response.writeHead(403).end();
+        return;
+      }
+      /** @type {unknown} */
+      const value = JSON.parse(body.toString());
+      if (typeof value !== "object" || value === null || !("userAgent" in value)) {
+        response.writeHead(400).end();
+        return;
+      }
+      report.resolve({ ...value });
       json(response, {});
     },
   ],
 ]);
+
+// Gives `null` when the body is larger than any request of the experiment.
+/** @type {(request: Request) => Promise<Buffer | null>} */
+const readBody = async (request) => {
+  /** @type {Buffer[]} */
+  const chunks = [];
+  let size = 0;
+  /** @type {AsyncIterable<Buffer>} */
+  const parts = request;
+  for await (const part of parts) {
+    size += part.length;
+    if (size > MAX_BODY_BYTES) {
+      return null;
+    }
+    chunks.push(part);
+  }
+  return Buffer.concat(chunks);
+};
 
 /** @type {(request: Request, response: Response) => Promise<void>} */
 const handle = async (request, response) => {
@@ -117,9 +156,11 @@ const handle = async (request, response) => {
   if (record !== undefined) {
     record.requests += 1;
   }
-  /** @type {Buffer[]} */
-  const chunks = await Array.fromAsync(request);
-  const body = Buffer.concat(chunks);
+  const body = await readBody(request);
+  if (body === null) {
+    response.writeHead(413, { connection: "close" }).end();
+    return;
+  }
   const route = routes.get(url.pathname);
   if (route === undefined) {
     json(response, { method: request.method, headers: request.headers, bytes: body.length });
@@ -128,9 +169,23 @@ const handle = async (request, response) => {
   route({ url, id: url.searchParams.get("id") ?? "", body, request, response });
 };
 
+/** @type {(request: Request, response: Response) => Promise<void>} */
+const answer = async (request, response) => {
+  try {
+    await handle(request, response);
+  } catch (error) {
+    process.stderr.write(`${String(error)}\n`);
+    if (response.headersSent) {
+      response.destroy();
+    } else {
+      response.writeHead(400).end();
+    }
+  }
+};
+
 /** @type {(request: Request, response: Response) => void} */
 const listener = (request, response) => {
-  void handle(request, response);
+  void answer(request, response);
 };
 
 /** @type {(socket: import("node:net").Socket) => void} */
@@ -173,12 +228,32 @@ for (const server of [plain, secure]) {
     tcpByPort.set(socket.remotePort, socket);
   });
 }
-plain.listen(9101);
+// The extension also asks for `localhost`, which it has no permission for. Browsers fall back to IPv4.
+plain.listen(9101, "127.0.0.1");
 secure.listen(9102, "127.0.0.1");
+
+/** @type {(() => void)[]} */
+const cleanups = [];
+/** @type {(child: import("node:child_process").ChildProcess) => void} */
+const watch = (child) => {
+  child.once("error", report.reject);
+  child.once("exit", (code) => {
+    report.reject(new Error(`The browser exited with code ${String(code)} before the report`));
+  });
+  cleanups.push(() => {
+    child.kill();
+  });
+};
 
 /** @type {(endpoint: string) => Promise<(method: string, params: unknown) => Promise<void>>} */
 const connectBidi = async (endpoint) => {
   const socket = new WebSocket(`${endpoint}/session`);
+  cleanups.push(() => {
+    socket.close();
+  });
+  socket.addEventListener("close", () => {
+    report.reject(new Error("Firefox closed the WebDriver BiDi connection"));
+  });
   await new Promise((resolve) => {
     socket.addEventListener("open", resolve);
   });
@@ -209,6 +284,7 @@ const launchFirefox = async () => {
     ["--headless", "--no-remote", "--profile", work, "--remote-debugging-port", "9222"],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
+  watch(child);
   /** @type {PromiseWithResolvers<string>} */
   const endpoint = Promise.withResolvers();
   let text = "";
@@ -222,11 +298,10 @@ const launchFirefox = async () => {
   const call = await connectBidi(await endpoint.promise);
   await call("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
   await call("webExtension.install", { extensionData: { type: "path", path: extension } });
-  return child;
 };
 
-const launchChromium = () =>
-  spawn(
+const launchChromium = () => {
+  const child = spawn(
     binary,
     [
       "--headless=new",
@@ -239,25 +314,44 @@ const launchChromium = () =>
     ],
     { stdio: "ignore" },
   );
+  watch(child);
+};
 
-const child = name === "firefox" ? await launchFirefox() : launchChromium();
+const launch = async () => {
+  if (name === "firefox") {
+    await launchFirefox();
+  } else {
+    launchChromium();
+  }
+  return await report.promise;
+};
+
 const timer = setTimeout(() => {
   report.reject(new Error("No report from the extension within 50 s"));
 }, 50_000);
 try {
-  const result = await report.promise;
+  // The report is rejected on a timeout, an exit or a lost connection, also while the browser starts.
+  const result = await Promise.race([report.promise, launch()]);
   const text = JSON.stringify(result, null, 2);
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- The name is one of two checked literals.
-  writeFileSync(path.join(import.meta.dirname, `result-${name}.json`), `${text}\n`);
   process.stdout.write(`${text}\n`);
+  if ("failure" in result) {
+    // An incomplete run must not replace the committed measurements.
+    process.exitCode = 1;
+  } else {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The name is one of two checked literals.
+    writeFileSync(path.join(import.meta.dirname, `result-${name}.json`), `${text}\n`);
+  }
 } catch (error) {
   process.stderr.write(`${String(error)}\n`);
   process.exitCode = 1;
 } finally {
   clearTimeout(timer);
-  child.kill();
+  for (const cleanup of cleanups.toReversed()) {
+    cleanup();
+  }
   for (const server of [plain, secure]) {
     server.close();
     server.closeAllConnections();
   }
+  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

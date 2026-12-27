@@ -163,18 +163,27 @@ export const isProviderError = (error: unknown): error is ProviderError =>
 
 const QUOTED_VALUE = /"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*'/u.source;
 const URL_CREDENTIALS = /(\bhttps?:\/\/)[^\s/@]+@/giu;
-const CREDENTIAL_LABEL = /password|passwd|secret|sid|ejsid/u.source;
-const TOKEN_LABEL = `(?:${CREDENTIAL_LABEL}|(?:access[-_]|refresh[-_])?token)`;
-const HEADER_NAME = /(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*:[ \t]*/u
+const CREDENTIAL_LABEL =
+  /password|(?:old|new)?passwd[12]?|secret|sid|ejsid|hse[-_]?allowance|пароль/u.source;
+// Each optional part is a fixed word with one separator, so matching cannot backtrack exponentially.
+const TOKEN_KIND =
+  // eslint-disable-next-line security/detect-unsafe-regex -- See above.
+  /(?:hse[-_]?chat[-_]?)?(?:access|refresh|api|auth|csrf|id|session|browser|allowance|turnstile)/u
+    .source;
+const TOKEN_LABEL = `(?:${CREDENTIAL_LABEL}|токен|(?:${TOKEN_KIND}[-_]?)?token)`;
+// Unlike `\b`, these see Cyrillic letters. The first also finds a label after an underscore, as in `user_password`.
+const LABEL_START = /(?<![\p{L}\p{N}])/u.source;
+const STDERR_LABEL_START = /(?<![\p{L}\p{N}_])/u.source;
+const HEADER_NAME = /(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*[:=][ \t]*/u
   .source;
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
 const SECRET_VALUE = new RegExp(
-  String.raw`(\b${TOKEN_LABEL}["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
+  String.raw`(${LABEL_START}${TOKEN_LABEL}["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
   "giu",
 );
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
 const STDERR_SECRET_VALUE = new RegExp(
-  String.raw`(\b(?:${CREDENTIAL_LABEL}|(?:access|refresh|api|auth|csrf|id)[-_]token)["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
+  String.raw`(${STDERR_LABEL_START}(?:${CREDENTIAL_LABEL}|${TOKEN_KIND}[-_]token)["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
   "giu",
 );
 const HIDDEN = String.raw`\[скрыто\]`;

@@ -15,7 +15,7 @@ node spikes/mv3-transport/run.mjs firefox /path/to/firefox
 - Chromium refuses to start as root without `--no-sandbox`. In a container, pass a wrapper script that adds the flag.
 - Firefox runs headless and installs the unpacked extension through WebDriver BiDi.
 
-The script prints the report and overwrites `result-chromium.json` or `result-firefox.json` next to it. It exits with code 1 if the extension does not report within 50 seconds. A `failure` field in the report means that the run stopped partway.
+The script prints the report and overwrites `result-chromium.json` or `result-firefox.json` next to it. It exits with code 1 and keeps the old file if the browser exits, the extension does not report within 50 seconds, or the report has a `failure` field, which means that the run stopped partway.
 
 ## What it measures
 
@@ -34,7 +34,7 @@ Each drop uses HTTP or HTTPS and ends with FIN or RST. The `arrivals` array has 
 
 ## Results
 
-The committed files come from Chromium 156 and Firefox 162.0 on Linux. They were recorded before the scripts were split into smaller functions. Later runs used Chrome for Testing 159 and the official Firefox 162.0 build on Linux.
+The committed files come from Chromium 156 and Firefox 162.0 on Linux. They were recorded before the scripts were split into smaller functions and before the cookie and binary checks became stricter, so their `cookie-*` fields hold the header itself. Later runs used Chrome for Testing 159 and the official Firefox 162.0 build on Linux.
 
 These results are the same in the committed files and the later runs.
 
@@ -43,9 +43,11 @@ These results are the same in the committed files and the later runs.
 - A redirect appears as an `opaqueredirect` response with status 0 and no readable target.
 - Binary data arrives intact.
 - Without a host permission, the POST still reaches the server. Only the response is hidden from the extension.
-- A streaming body fails in Chromium over HTTP/1.1. Firefox sent it with a `Content-Length`, so it is not a one-shot stream there.
+- A streaming body fails in Chromium over HTTP/1.1. Firefox sent 23 bytes of `text/plain` instead of the 17 bytes of the form, which is the length of the string `[object ReadableStream]`. The server did not compare the body, and the run did not drop this request, so it says nothing about replays of a stream.
 
 ### Replays of a dropped request
+
+Only the rows marked "committed file" can be checked against the repository. The other rows are observations from later runs whose reports were not kept. The script does not set the Happy Eyeballs preference.
 
 The table shows how many times one request reached the server.
 

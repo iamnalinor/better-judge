@@ -34,26 +34,33 @@ const hseOrigin = "https://contest.solutions";
 /** Shares public course names across contest sessions, including deep links after F5. */
 const createTitleCache = (reporting: Reporting) => {
   const streams = new Map<string, Promise<readonly ContestSummary[]>>();
+  /** A failure leaves the cache even if every reader has gone, so the next one asks again. */
+  const forgetFailure = async (
+    key: string,
+    entry: Promise<readonly ContestSummary[]>,
+  ): Promise<void> => {
+    try {
+      await entry;
+    } catch {
+      if (streams.get(key) === entry) {
+        streams.delete(key);
+      }
+    }
+  };
   return {
     remember: ({ instance }: CatalogContext, contests: readonly ContestSummary[]) => {
       streams.set(instance.origin, Promise.resolve(contests));
     },
     load: async (context: CatalogContext, signal?: AbortSignal) => {
+      signal?.throwIfAborted();
       const key = context.instance.origin;
       let pending = streams.get(key);
       if (pending === undefined) {
         pending = streamCatalog(context, reporting).load();
         streams.set(key, pending);
+        void forgetFailure(key, pending);
       }
-      try {
-        return await (signal === undefined ? pending : awaitWithSignal(pending, signal));
-      } catch {
-        signal?.throwIfAborted();
-        if (streams.get(key) === pending) {
-          streams.delete(key);
-        }
-        return [];
-      }
+      return await (signal === undefined ? pending : awaitWithSignal(pending, signal));
     },
   };
 };
@@ -92,6 +99,7 @@ const createGroupCache = ({ describeError, logger }: Reporting) => {
 export type HseAdapter = SiteAdapter & {
   readonly catalog: NonNullable<SiteAdapter["catalog"]>;
   readonly isGroupExpired: (instance: InstanceRef, user: UserIdentity) => boolean;
+  /** The title on the course page, or `null` if the page does not list the contest. Rejects if it cannot be read. */
   readonly loadTitle: (
     ref: ContestRef,
     transport: CatalogContext["transport"],

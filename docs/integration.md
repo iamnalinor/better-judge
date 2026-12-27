@@ -29,15 +29,40 @@ The package also exposes `/provider-ejudge`, `/auth`, `/adapters`, `/runner` and
 import { createHseAdapter } from "@iamnalinor/better-judge/adapters";
 import { withAdapters } from "@iamnalinor/better-judge/contract";
 
-const adapted = withAdapters(provider, [createHseAdapter({ describeError })]);
+const hse = createHseAdapter();
+const adapted = withAdapters(provider, [hse]);
 ```
 
-Use the optional `describeError` when your transport keeps failure details outside `ProviderError`. The adapter calls it when a course page request fails without an HTTP error status. It receives the original error and returns two strings.
+The adapter parses pages with `DOMParser`, so it needs a browser.
 
-- `code` becomes part of the error message, which can reach logs. Return a known code or a numeric detail without request data.
-- `detail` is shown to the user, who can copy it. Remove credentials before returning it.
+`session.status()` keeps the judge's contest title. To show the course title on a direct visit, keep the adapter and ask for it separately. `ref` is the open contest, `session` comes from `adapted` and `signal` cancels the wait.
 
-Without this option the adapter uses the provider error's message or a known browser message as `code`, and the redacted error text as `detail`.
+```ts
+const courseTitle = await hse.loadTitle(ref, provider.transport, signal);
+const title = courseTitle ?? (await session.status({ signal })).title;
+```
+
+`loadTitle` returns `null` when the course page does not list the contest, and rejects when the page cannot be read. Do not cache a rejection as a missing title.
+
+A group page is kept for an hour. `hse.isGroupExpired(instance, user)` only reports that the hour has passed. The page is requested again on the next read of the variant, deadlines or standings.
+
+### Describe transport failures
+
+By default the adapter shows the provider error's `uiDiagnostic`, or the error's own text, and builds the logged code from the error kind, HTTP status, timeout and a list of known codes. Pass `describeError` when your transport keeps failure details outside `ProviderError`.
+
+```ts
+const hse = createHseAdapter({
+  describeError: (error) => ({
+    code: transportCode(error),
+    detail: transportMessage(error),
+  }),
+});
+```
+
+`transportCode` and `transportMessage` are functions of your host. The adapter calls them when a course page request fails without an HTTP response.
+
+- `code` becomes part of the error message, which can reach logs. Return a known code or a numeric detail without request data. The adapter replaces a code that looks like a query, an address or a credential.
+- `detail` is shown to the user, who can copy it. Remove credentials before returning it. The adapter also hides the credentials it recognizes.
 
 ## Using the UI
 

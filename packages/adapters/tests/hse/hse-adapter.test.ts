@@ -10,15 +10,14 @@ import {
   type ProblemSummary,
   providerError,
   runId,
-  type SanitizedHtml,
 } from "@better-judge/contract";
 
 import type { DescribeError } from "../../src/hse/page-diagnostic.ts";
 
 import { hseDeadlineHeaderLabel } from "../../src/hse/deadline-label.ts";
 import { createHseAdapter } from "../../src/hse/hse-adapter.ts";
+import { fixtureHtml } from "../support/fixture-html.ts";
 
-const assumeSanitizedHtml = (html: string) => html as SanitizedHtml;
 const instance = { origin: "http://localhost:8080", entryPath: "/cgi-bin/new-client" };
 const user = { id: "synthetic", login: "hse26101991", displayName: "Тестов Альфа Бета" };
 const ref = { instance, contestId: "840" };
@@ -207,7 +206,7 @@ describe("HSE adapter", () => {
     const statement = `<h3>Problem 02-10: Задача</h3>${output}`;
     session.statement.mockResolvedValue({
       format: "html",
-      body: assumeSanitizedHtml(statement),
+      body: fixtureHtml(statement),
     });
     const view = adapter.decorate(session, context);
     expect(await view.status()).toMatchObject({
@@ -217,7 +216,7 @@ describe("HSE adapter", () => {
     expect((await view.statement(problemId("33"))).body).toBe(statement);
     session.statement.mockResolvedValue({
       format: "html",
-      body: assumeSanitizedHtml("<h3>Важное условие</h3>"),
+      body: fixtureHtml("<h3>Важное условие</h3>"),
     });
     expect((await view.statement(problemId("33"))).body).toBe("<h3>Важное условие</h3>");
     await view.status();
@@ -391,14 +390,13 @@ describe("HSE adapter", () => {
     expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
   });
 
-  test("leaves a failed judge status to the provider and omits the variant", async () => {
-    const { adapter, context, session, logger } = setup();
+  test("reports a failed judge status instead of an empty variant", async () => {
+    const { adapter, context, session } = setup();
     const status = vi.fn<ContestSession["status"]>().mockRejectedValue(new Error(user.login));
     const decorated = adapter.decorate({ ...session, status }, context);
 
-    await expect(decorated.variant?.load()).resolves.toEqual([]);
+    await expect(decorated.variant?.load()).rejects.toThrow(user.login);
     await expect(decorated.status()).rejects.toThrow(user.login);
-    expect(logger.warn.mock.calls).toEqual([["Unable to verify HSE problems against eJudge."]]);
   });
 
   test.each([{ status: 503 }, new Error(user.login)])(
@@ -518,11 +516,80 @@ describe("HSE adapter", () => {
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
 
-  test("returns an empty public catalog after a successful response without contests", async () => {
-    const { adapter, context, logger } = setup({ "/hse/": "<h1>Поток</h1>" });
+  test("reports a successful response that is not the course page", async () => {
+    const stub = "<h1>Service unavailable</h1>";
+    const { adapter, context, session } = setup({
+      "/hse/": stub,
+      "/hse/261/": stub,
+      "/hse/2610/": stub,
+    });
+    const decorated = adapter.decorate(session, context);
 
-    await expect(adapter.catalog(context).load()).resolves.toEqual([]);
-    expect(logger.warn).not.toHaveBeenCalled();
+    await expect(adapter.catalog(context).load()).rejects.toMatchObject({
+      kind: "protocol",
+      uiDiagnostic: "Unrecognized page structure on http://localhost:8080/hse/ by hse-catalog",
+    });
+    await expect(decorated.standings?.isAvailable?.()).rejects.toMatchObject({
+      kind: "protocol",
+      uiDiagnostic: "Unrecognized page structure on http://localhost:8080/hse/2610/ by hse-group",
+    });
+    await expect(decorated.variant?.load()).resolves.toEqual(allIds);
+  });
+
+  test("asks for the title again after a failure or a cancelled wait", async () => {
+    const pages: Record<string, PageResponse> = { "/hse/": { status: 503 } };
+    const { adapter, context, requestPaths } = setup(pages);
+    const load = async (signal?: AbortSignal) =>
+      await adapter.loadTitle({ instance, contestId: "831" }, context.transport, signal);
+
+    await expect(load(AbortSignal.abort())).rejects.toMatchObject({ name: "AbortError" });
+    expect(requestPaths()).toEqual([]);
+
+    const abort = new AbortController();
+    const cancelled = load(abort.signal);
+    const waiting = load();
+    abort.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    await expect(waiting).rejects.toMatchObject({ httpStatus: 503 });
+    expect(requestPaths()).toEqual(["/hse/"]);
+
+    delete pages["/hse/"];
+    await expect(load()).resolves.toBe("Поток");
+  });
+
+  test("keeps the judge's names of problems that share a number", async () => {
+    const { adapter, context, session } = setup({}, [
+      { id: problemId("1"), shortName: "02-7" },
+      { id: problemId("2"), shortName: "03-7" },
+      { id: problemId("3"), shortName: "02-11" },
+    ]);
+    const view = adapter.decorate(session, context);
+    session.problem.mockResolvedValue({ id: problemId("1"), shortName: "02-7" });
+
+    expect(labels(await view.status())).toEqual(["02-7", "03-7", "11"]);
+    await expect(view.problem(problemId("1"))).resolves.toMatchObject({ shortName: "02-7" });
+  });
+
+  test("refuses to guess the column of an ambiguous result and counts only shown cells", async () => {
+    const { adapter, context, session } = setup({
+      "/hse/261/": groupPage(
+        scheduleRow("Тестов А. Б.", [
+          ["7", "ok_0"],
+          ["99", "ac_0"],
+        ]),
+      ),
+    });
+    const { standings } = adapter.decorate(session, context);
+
+    await expect(standings?.load(undefined, problems)).resolves.toMatchObject({
+      rows: [{ solved: 1, cells: [{ problemId: "1" }] }],
+    });
+    await expect(
+      standings?.load(undefined, [
+        { id: problemId("1"), shortName: "02-7" },
+        { id: problemId("2"), shortName: "03-7" },
+      ]),
+    ).rejects.toMatchObject({ kind: "protocol", message: "protocol (ambiguous_problem)" });
   });
 });
 
@@ -743,7 +810,7 @@ test("uses provider samples once, preserving spaces, empty output and unmatched 
   session.statement.mockResolvedValue({
     format: "html",
     samples,
-    body: assumeSanitizedHtml(
+    body: fixtureHtml(
       `${
         before
       }<h3>Examples</h3><h4>Input</h4><pre>  2 3\n</pre><h4>Output</h4><pre>5\n</pre><h4>Input</h4><pre>&lt;&amp;</pre><h4>Output</h4><pre></pre>${
@@ -781,18 +848,79 @@ test("opts HSE into verdict labels while leaving judge scores on the original da
   await expect(session.run()).resolves.toEqual(run);
 });
 
+const describeUiFailure = (error: unknown): string | undefined =>
+  isProviderError(error) ? error.uiDiagnostic : undefined;
+
 test.each([
-  { kind: "timeout", detail: { timeoutMs: 8000 }, diagnostic: "timeout (8000 ms)" },
-  { kind: "forbidden", detail: { httpStatus: 403 }, diagnostic: "forbidden (HTTP 403)" },
-] as const)(
-  "preserves the safe $kind detail of a catalog failure",
-  async ({ kind, detail, diagnostic }) => {
-    const failure = providerError({ kind, retryable: true }, "fixture-secret", detail);
-    const { adapter, context } = setup({ "/hse/": failure });
-    await expect(adapter.catalog(context).load()).rejects.toMatchObject({
-      kind,
-      retryable: false,
-      message: `${kind} (${diagnostic} on http://localhost:8080/hse/ by hse-catalog)`,
-    });
+  { kind: "timeout", detail: { timeoutMs: 8000 }, code: "timeout (8000 ms)" },
+  { kind: "forbidden", detail: { httpStatus: 403 }, code: "forbidden (HTTP 403)" },
+  {
+    kind: "rateLimited",
+    detail: { httpStatus: 429, retryAfterMs: 30_000, retryAt: 1_999_999_999_000 },
+    code: "rateLimited (HTTP 429)",
   },
-);
+] as const)("keeps the $kind details of the transport", async ({ kind, detail, code }) => {
+  const failure = providerError({ kind, retryable: true }, "fixture-secret", detail);
+  const { adapter, context } = setup({ "/hse/": failure });
+  const error = await rejectionOf(adapter.catalog(context).load());
+
+  expect(error).toMatchObject({ kind, retryable: false, message: code, ...detail });
+  expect(describeUiFailure(error)).toBe(`${code} on http://localhost:8080/hse/ by hse-catalog`);
+});
+
+const leaky =
+  "Socket closed · api_token=FAKE · sessionToken=FAKE · Cookie=auth=FAKE · Authorization=Basic FAKE";
+
+test.each<{ readonly name: string; readonly failure: Error; readonly describe?: DescribeError }>([
+  { name: "a plain error", failure: new Error(leaky) },
+  {
+    name: "a provider error with free text",
+    failure: providerError({ kind: "offline", retryable: true }, null, {
+      reason: "SID=FAKE",
+      uiDiagnostic: leaky,
+      userMessage: "Сервер закрыл соединение, SID=FAKE",
+    }),
+  },
+  {
+    name: "a careless host callback",
+    failure: new Error("ignored"),
+    describe: () => ({ code: leaky, detail: leaky }),
+  },
+])("hides credentials of $name on the screen and in logs", async ({ failure, describe }) => {
+  const { adapter, context, session } = setup(
+    { "/hse/": failure, "/hse/261/": failure },
+    problems,
+    describe,
+  );
+  const errors = [
+    await rejectionOf(adapter.catalog(context).load()),
+    await rejectionOf(adapter.decorate(session, context).standings?.load()),
+  ];
+
+  for (const error of errors) {
+    if (!isProviderError(error)) {
+      throw new Error("Expected a provider error");
+    }
+    const { message, uiDiagnostic, userMessage } = error;
+    expect([message, uiDiagnostic, userMessage].join("\n")).not.toContain("FAKE");
+    expect(uiDiagnostic).toMatch(
+      /^Socket closed .+ on http:\/\/localhost:8080\/hse\/(?:261\/)? by hse-(?:catalog|group)$/u,
+    );
+  }
+});
+
+test("shows the transport's own explanation before its code", async () => {
+  const failure = providerError({ kind: "offline", retryable: true }, null, {
+    code: "redirect",
+    uiDiagnostic: "Connection closed early (while reading the HTTP 200 body)",
+    userMessage: "Сервер закрыл соединение",
+  });
+  const { adapter, context } = setup({ "/hse/": failure });
+
+  await expect(adapter.catalog(context).load()).rejects.toMatchObject({
+    message: "offline (offline (redirect) on http://localhost:8080/hse/ by hse-catalog)",
+    uiDiagnostic:
+      "Connection closed early (while reading the HTTP 200 body) on http://localhost:8080/hse/ by hse-catalog",
+    userMessage: "Сервер закрыл соединение",
+  });
+});

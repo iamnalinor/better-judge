@@ -7,26 +7,19 @@ import type {
 
 import type { AdapterLogger, SessionGroup } from "./load-session-group.ts";
 
+import { assignmentIndex } from "./assignment-numbers.ts";
 import { hseDeadlineHeaderLabel } from "./deadline-label.ts";
-import { assignmentNumber } from "./display.ts";
 import { groupStandings } from "./standings.ts";
 
 function variantIds(
   numbers: readonly string[],
   problems: readonly ProblemSummary[],
 ): null | readonly ProblemId[] {
-  // The group page lists "7"; the judge can name that task "02-7" in this contest.
-  const taskNumbers = problems.map(({ id, shortName }) => ({
-    id,
-    number: assignmentNumber(shortName),
-  }));
-  const matches = numbers.map((number) =>
-    taskNumbers.filter((problem) => problem.number === number),
-  );
-  if (matches.some((entries) => entries.length !== 1)) {
-    return null;
-  }
-  const ids = matches.flatMap((entries) => entries.map(({ id }) => id));
+  const index = assignmentIndex(problems);
+  const ids = numbers.flatMap((number) => {
+    const problem = index.get(number);
+    return problem === undefined || problem === "ambiguous" ? [] : problem.id;
+  });
   return new Set(ids).size === numbers.length ? ids : null;
 }
 
@@ -36,20 +29,6 @@ async function statusProblems(
 ): Promise<readonly ProblemSummary[]> {
   const { problems } = await session.status({ signal });
   return problems;
-}
-
-async function availableProblems(
-  session: ContestSession,
-  logger: AdapterLogger,
-  signal?: AbortSignal,
-): Promise<readonly ProblemSummary[]> {
-  try {
-    return await statusProblems(session, signal);
-  } catch {
-    signal?.throwIfAborted();
-    logger.warn("Unable to verify HSE problems against eJudge.");
-    return [];
-  }
 }
 
 type HomeworkSource = {
@@ -99,7 +78,7 @@ export function decorateHomework(
       load: async (signal, knownProblems) => {
         const [entry, problems] = await Promise.all([
           homework(signal),
-          knownProblems ?? availableProblems(session, logger, signal),
+          knownProblems ?? statusProblems(session, signal),
         ]);
         const numbers = entry?.problemNumbers ?? null;
         if (numbers !== null && problems.length > 0) {

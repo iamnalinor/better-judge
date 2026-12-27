@@ -76,18 +76,33 @@ const measureRequests = async () => {
   results["postMultipart"] = await echo(`${HTTP}/echo`, { method: "POST", body: multipart() });
 };
 
-/** Put an EJSID cookie in the browser the way eJudge does, from a normal tab. */
+/** @type {(reply: Echo, value: string) => Failure | { hasCookie: boolean }} */
+const cookieIn = ({ error, headers }, value) =>
+  error === undefined ? { hasCookie: headers?.["cookie"]?.includes(value) === true } : { error };
+
+/** Sets a synthetic EJSID cookie from a normal tab. Real eJudge can also return EJSID in JSON. */
 const measureCookies = async () => {
   for (const [name, origin] of SERVERS) {
-    const tab = await api.tabs.create({ url: `${origin}/set-cookie`, active: false });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1500);
+    // Both servers share a host and so a cookie jar: its own value tells the phases apart.
+    const value = crypto.randomUUID();
+    const tab = await api.tabs.create({
+      url: `${origin}/set-cookie?value=${value}`,
+      active: false,
     });
-    const omitted = await echo(`${origin}/echo`);
-    const included = await echo(`${origin}/echo`, { credentials: "include" });
+    let included = cookieIn({}, value);
+    for (
+      let attempts = 0;
+      attempts < 20 && !("hasCookie" in included && included.hasCookie);
+      attempts += 1
+    ) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 250);
+      });
+      included = cookieIn(await echo(`${origin}/echo`, { credentials: "include" }), value);
+    }
     results[`cookie-${name}`] = {
-      omit: omitted.headers?.["cookie"] ?? null,
-      include: included.headers?.["cookie"] ?? null,
+      omit: cookieIn(await echo(`${origin}/echo`), value),
+      include: included,
     };
     await api.tabs.remove(tab.id);
   }
@@ -97,7 +112,8 @@ const measureResponses = async () => {
   results["redirect"] = await attempt(`${HTTP}/redirect`);
   const binary = await fetch(`${HTTP}/binary`, { credentials: "omit" });
   const bytes = new Uint8Array(await binary.arrayBuffer());
-  results["binary"] = bytes.every((value, index) => value === index % 256);
+  results["binary"] =
+    binary.ok && bytes.length === 4096 && bytes.every((value, index) => value === index % 256);
 
   const deniedId = crypto.randomUUID();
   results["withoutPermission"] = {
@@ -185,4 +201,8 @@ try {
 } catch (error) {
   results["failure"] = error instanceof Error ? (error.stack ?? error.message) : String(error);
 }
-await fetch(`${HTTP}/report`, { method: "POST", body: JSON.stringify(results) });
+const tokenResponse = await fetch(`${HTTP}/token`);
+await fetch(`${HTTP}/report?token=${await tokenResponse.text()}`, {
+  method: "POST",
+  body: JSON.stringify(results),
+});
