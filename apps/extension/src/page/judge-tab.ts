@@ -8,7 +8,7 @@ import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { isRecord, isTakeLoginMessage } from "../domain/messages.ts";
-import { reportFailure } from "../domain/diagnostic.ts";
+import { reportStartupError } from "../startup-error.ts";
 import { hasStayed } from "./view.ts";
 import { originalPageUrl, RECOVER_HASH, sitePageUrl } from "../domain/original-page.ts";
 import { showBanner } from "./banner.ts";
@@ -68,7 +68,7 @@ const resume = async (): Promise<void> => {
     }
   } catch (error) {
     revoke();
-    reportFailure("check-page-access", error);
+    void reportStartupError("check-page-access", error);
   }
 };
 
@@ -96,7 +96,7 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
   try {
     hidden = await readHiddenBanners(browser);
   } catch (error) {
-    reportFailure("storage.local.get(hidden-banners)",error);
+    void reportStartupError("storage.local.get(hidden-banners)",error);
     return;
   }
   if (

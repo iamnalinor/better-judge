@@ -1,5 +1,5 @@
 import { createContext, use, useEffect, useState } from "react";
-import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
+import { createHashRouter, Outlet, RouterProvider, useParams, useRouteError } from "react-router";
 
 import type { Credentials } from "@better-judge/contract";
 
@@ -17,6 +17,7 @@ import {
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
+import { reportStartupError } from "../startup-error.ts";
 import { createOnce } from "../storage/once.ts";
 import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
@@ -49,14 +50,17 @@ const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) =
 
 // The router may mount an empty root while its first lazy module is still pending.
 const FirstScreen = createContext<(() => JudgeAddress | undefined) | undefined>(undefined);
-const useFirstScreen = (status: "better-judge:ready" | "better-judge:failed") => {
+const useFirstScreen = (status: "better-judge:ready" | "better-judge:failed", error?: unknown) => {
   const take = use(FirstScreen);
   useEffect(() => {
     const address = take?.();
     if (isEmbedded && address !== undefined) {
+      if (error !== undefined) {
+        void reportStartupError("initial route",error);
+      }
       notifyPage(address, status);
     }
-  }, [status, take]);
+  }, [status, take, error]);
 };
 
 const Shell = () => {
@@ -109,7 +113,7 @@ const Login = () => {
 };
 
 const ShellError = () => {
-  useFirstScreen("better-judge:failed");
+  useFirstScreen("better-judge:failed",useRouteError());
   const takeLogin = use(LoginContext);
   useEffect(() => {
     takeLogin?.();

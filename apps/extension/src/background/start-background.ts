@@ -4,7 +4,7 @@ import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
-import { type Answer, parseMessage } from "../domain/messages.ts";
+import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
@@ -110,14 +110,8 @@ const bindEvents = (
   });
 };
 
-const bindMessages = (
-  api: BackgroundApi,
-  answer: ReturnType<typeof createAnswer>,
-  takeError: () => Answer,
-): void => {
-  const extensionUrl = api.runtime.getURL("/");
-  const popup = api.runtime.getURL("/popup.html");
-  const isSenderAllowed = (type: string, url: string, frameId = 0): boolean => {
+  const isSenderAllowed = (api:BackgroundApi,type: string, url: string, frameId = 0): boolean => {
+    const popup = api.runtime.getURL("/popup.html");
     const isApp = new URL(url).pathname === "/app.html";
     switch (type) {
       case "app-write":
@@ -138,8 +132,40 @@ const bindMessages = (
       }
     }
   };
+
+const createTabErrors = (api:BackgroundApi) => {
+  const errors = new Map<number,string>();
+  return {
+    report: (tabId:number,error:unknown) => {
+      errors.set(tabId,safeDiagnostic(error));
+    },
+    take: async ():Promise<Answer> => {
+      const [tab] = await api.tabs.query({active:true,lastFocusedWindow:true});
+      const id = tab?.id;
+      if (id === undefined) {
+        return true;
+      }
+      const error = errors.get(id);
+      errors.delete(id);
+      return error === undefined ? true : {error};
+    },
+  };
+};
+
+const bindMessages = (
+  api: BackgroundApi,
+  answer: ReturnType<typeof createAnswer>,
+  tabErrors:ReturnType<typeof createTabErrors>, takeError: () => Answer,
+): void => {
+  const extensionUrl = api.runtime.getURL("/");
+  const popup = api.runtime.getURL("/popup.html");
   api.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== api.runtime.id) {
+      return false;
+    }
+    if (isRecord(message) && message["type"] === "startup-error" && sender.tab?.id !== undefined && typeof message["error"] === "string") {
+      tabErrors.report(sender.tab.id,message["error"]);
+      respond(true);
       return false;
     }
     if (message === "check-page-access" && sender.frameId === 0) {
@@ -154,11 +180,18 @@ const bindMessages = (
       return false;
     }
     if (message === "take-background-error" && sender.url === popup) {
-      respond(takeError());
-      return false;
+      const error = takeError();
+      if (error !== true) {
+        respond(error);
+        return false;
+      }
+      void tabErrors.take().then(respond, (reason:unknown) => {
+        respond({error:diagnostic("tabs.query",reason)});
+      });
+      return true;
     }
     const parsed = parseMessage(message);
-    if (parsed === undefined || !isSenderAllowed(parsed.type, sender.url ?? "", sender.frameId)) {
+    if (parsed === undefined || !isSenderAllowed(api,parsed.type, sender.url ?? "", sender.frameId)) {
       return false;
     }
     const reply = async (): Promise<void> => {
@@ -180,7 +213,8 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     pending = safeDiagnostic(error);
   };
   const enqueue = createQueue();
-  const finish = createConnections(api);
+  const tabErrors = createTabErrors(api);
+  const finish = createConnections(api,tabErrors.report);
   void finish().catch(report);
   bindEvents(api, enqueue, { finish, report });
   const answer = createAnswer(api, {
@@ -211,7 +245,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       });
     },
   });
-  bindMessages(api, answer, () => {
+  bindMessages(api, answer, tabErrors, () => {
     const error = pending;
     pending = undefined;
     return error === undefined ? true : { error };

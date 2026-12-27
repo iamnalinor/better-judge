@@ -21,7 +21,8 @@ import { publicRoute } from "../../domain/app-route.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
 import { THEME_KEY } from "../../domain/app-keys.ts";
 import { askBackground } from "../../domain/ask-background.ts";
-import { diagnostic, reportFailure } from "../../domain/diagnostic.ts";
+import { reportStartupError } from "../../startup-error.ts";
+import { diagnostic } from "../../domain/diagnostic.ts";
 import { openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
 import { createMemoryStorage } from "../../storage/web-storage.ts";
@@ -43,13 +44,15 @@ const report = (failure: string | undefined): void => {
 
 const fail = (error?: unknown): void => {
   if (isEmbedded && parsed.kind === "ok") {
+    if (error !== undefined) {
+      void reportStartupError("app.html",error);
+    }
     notifyPage(parsed.address, "better-judge:failed");
   }
   if (error === undefined) {
     return;
   }
 
-  reportFailure("app.html", error);
   if (!isEmbedded) {
     report(diagnostic("app.html", error));
   }

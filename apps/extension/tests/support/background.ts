@@ -20,13 +20,14 @@ export const start = (origins?: readonly string[]) => {
       : await execute(injection),
   );
   startBackground(browser.api);
-  const takeFailure = () => {
+  const takeFailure = async () => {
     const respond = vi.fn();
     browser.api.runtime.onMessage.emit(
       "take-background-error",
       { id: browser.api.runtime.id, url: `${EXTENSION_URL}/popup.html` },
       respond,
     );
+    await settle();
     return respond.mock.calls[0]?.[0] as unknown;
   };
   return { ...browser, takeFailure };
@@ -40,5 +41,5 @@ export const send = async (api: ReturnType<typeof start>["api"], message: unknow
   const own = { id: api.runtime.id, url: `${EXTENSION_URL}/popup.html` };
   const [isHeard] = api.runtime.onMessage.emit(message, { ...own, ...sender }, respond);
   await settle();
-  return isHeard === true ? respond.mock.calls : "ignored";
+  return isHeard === true || respond.mock.calls.length > 0 ? respond.mock.calls : "ignored";
 };

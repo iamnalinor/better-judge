@@ -99,7 +99,7 @@ const granted = async (api:ConnectionApi, waiting:readonly Intent[]):Promise<Int
 };
 
 /** Each request waits for its own document, never for a different tab or the settings queue. */
-export const createConnections = (api: ConnectionApi) => {
+export const createConnections = (api: ConnectionApi, report?: (tabId:number,error:unknown) => void) => {
   const running = new Map<string,Promise<void>>();
   return async (requestId?: string): Promise<void> => {
     const {waiting,completed} = await readIntents(api);
@@ -125,6 +125,11 @@ export const createConnections = (api: ConnectionApi) => {
     running.set(key,task);
     try {
       await task;
+    } catch (error) {
+      if (requestId !== undefined) {
+        throw error;
+      }
+      report?.(intent.tabId,error);
     } finally {
       running.delete(key);
     }

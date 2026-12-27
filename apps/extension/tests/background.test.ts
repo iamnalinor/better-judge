@@ -40,7 +40,7 @@ describe("banner registration", () => {
     await settle();
     expect(calls).toEqual(["register"]);
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*"]);
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toBe(true);
   });
 
   test("follows granted and revoked hosts and disappears with the last one", async () => {
@@ -67,8 +67,8 @@ describe("banner registration", () => {
     api.runtime.onInstalled.emit();
     api.runtime.onStartup.emit();
     await settle();
-    expect(takeFailure()).toEqual({ error: "Error: busy" });
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toEqual({ error: "Error: busy" });
+    expect(await takeFailure()).toBe(true);
     expect(scripts.size).toBe(1);
   });
 });
@@ -87,11 +87,11 @@ describe("open tabs", () => {
     api.runtime.onInstalled.emit();
     await settle();
     expect(injected).toEqual([]);
-    expect(takeFailure()).toEqual({ error: "Error: closed" });
+    expect(await takeFailure()).toEqual({ error: "Error: closed" });
     api.permissions.onAdded.emit();
     await settle();
     expect(injected).toEqual([{ tabId: 1, script: "/page.js" }]);
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toBe(true);
   });
 
   test("preferences and unrelated writes do not reinject page scripts", async () => {
@@ -232,7 +232,7 @@ describe("messages", () => {
     expect(await send(api, { type: "has-access", origins: [PATTERN] })).toEqual([
       [{ error: "has-access: Error: busy" }],
     ]);
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toBe(true);
   });
 });
 

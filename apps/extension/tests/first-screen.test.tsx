@@ -9,6 +9,7 @@ const { notifyPage, load } = vi.hoisted(() => ({
   notifyPage: vi.fn(),
   load: vi.fn<() => Promise<{Component: ComponentType}>>(),
 }));
+vi.mock("../src/startup-error.ts",() => ({reportStartupError:vi.fn()}));
 vi.mock("../src/app/embedding.ts", () => ({isEmbedded:true, notifyPage, followPage:vi.fn()}));
 vi.mock("../src/app/create-judge-app.ts", () => ({
   createJudgeApp: () => ({app:{},course:{},dispose:vi.fn()}),

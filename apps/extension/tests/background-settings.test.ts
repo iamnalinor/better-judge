@@ -90,7 +90,7 @@ test("app writes are namespaced and failures survive the originating frame", asy
   expect(await send(api, remove, app)).toEqual([
     [{ error: expect.stringContaining("storage.local.remove") as unknown }],
   ]);
-  expect(takeFailure()).toEqual({ error: expect.stringContaining("quota") as unknown });
+  expect(await takeFailure()).toEqual({ error: expect.stringContaining("quota") as unknown });
   expect(await send(api, remove, app)).toEqual([[true]]);
   expect(local.has("app:auto-open")).toBe(false);
 });

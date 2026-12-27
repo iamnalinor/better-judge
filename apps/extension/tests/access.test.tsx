@@ -153,7 +153,10 @@ const failures: Record<string, (error: Error) => void> = {
   open: (error) => {
     api.sendMessage.mockResolvedValueOnce(true).mockRejectedValue(error);
   },
-  background: ({ message }) => {
+  "app.html": ({message}) => {
+    api.sendMessage.mockResolvedValue({error:message});
+  },
+  "storage.local.get(hidden-banners)": ({message}) => {
     api.sendMessage.mockResolvedValue({ error: message });
   },
 };

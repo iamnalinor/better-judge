@@ -5,7 +5,7 @@ import { isInsecureUrl } from "@better-judge/transport-ext";
 
 import { publicRoute } from "../domain/app-route.ts";
 import { readAutoOpen } from "../domain/auto-open.ts";
-import { reportFailure } from "../domain/diagnostic.ts";
+import { reportStartupError } from "../startup-error.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { sitePageUrl } from "../domain/original-page.ts";
 import { hasJudgeMarkup, readJudgePage } from "../page/judge-page.ts";
@@ -94,7 +94,7 @@ const run = async (view: InitialView): Promise<void> => {
       await show(view, cover, isWanted);
     }
   } catch (error) {
-    reportFailure("page.js", error);
+    void reportStartupError("page.js", error);
   } finally {
     if (!isReplaced()) {
       cover?.restore();

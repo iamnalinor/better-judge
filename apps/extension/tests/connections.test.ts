@@ -116,8 +116,8 @@ test("reports a script error next to a successful injection only once", async ()
   api.runtime.onStartup.emit();
   await settle();
   expect(injected).toEqual([{ tabId: 2, script: "/page.js" }]);
-  expect(takeFailure()).toEqual({ error: "Error: Banner failed" });
-  expect(takeFailure()).toBe(true);
+  expect(await takeFailure()).toEqual({ error: "Error: Banner failed" });
+  expect(await takeFailure()).toBe(true);
 });
 
 test("declarative icon rules report lastError inside their callback", async () => {
