@@ -3,7 +3,6 @@ import { expect } from "@playwright/test";
 import { full } from "../../live/participant";
 import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
-import { expectNoSecrets } from "./session";
 import {
   clickBanner,
   enterProblem,
@@ -12,6 +11,7 @@ import {
   test,
   uploadSolution,
 } from "./browser";
+import { expectNoSecrets } from "./session";
 
 test("opens a contest from the banner and gets a verdict", async ({ firefox, observedJudge }) => {
   const judge = observedJudge.origin;

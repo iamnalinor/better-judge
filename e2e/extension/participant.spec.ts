@@ -11,7 +11,7 @@ test("opens a contest from the banner and gets a verdict", async ({
   context,
   judge,
 }) => {
-  const failures: string[] = [];
+  let hasErrors = false;
   const page = await context.newPage();
   await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
   await expect(page.locator("better-judge-banner")).toBeVisible();
@@ -23,11 +23,11 @@ test("opens a contest from the banner and gets a verdict", async ({
       message.type() === "error" &&
       !message.text().includes("data:text/plain,better-judge-csp-probe")
     ) {
-      failures.push(message.text());
+      hasErrors = true;
     }
   });
-  page.on("pageerror", (error) => {
-    failures.push(error.message);
+  page.on("pageerror", () => {
+    hasErrors = true;
   });
   await expect(app.getByRole("heading", { name: `Вход на ${new URL(judge).host}` })).toBeVisible();
   await picture(page, "login");
@@ -85,5 +85,5 @@ test("opens a contest from the banner and gets a verdict", async ({
   expect(writes).toBe(1);
   await picture(page, "verdict");
   await expectNoSecrets(background, app, verifiedTokens());
-  expect(failures.length === 0).toBe(true);
+  expect(hasErrors).toBe(false);
 });

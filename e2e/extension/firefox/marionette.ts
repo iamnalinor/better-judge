@@ -106,3 +106,24 @@ export const startFirefox = async (binary: string, profile: string, port: number
     throw error;
   }
 };
+
+/**
+Mozilla turns Happy Eyeballs on for release users through a remote rollout. With it Firefox repeats
+a dropped POST, so the tests always set it. See packages/transport-ext/src/connection-rule.ts.
+*/
+export const preferences = (port: number, isStrict: boolean): string =>
+  Object.entries({
+    ...(isStrict && { "browser.contentblocking.category": "strict" }),
+    "marionette.port": port,
+    "remote.prefs.recommended": false,
+    "network.http.happy_eyeballs_enabled": true,
+    // Windows of the first run and of the updater would cover the popup.
+    "app.update.disabledForTesting": true,
+    "browser.aboutwelcome.enabled": false,
+    "browser.preonboarding.enabled": false,
+    "browser.startup.homepage_override.mstone": "ignore",
+    "datareporting.policy.dataSubmissionPolicyBypassNotification": true,
+    "termsofuse.bypassNotification": true,
+  })
+    .map(([name, setting]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(setting)});\n`)
+    .join("");
