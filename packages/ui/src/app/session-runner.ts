@@ -12,6 +12,8 @@ import type { ReauthCoordinator } from "./reauth-coordinator.ts";
 import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
 
 export type RunWithSessionOptions = {
+  /** A separate publication may succeed entirely from cache, even when the judge is offline. */
+  readonly source?: "publication" | "judge";
   /**
   Explicit opt-in for idempotent reads only; defaults to false so mutations such as submit never
   auto-retry. A function is asked once the session has expired.
@@ -113,7 +115,9 @@ const recoverSession = async (
   if (!isProviderError(error) || error.kind !== "sessionExpired") {
     throw error;
   }
-  deps.connection.reportSuccess();
+  if (options?.source !== "publication") {
+    deps.connection.reportSuccess();
+  }
   const { retryCatalogStatus } = options ?? {};
   const isOptedIn = isRetryOptedIn(options);
   if (!isOptedIn && retryCatalogStatus !== undefined) {
@@ -134,13 +138,16 @@ const recoverSession = async (
   }
 };
 
-const runRetry = async <T>(connection: ConnectionMonitor, task: () => Promise<T>): Promise<T> => {
+const runRetry = async <T>(
+  connection: ConnectionMonitor | undefined,
+  task: () => Promise<T>,
+): Promise<T> => {
   try {
     const result = await task();
-    connection.reportSuccess();
+    connection?.reportSuccess();
     return result;
   } catch (error) {
-    connection.reportNetworkError(error);
+    connection?.reportNetworkError(error);
     throw error;
   }
 };
@@ -161,12 +168,13 @@ export const createSessionRunner =
       version: deps.registry.version(ref),
       logoutEpoch: deps.registry.logoutEpoch(ref),
     };
+    const connection = options?.source === "publication" ? undefined : deps.connection;
     try {
       const result = await task(current, options?.signal);
-      deps.connection.reportSuccess();
+      connection?.reportSuccess();
       return result;
     } catch (error) {
-      deps.connection.reportNetworkError(error);
+      connection?.reportNetworkError(error);
       await recoverSession(deps, {
         started,
         error,
@@ -176,7 +184,7 @@ export const createSessionRunner =
       if (active === null || !isMatchingSessionIdentity(active, started.session)) {
         throw error;
       }
-      return await runRetry(deps.connection, () => task(active, options?.signal));
+      return await runRetry(connection, () => task(active, options?.signal));
     } finally {
       deps.registry.refreshCapabilities(ref);
     }

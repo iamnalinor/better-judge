@@ -5,8 +5,15 @@ import {
   computeBackoffDelay,
   type ConnectionEnvironment,
   createConnectionMonitor,
+  createContestApp,
 } from "@better-judge/ui";
 
+import {
+  createMockProvider,
+  createMockSession,
+  TEST_CONTEST_REF,
+  TEST_INSTANCE,
+} from "./support/mock-provider.ts";
 type MockEnv = {
   readonly env: ConnectionEnvironment;
   setHidden: (isHidden: boolean) => void;
@@ -366,9 +373,38 @@ it("a timeout on the group page does not mean the judge is offline", () => {
   });
   monitor.reportNetworkError(
     providerError({ kind: "timeout", retryable: true }, null, {
-      requestDiagnostic: { operation: "hse-group", resource: "https://judge.example/hse/261/" },
+      requestDiagnostic: {
+        source: "publication",
+        operation: "hse-group",
+        resource: "https://judge.example/hse/261/",
+      },
     }),
   );
   expect(monitor.getSnapshot()).toBe("online");
   monitor.dispose();
+});
+
+it("a cached variant cannot confirm recovery of the judge", async () => {
+  const app = createContestApp({
+    provider: createMockProvider(),
+    instance: TEST_INSTANCE,
+    connectionEnvironment: createMockEnvironment().env,
+  });
+  const session = createMockSession();
+  const status = vi.fn(session.status);
+  app.setSession({ ...session, status, variant: { load: () => Promise.resolve([]) } });
+  app.connection.reportNetworkError(providerError({ kind: "timeout", retryable: true }, null));
+  expect(app.connection.getSnapshot()).toBe("reconnecting");
+  await app.runWithSession(
+    TEST_CONTEST_REF,
+    async (active) => await active.variant?.load(undefined, []),
+    { source: "publication" },
+  );
+  expect(app.connection.getSnapshot()).toBe("reconnecting");
+  app.connection.checkNow();
+  await vi.waitFor(() => {
+    expect(app.connection.getSnapshot()).toBe("online");
+  });
+  expect(status).toHaveBeenCalledOnce();
+  app.dispose();
 });

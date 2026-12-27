@@ -45,8 +45,7 @@ const DEFAULT_JITTER_RATIO = 0.2;
 
 const isNetworkFailure = (error: unknown): boolean =>
   isProviderError(error) &&
-  error.requestDiagnostic?.operation !== "hse-group" &&
-  error.requestDiagnostic?.operation !== "hse-catalog" &&
+  error.requestDiagnostic?.source !== "publication" &&
   (error.kind === "offline" || error.kind === "timeout");
 
 type MonitorCore = {

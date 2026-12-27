@@ -22,6 +22,7 @@ type Failure =
     };
 
 type RequestDiagnostic = {
+  readonly source?: "publication";
   readonly operation: string;
   readonly resource: string;
   readonly status?: number;

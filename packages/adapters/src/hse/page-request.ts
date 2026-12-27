@@ -94,7 +94,12 @@ export const hsePageFailure = (
   return providerError(failure, meta.cause, {
     httpStatus: error.status,
     ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
-    requestDiagnostic: { resource: error.url, operation: meta.operation, status: error.status },
+    requestDiagnostic: {
+      source: "publication",
+      resource: error.url,
+      operation: meta.operation,
+      status: error.status,
+    },
   });
 };
 
@@ -103,5 +108,5 @@ export const unrecognizedPage = ({ cause, operation, url }: PageRequest): Provid
   providerError({ kind: "protocol", retryable: true }, cause, {
     reason: `unrecognized_page on ${url} by ${operation}`,
     uiDiagnostic: `Unrecognized page structure on ${url} by ${operation}`,
-    requestDiagnostic: { resource: url, operation },
+    requestDiagnostic: { source: "publication", resource: url, operation },
   });
