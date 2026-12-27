@@ -131,6 +131,7 @@ async function assets(directory: string, names: string[]): Promise<Record<string
   );
 }
 async function nativeAssets(): Promise<Record<string, Uint8Array>> {
+  // The extension reviews browsercc separately from wasi-sdk: it supplies both binaries and the base sysroot.
   const native = await assets(nativeDir, ["clang.wasm", "lld.wasm", "sysroot.tar"]);
   const browsercc = native["sysroot.tar"];
   if (browsercc === undefined) {
@@ -156,6 +157,8 @@ async function writeFrame(dir: string): Promise<void> {
 async function copyAssets(dir: string): Promise<void> {
   await writeFrame(dir);
   await packGroup(dir, "native", await nativeAssets());
+  // The Pyodide WASM includes libbzip2 and CPython's HACL* modules. When changing the runtime,
+  // review those notices with the other Python entries in apps/extension/scripts/collect-licenses.ts.
   const python = await assets(pythonDir, [
     "pyodide.asm.wasm",
     "pyodide-lock.json",

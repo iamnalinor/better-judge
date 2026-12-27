@@ -18,7 +18,12 @@ import {
   sandboxPolicyProblems,
 } from "../scripts/check-no-remote.ts";
 import { checkPackageZip } from "../scripts/check-zips.ts";
-import { collectLicenses, libraryText } from "../scripts/collect-licenses.ts";
+import {
+  collectLicenses,
+  libraryText,
+  readLicense,
+  reviewedPackage,
+} from "../scripts/collect-licenses.ts";
 
 const bootstrap = `<meta content="script-src 'sha256-${"A".repeat(43)}='">`;
 
@@ -290,6 +295,41 @@ describe("store ZIP verification", () => {
     expect(licenses).toContain("Codicons, Copyright (c) Microsoft Corporation");
     expect(licenses).toContain("Attribution 4.0 International");
   });
+
+  test("ships the notices from the exact Python runtime sources", () => {
+    expect(licenses).toContain("bzip2/libbzip2 version 1.0.6 of 6 September 2010");
+    expect(licenses).toContain("Copyright (c) 2022-2023 HACL* Contributors");
+    expect(licenses).toContain("https://github.com/pyodide/pyodide/tree/0.27.7");
+    expect(licenses).toContain("Licenses and Acknowledgements for Incorporated Software");
+    expect(licenses).not.toContain("|release|");
+  });
+
+  test.each(["LICENSE", "NOTICE", "ThirdPartyNotices.txt"])(
+    "rejects incomplete terms in %s",
+    (file) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "bj-licenses-"));
+      dirs.push(dir);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Synthetic test directory under tmpdir.
+      writeFileSync(path.join(dir, file), file === "LICENSE" ? "  \n" : "fixture notices");
+      expect(() => libraryText("fixture", dir)).toThrow(/license/iu);
+    },
+  );
+
+  test("rejects an empty separately supplied license", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "bj-licenses-"));
+    dirs.push(dir);
+    const file = path.join(dir, "manual.txt");
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Synthetic test directory under tmpdir.
+    writeFileSync(file, "  ");
+    expect(() => readLicense(file)).toThrow("Empty license");
+  });
+
+  test.each(["browsercc", "pyodide", "wxt", "katex", "monaco-editor"])(
+    "requires license review for a new %s release",
+    (name) => {
+      expect(() => reviewedPackage(name, "99.0.0")).toThrow("Review bundled licenses");
+    },
+  );
 
   test("fails on a missing dependency license and recognizes lowercase names", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "bj-licenses-"));
