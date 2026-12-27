@@ -21,7 +21,7 @@
 > Открой контест на contest.solutions и нажми «Открыть в Better Judge». На другом сервере eJudge нажми на значок расширения. Браузер спросит доступ только к этому серверу.
 >
 > Данные
-> Пароль и решения отправляются только на сервер eJudge, который ты открываешь. Своего сервера, рекламы и аналитики у расширения нет.
+> Пароль и решения отправляются только по HTTPS на сервер eJudge, который ты открываешь (HTTP допускается только для локальных адресов вроде localhost). Своего сервера, рекламы и аналитики у расширения нет.
 >
 > Нужна учётная запись eJudge. Запуск C++ требует Chrome 137 или Firefox 140. Это неофициальное расширение, авторы eJudge к нему не причастны.
 
@@ -44,7 +44,7 @@
 > Open a contest on contest.solutions and press “Открыть в Better Judge”. On another eJudge server, click the extension icon. The browser asks for access to that server only.
 >
 > Your data
-> Your password and solutions are sent only to the eJudge server you open. The extension has no server, ads or analytics.
+> Your password and solutions are sent only over HTTPS to the eJudge server you open (HTTP is allowed only for local addresses such as localhost). The extension has no server, ads or analytics.
 >
 > An eJudge account is required. Running C++ needs Chrome 137 or Firefox 140. This is an unofficial extension, not affiliated with the authors of eJudge.
 
@@ -53,7 +53,7 @@
 | Поле                        | Значение                                                                 |
 | --------------------------- | ------------------------------------------------------------------------ |
 | Категория Chrome            | Education                                                                |
-| Языки                       | русский, основной; английский                                            |
+| Языки                       | русский (основной, `_locales/ru`); английский (`_locales/en`, интерфейс на русском) |
 | Сайт                        | <https://github.com/iamnalinor/better-judge>                             |
 | Поддержка                   | <https://github.com/iamnalinor/better-judge/issues>                      |
 | Политика конфиденциальности | <https://github.com/iamnalinor/better-judge/blob/main/docs/privacy.md>   |
