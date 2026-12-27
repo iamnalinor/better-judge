@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import type { DeadlineNote } from "@better-judge/contract";
+import type { DeadlineNote, ProblemId } from "@better-judge/contract";
 
 import { useSession } from "../app/contest-app-provider.tsx";
 import { Clock } from "../kit/primitives/icons.tsx";
@@ -10,7 +10,11 @@ import {
   formatHms,
   formatShortDate,
 } from "../screens/parts/format.ts";
-import { useContestStatusQuery, useDeadlinesQuery } from "../screens/parts/session-queries.ts";
+import {
+  useContestStatusQuery,
+  useDeadlinesQuery,
+  useVariantQuery,
+} from "../screens/parts/session-queries.ts";
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 import { useNow } from "../screens/parts/use-now.ts";
 
@@ -125,19 +129,41 @@ const formatDeadlineDisplay = (
   });
 };
 
+const visibleDeadlines = (
+  notes: readonly DeadlineNote[],
+  problem: string | undefined,
+  variant: readonly ProblemId[] | undefined,
+) => {
+  if (problem !== undefined) {
+    const own = notes.filter((note) => note.problemId === problem);
+    return own.length === 0 ? notes.filter((note) => note.problemId === undefined) : own;
+  }
+  if (variant === undefined || variant.length === 0) {
+    return notes;
+  }
+  return notes.filter((note) => note.problemId === undefined || variant.includes(note.problemId));
+};
+
 const useDeadlineBadgeDisplay = (
   contestIdProp: string | undefined,
   isCompact: boolean,
 ): DeadlineDisplay | undefined => {
-  const { contestRef } = useContestRoute(contestIdProp);
+  const { contestRef, parsedRoute } = useContestRoute(contestIdProp);
   const session = useSession(contestRef);
   const deadlinesQuery = useDeadlinesQuery(contestRef);
   const notes = deadlinesQuery.data ?? [];
   const isActive = contestRef !== undefined && session?.deadlines !== undefined && notes.length > 0;
   const statusQuery = useContestStatusQuery(isActive ? contestRef : undefined);
+  const problem =
+    parsedRoute.contestId === contestRef?.contestId ? parsedRoute.problemId : undefined;
+  const needsVariant = isActive && problem === undefined && session.variant !== undefined;
+  const variant = useVariantQuery(needsVariant ? contestRef : undefined);
   const nowMs = useNow(isActive, 1000) + (statusQuery.data?.clockOffsetMs ?? 0);
 
-  return isActive ? formatDeadlineDisplay(notes, nowMs, isCompact) : undefined;
+  if (!isActive || (needsVariant && variant.isPending)) {
+    return undefined;
+  }
+  return formatDeadlineDisplay(visibleDeadlines(notes, problem, variant.data), nowMs, isCompact);
 };
 
 /** Header deadline indicator driven by session.deadlines and the contest clock. */

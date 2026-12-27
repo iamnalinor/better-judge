@@ -396,3 +396,45 @@ describe("header widgets", () => {
     app.dispose();
   });
 });
+
+it.each(["problem/7", "runs"])(
+  "uses only the selected problem or visible variant deadline on %s",
+  async (route) => {
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    const session = createMockSession();
+    const now = Date.now();
+    const problems = ["7", "8"].map((id) => ({ id: problemId(id), shortName: id }));
+    app.setSession({
+      ...session,
+      status: async () => ({ ...(await session.status()), problems }),
+      variant: { load: () => Promise.resolve([problemId("7")]) },
+      deadlines: {
+        load: () =>
+          Promise.resolve([
+            {
+              at: now - 1000,
+              problemId: problemId("7"),
+              title: "Дедлайн",
+              headerLabel: "Штраф задачи 7",
+            },
+            {
+              at: now + 60_000,
+              problemId: problemId("8"),
+              title: "Дедлайн",
+              headerLabel: "Срок задачи 8",
+            },
+          ]),
+      },
+    });
+    render(
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={[`/ejudge/contests/2401/${route}`]}>
+          <DeadlineBadge />
+        </MemoryRouter>
+      </ContestAppProvider>,
+    );
+    expect(await screen.findByText("Штраф задачи 7")).toBeVisible();
+    expect(screen.queryByText("Срок задачи 8")).toBeNull();
+    app.dispose();
+  },
+);
