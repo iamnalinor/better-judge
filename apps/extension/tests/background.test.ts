@@ -126,20 +126,20 @@ describe("connection intent", () => {
     api.permissions.onAdded.emit();
     await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
-    expect(session.size).toBe(0);
+    expect(session.get(requestId)).toEqual({done:true,expiresAt:Date.now()+INTENT_TTL_MS});
     // Only a sign-in switches automatic opening on.
     expect(local.has("auto-open")).toBe(false);
   });
 
-  test("waits for the popup when access is granted before the intent is stored", async () => {
+  test("finishes without the popup when access precedes the write", async () => {
     const { api, injected, origins, tabs } = start();
     tabs.push(TAB);
     origins.add(PATTERN);
     api.permissions.onAdded.emit();
     await settle();
     expect(replacements({ injected })).toEqual([]);
-    const requestId = await saveIntent(api, intent);
-    await send(api, { type: "finish-connection", requestId });
+    await saveIntent(api, intent);
+    await settle();
     expect(replacements({ injected })).toEqual(replaced);
   });
 
@@ -267,7 +267,7 @@ test("waits for the inspected document to acknowledge the connection", async () 
   expect(session.size).toBe(0);
   expect(delivery).toHaveBeenCalledExactlyOnceWith(
     TAB.id,
-    { type: "replace", token:"doc", search: appSearch(address) },
+    { type: "replace", token:"doc", search: appSearch(address),requestId,expiresAt:Date.now()+INTENT_TTL_MS },
     { documentId: "first" },
   );
 });

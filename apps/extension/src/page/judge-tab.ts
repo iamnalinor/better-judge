@@ -211,6 +211,25 @@ const applyCommand = (search: unknown, shouldReturn: boolean): boolean => {
   return true;
 };
 
+const delivered = new Set<string>();
+const acceptCommand = (message: Readonly<Record<string,unknown>>): boolean => {
+  const {requestId,expiresAt,token,search,type} = message;
+  if (token !== pageState.token) {
+    return false;
+  }
+  if (typeof requestId !== "string") {
+    return applyCommand(search,type === "return-to-site");
+  }
+  if (typeof expiresAt !== "number" || expiresAt <= Date.now()) {
+    return false;
+  }
+  if (!delivered.has(requestId) && !applyCommand(search,false)) {
+    return false;
+  }
+  delivered.add(requestId);
+  return true;
+};
+
 export const handleTabMessage = (
   message: unknown,
   _sender: unknown,
@@ -223,6 +242,6 @@ export const handleTabMessage = (
     revoke();
     respond(true);
   } else if (message["type"] === "replace" || message["type"] === "return-to-site") {
-    respond(message["token"] === pageState.token && applyCommand(message["search"], message["type"] === "return-to-site"));
+    respond(acceptCommand(message));
   }
 };

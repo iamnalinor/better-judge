@@ -33,13 +33,13 @@ const useRefusal = (page: FoundPage) => {
   useEffect(() => {
     const check = async (): Promise<void> => {
       try {
-        const waiting = await readIntents(browser);
-        setIsDenied(
-          waiting.some(
+        const {waiting} = await readIntents(browser);
+        const denied = waiting.filter(
             (item) =>
-              item.tabId === page.tabId && appSearch(item.address) === appSearch(page.address),
-          ),
-        );
+              item.tabId === page.tabId && item.token === page.token && appSearch(item.address) === appSearch(page.address),
+          );
+        await Promise.all(denied.map(async ({key}) => { await browser.storage.session.remove(key); }));
+        setIsDenied(denied.length > 0);
       } catch (error) {
         setIsDenied(safeDiagnostic(error));
       }

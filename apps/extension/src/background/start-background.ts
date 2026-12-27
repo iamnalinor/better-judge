@@ -127,6 +127,7 @@ const bindMessages = (
       case "take-login": {
         return frameId > 0 && isApp;
       }
+      case "finish-connection": { return url === popup && frameId === 0; }
       case "setting": {
         return url === popup || url === api.runtime.getURL("/options.html");
       }
@@ -177,12 +178,8 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     pending = safeDiagnostic(error);
   };
   const enqueue = createQueue();
-  const processConnections = createConnections(api, report);
-  const finish = async (requestId?: string) => {
-    await enqueue(async () => {
-      await processConnections(requestId);
-    });
-  };
+  const finish = createConnections(api);
+  void finish().catch(report);
   bindEvents(api, enqueue, { finish, report });
   const answer = createAnswer(api, {
     write: createAppWrites(api.storage.local, report),

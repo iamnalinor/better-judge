@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { createConnections } from "../src/background/connections.ts";
 import { updateIconRules } from "../src/background/contest-icon.ts";
 import { saveIntent } from "../src/storage/connection-intent.ts";
 import { address, intent, PATTERN, send, settle, start, TAB } from "./support/background.ts";
@@ -28,7 +29,7 @@ test("a refusal only cancels its own window, even if the second popup closes", a
   await state.api.storage.session.remove(first);
   await grant(state);
   expect(replacedTabs(state)).toEqual([8]);
-  expect(state.session.size).toBe(0);
+  expect([...state.session.values()]).toEqual([{done:true,expiresAt:Date.now()+120_000}]);
 });
 
 test("the grant can precede the write without a popup to finish the request", async () => {
@@ -87,7 +88,13 @@ test.each(["closed", "other origin"])(
     const { api, tabs } = state;
     tabs.push({ ...TAB, id: 8 });
     if (change === "closed") {
-      vi.spyOn(api.tabs, "get").mockRejectedValueOnce(new Error("Tab closed"));
+      const get = api.tabs.get;
+      vi.spyOn(api.tabs,"get").mockImplementation(async (id) => {
+        if(id === TAB.id) {
+          throw new Error("Tab closed");
+        }
+        return await get(id);
+      });
     } else {
       tabs.push({ ...TAB, url: "https://other.example/" });
     }
@@ -149,4 +156,78 @@ test("injection targets the inspected document", async () => {
   await saveIntent(state.api, {...intent,documentId:"first"});
   await grant(state);
   expect(state.api.scripting.executeScript).toHaveBeenCalledWith({files:["/page.js"],target:{tabId:TAB.id,documentIds:["first"]}});
+});
+
+test("a later grant does not revive the declined popup in another tab", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  await saveIntent(state.api,intent);
+  await settle();
+  vi.advanceTimersByTime(500);
+  state.tabs.push({...TAB,id:8});
+  await saveIntent(state.api,{...intent,tabId:8});
+  await grant(state);
+  expect(replacedTabs(state)).toEqual([8]);
+});
+
+test("a grant outside the requesting tab cannot confirm a closed popup", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  await saveIntent(state.api,intent);
+  await settle();
+  state.tabs.push({id:9,url:"about:preferences"});
+  await grant(state);
+  expect(replacedTabs(state)).toEqual([]);
+});
+
+test("a slow detection neither blocks another tab and settings nor delivers after expiry", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  const {api} = state;
+  const stalled = Promise.withResolvers<{documentId:string;result:unknown}[]>();
+  const execute = vi.mocked(api.scripting.executeScript);
+  const original = execute.getMockImplementation();
+  execute.mockImplementation(async (request) => {
+    if(request.target.tabId === TAB.id && request.files?.[0] === "/detect.js") {
+      return await stalled.promise;
+    }
+    return await original?.(request) ?? [];
+  });
+  await saveIntent(api,intent);
+  await grant(state);
+  expect(execute).toHaveBeenCalledWith({files:["/detect.js"],target:{tabId:TAB.id}});
+  state.tabs.push({...TAB,id:8});
+  const second = await saveIntent(api,{...intent,tabId:8});
+  expect(await send(api,finish(second))).toEqual([[true]]);
+  expect(await send(api,{type:"setting",pattern:PATTERN,key:"auto-open",isOn:false})).toEqual([[true]]);
+  await vi.advanceTimersByTimeAsync(120_000);
+  stalled.resolve([{documentId:"first",result:{kind:"contest",name:"",token:"doc",search:"?server=https://judge.example/cgi-bin/new-client&contest=7"}}]);
+  await settle();
+  expect(replacedTabs(state)).toEqual([8]);
+});
+
+test("a fresh worker acknowledges an earlier delivery without reopening the tab", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  const key = await saveIntent(state.api,intent);
+  await grant(state);
+  await createConnections(state.api)(key);
+  expect(replacedTabs(state)).toEqual([TAB.id]);
+});
+
+test("cancelling while detection is pending prevents delivery",async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  const pending = Promise.withResolvers<{documentId:string;result:unknown}[]>();
+  const key = await saveIntent(state.api,intent);
+  await settle();
+  const execute = vi.mocked(state.api.scripting.executeScript);
+  const original = execute.getMockImplementation();
+  execute.mockImplementation(async (request) => request.files?.[0] === "/detect.js"
+    ? await pending.promise : await original?.(request) ?? []);
+  await grant(state);
+  await state.api.storage.session.remove(key);
+  pending.resolve([{documentId:"first",result:{kind:"contest",name:"",token:"doc",search:"?server=https://judge.example/cgi-bin/new-client&contest=7"}}]);
+  await settle();
+  expect(replacedTabs(state)).toEqual([]);
 });

@@ -1,8 +1,7 @@
-import { isInsecureUrl } from "@better-judge/transport-ext";
-
 import type { TabTarget } from "../domain/page-report.ts";
 
 import { appSearch, parseAppAddress } from "../domain/app-address.ts";
+import { isJudgeServer } from "../domain/judge-address.ts";
 import { isRecord } from "../domain/messages.ts";
 
 const PREFIX = "connection-intent:";
@@ -17,6 +16,8 @@ export type IntentStorage = {
     };
   };
 };
+
+export type Intent = TabTarget & { readonly key:string; readonly expiresAt:number };
 
 /** A refusal in one window must never cancel another window's request. */
 export const saveIntent = async (
@@ -37,49 +38,47 @@ export const saveIntent = async (
 
 export const hasNewIntent = (changes: Record<string, { newValue?: unknown }>): boolean =>
   Object.entries(changes).some(
-    ([key, change]) => key.startsWith(PREFIX) && change.newValue !== undefined,
+    ([key, change]) => key.startsWith(PREFIX) && isRecord(change.newValue) && "search" in change.newValue,
   );
 
-const isDocumentId = (id: unknown): id is string | undefined =>
-  id === undefined || typeof id === "string";
-
-const parseIntent = (stored: unknown): TabTarget | undefined => {
-  if (!isRecord(stored)) {
-    return undefined;
-  }
-  const { documentId, expiresAt, search, tabId, token } = stored;
+const parseTarget = (stored: Record<string,unknown>): TabTarget | undefined => {
+  const { documentId, search, tabId, token } = stored;
   if (
-    typeof expiresAt !== "number" ||
     typeof search !== "string" ||
     typeof tabId !== "number" ||
-    typeof token !== "string" || token === "" || !isDocumentId(documentId) ||
-    expiresAt <= Date.now()
+    typeof token !== "string" || token === "" ||
+    (documentId !== undefined && (typeof documentId !== "string" || documentId === ""))
   ) {
     return undefined;
   }
   const parsed = parseAppAddress(search);
-  return parsed.kind === "ok" && !isInsecureUrl(new URL(parsed.address.instance.origin))
+  return parsed.kind === "ok" && isJudgeServer(new URL(parsed.address.instance.origin))
     ? { address: parsed.address, tabId, token, ...(documentId !== undefined && { documentId }) }
     : undefined;
 };
 
-/** The background consumes these in its queue, removing only the exact keys it read. */
-export const readIntents = async (
-  api: IntentStorage,
-): Promise<readonly (TabTarget & { readonly key: string })[]> => {
+/** A completed request retains only an acknowledgement until the original deadline. */
+export const readIntents = async (api: IntentStorage) => {
   const session = api.storage.session;
   const items = await session.get(null);
-  const intents = [];
+  const waiting: Intent[] = [];
+  const completed = new Set<string>();
   for (const [key, value] of Object.entries(items)) {
     if (!key.startsWith(PREFIX)) {
       continue;
     }
-    const intent = parseIntent(value);
-    if (intent === undefined) {
-      await session.remove(key);
-    } else {
-      intents.push({ ...intent, key });
+    if (isRecord(value) && typeof value["expiresAt"] === "number" && value["expiresAt"] > Date.now()) {
+      if (value["done"] === true) {
+        completed.add(key);
+        continue;
+      }
+      const target = parseTarget(value);
+      if (target !== undefined) {
+        waiting.push({ ...target, key, expiresAt:value["expiresAt"] });
+        continue;
+      }
     }
+    await session.remove(key);
   }
-  return intents;
+  return {waiting,completed};
 };

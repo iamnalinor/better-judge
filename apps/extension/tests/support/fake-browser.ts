@@ -137,7 +137,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     },
     tabs: {
       get: async (id: number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
-      query: async () => await reply(tabs),
+      query: async (query: object) => await reply("active" in query ? tabs.slice(-1) : tabs),
       sendMessage: async (
         tabId: number,
         message: unknown,
