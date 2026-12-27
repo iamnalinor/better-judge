@@ -1,0 +1,63 @@
+import type { UserManifest } from "wxt";
+
+import { LOOPBACK_HOSTS } from "@better-judge/transport-ext";
+
+export type TargetBrowser = "chrome" | "firefox";
+
+export const EXTENSION_PAGES_POLICY = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
+
+/** Both policies must authorize the inline bootstrap. Use the runner's exact hash in Chrome. */
+const sandboxPolicy = (html: string): string => {
+  const scriptHash = /'sha256-[A-Za-z0-9+/]{43}='/u.exec(html)?.[0];
+  if (scriptHash === undefined) {
+    throw new Error("Missing runner bootstrap hash");
+  }
+  return `sandbox allow-scripts; script-src ${scriptHash} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'`;
+};
+
+/** Hosts of the local eJudge stands. `localhost` stays optional to test the permission request. */
+export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
+
+const chromeOnly = (): UserManifest => ({
+  minimum_chrome_version: "120",
+  sandbox: { pages: ["bj/runner/sandbox.html"] },
+});
+
+const firefoxOnly = (): UserManifest => ({
+  browser_specific_settings: {
+    gecko: { id: "better-judge@iamnalinor.github.io", strict_min_version: "128.0" },
+  },
+});
+
+export const createManifest = (
+  browser: TargetBrowser,
+  isE2e: boolean,
+  sandboxHtml: string,
+): UserManifest => ({
+  name: isE2e ? "Better Judge (test)" : "Better Judge",
+  description: "Решай контесты eJudge в удобном интерфейсе",
+  permissions: [
+    "activeTab",
+    "scripting",
+    "storage",
+    "declarativeNetRequestWithHostAccess",
+    ...(browser === "chrome" ? ["declarativeContent" as const] : []),
+  ],
+  host_permissions: ["https://contest.solutions/*", ...(isE2e ? E2E_HOSTS : [])],
+  optional_host_permissions: [
+    "https://*/*",
+    ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`).filter(
+      (pattern) => !isE2e || !E2E_HOSTS.includes(pattern),
+    ),
+  ],
+  content_security_policy: {
+    extension_pages: EXTENSION_PAGES_POLICY,
+    ...(browser === "chrome" && { sandbox: sandboxPolicy(sandboxHtml) }),
+  },
+  icons: { 16: "icon/16.png", 32: "icon/32.png", 48: "icon/48.png", 128: "icon/128.png" },
+  action: {
+    default_title: "Better Judge",
+    default_icon: { 16: "icon/16.png", 32: "icon/32.png" },
+  },
+  ...(browser === "chrome" ? chromeOnly() : firefoxOnly()),
+});

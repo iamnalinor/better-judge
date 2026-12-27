@@ -34,7 +34,11 @@ const required = <T>(value: T | undefined, name: string): T => {
 };
 
 const TESTS = ["e2e/**/*.ts", "**/*.{test,spec}.{ts,tsx}", "**/tests/support/**/*.{ts,tsx}"];
-const REACT = ["packages/ui/**/*.{ts,tsx}", "apps/**/*.{ts,tsx}"];
+const REACT = [
+  "packages/ui/**/*.{ts,tsx}",
+  "packages/app-shell/**/*.{ts,tsx}",
+  "apps/**/*.{ts,tsx}",
+];
 const PACKAGE_ENTRIES = ["packages/*/src/index.ts"];
 // Tools require a default export from their config files.
 const CONFIG_FILES = [
@@ -84,6 +88,20 @@ const MONACO_DYNAMIC_IMPORT_RULES = [
   },
 ] as const;
 
+/** Browsers show the permission prompt only for a call made at once in a click handler. */
+const HOST_ACCESS_RULES = [
+  {
+    selector:
+      ":matches(MemberExpression[object.property.name='permissions'], MemberExpression[object.name='permissions'])[property.name='request']",
+    message: "Only src/permissions/request-access.ts may call permissions.request.",
+  },
+  {
+    selector:
+      "CallExpression[callee.name='requestHostAccess']:not(JSXAttribute[name.name='onClick'] > JSXExpressionContainer > ArrowFunctionExpression > BlockStatement > VariableDeclaration:first-child > VariableDeclarator > CallExpression)",
+    message: "requestHostAccess must be the first statement of an onClick handler.",
+  },
+] as const;
+
 const HTML_BRANDING_ALLOWED = [
   "packages/contract/src/index.ts",
   "packages/provider-*/src/sanitize/sanitize-html.ts",
@@ -94,7 +112,14 @@ const HTML_BRANDING_ALLOWED = [
 ];
 
 export default defineConfig([
-  globalIgnores(["playwright-report/", "test-results/", "**/dist/", ".cache/", "coverage/"]),
+  globalIgnores([
+    "playwright-report/",
+    "test-results/",
+    "**/dist/",
+    "**/.wxt/",
+    ".cache/",
+    "coverage/",
+  ]),
 
   // ── Base: JS + TypeScript, type-aware ───────────────────────────────────────
   eslint.configs.recommended,
@@ -388,6 +413,20 @@ export default defineConfig([
     },
   },
 
+  {
+    files: ["apps/extension/src/**/*.{ts,tsx}"],
+    ignores: ["apps/extension/src/permissions/request-access.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...RESTRICTED_SYNTAX,
+        HTML_BRANDING_DYNAMIC_IMPORT_RULE,
+        ...MONACO_DYNAMIC_IMPORT_RULES,
+        ...HOST_ACCESS_RULES,
+      ],
+    },
+  },
+
   // ── Dev scripts own stdout/stderr and the exit code ──────────────────────────
   {
     files: ["scripts/**", "apps/*/scripts/**", "packages/better-judge/scripts/**"],
@@ -429,7 +468,7 @@ export default defineConfig([
     },
   },
 
-  // ── Tailwind v4 classes (only packages/ui and apps/*) ────────────────────────
+  // ── Tailwind v4 classes (packages/ui, packages/app-shell and apps/*) ────────────────────────
   {
     files: REACT,
     plugins: { "better-tailwindcss": betterTailwind },

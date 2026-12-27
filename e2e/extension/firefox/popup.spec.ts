@@ -1,0 +1,109 @@
+import { expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { z } from "zod";
+
+import { full } from "../../live/participant";
+import { appUrl, type Firefox, test } from "./browser";
+
+const WIDGET = "better-judge_iamnalinor_github_io";
+const PROMPT = "#addon-webext-permissions-notification";
+const point = z.tuple([z.number(), z.number()]);
+
+/** Popups and permission prompts need the real mouse, so the test moves the one of the display. */
+const clickBrowser = async (firefox: Firefox, selector: string, fromBottom = 0): Promise<void> => {
+  const locate = async () =>
+    await firefox.runInChrome(
+      `const box = document.querySelector(args[0])?.getBoundingClientRect();
+       return box && box.width > 0 && [
+         Math.round((mozInnerScreenX + box.x + box.width / 2) * devicePixelRatio),
+         Math.round((mozInnerScreenY + (args[1] > 0 ? box.bottom - args[1] : box.y + box.height / 2))
+           * devicePixelRatio)];`,
+      selector,
+      fromBottom,
+    );
+  const position = async () => point.safeParse(await locate());
+  await expect
+    .poll(async () => {
+      const { success } = await position();
+      return success;
+    })
+    .toBe(true);
+  // Firefox ignores early clicks on the permission prompt. Retry only while it is still visible.
+  await expect
+    .poll(async () => {
+      const current = await position();
+      if (!current.success) {
+        return true;
+      }
+      const [x, y] = current.data;
+      // eslint-disable-next-line sonarjs/no-os-command-from-path -- A tool of the developer's own system, see docs/extension.md.
+      execFileSync("xdotool", ["mousemove", "--sync", String(x), String(y), "click", "1"]);
+      return !selector.startsWith(PROMPT);
+    })
+    .toBe(true);
+};
+
+/** The first tab keeps an extension page: from there the test can see the popup and the scripts. */
+const openPopup = async (firefox: Firefox, extensionUrl: string, judge: string): Promise<void> => {
+  await firefox.open(appUrl(extensionUrl, judge));
+  await firefox.runInChrome(
+    `CustomizableUI.addWidgetToArea(args[0] + "-browser-action", "nav-bar");
+     const tab = gBrowser.addTrustedTab(args[1]);
+     tab.id = "judge-tab";
+     while (!tab.linkedBrowser.contentTitle.includes("login page")) {
+       await new Promise((resolve) => setTimeout(resolve, 100));
+     }`,
+    WIDGET,
+    `${judge}/cgi-bin/new-client?contest_id=${full.id}`,
+  );
+  await clickBrowser(firefox, "#judge-tab");
+  await clickBrowser(firefox, `#${WIDGET}-BAP`);
+};
+
+const popupText = async (firefox: Firefox) =>
+  await firefox.run(
+    "return browser.extension.getViews({ type: 'popup' })[0]?.document.body.innerText ?? '';",
+  );
+const appTabs = async (firefox: Firefox) =>
+  await firefox.runInChrome(
+    "return gBrowser.tabs.map((t) => t.linkedBrowser.currentURI.spec.split('#')[0]).filter((url) => url.includes('/app.html'));",
+  );
+const bannerHosts = async (firefox: Firefox) =>
+  String(
+    await firefox.run(
+      "return (await browser.scripting.getRegisteredContentScripts()).flatMap((s) => s.matches).join(' ');",
+    ),
+  );
+
+for (const answer of ["allow", "refuse"] as const) {
+  test(`recognizes the contest by a click and lets the user ${answer} access`, async ({
+    extensionUrl,
+    firefox,
+    judge,
+  }) => {
+    const local = judge.replace("127.0.0.1", "localhost");
+    await openPopup(firefox, extensionUrl, local);
+    await expect.poll(async () => await popupText(firefox)).toContain(`Контест ${full.id}`);
+    expect(await popupText(firefox)).toContain(new URL(local).host);
+    // The button is at the bottom of the popup.
+    await clickBrowser(firefox, "browser.webextension-popup-browser", 36);
+
+    const button = answer === "allow" ? "primary" : "secondary";
+    await clickBrowser(firefox, `${PROMPT} .popup-notification-${button}-button`);
+    await expect
+      .poll(async () => {
+        const hosts = await bannerHosts(firefox);
+        return hosts.includes("http://localhost/*");
+      })
+      .toBe(answer === "allow");
+    // One app tab was open before, and an allowed connection adds exactly one more.
+    const expected = appUrl(extensionUrl, local);
+    await expect
+      .poll(async () => await appTabs(firefox))
+      .toEqual(answer === "allow" ? [expected, expected] : [expected]);
+
+    await firefox.run("await browser.permissions.remove({ origins: ['http://localhost/*'] });");
+    await expect.poll(async () => await bannerHosts(firefox)).not.toContain("localhost");
+    await expect.poll(firefox.text).toContain(`Нет доступа к ${new URL(local).host}`);
+  });
+}

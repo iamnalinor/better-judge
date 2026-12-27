@@ -86,7 +86,11 @@ export const describeUiError = (error: unknown): ErrorCopy => {
 
 export const describePageError = (error: unknown, resource?: "problem"): ErrorCopy => {
   const copy = describeUiError(error);
-  if (copy.kind !== "forbidden") {
+  if (
+    copy.kind !== "forbidden" ||
+    (isProviderError(error) &&
+      (error.code === "host_permission" || error.code === "host_permission_check_failed"))
+  ) {
     return copy;
   }
   return {

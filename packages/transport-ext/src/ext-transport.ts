@@ -17,7 +17,10 @@ import { untilAborted } from "./until-aborted.ts";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const LOOPBACK_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
+
+export const isInsecureUrl = (target: URL): boolean =>
+  target.protocol === "http:" && !LOOPBACK_HOSTS.includes(target.hostname);
 
 export type ExtTransportOptions = {
   /** `chrome` or `browser`. */
@@ -86,7 +89,7 @@ const parseTarget = (url: string): URL => {
       uiDiagnostic: "The request needs an absolute HTTP(S) URL without credentials",
     });
   }
-  if (target.protocol === "http:" && !LOOPBACK_HOSTS.has(target.hostname)) {
+  if (isInsecureUrl(target)) {
     throw refusal({ kind: "protocol", retryable: false, code: "insecure_url" }, "request url", {
       uiDiagnostic:
         "HTTPS is required; plain HTTP is allowed only for localhost, 127.0.0.1 and [::1]",

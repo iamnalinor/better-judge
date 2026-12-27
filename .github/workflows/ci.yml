@@ -53,6 +53,26 @@ jobs:
           test ! -e packages/better-judge/dist/contract/removed.js
           test ! -e packages/better-judge/dist/contract/removed.d.ts
       - run: bun run lint:bundle
+      - name: Build and check the extension for Chrome and Firefox
+        working-directory: apps/extension
+        run: |
+          bun run assets
+          bun run build
+          bun run check
+          bun run lint:firefox
+          du -sh dist/*-mv3
+      - uses: actions/upload-artifact@v7
+        with:
+          name: better-judge-chrome
+          path: apps/extension/dist/chrome-mv3/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: better-judge-firefox
+          path: apps/extension/dist/firefox-mv3/
+          if-no-files-found: error
+          retention-days: 14
       - run: bunx --no-install playwright install --with-deps chromium webkit
       - run: bun --cwd packages/runner test:browser
       - run: bun --cwd e2e test:fixtures

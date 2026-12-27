@@ -52,7 +52,10 @@ export type ContestApp = SessionActionSet & {
   readonly dispose: () => void;
 };
 
-/** Creates the framework-agnostic Better Judge application store outside React. */
+/**
+Creates the framework-agnostic Better Judge application store outside React. Call `dispose()` on
+unmount to release sessions and listeners. The host owns the runner and query client it supplies.
+*/
 export const createContestApp = (config: ContestAppConfig): ContestApp => {
   const logger = config.logger ?? noopLogger;
   const queryClient = config.queryClient ?? createDefaultQueryClient();

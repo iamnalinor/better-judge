@@ -14,6 +14,7 @@
     "check-bundle": "vite build && bun scripts/check-bundle.ts"
   },
   "dependencies": {
+    "@better-judge/app-shell": "workspace:*",
     "@better-judge/auth": "workspace:*",
     "@better-judge/runner": "workspace:*",
     "@better-judge/contract": "workspace:*",
