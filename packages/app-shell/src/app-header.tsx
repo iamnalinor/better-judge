@@ -46,12 +46,13 @@ type HeaderBarProps = {
   readonly siteLink?: ReactNode;
 };
 
-/** Whether the front page has anything to choose from. */
-const useHasContests = (): boolean => {
+/** A failed catalog still has a destination: the list shows its error and the retry action. */
+const useHasCatalogLink = (): boolean => {
   const app = useContestApp();
   const user = useAccountUser();
-  const { data } = useCatalogQuery(app.account === undefined || user !== undefined);
-  return data?.available === true && data.contests.length > 0;
+  const isEnabled = app.account === undefined || user !== undefined;
+  const { data, isError } = useCatalogQuery(isEnabled);
+  return isEnabled && (isError || (data?.available === true && data.contests.length > 0));
 };
 
 const BRAND =
@@ -61,7 +62,7 @@ const BRAND =
 const Brand = ({ compact }: { readonly compact: boolean }) => {
   const router = useRouterAdapter();
   const Link = router.Link;
-  const hasContests = useHasContests();
+  const hasLink = useHasCatalogLink();
   const content = (
     <>
       <BrandMark />
@@ -76,7 +77,7 @@ const Brand = ({ compact }: { readonly compact: boolean }) => {
       </span>
     </>
   );
-  return hasContests ? (
+  return hasLink ? (
     <Link
       className={`quiet hit-44 ${BRAND}`}
       title="Все контесты"
