@@ -49,6 +49,8 @@ const names = z.array(z.string());
 const gecko = z.looseObject({ id: z.string(), strict_min_version: z.string() });
 const schema = z.looseObject({
   manifest_version: z.literal(3),
+  action: z.object({ default_popup: z.literal("popup.html") }),
+  background: z.object({ service_worker: z.string().optional(), scripts: names.optional() }),
   permissions: names,
   host_permissions: names,
   optional_host_permissions: names,
@@ -78,6 +80,9 @@ const difference = (
 const chromeProblems = (manifest: z.infer<typeof schema>): string[] => {
   const policy = manifest.content_security_policy.sandbox ?? "";
   return [
+    ...(manifest.background.service_worker === "background.js"
+      ? []
+      : ["background.service_worker: expected background.js"]),
     ...difference("sandbox.pages", manifest.sandbox?.pages ?? [], ["bj/runner/sandbox.html"]),
     ...(policy.startsWith("sandbox allow-scripts;") && policy.includes("connect-src 'none'")
       ? []
@@ -87,9 +92,12 @@ const chromeProblems = (manifest: z.infer<typeof schema>): string[] => {
 
 const firefoxProblems = (manifest: z.infer<typeof schema>): string[] => {
   const settings = manifest.browser_specific_settings?.gecko;
-  return settings?.strict_min_version === "128.0" && settings.id !== ""
-    ? []
-    : ["Firefox needs a permanent id and strict_min_version 128.0"];
+  return [
+    ...difference("background.scripts", manifest.background.scripts ?? [], ["background.js"]),
+    ...(settings?.strict_min_version === "128.0" && settings.id !== ""
+      ? []
+      : ["Firefox needs a permanent id and strict_min_version 128.0"]),
+  ];
 };
 
 /** Lists every way in which a release manifest differs from the agreed one. */
@@ -110,13 +118,21 @@ export const manifestProblems = (value: unknown, browser: Browser): string[] => 
   ];
 };
 
+export const entrypointProblems = (directory: string): string[] =>
+  ["app.html", "popup.html", "background.js", "detect.js", "banner.js", "early.js"]
+    .filter((name) => !existsSync(path.join(directory, name)))
+    .map((name) => `${name} is missing`);
+
 if (import.meta.main) {
   for (const browser of ["chrome", "firefox"] as const) {
     const file = path.join(RELEASE, `${browser}-mv3`, "manifest.json");
     if (!existsSync(file)) {
       throw new Error(`Build the extension first: ${file} is missing`);
     }
-    const problems = manifestProblems(JSON.parse(readFileSync(file, "utf8")), browser);
+    const problems = [
+      ...manifestProblems(JSON.parse(readFileSync(file, "utf8")), browser),
+      ...entrypointProblems(path.dirname(file)),
+    ];
     if (problems.length > 0) {
       throw new Error(`Unexpected ${browser} manifest\n${problems.join("\n")}`);
     }

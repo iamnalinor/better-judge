@@ -1,15 +1,17 @@
 import { describe, expect, test } from "vitest";
 
 import { createManifest, type TargetBrowser } from "../manifest.ts";
-import { manifestProblems } from "../scripts/check-manifest.ts";
+import { entrypointProblems, manifestProblems } from "../scripts/check-manifest.ts";
 import { remoteReferences } from "../scripts/check-no-remote.ts";
 
 /** WXT adds these keys to the declared ones. */
 const built = (browser: TargetBrowser, isE2e = false) => ({
   manifest_version: 3,
   version: "0.0.0",
-  background: {},
   ...createManifest(browser, isE2e),
+  background:
+    browser === "chrome" ? { service_worker: "background.js" } : { scripts: ["background.js"] },
+  action: { default_popup: "popup.html" },
 });
 
 describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
@@ -24,6 +26,9 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
   });
 
   test.each([
+    ["action", { action: {} }],
+    ["background", { background: {} }],
+    ["background", { background: { service_worker: "missing.js", scripts: ["missing.js"] } }],
     ["optional_host_permissions", { optional_host_permissions: ["https://*/*", "http://*/*"] }],
     ["permissions", { permissions: ["activeTab", "cookies"] }],
     ["extension_pages", { content_security_policy: { extension_pages: "script-src 'self'" } }],
@@ -33,6 +38,12 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     const problems = manifestProblems({ ...built(browser), ...change }, browser);
     expect(problems.join("\n")).toContain(field);
   });
+});
+
+test("reports missing entrypoint files in an unpacked build", () => {
+  expect(entrypointProblems(import.meta.dirname)).toEqual(
+    expect.arrayContaining(["popup.html is missing", "background.js is missing"]),
+  );
 });
 
 test("only Chrome asks for declarativeContent", () => {
