@@ -1,5 +1,4 @@
-import { type JSX, type ReactNode, useCallback, useState } from "react";
-import { createPortal } from "react-dom";
+import type { JSX, ReactNode } from "react";
 
 import type { ContestRef, ProblemId } from "@better-judge/contract";
 
@@ -26,7 +25,7 @@ import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 import { useIsWideViewport, useWorkspaceModel } from "./use-workspace-state.ts";
 import { useWorkspaceEditorColumn } from "./workspace-columns.tsx";
 import { useWorkspaceEntry } from "./workspace-entry.ts";
-import { WorkspaceDesktopLayout, WorkspaceMobileLayout } from "./workspace-layout.tsx";
+import { WorkspacePanes } from "./workspace-layout.tsx";
 import { useWorkspaceTabState } from "./workspace-route.ts";
 import { WorkspaceStatement } from "./workspace-statement.tsx";
 
@@ -62,28 +61,6 @@ const useProblemDocumentTitle = (
   useDocumentTitle(resolveProblemTitle(summary, isNotFound));
 };
 
-/**
-The wide and the narrow layout put the panel in different places. It lives in an element of its own
-that moves between them, so a resized window keeps the running solution and its result.
-*/
-const useMovablePanel = (panel: ReactNode) => {
-  const [host] = useState(() => {
-    const element = document.createElement("div");
-    element.className = "contents";
-    return element;
-  });
-  const slotRef = useCallback(
-    (slot: HTMLDivElement | null) => {
-      slot?.append(host);
-    },
-    [host],
-  );
-  return {
-    portal: createPortal(panel, host),
-    slot: <div className="contents" ref={slotRef} />,
-  };
-};
-
 const WorkspaceLayout = ({
   bottomCard,
   contestRef,
@@ -107,34 +84,24 @@ const WorkspaceLayout = ({
       tabs.leftTab === "subs" ? new URLSearchParams({ tab: "runs" }) : new URLSearchParams();
     void navigate(buildQueryHref(href, params));
   };
-  const { portal, slot } = useMovablePanel(bottomCard);
-  const shared = {
-    bottomCard: slot,
-    editorCard,
-    onPickProblem: handlePickProblem,
-    problems: model.problems,
-    ...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId }),
-  };
-
   return (
-    <>
-      {isWide ? (
-        <WorkspaceDesktopLayout
-          {...shared}
-          renderStatement={(width) => (
-            <WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} width={width} />
-          )}
-          sidebar={model.sidebar}
-        />
-      ) : (
-        <WorkspaceMobileLayout
-          {...shared}
-          results={model.sidebar.results}
-          statementPane={<WorkspaceStatement contestRef={contestRef} model={model} tabs={tabs} />}
+    <WorkspacePanes
+      bottomCard={bottomCard}
+      editorCard={editorCard}
+      isWide={isWide}
+      onPickProblem={handlePickProblem}
+      problems={model.problems}
+      renderStatement={(width) => (
+        <WorkspaceStatement
+          contestRef={contestRef}
+          model={model}
+          tabs={tabs}
+          {...(width !== undefined && { width })}
         />
       )}
-      {portal}
-    </>
+      sidebar={model.sidebar}
+      {...(model.activeProblemId !== undefined && { activeProblemId: model.activeProblemId })}
+    />
   );
 };
 

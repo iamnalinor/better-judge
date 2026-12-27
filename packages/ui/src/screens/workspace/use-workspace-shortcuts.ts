@@ -10,6 +10,9 @@ type WorkspaceShortcutActions = {
   readonly onSubmit: () => void;
 };
 
+const hasMod = (event: KeyboardEvent): boolean =>
+  IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+
 const pickAction = (
   event: KeyboardEvent,
   { onAddTest, onRun, onSubmit }: WorkspaceShortcutActions,
@@ -17,8 +20,7 @@ const pickAction = (
   if (event.code === "KeyN" && event.ctrlKey && (IS_MAC || event.altKey)) {
     return onAddTest;
   }
-  const isMod = IS_MAC ? event.metaKey : event.ctrlKey;
-  if (isMod && event.key === "Enter") {
+  if (hasMod(event) && !event.altKey && event.key === "Enter") {
     return event.shiftKey ? onSubmit : onRun;
   }
   return undefined;

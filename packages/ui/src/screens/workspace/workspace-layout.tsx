@@ -2,7 +2,6 @@ import { type JSX, type ReactNode, useRef, useState } from "react";
 
 import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 
-import type { ProblemResult } from "../parts/problem-results.ts";
 import type { SidebarResults } from "./use-sidebar-results.ts";
 
 import { Splitter } from "../../kit/display/splitter.tsx";
@@ -17,12 +16,13 @@ import {
 import { useWorkspaceHeight, workspaceBounds } from "./workspace-bounds.ts";
 import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
 
-export type WorkspaceDesktopLayoutProps = {
+type WorkspacePanesProps = {
+  readonly isWide: boolean;
   readonly problems: readonly ProblemSummary[];
   readonly activeProblemId?: ProblemId;
   readonly sidebar: SidebarResults;
   readonly onPickProblem: (id: ProblemId) => void;
-  readonly renderStatement: (width: number) => ReactNode;
+  readonly renderStatement: (width: number | undefined) => ReactNode;
   readonly editorCard: ReactNode;
   readonly bottomCard: ReactNode;
 };
@@ -95,10 +95,7 @@ const ResizableSidebar = ({
   onToggle,
   problems,
   width,
-}: Pick<
-  WorkspaceDesktopLayoutProps,
-  "activeProblemId" | "onPickProblem" | "problems" | "sidebar"
-> & {
+}: Pick<WorkspacePanesProps, "activeProblemId" | "onPickProblem" | "problems" | "sidebar"> & {
   readonly isListOpen: boolean;
   readonly onChange: (value: number) => void;
   readonly onCommit: (next: number) => void;
@@ -140,6 +137,7 @@ const ResizableSidebar = ({
 const ResizableEditor = ({
   bottomCard,
   editorCard,
+  isWide,
   height,
   maxHeight,
   onChange,
@@ -148,138 +146,127 @@ const ResizableEditor = ({
 }: {
   readonly bottomCard: ReactNode;
   readonly editorCard: ReactNode;
+  readonly isWide: boolean;
   readonly height: number;
   readonly maxHeight: number;
   readonly onChange: (height: number) => void;
   readonly onCommit: (height: number) => void;
   readonly onReset: () => void;
 }): JSX.Element => (
-  <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+  <section className={isWide ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"}>
     {editorCard}
-    <BoundSplitter
-      ariaLabel="Изменить высоту панели тестов"
-      invert
-      maxSize={maxHeight}
-      onChange={onChange}
-      onCommit={onCommit}
-      onReset={onReset}
-      orientation="horizontal"
-      pane="bottomH"
-      value={height}
-    />
-    <div className="flex flex-none flex-col" style={{ height }}>
+    {isWide && (
+      <BoundSplitter
+        ariaLabel="Изменить высоту панели тестов"
+        invert
+        maxSize={maxHeight}
+        onChange={onChange}
+        onCommit={onCommit}
+        onReset={onReset}
+        orientation="horizontal"
+        pane="bottomH"
+        value={height}
+      />
+    )}
+    <div
+      className={isWide ? "flex flex-none flex-col" : "flex min-h-[300px] scroll-mb-24 flex-col"}
+      style={isWide ? { height } : undefined}
+    >
       {bottomCard}
     </div>
   </section>
 );
 
-export const WorkspaceDesktopLayout = ({
+const useSplitSizes = () => {
+  const [split, setSplit] = useState<SplitSizes>(loadSplitSizes);
+  const controls = (pane: keyof SplitSizes) => {
+    const onCommit = (value: number): void => {
+      const next = { ...split, [pane]: value };
+      setSplit(next);
+      saveSplitSizes(next);
+    };
+    return {
+      onChange: (value: number) => {
+        setSplit((previous) => ({ ...previous, [pane]: value }));
+      },
+      onCommit,
+      onReset: () => {
+        onCommit(DEFAULT_SPLIT[pane]);
+      },
+    };
+  };
+
+  return { split, controls };
+};
+
+/** Keep the same React tree for the statement, editor and running solution across breakpoints. */
+export const WorkspacePanes = ({
   activeProblemId,
   bottomCard,
   editorCard,
+  isWide,
   sidebar,
   onPickProblem,
   problems,
   renderStatement,
-}: WorkspaceDesktopLayoutProps): JSX.Element => {
+}: WorkspacePanesProps): JSX.Element => {
   const { dimensions, mainRef } = useWorkspaceHeight();
-  const [isListOpen, setIsListOpen] = useState(() => matchMedia("(min-width: 1280px)").matches);
-  const [split, setSplit] = useState<SplitSizes>(loadSplitSizes);
+  const [isListOpen, setIsListOpen] = useState(
+    () => typeof matchMedia === "function" && matchMedia("(min-width: 1280px)").matches,
+  );
+  const { split, controls } = useSplitSizes();
   const { maxStatement, maxBottom } = workspaceBounds(dimensions, isListOpen ? split.listW : 56);
   const statementWidth = Math.min(split.stmtW, maxStatement);
   const bottomHeight = Math.min(split.bottomH, maxBottom);
-  const commit = (next: SplitSizes): void => {
-    setSplit(next);
-    saveSplitSizes(next);
-  };
-
   return (
     <main
-      className="flex h-[calc(100dvh-var(--bj-workspace-top,61px))] min-h-0 flex-none overflow-hidden bg-ground p-2"
+      className={
+        isWide
+          ? "flex h-[calc(100dvh-var(--bj-workspace-top,61px))] min-h-0 flex-none overflow-hidden bg-ground p-2"
+          : "flex flex-col gap-2 bg-ground p-2 pb-24"
+      }
       ref={mainRef}
     >
-      <ResizableSidebar
-        isListOpen={isListOpen}
-        onChange={(listW) => {
-          setSplit((prev) => ({ ...prev, listW }));
-        }}
-        onCommit={(listW) => {
-          commit({ ...split, listW });
-        }}
-        onPickProblem={onPickProblem}
-        onReset={() => {
-          commit({ ...split, listW: DEFAULT_SPLIT.listW });
-        }}
-        onToggle={() => {
-          setIsListOpen((prev) => !prev);
-        }}
-        problems={problems}
-        sidebar={sidebar}
-        width={split.listW}
-        {...(activeProblemId !== undefined && { activeProblemId })}
-      />
-      {renderStatement(statementWidth)}
-      <BoundSplitter
-        ariaLabel="Изменить ширину условия"
-        maxSize={maxStatement}
-        onChange={(stmtW) => {
-          setSplit((prev) => ({ ...prev, stmtW }));
-        }}
-        onCommit={(stmtW) => {
-          commit({ ...split, stmtW });
-        }}
-        onReset={() => {
-          commit({ ...split, stmtW: DEFAULT_SPLIT.stmtW });
-        }}
-        orientation="vertical"
-        pane="stmtW"
-        value={statementWidth}
-      />
+      {isWide ? (
+        <ResizableSidebar
+          isListOpen={isListOpen}
+          {...controls("listW")}
+          onPickProblem={onPickProblem}
+          onToggle={() => {
+            setIsListOpen((prev) => !prev);
+          }}
+          problems={problems}
+          sidebar={sidebar}
+          width={split.listW}
+          {...(activeProblemId !== undefined && { activeProblemId })}
+        />
+      ) : (
+        <MobileProblemStrip
+          onPick={onPickProblem}
+          problems={problems}
+          results={sidebar.results}
+          {...(activeProblemId !== undefined && { activeProblemId })}
+        />
+      )}
+      {renderStatement(isWide ? statementWidth : undefined)}
+      {isWide && (
+        <BoundSplitter
+          ariaLabel="Изменить ширину условия"
+          maxSize={maxStatement}
+          {...controls("stmtW")}
+          orientation="vertical"
+          pane="stmtW"
+          value={statementWidth}
+        />
+      )}
       <ResizableEditor
         bottomCard={bottomCard}
         editorCard={editorCard}
         height={bottomHeight}
+        isWide={isWide}
         maxHeight={maxBottom}
-        onChange={(bottomH) => {
-          setSplit((prev) => ({ ...prev, bottomH }));
-        }}
-        onCommit={(bottomH) => {
-          commit({ ...split, bottomH });
-        }}
-        onReset={() => {
-          commit({ ...split, bottomH: DEFAULT_SPLIT.bottomH });
-        }}
+        {...controls("bottomH")}
       />
     </main>
   );
 };
-
-export const WorkspaceMobileLayout = ({
-  activeProblemId,
-  bottomCard,
-  editorCard,
-  results,
-  onPickProblem,
-  problems,
-  statementPane,
-}: {
-  readonly problems: readonly ProblemSummary[];
-  readonly activeProblemId?: ProblemId;
-  readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
-  readonly onPickProblem: (id: ProblemId) => void;
-  readonly statementPane: ReactNode;
-  readonly editorCard: ReactNode;
-  readonly bottomCard: ReactNode;
-}): JSX.Element => (
-  <main className="flex flex-col gap-2 bg-ground p-2 pb-24">
-    <MobileProblemStrip
-      onPick={onPickProblem}
-      problems={problems}
-      results={results}
-      {...(activeProblemId !== undefined && { activeProblemId })}
-    />
-    {statementPane}
-    {editorCard}
-    <div className="flex min-h-[300px] scroll-mb-24 flex-col">{bottomCard}</div>
-  </main>
-);

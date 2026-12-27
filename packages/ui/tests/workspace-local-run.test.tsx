@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +9,7 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { ProblemWorkspace } from "@better-judge/ui/screens";
 
+import { WorkspacePanes } from "../src/screens/workspace/workspace-layout.tsx";
 import {
   createMockProvider,
   createMockSession,
@@ -397,7 +399,9 @@ describe("workspace shared LocalRunPanel integration", () => {
     fireEvent.keyDown(editor, { ctrlKey: true, key: "Enter", shiftKey: true });
     expect(onKeyDown).not.toHaveBeenCalled();
     fireEvent.keyDown(editor, { key: "Enter" });
-    expect(onKeyDown).toHaveBeenCalledOnce();
+    fireEvent.keyDown(editor, { ctrlKey: true, altKey: true, key: "Enter" });
+    fireEvent.keyDown(editor, { ctrlKey: true, metaKey: true, key: "Enter" });
+    expect(onKeyDown).toHaveBeenCalledTimes(3);
     app.dispose();
   });
 
@@ -421,20 +425,26 @@ describe("workspace shared LocalRunPanel integration", () => {
       });
     };
     const user = userEvent.setup();
-    const { app } = await mountWorkspace({
-      families: ["c"],
-      run: () =>
-        Promise.resolve({
-          kind: "executed",
-          approximate: false,
-          tests: [{ id: "sample-1", verdict: "WA", stdout: "4\n", expected: "5\n", stderr: "" }],
-        }),
-    });
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
     await user.click(await screen.findByRole("button", { name: "Запустить" }));
     const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+    const editor = screen.getByRole("textbox", { name: "Редактор кода" });
+    const statement = await screen.findByText("Sum two numbers");
+    resize(false);
+    expect(run.mock.calls[0]?.[1]?.aborted).toBe(false);
+    expect(screen.getByRole("button", { name: "Остановить" })).toBeVisible();
+    deferred.resolve({
+      kind: "executed",
+      approximate: false,
+      tests: [{ id: "sample-1", verdict: "WA", stdout: "4\n", expected: "5\n", stderr: "" }],
+    });
     expect(await within(output).findByText("4")).toBeVisible();
     for (const hasWideWindow of [false, true]) {
       resize(hasWideWindow);
+      expect(screen.getByRole("textbox", { name: "Редактор кода" })).toBe(editor);
+      expect(screen.getByText("Sum two numbers")).toBe(statement);
       expect(
         screen.getByRole("button", { name: "Запустить" }).closest("[data-dock]") === null,
       ).toBe(hasWideWindow);
@@ -518,4 +528,32 @@ it.each([0, 3])("numbers custom tests consistently after %i examples", async (co
   const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
   expect(await within(output).findByText(name)).toBeVisible();
   app.dispose();
+});
+
+it("renders the workspace on a server without a DOM", () => {
+  vi.stubGlobal("document", undefined);
+  vi.stubGlobal("matchMedia", undefined);
+  try {
+    const html = renderToString(
+      <WorkspacePanes
+        bottomCard="Run panel"
+        editorCard="Editor"
+        isWide
+        onPickProblem={vi.fn()}
+        problems={[]}
+        renderStatement={() => "Statement"}
+        sidebar={{
+          results: new Map(),
+          unavailable: new Set(),
+          isPending: false,
+          isActivePending: false,
+          areRunsUnavailable: false,
+          failure: undefined,
+        }}
+      />,
+    );
+    expect(html).toContain("Run panel");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
