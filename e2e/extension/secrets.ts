@@ -1,3 +1,4 @@
+import { expect } from "@playwright/test";
 import { z } from "zod";
 
 import { manifest } from "../ejudge/stand-manifest";
@@ -59,14 +60,14 @@ export const observeSession = () => {
   };
   return {
     observe,
-    verifiedTokens: (): readonly string[] => {
+    verifiedTokens: async (): Promise<readonly string[]> => {
+      await expect.poll(() => tokens.size >= 2).toBe(true);
       const pair = [...tokens];
       // A neutral key defeats a detector that only recognizes the names SID and EJSID.
       const clean = { top: [{}, {}, "top"], frame: [{}, {}, "frame"] };
       const isDetected = (value: string) =>
         !hasCleanSnapshot({ ...clean, extension: [{ probe: value }, {}] }, pair);
       if (
-        pair.length < 2 ||
         !hasCleanSnapshot({ ...clean, extension: [{}, {}] }, pair) ||
         pair.some((value) => !isDetected(value))
       ) {

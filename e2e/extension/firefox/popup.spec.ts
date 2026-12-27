@@ -98,6 +98,14 @@ for (const answer of ["allow", "refuse"] as const) {
     const button = answer === "allow" ? "primary" : "secondary";
     await answerPrompt(firefox, button);
     await expect
+      .poll(
+        async () =>
+          await firefox.run(
+            "return await browser.permissions.contains({ origins: ['http://localhost/*'] });",
+          ),
+      )
+      .toBe(answer === "allow");
+    await expect
       .poll(async () => {
         const hosts = await bannerHosts(firefox);
         return hosts.includes("http://localhost/*");
@@ -162,10 +170,11 @@ test("granting access on a short address opens the app and the popup returns to 
     .poll(
       async () =>
         await firefox.runInChrome(
-          'return document.querySelector("#judge-tab").linkedBrowser.currentURI.spec;',
+          'return document.querySelector("#judge-tab").linkedBrowser.currentURI.spec === args[0];',
+          `${site}/cgi-bin/new-client?contest_id=${full.id}`,
         ),
     )
-    .toBe(`${site}/cgi-bin/new-client?contest_id=${full.id}`);
+    .toBe(true);
 });
 
 test("granting access carries Firefox's saved login from the inspected document", async ({

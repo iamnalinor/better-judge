@@ -52,7 +52,7 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, obs
     .toBe("OK");
   await submitAndWait(firefox, marker);
 
-  await expectNoSecrets(firefox, observedJudge.verifiedTokens());
+  await expectNoSecrets(firefox, await observedJudge.verifiedTokens());
 });
 
 test("a failed measurement cannot be mistaken for clean storage", async ({ firefox }) => {

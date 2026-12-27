@@ -19,10 +19,10 @@ export const expectNoSecrets = async (firefox: Firefox, tokens: readonly string[
 
 export const signInWithSavedLogin = async (
   firefox: Firefox,
-  verifiedTokens: () => readonly string[],
+  verifiedTokens: () => Promise<readonly string[]>,
 ) => {
   await expectNoSecrets(firefox);
   await firefox.click("button", "Войти");
   await expect.poll(async () => (await firefox.text()).includes("Результаты")).toBe(true);
-  await expectNoSecrets(firefox, verifiedTokens());
+  await expectNoSecrets(firefox, await verifiedTokens());
 };

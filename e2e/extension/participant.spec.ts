@@ -84,6 +84,6 @@ test("opens a contest from the banner and gets a verdict", async ({
   });
   expect(writes).toBe(1);
   await picture(page, "verdict");
-  await expectNoSecrets(background, app, verifiedTokens());
+  await expectNoSecrets(background, app, await verifiedTokens());
   expect(hasErrors).toBe(false);
 });

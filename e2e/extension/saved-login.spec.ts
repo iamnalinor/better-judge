@@ -53,7 +53,7 @@ const checkSignIn = async (background: Worker, app: Frame): Promise<void> => {
   await expectNoSecrets(background, app);
   await app.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
-  await expectNoSecrets(background, app, verifiedTokens());
+  await expectNoSecrets(background, app, await verifiedTokens());
 };
 
 const visit = async (context: BrowserContext, url: string): Promise<Page> => {
