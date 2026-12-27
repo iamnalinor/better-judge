@@ -164,7 +164,12 @@ const reply = async (
   try {
     respond(await result);
   } catch (error) {
-    respond({ error: operation === "app-write" || operation === "first-sign-in" ? safeDiagnostic(error) : diagnostic(operation, error) });
+    respond({
+      error:
+        operation === "app-write" || operation === "first-sign-in"
+          ? safeDiagnostic(error)
+          : diagnostic(operation, error),
+    });
   }
 };
 

@@ -34,10 +34,12 @@ export const writeFailure = (
   key: string,
   value: null | string,
   error: unknown,
-): StorageFailure | undefined =>
-  key.startsWith(`${APP_PREFIX}bj:draft:`)
-    ? undefined
-    : storageFailure(key, value === null ? "remove" : "set", error);
+): StorageFailure | undefined => {
+  if (key.startsWith(`${APP_PREFIX}bj:draft:`)) {
+    return undefined;
+  }
+  return storageFailure(key, value === null ? "remove" : "set", error);
+};
 
 export const failureSummary = (failures: Iterable<StorageFailure>): string | undefined => {
   const groups = new Map<string, Set<string>>();

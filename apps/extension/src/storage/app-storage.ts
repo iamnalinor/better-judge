@@ -1,9 +1,9 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
 import {
   failureSummary,
-  writeFailure,
   storageFailure,
   type StorageFailure,
+  writeFailure,
 } from "./storage-failures.ts";
 import { createStorage } from "./web-storage.ts";
 
@@ -81,7 +81,7 @@ export const openAppStorage = async (
     }
     report(failureSummary(failures.values()));
   };
-  const writeStatus = (key: string, failure?: StorageFailure | "unsaved"): void => {
+  const writeStatus = (key: string, failure?: "unsaved" | StorageFailure): void => {
     const wasUnsaved = unsaved.size > 0;
     if (failure === "unsaved") {
       unsaved.add(key);

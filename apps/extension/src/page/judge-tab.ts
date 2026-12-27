@@ -282,9 +282,9 @@ export const handleTabMessage = (
   message: unknown,
   _sender: unknown,
   respond: (isDone: boolean) => void,
-): true | void => {
+): true | undefined => {
   if (!isRecord(message)) {
-    return;
+    return undefined;
   }
   if (message["type"] === "revoke") {
     const { lifetime } = tab;
@@ -297,4 +297,5 @@ export const handleTabMessage = (
   if (message["type"] === "replace" || message["type"] === "return-to-site") {
     respond(hasAcceptedCommand(message));
   }
+  return undefined;
 };

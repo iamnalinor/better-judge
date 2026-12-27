@@ -1,5 +1,5 @@
 import { APP_PREFIX } from "../domain/app-keys.ts";
-import { writeFailure, type StorageFailure } from "../storage/storage-failures.ts";
+import { type StorageFailure, writeFailure } from "../storage/storage-failures.ts";
 
 type Local = {
   readonly set: (items: Record<string, unknown>) => Promise<void>;

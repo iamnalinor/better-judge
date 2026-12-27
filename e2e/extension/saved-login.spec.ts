@@ -83,9 +83,13 @@ test("the banner takes the filled login along, once, and does not sign in", asyn
   expect(
     await page.evaluate(() => {
       const state = globalThis.history.state as null | Record<string, unknown>;
-      return state?.["app"] === "better-judge" &&
-        typeof state["opening"] === "string" && state["opening"] !== "" &&
-        state["initial"] === true && Object.keys(state).length === 3;
+      return (
+        state?.["app"] === "better-judge" &&
+        typeof state["opening"] === "string" &&
+        state["opening"] !== "" &&
+        state["initial"] === true &&
+        Object.keys(state).length === 3
+      );
     }),
   ).toBe(true);
 
