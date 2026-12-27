@@ -14,6 +14,7 @@ export const parseEntryUrl = (raw: string): InstanceRef | undefined => {
   const url = raw.length <= MAX_ADDRESS_LENGTH ? URL.parse(raw) : null;
   return url === null ||
     !["http:", "https:"].includes(url.protocol) ||
+    url.hostname.includes("*") ||
     `${url.origin}${url.pathname}` !== url.href ||
     url.pathname.includes("//") ||
     !CLIENT_PATH.test(url.pathname)

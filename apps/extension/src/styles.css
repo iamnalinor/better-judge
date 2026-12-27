@@ -1,4 +1,5 @@
-@import "@better-judge/app-shell/styles.css";
+/* Scan only the listed sources: tests and docs are absent from the archive that Mozilla rebuilds. */
+@import "@better-judge/app-shell/styles.css" source(none);
 @source "./";
 
 /* Chrome adds its own font family and size to the body of extension pages. */

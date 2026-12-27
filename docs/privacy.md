@@ -1,0 +1,73 @@
+# Better Judge: политика конфиденциальности
+
+_Действует с 26 декабря 2026 года. [English version](#privacy-policy)_
+
+Политика относится к браузерному расширению Better Judge. Расширение открывает контесты eJudge в удобном интерфейсе. У него нет своего сервера, аналитики и рекламы. Разработчик не получает данные пользователей.
+
+## Что отправляется
+
+Расширение обращается только к серверу eJudge, который ты открываешь. Туда уходят:
+
+- логин и пароль при входе;
+- код решений и выбранный язык при отправке;
+- запросы за задачами, посылками и результатами.
+
+На `contest.solutions` расширение также читает страницы курсов ВШЭ на том же сервере, чтобы показать дедлайны. Что делает с данными сам сервер, решает его владелец. Удалённые серверы открываются только по HTTPS; незашифрованный HTTP допускается только для локальных адресов (`localhost`, `127.0.0.1`, `[::1]`).
+
+## Что хранится в браузере
+
+- Пароль и сессия eJudge живут только в памяти открытой вкладки и исчезают после её закрытия или перезагрузки.
+- В локальном хранилище расширения (`localStorage`) сохраняются черновики решений, твои локальные тесты (входные данные и ожидаемые ответы), параметры локальной компиляции, последняя открытая задача, тема и размеры панелей редактора. Ключи черновиков, тестов, параметров компиляции и последней задачи содержат адрес сервера, путь, номер контеста и ID участника. Эти данные остаются в профиле браузера, пока ты не очистишь данные расширения или не удалишь его — учитывай это на общем компьютере.
+- Отметка последней просмотренной посылки (с привязкой к серверу, контесту и ID участника) хранится в `sessionStorage` вкладки расширения до её закрытия.
+- Ожидающий подтверждения запрос доступа к контесту действует две минуты; запись в сессионном хранилище (`storage.session`) может оставаться до завершения сеанса браузера, перезаписи или удаления при следующем обращении.
+- Номер и название контеста и отметка о закрытой кнопке хранятся в `sessionStorage` вкладки eJudge до её закрытия.
+
+Решения, которые ты запускаешь на своих тестах, выполняются в браузере и никуда не отправляются.
+
+## Доступ к сайтам
+
+Сразу после установки расширение работает только с `contest.solutions`. Доступ к другому серверу браузер спросит после твоего нажатия — отдельно для каждой пары «схема и имя хоста» (разрешение охватывает все порты этого хоста), из окна расширения на распознанной странице eJudge. Отозвать доступ можно в настройках расширений.
+
+## Передача данных
+
+Мы не продаём данные, не передаём их третьим лицам, не используем для рекламы и оценки кредитоспособности. Данные нужны только для работы с контестами.
+
+Вопросы и сообщения об ошибках: [GitHub Issues](https://github.com/iamnalinor/better-judge/issues). Не публикуй там пароли и личные данные.
+
+---
+
+# Privacy policy
+
+_Effective December 26, 2026_
+
+This policy covers the Better Judge browser extension, which opens eJudge programming contests in a more convenient interface. It has no server of its own, no analytics and no ads. The developer does not receive user data.
+
+## What is sent
+
+The extension contacts only the eJudge server that you open. It sends:
+
+- your login and password when you sign in;
+- the code of your solution and its language when you submit it;
+- requests for problems, submissions and standings.
+
+On `contest.solutions` the extension also reads the HSE course pages of the same server to show deadlines. The owner of the server decides how the server handles the data. Remote servers are contacted only over HTTPS; unencrypted HTTP is allowed only for local addresses (`localhost`, `127.0.0.1`, `[::1]`).
+
+## What is stored in the browser
+
+- The password and the eJudge session stay in the memory of the open tab and disappear when you close or reload it.
+- In the extension's local storage (`localStorage`), we keep solution drafts, your custom local tests (inputs and expected outputs), local compiler settings, the last opened problem, the theme and editor panel sizes. The keys for drafts, custom tests, compiler settings and the last opened problem include the server address, path, contest number and participant ID. This data stays in your browser profile until you clear extension data or remove the extension—keep this in mind on a shared computer.
+- A mark of the latest seen submission (keyed by server, contest and participant ID) is kept in `sessionStorage` of the extension tab until you close it.
+- A pending contest access request is valid for two minutes; the record in browser session storage (`storage.session`) may remain until the browser session ends, is overwritten, or is cleared on the next read.
+- The number and title of the contest and a mark that you closed the button stay in `sessionStorage` of the eJudge tab until you close it.
+
+Solutions that you run on your own tests are executed in the browser and are not sent anywhere.
+
+## Access to sites
+
+After installation the extension works only with `contest.solutions`. The browser asks for access to another server after your click—separately for each scheme and hostname (covering all ports on that host), from the popup on a recognized eJudge page. You can revoke it in the extension settings.
+
+## Sharing
+
+We do not sell data, share it with third parties, or use it for advertising or creditworthiness. Data is used only to work with contests. The use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including the Limited Use requirements.
+
+Questions and bug reports: [GitHub Issues](https://github.com/iamnalinor/better-judge/issues). Do not post passwords or personal data there.

@@ -1,0 +1,70 @@
+# Карточка в магазинах
+
+Названия и описания для Chrome Web Store и Firefox Add-ons.
+
+## Русский
+
+**Название:** Better Judge
+
+**Кратко:** Решай контесты eJudge в удобном интерфейсе
+
+**Описание:**
+
+> Better Judge открывает контесты eJudge в удобном интерфейсе: условие, редактор и вердикт на одном экране.
+>
+> • Пиши решение в редакторе с подсветкой синтаксиса. Черновики сохраняются.
+> • Запускай Python и C++ прямо в браузере на примерах из условия и своих тестах.
+> • Отправляй решение и смотри вердикт, не уходя со страницы.
+> • На contest.solutions видны дедлайны курсов ВШЭ и штрафы за опоздание.
+>
+> Как начать
+> Открой контест на contest.solutions и нажми «Открыть в Better Judge». На другом сервере eJudge нажми на значок расширения. Браузер спросит доступ только к этому серверу.
+>
+> Данные
+> Пароль и решения отправляются только по HTTPS на сервер eJudge, который ты открываешь (HTTP допускается только для локальных адресов вроде localhost). Своего сервера, рекламы и аналитики у расширения нет.
+>
+> Нужна учётная запись eJudge. Запуск C++ требует Chrome 137 или Firefox 140. Это неофициальное расширение, авторы eJudge к нему не причастны.
+
+## English
+
+**Name:** Better Judge
+
+**Summary:** Solve eJudge contests in a convenient interface
+
+**Description:**
+
+> Better Judge opens eJudge programming contests in a convenient interface with the problem, the editor and the verdict on one screen. The interface is in Russian.
+>
+> • Write solutions in an editor with syntax highlighting. Drafts are saved.
+> • Run Python and C++ in the browser on the examples and on your own tests.
+> • Submit a solution and see the verdict without leaving the page.
+> • On contest.solutions, see HSE course deadlines and late penalties.
+>
+> Getting started
+> Open a contest on contest.solutions and press “Открыть в Better Judge”. On another eJudge server, click the extension icon. The browser asks for access to that server only.
+>
+> Your data
+> Your password and solutions are sent only over HTTPS to the eJudge server you open (HTTP is allowed only for local addresses such as localhost). The extension has no server, ads or analytics.
+>
+> An eJudge account is required. Running C++ needs Chrome 137 or Firefox 140. This is an unofficial extension, not affiliated with the authors of eJudge.
+
+## Остальные поля
+
+| Поле                        | Значение                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------- |
+| Категория Chrome            | Education                                                                           |
+| Языки                       | русский (основной, `_locales/ru`); английский (`_locales/en`, интерфейс на русском) |
+| Сайт                        | <https://github.com/iamnalinor/better-judge>                                        |
+| Поддержка                   | <https://github.com/iamnalinor/better-judge/issues>                                 |
+| Политика конфиденциальности | <https://github.com/iamnalinor/better-judge/blob/main/docs/privacy.md>              |
+| Лицензия в Firefox          | Своя: PolyForm Noncommercial 1.0.0, текст из [LICENSE](../../../LICENSE)            |
+
+## Картинки
+
+Chrome принимает от одного до пяти снимков 1280×800 или 640×400, значок 128×128 и необязательную плитку 440×280.
+
+1. Условие, редактор и пройденные примеры
+2. Вердикт отправленного решения
+3. Дедлайн и штраф курса ВШЭ
+4. Кнопка «Открыть в Better Judge» на странице eJudge
+5. Тёмная тема

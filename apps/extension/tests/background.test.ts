@@ -142,11 +142,25 @@ describe("connection intent", () => {
     expect(opened).toEqual([appUrl]);
   });
 
-  test("expires", async () => {
+  test("expires and removes the stale entry", async () => {
     const { api, opened, origins, session } = start();
     await saveIntent(api, { address, tabId: 1 });
     origins.add(PATTERN);
     vi.setSystemTime(Date.now() + INTENT_TTL_MS);
+    api.permissions.onAdded.emit();
+    await settle();
+    expect(opened).toEqual([]);
+    expect(session.size).toBe(0);
+  });
+
+  test("removes a damaged entry on read", async () => {
+    const { api, opened, origins, session } = start();
+    session.set("connection-intent:damaged", {
+      search: "?server=bad",
+      tabId: 1,
+      expiresAt: Date.now() + 1000,
+    });
+    origins.add(PATTERN);
     api.permissions.onAdded.emit();
     await settle();
     expect(opened).toEqual([]);

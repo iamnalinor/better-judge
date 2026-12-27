@@ -18,7 +18,13 @@ import {
 } from "../src/protocol.ts";
 import { publish } from "./publish.ts";
 import { mergeSysroot, readTar, writeTar } from "./tarball.ts";
-import { cachedArchive, cacheDirectory, cppRuntime, WASI_SDK_33 } from "./wasi-sdk.ts";
+import {
+  cachedArchive,
+  cacheDirectory,
+  cppRuntime,
+  verifyCachedArchive,
+  WASI_SDK_33,
+} from "./wasi-sdk.ts";
 
 const resolvePackage = createRequire(import.meta.url).resolve;
 const nativeDir = path.dirname(resolvePackage("browsercc"));
@@ -161,7 +167,7 @@ async function copyAssets(dir: string): Promise<void> {
   const script = Buffer.concat([
     glue["pyodide.asm.js"] ?? Buffer.alloc(0),
     Buffer.from("\n"),
-    withoutPackageCdn(glue["pyodide.js"] ?? Buffer.alloc(0)),
+    glue["pyodide.js"] ?? Buffer.alloc(0),
     Buffer.from(`\n${adapter}\n`),
     build(runnerEntry("engine/python"), engineBanner),
   ]);
@@ -174,17 +180,14 @@ async function copyAssets(dir: string): Promise<void> {
     }
   }
 }
-/** Pyodide would load extra packages from a CDN. The runner has none, so no build names the CDN. */
-function withoutPackageCdn(glue: Uint8Array): Buffer {
-  const source = Buffer.from(glue).toString();
-  const local = source.replace("https://cdn.jsdelivr.net/pyodide/", "https://packages.invalid/");
-  if (local === source) {
-    throw new Error("Pyodide no longer names its package CDN here. Check where it does.");
-  }
-  return Buffer.from(local);
-}
 const [action, destination] = process.argv.slice(2);
-if (action !== "copy-assets" || destination === undefined || destination === "") {
-  throw new Error("Usage: better-judge-runner copy-assets <dir>");
+if (action === "verify-sdk") {
+  const cache =
+    destination === undefined || destination === "" ? cacheDirectory() : path.resolve(destination);
+  const file = await verifyCachedArchive(WASI_SDK_33, cache);
+  process.stdout.write(`${path.relative(process.cwd(), file)}\n`);
+} else if (action === "copy-assets" && destination !== undefined && destination !== "") {
+  await publish(path.resolve(destination), copyAssets);
+} else {
+  throw new Error("Usage: better-judge-runner <copy-assets <dir> | verify-sdk [cache-dir]>");
 }
-await publish(path.resolve(destination), copyAssets);

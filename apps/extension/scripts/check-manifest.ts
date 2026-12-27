@@ -25,11 +25,20 @@ const OPTIONAL_HOSTS = [
   "http://[::1]/*",
   "https://*/*",
 ];
+const COLLECTED_DATA = ["authenticationInfo", "websiteContent"];
+const DEFAULT_LOCALE = "ru";
+const LOCALES = ["en", "ru"] as const;
+const DESCRIPTION_KEY = "extensionDescription";
+const DESCRIPTION = `__MSG_${DESCRIPTION_KEY}__`;
+const MIN_CHROME_VERSION = "130";
+const MIN_FIREFOX_VERSION = "140.0";
+const FIREFOX_ID = "better-judge@iamnalinor.github.io";
 const PAGE_POLICY = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
 const COMMON_KEYS = [
   "action",
   "background",
   "content_security_policy",
+  "default_locale",
   "description",
   "host_permissions",
   "icons",
@@ -45,9 +54,15 @@ const KEYS = {
 } as const;
 
 const names = z.array(z.string());
-const gecko = z.looseObject({ id: z.string(), strict_min_version: z.string() });
+const gecko = z.looseObject({
+  id: z.literal(FIREFOX_ID),
+  strict_min_version: z.literal(MIN_FIREFOX_VERSION),
+  data_collection_permissions: z.strictObject({ required: names }),
+});
 const schema = z.looseObject({
   manifest_version: z.literal(3),
+  default_locale: z.literal(DEFAULT_LOCALE),
+  description: z.literal(DESCRIPTION),
   action: z.object({ default_popup: z.literal("popup.html") }),
   background: z.object({ service_worker: z.string().optional(), scripts: names.optional() }),
   permissions: names,
@@ -57,11 +72,18 @@ const schema = z.looseObject({
     extension_pages: z.string(),
     sandbox: z.string().optional(),
   }),
+  minimum_chrome_version: z.string().optional(),
   sandbox: z.object({ pages: names }).optional(),
   browser_specific_settings: z.object({ gecko }).optional(),
 });
 
-type Browser = keyof typeof PERMISSIONS;
+const messagesSchema = z.object({
+  [DESCRIPTION_KEY]: z.object({
+    message: z.string().trim().min(1),
+  }),
+});
+
+export type Browser = keyof typeof PERMISSIONS;
 
 const listed = (values: readonly string[]): string =>
   values.toSorted((a, b) => a.localeCompare(b)).join(", ");
@@ -81,6 +103,11 @@ const chromeProblems = (manifest: z.infer<typeof schema>): string[] => {
   const expected =
     /^sandbox allow-scripts; script-src 'sha256-[A-Za-z0-9+/]{43}=' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'$/u;
   return [
+    ...(manifest.minimum_chrome_version === MIN_CHROME_VERSION
+      ? []
+      : [
+          `minimum_chrome_version: expected "${MIN_CHROME_VERSION}", found "${manifest.minimum_chrome_version ?? ""}"`,
+        ]),
     ...(manifest.background.service_worker === "background.js"
       ? []
       : ["background.service_worker: expected background.js"]),
@@ -93,9 +120,13 @@ const firefoxProblems = (manifest: z.infer<typeof schema>): string[] => {
   const settings = manifest.browser_specific_settings?.gecko;
   return [
     ...difference("background.scripts", manifest.background.scripts ?? [], ["background.js"]),
-    ...(settings?.strict_min_version === "128.0" && settings.id !== ""
-      ? []
-      : ["Firefox needs a permanent id and strict_min_version 128.0"]),
+    ...(settings === undefined
+      ? ["browser_specific_settings.gecko is missing"]
+      : difference(
+          "data_collection_permissions",
+          settings.data_collection_permissions.required,
+          COLLECTED_DATA,
+        )),
   ];
 };
 
@@ -117,24 +148,57 @@ export const manifestProblems = (value: unknown, browser: Browser): string[] => 
   ];
 };
 
+/** The files that the manifest and the pages load. */
+export const ENTRYPOINTS = [
+  "app.html",
+  "popup.html",
+  "background.js",
+  "detect.js",
+  "banner.js",
+  "early.js",
+] as const;
+
 export const entrypointProblems = (directory: string): string[] =>
-  ["app.html", "popup.html", "background.js", "detect.js", "banner.js", "early.js"]
-    .filter((name) => !existsSync(path.join(directory, name)))
-    .map((name) => `${name} is missing`);
+  ENTRYPOINTS.filter((name) => !existsSync(path.join(directory, name))).map(
+    (name) => `${name} is missing`,
+  );
+
+/** Checks that every advertised store locale has a valid `messages.json` with a description. */
+export const localeProblems = (directory: string): string[] =>
+  LOCALES.map((locale): null | string => {
+    const file = path.join(directory, "_locales", locale, "messages.json");
+    if (!existsSync(file)) {
+      return `_locales/${locale}/messages.json is missing`;
+    }
+    try {
+      const parsed = messagesSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+      return parsed.success
+        ? null
+        : `_locales/${locale}/messages.json: ${z.prettifyError(parsed.error)}`;
+    } catch (error) {
+      return `_locales/${locale}/messages.json: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }).filter((problem): problem is string => problem !== null);
+
+/** Checks `manifest.json` and `_locales` in one unpacked build directory. */
+export const checkManifestDir = (directory: string, browser: Browser): void => {
+  const file = path.join(directory, "manifest.json");
+  if (!existsSync(file)) {
+    throw new Error(`Build the extension first: ${file} is missing`);
+  }
+  const problems = [
+    ...manifestProblems(JSON.parse(readFileSync(file, "utf8")), browser),
+    ...entrypointProblems(directory),
+    ...localeProblems(directory),
+  ];
+  if (problems.length > 0) {
+    throw new Error(`Unexpected ${browser} manifest\n${problems.join("\n")}`);
+  }
+  console.log(`${browser}: the manifest and locales match the agreed permissions and policies`);
+};
 
 if (import.meta.main) {
   for (const browser of ["chrome", "firefox"] as const) {
-    const file = path.join(RELEASE, `${browser}-mv3`, "manifest.json");
-    if (!existsSync(file)) {
-      throw new Error(`Build the extension first: ${file} is missing`);
-    }
-    const problems = [
-      ...manifestProblems(JSON.parse(readFileSync(file, "utf8")), browser),
-      ...entrypointProblems(path.dirname(file)),
-    ];
-    if (problems.length > 0) {
-      throw new Error(`Unexpected ${browser} manifest\n${problems.join("\n")}`);
-    }
-    console.log(`${browser}: the manifest matches the agreed permissions and policies`);
+    checkManifestDir(path.join(RELEASE, `${browser}-mv3`), browser);
   }
 }

@@ -19,13 +19,19 @@ const sandboxPolicy = (html: string): string => {
 export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
 
 const chromeOnly = (): UserManifest => ({
-  minimum_chrome_version: "120",
+  minimum_chrome_version: "130",
   sandbox: { pages: ["bj/runner/sandbox.html"] },
 });
 
 const firefoxOnly = (): UserManifest => ({
   browser_specific_settings: {
-    gecko: { id: "better-judge@iamnalinor.github.io", strict_min_version: "128.0" },
+    gecko: {
+      id: "better-judge@iamnalinor.github.io",
+      // The first version that shows the data list below when the extension is installed.
+      strict_min_version: "140.0",
+      // Sent only to the judge the user signs in to: the login and password, then the solutions.
+      data_collection_permissions: { required: ["authenticationInfo", "websiteContent"] },
+    },
   },
 });
 
@@ -35,7 +41,8 @@ export const createManifest = (
   sandboxHtml: string,
 ): UserManifest => ({
   name: isE2e ? "Better Judge (test)" : "Better Judge",
-  description: "Решай контесты eJudge в удобном интерфейсе",
+  default_locale: "ru",
+  description: "__MSG_extensionDescription__",
   permissions: [
     "activeTab",
     "scripting",
@@ -44,6 +51,7 @@ export const createManifest = (
     ...(browser === "chrome" ? ["declarativeContent" as const] : []),
   ],
   host_permissions: ["https://contest.solutions/*", ...(isE2e ? E2E_HOSTS : [])],
+  // No access until the user allows one host: the address of an eJudge server is not known in advance.
   optional_host_permissions: [
     "https://*/*",
     ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`).filter(
