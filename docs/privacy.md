@@ -26,7 +26,7 @@ _Действует с 26 декабря 2026 года. [English version](#priva
 
 ## Доступ к сайтам
 
-Сразу после установки расширение работает только с `contest.solutions`. Доступ к другому серверу браузер спросит после твоего нажатия — отдельно для каждой пары «схема и имя хоста» (разрешение охватывает все порты этого хоста), из окна расширения на распознанной странице eJudge или со страницы `app.html`, если открыть её напрямую после отзыва права. Отозвать доступ можно в настройках расширений.
+Сразу после установки расширение работает только с `contest.solutions`. Доступ к другому серверу браузер спросит после твоего нажатия — отдельно для каждой пары «схема и имя хоста» (разрешение охватывает все порты этого хоста), из окна расширения на распознанной странице eJudge. Отозвать доступ можно в настройках расширений.
 
 ## Передача данных
 
@@ -64,7 +64,7 @@ Solutions that you run on your own tests are executed in the browser and are not
 
 ## Access to sites
 
-After installation the extension works only with `contest.solutions`. The browser asks for access to another server after your click—separately for each scheme and hostname (covering all ports on that host), either from the popup on a recognized eJudge page or from `app.html` if you reopen a server whose access was revoked. You can revoke it in the extension settings.
+After installation the extension works only with `contest.solutions`. The browser asks for access to another server after your click—separately for each scheme and hostname (covering all ports on that host), from the popup on a recognized eJudge page. You can revoke it in the extension settings.
 
 ## Sharing
 

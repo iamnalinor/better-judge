@@ -7,8 +7,8 @@ import { afterEach, describe, expect, test } from "vitest";
 
 import { createManifest, type TargetBrowser } from "../manifest.ts";
 import {
-  ENTRYPOINTS,
   entrypointProblems,
+  ENTRYPOINTS,
   localeProblems,
   manifestProblems,
 } from "../scripts/check-manifest.ts";

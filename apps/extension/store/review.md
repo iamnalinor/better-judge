@@ -35,7 +35,7 @@
 
 > Build instructions are in apps/extension/SOURCES.md inside the source archive.
 >
-> The login, password and submitted solutions are sent only over HTTPS to the eJudge server the user opens (HTTP is allowed only for local loopback addresses localhost, 127.0.0.1, and [::1]). The extension has no server of its own. Optional host permissions are requested for one host at a time (scheme and hostname, covering all ports on that host), after a user click—either from the popup once the page is recognized as eJudge, or directly on app.html when reopening a server whose access was revoked.
+> The login, password and submitted solutions are sent only over HTTPS to the eJudge server the user opens (HTTP is allowed only for local loopback addresses localhost, 127.0.0.1, and [::1]). The extension has no server of its own. Optional host permissions are requested for one host at a time (scheme and hostname, covering all ports on that host), after a user click in the popup, once the page is recognized as eJudge.
 >
 > bj/runner contains Pyodide (npm pyodide 0.27.7) and Clang/LLD (npm browsercc 0.1.1) compiled to WebAssembly. Both npm libraries are included unmodified. native.sysroot.tar* is assembled during the build from browsercc's sysroot plus the C++ runtime from the official wasi-sdk-33 release archive (wasi-sysroot-33.0+m.tar.gz, SHA-256 verified in packages/runner/bin/wasi-sdk.ts). They run the user's own code in a sandboxed iframe without network access. Pyodide's built-in CDN URL string cannot reach the network because bj/runner/sandbox.html enforces default-src 'none'; connect-src 'none' and packages/runner/src/engine/python.ts loads Pyodide with indexURL set to an in-memory loader.
 >
