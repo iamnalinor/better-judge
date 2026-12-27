@@ -141,8 +141,8 @@ test("broad access covers a concrete sign-in and is rechecked for the sending pa
   expect(await send(api, { type: "first-sign-in", pattern: PATTERN }, app)).toEqual([[true]]);
   expect(local.get("auto-open")).toEqual({ [PATTERN]: true });
   const page = { url: TAB.url, tab: { id: TAB.id }, frameId: 0 };
-  expect(await send(api, "check-site-access", page)).toEqual([[true]]);
+  expect(await send(api, "check-page-access", page)).toEqual([[true]]);
   hasPermission.mockResolvedValue(false);
-  expect(await send(api, "check-site-access", page)).toEqual([[false]]);
+  expect(await send(api, "check-page-access", page)).toEqual([[false]]);
   expect(hasPermission).toHaveBeenLastCalledWith({ origins: [PATTERN] });
 });
