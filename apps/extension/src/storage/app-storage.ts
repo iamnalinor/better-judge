@@ -1,6 +1,8 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 
+import { createStorage } from "./web-storage.ts";
+
 type Changes = Readonly<Record<string, { readonly newValue?: unknown }>>;
 
 export type AppStorageApi = {
@@ -11,31 +13,6 @@ export type AppStorageApi = {
     };
   };
 };
-
-type Save = (name: string, value: null | string) => void;
-const createStorage = (items: Map<string, string>, save: Save): Storage => ({
-  get length() {
-    return items.size;
-  },
-  key: (index) => [...items.keys()][index] ?? null,
-  clear: () => {
-    for (const name of items.keys()) {
-      items.delete(name);
-      save(name, null);
-    }
-  },
-  getItem: (key) => items.get(key) ?? null,
-  removeItem: (key) => {
-    items.delete(key);
-    save(key, null);
-  },
-  setItem: (key, value) => {
-    items.set(key, value);
-    save(key, value);
-  },
-});
-
-export const createMemoryStorage = (): Storage => createStorage(new Map(), () => undefined);
 
 type Operations = {
   readonly write: (name: string, value: null | string) => Promise<void>;

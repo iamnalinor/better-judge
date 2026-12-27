@@ -21,8 +21,10 @@ import { parseAppAddress } from "../../domain/app-address.ts";
 import { THEME_KEY } from "../../domain/app-keys.ts";
 import { askBackground } from "../../domain/ask-background.ts";
 import { diagnostic, reportFailure } from "../../domain/diagnostic.ts";
-import { createMemoryStorage, openAppStorage } from "../../storage/app-storage.ts";
+import { openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
+
+import { createMemoryStorage } from "../../storage/web-storage.ts";
 
 const container = document.querySelector("#root");
 if (container === null) {

@@ -1,3 +1,5 @@
+import { createMemoryStorage } from "../storage/web-storage.ts";
+
 /**
 `sessionStorage` of the judge page. With all cookies forbidden Chrome throws an error as soon as a
 script touches it. Then the notes last as long as the page.
@@ -6,16 +8,10 @@ const openTabMemory = (): Pick<Storage, "getItem" | "removeItem" | "setItem"> =>
   try {
     return sessionStorage;
   } catch {
-    const items = new Map<string, string>();
-    return {
-      getItem: (key) => items.get(key) ?? null,
-      removeItem: (key) => {
-        items.delete(key);
-      },
-      setItem: (key, value) => {
-        items.set(key, value);
-      },
-    };
+    // Separate injections of detect.js and page.js share this document's isolated world.
+    const world = globalThis as { betterJudgeMemory?: Storage };
+    world.betterJudgeMemory ??= createMemoryStorage();
+    return world.betterJudgeMemory;
   }
 };
 
