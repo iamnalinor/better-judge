@@ -2,13 +2,15 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { hostPattern } from "../src/domain/judge-address.ts";
+import { handleTabMessage } from "../src/page/judge-tab.ts";
+import { APP_STATE } from "../src/page/view.ts";
 import page from "../src/entrypoints/page.ts";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn<() => Promise<Record<string, unknown>>>() }));
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
-    runtime: { onMessage: { addListener: vi.fn() } },
+    runtime: { getURL: () => "about:blank", onMessage: { addListener: vi.fn() } },
     storage: { local: { get, onChanged: { addListener: vi.fn() } } },
   },
 }));
@@ -16,6 +18,8 @@ vi.mock("@wxt-dev/browser", () => ({
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
   Reflect.deleteProperty(globalThis, "betterJudgePage");
 });
 
@@ -38,4 +42,30 @@ test("a hung preference read cannot leave a hidden form or replace it after the 
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(style.visibility).toBe("");
+});
+
+test("reinjection replaces the previous extension's frame but preserves a live one", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  get.mockResolvedValue({});
+  history.replaceState(APP_STATE, "", "/new-client#/contests/7");
+  document.body.innerHTML = '<input name="contest_id" value="7">';
+  const stale = document.createElement("better-judge-app");
+  stale.dataset["title"] = "Original";
+  document.documentElement.append(stale);
+  document.documentElement.style.cssText = "visibility:hidden!important; overflow:hidden!important";
+  await page.main();
+  await vi.waitFor(() => {
+    expect(stale.isConnected).toBe(false);
+    expect(document.querySelector("better-judge-app")).not.toBeNull();
+  });
+  const live = document.querySelector("better-judge-app");
+  await page.main();
+  expect(document.querySelector("better-judge-app")).toBe(live);
+  const respond = vi.fn<(ok: boolean) => void>();
+  handleTabMessage({ type: "return-to-site" }, {}, respond);
+  expect(respond).toHaveBeenCalledWith(true);
+  expect(document.title).toBe("Original");
+  expect(document.documentElement.style.visibility).toBe("");
+  expect(document.documentElement.style.overflow).toBe("");
+  expect(document.querySelector("better-judge-app")).toBeNull();
 });
