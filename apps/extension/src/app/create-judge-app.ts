@@ -67,6 +67,7 @@ export const createJudgeApp = (
   const recordSignIn = async (): Promise<void> => {
     try {
       await askBackground({ type: "first-sign-in", pattern: hostPattern(instance) });
+      reportAppFailure("first-sign-in");
     } catch (error) {
       reportAppFailure("first-sign-in", diagnostic("first-sign-in", error));
     }

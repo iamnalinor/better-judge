@@ -10,10 +10,10 @@ export const reportAppFailure = (
   source: "app" | "first-sign-in" | "storage",
   failure?: string,
 ): void => {
-  if (failure === undefined) {
-    failures.delete(source);
-  } else {
+  if (failure !== undefined) {
     failures.set(source, failure);
+  } else if (!failures.delete(source)) {
+    return;
   }
   if (diagnostics.root === undefined) {
     const outlet = document.createElement("div");

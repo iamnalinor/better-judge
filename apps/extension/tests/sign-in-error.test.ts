@@ -38,4 +38,13 @@ test("the running application shows a failed preference write after sign-in", as
   });
   expect(document.querySelector('[title="Скопировать ошибку"]')).not.toBeNull();
   dispose();
+  sendMessage.mockResolvedValue(true);
+  const reopened = createJudgeApp({ origin: "https://judge.test", entryPath: "/new-client" });
+  for (const listener of sessions) {
+    listener();
+  }
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+  reopened.dispose();
 });
