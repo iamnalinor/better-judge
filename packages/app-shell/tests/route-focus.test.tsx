@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, it } from "vitest";
 
@@ -46,4 +47,30 @@ it.each(["main", "menu"])("leaves the focus that the user has moved to the %s", 
   rerender(<Page heading="B" path="/b" />);
   await nextFrame();
   expect(document.activeElement).toBe(chosen);
+});
+
+it.each(["blur", "pointer", "keyboard", "no heading"])("stops waiting after %s", async (action) => {
+  const { rerender } = render(<Page path="/a" />);
+  rerender(<Page path="/b" />);
+  await nextFrame();
+  const menu = screen.getByRole("button");
+  if (action === "blur") {
+    menu.focus();
+    menu.blur();
+  } else if (action === "pointer") {
+    fireEvent.pointerDown(menu);
+  } else if (action === "keyboard") {
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+  } else {
+    const panel = document.createElement("article");
+    panel.setAttribute("data-bj-no-heading", "");
+    screen.getByTestId("main").append(panel);
+    await nextFrame();
+    panel.remove();
+  }
+  rerender(<Page heading="B" path="/b" />);
+  await nextFrame();
+  expect(document.activeElement).toBe(document.body);
+  await userEvent.setup().tab();
+  expect(document.activeElement).toBe(menu);
 });
