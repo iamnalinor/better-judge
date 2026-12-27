@@ -38,6 +38,7 @@ describe.each([
         const input = solution();
         proxy.failNext(fault);
         const { runId } = await session.submit(input);
+        expect(proxy.errors).toEqual([]);
         expect(proxy.submissions).toHaveLength(copies);
         expect(proxy.submissions[0]).toMatch(/"run_id"\s*:\s*\d/u);
         expect(proxy.submissions.slice(1).join("")).toMatch(
@@ -60,23 +61,28 @@ describe.each([
     "tells an earlier run of another session from a new one",
     async () => {
       const first = await participant(base ?? "", { contestId: full.id });
-      const second = await participant(base ?? "", { contestId: full.id });
       try {
-        const input = solution();
-        const old = await first.session.submit(input);
-        await new Promise((resolve) => setTimeout(resolve, 2100));
-        await expect(second.session.submit(input)).rejects.toMatchObject({
-          message: "protocol (ERR_DUPLICATE_SUBMIT)",
-          userMessage: repeated,
-        });
-        await second.session.submit(solution());
-        const before = await second.ids();
-        second.proxy.failNext("drop");
-        const { runId } = await second.session.submit(input);
-        expect(runId).not.toBe(old.runId);
-        expect((await second.ids()).filter((id) => !before.includes(id))).toEqual([runId]);
+        const second = await participant(base ?? "", { contestId: full.id });
+        try {
+          const input = solution();
+          const old = await first.session.submit(input);
+          await new Promise((resolve) => setTimeout(resolve, 2100));
+          await expect(second.session.submit(input)).rejects.toMatchObject({
+            message: "protocol (ERR_DUPLICATE_SUBMIT)",
+            userMessage: repeated,
+          });
+          await second.session.submit(solution());
+          const before = await second.ids();
+          second.proxy.failNext("drop");
+          const { runId } = await second.session.submit(input);
+          expect(second.proxy.errors).toEqual([]);
+          expect(runId).not.toBe(old.runId);
+          expect((await second.ids()).filter((id) => !before.includes(id))).toEqual([runId]);
+        } finally {
+          await second.close();
+        }
       } finally {
-        await Promise.all([first.close(), second.close()]);
+        await first.close();
       }
     },
     30_000,

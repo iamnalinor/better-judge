@@ -72,6 +72,9 @@ describe.each([
         }
         const before = await ids(problem);
         if (time !== undefined) {
+          if (time - Date.now() <= JUST_BEFORE) {
+            throw new Error(`Scheduled ${symbol} limit passed before submission started`);
+          }
           await until(time - JUST_BEFORE);
         }
         const input = solution(problem);
@@ -83,6 +86,7 @@ describe.each([
               },
         );
         const { runId } = await session.submit(input);
+        expect(proxy.errors).toEqual([]);
         expect(proxy.submissions).toHaveLength(2);
         expect(proxy.submissions[0]).toMatch(/"run_id"\s*:\s*\d/u);
         expect(proxy.submissions[1]).toContain(`"${symbol}"`);

@@ -172,6 +172,16 @@ jobs:
         run: |
           bash e2e/ejudge/run-stand.sh "$IMAGE"
           EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"
+      - name: Test submission recovery after eJudge limits
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          case "$EJUDGE_TAG" in
+            v3.10.3) export EJ_IMAGE_3_10_3="$IMAGE" ;;
+            v3.14.0) export EJ_IMAGE_3_14_0="$IMAGE" ;;
+            *) echo "Unsupported live provider release: $EJUDGE_TAG" >&2; exit 1 ;;
+          esac
+          bunx --no-install vitest run --project node packages/provider-ejudge/tests/live/submit-limits.test.ts
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

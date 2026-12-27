@@ -78,10 +78,16 @@ export async function participant(
       return await transport.send(req, signal);
     },
   };
-  const session = await createEjudgeProvider({ transport: recording }).login(
-    { instance, contestId },
-    credentials,
-  );
+  let session: ContestSession;
+  try {
+    session = await createEjudgeProvider({ transport: recording }).login(
+      { instance, contestId },
+      credentials,
+    );
+  } catch (error) {
+    proxy.close();
+    throw error;
+  }
   actions.length = 0;
   return {
     proxy,
@@ -92,8 +98,11 @@ export async function participant(
       return runs.map((run) => run.id);
     },
     close: async () => {
-      await session.logout();
-      proxy.close();
+      try {
+        await session.logout();
+      } finally {
+        proxy.close();
+      }
     },
   };
 }
