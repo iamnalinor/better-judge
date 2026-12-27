@@ -157,7 +157,12 @@ test("only the inserted frame can renew its login handshake after ready", () => 
   const denied = askForLogin("foreign");
   identify("reload");
   const reload = askForLogin("reload");
-  handleTabMessage({ ...message, type: "return-to-site" }, {}, vi.fn());
+  const respond = vi.fn<(isDone: boolean) => void>();
+  const leave = { ...message, type: "return-to-site" };
+  handleTabMessage({ ...leave, writer: "first" }, {}, respond);
+  expect(respond).toHaveBeenLastCalledWith(false);
+  handleTabMessage({ ...leave, writer: "reload" }, {}, respond);
+  expect(respond).toHaveBeenLastCalledWith(true);
   expect(focus).toHaveBeenCalledOnce();
   expect(rejected).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(first).toHaveBeenCalledExactlyOnceWith(login);
