@@ -203,3 +203,24 @@ test("keeps the original confirmation time of a variant through partial and fail
   await view.publication?.retry();
   expect(freshness()).toEqual({ confirmedAt: 3_660_000, stale: false });
 });
+
+test.each([
+  ["Europe/Moscow", ""],
+  ["Europe/Berlin", " МСК"],
+])("shows the Moscow date across midnight in %s", async (zone, suffix) => {
+  vi.stubEnv("TZ", zone);
+  try {
+    expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+    const { session, page } = setup();
+    page.html = tab("1", "7", "26").replace("10:00 MSK", "00:30 MSK");
+    const [note] = (await session("1").deadlines?.load()) ?? [];
+    expect(note?.at).toBe(Date.UTC(2026, 11, 25, 21, 30));
+    expect(note?.formatHeaderLabel?.(Date.UTC(2026, 11, 26))).toBe(
+      `До 2 января, 00:30${suffix} со штрафом ×0,75`,
+    );
+    expect(note?.formatDate?.("short")).toBe(`26 дек, 00:30${suffix}`);
+    expect(note?.formatDate?.("long")).toBe(`26 декабря, 00:30${suffix}`);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -1,17 +1,8 @@
-import { MONTHS } from "./moscow-deadline.ts";
+import { formatMoscowDeadline } from "./moscow-deadline.ts";
 
 const PENALTY_WINDOW_MS = 7 * 24 * 3600 * 1000;
 const PENALTY_FIRST = "×0,75";
 const PENALTY_SECOND = "×0,5";
-
-const formatHeaderDate = (ms: number): string => {
-  const date = new Date(ms);
-  const day = date.getDate();
-  const month = MONTHS[date.getMonth()] ?? "";
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${String(day)} ${month}, ${hours}:${minutes}`;
-};
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
 
@@ -37,5 +28,5 @@ export const hseDeadlineHeaderLabel = (
   // The last day counts down like BJ's own "Осталось …", with the penalty tier spelled out.
   return lateLimit - now < ONE_DAY_MS
     ? `Осталось ${formatHms(lateLimit - now)} для загрузки со штрафом ${PENALTY_FIRST}`
-    : `До ${formatHeaderDate(lateLimit)} со штрафом ${PENALTY_FIRST}`;
+    : `До ${formatMoscowDeadline(lateLimit, "long")} со штрафом ${PENALTY_FIRST}`;
 };

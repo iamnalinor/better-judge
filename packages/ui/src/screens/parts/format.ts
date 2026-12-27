@@ -1,4 +1,4 @@
-import type { Language, ProblemSummary, RunSummary } from "@better-judge/contract";
+import type { DeadlineNote, Language, ProblemSummary, RunSummary } from "@better-judge/contract";
 
 const MONTHS_SHORT = [
   "янв",
@@ -52,7 +52,7 @@ export const formatShortDate = (ms: number): string => {
   return `${date.getDate()} ${month}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 };
 
-export const formatDayMonthTime = (ms: number): string => {
+const formatDayMonthTime = (ms: number): string => {
   const date = new Date(ms);
   const month = MONTHS_FULL[date.getMonth()] ?? "";
   return `${date.getDate()} ${month}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
@@ -63,6 +63,11 @@ export const formatFullDate = (ms: number): string => {
   const month = MONTHS_FULL[date.getMonth()] ?? "";
   return `${date.getDate()} ${month} ${date.getFullYear()}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
 };
+
+const dateStyles = { full: formatFullDate, long: formatDayMonthTime, short: formatShortDate };
+
+export const formatDeadlineDate = (note: DeadlineNote, style: "full" | "long" | "short"): string =>
+  note.formatDate?.(style) ?? dateStyles[style](note.at);
 
 export const formatHms = (seconds: number): string => {
   const clamped = Math.max(0, Math.floor(seconds));

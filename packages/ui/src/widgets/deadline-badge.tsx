@@ -9,12 +9,7 @@ import {
 
 import { useSession } from "../app/contest-app-provider.tsx";
 import { Clock } from "../kit/primitives/icons.tsx";
-import {
-  formatDayMonthTime,
-  formatFullDate,
-  formatHms,
-  formatShortDate,
-} from "../screens/parts/format.ts";
+import { formatDeadlineDate, formatHms } from "../screens/parts/format.ts";
 import {
   useContestStatusQuery,
   useDeadlinesQuery,
@@ -51,31 +46,33 @@ const pickActiveNote = (
 };
 
 const buildTooltip = (note: DeadlineNote): string => {
-  const full = formatFullDate(note.at);
+  const full = formatDeadlineDate(note, "full");
   return note.note !== undefined && note.note.length > 0
     ? `${note.title} (${full}) — ${note.note}`
     : `${note.title} (${full})`;
 };
 
 const formatContestDeadline = ({
-  at,
+  note,
   isUpcoming,
   isCompact,
   remainingMs,
 }: {
-  readonly at: number;
+  readonly note: DeadlineNote;
   readonly isUpcoming: boolean;
   readonly isCompact: boolean;
   readonly remainingMs: number;
 }): string => {
   if (!isUpcoming) {
-    return isCompact ? "Дедлайн прошёл" : `Дедлайн был ${formatDayMonthTime(at)}`;
+    return isCompact ? "Дедлайн прошёл" : `Дедлайн был ${formatDeadlineDate(note, "long")}`;
   }
   if (remainingMs < ONE_DAY_MS) {
     const time = formatHms(Math.ceil(remainingMs / 1000));
     return isCompact ? time : `Осталось ${time}`;
   }
-  return isCompact ? `до ${formatShortDate(at)}` : `До ${formatDayMonthTime(at)}`;
+  return isCompact
+    ? `до ${formatDeadlineDate(note, "short")}`
+    : `До ${formatDeadlineDate(note, "long")}`;
 };
 
 const formatStandardDeadline = ({
@@ -93,7 +90,7 @@ const formatStandardDeadline = ({
   if (note.title === "Дедлайн" && note.problemId === undefined) {
     return {
       isUrgent: isUpcoming && remainingMs < ONE_DAY_MS,
-      label: formatContestDeadline({ at: note.at, isUpcoming, isCompact, remainingMs }),
+      label: formatContestDeadline({ note, isUpcoming, isCompact, remainingMs }),
       tooltip,
     };
   }
@@ -106,7 +103,7 @@ const formatStandardDeadline = ({
     };
   }
   return {
-    label: `${note.title} · ${formatShortDate(note.at)}`,
+    label: `${note.title} · ${formatDeadlineDate(note, "short")}`,
     tooltip,
     isUrgent: false,
   };

@@ -69,6 +69,8 @@ export type DeadlineNote = {
   readonly title: string;
   /** Provider wording that explains the consequence for the participant. */
   readonly note?: string;
+  /** Site-specific absolute date for deadline labels. Catalog tables keep the timestamp. */
+  readonly formatDate?: (style: "full" | "long" | "short") => string;
   /** Ready-to-render header text supplied by a site adapter; keeps `at` for the catalog. */
   readonly headerLabel?: string;
   /** Dynamic header formatter for time-dependent stages (for example penalty tiers); overrides `headerLabel`. */

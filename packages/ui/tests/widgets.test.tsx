@@ -449,3 +449,25 @@ it.each([
     app.dispose();
   },
 );
+
+it.each([
+  [false, "До 26 декабря, 00:30 МСК"],
+  [true, "до 26 дек, 00:30 МСК"],
+] as const)("uses the course date in the header (compact: %s)", async (compact, expected) => {
+  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+  const note: DeadlineNote = {
+    at: Date.now() + 2 * 86_400_000,
+    title: "Дедлайн",
+    formatDate: (style) => (style === "short" ? "26 дек, 00:30 МСК" : "26 декабря, 00:30 МСК"),
+  };
+  app.setSession({ ...createMockSession(), deadlines: { load: () => Promise.resolve([note]) } });
+  render(
+    <ContestAppProvider app={app} router={adapter}>
+      <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
+        <DeadlineBadge compact={compact} />
+      </MemoryRouter>
+    </ContestAppProvider>,
+  );
+  expect(await screen.findByText(expected)).toBeVisible();
+  app.dispose();
+});

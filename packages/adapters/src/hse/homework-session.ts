@@ -12,6 +12,7 @@ import type { AdapterLogger } from "./page-diagnostic.ts";
 
 import { assignmentIndex } from "./assignment-numbers.ts";
 import { hseDeadlineHeaderLabel } from "./deadline-label.ts";
+import { formatMoscowDeadline } from "./moscow-deadline.ts";
 import { groupStandings } from "./standings.ts";
 
 function variantIds(
@@ -74,6 +75,7 @@ const deadline = ({ at, problemId }: Pick<DeadlineNote, "at" | "problemId">): De
   ...(problemId !== undefined && { problemId }),
   at,
   title: "Дедлайн",
+  formatDate: (style) => formatMoscowDeadline(at, style),
   formatHeaderLabel: (nowMs) => hseDeadlineHeaderLabel(at, nowMs),
 });
 

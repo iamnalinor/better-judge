@@ -5,6 +5,7 @@ import {
   type AdapterContext,
   type ContestSession,
   type ContestStatus,
+  type DeadlineNote,
   isProviderError,
   problemId,
   type ProblemSummary,
@@ -21,6 +22,10 @@ import { fixtureHtml } from "../support/fixture-html.ts";
 const instance = { origin: "http://localhost:8080", entryPath: "/cgi-bin/new-client" };
 const user = { id: "synthetic", login: "hse26101991", displayName: "Тестов Альфа Бета" };
 const ref = { instance, contestId: "840" };
+const formatters = {
+  formatDate: expect.any(Function) as NonNullable<DeadlineNote["formatDate"]>,
+  formatHeaderLabel: expect.any(Function) as NonNullable<DeadlineNote["formatHeaderLabel"]>,
+};
 const nativeDeadline = { at: 1_798_000_000_000, title: "Тестовый срок", blocksSubmission: true };
 const problems = [
   { id: problemId("1"), shortName: "7" },
@@ -175,7 +180,7 @@ describe("HSE adapter", () => {
     expect(deadlines).toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -282,7 +287,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -316,7 +321,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -387,7 +392,7 @@ describe("HSE adapter", () => {
     await expect(deadlines).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -417,7 +422,7 @@ describe("HSE adapter", () => {
         [
           {
             at: nativeDeadline.at,
-            formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+            ...formatters,
             title: "Дедлайн",
           },
         ],
@@ -445,7 +450,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -466,7 +471,7 @@ describe("HSE adapter", () => {
       {
         at: 1_797_058_800_000,
         publication: { confirmedAt: expect.any(Number) as number, stale: false },
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
