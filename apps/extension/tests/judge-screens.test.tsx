@@ -5,11 +5,26 @@ import { expect, test, vi } from "vitest";
 
 import { JudgeScreens } from "../src/app/judge-screens.tsx";
 
-const { apps, runners, routers } = vi.hoisted(() => ({
-  apps: vi.fn(() => ({ dispose: vi.fn(), queryClient: { clear: vi.fn() } })),
-  runners: vi.fn(() => ({ dispose: vi.fn() })),
-  routers: vi.fn(() => ({ dispose: vi.fn() })),
-}));
+const { apps, clears, disposals, routers, runners } = vi.hoisted(() => {
+  const disposed: (() => void)[] = [];
+  const cleared: (() => void)[] = [];
+  const createDisposable = () => {
+    const dispose = vi.fn<() => void>();
+    disposed.push(dispose);
+    return { dispose };
+  };
+  return {
+    apps: vi.fn(() => {
+      const clear = vi.fn<() => void>();
+      cleared.push(clear);
+      return { ...createDisposable(), queryClient: { clear } };
+    }),
+    clears: cleared,
+    disposals: disposed,
+    routers: vi.fn(createDisposable),
+    runners: vi.fn(createDisposable),
+  };
+});
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: { runtime: { getURL: () => "https://extension.example/bj/runner/" } },
@@ -35,18 +50,16 @@ test("revoking and restoring access releases every mounted app, even in Strict M
   );
   const view = render(screens);
   view.rerender(null);
-  const first = apps.mock.results.length;
+  const first = apps.mock.calls.length;
   expect(first).toBeGreaterThan(0);
   view.rerender(screens);
-  expect(apps.mock.results.length).toBeGreaterThan(first);
+  expect(apps.mock.calls.length).toBeGreaterThan(first);
   view.unmount();
-  for (const { value: app } of apps.mock.results) {
-    expect(app.dispose).toHaveBeenCalledOnce();
-    expect(app.queryClient.clear).toHaveBeenCalledOnce();
-  }
-  expect(routers).toHaveBeenCalledTimes(apps.mock.results.length);
-  expect(runners).toHaveBeenCalledTimes(apps.mock.results.length);
-  for (const { value } of [...routers.mock.results, ...runners.mock.results]) {
-    expect(value.dispose).toHaveBeenCalledOnce();
+  const count = apps.mock.calls.length;
+  expect(clears).toHaveLength(count);
+  expect(routers).toHaveBeenCalledTimes(count);
+  expect(runners).toHaveBeenCalledTimes(count);
+  for (const release of [...clears, ...disposals]) {
+    expect(release).toHaveBeenCalledOnce();
   }
 });

@@ -8,11 +8,11 @@ export const EXTENSION_PAGES_POLICY = "script-src 'self' 'wasm-unsafe-eval'; obj
 
 /** Both policies must authorize the inline bootstrap. Use the runner's exact hash in Chrome. */
 const sandboxPolicy = (html: string): string => {
-  const hash = /'sha256-[A-Za-z0-9+/]{43}='/u.exec(html)?.[0];
-  if (hash === undefined) {
+  const scriptHash = /'sha256-[A-Za-z0-9+/]{43}='/u.exec(html)?.[0];
+  if (scriptHash === undefined) {
     throw new Error("Missing runner bootstrap hash");
   }
-  return `sandbox allow-scripts; script-src ${hash} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'`;
+  return `sandbox allow-scripts; script-src ${scriptHash} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'`;
 };
 
 /** Hosts of the local eJudge stands. `localhost` stays optional to test the permission request. */
