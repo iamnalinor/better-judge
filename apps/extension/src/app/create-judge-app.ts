@@ -34,7 +34,19 @@ export const createJudgeApp = (
   const hse = createHseAdapter(testOrigin === undefined ? {} : { testOrigin });
   const runner = createRunner({ assetsBaseUrl: browser.runtime.getURL("/bj/runner/") });
   const app = createContestApp({
-    provider: withAdapters(createEjudgeProvider({ transport }), [hse]),
+    provider: withAdapters(createEjudgeProvider({ transport }), [
+      {
+        ...hse,
+        catalog: (context) => ({
+          ...hse.catalog(context),
+          // No course matches on failure. The account still has to load its own list.
+          load: async (signal) => {
+            const listing = await hse.stream(context).read(signal);
+            return listing.error === undefined ? (listing.value ?? []) : [];
+          },
+        }),
+      },
+    ]),
     instance,
     runner,
   });

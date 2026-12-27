@@ -66,6 +66,9 @@ export const useCourse = (
 
   return {
     title: titleOf(listing, contestId),
-    failure: group?.error ?? (contestId === undefined ? undefined : listing?.error),
+    failure:
+      contestId === undefined && listing?.error !== undefined
+        ? undefined
+        : (group?.error ?? listing?.error),
   };
 };

@@ -168,7 +168,7 @@ test("the course title leaves the choice of task to the variant", async ({
   }
 });
 
-test("a signed-in student can enter a number when the catalog fails", async ({
+test("a signed-in student can open a judge contest when the course site fails", async ({
   context,
   extensionUrl,
   judge,
@@ -179,9 +179,10 @@ test("a signed-in student can enter a number when the catalog fails", async ({
     const server = encodeURIComponent(`${site.origin}/cgi-bin/new-client`);
     await app.goto(`${extensionUrl}app.html?server=${server}`);
     await signIn(app, student);
-    await expect(app.getByRole("alert")).toContainText("503");
-    await app.getByRole("textbox", { name: "Номер контеста" }).fill(full.id);
-    await app.getByRole("button", { name: "Открыть контест" }).click();
+    const contest = app.getByRole("link", { name: full.name, exact: true });
+    await expect(contest).toBeVisible();
+    await expect(app.getByRole("alert")).toHaveCount(0);
+    await contest.click();
     await expect(app.getByRole("tabpanel", { name: "Описание" })).toContainText("Память 64");
     await submitSolution(app);
   } finally {

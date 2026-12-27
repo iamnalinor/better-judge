@@ -168,11 +168,13 @@ const buildContestRow = (
 
 export const ContestsTable = ({
   contests,
+  hideDeadlines = false,
   now,
   previews,
 }: {
   readonly previews: ReadonlyMap<string, ContestPreview>;
   readonly contests: readonly ContestSummary[];
+  readonly hideDeadlines?: boolean;
   readonly now: number;
 }): JSX.Element => {
   const hasPending = [...previews.values()].some((row) => row.data === undefined && !row.isError);
@@ -205,8 +207,8 @@ export const ContestsTable = ({
       {ordered.map(({ contest, deadline, endsAt, isLoading, phase, preview }) => (
         <ContestRow
           contest={contest}
-          deadline={deadline}
-          endsAt={endsAt}
+          deadline={hideDeadlines ? undefined : deadline}
+          endsAt={hideDeadlines ? undefined : endsAt}
           isLoading={isLoading}
           key={contest.ref.contestId}
           now={now}
