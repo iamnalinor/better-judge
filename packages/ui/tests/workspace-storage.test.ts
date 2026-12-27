@@ -96,7 +96,10 @@ describe("workspace storage", () => {
     const scopedKey = keys("/ejudge/cgi-bin/new-client").code;
     const hook = renderHook(() => useWorkspaceTestDrafts(scopedKey));
     expect(hook.result.current.customTests).toEqual([]);
-    localStorage.setItem(`${scopedKey}:tests`, JSON.stringify({ tests }));
+    expect(localStorage.getItem(`${scopedKey}:tests`)).toBeNull();
+    act(() => {
+      hook.result.current.setCustomTests(tests);
+    });
     const reloaded = renderHook(() => useWorkspaceTestDrafts(scopedKey));
     expect(reloaded.result.current.customTests).toEqual(tests);
   });
