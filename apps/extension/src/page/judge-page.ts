@@ -131,7 +131,7 @@ const pageContestId = (
 
 /** A shared link can reach the participant program without a contest query. */
 const isSharedLink = (page: Document, url: URL): boolean =>
-  publicRoute(url.hash) !== undefined &&
+  isJudgeServer(url) && publicRoute(url.hash) !== undefined &&
   url.search === "" &&
   (url.origin + url.pathname === CONTEST_SOLUTIONS.origin + CONTEST_SOLUTIONS.entryPath ||
     /invalid contest|неверный (?:номер )?контест|ejudge/iu.test(page.title || page.body?.textContent || ""));
@@ -145,7 +145,7 @@ export const readJudgePage = (
 ): JudgePage | undefined => {
   const url = new URL(href);
   const instance = judgeInstance(url);
-  if (!isJudgeServer(url) || instance === undefined || JURY_PATH.test(url.pathname)) {
+  if (instance === undefined || JURY_PATH.test(url.pathname)) {
     return undefined;
   }
   const hasMarkup = hasJudgeMarkup(page, url);

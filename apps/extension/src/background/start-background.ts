@@ -1,6 +1,7 @@
 import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 
 import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
+import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { type Answer, parseMessage } from "../domain/messages.ts";
@@ -135,7 +136,18 @@ const bindMessages = (
     }
   };
   api.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== api.runtime.id || sender.url?.startsWith(extensionUrl) !== true) {
+    if (sender.id !== api.runtime.id) {
+      return false;
+    }
+    if (message === "check-page-access" && sender.frameId === 0) {
+      const url = URL.parse(sender.url ?? "");
+      if (url === null || !isJudgeServer(url)) {
+        return false;
+      }
+      void hasAccess(api, hostPattern(url)).then(respond, () => { respond(false); });
+      return true;
+    }
+    if (sender.url?.startsWith(extensionUrl) !== true) {
       return false;
     }
     if (message === "take-background-error" && sender.url === popup) {

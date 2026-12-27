@@ -89,11 +89,6 @@ follows «Back» and «Forward» of the tab.
 */
 export const connectToPage = (address: JudgeAddress): void => {
   const { instance } = address;
-  window.addEventListener("pageshow", ({ persisted }) => {
-    if (persisted) {
-      void recheckAccess(address);
-    }
-  });
   const send = createSend(instance.origin);
   const replace = history.replaceState.bind(history);
   const write =
@@ -150,13 +145,3 @@ export const followPage = (
   );
 };
 
-const recheckAccess = async (address: JudgeAddress): Promise<void> => {
-  try {
-    if (await isFrameAllowed(address)) {
-      return;
-    }
-  } catch (error) {
-    reportFailure("embed", error);
-  }
-  notifyPage(address, "better-judge:failed");
-};

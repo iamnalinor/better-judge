@@ -92,3 +92,17 @@ test("a late banner cannot cover the app and revocation restores the site withou
   expect(document.querySelector("better-judge-app,better-judge-banner")).toBeNull();
   expect(document.documentElement.style.visibility).toBe("");
 });
+
+test("failed startup rechecks the form and bypasses auto-open only for the recovery load", () => {
+  history.replaceState(null,"","/new-client?contest_id=7");
+  const recover = createReturnUrl(address);
+  document.body.textContent = "Invalid contest";
+  history.replaceState(null,"","/new-client#/contests/7");
+  expect(recover(false)).toBe(location.origin + "/new-client?contest_id=7#better-judge-recover");
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
+});
+
+test("a replacement form cannot be returned as the wrong contest", () => {
+  history.replaceState(null,"","/new-client#/contests/9");
+  expect(createReturnUrl({...address,contestId:"9"})()).toBe(location.origin + "/new-client?contest_id=9#better-judge-return");
+});

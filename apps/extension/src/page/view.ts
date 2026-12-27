@@ -1,7 +1,7 @@
 import { publicRoute } from "../domain/app-route.ts";
 import { isJudgeServer, judgeInstance, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
 import { isRecord } from "../domain/messages.ts";
-import { RETURN_HASH } from "../domain/original-page.ts";
+import { RECOVER_HASH, RETURN_HASH } from "../domain/original-page.ts";
 
 const STAY_KEY = "better-judge:stay";
 /** Marks the entries of the tab history that show Better Judge. It outlives a reload. */
@@ -31,7 +31,7 @@ export const forgetStay = (memory: Pick<Storage, "removeItem">): void => {
   }
 };
 
-const hasStayed = (memory: Memory): boolean => {
+export const hasStayed = (memory: Memory): boolean => {
   try {
     return memory.getItem(STAY_KEY) !== null;
   } catch {
@@ -74,7 +74,7 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
   if (
     !isJudgeServer(url) ||
     judgeInstance(url) === undefined ||
-    url.hash === RETURN_HASH ||
+    url.hash === RETURN_HASH || url.hash === RECOVER_HASH ||
     hasStayed(memory)
   ) {
     return "site";
@@ -91,8 +91,12 @@ export const noteSiteVisit = (url: URL, memory: Memory): void => {
   if (parseEntryUrl(`${url.origin}${url.pathname}`) === undefined) {
     return;
   }
-  if (url.hash === RETURN_HASH) {
-    history.replaceState(history.state, "", `${url.pathname}${url.search}`);
+  if (url.hash === RETURN_HASH || url.hash === RECOVER_HASH) {
+    const id = parseContestId(url.searchParams.get("contest_id") ?? "");
+    history.replaceState(null, "", url.pathname + (id === undefined ? "" : `?contest_id=${id}`));
+    if (url.hash === RECOVER_HASH) {
+      return;
+    }
   } else if (!url.searchParams.has("SID")) {
     return;
   }

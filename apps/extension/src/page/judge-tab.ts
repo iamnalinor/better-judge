@@ -8,7 +8,9 @@ import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { isRecord, isReturnMessage, isTakeLoginMessage } from "../domain/messages.ts";
-import { originalPageUrl } from "../domain/original-page.ts";
+import { reportFailure } from "../domain/diagnostic.ts";
+import { hasStayed } from "./view.ts";
+import { originalPageUrl, RECOVER_HASH, sitePageUrl } from "../domain/original-page.ts";
 import { showBanner } from "./banner.ts";
 import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
 import { createHandover } from "./login-handover.ts";
@@ -48,7 +50,34 @@ const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknow
     void offerApp(address);
   }
 };
+const resume = async (): Promise<void> => {
+  tab.revision += 1;
+  document.querySelector(BANNER_TAG)?.remove();
+  try {
+    if ((await browser.runtime.sendMessage("check-page-access")) !== true) {
+      revoke();
+      return;
+    }
+    if (hasStayed(tabMemory) && isReplaced()) {
+      tab.active?.restore();
+      return;
+    }
+    const page = readJudgePage(document, location.href, tabMemory);
+    if (!isReplaced() && page !== undefined && hasJudgeMarkup(document)) {
+      await offerApp(page.address);
+    }
+  } catch (error) {
+    revoke();
+    reportFailure("check-page-access", error);
+  }
+};
+
 export const watchBanner = (): void => {
+  globalThis.addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) {
+      void resume();
+    }
+  }, {signal:lifetime.signal});
   browser.storage.local.onChanged.addListener(changed);
   lifetime.signal.addEventListener(
     "abort",
@@ -63,7 +92,13 @@ export const watchBanner = (): void => {
 
 export const offerApp = async (address: JudgeAddress): Promise<void> => {
   const current = tab.revision;
-  const hidden = await readHiddenBanners(browser);
+  let hidden: readonly string[];
+  try {
+    hidden = await readHiddenBanners(browser);
+  } catch (error) {
+    reportFailure("storage.local.get(hidden-banners)",error);
+    return;
+  }
   if (
     current === tab.revision &&
     !lifetime.signal.aborted &&
@@ -87,12 +122,14 @@ The page under the app is no use when the user has moved to another contest, or 
 address of the app and shows an error. Then the way back leads to the page of the current contest.
 */
 export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
-  const isPageAlive = hasJudgeMarkup(document);
-  return (): string | undefined => {
+  return (explicit = true): string | undefined => {
     const current = routeContestId(location.hash) ?? contestId;
-    return isPageAlive && current === contestId
-      ? undefined
-      : originalPageUrl({ instance, ...(current !== undefined && { contestId: current }) });
+    const site = readJudgePage(document, location.href, tabMemory);
+    if (hasJudgeMarkup(document) && site !== undefined && current === site.address.contestId) {
+      return undefined;
+    }
+    const address = { instance, ...(current !== undefined && { contestId: current }) };
+    return explicit ? originalPageUrl(address) : sitePageUrl(address) + RECOVER_HASH;
   };
 };
 
@@ -141,7 +178,10 @@ export const replaceWithApp = (
       }
 
       tab.active = undefined;
-      void offerApp(address);
+      const site = readJudgePage(document,location.href,tabMemory);
+      if (site !== undefined && hasJudgeMarkup(document)) {
+        void offerApp(site.address);
+      }
     },
   });
 };
