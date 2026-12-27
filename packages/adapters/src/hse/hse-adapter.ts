@@ -9,7 +9,7 @@ import type {
   UserIdentity,
 } from "@better-judge/contract";
 
-import { awaitWithSignal } from "./await-with-signal.ts";
+import { pageStore } from "./page-store.ts";
 import { displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import { decorateHomework } from "./homework-session.ts";
@@ -36,38 +36,27 @@ const defaultLogger: AdapterLogger = {
 };
 
 const hseOrigin = "https://contest.solutions";
-/** Shares public course names across contest sessions, including deep links after F5. */
-const createTitleCache = (reporting: Reporting) => {
-  const streams = new Map<string, Promise<readonly ContestSummary[]>>();
-  /** A failure leaves the cache even if every reader has gone, so the next one asks again. */
-  const forgetFailure = async (
-    key: string,
-    entry: Promise<readonly ContestSummary[]>,
-  ): Promise<void> => {
-    try {
-      await entry;
-    } catch {
-      if (streams.get(key) === entry) {
-        streams.delete(key);
-      }
+const createStreams = (reporting: Reporting, notify: () => void) => {
+  const streams = new Map<string, ReturnType<typeof pageStore<readonly ContestSummary[]>>>();
+  const get = (context: CatalogContext) => {
+    const { origin } = context.instance;
+    const existing = streams.get(origin);
+    if (existing !== undefined) {
+      return existing;
     }
+    const catalog = streamCatalog(context, reporting);
+    const store = pageStore(async () => ({ value: await catalog.load() }), notify);
+    streams.set(origin, store);
+    return store;
   };
-  return {
-    remember: ({ instance }: CatalogContext, contests: readonly ContestSummary[]) => {
-      streams.set(instance.origin, Promise.resolve(contests));
-    },
-    load: async (context: CatalogContext, signal?: AbortSignal) => {
-      signal?.throwIfAborted();
-      const key = context.instance.origin;
-      let pending = streams.get(key);
-      if (pending === undefined) {
-        pending = streamCatalog(context, reporting).load();
-        streams.set(key, pending);
-        void forgetFailure(key, pending);
-      }
-      return await (signal === undefined ? pending : awaitWithSignal(pending, signal));
-    },
+  const load = async (context: CatalogContext, signal?: AbortSignal) => {
+    const state = await get(context).read(signal);
+    if (state.value === undefined || state.error !== undefined) {
+      throw state.error;
+    }
+    return state.value;
   };
+  return { load, get };
 };
 
 const groupKey = (origin: string, user: UserIdentity) =>
@@ -105,7 +94,17 @@ const createGroupCache = ({ describeError, logger }: Reporting) => {
 
 export type HseAdapter = SiteAdapter & {
   readonly catalog: NonNullable<SiteAdapter["catalog"]>;
-  /** Refresh an expired group, also reporting changes from a manual retry. */
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly stream: (context: CatalogContext) => {
+    readonly snapshot: () => {
+      readonly value?: readonly ContestSummary[];
+      readonly error?: unknown;
+      readonly version: number;
+    };
+    readonly read: (signal?: AbortSignal, manual?: boolean) => Promise<unknown>;
+    readonly isExpired: () => boolean;
+  };
+  /** Refresh a group when another attempt is due. */
   readonly refreshGroup: (instance: InstanceRef, user: UserIdentity) => Promise<boolean>;
   readonly isGroupExpired: (instance: InstanceRef, user: UserIdentity) => boolean;
   /** The title on the course page, or `null` if the page does not list the contest. Rejects if it cannot be read. */
@@ -123,17 +122,19 @@ export function createHseAdapter({
   testOrigin,
 }: HseAdapterOptions = {}): HseAdapter {
   const reporting = { describeError, logger };
-  const titles = createTitleCache(reporting);
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+  const titles = createStreams(reporting, notify);
   const groups = createGroupCache(reporting);
   const adapter = {
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
     catalog: (context: CatalogContext) => ({
-      load: async (signal?: AbortSignal) => {
-        const contests = await streamCatalog(context, reporting).load(signal);
-        titles.remember(context, contests);
-        return contests;
-      },
+      load: async (signal?: AbortSignal) => await titles.load(context, signal),
     }),
     decorate: (session: ContestSession, context: AdapterContext): ContestSession => {
       const candidates = groupCandidatesFromLogin(context.user.login);
@@ -145,6 +146,13 @@ export function createHseAdapter({
     },
   } satisfies SiteAdapter;
   return Object.assign(adapter, {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    stream: titles.get,
     loadTitle: async (
       { instance, contestId }: ContestRef,
       transport: CatalogContext["transport"],
@@ -154,7 +162,8 @@ export function createHseAdapter({
         return null;
       }
       const published = await titles.load({ instance, transport }, signal);
-      return published.find(({ ref }) => ref.contestId === contestId)?.title ?? null;
+      const title = published.find(({ ref }) => ref.contestId === contestId)?.title;
+      return title === "" ? null : (title ?? null);
     },
     refreshGroup: groups.refresh,
     isGroupExpired: (instance: InstanceRef, user: UserIdentity) => groups.isExpired(instance, user),

@@ -25,7 +25,7 @@ describe("groupCandidatesFromLogin", () => {
   });
 });
 
-test("reads participant links and ignores jury, external and duplicate links", () => {
+test("reads participant links and keeps conflicting names unresolved and ignores jury and external links", () => {
   const page = documentFrom(`
     <a href="/cgi-bin/new-master?contest_id=831">Жюри</a>
     <a href="/cgi-bin/new-register?contest_id=832">Регистрация</a>
@@ -35,7 +35,7 @@ test("reads participant links and ignores jury, external and duplicate links", (
     <a href="/cgi-bin/new-client?contest_id=841&amp;contest_id=842">Два ID</a>
   `);
 
-  expect(parseStreamPage(page, pageUrl)).toEqual([{ contestId: "840", title: "Тестовое ДЗ" }]);
+  expect(parseStreamPage(page, pageUrl)).toEqual([{ contestId: "840", title: "" }]);
 });
 
 function homework(deadline: string, rows: string) {

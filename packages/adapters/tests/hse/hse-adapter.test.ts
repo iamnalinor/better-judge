@@ -606,6 +606,7 @@ describe("HSE adapter", () => {
     expect(requestPaths()).toEqual(["/hse/"]);
 
     delete pages["/hse/"];
+    await adapter.stream(context).read(undefined, true);
     await expect(load()).resolves.toBe("Поток");
   });
 
