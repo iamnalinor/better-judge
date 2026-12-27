@@ -110,3 +110,26 @@ test("submits a solution while the course pages are down", async ({
     site.close();
   }
 });
+
+test("the first course failure recovers deadlines, title and variant without reloading", async ({
+  context,
+  extensionUrl,
+  judge,
+}) => {
+  const site = await startCourseSite(judge, DEADLINES["course-pages-down"]);
+  try {
+    const app = await context.newPage();
+    await app.clock.install();
+    await openCourse(app, extensionUrl, site.origin);
+    const tasks = app.getByRole("button", { name: /^(?:7|8|11|12) /u });
+    await expect(tasks).toHaveCount(4);
+    await expect(app.getByRole("alert").first()).toContainText("503");
+    site.show(DEADLINES["more-than-a-day"]);
+    await app.clock.fastForward("00:01:30");
+    await expect(app.locator("[data-site-header]")).toContainText("ДЗ 2. Массивы и строки");
+    await expect(visibleDeadline(app)).toBeVisible();
+    await expect(tasks).toHaveCount(2);
+  } finally {
+    site.close();
+  }
+});

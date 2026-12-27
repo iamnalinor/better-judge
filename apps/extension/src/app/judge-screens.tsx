@@ -5,6 +5,9 @@ import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-
 import {
   ContestAppProvider,
   contestHref,
+  describeUiError,
+  errorPanelSummary,
+  ErrorPanel,
   installClassicScrollbarFade,
   LoginView,
   useContestApp,
@@ -17,13 +20,21 @@ import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 
 const routerAdapter = reactRouterAdapter("");
 
-const CourseContext = createContext<CoursePages | undefined>(undefined);
+const CourseContext = createContext<CoursePages | null>(null);
 
 const Shell = () => {
   const { contestId } = useParams<{ contestId?: string }>();
-  const { title } = useCourse(use(CourseContext), contestId);
+  const course = use(CourseContext);
+  if (course === null) {
+    throw new Error("Missing CourseContext");
+  }
+  const { title, failure } = useCourse(course, contestId);
+  const copy = failure === undefined ? undefined : describeUiError(failure);
   return (
     <AppFrame contestId={contestId} contestTitle={title}>
+      {copy !== undefined && (
+        <ErrorPanel compact title={copy.title} summary={errorPanelSummary(copy)} />
+      )}
       {contestId === undefined ? (
         <Outlet />
       ) : (

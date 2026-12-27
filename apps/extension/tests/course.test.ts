@@ -13,10 +13,13 @@ const user = { id: "2", login: "hse26101991", displayName: "Тестов Аль�
 
 const setup = (isExpired: boolean, answer: Promise<boolean>) => {
   const state = { isExpired };
-  const isAvailable = vi.fn(async () => {
-    const hasRows = await answer;
+  const update = vi.fn(async () => {
+    if (!state.isExpired) {
+      return false;
+    }
+    await answer;
     state.isExpired = false;
-    return hasRows;
+    return true;
   });
   const queryClient = new QueryClient();
   const keys = [
@@ -27,16 +30,12 @@ const setup = (isExpired: boolean, answer: Promise<boolean>) => {
   for (const key of keys) {
     queryClient.setQueryData(key, []);
   }
-  const session = { ref, user, standings: { isAvailable } } as unknown as ContestSession;
+  const session = { ref, user, standings: {} } as unknown as ContestSession;
   const refresh = async () => {
-    await refreshGroup(
-      { getSession: () => session, queryClient },
-      { isGroupExpired: () => state.isExpired },
-      ref,
-    );
+    await refreshGroup({ getSession: () => session, queryClient }, { refreshGroup: update }, ref);
   };
   const stale = () => keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
-  return { isAvailable, refresh, stale };
+  return { refresh, stale };
 };
 
 describe("refreshGroup", () => {
@@ -47,15 +46,14 @@ describe("refreshGroup", () => {
   });
 
   test("leaves a fresh group alone", async () => {
-    const { isAvailable, refresh, stale } = setup(false, Promise.resolve(true));
+    const { refresh, stale } = setup(false, Promise.resolve(true));
     await refresh();
-    expect(isAvailable).not.toHaveBeenCalled();
     expect(stale()).toEqual([false, false, false]);
   });
 
   test("keeps the known data while the course site is down", async () => {
     const { refresh, stale } = setup(true, Promise.reject(new Error("HTTP 503")));
-    await refresh();
+    await expect(refresh()).rejects.toThrow("HTTP 503");
     expect(stale()).toEqual([false, false, false]);
   });
 });

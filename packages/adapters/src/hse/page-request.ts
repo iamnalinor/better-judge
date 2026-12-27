@@ -16,7 +16,7 @@ import {
 } from "./page-diagnostic.ts";
 
 const retryAfterAt = (response: HttpResponse, now = Date.now()): number | undefined => {
-  if (response.status !== 429) {
+  if (response.status !== 429 && response.status !== 503) {
     return undefined;
   }
   const ms = parseRetryAfterMs(response.headers.get("Retry-After"), now);

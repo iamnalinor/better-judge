@@ -358,3 +358,17 @@ describe("createConnectionMonitor", () => {
     monitor.dispose();
   });
 });
+
+it("a timeout on the group page does not mean the judge is offline", () => {
+  const monitor = createConnectionMonitor({
+    probe: vi.fn(),
+    environment: createMockEnvironment().env,
+  });
+  monitor.reportNetworkError(
+    providerError({ kind: "timeout", retryable: true }, null, {
+      requestDiagnostic: { operation: "hse-group", resource: "https://judge.example/hse/261/" },
+    }),
+  );
+  expect(monitor.getSnapshot()).toBe("online");
+  monitor.dispose();
+});

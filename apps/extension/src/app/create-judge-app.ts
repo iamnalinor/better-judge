@@ -15,7 +15,7 @@ const testOrigin = typeof COURSE_TEST_ORIGIN === "undefined" ? undefined : COURS
 /** What the app itself needs from the course pages; the rest comes through the sessions. */
 export type CoursePages = {
   readonly loadTitle: (contestId: string, signal: AbortSignal) => Promise<null | string>;
-  readonly isGroupExpired: HseAdapter["isGroupExpired"];
+  readonly refreshGroup: HseAdapter["refreshGroup"];
 };
 
 /**
@@ -36,7 +36,7 @@ export const createJudgeApp = (
   const course: CoursePages = {
     loadTitle: async (contestId, signal) =>
       await hse.loadTitle({ instance, contestId }, transport, signal),
-    isGroupExpired: hse.isGroupExpired,
+    refreshGroup: hse.refreshGroup,
   };
   return {
     app,
