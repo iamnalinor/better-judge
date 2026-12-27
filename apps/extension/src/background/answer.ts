@@ -4,7 +4,7 @@ import type { Answer, ParsedMessage } from "../domain/messages.ts";
 
 import { appSearch } from "../domain/app-address.ts";
 import { parseFilledLogin } from "../domain/filled-login.ts";
-import { hostPattern } from "../domain/judge-address.ts";
+import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { hasAccess } from "./open-tabs.ts";
 
 type Actions = {
@@ -20,11 +20,14 @@ type Actions = {
 };
 
 type Sender = {
+  readonly url?: string;
   readonly tab?: { readonly id?: number | undefined; readonly url?: string | undefined };
 };
 
-const isJudgeTab = (tab: Sender["tab"], origin: string): boolean =>
-  URL.parse(tab?.url ?? "")?.origin === origin;
+const isJudgeTab = (tab: Sender["tab"], {origin,entryPath}: JudgeAddress["instance"]): boolean => {
+  const url = URL.parse(tab?.url ?? "");
+  return url?.origin === origin && url.pathname === entryPath;
+};
 
 export const createAnswer = (
   api: ExtensionApi & { readonly runtime: { readonly getURL: (path: string) => string } },
@@ -32,7 +35,7 @@ export const createAnswer = (
 ): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
   const hasUpdatedRules = async (origin: string): Promise<boolean> => {
     if (!(await hasAccess(api, hostPattern({ origin })))) {
-      return false;
+      throw new Error("Missing host permission");
     }
     await installConnectionRules(api, new URL(api.runtime.getURL("/")), origin);
     return true;
@@ -42,7 +45,7 @@ export const createAnswer = (
     tab: Sender["tab"],
   ): Promise<Answer> => {
     const { instance } = message.address;
-    if (!isJudgeTab(tab, instance.origin) || !(await hasAccess(api, hostPattern(instance)))) {
+    if (!isJudgeTab(tab, instance) || !(await hasAccess(api, hostPattern(instance)))) {
       return false;
     }
     if (message.type === "embed") {
@@ -56,9 +59,10 @@ export const createAnswer = (
       search: appSearch(message.address),
       nonce: message.nonce,
     } as const;
-    return parseFilledLogin(await actions.takeLogin(tab.id, request)) ?? false;
+    const result = await actions.takeLogin(tab.id, request);
+    return result === true ? true : parseFilledLogin(result) ?? false;
   };
-  return async (message, { tab }) => {
+  return async (message, { tab, url }) => {
     switch (message.type) {
       case "app-write": {
         await actions.write(message.name, message.value);
@@ -72,6 +76,9 @@ export const createAnswer = (
         return await api.permissions.contains({ origins: message.origins });
       }
       case "update-rules": {
+        if (URL.parse(tab?.url ?? "")?.origin !== message.origin || URL.parse(url ?? "")?.searchParams.get("server")?.startsWith(message.origin + "/") !== true) {
+          throw new Error("Unexpected judge origin");
+        }
         return await hasUpdatedRules(message.origin);
       }
       case "first-sign-in":

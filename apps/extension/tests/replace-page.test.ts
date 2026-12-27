@@ -34,7 +34,7 @@ const open = (delay = 0) => {
   const onReturn = vi.fn<() => void>();
   const source = document.defaultView;
   vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
-  const leave = replacePage({ cover, src: "about:blank", getReturnUrl: () => undefined, onReturn });
+  const leave = replacePage({ cover, src: location.origin + "/app.html", getReturnUrl: () => undefined, onReturn });
   const send = (data: unknown): void => {
     globalThis.dispatchEvent(
       new MessageEvent("message", { source, data, origin: location.origin }),
@@ -254,4 +254,11 @@ test("removing the actual host after ready restores the site once", async () => 
   expect(style.visibility).toBe("visible");
   leave();
   expect(onReturn).toHaveBeenCalledOnce();
+});
+
+test("another origin in the same frame cannot cancel the deadline", () => {
+  open();
+  globalThis.dispatchEvent(new MessageEvent("message",{source:document.defaultView,data:ready,origin:"https://another.test"}));
+  vi.advanceTimersByTime(10_000);
+  expect(style.visibility).toBe("visible");
 });

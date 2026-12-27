@@ -84,7 +84,8 @@ const start = async (): Promise<void> => {
       root.render(<ForeignPage />);
       return;
     }
-    const [filled] = await Promise.all([takeFilledLogin(parsed.address), installStorage()]);
+    const filled = await takeFilledLogin(parsed.address);
+    await installStorage();
     takeLogin = createOnce(filled);
     connectToPage(parsed.address);
   } else {

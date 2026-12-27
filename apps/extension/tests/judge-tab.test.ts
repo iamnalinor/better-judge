@@ -10,7 +10,7 @@ const hasSent = vi.hoisted(() => vi.fn<(id: number, data: unknown) => Promise<bo
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     tabs: { sendMessage: hasSent },
-    runtime: { getURL: () => "about:blank" },
+    runtime: { getURL: () => "about:blank", onMessage: {addListener:vi.fn(),removeListener:vi.fn()} },
     storage: { local: { get: vi.fn().mockResolvedValue({}) } },
   },
 }));

@@ -13,7 +13,7 @@ const { get } = vi.hoisted(() => ({ get: vi.fn<() => Promise<Record<string, unkn
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
-    runtime: { getURL: () => "about:blank", onMessage: { addListener: vi.fn() } },
+    runtime: { getURL: () => "about:blank", onMessage: { addListener: vi.fn(), removeListener:vi.fn() } },
     storage: { local: { get, onChanged: { addListener: vi.fn() } } },
   },
 }));

@@ -167,11 +167,11 @@ export const JudgeScreens = ({
       return;
     }
     const controller = new AbortController();
-    followPage(screens.router, controller.signal);
+    followPage(screens.router, controller.signal,address.instance.origin);
     return () => {
       controller.abort();
     };
-  }, [screens]);
+  }, [screens,address.instance.origin]);
   if (screens === undefined) {
     return null;
   }

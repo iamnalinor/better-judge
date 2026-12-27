@@ -144,32 +144,27 @@ export const replaceWithApp = (
   filled?: Credentials,
 ): void => {
   tab.active = cover;
-  const hasLogin = filled !== undefined;
   const handover = createHandover(appSearch(address), filled);
   const onLogin = (
     message: unknown,
     _sender: unknown,
-    respond: (value?: Credentials) => void,
+    respond: (value?: Credentials | true) => void,
   ): void => {
     if (isTakeLoginMessage(message)) {
       respond(handover.answer(message));
     }
   };
-  if (hasLogin) {
-    browser.runtime.onMessage.addListener(onLogin);
-  }
+  browser.runtime.onMessage.addListener(onLogin);
   const discard = (): void => {
     handover.discard();
-    if (hasLogin) {
-      browser.runtime.onMessage.removeListener(onLogin);
-    }
+    browser.runtime.onMessage.removeListener(onLogin);
   };
   cover.signal.addEventListener("abort", discard, { once: true });
   tab.leave = replacePage({
     cover, lifetime:lifetime.signal,
     onIdentify: handover.identify,
     onReady: discard,
-    src: appPageUrl(address),
+    src: appPageUrl(address), extensionId:browser.runtime.id,
     getReturnUrl: createReturnUrl(address),
     onReturn: () => {
       tab.leave = undefined;

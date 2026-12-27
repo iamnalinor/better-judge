@@ -187,7 +187,7 @@ describe("messages", () => {
     { name: "a page without a tab" },
   ])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
     const { api } = start(origins);
-    expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
+    expect(await send(api, embed, { tab, frameId:2,url:EXTENSION_URL + "/app.html" })).toEqual([[isAllowed]]);
   });
 
   test.each([
@@ -214,11 +214,12 @@ describe("messages", () => {
     expect(await send(api, { type: "update-rules", rules: { removeRuleIds: [1] } })).toBe(
       "ignored",
     );
-    expect(await send(api, { type: "update-rules", origin: "https://other.example" })).toEqual([
-      [false],
+    const frame = {tab:TAB,frameId:2,url:EXTENSION_URL + "/app.html" + appSearch(address)};
+    expect(await send(api, { type: "update-rules", origin: "https://other.example" },frame)).toEqual([
+      [{error:"update-rules: Error: Unexpected judge origin"}],
     ]);
     expect(rules).toEqual([]);
-    expect(await send(api, { type: "update-rules", origin: address.instance.origin })).toEqual([
+    expect(await send(api, { type: "update-rules", origin: address.instance.origin },frame)).toEqual([
       [true],
     ]);
     expect(rules).toMatchObject([
@@ -270,4 +271,12 @@ test("waits for the inspected document to acknowledge the connection", async () 
     { type: "replace", token:"doc", search: appSearch(address),requestId,expiresAt:Date.now()+INTENT_TTL_MS },
     { documentId: "first" },
   );
+});
+
+test("revoked network access returns the permission error",async () => {
+  const {api} = start([]);
+  const frame = {tab:TAB,frameId:2,url:EXTENSION_URL + "/app.html" + appSearch(address)};
+  expect(await send(api, { type: "update-rules", origin: address.instance.origin },frame)).toEqual([
+    [{error:"update-rules: Error: Missing host permission"}],
+  ]);
 });

@@ -44,16 +44,16 @@ const identifyFrame = async (origin: string): Promise<string> => {
 };
 
 export const takeFilledLogin = async (address: JudgeAddress): Promise<Credentials | undefined> => {
-  try {
-    const reply: unknown = await browser.runtime.sendMessage({
-      type: "take-login",
-      nonce: await identifyFrame(address.instance.origin),
-      search: appSearch(address),
-    });
-    return parseFilledLogin(backgroundReply(reply));
-  } catch {
-    return undefined;
+  const reply = backgroundReply(await browser.runtime.sendMessage({
+    type: "take-login",
+    nonce: await identifyFrame(address.instance.origin),
+    search: appSearch(address),
+  }));
+  const filled = parseFilledLogin(reply);
+  if (reply !== true && filled === undefined) {
+    throw new Error("Unconfirmed app frame");
   }
+  return filled;
 };
 
 /** In a frame, let the background build the rules for the given origin with its own extension URL. */
@@ -131,12 +131,12 @@ export const notifyPage = (
 /** Goes where the history of the tab goes. */
 export const followPage = (
   router: ReturnType<typeof createHashRouter>,
-  signal: AbortSignal,
+  signal: AbortSignal, origin:string,
 ): void => {
   globalThis.addEventListener(
     "message",
-    ({ data, source }) => {
-      const message = source === window.parent ? parsePageMessage(data) : undefined;
+    ({ data, source, origin:sender }) => {
+      const message = sender === origin && source === window.parent ? parsePageMessage(data) : undefined;
       if (message !== undefined) {
         void router.navigate(message.route.slice(1), { replace: true });
       }

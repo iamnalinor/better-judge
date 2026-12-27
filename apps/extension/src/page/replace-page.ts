@@ -46,6 +46,7 @@ const isIdentity = (data: unknown, origin: string): data is { nonce: string } =>
   typeof data["nonce"] === "string";
 
 type Listeners = {
+  readonly expectedOrigin:string;
   readonly routes: ReturnType<typeof startHistory>;
   readonly frame: HTMLIFrameElement;
   readonly onIdentify: (nonce: string) => void;
@@ -57,7 +58,7 @@ type Listeners = {
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
 const connectFrame = ({
-  frame, routes,
+  frame, routes, expectedOrigin,
   onIdentify,
   onFailure,
   onReady,
@@ -66,7 +67,7 @@ const connectFrame = ({
 }: Listeners): void => {
   const receive = ({ data, origin, source }: MessageEvent): void => {
     // Only the frame itself: the page could send the same messages.
-    if (source === null || !Object.is(source, frame.contentWindow)) {
+    if (origin !== expectedOrigin || source === null || !Object.is(source, frame.contentWindow)) {
       return;
     }
     const message = parseAppMessage(data);
@@ -98,7 +99,7 @@ const connectFrame = ({
   };
   const identify = ({ data, origin, source, isTrusted }: MessageEvent): void => {
     if (
-      !isTrusted ||
+      !isTrusted || origin !== expectedOrigin ||
       source === null ||
       !Object.is(source, frame.contentWindow) ||
       !isIdentity(data, origin)
@@ -120,11 +121,12 @@ type Options = {
   readonly getReturnUrl: (explicit: boolean) => string | undefined;
   readonly onReturn: () => void;
   readonly src: string;
+  readonly extensionId?: string;
 };
 
 /** Returns the explicit way back. A failed start must not opt the user out of automatic opening. */
 export const replacePage = ({
-  cover, lifetime,
+  cover, lifetime, extensionId,
   getReturnUrl,
   onReturn,
   src,
@@ -163,8 +165,11 @@ export const replacePage = ({
     },
     { once: true },
   );
+  // Chrome redirects a dynamic resource URL to the stable extension origin.
+  const url = new URL(src);
+  const expectedOrigin = url.protocol === "chrome-extension:" ? `chrome-extension://${extensionId}` : `${url.protocol}//${url.host}`;
   connectFrame({
-    routes, frame,
+    routes, frame, expectedOrigin,
     onIdentify: onIdentify ?? (() => undefined),
     onFailure: cover.restore,
     onReady: () => {

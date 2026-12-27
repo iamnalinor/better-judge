@@ -124,6 +124,8 @@ const bindMessages = (
       case "first-sign-in": {
         return isApp;
       }
+      case "embed":
+      case "update-rules":
       case "take-login": {
         return frameId > 0 && isApp;
       }
