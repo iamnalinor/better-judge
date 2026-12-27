@@ -31,7 +31,7 @@ const chromeOnly = (): UserManifest => ({
     // Chrome counts the frame that runs solutions as a part of the judge page too.
     { resources: ["bj/runner/sandbox.html"], matches: JUDGE_PAGES },
   ],
-  minimum_chrome_version: "130",
+  minimum_chrome_version: "137",
   sandbox: { pages: ["bj/runner/sandbox.html"] },
 });
 

@@ -14,7 +14,7 @@ _Действует с 27 декабря 2026 года. [English version](#priva
 
 Когда ты нажимаешь «Открыть в Better Judge» или «Разрешить и открыть» на странице входа eJudge, расширение читает логин и пароль, которые браузер разрешает прочитать в её форме, и подставляет их в форму входа Better Judge. До этого нажатия оно их не читает. На сервер они уходят, только когда ты нажмёшь «Войти».
 
-На `contest.solutions` расширение также читает страницы курсов ВШЭ на том же сервере, чтобы показать дедлайны. Что делает с данными сам сервер, решает его владелец. Удалённые серверы открываются только по HTTPS; незашифрованный HTTP допускается только для локальных адресов (`localhost`, `127.0.0.1`, `[::1]`).
+На `contest.solutions` расширение также читает страницы курсов ВШЭ на том же сервере, чтобы показать дедлайны. Что делает с данными сам сервер, решает его владелец.
 
 ## Что хранится в браузере
 
@@ -60,7 +60,7 @@ The extension contacts only the eJudge server that you open. It sends:
 
 When you press “Открыть в Better Judge” (Open in Better Judge) or “Разрешить и открыть” (Allow and open) on an eJudge sign-in page, the extension reads the login and password that the browser makes available in its form and puts them into the sign-in form of Better Judge. It does not read them before that. They are sent to the server only when you press “Войти” (Sign in).
 
-On `contest.solutions` the extension also reads the HSE course pages of the same server to show deadlines. The owner of the server decides how the server handles the data. Remote servers are contacted only over HTTPS; unencrypted HTTP is allowed only for local addresses (`localhost`, `127.0.0.1`, `[::1]`).
+On `contest.solutions` the extension also reads the HSE course pages of the same server to show deadlines. The owner of the server decides how the server handles the data.
 
 ## What is stored in the browser
 

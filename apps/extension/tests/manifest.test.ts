@@ -125,7 +125,7 @@ test("only Chrome asks for declarativeContent", () => {
 
 test.each([
   ["older Chrome 120", { minimum_chrome_version: "120" }],
-  ["Chrome 129", { minimum_chrome_version: "129" }],
+  ["Chrome 130, the former floor", { minimum_chrome_version: "130" }],
   ["missing minimum_chrome_version", { minimum_chrome_version: undefined }],
 ])("Chrome rejects %s", (_label, change) => {
   const manifest = { ...built("chrome"), ...change };
