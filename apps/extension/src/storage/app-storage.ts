@@ -1,6 +1,5 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
-
 import { createStorage } from "./web-storage.ts";
 
 type Changes = Readonly<Record<string, { readonly newValue?: unknown }>>;

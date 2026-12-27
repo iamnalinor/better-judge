@@ -1,5 +1,14 @@
 import type { Credentials } from "@better-judge/contract";
 
+const isVisible = (input: HTMLInputElement): boolean => {
+  const element: { checkVisibility?: (options: CheckVisibilityOptions) => boolean } = input;
+  return (
+    input.closest("[hidden]") === null &&
+    (input.ownerDocument.defaultView === null ||
+      (element.checkVisibility?.({ visibilityProperty: true }) ?? true))
+  );
+};
+
 /** Ignore hidden controls and unrelated forms. Never guess between two sign-in forms. */
 const readForm = (form: HTMLFormElement): Credentials | undefined => {
   if (
@@ -9,12 +18,7 @@ const readForm = (form: HTMLFormElement): Credentials | undefined => {
     return undefined;
   }
   const field = (selector: string) =>
-    [...form.querySelectorAll<HTMLInputElement>(selector)].find(
-      (input) =>
-        input.closest("[hidden]") === null &&
-        (input.ownerDocument.defaultView === null ||
-          input.checkVisibility({ visibilityProperty: true })),
-    );
+    [...form.querySelectorAll<HTMLInputElement>(selector)].find((input) => isVisible(input));
   const password = field('input[type="password"][name="password"]');
   const login = field('input[name="login"]:not([type="hidden"])');
   return password === undefined ||

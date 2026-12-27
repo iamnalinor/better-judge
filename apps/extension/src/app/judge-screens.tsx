@@ -21,6 +21,7 @@ import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { followPage, isEmbedded, notifyPage } from "./embedding.ts";
+import { onFirstSignIn } from "./first-sign-in.ts";
 import { SiteLink } from "./site-link.tsx";
 
 const routerAdapter = reactRouterAdapter("");
@@ -93,9 +94,17 @@ const Login = () => {
   );
 };
 
-const ShellError = () => (
-  <RouteError header={<HeaderBar contestId={undefined} siteLink={<OriginalLink isCompact />} />} />
-);
+const ShellError = () => {
+  const takeLogin = use(LoginContext);
+  useEffect(() => {
+    takeLogin?.();
+  }, [takeLogin]);
+  return (
+    <RouteError
+      header={<HeaderBar contestId={undefined} siteLink={<OriginalLink isCompact />} />}
+    />
+  );
+};
 
 const createRouter = ({ contestId }: JudgeAddress) => {
   if (contestId !== undefined && location.hash === "") {
@@ -125,6 +134,9 @@ export const JudgeScreens = ({
   }>();
   useEffect(() => {
     const { app, course, dispose } = createJudgeApp(address.instance);
+    if (takeLogin !== undefined) {
+      onFirstSignIn(app, takeLogin);
+    }
     const router = createRouter(address);
     // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
     setScreens({ app, course, router });
@@ -132,7 +144,7 @@ export const JudgeScreens = ({
       router.dispose();
       dispose();
     };
-  }, [address]);
+  }, [address, takeLogin]);
   useEffect(installClassicScrollbarFade, []);
   useEffect(() => {
     if (!isEmbedded || screens === undefined) {

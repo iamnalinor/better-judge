@@ -23,7 +23,6 @@ import { askBackground } from "../../domain/ask-background.ts";
 import { diagnostic, reportFailure } from "../../domain/diagnostic.ts";
 import { openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
-
 import { createMemoryStorage } from "../../storage/web-storage.ts";
 
 const container = document.querySelector("#root");

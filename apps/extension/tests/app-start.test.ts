@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
 
-const { isFrameAllowed, notifyPage } = vi.hoisted(() => ({
+type Listener = (changes: Record<string, { newValue: unknown }>) => void;
+const { addListener, get, isFrameAllowed, notifyPage } = vi.hoisted(() => ({
+  addListener: vi.fn<(listener: Listener) => void>(),
+  get: vi.fn<() => Promise<Record<string, string>>>().mockResolvedValue({}),
   isFrameAllowed: vi.fn<() => Promise<boolean>>(),
   notifyPage: vi.fn(),
 }));
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
-    storage: { local: { get: vi.fn().mockResolvedValue({}), onChanged: { addListener: vi.fn() } } },
+    storage: { local: { get, onChanged: { addListener } } },
   },
 }));
 vi.mock("../src/styles.css", () => ({}));
@@ -54,4 +57,25 @@ test("the system theme still applies when the localStorage getter throws", async
   const { default: early } = await import("../src/entrypoints/early.ts");
   await early.main();
   expect(document.documentElement.dataset["theme"]).toBe("dark");
+});
+
+test("the popup keeps a newer theme change while its first read is pending", async () => {
+  history.replaceState(null, "", "/popup.html");
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const { APP_PREFIX, THEME_KEY } = await import("../src/domain/app-keys.ts");
+  const key = APP_PREFIX + THEME_KEY;
+  const read = Promise.withResolvers<Record<string, string>>();
+  get.mockReturnValueOnce(read.promise);
+  const { default: early } = await import("../src/entrypoints/early.ts");
+  await early.main();
+  const listener = addListener.mock.lastCall?.[0];
+  listener?.({ [key]: { newValue: "dark" } });
+  read.resolve({ [key]: "light" });
+  await read.promise;
+  await Promise.resolve();
+  expect(document.documentElement.dataset["theme"]).toBe("dark");
+  expect(localStorage.getItem(THEME_KEY)).toBe("dark");
+  listener?.({ [key]: { newValue: "other" } });
+  expect(document.documentElement.dataset["theme"]).toBe("light");
+  expect(localStorage.getItem(THEME_KEY)).toBeNull();
 });

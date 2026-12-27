@@ -236,6 +236,15 @@ describe("sign-in form", () => {
   const form = (login: string, password: string) =>
     `<form method="post">${field("hidden", "contest_id", "7")}${field("text", "login", login)}${field("password", "password", password)}</form>`;
 
+  test("ignores a hidden decoy in the live document", () => {
+    document.body.innerHTML = `<div hidden>${form("other", "x")}</div>${form("student", "s3cret")}`;
+    try {
+      expect(readSignInForm(document)).toEqual({ login: "student", password: "s3cret" });
+    } finally {
+      document.body.replaceChildren();
+    }
+  });
+
   test.each([
     { name: "a filled form", body: form("student", " s3cret "), password: " s3cret " },
     { name: "a form with the login only", body: form("student", ""), password: "" },

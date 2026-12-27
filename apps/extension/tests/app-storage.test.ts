@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from "vitest";
 import { createAppWrites } from "../src/background/app-writes.ts";
 import { type AppStorageApi, openAppStorage, readSavedTheme } from "../src/storage/app-storage.ts";
 import { createOnce } from "../src/storage/once.ts";
-
 import { createMemoryStorage } from "../src/storage/web-storage.ts";
 
 const settle = async (): Promise<void> => {
