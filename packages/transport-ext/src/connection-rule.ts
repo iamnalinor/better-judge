@@ -96,10 +96,12 @@ drops the connection before that reply, current Firefox can still send a POST up
 HTTP/2 and HTTP/3 are not verified: RFC 9113 §8.2.2 forbids the `Connection` header in HTTP/2, so
 these rules cannot be assumed to prevent repeats over HTTP/2.
 */
-export const createConnectionRules = (
-  api: ExtensionApi,
-  extensionUrl: URL,
-): ((origin: string, signal: AbortSignal) => Promise<void>) => {
+export type ConnectionRules = {
+  readonly isInstalled: (origin: string) => boolean;
+  readonly ensure: (origin: string, signal: AbortSignal) => Promise<void>;
+};
+
+export const createConnectionRules = (api: ExtensionApi, extensionUrl: URL): ConnectionRules => {
   const installations = new Map<string, Installation>();
 
   const start = (origin: string): Installation => {
@@ -128,19 +130,22 @@ export const createConnectionRules = (
     return entry;
   };
 
-  return async (origin, signal) => {
-    const entry = installations.get(origin) ?? start(origin);
-    if (entry.done) {
-      return;
-    }
-    entry.waiters += 1;
-    try {
-      await untilAborted(entry.promise, signal);
-    } finally {
-      entry.waiters -= 1;
-      if (!entry.done && entry.waiters === 0 && installations.get(origin) === entry) {
-        installations.delete(origin);
+  return {
+    isInstalled: (origin) => installations.get(origin)?.done === true,
+    ensure: async (origin, signal) => {
+      const entry = installations.get(origin) ?? start(origin);
+      if (entry.done) {
+        return;
       }
-    }
+      entry.waiters += 1;
+      try {
+        await untilAborted(entry.promise, signal);
+      } finally {
+        entry.waiters -= 1;
+        if (!entry.done && entry.waiters === 0 && installations.get(origin) === entry) {
+          installations.delete(origin);
+        }
+      }
+    },
   };
 };

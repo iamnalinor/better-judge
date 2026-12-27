@@ -29,8 +29,12 @@ const BROWSER_MESSAGE = new Set([
 ]);
 /** Codes of `@better-judge/transport-ext` and the relay. Any other code stays on this device. */
 const TRANSPORT_CODES = new Set([
+  "before_send_timeout",
   "connection_rule",
   "host_permission",
+  "host_permission_check_failed",
+  "insecure_url",
+  "invalid_timeout",
   "invalid_url",
   "redirect",
   "transport_error",

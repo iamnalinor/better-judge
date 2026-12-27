@@ -1,9 +1,11 @@
 import {
+  type FailureDetail,
   type HttpRequest,
   type HttpResponse,
   isProviderError,
   providerError,
   type ProviderError,
+  type ProviderErrorKind,
   type Transport,
 } from "@better-judge/contract";
 
@@ -14,6 +16,8 @@ import { safeDiagnostic } from "./diagnostic.ts";
 import { untilAborted } from "./until-aborted.ts";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export type ExtTransportOptions = {
   /** `chrome` or `browser`. */
@@ -22,13 +26,51 @@ export type ExtTransportOptions = {
   readonly extensionOrigin: string;
 };
 
+type RefusalKind = Exclude<ProviderErrorKind, "submitOutcomeUnknown">;
+
+type Stage =
+  | { readonly kind: "checking_permission" }
+  | { readonly kind: "installing_rule" }
+  | { readonly kind: "reading_body"; readonly status: number }
+  | { readonly kind: "waiting_response" };
+
 type Exchange = {
   readonly request: HttpRequest;
   readonly target: URL;
   /** Fires on the caller's cancellation or on the timeout. */
   readonly signal: AbortSignal;
   /** Records what the exchange is doing, for the diagnostic of an unexpected failure. */
-  readonly enter: (stage: string) => void;
+  readonly enter: (stage: Stage) => void;
+};
+
+const refusal = (
+  {
+    kind,
+    retryable,
+    code,
+  }: { readonly kind: RefusalKind; readonly retryable: boolean; readonly code: string },
+  cause: string,
+  detail: Omit<FailureDetail, "code" | "reason">,
+): ProviderError => providerError({ kind, retryable }, cause, { code, reason: code, ...detail });
+
+const isBeforeSend = (stage: Stage): boolean =>
+  stage.kind === "checking_permission" || stage.kind === "installing_rule";
+
+const describeStage = (stage: Stage): string => {
+  switch (stage.kind) {
+    case "checking_permission": {
+      return "checking the host permission, before sending the request";
+    }
+    case "installing_rule": {
+      return "installing the connection rule, before sending the request";
+    }
+    case "waiting_response": {
+      return "waiting for the response";
+    }
+    case "reading_body": {
+      return `reading the HTTP ${stage.status} body`;
+    }
+  }
 };
 
 const parseTarget = (url: string): URL => {
@@ -40,51 +82,79 @@ const parseTarget = (url: string): URL => {
     target.password !== ""
   ) {
     // The address itself may hold credentials, so the error does not repeat it.
-    throw providerError({ kind: "protocol", retryable: false }, "request url", {
-      code: "invalid_url",
-      reason: "invalid_url",
+    throw refusal({ kind: "protocol", retryable: false, code: "invalid_url" }, "request url", {
       uiDiagnostic: "The request needs an absolute HTTP(S) URL without credentials",
+    });
+  }
+  if (target.protocol === "http:" && !LOOPBACK_HOSTS.has(target.hostname)) {
+    throw refusal({ kind: "protocol", retryable: false, code: "insecure_url" }, "request url", {
+      uiDiagnostic:
+        "HTTPS is required; plain HTTP is allowed only for localhost, 127.0.0.1 and [::1]",
     });
   }
   return target;
 };
 
+const resolveTimeoutMs = (timeoutMs: number | undefined): number => {
+  if (timeoutMs === undefined) {
+    return DEFAULT_TIMEOUT_MS;
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) {
+    throw refusal(
+      { kind: "protocol", retryable: false, code: "invalid_timeout" },
+      "request timeout",
+      { uiDiagnostic: "The request timeout must be a positive integer in milliseconds" },
+    );
+  }
+  return timeoutMs;
+};
+
 const withoutQuery = (url: URL): string => `${url.origin}${url.pathname}`;
+
+const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
 
 const checkHostPermission = async (
   api: ExtensionApi,
-  { request, target }: Exchange,
+  { request, signal, target }: Exchange,
 ): Promise<void> => {
   // Firefox rejects match patterns with a port. A pattern without one covers every port.
   const pattern = `${target.protocol}//${target.hostname}/*`;
-  let reason = `No host permission for ${pattern}`;
+  let isAllowed: boolean;
   try {
-    if (await api.permissions.contains({ origins: [pattern] })) {
-      return;
-    }
+    isAllowed = await api.permissions.contains({ origins: [pattern] });
   } catch (error) {
-    reason = `Could not check the host permission for ${pattern}: ${safeDiagnostic(error, request)}`;
+    if (signal.aborted) {
+      throw error;
+    }
+    throw refusal(
+      { kind: "forbidden", retryable: false, code: "host_permission_check_failed" },
+      "host permission check",
+      {
+        userMessage: `Не удалось проверить доступ к ${target.host}. Запрос не отправлен.`,
+        uiDiagnostic: `Could not check the host permission for ${pattern}: ${safeDiagnostic(error, request)}`,
+      },
+    );
   }
-  throw providerError({ kind: "forbidden", retryable: false }, "host permission", {
-    code: "host_permission",
-    reason: "host_permission",
-    userMessage: `Разреши расширению доступ к ${target.host} и повтори действие. Запрос не отправлен.`,
-    uiDiagnostic: reason,
-  });
+  if (!isAllowed) {
+    throw refusal(
+      { kind: "forbidden", retryable: false, code: "host_permission" },
+      "host permission",
+      {
+        userMessage: `Разреши расширению доступ к ${target.host} и повтори действие. Запрос не отправлен.`,
+        uiDiagnostic: `No host permission for ${pattern}`,
+      },
+    );
+  }
 };
 
 const ruleFailure = (error: unknown, { request, target }: Exchange): ProviderError =>
-  providerError({ kind: "protocol", retryable: true }, "connection rule", {
-    code: "connection_rule",
-    reason: "connection_rule",
+  refusal({ kind: "protocol", retryable: true, code: "connection_rule" }, "connection rule", {
     userMessage: `Браузер не дал настроить безопасное соединение с ${target.host}. Запрос не отправлен.`,
     uiDiagnostic: `Could not install the rules against repeated requests: ${safeDiagnostic(error, request)}`,
   });
 
 const redirectFailure = ({ target }: Exchange): ProviderError =>
-  providerError({ kind: "protocol", retryable: false }, "redirect", {
-    code: "redirect",
-    reason: "redirect",
+  refusal({ kind: "protocol", retryable: false, code: "redirect" }, "redirect", {
     userMessage: `Сервер ${target.host} перенаправил запрос на другой адрес. Проверь адрес сервера.`,
     uiDiagnostic: `Redirect from ${withoutQuery(target)}; the browser hides its status and location`,
   });
@@ -93,7 +163,7 @@ const receive = async (exchange: Exchange): Promise<HttpResponse> => {
   const { request, target, signal } = exchange;
   // A caller may have given up while the browser was answering the permission or rule call.
   signal.throwIfAborted();
-  exchange.enter("waiting for the response");
+  exchange.enter({ kind: "waiting_response" });
   const response = await fetch(target.href, {
     method: request.method,
     ...(request.headers !== undefined && { headers: request.headers }),
@@ -106,7 +176,7 @@ const receive = async (exchange: Exchange): Promise<HttpResponse> => {
   if (response.type === "opaqueredirect" || response.status === 0) {
     throw redirectFailure(exchange);
   }
-  exchange.enter(`reading the HTTP ${response.status} body`);
+  exchange.enter({ kind: "reading_body", status: response.status });
   // Reading the body here keeps it under the same timeout and signal as the request.
   const body = await response.blob();
   return {
@@ -123,23 +193,49 @@ const exchangeFailure = (
   {
     request,
     stage,
+    target,
     timeoutMs,
-  }: { readonly request: HttpRequest; readonly stage: string; readonly timeoutMs?: number },
+  }: {
+    readonly request: HttpRequest;
+    readonly stage: Stage;
+    readonly target: URL;
+    readonly timeoutMs?: number;
+  },
 ): ProviderError => {
   if (isProviderError(error)) {
     return error;
   }
+  const stageText = describeStage(stage);
   if (timeoutMs !== undefined) {
     return providerError({ kind: "timeout", retryable: true }, "timeout", {
       timeoutMs,
-      uiDiagnostic: `Timeout after ${timeoutMs} ms while ${stage}`,
+      ...(isBeforeSend(stage) && {
+        code: "before_send_timeout",
+        userMessage: `Браузер не успел подготовить запрос к ${target.host}. Запрос не отправлен.`,
+      }),
+      uiDiagnostic: `Timeout after ${timeoutMs} ms while ${stageText}`,
     });
   }
   // The raw error stays out of `cause`: its text and stack can repeat the request URL.
   const diagnostic = safeDiagnostic(error, request);
   return providerError({ kind: "offline", retryable: true }, diagnostic, {
-    uiDiagnostic: `${diagnostic} (while ${stage})`,
+    uiDiagnostic: `${diagnostic} (while ${stageText})`,
   });
+};
+
+const installConnectionRule = async (
+  rules: ReturnType<typeof createConnectionRules>,
+  exchange: Exchange,
+): Promise<void> => {
+  exchange.enter({ kind: "installing_rule" });
+  try {
+    await rules.ensure(exchange.target.origin, exchange.signal);
+  } catch (error) {
+    if (exchange.signal.aborted) {
+      throw error;
+    }
+    throw ruleFailure(error, exchange);
+  }
 };
 
 /**
@@ -147,18 +243,19 @@ Sends requests to a judge straight from an extension page. It never repeats a re
 nothing until the host permission is confirmed and the rules against browser repeats are in place.
 */
 export const createExtTransport = ({ api, extensionOrigin }: ExtTransportOptions): Transport => {
-  const ensureConnectionRule = createConnectionRules(api, new URL(extensionOrigin));
+  const rules = createConnectionRules(api, new URL(extensionOrigin));
 
   const run = async (exchange: Exchange): Promise<HttpResponse> => {
+    exchange.signal.throwIfAborted();
     await checkHostPermission(api, exchange);
-    exchange.enter("installing the connection rule, before sending the request");
-    try {
-      await ensureConnectionRule(exchange.target.origin, exchange.signal);
-    } catch (error) {
-      if (exchange.signal.aborted) {
-        throw error;
-      }
-      throw ruleFailure(error, exchange);
+    exchange.signal.throwIfAborted();
+    if (!rules.isInstalled(exchange.target.origin)) {
+      await installConnectionRule(rules, exchange);
+      // Access may have been revoked while the browser was installing the rules. Browser APIs
+      // are not atomic, so re-checking right before fetch narrows rather than eliminates the race.
+      exchange.signal.throwIfAborted();
+      exchange.enter({ kind: "checking_permission" });
+      await checkHostPermission(api, exchange);
     }
     return await receive(exchange);
   };
@@ -166,25 +263,29 @@ export const createExtTransport = ({ api, extensionOrigin }: ExtTransportOptions
   return {
     kind: "ext",
     send: async (request, signal) => {
+      if (isAborted(signal)) {
+        throw new DOMException("Request aborted", "AbortError");
+      }
       const target = parseTarget(request.url);
-      const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+      const timeoutMs = resolveTimeoutMs(request.timeoutMs);
       const timeout = new AbortController();
       const timer = setTimeout(() => {
         timeout.abort();
       }, timeoutMs);
       const deadline = AbortSignal.any([timeout.signal, ...(signal === undefined ? [] : [signal])]);
-      let stage = "checking the host permission, before sending the request";
-      const enter = (next: string): void => {
+      let stage: Stage = { kind: "checking_permission" };
+      const enter = (next: Stage): void => {
         stage = next;
       };
       try {
         return await untilAborted(run({ request, target, signal: deadline, enter }), deadline);
       } catch (error) {
-        throw signal?.aborted === true
+        throw isAborted(signal)
           ? new DOMException("Request aborted", "AbortError")
           : exchangeFailure(error, {
               request,
               stage,
+              target,
               ...(timeout.signal.aborted && { timeoutMs }),
             });
       } finally {

@@ -133,30 +133,76 @@ describe("request", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    "http://judge.example/",
+    "http://127.0.0.2/cgi-bin/new-client",
+    "http://localhost.example/",
+  ])("refuses plain HTTP for non-loopback host %s", async (url) => {
+    const error = await failureOf(transport().send({ method: "GET", url }));
+    expect(error).toMatchObject({ kind: "protocol", retryable: false, code: "insecure_url" });
+    expect(api.permissions.contains).not.toHaveBeenCalled();
+    expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["http://localhost:8080/path", "http://127.0.0.1:8080/path", "http://[::1]:8080/path"])(
+    "allows plain HTTP for loopback address %s",
+    async (url) => {
+      await transport().send({ method: "GET", url });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 2_147_483_648])(
+    "rejects invalid timeoutMs %s before calling browser APIs",
+    async (timeoutMs) => {
+      const error = await failureOf(transport().send(submission({ timeoutMs })));
+      expect(error).toMatchObject({ kind: "protocol", retryable: false, code: "invalid_timeout" });
+      expect(api.permissions.contains).not.toHaveBeenCalled();
+      expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("host permission", () => {
-  it("is checked for the request host, without the port", async () => {
-    await transport().send({ method: "GET", url: "http://127.0.0.1:8080/path?SID=1" });
-    expect(api.permissions.contains).toHaveBeenCalledExactlyOnceWith({
-      origins: ["http://127.0.0.1/*"],
-    });
+  it.each([
+    ["http://localhost:8080/path", "http://localhost/*"],
+    ["http://127.0.0.1:8080/path?SID=1", "http://127.0.0.1/*"],
+    ["http://[::1]:8080/path", "http://[::1]/*"],
+    ["https://[::1]:8443/path", "https://[::1]/*"],
+  ])("is checked for %s without the port (%s)", async (url, pattern) => {
+    await transport().send({ method: "GET", url });
+    expect(api.permissions.contains).toHaveBeenCalledWith({ origins: [pattern] });
+    for (const [argument] of api.permissions.contains.mock.calls) {
+      expect(argument).toEqual({ origins: [pattern] });
+    }
   });
 
   it("sends nothing and installs nothing when it is missing", async () => {
     api.permissions.contains.mockResolvedValue(false);
     const error = await failureOf(transport().send(submission()));
     expect(error).toMatchObject({ kind: "forbidden", retryable: false, code: "host_permission" });
+    expect(error.userMessage).toContain("Разреши расширению доступ");
     expect(error.userMessage).toContain("judge.example");
     expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("sends nothing when the check itself fails", async () => {
+  it("reports a permission API error separately from user refusal", async () => {
     api.permissions.contains.mockRejectedValue(new Error("Extension context invalidated."));
     const error = await failureOf(transport().send(submission()));
-    expect(error.kind).toBe("forbidden");
+    expect(error).toMatchObject({
+      kind: "forbidden",
+      retryable: false,
+      code: "host_permission_check_failed",
+    });
+    expect(error.userMessage).toContain("Не удалось проверить доступ");
+    expect(error.userMessage).toContain("Запрос не отправлен");
+    expect(error.userMessage).not.toContain("Разреши расширению доступ");
     expect(error.uiDiagnostic).toContain("Extension context invalidated.");
+    expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -165,8 +211,23 @@ describe("host permission", () => {
     await ext.send(submission());
     api.permissions.contains.mockResolvedValue(false);
     const error = await failureOf(ext.send(submission()));
-    expect(error.kind).toBe("forbidden");
+    expect(error).toMatchObject({ kind: "forbidden", code: "host_permission" });
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("sends nothing when access is revoked while connection rules are installing", async () => {
+    const installed = Promise.withResolvers<undefined>();
+    api.declarativeNetRequest.updateSessionRules.mockReturnValueOnce(installed.promise);
+    const ext = transport();
+    const pending = failureOf(ext.send(submission()));
+    await vi.waitFor(() => {
+      expect(api.declarativeNetRequest.updateSessionRules).toHaveBeenCalledOnce();
+    });
+    api.permissions.contains.mockResolvedValue(false);
+    installed.resolve(undefined);
+    const error = await pending;
+    expect(error).toMatchObject({ kind: "forbidden", retryable: false, code: "host_permission" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -352,12 +413,9 @@ describe("connection rule", () => {
 });
 
 describe("cancellation and timeout before sending", () => {
-  it.each([
-    ["the permission check", api.permissions.contains],
-    ["the rule installation", api.declarativeNetRequest.updateSessionRules],
-  ])("sends nothing when %s outlasts them", async (_name, call) => {
-    const pending = Promise.withResolvers<never>();
-    call.mockReturnValue(pending.promise);
+  it("installs nothing and sends nothing when the permission check outlasts cancellation or timeout", async () => {
+    const pending = Promise.withResolvers<boolean>();
+    api.permissions.contains.mockReturnValue(pending.promise);
     const caller = new AbortController();
     const ext = transport();
     const cancelled = ext.send(submission(), caller.signal);
@@ -365,9 +423,39 @@ describe("cancellation and timeout before sending", () => {
     caller.abort();
     await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
     const error = await late;
-    expect(error).toMatchObject({ kind: "timeout", retryable: true, timeoutMs: 20 });
+    expect(error).toMatchObject({
+      kind: "timeout",
+      retryable: true,
+      code: "before_send_timeout",
+      timeoutMs: 20,
+    });
+    expect(error.userMessage).toContain("Запрос не отправлен");
     expect(error.uiDiagnostic).toContain("before sending the request");
-    pending.resolve(undefined as never);
+    pending.resolve(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when the rule installation outlasts cancellation or timeout", async () => {
+    const pending = Promise.withResolvers<undefined>();
+    api.declarativeNetRequest.updateSessionRules.mockReturnValue(pending.promise);
+    const caller = new AbortController();
+    const ext = transport();
+    const cancelled = ext.send(submission(), caller.signal);
+    const late = failureOf(ext.send(submission({ timeoutMs: 20 })));
+    caller.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    const error = await late;
+    expect(error).toMatchObject({
+      kind: "timeout",
+      retryable: true,
+      code: "before_send_timeout",
+      timeoutMs: 20,
+    });
+    expect(error.userMessage).toContain("Запрос не отправлен");
+    expect(error.uiDiagnostic).toContain("before sending the request");
+    pending.resolve(undefined);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -386,10 +474,12 @@ describe("cancellation and timeout before sending", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("does not start for an already aborted signal", async () => {
+  it("does not call browser APIs for an already aborted signal", async () => {
     await expect(transport().send(submission(), AbortSignal.abort())).rejects.toMatchObject({
       name: "AbortError",
     });
+    expect(api.permissions.contains).not.toHaveBeenCalled();
+    expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -416,6 +506,7 @@ describe("failures", () => {
     await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
     const error = await failureOf(transport().send(submission({ timeoutMs: 20 })));
     expect(error).toMatchObject({ kind: "timeout", retryable: true, timeoutMs: 20 });
+    expect(error.code).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -435,23 +526,53 @@ describe("failures", () => {
     expect(everythingIn(error)).not.toContain(SID);
   });
 
-  it("keeps credentials out of errors and writes no logs", async () => {
+  it("keeps credentials out of errors in raw, percent and form encodings and writes no logs", async () => {
     const logs = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
       vi.spyOn(console, level),
     );
-    const url = `${JUDGE}/cgi-bin/new-client?SID=${SID}#EJSID=${EJSID}`;
+    const formPassword = new URLSearchParams([["v", PASSWORD]]).toString().slice(2);
+    const token = "tok en+1";
+    const cookie = "session=secret-cookie-val";
+    const authorization = "Basic dXNlcjpwYXNz";
+    const url = `${JUDGE}/cgi-bin/new-client?SID=${SID}&token=${encodeURIComponent(token)}#EJSID=${EJSID}`;
     fetchMock.mockRejectedValue(
-      new TypeError(`Cannot load ${url}: ${PASSWORD} ${encodeURIComponent(PASSWORD)} ${EJSID}`),
+      new TypeError(
+        `Cannot load ${url}: ${PASSWORD} ${encodeURIComponent(PASSWORD)} ${formPassword} ${EJSID} ${token} ${cookie} ${authorization}`,
+      ),
     );
-    const error = await failureOf(transport().send(submission({ url })));
+    const error = await failureOf(
+      transport().send(
+        submission({ url, headers: { Cookie: cookie, Authorization: authorization } }),
+      ),
+    );
     const exposed = everythingIn(error);
     expect(exposed).toContain(`Cannot load ${JUDGE}/cgi-bin/new-client`);
-    for (const secret of [SID, EJSID, PASSWORD, encodeURIComponent(PASSWORD)]) {
+    for (const secret of [
+      SID,
+      EJSID,
+      PASSWORD,
+      encodeURIComponent(PASSWORD),
+      formPassword,
+      token,
+      cookie,
+      authorization,
+    ]) {
       expect(exposed).not.toContain(secret);
     }
     for (const log of logs) {
       expect(log).not.toHaveBeenCalled();
     }
+  });
+
+  it("handles lone surrogates in secret headers without throwing URIError", async () => {
+    const malformed = "bad-\ud800-token";
+    fetchMock.mockRejectedValue(new TypeError(`Network reset: ${malformed}`));
+    const error = await failureOf(
+      transport().send(submission({ headers: { Authorization: malformed } })),
+    );
+    expect(error.kind).toBe("offline");
+    expect(error.uiDiagnostic).toContain("Network reset:");
+    expect(everythingIn(error)).not.toContain(malformed);
   });
 });
 

@@ -125,6 +125,9 @@ const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 function canRetry(action: string, error: ProviderError, shouldRetryRead: boolean): boolean {
   const isLost = error.kind === "offline" || error.kind === "timeout";
   if (isSubmission(action)) {
+    if (error.code === "before_send_timeout") {
+      return false;
+    }
     if (isLost || error.cause === "invalid reply") {
       throw providerError(
         { kind: "submitOutcomeUnknown", retryable: false },
