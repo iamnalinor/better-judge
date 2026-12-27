@@ -135,6 +135,12 @@ export function createHseAdapter({
       listener();
     }
   };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
   const titles = createStreams(reporting, notify);
   const groups = createGroupCache(reporting, notify);
   const adapter = {
@@ -149,16 +155,11 @@ export function createHseAdapter({
         return displaySession(session);
       }
       const loadGroup = () => groups.get(context, candidates);
-      return displaySession(session, decorateHomework({ session, loadGroup, logger }));
+      return displaySession(session, decorateHomework({ session, loadGroup, logger, subscribe }));
     },
   } satisfies SiteAdapter;
   return Object.assign(adapter, {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe,
     stream: titles.get,
     loadTitle: async (
       { instance, contestId }: ContestRef,

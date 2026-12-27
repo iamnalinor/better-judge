@@ -19,6 +19,7 @@ import { computeBackoffDelay } from "../../app/connection-backoff.ts";
 import { useActiveUser, useContestApp } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { CATALOG_FRESH_MS, type CatalogSeed, shareCatalogSeed } from "../parts/catalog-seed.ts";
+import { usePublicationVersion } from "../parts/session-query-context.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 
 type Preview = {
@@ -176,13 +177,18 @@ const loadPreview = async (
   };
 };
 
-const selectVariant = (data: UnfilteredPreview, namedVariant?: readonly ProblemId[]): Preview => {
+const selectVariant = (
+  data: UnfilteredPreview,
+  publication: ContestSession["publication"],
+  namedVariant?: readonly ProblemId[],
+): Preview => {
+  const deadlines = publication?.selectDeadlines(data.deadlines) ?? data.deadlines;
   const problems = variantProblems(data.status.problems, namedVariant ?? data.variant);
   const visible = new Set(problems.map(({ id }) => id));
   return {
     status: { ...data.status, problems },
     runs: data.runs?.filter((run) => visible.has(run.problemId)),
-    deadlines: data.deadlines.filter(
+    deadlines: deadlines.filter(
       (note) => note.problemId === undefined || visible.has(note.problemId),
     ),
   };
@@ -226,26 +232,12 @@ export const useAccountPreviews = (
 ): ReadonlyMap<string, ContestPreview> => {
   const app = useContestApp();
   const name = useActiveUser();
-  const schedule = useMemo(() => previewQueue(), []);
-  const queries = useQueries({
-    queries:
-      user === undefined
-        ? []
-        : contests.map(({ ref }) => ({
-            queryKey: contestQueryKeys.catalogPreview(ref, user.id),
-            retry: false,
-            staleTime: CATALOG_FRESH_MS,
-            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> => {
-              const preview = await schedule(
-                async () => await loadAccountPreview(app, { ref, user }, signal),
-              );
-              shareCatalogSeed(app, { ref, userId: user.id }, preview);
-              return preview;
-            },
-          })),
-  });
+  const queries = usePreviewQueries(contests, user);
+  const publications = contests.map(({ ref }) => app.getSession(ref, user?.id)?.publication);
+  const publication = publications.find((item) => item !== undefined);
+  const revision = usePublicationVersion(publication);
   // Earlier rows can finish before another contest supplies the same account's name.
-  // Reapply just the variant, using the initially loaded problems and runs.
+  // Reuse the status, runs and native deadlines across publication updates.
   const refinements = useQueries({
     queries: contests.map(({ ref }, index) => {
       const data = queries[index]?.data;
@@ -255,14 +247,19 @@ export const useAccountPreviews = (
           user?.id ?? "",
           "catalogVariant",
           name?.displayName ?? "",
+          revision,
         ],
-        enabled: user !== undefined && hasName(name) && data?.requiresName === true,
+        enabled:
+          user !== undefined &&
+          hasName(name) &&
+          data !== undefined &&
+          (data.requiresName || revision !== undefined),
         staleTime: CATALOG_FRESH_MS,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const variant = await app.runWithSession(
             ref,
             async (session, sig) => await session.variant?.load(sig, data?.status.problems),
-            { signal },
+            { signal, source: publication === undefined ? "judge" : "publication" },
           );
           return variant ?? null;
         },
@@ -280,7 +277,7 @@ export const useAccountPreviews = (
         query.data === undefined ||
         (query.data.requiresName && hasName(name) && variant?.isPending === true)
           ? undefined
-          : selectVariant(query.data, variant?.data ?? undefined);
+          : selectVariant(query.data, publications[index], variant?.data ?? undefined);
       return [
         [
           ref.contestId,
@@ -294,4 +291,26 @@ export const useAccountPreviews = (
       ];
     }),
   );
+};
+
+const usePreviewQueries = (contests: readonly ContestSummary[], user: undefined | UserIdentity) => {
+  const app = useContestApp();
+  const schedule = useMemo(() => previewQueue(), []);
+  return useQueries({
+    queries:
+      user === undefined
+        ? []
+        : contests.map(({ ref }) => ({
+            queryKey: contestQueryKeys.catalogPreview(ref, user.id),
+            retry: false,
+            staleTime: CATALOG_FRESH_MS,
+            queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UnfilteredPreview> => {
+              const preview = await schedule(
+                async () => await loadAccountPreview(app, { ref, user }, signal),
+              );
+              shareCatalogSeed(app, { ref, userId: user.id }, preview);
+              return preview;
+            },
+          })),
+  });
 };

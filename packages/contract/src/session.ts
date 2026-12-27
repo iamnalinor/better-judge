@@ -117,6 +117,15 @@ export type ContestSession = {
     ]
   ) => Promise<Uint8Array>;
   readonly logout: Load<void>;
+  /** A separate, shared source for the variant, results and fallback deadlines. */
+  readonly publication?: {
+    readonly subscribe: (listener: () => void) => () => void;
+    readonly snapshot: () =>
+      | { readonly version: number; readonly publishedVersion: number }
+      | undefined;
+    readonly selectDeadlines: (loaded: readonly DeadlineNote[]) => readonly DeadlineNote[];
+    readonly retry: () => Promise<void>;
+  };
   readonly standings?: StandingsFeature;
   readonly customRun?: CustomRunFeature;
   readonly clars?: ClarsFeature;

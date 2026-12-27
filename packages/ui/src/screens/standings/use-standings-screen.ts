@@ -1,6 +1,7 @@
 import {
   type ContestRef,
   hasDeferredDiscovery,
+  isProviderError,
   type ProblemId,
   type Standings,
 } from "@better-judge/contract";
@@ -53,10 +54,23 @@ type FailedQuery = {
 const toFailedQuery = (
   failure: undefined | { readonly error: unknown },
   query: { readonly isFetching: boolean; readonly refetch: () => Promise<unknown> },
+  retry?: () => Promise<void>,
 ): FailedQuery | undefined =>
   failure === undefined
     ? undefined
-    : { error: failure.error, isRetrying: query.isFetching, refetch: query.refetch };
+    : {
+        error: failure.error,
+        isRetrying: query.isFetching,
+        refetch: async () => {
+          if (
+            isProviderError(failure.error) &&
+            failure.error.requestDiagnostic?.source === "publication"
+          ) {
+            await retry?.();
+          }
+          await query.refetch();
+        },
+      };
 
 type StandingsScreen = {
   readonly hasSession: boolean;
@@ -68,6 +82,7 @@ type StandingsScreen = {
 };
 
 export const useStandingsScreen = (contestRef: ContestRef): StandingsScreen => {
+  const publication = useSession(contestRef)?.publication;
   const prerequisites = useStandingsAvailabilityState(contestRef);
   const { availability, status, hasSession, hasTable, isPending } = prerequisites;
   const canLoadTable = canReadTable(prerequisites);
@@ -75,9 +90,9 @@ export const useStandingsScreen = (contestRef: ContestRef): StandingsScreen => {
   const standings = useStandingsQuery(tableRef, status.data?.problems);
   const variant = useVariantQuery(tableRef);
   const failedQuery = [
-    toFailedQuery(useRetainedFailure(availability), availability),
+    toFailedQuery(useRetainedFailure(availability), availability, publication?.retry),
     toFailedQuery(useRetainedFailure(status), status),
-    toFailedQuery(useRetainedFailure(standings), standings),
+    toFailedQuery(useRetainedFailure(standings), standings, publication?.retry),
   ].find((query) => query !== undefined);
   const isLoading = !hasSession || isPending || isWaiting(standings, canLoadTable);
   return {

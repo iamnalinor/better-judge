@@ -38,6 +38,7 @@ type HomeworkSource = {
   readonly session: ContestSession;
   readonly loadGroup: () => SessionGroup | undefined;
   readonly logger: AdapterLogger;
+  readonly subscribe: (listener: () => void) => () => void;
 };
 
 const standingsFeature = ({ session, loadGroup }: HomeworkSource): StandingsFeature => {
@@ -81,9 +82,29 @@ const publishedDeadline = (
     : [{ ...deadline({ at }), publication: { confirmedAt, stale: isStale } }];
 };
 
+const publication = ({
+  session,
+  loadGroup,
+  subscribe,
+}: HomeworkSource): NonNullable<ContestSession["publication"]> => ({
+  subscribe,
+  snapshot: () => loadGroup()?.snapshot(),
+  retry: async () => {
+    await loadGroup()?.read(undefined, true);
+  },
+  selectDeadlines: (loaded) => {
+    if (loaded.some((note) => note.publication === undefined)) {
+      return loaded;
+    }
+    const state = loadGroup()?.snapshot();
+    const entry = state?.value?.homeworks.find((item) => item.contestId === session.ref.contestId);
+    return publishedDeadline(entry, state?.error !== undefined);
+  },
+});
+
 export function decorateHomework(
   source: HomeworkSource,
-): Required<Pick<ContestSession, "deadlines" | "standings" | "variant">> {
+): Required<Pick<ContestSession, "deadlines" | "publication" | "standings" | "variant">> {
   const { session, loadGroup, logger } = source;
   const homework = async (signal?: AbortSignal) => {
     const state = await loadGroup()?.read(signal);
@@ -97,6 +118,7 @@ export function decorateHomework(
 
   return {
     standings: standingsFeature(source),
+    publication: publication(source),
     variant: {
       load: async (signal, knownProblems) => {
         const [entry, problems] = await Promise.all([
