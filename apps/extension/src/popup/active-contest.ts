@@ -1,16 +1,8 @@
 import type { JudgeAddress } from "../domain/judge-address.ts";
-import type { Intent } from "../storage/connection-intent.ts";
+import type { ActivePage } from "../domain/page-report.ts";
+import {type DetectionApi,detectPage} from "../detect-page.ts";
 
-import { type ActivePage, parsePageReport } from "../domain/page-report.ts";
-import { checkInjection, type Injections } from "../injection-result.ts";
-
-export type ActiveTabApi = {
-  readonly scripting: {
-    readonly executeScript: (injection: {
-      files: string[];
-      target: { tabId: number };
-    }) => Promise<Injections>;
-  };
+export type ActiveTabApi = DetectionApi & {
   readonly tabs: {
     readonly query: (query: { active: boolean; currentWindow: boolean }) => Promise<
       readonly {
@@ -22,35 +14,8 @@ export type ActiveTabApi = {
   };
 };
 
-const detectPage = async (
-  api: Pick<ActiveTabApi, "scripting">,
-  tabId: number,
-): Promise<ActivePage> => {
-  const injection = checkInjection(
-    await api.scripting.executeScript({
-      files: ["/detect.js"],
-      target: { tabId },
-    }),
-  );
-  if (injection === null || injection === undefined) {
-    return { kind: "system" };
-  }
-  const page = parsePageReport(injection.result, tabId);
-  return page.kind === "contest" && injection.documentId !== undefined
-    ? { ...page, documentId: injection.documentId }
-    : page;
-};
-
-export const detectContest = async (
-  api: Pick<ActiveTabApi, "scripting">,
-  tabId: number,
-): Promise<Extract<ActivePage, { kind: "contest" }> | undefined> => {
-  const page = await detectPage(api, tabId);
-  return page.kind === "contest" ? page : undefined;
-};
-
 export type FoundPage = Extract<ActivePage, { kind: "contest" }> &
-  Intent & { readonly originalPath: string };
+  { readonly originalPath: string };
 export type PopupPage = Exclude<ActivePage, { kind: "contest" }> | FoundPage;
 
 const isRestricted = (url: URL): boolean =>
@@ -97,6 +62,6 @@ export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
   }
   const page = await (source === null ? hiddenPage(api, tab.id) : detectPage(api, tab.id));
   return page.kind === "contest"
-    ? { ...page, tabId: tab.id, originalPath: originalPathFor(source, page.address) }
+    ? { ...page, originalPath: originalPathFor(source, page.address) }
     : page;
 };

@@ -2,29 +2,19 @@ import { browser } from "@wxt-dev/browser";
 
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import { appSearch } from "../domain/app-address.ts";
+import type { TabTarget } from "../domain/page-report.ts";
+import { sendTabCommand } from "../tab-command.ts";
 import { askBackground } from "../domain/ask-background.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
-import { RETURN_MESSAGE } from "../domain/messages.ts";
-import { type Intent, saveIntent } from "../storage/connection-intent.ts";
+import { saveIntent } from "../storage/connection-intent.ts";
 
-/** Request the very document inspected by the popup. */
-export const askToReplaceTab = async ({ tabId, documentId, address }: Intent): Promise<void> => {
-  await askBackground({
-    type: "open-app",
-    tabId,
-    search: appSearch(address),
-    ...(documentId !== undefined && { documentId }),
-  });
+export const askToReplaceTab = async (target: TabTarget): Promise<void> => {
+  await sendTabCommand(browser,target,"replace");
   window.close();
 };
 
-/** Brings back the page that Better Judge has replaced. */
-export const returnToSite = async (tabId: number): Promise<void> => {
-  const answer: unknown = await browser.tabs.sendMessage(tabId, RETURN_MESSAGE);
-  if (answer !== true) {
-    throw new Error(`tabs.sendMessage(return-to-site): ${String(answer)}`);
-  }
+export const returnToSite = async (target: TabTarget): Promise<void> => {
+  await sendTabCommand(browser,target,"return-to-site");
   window.close();
 };
 
@@ -40,7 +30,7 @@ export const openSettings = async (): Promise<void> => {
 
 /** Start the write in the same click. The background observes both the write and the grant. */
 export const finishConnection = async (
-  intent: Intent,
+  intent: TabTarget,
   decision: Promise<AccessDecision>,
 ): Promise<AccessDecision> => {
   const saved = saveIntent(browser, intent);

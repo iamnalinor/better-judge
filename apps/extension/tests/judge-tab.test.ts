@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { appSearch } from "../src/domain/app-address.ts";
-import { RETURN_MESSAGE } from "../src/domain/messages.ts";
+import { pageState } from "../src/page/document-state.ts";
 import { createReturnUrl, handleTabMessage, offerApp } from "../src/page/judge-tab.ts";
 import { returnToSite } from "../src/popup/open-pages.ts";
 
@@ -16,7 +16,8 @@ vi.mock("@wxt-dev/browser", () => ({
 }));
 
 const address = { instance: { origin: location.origin, entryPath: "/new-client" }, contestId: "7" };
-const message = { type: "replace", search: appSearch(address) };
+const target = { tabId:12, address, token:pageState.token };
+const message = { token:pageState.token, type: "replace", search: appSearch(address) };
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -53,12 +54,12 @@ test("the popup closes only after the tab restores the original address and reco
         handleTabMessage(data, {}, resolve);
       }),
   );
-  await returnToSite(12);
-  expect(hasSent).toHaveBeenCalledWith(12, RETURN_MESSAGE);
+  await returnToSite(target);
+  expect(hasSent).toHaveBeenCalledWith(12, {...message,type:"return-to-site"}, {frameId:0});
   expect(location.href).toBe(location.origin + original);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBe("1");
-  await expect(returnToSite(12)).rejects.toThrow("return-to-site");
+  await expect(returnToSite(target)).rejects.toThrow("return-to-site");
   expect(close).toHaveBeenCalledOnce();
 });
 
@@ -72,6 +73,21 @@ test("return follows the current contest and uses the front page after reloading
   document.body.textContent = "Invalid contest";
   history.replaceState(null, "", "/new-client#/");
   expect(createReturnUrl({ instance })()).toBe(`${location.origin}/#better-judge-return`);
+});
+
+test("stale popup commands cannot open a reload or close another contest", () => {
+  history.replaceState(null,"","/new-client?contest_id=7");
+  const reply = vi.fn();
+  handleTabMessage({...message,token:"old"}, {}, reply);
+  expect(reply).toHaveBeenLastCalledWith(false);
+  handleTabMessage(message,{}, reply);
+  history.replaceState(history.state,"","#/contests/9");
+  handleTabMessage({...message,type:"return-to-site"}, {}, reply);
+  expect(reply).toHaveBeenLastCalledWith(false);
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  history.replaceState(history.state,"","#/contests/7");
+  handleTabMessage({...message,type:"return-to-site"}, {}, reply);
+  expect(reply).toHaveBeenLastCalledWith(true);
 });
 
 test("a late banner cannot cover the app and revocation restores the site without a banner", async () => {

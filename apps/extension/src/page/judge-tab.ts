@@ -7,14 +7,14 @@ import { appSearch } from "../domain/app-address.ts";
 import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
-import { isRecord, isReturnMessage, isTakeLoginMessage } from "../domain/messages.ts";
+import { isRecord, isTakeLoginMessage } from "../domain/messages.ts";
 import { reportFailure } from "../domain/diagnostic.ts";
 import { hasStayed } from "./view.ts";
 import { originalPageUrl, RECOVER_HASH, sitePageUrl } from "../domain/original-page.ts";
 import { showBanner } from "./banner.ts";
 import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
 import { createHandover } from "./login-handover.ts";
-import { isReplaced } from "./document-state.ts";
+import { isReplaced, pageState } from "./document-state.ts";
 import { coverPage, type PageCover } from "./page-cover.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
@@ -195,12 +195,17 @@ const revoke = (): void => {
 };
 
 /** Re-read the actual document, even when the browser can pin a message to its documentId. */
-const hasReplaced = (search: unknown): boolean => {
+const applyCommand = (search: unknown, shouldReturn: boolean): boolean => {
   const address = readJudgePage(document, location.href, tabMemory, isReplaced())?.address;
   if (address === undefined || appSearch(address) !== search || lifetime.signal.aborted) {
     return false;
   }
-  if (!isReplaced()) {
+  if (shouldReturn) {
+    if (!isReplaced() || tab.leave === undefined) {
+      return false;
+    }
+    tab.leave();
+  } else if (!isReplaced()) {
     openWithForm(address);
   }
   return true;
@@ -211,19 +216,13 @@ export const handleTabMessage = (
   _sender: unknown,
   respond: (isDone: boolean) => void,
 ): void => {
-  if (isReturnMessage(message)) {
-    const restore = tab.leave;
-    restore?.();
-    respond(restore !== undefined);
-    return;
-  }
   if (!isRecord(message)) {
     return;
   }
   if (message["type"] === "revoke" && message["pattern"] === hostPattern(location)) {
     revoke();
     respond(true);
-  } else if (message["type"] === "replace") {
-    respond(hasReplaced(message["search"]));
+  } else if (message["type"] === "replace" || message["type"] === "return-to-site") {
+    respond(message["token"] === pageState.token && applyCommand(message["search"], message["type"] === "return-to-site"));
   }
 };

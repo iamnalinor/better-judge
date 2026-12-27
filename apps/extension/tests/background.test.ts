@@ -190,14 +190,6 @@ describe("messages", () => {
     expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
   });
 
-  test("the popup replaces the page of its tab", async () => {
-    const { api, injected } = start();
-    expect(
-      await send(api, { type: "open-app", tabId: TAB.id, search: appSearch(address) }),
-    ).toEqual([[true]]);
-    expect(injected).toEqual(replaced);
-  });
-
   test.each([
     ["a page of the judge", { url: TAB.url }],
     ["an extension with a similar address", { url: `${EXTENSION_URL}-evil/popup.html` }],
@@ -275,7 +267,7 @@ test("waits for the inspected document to acknowledge the connection", async () 
   expect(session.size).toBe(0);
   expect(delivery).toHaveBeenCalledExactlyOnceWith(
     TAB.id,
-    { type: "replace", search: appSearch(address) },
+    { type: "replace", token:"doc", search: appSearch(address) },
     { documentId: "first" },
   );
 });

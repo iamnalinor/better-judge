@@ -14,7 +14,6 @@ type Actions = {
     request: { type: "take-login"; search: string; nonce: string },
   ) => Promise<unknown>;
   readonly finishConnection: (requestId: string) => Promise<void>;
-  readonly replaceInTab: (message: Extract<ParsedMessage, { type: "open-app" }>) => Promise<void>;
   readonly changeSetting: (
     message: Extract<ParsedMessage, { type: "first-sign-in" | "setting" }>,
   ) => Promise<void>;
@@ -82,10 +81,6 @@ export const createAnswer = (
       }
       case "finish-connection": {
         await actions.finishConnection(message.requestId);
-        return true;
-      }
-      case "open-app": {
-        await actions.replaceInTab(message);
         return true;
       }
     }

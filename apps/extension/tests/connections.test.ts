@@ -69,7 +69,7 @@ test.each([
     const state = start();
     state.tabs.push(TAB);
     await saveIntent(state.api, {
-      address: expected,
+      address: expected, token:"doc",
       tabId: TAB.id,
       ...(documentId !== undefined && { documentId }),
     });
@@ -128,9 +128,25 @@ test("never checks access for an insecure tab or a stored insecure address", asy
   const hasAccess = vi.spyOn(api.permissions, "contains");
   tabs.push({ id: 1, url: TAB.url.replace("https:", "http:") });
   const instance = { ...address.instance, origin: "http://judge.example" };
-  await saveIntent(api, { address: { instance }, tabId: 1 });
+  await saveIntent(api, { address: { instance }, tabId: 1, token:"doc" });
   api.runtime.onStartup.emit();
   await settle();
   expect(hasAccess).not.toHaveBeenCalled();
   expect(session.size).toBe(0);
+});
+
+test("an identical reload without documentId cannot receive an old request", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  await saveIntent(state.api, {...intent,token:"old"});
+  await grant(state);
+  expect(replacedTabs(state)).toEqual([]);
+});
+
+test("injection targets the inspected document", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  await saveIntent(state.api, {...intent,documentId:"first"});
+  await grant(state);
+  expect(state.api.scripting.executeScript).toHaveBeenCalledWith({files:["/page.js"],target:{tabId:TAB.id,documentIds:["first"]}});
 });

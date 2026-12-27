@@ -8,7 +8,7 @@ import { type Answer, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
-import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
+import { type ConnectionApi, createConnections } from "./connections.ts";
 import { hasAccess, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 
@@ -194,9 +194,6 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
         // The document may have gone away. Never include a form reply in diagnostics.
         return false;
       }
-    },
-    replaceInTab: async (message) => {
-      await replaceInTab(api, message);
     },
     changeSetting: async (change) => {
       const { pattern } = change;

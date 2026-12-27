@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { pageState } from "../src/page/document-state.ts";
 import { hostPattern } from "../src/domain/judge-address.ts";
 
 type Message = (message: unknown, sender: object, respond: (isDone: boolean) => void) => void;
@@ -95,7 +96,7 @@ test("returning in another document also releases the restored frame", async () 
   const {handleTabMessage} = await import("../src/page/judge-tab.ts");
   const {appSearch} = await import("../src/domain/app-address.ts");
   const search = appSearch({instance:{origin:location.origin,entryPath:"/new-client"},contestId:"7"});
-  handleTabMessage({type:"replace",search},{},vi.fn());
+  handleTabMessage({type:"replace", token:pageState.token, search},{},vi.fn());
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   sessionStorage.setItem("better-judge:stay","1");
   sendMessage.mockResolvedValue(true);

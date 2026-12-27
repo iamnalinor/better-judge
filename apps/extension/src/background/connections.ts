@@ -1,14 +1,14 @@
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
-import type { TabTarget } from "../domain/messages.ts";
+import type { TabTarget } from "../domain/page-report.ts";
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
 import { appSearch } from "../domain/app-address.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { checkInjection } from "../injection-result.ts";
-import { detectContest } from "../popup/active-contest.ts";
+import { detectPage } from "../detect-page.ts";
+import { sendTabCommand } from "../tab-command.ts";
 import {
-  type Intent,
   INTENT_TTL_MS,
   type IntentStorage,
   readIntents,
@@ -23,38 +23,27 @@ export type ConnectionApi = OpenTabsApi &
     };
   };
 
-export const replaceInTab = async (
-  api: OpenTabsApi,
-  { tabId, documentId, search }: TabTarget & { search: string },
-): Promise<void> => {
-  const options = documentId === undefined ? {} : { documentId };
-  const result = await api.tabs.sendMessage(tabId, { type: "replace", search }, options);
-  if (result !== true) {
-    throw new Error(`tabs.sendMessage(replace): ${String(result)}`);
-  }
-};
-
 /** Recheck the whole server path and contest. A new page on the same origin is not enough. */
 const hasConnected = async (
   api: ConnectionApi,
-  { address, tabId, documentId }: Intent,
+  { address, tabId, documentId, token }: TabTarget,
 ): Promise<boolean> => {
   const { url = "" } = await api.tabs.get(tabId);
   if (URL.parse(url)?.origin !== address.instance.origin) {
     return false;
   }
-  const current = await detectContest(api, tabId);
+  const current = await detectPage(api, tabId);
   const search = appSearch(address);
   if (
-    current === undefined ||
+    current.kind !== "contest" || current.token !== token ||
     appSearch(current.address) !== search ||
     (documentId !== undefined && current.documentId !== documentId)
   ) {
     return false;
   }
   // A grant can be newer than the page. Wait for this listener only.
-  checkInjection(await api.scripting.executeScript({ files: [PAGE_FILE], target: { tabId } }));
-  await replaceInTab(api, { ...current, search });
+  checkInjection(await api.scripting.executeScript({ files: [PAGE_FILE], target: { tabId, ...(documentId !== undefined && {documentIds:[documentId]}) } }));
+  await sendTabCommand(api,current,"replace");
   return true;
 };
 
@@ -62,7 +51,7 @@ const hasConnected = async (
 export const createConnections = (api: ConnectionApi, report: (error: unknown) => void) => {
   type Receipt = { readonly expires: number; readonly error?: string };
   const receipts = new Map<string, Receipt>();
-  const process = async (intent: Intent & { key: string }, opened: Set<string>): Promise<void> => {
+  const process = async (intent: TabTarget & { key: string }, opened: Set<string>): Promise<void> => {
     const { address, key, tabId } = intent;
     const target = JSON.stringify([tabId, intent.documentId, appSearch(address)]);
     const expires = Date.now() + INTENT_TTL_MS;

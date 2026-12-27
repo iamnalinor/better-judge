@@ -4,7 +4,7 @@ import type { PageReport } from "../domain/page-report.ts";
 
 import { appSearch } from "../domain/app-address.ts";
 import { readJudgePage, readJuryPage } from "../page/judge-page.ts";
-import { isReplaced } from "../page/document-state.ts";
+import { isReplaced, pageState } from "../page/document-state.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 
 /** The popup runs this file in the active tab and gets its result. */
@@ -15,7 +15,7 @@ export default defineUnlistedScript((): PageReport => {
   if (contest !== undefined) {
     return {
       kind: "contest",
-      isReplaced: active,
+      isReplaced: active, token:pageState.token,
       name: contest.name,
       search: appSearch(contest.address),
     };

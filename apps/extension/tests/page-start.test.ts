@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { appSearch } from "../src/domain/app-address.ts";
+import { pageState } from "../src/page/document-state.ts";
 import { hostPattern } from "../src/domain/judge-address.ts";
 import * as original from "../src/domain/original-page.ts";
 import page from "../src/entrypoints/page.ts";
@@ -63,7 +64,7 @@ test("a late injection on grant keeps the short address until the popup replaces
     contestId: "7",
   });
   const reply = vi.fn();
-  handleTabMessage({ type: "replace", search }, {}, reply);
+  handleTabMessage({ type: "replace", token:pageState.token, search }, {}, reply);
   expect(reply).toHaveBeenCalledWith(true);
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
@@ -91,7 +92,7 @@ test("reinjection replaces the previous extension's frame but preserves a live o
   await page.main();
   expect(document.querySelector("better-judge-app")).toBe(live);
   const respond = vi.fn<(isDone: boolean) => void>();
-  handleTabMessage({ type: "return-to-site" }, {}, respond);
+  handleTabMessage({ type: "return-to-site", token:pageState.token, search:appSearch({instance:{origin:location.origin,entryPath:"/new-client"},contestId:"7"}) }, {}, respond);
   expect(respond).toHaveBeenCalledWith(true);
   expect(document.title).toBe("Original");
   expect(document.documentElement.style.visibility).toBe("");

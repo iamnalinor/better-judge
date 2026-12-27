@@ -91,7 +91,7 @@ export const ContestFound = ({
   readonly page: FoundPage;
   readonly retry: () => void;
 }) => {
-  const { address, name, tabId, isReplaced } = page;
+  const { address, name, isReplaced } = page;
   const run = useBrowserOperation();
   const access = useHostAccess(address.instance);
   if (access === "checking") {
@@ -120,7 +120,11 @@ export const ContestFound = ({
       <Button
         className="w-full"
         onClick={async () => {
-          await run("open-app", isReplaced ? returnToSite(tabId) : askToReplaceTab(page));
+          if (isReplaced) {
+            await run("return-to-site",returnToSite(page));
+          } else {
+            await run("open-app",askToReplaceTab(page));
+          }
         }}
         variant={isReplaced ? "secondary" : "primary"}
       >

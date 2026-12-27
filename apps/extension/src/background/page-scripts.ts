@@ -17,7 +17,6 @@ type RegisteredScript = {
 
 export type RegistrationApi = {
   readonly permissions: {
-    readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
     readonly getAll: () => Promise<{ origins?: string[] | undefined }>;
   };
   readonly scripting: {

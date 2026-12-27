@@ -3,7 +3,7 @@ import { isInsecureUrl } from "@better-judge/transport-ext";
 import { hostPattern, judgeInstance } from "../domain/judge-address.ts";
 import { checkInjection, type Injections } from "../injection-result.ts";
 
-type Target = { readonly tabId: number };
+type Target = { readonly tabId: number; readonly documentIds?: string[] };
 type Tab = {
   readonly discarded?: boolean | undefined;
   readonly id?: number | undefined;
