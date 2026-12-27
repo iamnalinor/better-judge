@@ -64,6 +64,35 @@ async function stored(file: string): Promise<Uint8Array | undefined> {
   }
 }
 
+/** Verifies that the pinned release archive is already cached with the expected SHA-256, without downloading. */
+export async function verifyCachedArchive(
+  release: Release = WASI_SDK_33,
+  cache: string = cacheDirectory(),
+): Promise<string> {
+  const file = path.join(cache, release.archive);
+  let size: number;
+  try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The name is the pinned release archive.
+    ({ size } = await stat(file));
+  } catch (error) {
+    throw new Error(
+      `Missing cached ${release.archive} in ${cache}. Run: bun run --cwd apps/extension assets`,
+      { cause: error },
+    );
+  }
+  if (size > MAX_ARCHIVE) {
+    throw new Error(`Cached ${release.archive} in ${cache} exceeds 160 MiB (${size} bytes)`);
+  }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- The name is the pinned release archive.
+  const actual = digest(await readFile(file));
+  if (actual !== release.sha256) {
+    throw new Error(
+      `SHA-256 mismatch for cached ${release.archive} in ${cache}: expected ${release.sha256}, found ${actual}`,
+    );
+  }
+  return file;
+}
+
 async function download(release: Release, fetcher: Fetch): Promise<Uint8Array> {
   const response = await fetcher(releaseUrl(release), {
     signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT),

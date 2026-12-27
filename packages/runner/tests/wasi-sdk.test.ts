@@ -11,6 +11,7 @@ import {
   cacheDirectory,
   cppRuntime,
   releaseUrl,
+  verifyCachedArchive,
   WASI_SDK_33,
 } from "../bin/wasi-sdk.ts";
 
@@ -187,6 +188,25 @@ describe("cached release archive", () => {
     await expect(attempt).rejects.toThrow(
       "does not match the published SHA-256 and cannot be replaced: getaddrinfo ENOTFOUND github.com",
     );
+  });
+  it("verifies only the pinned archive offline and ignores older cache files", async () => {
+    const directory = await cache();
+    const bytes = new Uint8Array(Buffer.alloc(2048, 7));
+    const pinned = release(bytes);
+    const target = path.join(directory, pinned.archive);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The directory was created by the test.
+    await writeFile(path.join(directory, "wasi-sysroot-32.0.tar.gz"), "stale");
+    await expect(verifyCachedArchive(pinned, directory)).rejects.toThrow(
+      `Missing cached ${pinned.archive}`,
+    );
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The directory was created by the test.
+    await writeFile(target, "corrupted");
+    await expect(verifyCachedArchive(pinned, directory)).rejects.toThrow(
+      `SHA-256 mismatch for cached ${pinned.archive}`,
+    );
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- The directory was created by the test.
+    await writeFile(target, bytes);
+    await expect(verifyCachedArchive(pinned, directory)).resolves.toBe(target);
   });
 });
 
