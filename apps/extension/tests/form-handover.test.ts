@@ -83,3 +83,26 @@ test("uses opacity when choosing a visible input", () => {
   });
   expect(readSignInForm(document)?.login).toBe("student");
 });
+
+test.each([
+  "#/login?next=%2Flogin%3Fnext%3D%252Fcontests%252F7%253FEJSID%253Dmarker",
+  "#/contests/7?tab=runs?SID=marker",
+  "#/contests/7?password=marker",
+])("the frame and tab only receive a public contest URL %#", async (hash) => {
+  history.replaceState(null, "", `/new-client?contest_id=7&SID=marker${hash}`);
+  const src = vi.spyOn(HTMLIFrameElement.prototype, "src", "set");
+  const attach = vi.spyOn(Element.prototype, "attachShadow");
+  await offerApp({
+    instance: { origin: location.origin, entryPath: "/new-client" },
+    contestId: "7",
+  });
+  const root: unknown = attach.mock.results[0]?.value;
+  if (!(root instanceof ShadowRoot)) {
+    throw new TypeError("Missing banner");
+  }
+  root.querySelector("button")?.click();
+  expect(src).toHaveBeenCalledExactlyOnceWith(
+    `about:blank?server=${location.origin}/new-client&contest=7`,
+  );
+  expect(location.href).toBe(`${location.origin}/new-client#/contests/7`);
+});
