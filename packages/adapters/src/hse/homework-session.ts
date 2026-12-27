@@ -43,11 +43,17 @@ type HomeworkSource = {
 
 const standingsFeature = ({ session, loadGroup }: HomeworkSource): StandingsFeature => {
   const publishedRows = async (signal?: AbortSignal) => {
-    const group = (await loadGroup()?.loadPublished(signal)) ?? null;
-    return (
-      group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId)
-        ?.publishedRows ?? []
-    );
+    const state = await loadGroup()?.read(signal);
+    const rows =
+      state?.value?.homeworks.find(({ contestId }) => contestId === session.ref.contestId)
+        ?.publishedRows ?? [];
+    if (
+      state?.error !== undefined &&
+      (state.publishedVersion !== state.version || rows.length === 0)
+    ) {
+      throw state.error;
+    }
+    return rows;
   };
   return {
     isAvailable: async (signal) => {
@@ -73,10 +79,11 @@ const deadline = ({ at, problemId }: Pick<DeadlineNote, "at" | "problemId">): De
 
 const publishedDeadline = (
   entry: ConfirmedGroup["homeworks"][number] | undefined,
-  isStale: boolean,
+  state: ReturnType<SessionGroup["snapshot"]> | undefined,
 ): readonly DeadlineNote[] => {
   const at = entry?.deadlineAt ?? null;
   const confirmedAt = entry?.deadlineConfirmedAt;
+  const isStale = state?.version !== state?.publishedVersion || entry?.deadlineStale === true;
   return at === null || confirmedAt === undefined
     ? []
     : [{ ...deadline({ at }), publication: { confirmedAt, stale: isStale } }];
@@ -98,7 +105,7 @@ const publication = ({
     }
     const state = loadGroup()?.snapshot();
     const entry = state?.value?.homeworks.find((item) => item.contestId === session.ref.contestId);
-    return publishedDeadline(entry, state?.error !== undefined);
+    return publishedDeadline(entry, state);
   },
 });
 
@@ -144,7 +151,7 @@ export function decorateHomework(
         ]);
         return native.length > 0
           ? native.map((note) => deadline(note))
-          : publishedDeadline(entry, loadGroup()?.snapshot().error !== undefined);
+          : publishedDeadline(entry, loadGroup()?.snapshot());
       },
     },
   };

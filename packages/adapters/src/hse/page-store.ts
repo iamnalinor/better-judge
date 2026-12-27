@@ -5,7 +5,7 @@ import { awaitWithSignal } from "./await-with-signal.ts";
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
-const serverLimit = (error: unknown, now: number) =>
+export const serverLimit = (error: unknown, now: number): number =>
   isProviderError(error) ? Math.max(error.retryAt ?? 0, now + (error.retryAfterMs ?? 0)) : 0;
 
 type Snapshot<T> = {
@@ -50,7 +50,7 @@ export function pageStore<T>(
       ...("value" in result && { value: result.value, confirmedAt: now }),
       error,
       version: snapshot.version + 1,
-      publishedVersion: error === undefined ? snapshot.version + 1 : snapshot.publishedVersion,
+      publishedVersion: "value" in result ? snapshot.version + 1 : snapshot.publishedVersion,
       nextAttemptAt: Math.max(now + (error === undefined ? HOUR : delay), retryAt),
     };
     delay = error === undefined ? MINUTE : Math.min(delay * 2, HOUR);

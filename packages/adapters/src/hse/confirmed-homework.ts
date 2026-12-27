@@ -1,6 +1,7 @@
 import type { GroupPage, Homework } from "./parse-group-page.ts";
 
 type Confirmed = Homework & {
+  readonly deadlineStale: boolean;
   readonly deadlineConfirmedAt: number | undefined;
   readonly variantConfirmedAt: number | undefined;
 };
@@ -13,15 +14,18 @@ export type ConfirmedGroup = {
 
 const hasPublishedDeadline = (entry: Homework) =>
   entry.deadlineAt !== null || entry.noDeadline === true;
+const previousNumbers = (old: Confirmed | undefined) => old?.problemNumbers ?? null;
+
 function reconcile(entry: Homework, old: Confirmed | undefined, now: number): Confirmed {
   const hasDeadline = hasPublishedDeadline(entry);
-  const hasVariant = entry.problemNumbers !== null;
+
   const deadlineConfirmedAt = hasDeadline ? now : old?.deadlineConfirmedAt;
-  const variantConfirmedAt = hasVariant ? now : old?.variantConfirmedAt;
+  const variantConfirmedAt = entry.problemNumbers === null ? old?.variantConfirmedAt : now;
   return {
     ...entry,
     deadlineAt: hasDeadline ? entry.deadlineAt : (old?.deadlineAt ?? null),
-    problemNumbers: entry.problemNumbers ?? old?.problemNumbers ?? null,
+    problemNumbers: entry.problemNumbers ?? previousNumbers(old),
+    deadlineStale: !hasDeadline,
     deadlineConfirmedAt,
     variantConfirmedAt,
   };
@@ -43,12 +47,11 @@ export function confirmGroup(
     return confirmed;
   });
   const isPartial =
+    old.size > 0 ||
     page.partial === true ||
     page.homeworks.some((entry) => !hasPublishedDeadline(entry) || entry.problemNumbers === null);
-  if (page.partial === true) {
-    for (const entry of old.values()) {
-      homeworks.push({ ...entry, publishedRows: [] });
-    }
+  for (const entry of old.values()) {
+    homeworks.push({ ...entry, deadlineStale: true, publishedRows: [] });
   }
   return { url, homeworks, partial: isPartial };
 }

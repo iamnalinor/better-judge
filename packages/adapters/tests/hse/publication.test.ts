@@ -18,15 +18,19 @@ const tab = (id: string, number: string, day = "12") => `
 
 const setup = () => {
   const page = { status: 200, html: tab("1", "7") + tab("2", "8"), retry: "" };
-  const send = vi.fn<AdapterContext["transport"]["send"]>(({ url }) =>
-    Promise.resolve({
-      status: page.status,
-      url,
-      headers: new Headers({ "Retry-After": page.retry }),
-      text: () => Promise.resolve(page.html),
-      bytes: vi.fn(),
-    }),
-  );
+  const send = vi.fn<AdapterContext["transport"]["send"]>().mockResolvedValue({
+    get status() {
+      return page.status;
+    },
+    url: instance.origin,
+    get headers() {
+      return new Headers({ "Retry-After": page.retry });
+    },
+    get text() {
+      return vi.fn<() => Promise<string>>().mockResolvedValue(page.html);
+    },
+    bytes: vi.fn<() => Promise<Uint8Array>>(),
+  });
   const context: AdapterContext = { instance, user, transport: { kind: "fetch", send } };
   const adapter = createHseAdapter({ testOrigin: instance.origin, logger: { warn: vi.fn() } });
   const session = (contestId: string, student = user) =>
@@ -139,4 +143,43 @@ test("clears an explicitly removed deadline and forgets a lost membership", asyn
   vi.setSystemTime(10_800_000);
   page.status = 503;
   expect(await variant()).toEqual(["7", "8"]);
+});
+
+test("a missing link cannot erase a previous assignment or spoil a confirmed neighbor", async () => {
+  const { page, session, variant } = setup();
+  await variant();
+  vi.setSystemTime(3_600_000);
+  page.html = tab("2", "7", "13");
+  expect(await variant()).toEqual(["7"]);
+  const freshness = async (id: string) => (await session(id).deadlines?.load())?.[0]?.publication;
+  expect(await freshness("1")).toEqual({
+    confirmedAt: 0,
+    stale: true,
+  });
+  expect(await freshness("2")).toEqual({
+    confirmedAt: 3_600_000,
+    stale: false,
+  });
+  expect(await session("2").standings?.isAvailable?.()).toBe(true);
+  await expect(session("1").standings?.isAvailable?.()).rejects.toMatchObject({ kind: "protocol" });
+});
+
+test("waits for the longest Retry-After across ambiguous group addresses", async () => {
+  const { send, session } = setup();
+  const view = session("1", { ...user, login: "hse26142" });
+  const failure = (retry: string) => ({
+    status: 503,
+    url: instance.origin,
+    headers: new Headers({ "Retry-After": retry }),
+    text: vi.fn<() => Promise<string>>(),
+    bytes: vi.fn<() => Promise<Uint8Array>>(),
+  });
+  send.mockResolvedValueOnce(failure("10")).mockResolvedValueOnce(failure("600"));
+  await view.variant?.load(undefined, problems);
+  vi.setSystemTime(60_000);
+  await view.publication?.retry();
+  expect(send).toHaveBeenCalledTimes(2);
+  vi.setSystemTime(600_000);
+  await view.variant?.load(undefined, problems);
+  expect(send).toHaveBeenCalledTimes(4);
 });

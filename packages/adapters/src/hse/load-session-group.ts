@@ -12,7 +12,7 @@ import {
   readPage,
   unrecognizedPage,
 } from "./page-request.ts";
-import { pageStore, type PageStore } from "./page-store.ts";
+import { pageStore, type PageStore, serverLimit } from "./page-store.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
 type GroupResult =
@@ -80,28 +80,30 @@ async function resolveGroup({
   describeError,
   logger,
 }: GroupLookup): Promise<GroupResult> {
-  const lookup = async (): Promise<GroupResult> => {
-    try {
-      const loaded = await Promise.all(
-        candidates.map(
-          async (group) =>
-            await readCandidatePage({
-              canIgnoreNotFound: candidates.length > 1,
-              context,
-              describeError,
-              group,
-            }),
-        ),
-      );
-      return selectConfirmedGroup(
-        loaded.filter((page) => page !== null),
-        context.user,
-      );
-    } catch (error) {
-      return { kind: "failed", error };
-    }
-  };
-  const result = await lookup();
+  const loaded = await Promise.allSettled(
+    candidates.map(
+      async (group) =>
+        await readCandidatePage({
+          canIgnoreNotFound: candidates.length > 1,
+          context,
+          describeError,
+          group,
+        }),
+    ),
+  );
+  const now = Date.now();
+  const [failure] = loaded
+    .filter((item) => item.status === "rejected")
+    .toSorted((a, b) => serverLimit(b.reason, now) - serverLimit(a.reason, now));
+  const result: GroupResult =
+    failure === undefined
+      ? selectConfirmedGroup(
+          loaded.flatMap((item) =>
+            item.status === "fulfilled" && item.value !== null ? [item.value] : [],
+          ),
+          context.user,
+        )
+      : { kind: "failed", error: failure.reason as unknown };
   if (result.kind === "absent") {
     logger.warn("Unable to resolve the HSE group.");
   } else if (result.kind === "failed") {
@@ -121,7 +123,6 @@ type GroupLookup = {
 
 export type SessionGroup = PageStore<ConfirmedGroup | null> & {
   readonly refresh: () => Promise<boolean>;
-  readonly loadPublished: (signal?: AbortSignal) => Promise<ConfirmedGroup | null | undefined>;
 };
 
 export function loadSessionGroup(lookup: GroupLookup, notify: () => void): SessionGroup {
@@ -150,13 +151,6 @@ export function loadSessionGroup(lookup: GroupLookup, notify: () => void): Sessi
         throw error;
       }
       return true;
-    },
-    loadPublished: async (signal?: AbortSignal) => {
-      const { error, value } = await store.read(signal);
-      if (error !== undefined) {
-        throw error;
-      }
-      return value;
     },
   };
 }

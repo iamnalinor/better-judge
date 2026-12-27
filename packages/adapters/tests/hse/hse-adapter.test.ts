@@ -465,7 +465,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: 1_797_058_800_000,
-        publication: { confirmedAt: expect.any(Number) as number, stale: true },
+        publication: { confirmedAt: expect.any(Number) as number, stale: false },
         formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
         title: "Дедлайн",
       },
