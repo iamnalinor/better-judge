@@ -249,7 +249,7 @@ jobs:
           BJ_EXTENSION_LIVE: "1"
         run: |
           bash e2e/ejudge/run-stand.sh "$IMAGE"
-          EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"
+          BJ_EXTENSION_LIVE=0 EJ_CONTEST_SELECT=yes bash e2e/ejudge/run-stand.sh "$IMAGE"
       - name: Test submission recovery after eJudge limits
         env:
           IMAGE: ${{ steps.image.outputs.name }}

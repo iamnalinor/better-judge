@@ -65,6 +65,7 @@ const schema = z.looseObject({
   default_locale: z.literal(DEFAULT_LOCALE),
   description: z.literal(DESCRIPTION),
   action: z.object({ default_popup: z.literal("popup.html") }),
+  options_ui: z.object({ page: z.literal("options.html"), open_in_tab: z.literal(true) }),
   background: z.object({ service_worker: z.string().optional(), scripts: names.optional() }),
   permissions: names,
   host_permissions: names,
@@ -153,6 +154,7 @@ export const manifestProblems = (value: unknown, browser: Browser): string[] => 
 export const ENTRYPOINTS = [
   "app.html",
   "popup.html",
+  "options.html",
   "background.js",
   "detect.js",
   "banner.js",

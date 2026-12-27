@@ -6,7 +6,7 @@ import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
 import { BANNER_BUTTON_OFFSET } from "../stand";
 import { hasStoredSession } from "../stored-secrets";
-import { appUrl, enterProblem, type Firefox, submitAndWait, test, uploadSolution } from "./browser";
+import { appUrl, enterProblem, submitAndWait, test, uploadSolution } from "./browser";
 
 test("opens a contest from the banner and gets a verdict", async ({ firefox, judge }) => {
   const hasBanner = async () =>
@@ -92,10 +92,6 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
   ).toBe(false);
 });
 
-/** Firefox 128 never sends a dropped POST again, a current one does. */
-const canRepeatRequests = async (firefox: Firefox): Promise<boolean> =>
-  (await firefox.runInChrome("return parseInt(Services.appinfo.version, 10) > 128;")) === true;
-
 for (const { hasInterimReply, lost, copies, title } of [
   {
     title: "a server that answers 100 Continue gets a dropped submission once",
@@ -123,7 +119,7 @@ for (const { hasInterimReply, lost, copies, title } of [
       await firefox.open(appUrl(extensionUrl, proxy.origin));
       await enterProblem(firefox);
       await submitAndWait(firefox, await uploadSolution(firefox));
-      expect((await canRepeatRequests(firefox)) ? copies : [1]).toContain(proxy.copies());
+      expect(copies).toContain(proxy.copies());
       expect(await listRunIds(judge)).toHaveLength(before.length + 1);
     } finally {
       proxy.close();

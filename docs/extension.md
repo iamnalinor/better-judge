@@ -101,7 +101,7 @@ WXT_E2E=1 bun run --cwd apps/extension build
 cd e2e && BJ_FIREFOX=/путь/к/firefox bunx playwright test --config extension/firefox/playwright.config.ts
 ```
 
-Обрыв проверяется в трёх вариантах. Если сервер отвечает `100 Continue`, Firefox отправляет решение один раз. Без этого ответа Firefox может повторить POST, и прокси теряет либо первый ответ, либо все. Причина описана в [`connection-rule.ts`](../packages/transport-ext/src/connection-rule.ts). Тесты допускают одну попытку и в этом случае. На сервере всегда должна оставаться одна посылка.
+Обрыв проверяется в трёх вариантах. Если на `Expect: 100-continue` сервер отвечает `100 Continue`, Firefox отправляет решение один раз. Без этого ответа Firefox может повторить POST, и прокси теряет либо первый ответ, либо все. Причина описана в [`connection-rule.ts`](../packages/transport-ext/src/connection-rule.ts). Тесты допускают одну попытку и в этом случае. На сервере всегда должна оставаться одна посылка.
 
 Тест popup нажимает кнопки настоящей мышью: значок, «Разрешить и открыть» и ответ в системном запросе. Поэтому ему нужны окно, `xdotool` и оконный менеджер. На Linux без экрана хватит Xvfb и openbox:
 

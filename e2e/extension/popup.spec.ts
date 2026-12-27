@@ -66,16 +66,20 @@ test("a closed banner stays closed in its tab only", async ({
 });
 
 test("the settings switch the banner off and on in open tabs", async ({
+  background,
   context,
-  extensionUrl,
   judge,
 }) => {
   const page = await context.newPage();
   await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
   const banner = page.locator("better-judge-banner");
   await expect(banner).toBeVisible();
-  const settings = await context.newPage();
-  await settings.goto(`${extensionUrl}options.html`);
+  const popup = await openPopup(context, background, page);
+  await expect.poll(popup.text).toContain(full.name);
+  const opened = context.waitForEvent("page");
+  await popup.settings();
+  const settings = await opened;
+  await expect(settings).toHaveURL(/\/options\.html$/u);
   const toggle = settings.getByRole("checkbox", { name: "Показывать баннер на http://127.0.0.1" });
   // The box follows the storage, so its state changes a moment after the click.
   await toggle.click();
