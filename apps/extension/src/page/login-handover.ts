@@ -3,25 +3,31 @@ import type { Credentials } from "@better-judge/contract";
 import { isRecord } from "../domain/messages.ts";
 import { createOnce } from "../storage/once.ts";
 
-/** Each app generates its own id. Only the frame we inserted may register one.
-The id is public. Only that app sends the same id through the private runtime channel. */
+/** Each document of the inserted frame registers its own nonce. A reload replaces any
+unclaimed reply, so only the first document can receive the login over the private channel. */
 export const createHandover = (search: string, filled?: Credentials) => {
-  // true confirms the inserted frame even when the form was empty.
-  const take = createOnce<Credentials | true>(filled ?? true);
-  let frameId: string | undefined;
+  const take = createOnce(filled);
+  let pending: undefined | { nonce: string; value: Credentials | true };
   return {
-    identify: (id: string) => {
-      frameId ??= id;
+    identify: (nonce: string) => {
+      pending = { nonce, value: take() ?? true };
     },
-    answer: (message: unknown): Credentials | true | undefined =>
-      frameId !== undefined &&
-      isRecord(message) &&
-      message["type"] === "take-login" &&
-      message["nonce"] === frameId &&
-      message["search"] === search
-        ? take()
-        : undefined,
+    answer: (message: unknown): Credentials | true | undefined => {
+      if (
+        pending === undefined ||
+        !isRecord(message) ||
+        message["type"] !== "take-login" ||
+        message["nonce"] !== pending.nonce ||
+        message["search"] !== search
+      ) {
+        return undefined;
+      }
+      const { value } = pending;
+      pending = undefined;
+      return value;
+    },
     discard: () => {
+      pending = undefined;
       take();
     },
   };

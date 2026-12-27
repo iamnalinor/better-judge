@@ -168,16 +168,16 @@ export const replaceWithApp = (
     }
   };
   browser.runtime.onMessage.addListener(onLogin);
-  const discard = (): void => {
+  const disconnect = (): void => {
     handover.discard();
     browser.runtime.onMessage.removeListener(onLogin);
   };
-  cover.signal.addEventListener("abort", discard, { once: true });
+  cover.signal.addEventListener("abort", disconnect, { once: true });
   tab.leave = replacePage({
     cover,
     lifetime: lifetime.signal,
     onIdentify: handover.identify,
-    onReady: discard,
+    onReady: handover.discard,
     src: appPageUrl(address),
     extensionId: browser.runtime.id,
     getReturnUrl: createReturnUrl(address),

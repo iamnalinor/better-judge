@@ -3,9 +3,17 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { appSearch } from "../src/domain/app-address.ts";
 import { pageState } from "../src/page/document-state.ts";
-import { createReturnUrl, handleTabMessage, offerApp } from "../src/page/judge-tab.ts";
+import {
+  beginOpening,
+  createReturnUrl,
+  handleTabMessage,
+  offerApp,
+  replaceWithApp,
+} from "../src/page/judge-tab.ts";
 import { returnToSite } from "../src/popup/open-pages.ts";
 
+type Listener = (message: unknown, sender: object, respond: (reply: unknown) => void) => void;
+const listeners = vi.hoisted(() => new Set<Listener>());
 const hasFlushed = vi.hoisted(() => vi.fn<() => Promise<boolean>>().mockResolvedValue(true));
 const hasSent = vi.hoisted(() => vi.fn<(id: number, data: unknown) => Promise<boolean>>());
 vi.mock("@wxt-dev/browser", () => ({
@@ -13,8 +21,11 @@ vi.mock("@wxt-dev/browser", () => ({
     tabs: { sendMessage: hasSent },
     runtime: {
       sendMessage: hasFlushed,
-      getURL: () => "about:blank",
-      onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      getURL: () => "moz-extension://test/app.html",
+      onMessage: {
+        addListener: (listener: Listener) => listeners.add(listener),
+        removeListener: (listener: Listener) => listeners.delete(listener),
+      },
     },
     storage: { local: { get: vi.fn().mockResolvedValue({}) } },
   },
@@ -93,6 +104,58 @@ test("stale popup commands cannot open a reload or close another contest", () =>
   history.replaceState(history.state, "", "#/contests/7");
   handleTabMessage({ ...message, type: "return-to-site" }, {}, reply);
   expect(reply).toHaveBeenLastCalledWith(true);
+});
+
+const askForLogin = (nonce: string) => {
+  const reply = vi.fn<(value: unknown) => void>();
+  for (const listener of listeners) {
+    listener({ type: "take-login", search: message.search, nonce }, {}, reply);
+  }
+  return reply;
+};
+
+test("only the inserted frame can renew its login handshake after ready", () => {
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  const other = document.createElement("iframe");
+  document.body.append(other);
+  const foreign = other.contentWindow;
+  expect(foreign).not.toBeNull();
+  const source = document.defaultView;
+  const origin = "moz-extension://test";
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
+  vi.spyOn(globalThis, "postMessage").mockImplementation(() => undefined);
+  const events = vi.spyOn(globalThis, "addEventListener");
+  const focus = vi.spyOn(HTMLIFrameElement.prototype, "focus");
+  const login = { login: "student", password: "example" };
+  replaceWithApp(address, beginOpening(), login);
+  // jsdom's dispatchEvent always clears isTrusted. Deliver browser events to the registered listeners.
+  const identify = (nonce: string, sender: null | Window = source) => {
+    const data = { type: "better-judge:identify", nonce };
+    const event = { data, source: sender, origin, isTrusted: true } as MessageEvent;
+    for (const [type, listener] of events.mock.calls) {
+      if (type === "message" && typeof listener === "function") {
+        listener(event);
+      }
+    }
+  };
+  identify("first");
+  identify("foreign", foreign);
+  const rejected = askForLogin("foreign");
+  const first = askForLogin("first");
+  globalThis.dispatchEvent(
+    new MessageEvent("message", { source, origin, data: { type: "better-judge:ready" } }),
+  );
+  identify("foreign", foreign);
+  const denied = askForLogin("foreign");
+  identify("reload");
+  const reload = askForLogin("reload");
+  handleTabMessage({ ...message, type: "return-to-site" }, {}, vi.fn());
+  expect(focus).toHaveBeenCalledOnce();
+  expect(rejected).toHaveBeenCalledExactlyOnceWith(undefined);
+  expect(first).toHaveBeenCalledExactlyOnceWith(login);
+  expect(reload).toHaveBeenCalledExactlyOnceWith(true);
+  expect(denied).toHaveBeenCalledExactlyOnceWith(undefined);
+  expect(askForLogin("reload")).not.toHaveBeenCalled();
 });
 
 test("a late banner cannot cover the app and revocation restores the site without a banner", async () => {

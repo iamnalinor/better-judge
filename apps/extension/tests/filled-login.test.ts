@@ -49,7 +49,6 @@ test("only the inserted frame can take the form, once, for this contest", () => 
   const message = { type: "take-login", search, nonce: "frame" };
   expect(handover.answer(message)).toBeUndefined();
   handover.identify("frame");
-  handover.identify("other");
   expect(handover.answer({ ...message, nonce: "other" })).toBeUndefined();
   expect(handover.answer({ ...message, search: "?contest=8" })).toBeUndefined();
   expect(handover.answer(message)).toEqual(LOGIN);
@@ -59,6 +58,24 @@ test("only the inserted frame can take the form, once, for this contest", () => 
   aborted.discard();
   expect(aborted.answer(message)).toBeUndefined();
 });
+
+test.each([true, false])(
+  "only the first document can collect credentials (collected: %s)",
+  (hasCollected) => {
+    const search = appSearch(address);
+    const handover = createHandover(search, LOGIN);
+    const first = { type: "take-login", search, nonce: "first" };
+    const reload = { ...first, nonce: "reload" };
+    handover.identify(first.nonce);
+    if (hasCollected) {
+      handover.answer(first);
+    }
+    handover.identify(reload.nonce);
+    expect(handover.answer(first)).toBeUndefined();
+    expect(handover.answer(reload)).toBe(true);
+    expect(handover.answer(reload)).toBeUndefined();
+  },
+);
 
 test("the popup and a top-level app cannot collect credentials", async () => {
   const { api, sent } = start([PATTERN]);
