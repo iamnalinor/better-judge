@@ -33,7 +33,9 @@ export default defineConfig({
   vite: () => ({
     plugins: [react(), tailwindcss()],
     worker: { format: "es" },
-    // The adapter of the course site takes any other origin only in the test build.
-    define: { COURSE_TEST_ORIGIN: isE2e ? JSON.stringify(E2E_COURSE_ORIGIN) : "undefined" },
+    // Test servers get the role of the real sites only in the test build.
+    define: {
+      COURSE_TEST_ORIGIN: isE2e ? JSON.stringify(E2E_COURSE_ORIGIN) : "undefined",
+    },
   }),
 });

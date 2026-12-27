@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { BANNER_SCRIPT_ID } from "../src/background/banner-registration.ts";
+import { PAGE_SCRIPT_ID } from "../src/background/page-scripts.ts";
 import { startBackground } from "../src/background/start-background.ts";
 import { readHiddenBanners } from "../src/domain/hidden-banners.ts";
 import { createFakeBrowser, EXTENSION_URL } from "./support/fake-browser.ts";
@@ -24,7 +24,7 @@ const start = () => {
   return { ...browser, change };
 };
 
-test("only options can change granted sites, and concurrent writes accumulate", async () => {
+test("only extension controls can change granted sites, and concurrent writes accumulate", async () => {
   const { api, change } = start();
   const ignored = change(first, "https://judge.example/");
   const one = change(first);
@@ -32,7 +32,7 @@ test("only options can change granted sites, and concurrent writes accumulate", 
   const invalid = change("https://third.example/*");
   await vi.waitFor(() => {
     expect(invalid).toHaveBeenCalledWith({
-      error: "Error: permissions.contains(https://third.example/*): false",
+      error: "setting: Error: permissions.contains(https://third.example/*): false",
     });
   });
   expect(ignored).not.toHaveBeenCalled();
@@ -50,7 +50,7 @@ test.each(["startup", "removed"])(
       expect(reply).toHaveBeenCalledWith(true);
     });
     tabs.push({ id: 3 }, { id: 4 });
-    const send = vi.spyOn(api.tabs, "sendMessage");
+    const hasSent = vi.spyOn(api.tabs, "sendMessage");
     origins.delete(first);
     if (event === "startup") {
       api.runtime.onStartup.emit();
@@ -60,17 +60,14 @@ test.each(["startup", "removed"])(
     await vi.waitFor(async () => {
       expect(await readHiddenBanners(api)).toEqual([]);
     });
-    expect(send.mock.calls).toEqual(
-      event === "removed"
-        ? [3, 4].map((id) => [id, { type: "remove-banner", origins: [first] }])
-        : [],
+    expect(hasSent.mock.calls).toEqual(
+      event === "removed" ? [3, 4].map((id) => [id, { type: "revoke", pattern: first }]) : [],
     );
     origins.add(first);
     api.permissions.onAdded.emit();
     await vi.waitFor(() => {
-      expect(scripts.get(BANNER_SCRIPT_ID)).toMatchObject({
+      expect(scripts.get(PAGE_SCRIPT_ID)).toMatchObject({
         matches: [first, second],
-        excludeMatches: [],
       });
     });
   },
@@ -78,17 +75,16 @@ test.each(["startup", "removed"])(
 
 test("registration follows the script and timing, unrelated settings do not reinject", async () => {
   const { api, calls, scripts } = start();
-  scripts.set(BANNER_SCRIPT_ID, {
-    id: BANNER_SCRIPT_ID,
+  scripts.set(PAGE_SCRIPT_ID, {
+    id: PAGE_SCRIPT_ID,
     matches: [first, second],
-    excludeMatches: [],
     js: ["old.js"],
-    runAt: "document_idle",
+    runAt: "document_start",
   });
   api.storage.local.onChanged.emit({ theme: {} });
   api.runtime.onStartup.emit();
   await vi.waitFor(() => {
     expect(calls).toEqual(["update"]);
   });
-  expect(scripts.get(BANNER_SCRIPT_ID)?.js).toEqual(["/banner.js"]);
+  expect(scripts.get(PAGE_SCRIPT_ID)?.js).toEqual(["/page.js"]);
 });

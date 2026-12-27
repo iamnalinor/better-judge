@@ -1,4 +1,4 @@
-import type { ConnectionRule, ExtensionApi } from "./extension-api.ts";
+import type { ConnectionRule, ExtensionApi, TransportApi } from "./extension-api.ts";
 
 import { untilAborted } from "./until-aborted.ts";
 
@@ -68,6 +68,19 @@ const connectionRules = (origin: string, extensionUrl: URL): ConnectionRule[] =>
   ];
 };
 
+/** One atomic update. Callers outside the background need only name the origin. */
+export const installConnectionRules = async (
+  api: ExtensionApi,
+  extensionUrl: URL,
+  origin: string,
+): Promise<void> => {
+  const rules = connectionRules(origin, extensionUrl);
+  await api.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: rules.map(({ id }) => id),
+    addRules: rules,
+  });
+};
+
 const ignoreRejection = async (promise: Promise<void>): Promise<void> => {
   try {
     await promise;
@@ -95,7 +108,7 @@ export type ConnectionRules = {
   readonly ensure: (origin: string, signal: AbortSignal) => Promise<void>;
 };
 
-export const createConnectionRules = (api: ExtensionApi, extensionUrl: URL): ConnectionRules => {
+export const createConnectionRules = (api: TransportApi, extensionUrl: URL): ConnectionRules => {
   type Installation = {
     waiters: number;
     readonly promise: Promise<void>;
@@ -104,16 +117,15 @@ export const createConnectionRules = (api: ExtensionApi, extensionUrl: URL): Con
   const pending = new Map<string, Installation>();
 
   const start = (origin: string): Installation => {
-    const rules = connectionRules(origin, extensionUrl);
     const run = async (): Promise<void> => {
       // Yield a microtask so `entry` is stored before any synchronous API throw can reject.
       await Promise.resolve();
       try {
-        // Removing and adding the same ids is one atomic update, so a repeated call changes nothing.
-        await api.declarativeNetRequest.updateSessionRules({
-          removeRuleIds: rules.map(({ id }) => id),
-          addRules: rules,
-        });
+        if ("installConnectionRules" in api) {
+          await api.installConnectionRules(origin);
+        } else {
+          await installConnectionRules(api, extensionUrl, origin);
+        }
         installed.add(origin);
       } finally {
         if (pending.get(origin) === entry) {

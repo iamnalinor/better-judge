@@ -1,16 +1,13 @@
 import type { BackgroundApi } from "../../src/background/start-background.ts";
+import type { Answer } from "../../src/domain/messages.ts";
 
-const createEvent = <Arguments extends unknown[]>() => {
-  const listeners: ((...args: Arguments) => void)[] = [];
+const createEvent = <Arguments extends unknown[], Result = void>() => {
+  const listeners: ((...args: Arguments) => Result)[] = [];
   return {
-    addListener: (listener: (...args: Arguments) => void) => {
+    addListener: (listener: (...args: Arguments) => Result) => {
       listeners.push(listener);
     },
-    emit: (...args: Arguments) => {
-      for (const listener of listeners) {
-        listener(...args);
-      }
-    },
+    emit: (...args: Arguments): Result[] => listeners.map((listener) => listener(...args)),
     listeners,
   };
 };
@@ -27,13 +24,14 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   type Script = Parameters<BackgroundApi["scripting"]["registerContentScripts"]>[0][number];
   const origins = new Set(initial);
   const session = new Map<string, unknown>();
-  const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
   const scripts = new Map<string, Script>();
+  const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
+  const onLocalChanged = createEvent<[object]>();
   const local = new Map<string, unknown>();
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
-  const onLocalChanged = createEvent<[object]>();
-  const opened: string[] = [];
+
+  const rules: unknown[] = [];
   const calls: string[] = [];
   const store = (script: Script | undefined, shouldExist: boolean) => {
     if (script === undefined || scripts.has(script.id) !== shouldExist) {
@@ -41,22 +39,40 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     }
     scripts.set(script.id, script);
   };
+  // Pages listen to these changes, the background does not.
+  const localArea = {
+    get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
+    onChanged: onLocalChanged,
+    set: async (items: Record<string, unknown>) => {
+      await Promise.resolve();
+      for (const [key, value] of Object.entries(items)) {
+        local.set(key, value);
+      }
+      onLocalChanged.emit(items);
+    },
+  };
   const api = {
+    declarativeNetRequest: {
+      updateSessionRules: async (update: unknown) => {
+        await Promise.resolve();
+        rules.push(update);
+      },
+    },
     permissions: {
       contains: async (request: { origins: string[] }) =>
         await reply(request.origins.every((origin) => origins.has(origin))),
       getAll: async () => await reply({ origins: [...origins] }),
       onAdded: createEvent<[]>(),
-      onRemoved: createEvent<[{ origins?: string[] }]>(),
+      onRemoved: createEvent<[{ origins: string[] }]>(),
     },
     runtime: {
       getURL: (path: string) => `${EXTENSION_URL}${path}`,
       id: "better-judge",
       onInstalled: createEvent<[]>(),
-      onMessage:
-        createEvent<
-          [unknown, { id?: string; tab?: object; url?: string }, (answer: unknown) => void]
-        >(),
+      onMessage: createEvent<
+        [unknown, { id?: string; tab?: { url?: string }; url?: string }, (answer: Answer) => void],
+        boolean
+      >(),
       onStartup: createEvent<[]>(),
     },
     scripting: {
@@ -68,7 +84,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
         await Promise.resolve();
         const script = injection.files?.join(" ") ?? injection.func?.name ?? "";
         injected.push({ tabId: injection.target.tabId, script });
-        return [] as { result?: unknown; error?: unknown }[];
+        return [] as { result?: unknown; error?: unknown; documentId?: string }[];
       },
       getRegisteredContentScripts: async ({ ids }: { ids: string[] }) =>
         await reply([...scripts.values()].filter(({ id }) => ids.includes(id))),
@@ -91,17 +107,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     storage: {
-      local: {
-        get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
-        onChanged: onLocalChanged,
-        set: async (items: Record<string, unknown>) => {
-          await Promise.resolve();
-          for (const [key, value] of Object.entries(items)) {
-            local.set(key, value);
-          }
-          onLocalChanged.emit(items);
-        },
-      },
+      local: localArea,
       session: {
         onChanged,
         get: async () => await reply(Object.fromEntries(session)),
@@ -119,14 +125,14 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     tabs: {
+      get: async (id: number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
       query: async () => await reply(tabs),
-      sendMessage: async (_id: number, _message: object) => await reply<unknown>(undefined),
-      get: async (_id: number) => await reply({ url: "https://judge.example/cgi-bin/new-client" }),
-      create: async ({ url }: { url: string }) => {
-        await Promise.resolve();
-        opened.push(url);
+      sendMessage: async (tabId: number, message: unknown, _options?: { documentId?: string }) => {
+        const { type } = message as { type: string };
+        injected.push({ tabId, script: type });
+        return await reply(true);
       },
     },
   } satisfies BackgroundApi;
-  return { api, calls, injected, opened, origins, scripts, session, tabs };
+  return { api, calls, injected, local, origins, rules, scripts, session, tabs };
 };

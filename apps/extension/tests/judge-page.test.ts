@@ -31,30 +31,67 @@ beforeEach(() => {
 });
 
 describe("judge page", () => {
+  test("a denied storage getter still lets the popup read the sign-in form", async () => {
+    const getter = vi.spyOn(globalThis, "sessionStorage", "get").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    try {
+      vi.resetModules();
+      const { tabMemory } = await import("../src/page/tab-memory.ts");
+      expect(readJudgePage(signIn("Graphs"), CLIENT, tabMemory)?.address.contestId).toBe("4");
+      expect(getter).toHaveBeenCalled();
+    } finally {
+      getter.mockRestore();
+    }
+  });
   test("reads the contest from the sign-in page", () => {
     expect(readJudgePage(signIn("Graphs"), CLIENT, memory)).toEqual({
-      instance,
-      contestId: "4",
+      address: { instance, contestId: "4" },
+      name: "Graphs",
     });
+  });
+
+  test("the route of Better Judge names the contest, even over the page of another one", () => {
+    const url = `${CLIENT}#/contests/9/standings`;
+    const routed = { address: { instance, contestId: "9" }, name: "" };
+    expect(readJudgePage(signIn("Graphs"), url, memory)).toEqual(routed);
+    expect(readJudgePage(createPage("Error: Invalid contest", ""), url, memory)).toEqual(routed);
   });
 
   test("maps the registration program to the participant one", () => {
     const url = "https://judge.example/cgi-bin/new-register.cgi?contest_id=4";
     expect(readJudgePage(signIn("Graphs"), url, memory)).toEqual({
-      instance: { ...instance, entryPath: "/cgi-bin/new-client.cgi" },
-      contestId: "4",
+      address: {
+        instance: { ...instance, entryPath: "/cgi-bin/new-client.cgi" },
+        contestId: "4",
+      },
+      name: "Graphs",
+    });
+  });
+
+  test("reads the name of the page that Better Judge covers", () => {
+    const page = signedIn("Graphs");
+    readJudgePage(signIn("Graphs"), CLIENT, memory);
+    const cover = page.createElement("better-judge-app");
+    cover.dataset["title"] = page.title;
+    page.body.append(cover);
+    page.title = "A. Paths [hard] · Better Judge";
+    expect(readJudgePage(page, `${CLIENT}?SID=0123`, memory)).toEqual({
+      address: { instance, contestId: "4" },
+      name: "Graphs",
     });
   });
 
   test("remembers the contest after sign-in while its name stays the same", () => {
     readJudgePage(signIn("Graphs [2]"), CLIENT, memory);
     const url = `${CLIENT}?SID=0123&action=2`;
-    expect(readJudgePage(signedIn("Graphs [2]"), url, memory)?.contestId).toBe("4");
-    expect(readJudgePage(signedIn("Strings"), url, memory)).toEqual({ instance });
+    expect(readJudgePage(signedIn("Graphs [2]"), url, memory)?.address.contestId).toBe("4");
+    expect(readJudgePage(signedIn("Strings"), url, memory)?.address).toEqual({ instance });
     expect(memory.getItem("better-judge:contest")).not.toContain("0123");
   });
 
   test.each([
+    ["foreign route", `${CLIENT}#/settings`, createPage("CRM", "")],
     ["CRM field", CLIENT, createPage("CRM [Client]", '<input name="contest_id" value="4">')],
     ["one link", CLIENT, createPage("CRM", `<a href="${CLIENT}?SID=123&action=4">Info</a>`)],
     [
@@ -78,7 +115,7 @@ describe("judge page", () => {
 
   test("damaged memory does not break recognition", () => {
     memory.setItem("better-judge:contest", "{");
-    expect(readJudgePage(signedIn("Graphs"), CLIENT, memory)).toEqual({ instance });
+    expect(readJudgePage(signedIn("Graphs"), CLIENT, memory)?.address).toEqual({ instance });
   });
 });
 

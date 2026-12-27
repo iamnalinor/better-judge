@@ -12,9 +12,10 @@ import { AccessButton } from "../permissions/access-button.tsx";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { readIntents } from "../storage/connection-intent.ts";
+import { AutoOpenToggle } from "./auto-open-toggle.tsx";
 import { CheckFailure, Checking } from "./checking.tsx";
 import { Message } from "./message.tsx";
-import { finishConnection, openApp } from "./open-pages.ts";
+import { askToReplaceTab, finishConnection, returnToSite } from "./open-pages.ts";
 
 const contestTitle = ({ address, name }: FoundPage): string => {
   if (name !== "") {
@@ -66,7 +67,8 @@ const ConnectSite = ({ page, retry }: { readonly page: FoundPage; readonly retry
         </Message>
       ) : (
         <Message title={contestTitle(page)}>
-          Чтобы открыть контест, разреши расширению доступ к {host}
+          Разреши доступ к {host}, и контесты этого сайта будут сами открываться в Better Judge.
+          Выключить это можно в любой момент
         </Message>
       )}
       <AccessButton
@@ -89,7 +91,7 @@ export const ContestFound = ({
   readonly page: FoundPage;
   readonly retry: () => void;
 }) => {
-  const { address, name } = page;
+  const { address, name, tabId, isReplaced } = page;
   const run = useBrowserOperation();
   const access = useHostAccess(address.instance);
   if (access === "checking") {
@@ -118,12 +120,13 @@ export const ContestFound = ({
       <Button
         className="w-full"
         onClick={async () => {
-          await run("open-app", openApp(address));
+          await run("open-app", isReplaced ? returnToSite(tabId) : askToReplaceTab(page));
         }}
-        variant="primary"
+        variant={isReplaced ? "secondary" : "primary"}
       >
-        Открыть в Better Judge
+        {isReplaced ? "Вернуться на сайт" : "Открыть в Better Judge"}
       </Button>
+      <AutoOpenToggle pattern={hostPattern(address.instance)} />
     </>
   );
 };

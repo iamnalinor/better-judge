@@ -13,3 +13,15 @@ export const backgroundReply = (answer: unknown): unknown => {
   }
   return answer;
 };
+
+/** A negative permission check is valid. A command must be acknowledged. */
+export const hasAcknowledged = (reply: unknown, requiresSuccess = false): boolean => {
+  const answer = backgroundReply(reply);
+  if (typeof answer !== "boolean") {
+    throw new TypeError("Unexpected background reply");
+  }
+  if (requiresSuccess && !answer) {
+    throw new TypeError("Unexpected background reply: false");
+  }
+  return answer;
+};

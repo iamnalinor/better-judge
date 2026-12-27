@@ -18,6 +18,8 @@ export type LoginViewProps = {
   readonly initialLogin?: string;
   readonly onSuccess?: (contestId: string) => void;
   readonly footnote?: ReactNode;
+  /** Replaces the heading, for example to name the server that receives the password. */
+  readonly title?: ReactNode;
 };
 
 const useLoginRoute = (contestIdProp?: string) => {
@@ -57,6 +59,7 @@ export const LoginView = ({
   initialLogin = "",
   onSuccess,
   footnote,
+  title,
 }: LoginViewProps): JSX.Element | null => {
   const route = useLoginRoute(contestIdProp);
   const user = useAccountUser();
@@ -84,6 +87,7 @@ export const LoginView = ({
       key={contestId ?? "account"}
       nextTarget={nextTarget}
       onSuccess={onSuccess}
+      title={title}
     />
   );
 };
@@ -95,6 +99,7 @@ const SignInForm = ({
   isAccountLogin,
   nextTarget,
   onSuccess,
+  title,
 }: {
   readonly contestId: string | undefined;
   readonly footnote: ReactNode;
@@ -102,6 +107,7 @@ const SignInForm = ({
   readonly isAccountLogin: boolean;
   readonly nextTarget: null | string;
   readonly onSuccess: LoginViewProps["onSuccess"];
+  readonly title: ReactNode;
 }): JSX.Element => {
   const action = useLoginAction(contestId, nextTarget, onSuccess);
   const form = useLoginForm(initialLogin, isAccountLogin, action);
@@ -130,6 +136,7 @@ const SignInForm = ({
         passwordRef={form.passwordRef}
         retryAt={form.retryAt}
         savedLogin={form.savedLogin}
+        title={title}
         {...(form.errorText !== undefined && { errorText: form.errorText })}
       />
     </main>

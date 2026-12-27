@@ -26,6 +26,7 @@ vi.mock("@wxt-dev/browser", () => {
   return {
     browser: {
       permissions: {
+        getAll: vi.fn().mockResolvedValue({ origins: ["https://judge.example/*"] }),
         contains: api.contains,
         request: api.request,
         onAdded: change,
@@ -33,8 +34,15 @@ vi.mock("@wxt-dev/browser", () => {
       },
       scripting: { executeScript: api.executeScript },
       tabs: { query: api.query, create: api.create },
-      runtime: { sendMessage: api.sendMessage, openOptionsPage: api.openOptionsPage },
-      storage: { session: { set: api.set, remove: api.remove, get: api.get } },
+      runtime: {
+        getManifest: () => ({}),
+        sendMessage: api.sendMessage,
+        openOptionsPage: api.openOptionsPage,
+      },
+      storage: {
+        local: { get: api.get, onChanged: change },
+        session: { set: api.set, remove: api.remove, get: api.get },
+      },
     },
   };
 });
@@ -216,7 +224,7 @@ test("a failed write stays visible after access was granted and the prompt unmou
   ]);
   render(<PopupView />);
   const button = await screen.findByRole("button", { name: "Разрешить и открыть" });
-  expect(screen.getByText(/разреши/u).textContent).toMatch(/https:\/\/judge\.example$/u);
+  expect(screen.getByText(/Разреши доступ/u).textContent).toContain("https://judge.example");
   await user.click(button);
   await act(async () => {
     api.onChange.mock.calls[0]?.[0]?.();

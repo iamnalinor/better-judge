@@ -1,39 +1,28 @@
-import { safeDiagnostic } from "@better-judge/transport-ext";
+import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 
-import type { SettingsStorage } from "../domain/settings-storage.ts";
-
-import { appSearch } from "../domain/app-address.ts";
-import {
-  BANNERS_KEY,
-  forgetHiddenBanners,
-  readHiddenBanners,
-  setBannerHidden,
-} from "../domain/hidden-banners.ts";
-import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
-import { type BannerSetting, parseMessage } from "../domain/messages.ts";
-import { type ActiveTabApi, detectContest } from "../popup/active-contest.ts";
-import {
-  hasNewIntent,
-  type Intent,
-  type IntentStorage,
-  readIntents,
-} from "../storage/connection-intent.ts";
-import { type RegistrationApi, syncBannerScript } from "./banner-registration.ts";
-import { type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
+import { forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
+import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
+import { type Answer, parseMessage } from "../domain/messages.ts";
+import { hasNewIntent } from "../storage/connection-intent.ts";
+import { createAnswer } from "./answer.ts";
+import { type ConnectionApi, createConnections, replaceInTab } from "./connections.ts";
+import { hasAccess, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
+import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
-type Sender = { readonly id?: string; readonly url?: string };
-type Answer = true | { readonly error: string };
+type Sender = {
+  readonly id?: string;
+  readonly tab?: { readonly url?: string | undefined };
+  readonly url?: string;
+};
 
-export type BackgroundApi = SettingsStorage &
-  IntentStorage &
-  OpenTabsApi &
-  Pick<ActiveTabApi, "scripting"> &
-  RegistrationApi & {
+export type BackgroundApi = ConnectionApi &
+  RegistrationApi &
+  Pick<ExtensionApi, "declarativeNetRequest"> & {
     readonly permissions: {
-      readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
       readonly onAdded: Event<() => void>;
-      readonly onRemoved: Event<(changes: { origins?: string[] | undefined }) => void>;
+      readonly onRemoved: Event<(removed: { origins?: string[] | undefined }) => void>;
     };
     readonly runtime: {
       readonly getURL: (path: string) => string;
@@ -45,96 +34,25 @@ export type BackgroundApi = SettingsStorage &
       readonly onStartup: Event<() => void>;
     };
     readonly storage: {
-      readonly local: { readonly onChanged: Event<(changes: object) => void> };
       readonly session: {
         readonly onChanged: Event<(changes: Record<string, { newValue?: unknown }>) => void>;
       };
     };
-    readonly tabs: {
-      readonly create: (tab: { url: string }) => Promise<unknown>;
-      readonly query: (query: object) => Promise<readonly { readonly id?: number | undefined }[]>;
-      readonly sendMessage: (id: number, message: object) => Promise<unknown>;
-      readonly get: (id: number) => Promise<{ readonly url?: string | undefined }>;
-    };
   };
 
-/** A judge page may open only its own server; extension pages may open any. */
-const canOpen = ({ instance }: JudgeAddress, sender: Sender, extensionUrl: string): boolean =>
-  sender.url !== undefined &&
-  (sender.url.startsWith(extensionUrl) || URL.parse(sender.url)?.origin === instance.origin);
-
-/** Runs tasks one after another, so two events cannot read the same state and act twice. */
-const createQueue = (onError: (error: unknown) => void) => {
+const createQueue = () => {
   let tail: Promise<void> = Promise.resolve();
-  return (task: () => Promise<void>): void => {
+  return async (task: () => Promise<void>): Promise<void> => {
     const previous = tail;
-    tail = (async () => {
-      await previous;
-      try {
-        await task();
-      } catch (error) {
-        onError(error);
-      }
-    })();
-  };
-};
-
-const openApp = async (api: BackgroundApi, address: JudgeAddress): Promise<void> => {
-  await api.tabs.create({ url: `${api.runtime.getURL("/app.html")}${appSearch(address)}` });
-};
-
-/** A changed or closed tab no longer authorizes opening the old contest. */
-const isStillShown = async (api: BackgroundApi, { address, tabId }: Intent): Promise<boolean> => {
-  const { url = "" } = await api.tabs.get(tabId);
-  if (URL.parse(url)?.origin !== address.instance.origin) {
-    return false;
-  }
-  const current = await detectContest(api, tabId);
-  return current !== undefined && appSearch(current) === appSearch(address);
-};
-
-/** Opens each contest that now has access, at most one per tab. */
-const finishConnections = async (
-  api: BackgroundApi,
-  onError: (error: unknown) => void,
-): Promise<void> => {
-  const opened = new Set<number>();
-  const intents = await readIntents(api);
-  for (const { key, address, tabId } of intents) {
+    const next = Promise.withResolvers<undefined>();
+    tail = next.promise;
+    await previous;
     try {
-      const origins = [hostPattern(address.instance)];
-      if (!(await api.permissions.contains({ origins }))) {
-        continue;
-      }
-      await api.storage.session.remove(key);
-      if (!opened.has(tabId) && (await isStillShown(api, { address, tabId }))) {
-        await openApp(api, address);
-        opened.add(tabId);
-      }
-    } catch (error) {
-      onError(error);
+      await task();
+    } finally {
+      next.resolve(undefined);
     }
-  }
-};
-
-const removeBanners = async (
-  api: BackgroundApi,
-  origins: readonly string[],
-  onError: (error: unknown) => void,
-): Promise<void> => {
-  try {
-    // After revocation even the URL may be hidden. Only an existing script can undo its work.
-    const tabs = await api.tabs.query({});
-    await Promise.allSettled(
-      tabs.map(async ({ id }) => {
-        if (id !== undefined) {
-          await api.tabs.sendMessage(id, { type: "remove-banner", origins });
-        }
-      }),
-    );
-  } catch (error) {
-    onError(error);
-  }
+  };
 };
 
 type Enqueue = ReturnType<typeof createQueue>;
@@ -142,116 +60,125 @@ type Enqueue = ReturnType<typeof createQueue>;
 const bindEvents = (
   api: BackgroundApi,
   enqueue: Enqueue,
-  onError: (error: unknown) => void,
+  { finish, report }: { finish: () => Promise<void>; report: (error: unknown) => void },
 ): void => {
-  const enqueueTabs = createQueue(onError);
-  const sync = (): void => {
-    enqueue(async () => {
-      await forgetHiddenBanners(
-        api,
-        async (pattern) => await api.permissions.contains({ origins: [pattern] }),
-      );
-      const hidden = await readHiddenBanners(api);
-      await syncBannerScript(api, hidden);
-      // A tab that is still loading holds back its queue, so opening a contest has another one.
-      enqueueTabs(async () => {
-        await updateOpenTabs(api, hidden);
-      });
-    });
-  };
-  const finish = (): void => {
-    enqueue(async () => {
-      await finishConnections(api, onError);
-    });
-  };
-  api.storage.local.onChanged.addListener((changes) => {
-    if (Object.hasOwn(changes, BANNERS_KEY)) {
-      sync();
+  const unattended = async (operation: Promise<void>): Promise<void> => {
+    try {
+      await operation;
+    } catch (error) {
+      report(error);
     }
+  };
+  const sync = (shouldInject = true): void => {
+    void unattended(
+      enqueue(async () => {
+        const isAllowed = async (pattern: string) => await hasAccess(api, pattern);
+        await syncPageScript(api);
+        if (shouldInject) {
+          void unattended(updateOpenTabs(api));
+        }
+        await forgetAutoOpen(api, isAllowed);
+        await forgetHiddenBanners(api, isAllowed);
+      }),
+    );
+  };
+  api.runtime.onInstalled.addListener(() => {
+    sync();
   });
-  api.runtime.onInstalled.addListener(sync);
-  api.runtime.onStartup.addListener(sync);
+  api.runtime.onStartup.addListener(() => {
+    sync();
+  });
   api.permissions.onAdded.addListener(() => {
     sync();
-    finish();
+    void unattended(finish());
   });
-  // A grant can precede the write. Neither order requires the popup to stay open.
   api.storage.session.onChanged.addListener((changes) => {
     if (hasNewIntent(changes)) {
-      finish();
+      void unattended(finish());
     }
   });
   api.permissions.onRemoved.addListener(({ origins = [] }) => {
-    sync();
-    if (origins.length > 0) {
-      // Message already-injected scripts without waiting for tab loads or storage.
-      void removeBanners(api, origins, onError);
+    // Never block removal on tab loads, settings or a connection in progress.
+    for (const pattern of origins) {
+      void unattended(revokeTabs(api, pattern));
     }
+    sync(false);
   });
 };
 
-const changeSetting = async (
+const bindMessages = (
   api: BackgroundApi,
-  { pattern, isOn }: BannerSetting,
-): Promise<void> => {
-  const { origins = [] } = await api.permissions.getAll();
-  if (!origins.includes(pattern)) {
-    throw new Error(`permissions.contains(${pattern}): false`);
-  }
-  await setBannerHidden(api, pattern, !isOn);
-};
-
-/** Attach listeners synchronously so the browser can wake the background for any event. */
-export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
-  // Keep the last unattended failure in memory for the popup, never in logs or on disk.
-  let pending: string | undefined;
-  const onError = (error: unknown): void => {
-    pending = safeDiagnostic(error);
-  };
-  const enqueue = createQueue(onError);
-  bindEvents(api, enqueue, onError);
+  answer: ReturnType<typeof createAnswer>,
+  takeError: () => Answer,
+): void => {
+  const extensionUrl = api.runtime.getURL("/");
+  const popup = api.runtime.getURL("/popup.html");
   api.runtime.onMessage.addListener((message, sender, respond) => {
+    if (sender.id !== api.runtime.id || sender.url?.startsWith(extensionUrl) !== true) {
+      return false;
+    }
+    if (message === "take-background-error" && sender.url === popup) {
+      respond(takeError());
+      return false;
+    }
+    const parsed = parseMessage(message);
     if (
-      message === "take-background-error" &&
-      sender.id === api.runtime.id &&
-      sender.url === api.runtime.getURL("/popup.html")
+      parsed === undefined ||
+      (parsed.type === "setting" &&
+        sender.url !== popup &&
+        sender.url !== api.runtime.getURL("/options.html"))
     ) {
-      respond(pending === undefined ? true : { error: pending });
-      pending = undefined;
-      return false;
-    }
-    const parsed = sender.id === api.runtime.id ? parseMessage(message) : undefined;
-    if (parsed === undefined) {
-      return false;
-    }
-    const isAllowed =
-      parsed.type === "setting"
-        ? sender.url === api.runtime.getURL("/options.html")
-        : canOpen(parsed.address, sender, api.runtime.getURL("/"));
-    if (!isAllowed) {
       return false;
     }
     const reply = async (): Promise<void> => {
       try {
-        if (parsed.type === "setting") {
-          await changeSetting(api, parsed);
-        } else {
-          await openApp(api, parsed.address);
-        }
-        respond(true);
+        respond(await answer(parsed, sender));
       } catch (error) {
-        if (parsed.type === "open-app" && sender.url !== api.runtime.getURL("/popup.html")) {
-          onError(error);
-        }
-        respond({ error: safeDiagnostic(error) });
+        respond({ error: diagnostic(parsed.type, error) });
       }
     };
-    if (parsed.type === "setting") {
-      enqueue(reply);
-    } else {
-      void reply();
-    }
+    void reply();
     return true;
   });
-  return onError;
+};
+
+/** Attach listeners synchronously so the browser can wake the background for any event. */
+export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
+  let pending: string | undefined;
+  const report = (error: unknown): void => {
+    pending = safeDiagnostic(error);
+  };
+  const enqueue = createQueue();
+  const processConnections = createConnections(api, report);
+  const finish = async (requestId?: string) => {
+    await enqueue(async () => {
+      await processConnections(requestId);
+    });
+  };
+  bindEvents(api, enqueue, { finish, report });
+  const hasAnswered = createAnswer(api, {
+    finishConnection: finish,
+    replaceInTab: async (message) => {
+      await replaceInTab(api, message);
+    },
+    changeSetting: async ({ key, isOn, pattern }) => {
+      await enqueue(async () => {
+        const { origins = [] } = await api.permissions.getAll();
+        if (!origins.includes(pattern)) {
+          throw new Error(`permissions.contains(${pattern}): false`);
+        }
+        if (key === "banner") {
+          await setBannerHidden(api, pattern, !isOn);
+        } else {
+          await setAutoOpen(api, pattern, isOn);
+        }
+      });
+    },
+  });
+  bindMessages(api, hasAnswered, () => {
+    const error = pending;
+    pending = undefined;
+    return error === undefined ? true : { error };
+  });
+  return report;
 };

@@ -1,0 +1,113 @@
+export const APP_TAG = "better-judge-app";
+
+const properties = ["visibility", "overflow-x", "overflow-y"] as const;
+
+/** Keep just these properties in the document so a new extension context can undo the cover. */
+const hidePage = (): void => {
+  const { dataset, style } = document.documentElement;
+  const previous = document.createElement("div").style;
+  for (const name of properties) {
+    previous.setProperty(name, style.getPropertyValue(name), style.getPropertyPriority(name));
+  }
+  dataset["betterJudgeStyles"] = previous.cssText;
+  for (const name of properties) {
+    style.setProperty(name, "hidden", "important");
+  }
+};
+
+const showPage = (): void => {
+  const { dataset, style } = document.documentElement;
+  const saved = dataset["betterJudgeStyles"];
+  if (saved === undefined) {
+    return;
+  }
+  const previous = document.createElement("div").style;
+  previous.cssText = saved;
+  for (const name of properties) {
+    if (
+      style.getPropertyValue(name) === "hidden" &&
+      style.getPropertyPriority(name) === "important"
+    ) {
+      style.setProperty(name, previous.getPropertyValue(name), previous.getPropertyPriority(name));
+    }
+  }
+  delete dataset["betterJudgeStyles"];
+};
+
+const clearLegacyCover = (): void => {
+  // A previous release did not record the inline styles.
+  if (document.documentElement.dataset["betterJudgeStyles"] !== undefined) {
+    return;
+  }
+
+  const { style } = document.documentElement;
+  for (const name of ["visibility", "overflow"]) {
+    if (
+      style.getPropertyValue(name) === "hidden" &&
+      style.getPropertyPriority(name) === "important"
+    ) {
+      style.removeProperty(name);
+    }
+  }
+};
+
+export const originalTitle = (page: Document): string =>
+  page.querySelector<HTMLElement>(APP_TAG)?.dataset["title"] ?? page.title;
+
+/** After a reload the closed shadow root belongs to the old, unreachable extension context. */
+export const uncoverPage = (): void => {
+  const host = document.querySelector<HTMLElement>(APP_TAG);
+  if (host !== null) {
+    clearLegacyCover();
+    document.title = originalTitle(document);
+    host.remove();
+    document.querySelector("link[data-better-judge-icon]")?.remove();
+  }
+  showPage();
+};
+
+const preventRefresh = (signal: AbortSignal): void => {
+  // Removing a parsed meta refresh cannot unschedule it. Cancel automatic document navigations
+  // where the browser exposes them, leaving user actions and same-document history alone.
+  const navigationApi = (globalThis as { navigation?: Navigation }).navigation;
+  navigationApi?.addEventListener(
+    "navigate",
+    (event) => {
+      if (
+        event.cancelable &&
+        !event.userInitiated &&
+        !event.destination.sameDocument &&
+        event.navigationType !== "traverse"
+      ) {
+        event.preventDefault();
+      }
+    },
+    { signal },
+  );
+};
+
+/** One deadline from the first hidden paint through permission checks, parsing and React commit. */
+export const coverPage = () => {
+  const controller = new AbortController();
+  const restore = (): void => {
+    if (controller.signal.aborted) {
+      return;
+    }
+
+    clearTimeout(timer);
+    uncoverPage();
+    controller.abort();
+  };
+  const timer = setTimeout(restore, 10_000);
+  preventRefresh(controller.signal);
+  hidePage();
+  return {
+    signal: controller.signal,
+    ready: () => {
+      clearTimeout(timer);
+    },
+    restore,
+  };
+};
+
+export type PageCover = ReturnType<typeof coverPage>;

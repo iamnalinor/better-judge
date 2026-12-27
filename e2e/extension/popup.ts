@@ -11,6 +11,7 @@ const captured = z.object({ data: z.string() });
 export type Popup = {
   readonly settings: () => Promise<void>;
   readonly click: () => Promise<void>;
+  readonly toggle: () => Promise<void>;
   readonly text: () => Promise<string>;
   readonly picture: (name: string) => Promise<void>;
 };
@@ -70,6 +71,9 @@ export const openPopup = async (
     click: async () => {
       // The first button opens the settings, the main one is at the bottom.
       await evaluate("[...document.querySelectorAll('button')].at(-1).click()");
+    },
+    toggle: async () => {
+      await evaluate("document.querySelector('input[type=checkbox]').click()");
     },
     text: async () => await evaluate("document.body.innerText"),
     picture: async (name) => {

@@ -1,15 +1,17 @@
 import { askBackground } from "../domain/ask-background.ts";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 
-/** Show only the last value confirmed by storage. */
+/** Both windows show only the last value confirmed by storage. */
 export const SiteCheckbox = ({
   isOn,
   label,
   pattern,
+  setting,
 }: {
   readonly isOn: boolean | undefined;
   readonly label?: string;
   readonly pattern: string;
+  readonly setting: "auto-open" | "banner";
 }) => {
   const run = useBrowserOperation();
   return (
@@ -21,7 +23,7 @@ export const SiteCheckbox = ({
       onChange={async (event) => {
         await run(
           "storage.local.set",
-          askBackground({ type: "setting", key: "banner", pattern, isOn: event.target.checked }),
+          askBackground({ type: "setting", key: setting, pattern, isOn: event.target.checked }),
         );
       }}
       type="checkbox"

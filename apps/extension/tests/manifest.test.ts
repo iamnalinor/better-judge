@@ -36,6 +36,16 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     expect(manifestProblems(built(browser), browser)).toEqual([]);
   });
 
+  test("checks the matches of each individual resource", () => {
+    const manifest = built(browser);
+    const resources = manifest.web_accessible_resources?.map((entry, index) =>
+      index === 0 && typeof entry !== "string" ? { ...entry, matches: ["https://*/*"] } : entry,
+    );
+    expect(
+      manifestProblems({ ...manifest, web_accessible_resources: resources }, browser).join(" "),
+    ).toContain("web_accessible_resources.matches");
+  });
+
   test("the test hosts do not pass as a release", () => {
     expect(manifestProblems(built(browser, true), browser).join("\n")).toContain(
       "http://127.0.0.1/*",
@@ -56,6 +66,10 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     ["host_permissions", { host_permissions: ["https://*/*"] }],
     ["default_locale", { default_locale: "en" }],
     ["description", { description: "Hardcoded description" }],
+    [
+      "web_accessible_resources",
+      { web_accessible_resources: [{ resources: ["options.html"], matches: ["https://*/*"] }] },
+    ],
   ])("a change of %s is reported", (field, change) => {
     const problems = manifestProblems({ ...built(browser), ...change }, browser);
     expect(problems.join("\n")).toContain(field);
@@ -68,6 +82,7 @@ test("reports missing entrypoint files in an unpacked build", () => {
       "options.html is missing",
       "popup.html is missing",
       "background.js is missing",
+      "page.js is missing",
     ]),
   );
 });
@@ -167,6 +182,7 @@ describe("remote code", () => {
     "@import url(https://example.com/a.css)",
     "a{background:url(//example.com/a.png)}",
     'const base="https://cdn.jsdelivr.net/pyodide/"',
+    'fetch("http://127.0.0.1:8090/")',
     PYODIDE_CDN_SNIPPET,
   ])("finds %s", (text) => {
     expect(remoteReferences(text)).not.toEqual([]);

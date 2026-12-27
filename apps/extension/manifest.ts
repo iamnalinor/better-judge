@@ -21,12 +21,23 @@ export const E2E_HOSTS: readonly string[] = ["http://127.0.0.1/*"];
 /** Test server with synthetic course pages, see `e2e/extension/course-site.ts`. */
 export const E2E_COURSE_ORIGIN = "http://127.0.0.1:8090";
 
+/** Plain HTTP is reserved for loopback judges. */
+const JUDGE_PAGES = ["https://*/*", ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`)];
+
 const chromeOnly = (): UserManifest => ({
+  web_accessible_resources: [
+    // The address changes with every session, so other sites cannot guess it.
+    { resources: ["app.html"], matches: JUDGE_PAGES, use_dynamic_url: true },
+    // Chrome counts the frame that runs solutions as a part of the judge page too.
+    { resources: ["bj/runner/sandbox.html"], matches: JUDGE_PAGES },
+  ],
   minimum_chrome_version: "130",
   sandbox: { pages: ["bj/runner/sandbox.html"] },
 });
 
 const firefoxOnly = (): UserManifest => ({
+  // Firefox gives the extension a random address in every profile.
+  web_accessible_resources: [{ resources: ["app.html"], matches: JUDGE_PAGES }],
   browser_specific_settings: {
     gecko: {
       id: "better-judge@iamnalinor.github.io",
@@ -55,12 +66,9 @@ export const createManifest = (
   ],
   host_permissions: ["https://contest.solutions/*", ...(isE2e ? E2E_HOSTS : [])],
   // No access until the user allows one host: the address of an eJudge server is not known in advance.
-  optional_host_permissions: [
-    "https://*/*",
-    ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`).filter(
-      (pattern) => !isE2e || !E2E_HOSTS.includes(pattern),
-    ),
-  ],
+  optional_host_permissions: JUDGE_PAGES.filter(
+    (pattern) => !isE2e || !E2E_HOSTS.includes(pattern),
+  ),
   content_security_policy: {
     extension_pages: EXTENSION_PAGES_POLICY,
     ...(browser === "chrome" && { sandbox: sandboxPolicy(sandboxHtml) }),

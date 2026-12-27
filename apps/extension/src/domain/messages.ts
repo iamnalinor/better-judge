@@ -1,41 +1,80 @@
-import type { JudgeAddress } from "./judge-address.ts";
-
 import { parseAppAddress } from "./app-address.ts";
+import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
-export type BannerSetting = {
-  readonly type: "setting";
-  readonly key: "banner";
-  readonly pattern: string;
-  readonly isOn: boolean;
-};
+export type Answer = boolean | { readonly error: string };
+export type TabTarget = { readonly tabId: number; readonly documentId?: string };
+
+/**
+`open-app` shows the contest in the given tab. `finish-connection` does the same for the connection
+the user has just allowed, unless the background has already done it.
+
+The rest comes from `app.html` inside a page of the judge: `embed` asks whether it may work there,
+and the other two check access and install connection rules in the background.
+*/
 export type ExtensionMessage =
-  | BannerSetting
-  | { readonly type: "open-app"; readonly search: string };
+  | (TabTarget & { readonly type: "open-app"; readonly search: string })
+  | { readonly type: "embed"; readonly search: string }
+  | { readonly type: "finish-connection"; readonly requestId: string }
+  | { readonly type: "has-access"; readonly origins: string[] }
+  | {
+      readonly type: "setting";
+      readonly key: "auto-open" | "banner";
+      readonly pattern: string;
+      readonly isOn: boolean;
+    }
+  | { readonly type: "update-rules"; readonly origin: string };
+
 export type ParsedMessage =
-  | BannerSetting
-  | { readonly type: "open-app"; readonly address: JudgeAddress };
+  | Exclude<ExtensionMessage, { readonly type: "embed" }>
+  | { readonly type: "embed"; readonly address: JudgeAddress };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null;
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Messages also come from content scripts, so the address is checked like any page input. */
-export const parseMessage = (message: unknown): ParsedMessage | undefined => {
-  if (!isRecord(message)) {
-    return undefined;
-  }
-  const { type, key, pattern, isOn } = message;
-  if (
-    type === "setting" &&
-    key === "banner" &&
-    typeof pattern === "string" &&
-    typeof isOn === "boolean"
-  ) {
-    return { type, key, pattern, isOn };
-  }
-  const search = message["search"];
-  if (typeof search !== "string" || message["type"] !== "open-app") {
-    return undefined;
-  }
-  const parsed = parseAppAddress(search);
-  return parsed.kind === "ok" ? { type: "open-app", address: parsed.address } : undefined;
+type Fields = Readonly<Record<string, unknown>>;
+
+const parseTarget = (search: unknown): JudgeAddress | undefined => {
+  const parsed = typeof search === "string" ? parseAppAddress(search) : undefined;
+  return parsed?.kind === "ok" && isJudgeServer(new URL(parsed.address.instance.origin))
+    ? parsed.address
+    : undefined;
 };
+
+const parsers = {
+  embed: ({ search }: Fields) => {
+    const address = parseTarget(search);
+    return address === undefined ? undefined : { type: "embed", address };
+  },
+  "finish-connection": ({ requestId }: Fields) =>
+    typeof requestId === "string" ? { type: "finish-connection", requestId } : undefined,
+  "has-access": ({ origins }: Fields) =>
+    Array.isArray(origins) ? { type: "has-access", origins: origins.map(String) } : undefined,
+  "open-app": ({ tabId, documentId, search }: Fields) =>
+    typeof tabId === "number" && typeof search === "string" && parseTarget(search) !== undefined
+      ? { type: "open-app", tabId, search, ...(typeof documentId === "string" && { documentId }) }
+      : undefined,
+  setting: ({ key, pattern, isOn }: Fields) =>
+    typeof pattern === "string" &&
+    typeof isOn === "boolean" &&
+    (key === "auto-open" || key === "banner")
+      ? { type: "setting", key, pattern, isOn }
+      : undefined,
+  "update-rules": ({ origin }: Fields) => {
+    const url = typeof origin === "string" ? URL.parse(origin) : null;
+    return url !== null && url.origin === origin && isJudgeServer(url)
+      ? { type: "update-rules", origin: url.origin }
+      : undefined;
+  },
+} satisfies Record<ExtensionMessage["type"], (fields: Fields) => ParsedMessage | undefined>;
+
+const isKnownType = (type: unknown): type is keyof typeof parsers =>
+  typeof type === "string" && Object.hasOwn(parsers, type);
+
+/** The sender has been checked by now: only pages of the extension may send messages. */
+export const parseMessage = (message: unknown): ParsedMessage | undefined =>
+  isRecord(message) && isKnownType(message["type"]) ? parsers[message["type"]](message) : undefined;
+
+/** Goes to the script on a judge page: the popup asks it to bring the original page back. */
+export const RETURN_MESSAGE = { type: "return-to-site" } as const;
+export const isReturnMessage = (message: unknown): boolean =>
+  isRecord(message) && message["type"] === RETURN_MESSAGE.type;

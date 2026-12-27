@@ -1,18 +1,24 @@
-import { type BrowserContext, chromium, expect, type Page, type Worker } from "@playwright/test";
+import {
+  type BrowserContext,
+  chromium,
+  expect,
+  type Frame,
+  type Page,
+  type Worker,
+} from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { manifest } from "../ejudge/stand-manifest";
 import { full, problemA } from "../live/participant";
+import { hasCleanSnapshot } from "./secrets";
 import { BANNER_BUTTON_OFFSET, solution, standTest } from "./stand";
-import { hasStoredSession } from "./stored-secrets";
 
 const build = fileURLToPath(new URL("../../apps/extension/dist/e2e/chrome-mv3", import.meta.url));
 const binary = process.env["BJ_CHROMIUM"];
 
-const countBannerScripts = async (background: Worker): Promise<number> =>
+const countPageScripts = async (background: Worker): Promise<number> =>
   await background.evaluate(async () => {
     type Extension = {
       readonly chrome: {
@@ -31,29 +37,30 @@ type Fixtures = {
 };
 
 /** Everything an extension keeps outside the memory of its pages. */
-const storedData = async (background: Worker, page: Page): Promise<string> => {
-  const own = await background.evaluate(async () => {
+const readWeb = async (page: Frame | Page) =>
+  await page.evaluate(() => [
+    Object.fromEntries(Object.entries(globalThis.localStorage)),
+    Object.fromEntries(Object.entries(globalThis.sessionStorage)),
+    globalThis.location.href,
+  ]);
+
+export const expectNoSecrets = async (
+  background: Worker,
+  page: Frame | Page,
+  tokens: readonly string[] = [],
+): Promise<void> => {
+  const extension = await background.evaluate(async () => {
     type ExtensionGlobal = {
       readonly chrome: {
         readonly storage: Record<"local" | "session", { get: (keys: null) => Promise<object> }>;
       };
     };
     const { storage } = (globalThis as unknown as ExtensionGlobal).chrome;
-    return JSON.stringify(await Promise.all([storage.local.get(null), storage.session.get(null)]));
+    return await Promise.all([storage.local.get(null), storage.session.get(null)]);
   });
-  const web = JSON.stringify(
-    await page.evaluate(() => [
-      Object.entries(globalThis.localStorage),
-      Object.entries(globalThis.sessionStorage),
-    ]),
-  );
-  return `${own}${web}${page.url()}`;
-};
-
-export const expectNoSecrets = async (background: Worker, page: Page): Promise<void> => {
-  const data = await storedData(background, page);
-  expect(hasStoredSession(data)).toBe(false);
-  expect(manifest.users.some((user) => data.includes(user.password))).toBe(false);
+  const top = await readWeb("page" in page ? page.page() : page);
+  const frame = "page" in page ? await readWeb(page) : null;
+  expect(hasCleanSnapshot({ extension, top, frame }, tokens)).toBe(true);
 };
 
 export const test = standTest.extend<Fixtures>({
@@ -77,8 +84,8 @@ export const test = standTest.extend<Fixtures>({
   },
   background: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-    // The banner appears only on pages opened after its registration.
-    await expect.poll(async () => await countBannerScripts(worker)).toBe(1);
+    // The extension works only on pages opened after its registration.
+    await expect.poll(async () => await countPageScripts(worker)).toBe(1);
     await use(worker);
   },
   extensionUrl: async ({ background }, use) => {
@@ -104,7 +111,20 @@ export const clickBanner = async (page: Page): Promise<void> => {
   await page.mouse.click(box.x + BANNER_BUTTON_OFFSET, box.y + box.height / 2);
 };
 
-export const uploadSolution = async (app: Page): Promise<string> => {
+const appFrames = (page: Page): readonly Frame[] =>
+  page.frames().filter((frame) => URL.parse(frame.url())?.pathname === "/app.html");
+
+/** The frame with Better Judge. It is in a closed shadow root, so locators of the page miss it. */
+export const openedApp = async (page: Page): Promise<Frame> => {
+  await expect.poll(() => appFrames(page).length).toBe(1);
+  const [app] = appFrames(page);
+  if (app === undefined) {
+    throw new Error("Better Judge has closed");
+  }
+  return app;
+};
+
+export const uploadSolution = async (app: Frame | Page): Promise<string> => {
   const marker = crypto.randomUUID();
   // Exercise upload with the language picker and Monaco ready.
   await expect(app.getByRole("heading", { name: problemA(full).name, exact: true })).toBeVisible();

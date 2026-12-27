@@ -29,3 +29,10 @@ export type ExtensionApi = {
     }) => Promise<void>;
   };
 };
+
+/** Frames ask the background to install rules for one origin. */
+export type TransportApi =
+  | ExtensionApi
+  | (Pick<ExtensionApi, "permissions"> & {
+      readonly installConnectionRules: (origin: string) => Promise<void>;
+    });

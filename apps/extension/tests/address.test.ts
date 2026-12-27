@@ -68,6 +68,15 @@ describe("app.html parameters", () => {
     expect(parseAppAddress("?contest=1&contest=2").kind).toBe("invalid");
   });
 
+  test.each(["judge.example", "native.localhost"])(
+    "recognizes %s but refuses embedding over HTTP",
+    (host) => {
+      const search = query({ server: `http://${host}/new-client` });
+      expect(parseAppAddress(search).kind).toBe("ok");
+      expect(parseMessage({ type: "embed", search })).toBeUndefined();
+    },
+  );
+
   test("survives a round trip", () => {
     const address = { instance: judge, contestId: "3" };
     expect(parseAppAddress(appSearch(address))).toEqual({ kind: "ok", address });
@@ -119,13 +128,17 @@ describe("typed address", () => {
 describe("page report", () => {
   test("keeps only checked addresses", () => {
     const search = query({ server: "https://judge.example/cgi-bin/new-client", contest: "17" });
-    expect(parsePageReport({ kind: "contest", search, name: "Graphs" })).toEqual({
+    expect(
+      parsePageReport({ kind: "contest", isReplaced: true, search, name: "Graphs" }, 4),
+    ).toEqual({
       kind: "contest",
       address: { instance: judge, contestId: "17" },
+      isReplaced: true,
       name: "Graphs",
+      tabId: 4,
     });
     expect(
-      parsePageReport({ kind: "jury", url: "https://judge.example/new-client?SID=1" }),
+      parsePageReport({ kind: "jury", url: "https://judge.example/new-client?SID=1" }, 4),
     ).toEqual({
       kind: "jury",
       url: "https://judge.example/new-client",
@@ -140,23 +153,27 @@ describe("page report", () => {
     { kind: "jury", url: "javascript:alert(1)" },
     { kind: "system" },
   ])("%j is not eJudge", (report) => {
-    expect(parsePageReport(report)).toEqual({ kind: "unknown" });
+    expect(parsePageReport(report, 4)).toEqual({ kind: "unknown" });
   });
 });
 
 describe("messages", () => {
   test("validates the address in a message", () => {
-    expect(parseMessage({ type: "open-app", search: "?contest=5" })).toMatchObject({
-      type: "open-app",
+    expect(parseMessage({ type: "embed", search: "?contest=5" })).toMatchObject({
+      type: "embed",
       address: { contestId: "5" },
     });
-    expect(parseMessage({ type: "open-app", search: "?server=evil" })).toBeUndefined();
+    expect(parseMessage({ type: "embed", search: "?server=evil" })).toBeUndefined();
   });
 
-  test.each([null, "open-app", {}, { type: "open-app" }, { type: "other", search: "" }])(
-    "ignores %j",
-    (message) => {
-      expect(parseMessage(message)).toBeUndefined();
-    },
-  );
+  test.each([
+    null,
+    "open-app",
+    {},
+    { type: "embed" },
+    { type: "open-app" },
+    { type: "other", search: "" },
+  ])("ignores %j", (message) => {
+    expect(parseMessage(message)).toBeUndefined();
+  });
 });

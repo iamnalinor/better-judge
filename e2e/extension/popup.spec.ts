@@ -1,8 +1,8 @@
 import { expect } from "@playwright/test";
 
 import { alice } from "../ejudge/stand-manifest";
-import { full } from "../live/participant";
-import { clickBanner, picture, test } from "./browser";
+import { fillPassword, full } from "../live/participant";
+import { clickBanner, openedApp, picture, test } from "./browser";
 import { openPopup } from "./popup";
 
 test("the popup opens the contest of the active tab", async ({ background, context, judge }) => {
@@ -12,10 +12,17 @@ test("the popup opens the contest of the active tab", async ({ background, conte
   await expect.poll(popup.text).toContain(`Контест ${full.id} на ${new URL(judge).host}`);
   expect(await popup.text()).toContain(full.name);
   await popup.picture("popup");
-  const opened = context.waitForEvent("page");
   await popup.click();
-  const app = await opened;
-  await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  const app = await openedApp(page);
+  await expect(app.getByRole("heading", { name: `Вход на ${new URL(judge).host}` })).toBeVisible();
+  expect(context.pages().includes(page)).toBe(true);
+
+  // The same place brings the original page back.
+  const other = await openPopup(context, background, page);
+  await expect.poll(other.text).toContain("Вернуться на сайт");
+  expect(await other.text()).toContain(full.name);
+  await other.click();
+  await expect(page.locator("better-judge-banner")).toBeVisible();
 });
 
 test("the popup asks for an address on other pages", async ({ background, context, judge }) => {
@@ -96,31 +103,24 @@ test("the banner keeps the contest number after sign-in on the judge", async ({
 }) => {
   const page = await context.newPage();
   await page.goto(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
-  // Filled in the page: Playwright embeds fill() values in the titles of report steps.
-  await page.locator("form", { has: page.locator('input[type="password"]') }).evaluate(
-    (form, values) => {
-      for (const [name, value] of values) {
-        const field = form.querySelector(`input[name="${CSS.escape(name)}"]`);
-        if (field instanceof HTMLInputElement) {
-          field.value = value;
-        }
-      }
-    },
-    [
-      ["login", alice.login],
-      ["password", alice.password],
-    ] as const,
-  );
+  await page.locator('input[name="login"]').fill(alice.login);
+  await fillPassword(page, alice.password);
   await page.locator('input[name="action_2"]').click();
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.locator("better-judge-banner")).toBeVisible();
-  const opened = context.waitForEvent("page");
+  const title = await page.title();
   await clickBanner(page);
-  const app = await opened;
-  await expect(app.getByText(`Вход на ${new URL(judge).host}`)).toBeVisible();
+  const app = await openedApp(page);
+  await expect(app.getByRole("heading", { name: `Вход на ${new URL(judge).host}` })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).search === "").toBe(true);
   const address = new URL(app.url());
   expect([...address.searchParams.keys()]).toEqual(["server", "contest"]);
   expect(address.searchParams.get("contest")).toBe(full.id);
+  // The page of the signed-in user waits under the app and comes back as it was.
+  await expect(page).toHaveTitle(/Better Judge/u);
+  await app.getByRole("link", { name: "Вернуться на сайт" }).click();
+  await expect(page.locator("better-judge-banner")).toBeVisible();
+  await expect(page).toHaveTitle(title);
 });
 
 test("app.html refuses a wrong address and never requests access from an unverified link", async ({

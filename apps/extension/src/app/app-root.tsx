@@ -8,6 +8,7 @@ import type { ParsedAppAddress } from "../domain/app-address.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
+import { isEmbedded } from "./embedding.ts";
 import { JudgeScreens } from "./judge-screens.tsx";
 
 const Notice = ({ children }: { readonly children: ReactNode }) => (
@@ -42,12 +43,27 @@ const ConnectedJudge = ({ address }: { readonly address: JudgeAddress }) => {
   );
 };
 
+/** The page around the frame is not trusted, so there is nothing to press here. */
+export const ForeignPage = () => (
+  <Notice>
+    <ErrorPanel
+      description="Открой страницу контеста и нажми на значок расширения."
+      title="Better Judge здесь не открывается"
+    />
+  </Notice>
+);
+
 export const AppRoot = ({ parsed }: { readonly parsed: ParsedAppAddress }) => {
   if (parsed.kind === "ok") {
-    return isInsecureUrl(new URL(parsed.address.instance.origin)) ? (
-      <Notice>
-        <HttpsRequired address={parsed.address} />
-      </Notice>
+    if (isInsecureUrl(new URL(parsed.address.instance.origin))) {
+      return (
+        <Notice>
+          <HttpsRequired address={parsed.address} />
+        </Notice>
+      );
+    }
+    return isEmbedded ? (
+      <JudgeScreens address={parsed.address} />
     ) : (
       <ConnectedJudge address={parsed.address} />
     );

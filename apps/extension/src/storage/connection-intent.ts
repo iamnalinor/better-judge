@@ -3,6 +3,7 @@ import { isInsecureUrl } from "@better-judge/transport-ext";
 import type { JudgeAddress } from "../domain/judge-address.ts";
 
 import { appSearch, parseAppAddress } from "../domain/app-address.ts";
+import { isRecord } from "../domain/messages.ts";
 
 const PREFIX = "connection-intent:";
 export const INTENT_TTL_MS = 120_000;
@@ -17,16 +18,25 @@ export type IntentStorage = {
   };
 };
 
-export type Intent = { readonly address: JudgeAddress; readonly tabId: number };
+export type Intent = {
+  readonly address: JudgeAddress;
+  readonly tabId: number;
+  readonly documentId?: string;
+};
 
 /** A refusal in one window must never cancel another window's request. */
 export const saveIntent = async (
   api: IntentStorage,
-  { address, tabId }: Intent,
+  { address, tabId, documentId }: Intent,
 ): Promise<string> => {
   const key = `${PREFIX}${crypto.randomUUID()}`;
   await api.storage.session.set({
-    [key]: { search: appSearch(address), tabId, expiresAt: Date.now() + INTENT_TTL_MS },
+    [key]: {
+      search: appSearch(address),
+      tabId,
+      ...(documentId !== undefined && { documentId }),
+      expiresAt: Date.now() + INTENT_TTL_MS,
+    },
   });
   return key;
 };
@@ -36,26 +46,26 @@ export const hasNewIntent = (changes: Record<string, { newValue?: unknown }>): b
     ([key, change]) => key.startsWith(PREFIX) && change.newValue !== undefined,
   );
 
+const isDocumentId = (id: unknown): id is string | undefined =>
+  id === undefined || typeof id === "string";
+
 const parseIntent = (stored: unknown): Intent | undefined => {
-  if (typeof stored !== "object" || stored === null) {
+  if (!isRecord(stored)) {
     return undefined;
   }
-  const { expiresAt, search, tabId } = stored as {
-    expiresAt?: unknown;
-    search?: unknown;
-    tabId?: unknown;
-  };
+  const { documentId, expiresAt, search, tabId } = stored;
   if (
     typeof expiresAt !== "number" ||
     typeof search !== "string" ||
     typeof tabId !== "number" ||
+    !isDocumentId(documentId) ||
     expiresAt <= Date.now()
   ) {
     return undefined;
   }
   const parsed = parseAppAddress(search);
   return parsed.kind === "ok" && !isInsecureUrl(new URL(parsed.address.instance.origin))
-    ? { address: parsed.address, tabId }
+    ? { address: parsed.address, tabId, ...(documentId !== undefined && { documentId }) }
     : undefined;
 };
 

@@ -7,17 +7,19 @@ import { z } from "zod";
 
 import { alice } from "../../ejudge/stand-manifest";
 import { full, problemA } from "../../live/participant";
-import { solution, standTest } from "../stand";
+import { BANNER_BUTTON_OFFSET, solution, standTest } from "../stand";
 import { type Command, freePort, startFirefox } from "./marionette";
 
 const build = fileURLToPath(
   new URL("../../../apps/extension/dist/e2e/firefox-mv3", import.meta.url),
 );
-const EXTENSION_ID = "better-judge@iamnalinor.github.io";
+export const EXTENSION_ID = "better-judge@iamnalinor.github.io";
 const value = z.object({ value: z.unknown() });
 const scriptResult = z.union([z.object({ error: z.string() }), z.object({ result: z.unknown() })]);
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const element = z.object({ [ELEMENT]: z.string() });
+const SHADOW = "shadow-6066-11e4-a52e-4f735466cecf";
+const shadow = z.object({ [SHADOW]: z.string() });
 
 /**
 Mozilla turns Happy Eyeballs on for release users through a remote rollout. With it Firefox repeats
@@ -70,9 +72,35 @@ const createFirefox = (command: Command) => {
     );
     return element.parse(found)[ELEMENT];
   };
+  const moveHistory = async (step: "goBack" | "goForward"): Promise<void> => {
+    await runInChrome("gBrowser.selectedBrowser[args[0]]();", step);
+  };
   return {
     command,
     run,
+    /** Goes on inside a frame: of the page itself or of the closed shadow root of `host`. */
+    enterFrame: async (host?: string) => {
+      const target = { using: "css selector", value: "iframe" };
+      let reply: unknown;
+      if (host === undefined) {
+        reply = await command("WebDriver:FindElement", target);
+      } else {
+        const root = await command("WebDriver:GetShadowRoot", { id: await find(host) });
+        const shadowRoot = shadow.parse(value.parse(root).value)[SHADOW];
+        reply = await command("WebDriver:FindElementFromShadowRoot", { ...target, shadowRoot });
+      }
+      const frame = element.parse(value.parse(reply).value)[ELEMENT];
+      await command("WebDriver:SwitchToFrame", { element: frame });
+    },
+    leaveFrame: async () => {
+      await command("WebDriver:SwitchToFrame", { id: null });
+    },
+    goBack: async () => {
+      await moveHistory("goBack");
+    },
+    goForward: async () => {
+      await moveHistory("goForward");
+    },
     runInChrome,
     inSandbox: async (script: string) => {
       const frame = await find('iframe[src$="/bj/runner/sandbox.html"]');
@@ -135,6 +163,51 @@ export const test = standTest.extend<Fixtures>({
     await use(`moz-extension://${z.string().parse(host)}/`);
   },
 });
+
+/** Opens the page of the judge and presses the banner there. */
+export const clickBanner = async (firefox: Firefox, judge: string): Promise<void> => {
+  const hasBanner = async () =>
+    await firefox.run("return document.querySelector('better-judge-banner') !== null;");
+  await expect
+    .poll(async () => {
+      await firefox.open(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
+      return await hasBanner();
+    })
+    .toBe(true);
+  // The shadow root is closed, so the test clicks where the button is drawn.
+  const [x, y] = (await firefox.run(
+    `const box = document.querySelector("better-judge-banner").getBoundingClientRect();
+     return [Math.round(box.x + args[0]), Math.round(box.y + box.height / 2)];`,
+    BANNER_BUTTON_OFFSET,
+  )) as [number, number];
+  await firefox.command("WebDriver:PerformActions", {
+    actions: [
+      {
+        type: "pointer",
+        id: "mouse",
+        parameters: { pointerType: "mouse" },
+        actions: [
+          { type: "pointerMove", x, y },
+          { type: "pointerDown", button: 0 },
+          { type: "pointerUp", button: 0 },
+        ],
+      },
+    ],
+  });
+};
+
+/** Goes on inside Better Judge, which replaces the page of the judge. */
+export const openedApp = async (firefox: Firefox, timeout = 15_000): Promise<void> => {
+  await firefox.leaveFrame();
+  await expect
+    .poll(
+      async () => await firefox.run("return document.querySelector('better-judge-app') !== null;"),
+      { timeout },
+    )
+    .toBe(true);
+  await firefox.enterFrame("better-judge-app");
+  await expect.poll(firefox.text).not.toBe("");
+};
 
 export const appUrl = (extensionUrl: string, origin: string): string => {
   const server = encodeURIComponent(`${origin}/cgi-bin/new-client`);

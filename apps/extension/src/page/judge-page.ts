@@ -1,9 +1,11 @@
+import { isRoute, routeContestId } from "../domain/frame-messages.ts";
 import {
   type JudgeAddress,
   judgeInstance,
   parseContestId,
   participantPageUrl,
 } from "../domain/judge-address.ts";
+import { originalTitle } from "./page-cover.ts";
 
 const MEMORY_KEY = "better-judge:contest";
 const CONTEST_FIELD = 'input[name="contest_id"]';
@@ -17,7 +19,7 @@ const hasLoginForm = (page: Document, field: string): boolean =>
       form.querySelector('input[type="password"][name="password"]') !== null,
   );
 
-const hasJudgeMarkup = (page: Document, url: URL): boolean => {
+export const hasJudgeMarkup = (page: Document, url = new URL(location.href)): boolean => {
   const hasLogin = hasLoginForm(page, 'input[type="hidden"][name="contest_id"]');
   if (hasLogin) {
     return true;
@@ -56,8 +58,10 @@ const hasJuryMarkup = (page: Document, url: URL): boolean =>
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type Seen = { readonly contestId: string; readonly entry: string; readonly name: string };
 
-/** eJudge puts the contest name in brackets: `login [Name]: section`. */
-export const contestName = (title: string): string => {
+/** eJudge puts the contest name in the title, in brackets: `login [Name]: section`. */
+const contestName = (page: Document): string => {
+  // Better Judge changes the title of the page that it covers.
+  const title = originalTitle(page);
   const start = title.indexOf("[");
   const end = title.lastIndexOf("]");
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
@@ -96,32 +100,65 @@ const remember = (memory: Memory, seen: Seen): void => {
   }
 };
 
+type JudgePage = { readonly address: JudgeAddress; readonly name: string };
+
 /**
-Recognizes a participant page of eJudge. After sign-in its pages carry only the session and the
-contest name, so the number seen on the sign-in page is kept for the tab and used while the name
-stays the same. The session identifier in the page address is never stored or copied.
+Contest of the page itself. After sign-in eJudge's pages carry only the session and the contest name,
+so the number seen on the sign-in page is kept for the tab and used while the name stays the same.
+*/
+const pageContestId = (
+  page: Document,
+  url: URL,
+  {
+    entry,
+    memory,
+    name,
+  }: { readonly entry: string; readonly memory: Memory; readonly name: string },
+): null | string | undefined => {
+  const visible = visibleContestId(page, url);
+  if (visible === null || name === "") {
+    return visible;
+  }
+  if (visible === undefined) {
+    return recall(memory, entry, name);
+  }
+  remember(memory, { contestId: visible, entry, name });
+  return visible;
+};
+
+/** Reloads of the catalog or a contest may reach eJudge without its original query. */
+const isAppAddress = (hash: string): boolean =>
+  isRoute(hash) && (hash === "#/" || hash === "#/login" || routeContestId(hash) !== undefined);
+
+/**
+Recognizes a participant page of eJudge, or an address with a route of Better Judge. The route names
+the contest that the user sees, while the page under the app can show another one. The session identifier in the page address is never read or copied.
 */
 export const readJudgePage = (
   page: Document,
   href: string,
   memory: Memory,
-): JudgeAddress | undefined => {
+): JudgePage | undefined => {
   const url = new URL(href);
   const instance = judgeInstance(url);
-  if (instance === undefined || JURY_PATH.test(url.pathname) || !hasJudgeMarkup(page, url)) {
+  if (
+    instance === undefined ||
+    JURY_PATH.test(url.pathname) ||
+    !(hasJudgeMarkup(page, url) || isAppAddress(url.hash))
+  ) {
     return undefined;
   }
   const entry = `${instance.origin}${instance.entryPath}`;
-  const name = contestName(page.title);
-  const visible = visibleContestId(page, url);
-  if (visible === null) {
+  const name = contestName(page);
+  const shown = pageContestId(page, url, { entry, memory, name });
+  if (shown === null) {
     return undefined;
   }
-  if (visible !== undefined && name !== "") {
-    remember(memory, { contestId: visible, entry, name });
-  }
-  const contestId = visible ?? (name === "" ? undefined : recall(memory, entry, name));
-  return { instance, ...(contestId !== undefined && { contestId }) };
+  const contestId = routeContestId(url.hash) ?? shown;
+  return {
+    address: { instance, ...(contestId !== undefined && { contestId }) },
+    name: contestId === shown ? name : "",
+  };
 };
 
 /** Recognizes a jury page of eJudge and returns the participant page of the same contest. */

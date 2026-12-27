@@ -1,52 +1,25 @@
 import { expect } from "@playwright/test";
 
-import { manifest } from "../../ejudge/stand-manifest";
 import { full } from "../../live/participant";
 import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
-import { BANNER_BUTTON_OFFSET } from "../stand";
-import { hasStoredSession } from "../stored-secrets";
-import { appUrl, enterProblem, submitAndWait, test, uploadSolution } from "./browser";
+import { hasCleanSnapshot } from "../secrets";
+import {
+  clickBanner,
+  enterProblem,
+  openedApp,
+  submitAndWait,
+  test,
+  uploadSolution,
+} from "./browser";
 
-test("opens a contest from the banner and gets a verdict", async ({ firefox, judge }) => {
-  const hasBanner = async () =>
-    await firefox.run("return document.querySelector('better-judge-banner') !== null;");
-  await expect
-    .poll(async () => {
-      await firefox.open(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
-      return await hasBanner();
-    })
-    .toBe(true);
-  // The shadow root is closed, so the test clicks where the button is drawn.
-  const [x, y] = (await firefox.run(
-    `const box = document.querySelector("better-judge-banner").getBoundingClientRect();
-     return [Math.round(box.x + args[0]), Math.round(box.y + box.height / 2)];`,
-    BANNER_BUTTON_OFFSET,
-  )) as [number, number];
-  await firefox.command("WebDriver:PerformActions", {
-    actions: [
-      {
-        type: "pointer",
-        id: "mouse",
-        parameters: { pointerType: "mouse" },
-        actions: [
-          { type: "pointerMove", x, y },
-          { type: "pointerDown", button: 0 },
-          { type: "pointerUp", button: 0 },
-        ],
-      },
-    ],
-  });
-  const openedApp = async () =>
-    String(
-      await firefox.runInChrome(
-        "return gBrowser.tabs.map((t) => t.linkedBrowser.currentURI.spec).find((url) => url.includes('/app.html')) ?? '';",
-      ),
-    );
-  await expect.poll(openedApp).toContain(`contest=${full.id}`);
-  // Marionette cannot switch to a tab opened by an extension, so the first tab goes on with its address.
-  await firefox.open(await openedApp());
-  await firefox.runInChrome("gBrowser.selectedTab = gBrowser.tabs[0];");
+test("opens a contest from the banner and gets a verdict", async ({
+  firefox,
+  judge,
+  extensionUrl,
+}) => {
+  await clickBanner(firefox, judge);
+  await openedApp(firefox);
 
   await enterProblem(firefox);
   for (const { name } of full.problems) {
@@ -82,17 +55,19 @@ test("opens a contest from the banner and gets a verdict", async ({ firefox, jud
     .toBe("OK");
   await submitAndWait(firefox, marker);
 
-  const stored = await firefox.run(
-    `const { local, session } = browser.storage;
-       return JSON.stringify([await local.get(null), await session.get(null),
-         Object.entries(localStorage), Object.entries(sessionStorage), location.href]);`,
+  const web = "return [{...localStorage}, {...sessionStorage}, location.href];";
+  const frame = await firefox.run(web);
+  await firefox.leaveFrame();
+  const top = await firefox.run(web);
+  await firefox.open(`${extensionUrl}options.html`);
+  const extension = await firefox.run(
+    "return [await browser.storage.local.get(null), await browser.storage.session.get(null)];",
   );
-  if (typeof stored !== "string" || !Array.isArray(JSON.parse(stored))) {
-    throw new TypeError("Missing storage snapshot");
-  }
-  expect(
-    hasStoredSession(stored) || manifest.users.some((user) => stored.includes(user.password)),
-  ).toBe(false);
+  expect(hasCleanSnapshot({ extension, top, frame })).toBe(true);
+});
+
+test("a failed measurement cannot be mistaken for clean storage", async ({ firefox }) => {
+  await expect(firefox.run('throw new Error("storage denied");')).rejects.toThrow("storage denied");
 });
 
 for (const { hasInterimReply, lost, copies, title } of [
@@ -115,11 +90,12 @@ for (const { hasInterimReply, lost, copies, title } of [
     copies: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   },
 ] as const) {
-  test(title, async ({ extensionUrl, firefox, judge }) => {
+  test(title, async ({ firefox, judge }) => {
     const proxy = await startLossyJudge(judge, { hasInterimReply, lost });
     try {
       const before = await listRunIds(judge);
-      await firefox.open(appUrl(extensionUrl, proxy.origin));
+      await clickBanner(firefox, proxy.origin);
+      await openedApp(firefox);
       await enterProblem(firefox);
       await submitAndWait(firefox, await uploadSolution(firefox));
       expect(copies).toContain(proxy.copies());

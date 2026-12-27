@@ -64,9 +64,10 @@ const popupText = async (firefox: Firefox) =>
   await firefox.run(
     "return browser.extension.getViews({ type: 'popup' })[0]?.document.body.innerText ?? '';",
   );
-const appTabs = async (firefox: Firefox) =>
+const framesOfJudgeTab = async (firefox: Firefox) =>
   await firefox.runInChrome(
-    "return gBrowser.tabs.map((t) => t.linkedBrowser.currentURI.spec.split('#')[0]).filter((url) => url.includes('/app.html'));",
+    `const { children } = document.querySelector("#judge-tab").linkedBrowser.browsingContext;
+     return children.map((frame) => frame.currentWindowGlobal.documentURI.filePath);`,
   );
 const bannerHosts = async (firefox: Firefox) =>
   String(
@@ -96,11 +97,10 @@ for (const answer of ["allow", "refuse"] as const) {
         return hosts.includes("http://localhost/*");
       })
       .toBe(answer === "allow");
-    // One app tab was open before, and an allowed connection adds exactly one more.
-    const expected = appUrl(extensionUrl, local);
     await expect
-      .poll(async () => await appTabs(firefox))
-      .toEqual(answer === "allow" ? [expected, expected] : [expected]);
+      .poll(async () => await framesOfJudgeTab(firefox))
+      .toEqual(answer === "allow" ? ["/app.html"] : []);
+    expect(await firefox.runInChrome("return gBrowser.tabs.length;")).toBe(2);
 
     if (answer === "refuse") {
       if ((await popupText(firefox)) === "") {
@@ -110,10 +110,11 @@ for (const answer of ["allow", "refuse"] as const) {
       expect(await popupText(firefox)).toContain("Попробовать снова");
       await clickBrowser(firefox, "browser.webextension-popup-browser", 36);
       await clickBrowser(firefox, `${PROMPT} .popup-notification-primary-button`);
-      await expect.poll(async () => await appTabs(firefox)).toEqual([expected, expected]);
+      await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual(["/app.html"]);
     }
     await firefox.run("await browser.permissions.remove({ origins: ['http://localhost/*'] });");
     await expect.poll(async () => await bannerHosts(firefox)).not.toContain("localhost");
+    await expect.poll(async () => await framesOfJudgeTab(firefox)).toEqual([]);
     await expect.poll(firefox.text).toContain(`Нет доступа к ${new URL(local).host}`);
   });
 }

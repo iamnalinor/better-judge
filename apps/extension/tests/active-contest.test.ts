@@ -49,3 +49,11 @@ test.each(["Cannot access a chrome:// URL", "The extensions gallery cannot be sc
     await expect(find(failure)).resolves.toEqual({ kind: "system" });
   },
 );
+test("passes the document id and reports actual detection errors", async () => {
+  const result = { kind: "contest", name: "Graphs", search: "?contest=7" };
+  await expect(find(Promise.resolve([{ documentId: "first", result }]))).resolves.toMatchObject({
+    documentId: "first",
+  });
+  const failure = Promise.resolve([{ error: new Error("busy") }]);
+  await expect(find(failure)).rejects.toThrow("busy");
+});

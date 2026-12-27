@@ -2,8 +2,12 @@ import { browser } from "@wxt-dev/browser";
 
 import type { ExtensionMessage } from "./messages.ts";
 
-import { backgroundReply } from "../background-reply.ts";
+import { hasAcknowledged } from "../background-reply.ts";
+
+export const hasConfirmed = async (message: ExtensionMessage): Promise<boolean> => {
+  return hasAcknowledged(await browser.runtime.sendMessage(message));
+};
 
 export const askBackground = async (message: ExtensionMessage): Promise<void> => {
-  backgroundReply(await browser.runtime.sendMessage(message));
+  hasAcknowledged(await browser.runtime.sendMessage(message), true);
 };

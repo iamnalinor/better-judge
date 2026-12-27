@@ -5,11 +5,24 @@ import { isRecord } from "./messages.ts";
 /** What `detect.js` says about the active tab. `null` means the page is not eJudge. */
 export type PageReport =
   | null
-  | { readonly kind: "contest"; readonly name: string; readonly search: string }
+  | {
+      readonly kind: "contest";
+      readonly isReplaced: boolean;
+      readonly name: string;
+      readonly search: string;
+    }
   | { readonly kind: "jury"; readonly url: string };
 
 export type ActivePage =
-  | { readonly kind: "contest"; readonly address: JudgeAddress; readonly name: string }
+  | {
+      readonly kind: "contest";
+      readonly address: JudgeAddress;
+      /** The tab shows Better Judge now. */
+      readonly isReplaced: boolean;
+      readonly name: string;
+      readonly tabId: number;
+      readonly documentId?: string;
+    }
   /** `url` leads to the participant page of the same contest. */
   | { readonly kind: "jury"; readonly url: string }
   /** Pages closed to extensions: for good or until they load. */
@@ -18,15 +31,15 @@ export type ActivePage =
   | { readonly kind: "unknown" };
 
 /** The report comes from a page, so its addresses are checked like any other input. */
-export const parsePageReport = (report: unknown): ActivePage => {
+export const parsePageReport = (report: unknown, tabId: number): ActivePage => {
   if (!isRecord(report)) {
     return { kind: "unknown" };
   }
-  const { kind, name, search, url } = report;
+  const { isReplaced, kind, name, search, url } = report;
   if (kind === "contest" && typeof search === "string" && typeof name === "string") {
     const parsed = parseAppAddress(search);
     return parsed.kind === "ok"
-      ? { kind: "contest", address: parsed.address, name }
+      ? { kind: "contest", address: parsed.address, isReplaced: isReplaced === true, name, tabId }
       : { kind: "unknown" };
   }
   const participantUrl =

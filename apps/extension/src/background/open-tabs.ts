@@ -16,16 +16,24 @@ export type OpenTabsApi = {
     readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
   };
   readonly scripting: {
-    readonly executeScript: (
-      injection:
-        | { args: [string]; func: (tag: string) => void; target: Target }
-        | { files: string[]; target: Target },
-    ) => Promise<Injections>;
+    readonly executeScript: (injection: { files: string[]; target: Target }) => Promise<Injections>;
   };
-  readonly tabs: { readonly query: (query: object) => Promise<readonly Tab[]> };
+  readonly tabs: {
+    readonly query: (query: object) => Promise<readonly Tab[]>;
+    readonly sendMessage: (
+      id: number,
+      message: unknown,
+      options?: { documentId?: string },
+    ) => Promise<unknown>;
+  };
 };
 
-export const BANNER_FILE = "/banner.js";
+export const hasAccess = async (
+  { permissions }: Pick<OpenTabsApi, "permissions">,
+  pattern: string,
+): Promise<boolean> => await permissions.contains({ origins: [pattern] });
+
+export const PAGE_FILE = "/page.js";
 export const BANNER_TAG = "better-judge-banner";
 
 const judgePattern = (address: string): string | undefined => {
@@ -43,30 +51,26 @@ const findJudgeTabs = async ({ tabs }: OpenTabsApi): Promise<JudgeTab[]> => {
   });
 };
 
-const removeBanner = (tag: string): void => {
-  document.querySelector(tag)?.remove();
+/** After revocation even the tab URL can be hidden. Each receiver checks its own pattern. */
+export const revokeTabs = async (api: OpenTabsApi, pattern: string): Promise<void> => {
+  const tabs = await api.tabs.query({});
+  await Promise.allSettled(
+    tabs.flatMap(({ id }) =>
+      id === undefined ? [] : [api.tabs.sendMessage(id, { type: "revoke", pattern })],
+    ),
+  );
 };
 
-/** Registered scripts run only on new pages, so tabs that are already open get theirs here. */
-export const updateOpenTabs = async (
-  api: OpenTabsApi,
-  hidden: readonly string[],
-): Promise<void> => {
+/** Registered scripts run only on new pages. Existing tabs need the listener even without a banner. */
+export const updateOpenTabs = async (api: OpenTabsApi): Promise<void> => {
   const targets = await findJudgeTabs(api);
-  // Wait for every tab before the next update can change the same banners.
   const results = await Promise.allSettled(
     targets.map(async ({ pattern, tabId }) => {
-      // A click on the icon opens the tab for a while even after the access has been revoked.
-      const isShown =
-        !hidden.includes(pattern) && (await api.permissions.contains({ origins: [pattern] }));
-      const target = { tabId };
-      checkInjection(
-        await api.scripting.executeScript(
-          isShown
-            ? { files: [BANNER_FILE], target }
-            : { args: [BANNER_TAG], func: removeBanner, target },
-        ),
-      );
+      if (await hasAccess(api, pattern)) {
+        checkInjection(
+          await api.scripting.executeScript({ files: [PAGE_FILE], target: { tabId } }),
+        );
+      }
     }),
   );
   for (const result of results) {
