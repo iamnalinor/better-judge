@@ -13,8 +13,8 @@ test("only a valid contest number opens the usual account route", async () => {
   render(
     <MemoryRouter>
       <Routes>
-        <Route path="/" element={<ContestNumber />} />
-        <Route path="/contests/42" element={<p>Задачи</p>} />
+        <Route element={<ContestNumber />} path="/" />
+        <Route element={<p>Задачи</p>} path="/contests/42" />
       </Routes>
     </MemoryRouter>,
   );

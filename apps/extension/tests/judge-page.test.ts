@@ -145,7 +145,7 @@ describe("banner", () => {
 });
 
 test("scroll and late layout remeasure only the live banner", async () => {
-  const frame = vi.spyOn(window, "requestAnimationFrame");
+  const frame = vi.spyOn(globalThis, "requestAnimationFrame");
   const form = document.createElement("form");
   form.innerHTML = '<input type="password">';
   document.body.append(form);
@@ -154,17 +154,17 @@ test("scroll and late layout remeasure only the live banner", async () => {
   try {
     await Promise.resolve();
     measure.mockClear();
-    window.dispatchEvent(new Event("scroll"));
-    window.dispatchEvent(new Event("resize"));
+    globalThis.dispatchEvent(new Event("scroll"));
+    globalThis.dispatchEvent(new Event("resize"));
     await new Promise<void>((resolve) => {
-      window.requestAnimationFrame(() => {
+      globalThis.requestAnimationFrame(() => {
         resolve();
       });
     });
     expect(measure).toHaveBeenCalledOnce();
     banner?.remove();
     frame.mockClear();
-    window.dispatchEvent(new Event("scroll"));
+    globalThis.dispatchEvent(new Event("scroll"));
     expect(frame).not.toHaveBeenCalled();
   } finally {
     banner?.remove();

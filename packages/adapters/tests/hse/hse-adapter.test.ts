@@ -986,28 +986,28 @@ test("the first failure schedules a retry and later failures preserve the last v
     const pages: Record<string, PageResponse> = { "/hse/261/": { status: 503 } };
     const { adapter, context, session, requestPaths } = setup(pages);
     const view = adapter.decorate(session, context);
-    const refresh = async () => await adapter.refreshGroup(instance, user);
-    expect(await refresh()).toBe(false);
+    const hasRefreshed = async () => await adapter.refreshGroup(instance, user);
+    expect(await hasRefreshed()).toBe(false);
     expect(requestPaths()).toEqual([]);
     expect(await view.variant?.load()).toEqual(allIds);
     now.mockReturnValue(59_999);
-    expect(await refresh()).toBe(false);
+    expect(await hasRefreshed()).toBe(false);
     now.mockReturnValue(60_000);
-    await expect(refresh()).rejects.toMatchObject({ httpStatus: 503 });
+    await expect(hasRefreshed()).rejects.toMatchObject({ httpStatus: 503 });
     delete pages["/hse/261/"];
     now.mockReturnValue(179_999);
-    expect(await refresh()).toBe(false);
+    expect(await hasRefreshed()).toBe(false);
     now.mockReturnValue(180_000);
-    expect(await refresh()).toBe(true);
+    expect(await hasRefreshed()).toBe(true);
     expect(await view.variant?.load()).toEqual(["1", "3"]);
-    expect(await refresh()).toBe(false);
+    expect(await hasRefreshed()).toBe(false);
     now.mockReturnValue(4_000_000);
     pages["/hse/261/"] = { status: 503 };
     expect(await view.variant?.load()).toEqual(["1", "3"]);
     await expect(view.standings?.isAvailable?.()).rejects.toMatchObject({ httpStatus: 503 });
     delete pages["/hse/261/"];
     await view.standings?.isAvailable?.();
-    expect(await refresh()).toBe(true);
+    expect(await hasRefreshed()).toBe(true);
   } finally {
     now.mockRestore();
   }

@@ -26,7 +26,8 @@ describe("standings layout", () => {
     const rows = [120, undefined, 14_193_754];
     const layout = standingsLayout(table(...rows));
     expect(layout.penaltyWidth).toBe(104);
-    expect(standingsLayout(table(...rows.toReversed()))).toEqual(layout);
+    const reversed = table(...rows.toReversed());
+    expect(standingsLayout(reversed)).toEqual(layout);
     const empty = standingsLayout(table(undefined, undefined));
     expect(empty.hasPenalty).toBe(false);
     expect(layout.minWidth - empty.minWidth).toBe(104);

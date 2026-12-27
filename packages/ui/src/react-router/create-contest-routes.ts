@@ -16,6 +16,11 @@ const loginRoute = (component: CreateContestRoutesOptions["login"]): RouteObject
     ? { path: CONTEST_ROUTE_PATTERNS.login, lazy: loadLogin }
     : { path: CONTEST_ROUTE_PATTERNS.login, Component: component };
 
+const contestsRoute = (component: CreateContestRoutesOptions["contests"]): RouteObject =>
+  component === undefined
+    ? { index: true, lazy: loadContests }
+    : { index: true, Component: component };
+
 type LazyScreenResult = { readonly Component: ComponentType };
 
 const loadContests = async (): Promise<LazyScreenResult> => {
@@ -59,9 +64,7 @@ React Router 8 forbids returning `children` from `route.lazy`, so the route tree
 */
 export const createContestRoutes = (options: CreateContestRoutesOptions = {}): RouteObject[] => {
   const children: RouteObject[] = [
-    options.contests === undefined
-      ? { index: true, lazy: loadContests }
-      : { index: true, Component: options.contests },
+    contestsRoute(options.contests),
     loginRoute(options.login),
     { path: CONTEST_ROUTE_PATTERNS.contest, lazy: loadProblem },
     { path: CONTEST_ROUTE_PATTERNS.problem, lazy: loadProblem },

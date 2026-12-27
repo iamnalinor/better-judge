@@ -147,17 +147,16 @@ const groupCache = () => {
   let nextAttemptAt = Infinity;
   let retryAt = 0;
   let delay = FIRST_RETRY_MS;
-  let changed = false;
+  let isChanged = false;
   const remember = (result: GroupResult): void => {
     const now = Date.now();
     if (result.kind === "failed") {
       failure = result;
       retryAt = retryLimit(result.error, now);
       nextAttemptAt = Math.max(now + delay, retryAt);
-
       return;
     }
-    changed ||= previous !== undefined || failure !== undefined;
+    isChanged ||= previous !== undefined || failure !== undefined;
     failure = undefined;
     previous = result;
     delay = FIRST_RETRY_MS;
@@ -181,19 +180,20 @@ const groupCache = () => {
     },
     fallback: () => (previous?.kind === "found" ? previous.page : null),
     takeChange: () => {
-      const value = changed;
-      changed = false;
-      return value;
+      const isValue = isChanged;
+      isChanged = false;
+      return isValue;
     },
   };
 };
 
+type PendingGroup = {
+  readonly controller: AbortController;
+  readonly result: Promise<GroupResult>;
+  readers: number;
+};
+
 export function loadSessionGroup(lookup: GroupLookup): SessionGroup {
-  type PendingGroup = {
-    readonly controller: AbortController;
-    readonly result: Promise<GroupResult>;
-    readers: number;
-  };
   const cache = groupCache();
   let pending: PendingGroup | undefined;
 

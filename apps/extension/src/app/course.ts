@@ -50,7 +50,10 @@ const useFreshGroup = (course: CoursePages, contestId: string | undefined): unkn
     }
     const refresh = async (): Promise<void> => {
       try {
-        const isUpdated = await hasRefreshedGroup(app, course, { instance: app.instance, contestId });
+        const isUpdated = await hasRefreshedGroup(app, course, {
+          instance: app.instance,
+          contestId,
+        });
         if (isUpdated) {
           setFailure(undefined);
         }

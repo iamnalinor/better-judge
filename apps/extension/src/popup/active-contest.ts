@@ -85,5 +85,7 @@ export const findActivePage = async (api: ActiveTabApi): Promise<PopupPage> => {
     return { kind: "loading" };
   }
   const page = await detectPage(api, tab.id);
-  return page.kind === "contest" ? { ...page, tabId: tab.id, originalPath: originalPathFor(source, page.address) } : page;
+  return page.kind === "contest"
+    ? { ...page, tabId: tab.id, originalPath: originalPathFor(source, page.address) }
+    : page;
 };

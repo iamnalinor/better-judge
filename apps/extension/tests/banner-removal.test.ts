@@ -45,7 +45,7 @@ test("reinjection and external removal release old listeners", async () => {
 });
 
 test("a throwing sessionStorage getter cannot stop the injected script", async () => {
-  const storage = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+  const storage = vi.spyOn(globalThis, "sessionStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
   try {

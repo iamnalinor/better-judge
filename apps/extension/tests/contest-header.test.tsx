@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { HeaderBar } from "@better-judge/app-shell";
 
 vi.mock("@better-judge/ui", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@better-judge/ui")>();
+  const original = await importOriginal<Record<string, unknown>>();
   return {
     ...original,
     AccountMenu: () => null,

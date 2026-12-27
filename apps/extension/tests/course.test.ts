@@ -13,7 +13,7 @@ const user = { id: "2", login: "hse26101991", displayName: "Тестов Аль�
 
 const setup = (isExpired: boolean, answer: Promise<boolean>) => {
   const state = { isExpired };
-  const update = vi.fn(async () => {
+  const hasUpdated = vi.fn(async () => {
     if (!state.isExpired) {
       return false;
     }
@@ -32,7 +32,11 @@ const setup = (isExpired: boolean, answer: Promise<boolean>) => {
   }
   const session = { ref, user, standings: {} } as unknown as ContestSession;
   const refresh = async () => {
-    await hasRefreshedGroup({ getSession: () => session, queryClient }, { refreshGroup: update }, ref);
+    await hasRefreshedGroup(
+      { getSession: () => session, queryClient },
+      { refreshGroup: hasUpdated },
+      ref,
+    );
   };
   const stale = () => keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
   return { refresh, stale };

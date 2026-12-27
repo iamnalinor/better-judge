@@ -77,7 +77,8 @@ const useCatalogScreen = (defaultContestId?: string) => {
     isCatalogUnavailable,
     requiresAccountLogin,
   });
-  return { accountUser, catalogQuery, isCatalogUnavailable, redirect };
+  const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
+  return { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect };
 };
 
 const ContestsCatalogBody = ({
@@ -111,9 +112,8 @@ export const ContestsView = ({
   defaultContestId,
   catalogRecovery,
 }: ContestsViewProps): JSX.Element | null => {
-  const { accountUser, catalogQuery, isCatalogUnavailable, redirect } =
+  const { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
-  const contests = catalogQuery.data?.available === true ? catalogQuery.data.contests : [];
   const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
   const now = useNow(contests.length > 0, 60_000);
   const failure = useRetainedFailure(catalogQuery, accountUser?.id);
