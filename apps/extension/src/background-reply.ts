@@ -1,5 +1,5 @@
 /** Browser messaging may not preserve thrown errors. Read the background's explicit failure first. */
-export const backgroundReply = (answer: unknown, requiresSuccess = false): boolean => {
+export const backgroundReply = (answer: unknown): unknown => {
   if (
     typeof answer === "object" &&
     answer !== null &&
@@ -11,8 +11,17 @@ export const backgroundReply = (answer: unknown, requiresSuccess = false): boole
   if (answer === undefined || answer === null) {
     throw new TypeError("The background could not answer");
   }
-  if (typeof answer !== "boolean" || (requiresSuccess && !answer)) {
-    throw new TypeError(`Unexpected background reply: ${String(answer)}`);
+  return answer;
+};
+
+/** A negative permission check is valid. A command must be acknowledged. */
+export const hasAcknowledged = (reply: unknown, requiresSuccess = false): boolean => {
+  const answer = backgroundReply(reply);
+  if (typeof answer !== "boolean") {
+    throw new TypeError("Unexpected background reply");
+  }
+  if (requiresSuccess && !answer) {
+    throw new TypeError("Unexpected background reply: false");
   }
   return answer;
 };
