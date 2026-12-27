@@ -73,7 +73,7 @@ test("a failed first sign-in preference write gets an explicit reply", async () 
   const message = { type: "first-sign-in", pattern: PATTERN };
   expect(await send(api, message)).toBe("ignored");
   expect(await send(api, message, { url: api.runtime.getURL("/app.html") })).toEqual([
-    [{ error: "first-sign-in: Error: quota" }],
+    [{ error: "Error: quota" }],
   ]);
 });
 

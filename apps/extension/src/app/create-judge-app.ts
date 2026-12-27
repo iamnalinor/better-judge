@@ -8,8 +8,9 @@ import { createExtTransport } from "@better-judge/transport-ext";
 import { type ContestApp, createContestApp } from "@better-judge/ui";
 
 import { askBackground } from "../domain/ask-background.ts";
-import { reportFailure } from "../domain/diagnostic.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
 import { hostPattern } from "../domain/judge-address.ts";
+import { reportAppFailure } from "./diagnostics.tsx";
 import { extensionApi } from "./embedding.ts";
 import { onFirstSignIn } from "./first-sign-in.ts";
 
@@ -67,7 +68,7 @@ export const createJudgeApp = (
     try {
       await askBackground({ type: "first-sign-in", pattern: hostPattern(instance) });
     } catch (error) {
-      reportFailure("first-sign-in", error);
+      reportAppFailure("first-sign-in", diagnostic("first-sign-in", error));
     }
   };
   onFirstSignIn(app, () => {

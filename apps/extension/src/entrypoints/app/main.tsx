@@ -7,9 +7,8 @@ import { createRoot } from "react-dom/client";
 
 import type { Credentials } from "@better-judge/contract";
 
-import { ErrorPanel } from "@better-judge/ui";
-
 import { AppRoot, ForeignPage } from "../../app/app-root.tsx";
+import { reportAppFailure } from "../../app/diagnostics.tsx";
 import {
   connectToPage,
   isEmbedded,
@@ -36,12 +35,6 @@ const parsed = parseAppAddress(location.search);
 const search = parsed.kind === "ok" ? appSearch(parsed.address) : "";
 history.replaceState(null, "", location.pathname + search + (publicRoute(location.hash) ?? ""));
 
-const report = (failure: string | undefined): void => {
-  diagnostics.render(
-    failure === undefined ? null : <ErrorPanel compact summary={failure} title="Better Judge" />,
-  );
-};
-
 const fail = (error?: unknown, operation = "app.html"): void => {
   if (isEmbedded && parsed.kind === "ok") {
     if (error !== undefined) {
@@ -54,12 +47,9 @@ const fail = (error?: unknown, operation = "app.html"): void => {
   }
 
   if (!isEmbedded) {
-    report(diagnostic(operation, error));
+    reportAppFailure("app", diagnostic(operation, error));
   }
 };
-const outlet = document.createElement("div");
-container.before(outlet);
-const diagnostics = createRoot(outlet);
 const root = createRoot(container, {
   onUncaughtError: (error) => {
     fail(error);
@@ -69,7 +59,9 @@ const root = createRoot(container, {
 const installStorage = async (): Promise<void> => {
   const writer = crypto.randomUUID();
   const local = await openAppStorage(browser, {
-    report,
+    report: (failure) => {
+      reportAppFailure("storage", failure);
+    },
     write: async (name, value) => {
       await askBackground({ type: "app-write", name, value, writer });
     },
