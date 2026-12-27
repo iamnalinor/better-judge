@@ -106,6 +106,12 @@ test("the history and a reload follow the screens of Better Judge", async ({
   await page.setViewportSize({ width: 1440, height: 850 });
   const { name, shortName } = problemA(full);
   await app.getByRole("button", { name: `${shortName} ${name}` }).click();
+  const beforeSkip = page.url();
+  const skip = app.getByRole("link", { name: "Перейти к содержимому" });
+  await skip.focus();
+  await skip.press("Enter");
+  await expect(app.locator("#main-content")).toBeFocused();
+  expect(page.url() === beforeSkip).toBe(true);
   await app.getByRole("link", { name: "Результаты" }).click();
   await expect(page).toHaveURL(/new-client#\/contests\/\d+\/standings$/u);
   await expect(app.getByRole("heading", { name: "Результаты" })).toBeVisible();
