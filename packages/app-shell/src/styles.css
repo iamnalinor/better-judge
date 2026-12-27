@@ -924,13 +924,9 @@ html[data-light-verdict-detail] .verdict-detail {
   /* "/=" or "!=" must read as typed in C, not as ≠. */
   font-variant-ligatures: none;
 }
-/* The workspace dock on phones: toasts and the scenario panel sit above it. */
-:root[data-dock] .toaster,
-:root[data-dock] .proto-fab {
+/* Keep toasts above the workspace dock on phones. */
+:root[data-dock] .toaster {
   bottom: 84px;
-}
-:root[data-dock] .proto-panel {
-  bottom: 132px;
 }
 
 /* ---------- Workspace resizable splitters (3 variants in Tweaks) ---------- */
