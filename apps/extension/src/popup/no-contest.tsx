@@ -21,8 +21,8 @@ const problems: Record<AddressProblem, string> = {
 };
 
 /** The page is not eJudge: only the address of one can help. Access is offered on that page. */
-export const UnknownPage = () => {
-  const [address, setAddress] = useState("");
+export const UnknownPage = ({ initialAddress = "" }: { readonly initialAddress?: string }) => {
+  const [address, setAddress] = useState(initialAddress);
   const run = useBrowserOperation();
   const [failure, setFailure] = useState<ReturnType<typeof parseParticipantPage>>();
   const id = useId();

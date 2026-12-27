@@ -4,10 +4,10 @@ import { type ActiveTabApi, findActivePage } from "../src/popup/active-contest.t
 
 type Injections = Awaited<ReturnType<ActiveTabApi["scripting"]["executeScript"]>>;
 
-const find = async (injections: Promise<Injections>, status = "complete") =>
+const find = async (injections: Promise<Injections>) =>
   await findActivePage({
     scripting: { executeScript: async () => await injections },
-    tabs: { query: vi.fn().mockResolvedValue([{ id: 1, status }]) },
+    tabs: { query: vi.fn().mockResolvedValue([{ id: 1, status: "complete" }]) },
   });
 const refused = async (): Promise<Injections> => {
   await Promise.resolve();

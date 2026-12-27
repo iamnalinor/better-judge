@@ -34,7 +34,7 @@ const PageScreen = ({ page, retry }: { readonly page: PopupPage; readonly retry:
       return <SystemPage />;
     }
     case "unknown": {
-      return <UnknownPage />;
+      return <UnknownPage initialAddress={page.url ?? ""} />;
     }
     default: {
       const exhaustive: never = page;

@@ -19,7 +19,41 @@ export type ActiveTabApi = DetectionApi & {
 export type FoundPage = Extract<ActivePage, { kind: "contest" }> & {
   readonly originalPath: string;
 };
-export type PopupPage = Exclude<ActivePage, { kind: "contest" }> | FoundPage;
+export type PopupPage =
+  | Exclude<ActivePage, { kind: "contest" | "unknown" }>
+  | FoundPage
+  | { readonly kind: "unknown"; readonly url?: string };
+
+const isPrivate = (pair: string): boolean => {
+  const name = pair.split("=", 1)[0]?.toLowerCase().replaceAll(/[-_]/gu, "") ?? "";
+  return (
+    /^(?:ejsid|sid|session|sessionid|phpsessid|jsessionid|password|passwd|secret|auth|cookie|hseallowance)$/u.test(
+      name,
+    ) || /^(?:access|refresh|id|auth|csrf)?token$/u.test(name)
+  );
+};
+
+// Inspect decoded names and embedded redirects, but preserve the spelling of unrelated parameters.
+const publicParams = (raw: string): string =>
+  raw
+    .split("&")
+    .filter((part) => {
+      const decoded = new URLSearchParams(`part=${part}`).get("part") ?? "";
+      return decoded.split(/[?&#;]/u).every((pair) => !isPrivate(pair));
+    })
+    .join("&");
+
+const publicAddress = ({ origin, pathname, search, hash }: URL): string => {
+  const url = new URL(`${origin}${pathname}`);
+  url.search = publicParams(search.slice(1));
+  const fragment = hash.slice(1);
+  const split = fragment.indexOf("?");
+  const route = split === -1 ? "" : publicParams(fragment.slice(0, split));
+  const params = publicParams(fragment.slice(split + 1));
+  const suffix = params === "" || split === -1 ? params : `?${params}`;
+  url.hash = route + suffix;
+  return url.href;
+};
 
 const isRestricted = (url: URL): boolean =>
   !["https:", "http:"].includes(url.protocol) ||
@@ -85,7 +119,7 @@ const activeTab = async (api: ActiveTabApi, signal?: AbortSignal) => {
     signal?.throwIfAborted();
     const current = await query();
     if (current?.id !== id) {
-      return undefined;
+      return;
     }
     tab = current;
   }
@@ -110,6 +144,13 @@ export const findActivePage = async (
     `scripting.executeScript${host}`,
     async () => await (source === null ? hiddenPage(api, tabId) : detectPage(api, tabId)),
   );
+  return popupPage(page, source);
+};
+
+const popupPage = (page: ActivePage, source: null | URL): PopupPage => {
+  if (source !== null && page.kind === "unknown") {
+    return { kind: "unknown", url: publicAddress(source) };
+  }
   return page.kind === "contest"
     ? { ...page, originalPath: originalPathFor(source, page.address) }
     : page;
