@@ -39,6 +39,18 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     }
     scripts.set(script.id, script);
   };
+  // Pages listen to these changes, the background does not.
+  const localArea = {
+    get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
+    onChanged: onLocalChanged,
+    set: async (items: Record<string, unknown>) => {
+      await Promise.resolve();
+      for (const [key, value] of Object.entries(items)) {
+        local.set(key, value);
+      }
+      onLocalChanged.emit(items);
+    },
+  };
   const api = {
     declarativeNetRequest: {
       updateSessionRules: async (update: unknown) => {
@@ -95,17 +107,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     storage: {
-      local: {
-        get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
-        onChanged: onLocalChanged,
-        set: async (items: Record<string, unknown>) => {
-          await Promise.resolve();
-          for (const [key, value] of Object.entries(items)) {
-            local.set(key, value);
-          }
-          onLocalChanged.emit(items);
-        },
-      },
+      local: localArea,
       session: {
         onChanged,
         get: async () => await reply(Object.fromEntries(session)),

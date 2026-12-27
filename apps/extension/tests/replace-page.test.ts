@@ -32,7 +32,7 @@ const open = (delay = 0) => {
   const cover = coverPage();
   vi.advanceTimersByTime(delay);
   const onReturn = vi.fn<() => void>();
-  const source = globalThis;
+  const source = document.defaultView;
   vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
   const leave = replacePage({ cover, src: "about:blank", getReturnUrl: () => undefined, onReturn });
   const send = (data: unknown): void => {
