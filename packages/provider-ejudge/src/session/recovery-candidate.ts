@@ -33,17 +33,17 @@ type TimingCheck =
   | { readonly kind: "fresh"; readonly submittedAt: number }
   | { readonly kind: "other" | "uncertain" };
 
-function bytesEqual(bytes: Uint8Array, text: string): boolean {
+function hasSameBytes(bytes: Uint8Array, text: string): boolean {
   const expected = new TextEncoder().encode(text);
   return expected.length === bytes.length && expected.every((byte, i) => byte === bytes[i]);
 }
 
 function compareSourceBytes(bytes: Uint8Array, source: string): CandidateVerdict {
-  if (bytesEqual(bytes, source)) {
+  if (hasSameBytes(bytes, source)) {
     return "match";
   }
   // eJudge does not tell participants whether ignore_bom is enabled: treat a BOM-only difference as uncertain.
-  if (source.startsWith(BOM) && bytesEqual(bytes, source.slice(BOM.length))) {
+  if (source.startsWith(BOM) && hasSameBytes(bytes, source.slice(BOM.length))) {
     return "uncertain";
   }
   return "other";
@@ -135,7 +135,7 @@ async function readCandidateStatus(
     }),
     signal,
   );
-  if (api.clock === undefined && serverTime !== undefined) {
+  if (serverTime !== undefined && api.clock === undefined) {
     clock.observe({ sentAt, receivedAt: performance.now(), serverTimeMs: serverTime });
   }
   return run;

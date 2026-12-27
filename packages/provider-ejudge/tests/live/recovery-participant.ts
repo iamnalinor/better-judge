@@ -54,20 +54,29 @@ type Participant = {
   readonly close: () => Promise<void>;
 };
 
+const seededUser = (login: string) => {
+  const user = manifest.users.find((item) => item.login === login);
+  if (user === undefined) {
+    throw new Error("Missing participant seed");
+  }
+  return user;
+};
+
+const loopbackPort = (base: string): number => {
+  const { hostname, port } = new URL(base);
+  if (hostname !== "127.0.0.1") {
+    throw new Error("Live tests require a loopback stand");
+  }
+  return Number(port);
+};
+
 /** Signs in through a proxy of its own that can lose submission receipts. */
 export async function participant(
   base: string,
   { contestId, login = "bj-bob" }: { readonly contestId: string; readonly login?: string },
 ): Promise<Participant> {
-  const credentials = manifest.users.find((user) => user.login === login);
-  if (credentials === undefined) {
-    throw new Error("Missing participant seed");
-  }
-  const { hostname, port } = new URL(base);
-  if (hostname !== "127.0.0.1") {
-    throw new Error("Live tests require a loopback stand");
-  }
-  const proxy = await lostConnectionProxy(Number(port));
+  const credentials = seededUser(login);
+  const proxy = await lostConnectionProxy(loopbackPort(base));
   const instance = { origin: proxy.origin, entryPath: "/cgi-bin/new-client" };
   const actions: string[] = [];
   const recording: Transport = {

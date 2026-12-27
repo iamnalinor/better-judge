@@ -5,16 +5,28 @@ import { limitedStand } from "./live/limited-stand.ts";
 import { lostConnectionProxy } from "./live/lost-connection.ts";
 
 const { execFileMock } = vi.hoisted(() => ({
-  execFileMock: vi.fn(),
+  execFileMock:
+    vi.fn<(file: string, args: readonly string[]) => { stdout: string; stderr: string }>(),
 }));
 
-vi.mock("node:child_process", () => ({
-  execFile: (...args: unknown[]) => execFileMock(...args),
-}));
+vi.mock("node:child_process", async () => {
+  const { promisify } = await import("node:util");
+  return { execFile: Object.assign(vi.fn(), { [promisify.custom]: execFileMock }) };
+});
 
 afterEach(() => {
   execFileMock.mockReset();
 });
+
+/** Answers Docker commands by their name and records the arguments of each call. */
+function fakeDocker(replies: Readonly<Record<string, string>>) {
+  const calls: (readonly string[])[] = [];
+  execFileMock.mockImplementation((_file, args) => {
+    calls.push(args);
+    return { stdout: replies[args[0] ?? ""] ?? "", stderr: "" };
+  });
+  return calls;
+}
 
 async function listen(handler: (socket: Socket) => void) {
   const accepted = new Set<Socket>();
@@ -77,26 +89,7 @@ describe("live recovery helpers", () => {
   });
 
   it("removes the limited stand container immediately when it becomes unhealthy", async () => {
-    const calls: (readonly string[])[] = [];
-    execFileMock.mockImplementation(
-      (
-        _file: string,
-        args: readonly string[],
-        _options: unknown,
-        callback: (error: Error | null, result: { stdout: string; stderr: string }) => void,
-      ) => {
-        calls.push(args);
-        if (args[0] === "run") {
-          callback(null, { stdout: "container-123\n", stderr: "" });
-          return;
-        }
-        if (args[0] === "inspect") {
-          callback(null, { stdout: "true unhealthy\n", stderr: "" });
-          return;
-        }
-        callback(null, { stdout: "", stderr: "" });
-      },
-    );
+    const calls = fakeDocker({ run: "container-123\n", inspect: "true unhealthy\n" });
     await expect(limitedStand("better-judge-ejudge:3.14.0")).rejects.toThrow(
       "Limited stand did not become healthy (true unhealthy)",
     );
@@ -105,40 +98,18 @@ describe("live recovery helpers", () => {
   });
 
   it("waits for healthy readiness before patching serve.cfg deadlines", async () => {
-    const order: string[] = [];
-    execFileMock.mockImplementation(
-      (
-        _file: string,
-        args: readonly string[],
-        _options: unknown,
-        callback: (error: Error | null, result: { stdout: string; stderr: string }) => void,
-      ) => {
-        order.push(args[0] ?? "");
-        if (args[0] === "run") {
-          callback(null, { stdout: "container-456\n", stderr: "" });
-          return;
-        }
-        if (args[0] === "inspect") {
-          callback(null, { stdout: "true healthy\n", stderr: "" });
-          return;
-        }
-        if (args[0] === "exec") {
-          callback(null, { stdout: "1700000000\n", stderr: "" });
-          return;
-        }
-        if (args[0] === "port") {
-          callback(null, { stdout: "127.0.0.1:41234\n", stderr: "" });
-          return;
-        }
-        callback(null, { stdout: "", stderr: "" });
-      },
-    );
+    const calls = fakeDocker({
+      run: "container-456\n",
+      inspect: "true healthy\n",
+      exec: "1700000000\n",
+      port: "127.0.0.1:41234\n",
+    });
     const stand = await limitedStand("better-judge-ejudge:3.14.0");
-    expect(order).toEqual(["run", "inspect", "exec", "port"]);
+    expect(calls.map((args) => args[0])).toEqual(["run", "inspect", "exec", "port"]);
     expect(stand.base).toBe("http://127.0.0.1:41234");
     expect(stand.deadline).toBe(1_700_000_030_000);
     expect(stand.finish).toBe(1_700_000_045_000);
     await stand.remove();
-    expect(order).toEqual(["run", "inspect", "exec", "port", "rm"]);
+    expect(calls.map((args) => args[0])).toEqual(["run", "inspect", "exec", "port", "rm"]);
   });
 });

@@ -55,7 +55,7 @@ export function serverClock(): ServerClock {
           ? { minOffset: nextMin, maxOffset: nextMax, observedAt: receivedAt }
           : { minOffset, maxOffset, observedAt: receivedAt };
     },
-    startWindow: (startedAt) => {
+    startWindow: (startedAt): StartWindow | undefined => {
       if (bounds === undefined) {
         return undefined;
       }

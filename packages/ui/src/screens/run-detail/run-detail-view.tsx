@@ -114,6 +114,35 @@ const RunSourceBlock = ({
   );
 };
 
+const RunBreadcrumbs = ({
+  contestId,
+  runId,
+}: {
+  readonly contestId: string;
+  readonly runId: RunId;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  return (
+    <nav
+      aria-label="Навигация"
+      className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
+    >
+      <Link
+        className="quiet flex items-center gap-1 text-inherit not-disabled:hover:text-ink"
+        to={contestHref.runs(router.basePath, contestId)}
+      >
+        <ChevronLeft size={14} />
+        Мои посылки
+      </Link>
+      <span aria-hidden="true" className="text-faint">
+        /
+      </span>
+      <span className="text-ink">{runId}</span>
+    </nav>
+  );
+};
+
 const RunDetailContent = ({
   contestId,
   contestRef,
@@ -140,29 +169,12 @@ const RunDetailContent = ({
   readonly runCodeRef: ReturnType<typeof useRunDocument>;
   readonly status: ReturnType<typeof useContestStatusQuery>["data"];
 }): JSX.Element => {
-  const router = useRouterAdapter();
-  const Link = router.Link;
   const problem = status?.problems.find((item) => item.id === run.problemId);
   const language = status?.languages.find((item) => item.id === run.languageId);
 
   return (
     <main className={`${LAYOUT_PAGE} pt-4 pb-24 sm:pt-8`}>
-      <nav
-        aria-label="Навигация"
-        className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
-      >
-        <Link
-          className="quiet flex items-center gap-1 text-inherit not-disabled:hover:text-ink"
-          to={contestHref.runs(router.basePath, contestId)}
-        >
-          <ChevronLeft size={14} />
-          Мои посылки
-        </Link>
-        <span aria-hidden="true" className="text-faint">
-          /
-        </span>
-        <span className="text-ink">{run.id}</span>
-      </nav>
+      <RunBreadcrumbs contestId={contestId} runId={run.id} />
       <h1 className="m-0 mt-2 mb-6 sm:mt-3">
         <span className="sr-only">Посылка {run.id}: </span>
         <RunVerdict

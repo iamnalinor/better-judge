@@ -333,6 +333,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
       stand.replies["submit-run"] = () => {
         throw lost();
       };
+
       stand.replies["list-runs-json"] = async () => {
         await new Promise((resolve) => setTimeout(resolve, deliveryMs));
         return Response.json({
@@ -343,6 +344,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
           },
         });
       };
+
       stand.replies["run-status-json"] = async () => {
         await new Promise((resolve) => setTimeout(resolve, deliveryMs));
         return Response.json({
@@ -406,6 +408,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
     stand.replies["submit-run"] = () => {
       throw lost();
     };
+
     stand.replies["list-runs-json"] = async () => {
       await new Promise((resolve) => setTimeout(resolve, 2500));
       return Response.json({
@@ -604,6 +607,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
         await stand.accept(request);
         throw lost();
       };
+
       stand.replies["list-runs-json"] = async (request, signal) => {
         callTimes.push(Date.now());
         if (callTimes.length === 1) {
@@ -641,6 +645,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
       await shortWait.accept(request);
       return new Response("busy", { status: 503, headers: { "Retry-After": "2" } });
     };
+
     shortWait.replies["list-runs-json"] = async (request, signal) => {
       listedAt = Date.now();
       if (list === undefined) {

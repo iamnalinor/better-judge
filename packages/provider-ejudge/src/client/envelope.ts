@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { providerError, type ProviderErrorKind } from "@better-judge/contract";
+import { type ProviderError, providerError, type ProviderErrorKind } from "@better-judge/contract";
 
 import { inertHtml } from "./inert-html.ts";
 import { decode, malformed } from "./validation.ts";
@@ -113,15 +113,35 @@ function judgeDiagnostic(action: string, message: unknown): string | undefined {
   return typeof message === "string" && action !== "logout" ? message : undefined;
 }
 
+function knownRejection(
+  [, code, kind, userMessage]: (typeof reasons)[number],
+  action: string,
+  diagnostic: string | undefined,
+): ProviderError {
+  const isDeniedLogin = action === "login-json" && code === "ERR_PERMISSION_DENIED";
+  return providerError(
+    { kind: isDeniedLogin ? "invalidCredentials" : kind, retryable: false },
+    "judge rejected request",
+    {
+      reason: code,
+      code,
+      userMessage: isDeniedLogin ? "Сервер отказал во входе" : userMessage,
+      ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
+    },
+  );
+}
+
 function reject(
   value: unknown,
   action: string,
-  options: {
+  {
+    requiresJudgeRejection = false,
+    onValidated,
+  }: {
     readonly requiresJudgeRejection?: boolean;
     readonly onValidated?: () => void;
   } = {},
 ): never {
-  const { requiresJudgeRejection = false, onValidated } = options;
   const error = decode(failure, value);
   if (requiresJudgeRejection) {
     assertJudgeRejection(error);
@@ -137,18 +157,9 @@ function reject(
     assertJudgeRejection(error, row[0]);
   }
   onValidated?.();
-  const isDeniedLogin = action === "login-json" && row[1] === "ERR_PERMISSION_DENIED";
-  throw providerError(
-    { kind: isDeniedLogin ? "invalidCredentials" : row[2], retryable: false },
-    "judge rejected request",
-    {
-      reason: row[1],
-      code: row[1],
-      userMessage: isDeniedLogin ? "Сервер отказал во входе" : row[3],
-      ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
-    },
-  );
+  throw knownRejection(row, action, diagnostic);
 }
+
 const envelope = z
   .object({
     ok: z.boolean(),
@@ -252,29 +263,15 @@ export function checkDownloadJson(text: string, action: string): "okEnvelope" | 
     return undefined;
   }
   const { ok, server_time: serverTime, error, result } = data;
-  if (!ok && error !== undefined && (serverTime !== undefined || isJudgeErrorShape(error))) {
+  if (ok) {
+    return [data.action, serverTime, result].some((field) => field !== undefined)
+      ? "okEnvelope"
+      : undefined;
+  }
+  if (error !== undefined && (serverTime !== undefined || isJudgeErrorShape(error))) {
     reject(error, action);
   }
-  if (ok && (serverTime !== undefined || data.action === action || result !== undefined)) {
-    return "okEnvelope";
-  }
   return undefined;
-}
-
-type UnwrapOptions =
-  | boolean
-  | {
-      readonly requiresJudgeRejection?: boolean;
-      readonly onServerTime?: (serverTimeMs: number) => void;
-    };
-
-function parseUnwrapOptions(options: UnwrapOptions) {
-  return typeof options === "boolean"
-    ? { requiresJudgeRejection: options, onServerTime: undefined }
-    : {
-        requiresJudgeRejection: options.requiresJudgeRejection ?? false,
-        onServerTime: options.onServerTime,
-      };
 }
 
 function reportServerTime(
@@ -286,19 +283,30 @@ function reportServerTime(
   }
 }
 
-export function unwrap(text: string, action: string, options: UnwrapOptions = false): Reply {
-  const { requiresJudgeRejection, onServerTime } = parseUnwrapOptions(options);
+function parseJson(text: string): unknown {
   if (text.trimStart().startsWith("<")) {
     checkLoginPage(text);
     throw malformed();
   }
-  let value: unknown;
   try {
-    value = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     throw malformed();
   }
-  const parsed = decode(envelope, value);
+}
+
+export function unwrap(
+  text: string,
+  action: string,
+  {
+    requiresJudgeRejection = false,
+    onServerTime,
+  }: {
+    readonly requiresJudgeRejection?: boolean;
+    readonly onServerTime?: (serverTimeMs: number) => void;
+  } = {},
+): Reply {
+  const parsed = decode(envelope, parseJson(text));
   if (parsed.action !== undefined && parsed.action !== action) {
     throw malformed();
   }

@@ -40,7 +40,7 @@ export type Recovery =
   | { readonly kind: "absent" | "unknown" }
   | { readonly kind: "found"; readonly runId: RunId };
 
-type Step = Recovery | { readonly kind: "retry"; readonly retryAt?: number };
+type Step = Recovery | { readonly kind: "retry"; readonly retryAt: number | undefined };
 type SearchContext = { readonly clock: ServerClock; readonly lost: LostSubmission };
 
 const UNKNOWN: Recovery = { kind: "unknown" };
@@ -127,7 +127,7 @@ async function look(api: Client, context: SearchContext, signal: AbortSignal): P
     return UNKNOWN;
   }
   const { clock, lost } = context;
-  const matches: RunId[] = [];
+  let matchedId: RunId | undefined;
   for (const candidate of candidates) {
     const verdict = await checkCandidate(
       api,
@@ -140,17 +140,14 @@ async function look(api: Client, context: SearchContext, signal: AbortSignal): P
       },
       signal,
     );
-    if (verdict === "uncertain") {
+    const isSecondMatch = verdict === "match" && matchedId !== undefined;
+    if (verdict === "uncertain" || isSecondMatch) {
       return UNKNOWN;
     }
     if (verdict === "match") {
-      matches.push(candidate.id);
-      if (matches.length > 1) {
-        return UNKNOWN;
-      }
+      matchedId = candidate.id;
     }
   }
-  const [matchedId] = matches;
   if (matchedId === undefined) {
     return ABSENT;
   }
@@ -162,23 +159,39 @@ async function attempt(api: Client, context: SearchContext, signal: AbortSignal)
   try {
     return await look(api, context, signal);
   } catch (error) {
-    if (error === BUDGET_EXHAUSTED || !isProviderError(error) || !error.retryable) {
-      return UNKNOWN;
-    }
-    return error.retryAt === undefined
-      ? { kind: "retry" }
-      : { kind: "retry", retryAt: error.retryAt };
+    return error !== BUDGET_EXHAUSTED && isProviderError(error) && error.retryable
+      ? { kind: "retry", retryAt: error.retryAt }
+      : UNKNOWN;
   }
 }
 
-function waitWithinBudget(
-  pauseMs: number,
-  retryAt: number | undefined,
-  deadlineAt: number,
-): number | undefined {
-  const retryWaitMs = retryAt === undefined ? 0 : Math.max(0, retryAt - Date.now());
-  const waitMs = Math.max(pauseMs, retryWaitMs);
-  return waitMs > 0 && waitMs >= deadlineAt - performance.now() ? undefined : waitMs;
+function searchLimits(signal: AbortSignal | undefined): {
+  readonly active: AbortSignal;
+  readonly deadlineAt: number;
+} {
+  const deadline = AbortSignal.timeout(TIME_LIMIT_MS);
+  return {
+    active: signal === undefined ? deadline : AbortSignal.any([signal, deadline]),
+    deadlineAt: performance.now() + TIME_LIMIT_MS,
+  };
+}
+
+/** Waits before the next look and tells whether there is still time for it. */
+async function hasTimeForLook(
+  { pauseMs, last, deadlineAt }: { pauseMs: number; last: Step; deadlineAt: number },
+  signal: AbortSignal,
+): Promise<boolean> {
+  const retryAt = last.kind === "retry" ? last.retryAt : undefined;
+  const waitMs = Math.max(pauseMs, retryAt === undefined ? 0 : retryAt - Date.now());
+  if (waitMs > 0 && waitMs >= deadlineAt - performance.now()) {
+    return false;
+  }
+  await pause(waitMs, signal);
+  return !signal.aborted;
+}
+
+function isSettled({ kind }: Step, isRejected: boolean): boolean {
+  return kind === "found" || kind === "unknown" || (kind === "absent" && isRejected);
 }
 
 /**
@@ -192,31 +205,19 @@ export async function recoverSubmission(
 ): Promise<Recovery> {
   const reads = limited(api);
   const context: SearchContext = { clock: reads.clock ?? serverClock(), lost };
-  const deadlineAt = performance.now() + TIME_LIMIT_MS;
-  const deadline = AbortSignal.timeout(TIME_LIMIT_MS);
-  const active = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
-  let retryAt = lost.initialRetryAt;
-  let result: Recovery = UNKNOWN;
+  const { active, deadlineAt } = searchLimits(signal);
+  let last: Step = { kind: "retry", retryAt: lost.initialRetryAt };
   for (const pauseMs of PAUSES_MS) {
-    const waitMs = waitWithinBudget(pauseMs, retryAt, deadlineAt);
-    if (waitMs === undefined) {
+    const hasTime = await hasTimeForLook({ pauseMs, last, deadlineAt }, active);
+    checkAborted(signal);
+    if (!hasTime) {
       break;
     }
-    await pause(waitMs, active);
+    last = await attempt(reads, context, active);
     checkAborted(signal);
-    if (active.aborted) {
-      break;
-    }
-    const step = await attempt(reads, context, active);
-    checkAborted(signal);
-    if (step.kind === "found" || step.kind === "unknown") {
-      return step;
-    }
-    result = step.kind === "absent" ? step : UNKNOWN;
-    retryAt = step.kind === "retry" ? step.retryAt : undefined;
-    if ((step.kind === "absent" && lost.isRejected) || active.aborted) {
+    if (isSettled(last, lost.isRejected)) {
       break;
     }
   }
-  return result;
+  return last.kind === "retry" ? UNKNOWN : last;
 }

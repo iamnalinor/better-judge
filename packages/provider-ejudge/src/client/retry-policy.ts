@@ -125,8 +125,8 @@ const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 const isLost = ({ kind }: ProviderError): boolean => kind === "offline" || kind === "timeout";
 
 function failedHttpStatus({ httpStatus, requestDiagnostic }: ProviderError): number | undefined {
-  const status = httpStatus ?? requestDiagnostic?.status;
-  return status !== undefined && status >= 400 ? status : undefined;
+  const replyStatus = requestDiagnostic?.status;
+  return httpStatus ?? (replyStatus !== undefined && replyStatus >= 400 ? replyStatus : undefined);
 }
 
 function lostReceipt(error: ProviderError): ProviderError {

@@ -15,7 +15,7 @@ import type { Client } from "../client/ejudge-client.ts";
 
 import { decode, numericId } from "../client/validation.ts";
 import { decodeRuns } from "../decode/runs.ts";
-import { type LostSubmission, type Recovery, recoverSubmission } from "./submit-recovery.ts";
+import { type LostSubmission, recoverSubmission, type Recovery } from "./submit-recovery.ts";
 
 const receiptSchema = z.object({ run_id: z.int().nonnegative() }).loose();
 const BOM = "\u{FEFF}";
@@ -114,10 +114,11 @@ function createAttemptTracker(): Tracker {
     start: (input) => {
       const entry: InFlight = { input, peers: new Set() };
       for (const active of inFlight) {
-        if (isSameInput(active.input, input)) {
-          active.peers.add(entry);
-          entry.peers.add(active);
+        if (!isSameInput(active.input, input)) {
+          continue;
         }
+        active.peers.add(entry);
+        entry.peers.add(active);
       }
       inFlight.add(entry);
       return entry;
@@ -130,6 +131,29 @@ function createAttemptTracker(): Tracker {
     },
     leaveUnresolved: (entry) => {
       inFlight.delete(entry);
+    },
+  };
+}
+
+/** Must be called before the submission is sent: runs known at that moment cannot belong to it. */
+function runOwnership(
+  entry: InFlight,
+  { knownRuns, returned }: { readonly knownRuns: Set<RunId>; readonly returned: Set<RunId> },
+): Pick<LostSubmission, "claim" | "isTaken" | "rememberRun"> {
+  const before = new Set(knownRuns);
+  const isTaken = (id: RunId): boolean => before.has(id) || returned.has(id);
+  return {
+    isTaken,
+    rememberRun: (id) => {
+      knownRuns.add(id);
+    },
+    claim: (id) => {
+      if (isTaken(id) || entry.peers.size > 0) {
+        return false;
+      }
+      returned.add(id);
+      knownRuns.add(id);
+      return true;
     },
   };
 }
@@ -178,9 +202,9 @@ export function submissions(
   return {
     submit: async (input, signal) => {
       const params = form(input);
-      const before = new Set(knownRuns);
-      const startedAt = performance.now();
       const entry = tracker.start(input);
+      const ownership = runOwnership(entry, { knownRuns, returned });
+      const startedAt = performance.now();
       let receipt: SubmitReceipt;
       try {
         receipt = await api.json(
@@ -196,27 +220,7 @@ export function submissions(
       } catch (error) {
         receipt = await handleSubmitFailure(
           api,
-          {
-            entry,
-            tracker,
-            attempt: {
-              failure: error,
-              input,
-              startedAt,
-              isTaken: (id) => before.has(id) || returned.has(id),
-              rememberRun: (id) => {
-                knownRuns.add(id);
-              },
-              claim: (id) => {
-                if (before.has(id) || returned.has(id) || entry.peers.size > 0) {
-                  return false;
-                }
-                returned.add(id);
-                knownRuns.add(id);
-                return true;
-              },
-            },
-          },
+          { entry, tracker, attempt: { failure: error, input, startedAt, ...ownership } },
           signal,
         );
       }

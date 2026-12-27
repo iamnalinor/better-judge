@@ -35,9 +35,13 @@ function scrubLongPrefix(text: string, needle: string): string {
   return out;
 }
 
+function normalizedSource(source: string): string {
+  return (source.startsWith(BOM) ? source.slice(BOM.length) : source).replaceAll("\r\n", "\n");
+}
+
 function sourceVariants(source: string): readonly string[] {
   const withoutBom = source.startsWith(BOM) ? source.slice(BOM.length) : source;
-  const lf = withoutBom.replaceAll("\r\n", "\n");
+  const lf = normalizedSource(source);
   const crlf = lf.replaceAll("\n", "\r\n");
   return [
     ...new Set([
@@ -55,30 +59,30 @@ function sourceVariants(source: string): readonly string[] {
     .toSorted((a, b) => b.length - a.length);
 }
 
+function scrubAll(text: string, needles: readonly string[], minLength: number): string {
+  let out = text;
+  for (const needle of needles) {
+    if (needle.length >= minLength) {
+      out = out.replaceAll(needle, "[скрыто]");
+    }
+  }
+  return out;
+}
+
 /** Removes echoed submission source (whole, line, or long prefix) from a judge rejection message. */
 function scrubSubmittedSource(diagnostic: string, source: string): string | undefined {
   const variants = sourceVariants(source);
   if (variants.length === 0) {
     return diagnostic;
   }
-  if (variants.some((variant) => diagnostic.trim() === variant)) {
+  if (variants.includes(diagnostic.trim())) {
     return undefined;
   }
-  let text = diagnostic;
-  for (const variant of variants) {
-    if (variant.length >= MIN_WHOLE_LEN) {
-      text = text.replaceAll(variant, "[скрыто]");
-    }
-  }
-  const lf = (source.startsWith(BOM) ? source.slice(BOM.length) : source).replaceAll("\r\n", "\n");
-  text = scrubLongPrefix(text, lf.trim());
-  for (const line of lf.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length >= MIN_LINE_LEN) {
-      text = text.replaceAll(trimmed, "[скрыто]");
-    }
-  }
-  return text.trim() === "[скрыто]" || text.trim() === "" ? undefined : text;
+  const lf = normalizedSource(source);
+  const lines = lf.split("\n").map((line) => line.trim());
+  const withoutWhole = scrubAll(diagnostic, variants, MIN_WHOLE_LEN);
+  const text = scrubAll(scrubLongPrefix(withoutWhole, lf.trim()), lines, MIN_LINE_LEN);
+  return ["", "[скрыто]"].includes(text.trim()) ? undefined : text;
 }
 
 function diagnosticWithoutCredentials(
