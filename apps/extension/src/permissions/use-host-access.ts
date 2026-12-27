@@ -14,8 +14,11 @@ export const useHostAccess = (instance: InstanceRef): HostAccess => {
   const pattern = hostPattern(instance);
   const [access, setAccess] = useState<HostAccess>("checking");
   useEffect(() => {
-    let isActive = true;
+    // A check started before revocation can finish after the new one.
+    let generation = 0;
     const check = async (): Promise<void> => {
+      generation += 1;
+      const current = generation;
       let next: HostAccess;
       try {
         const isGranted = await browser.permissions.contains({ origins: [pattern] });
@@ -23,7 +26,7 @@ export const useHostAccess = (instance: InstanceRef): HostAccess => {
       } catch (error) {
         next = { failed: safeDiagnostic(error) };
       }
-      if (isActive) {
+      if (current === generation) {
         setAccess(next);
       }
     };
@@ -34,7 +37,7 @@ export const useHostAccess = (instance: InstanceRef): HostAccess => {
     browser.permissions.onRemoved.addListener(onChange);
     onChange();
     return () => {
-      isActive = false;
+      generation += 1;
       browser.permissions.onAdded.removeListener(onChange);
       browser.permissions.onRemoved.removeListener(onChange);
     };

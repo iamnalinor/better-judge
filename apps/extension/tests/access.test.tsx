@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -7,21 +7,29 @@ import { AppRoot } from "../src/app/app-root.tsx";
 import { appSearch, parseAppAddress } from "../src/domain/app-address.ts";
 import { PopupView } from "../src/popup/popup-view.tsx";
 
-const { contains, executeScript, query, request, sendMessage, set, remove } = vi.hoisted(() => ({
-  sendMessage: vi.fn(),
-  set: vi.fn(),
-  remove: vi.fn(),
-  contains: vi.fn<() => Promise<boolean>>(),
-  executeScript: vi.fn(),
-  query: vi.fn(),
-  request: vi.fn<() => Promise<boolean>>(),
-}));
+const { contains, executeScript, query, request, sendMessage, set, remove, onRemoved } = vi.hoisted(
+  () => ({
+    onRemoved: vi.fn<(handler: () => void) => void>(),
+    sendMessage: vi.fn(),
+    set: vi.fn(),
+    remove: vi.fn(),
+    contains: vi.fn<() => Promise<boolean>>(),
+    executeScript: vi.fn(),
+    query: vi.fn(),
+    request: vi.fn<() => Promise<boolean>>(),
+  }),
+);
 
 vi.mock("@wxt-dev/browser", () => {
   const change = { addListener: vi.fn(), removeListener: vi.fn() };
   return {
     browser: {
-      permissions: { contains, request, onAdded: change, onRemoved: change },
+      permissions: {
+        contains,
+        request,
+        onAdded: change,
+        onRemoved: { ...change, addListener: onRemoved },
+      },
       scripting: { executeScript },
       tabs: { query },
       runtime: { sendMessage },
@@ -93,66 +101,72 @@ test("an unverified deep link cannot offer a host permission", async () => {
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-test.each(["query", "inject", "script", "contains", "request", "save", "open", "background"])(
-  "shows and copies the concrete %s failure",
-  async (stage) => {
-    const user = userEvent.setup();
-    const reason = `${stage} failed`;
-    const error = new Error(
-      `${reason} https://judge.example/client?SID=private password=secret token=private EJSID=secret\nCookie: abc=private\nAuthorization: Bearer private`,
+test.each([
+  "query",
+  "inject",
+  "script",
+  "contains",
+  "request",
+  "save",
+  "open",
+  "background",
+] as const)("shows and copies the concrete %s failure", async (stage) => {
+  const user = userEvent.setup();
+  const reason = `${stage} failed`;
+  const error = new Error(
+    `${reason} https://judge.example/client?SID=private password=secret token=private EJSID=secret\nCookie: abc=private\nAuthorization: Bearer private`,
+  );
+  query.mockResolvedValue([{ id: 1 }]);
+  executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
+  contains.mockResolvedValue(stage === "open");
+  switch (stage) {
+    case "query":
+      query.mockRejectedValue(error);
+      break;
+    case "inject":
+      executeScript.mockRejectedValue(error);
+      break;
+    case "script":
+      executeScript.mockResolvedValue([{ error }]);
+      break;
+    case "contains":
+      contains.mockRejectedValue(error);
+      break;
+    case "request":
+      request.mockRejectedValue(error);
+      break;
+    case "save":
+      set.mockRejectedValue(error);
+      request.mockResolvedValue(true);
+      break;
+    case "open":
+      sendMessage.mockResolvedValueOnce(true).mockResolvedValue({ error: error.message });
+      break;
+    case "background":
+      sendMessage.mockResolvedValue({ error: error.message });
+      break;
+  }
+  render(
+    stage === "contains" ? (
+      <AppRoot parsed={parseAppAddress(search("https://judge.example"))} />
+    ) : (
+      <PopupView />
+    ),
+  );
+  if (stage === "open" || stage === "request" || stage === "save") {
+    await user.click(
+      await screen.findByRole("button", {
+        name: stage === "open" ? "Открыть в Better Judge" : "Разрешить и открыть",
+      }),
     );
-    query.mockResolvedValue([{ id: 1 }]);
-    executeScript.mockResolvedValue([{ result: search("https://judge.example") }]);
-    contains.mockResolvedValue(stage === "open");
-    switch (stage) {
-      case "query":
-        query.mockRejectedValue(error);
-        break;
-      case "inject":
-        executeScript.mockRejectedValue(error);
-        break;
-      case "script":
-        executeScript.mockResolvedValue([{ error }]);
-        break;
-      case "contains":
-        contains.mockRejectedValue(error);
-        break;
-      case "request":
-        request.mockRejectedValue(error);
-        break;
-      case "save":
-        set.mockRejectedValue(error);
-        request.mockResolvedValue(true);
-        break;
-      case "open":
-        sendMessage.mockResolvedValueOnce(true).mockResolvedValue({ error: error.message });
-        break;
-      case "background":
-        sendMessage.mockResolvedValue({ error: error.message });
-        break;
-    }
-    render(
-      stage === "contains" ? (
-        <AppRoot parsed={parseAppAddress(search("https://judge.example"))} />
-      ) : (
-        <PopupView />
-      ),
-    );
-    if (stage === "open" || stage === "request" || stage === "save") {
-      await user.click(
-        await screen.findByRole("button", {
-          name: stage === "open" ? "Открыть в Better Judge" : "Разрешить и открыть",
-        }),
-      );
-    }
-    const alert = await screen.findByRole("alert");
-    const text = alert.querySelector("code")?.textContent;
-    expect(text).toContain(reason);
-    expect(text).not.toMatch(/secret|private/u);
-    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
-    expect(await navigator.clipboard.readText()).toBe(text);
-  },
-);
+  }
+  const alert = await screen.findByRole("alert");
+  const text = alert.querySelector("code")?.textContent;
+  expect(text).toContain(reason);
+  expect(text).not.toMatch(/secret|private/u);
+  await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+  expect(await navigator.clipboard.readText()).toBe(text);
+});
 
 test("a refusal is distinct from a request failure and clears its own intent", async () => {
   const user = userEvent.setup();
@@ -165,4 +179,21 @@ test("a refusal is distinct from a request failure and clears its own intent", a
   await screen.findByText("Доступ не выдан");
   expect(remove).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^connection-intent:/u));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("an older permission check cannot restore access after revocation", async () => {
+  const previous = Promise.withResolvers<boolean>();
+  contains.mockReturnValueOnce(previous.promise).mockResolvedValue(false);
+  render(<AppRoot parsed={parseAppAddress(search("https://judge.example"))} />);
+  const notify = onRemoved.mock.calls[0]?.[0];
+  await act(async () => {
+    notify?.();
+    await Promise.resolve();
+  });
+  await screen.findByText("Нет доступа к judge.example");
+  await act(async () => {
+    previous.resolve(true);
+    await previous.promise;
+  });
+  expect(screen.queryByText("Login")).toBeNull();
 });
