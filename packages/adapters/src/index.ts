@@ -10,5 +10,4 @@ export {
   type HseAdapter,
   type HseAdapterOptions,
 } from "./hse/hse-adapter.ts";
-export type { AdapterLogger } from "./hse/load-session-group.ts";
-export type { DescribeError, ErrorDescription } from "./hse/page-diagnostic.ts";
+export type { AdapterLogger, DescribeError, ErrorDescription } from "./hse/page-diagnostic.ts";

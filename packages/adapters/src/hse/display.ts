@@ -6,7 +6,7 @@ import {
   type ProblemSummary,
 } from "@better-judge/contract";
 
-import { assignmentLabels, assignmentNumber } from "./assignment-numbers.ts";
+import { assignmentLabels } from "./assignment-numbers.ts";
 import { withoutInlineExamples } from "./examples.ts";
 
 // HSE chips show the latest submission, just like the catalog. eJudge's
@@ -32,7 +32,7 @@ export function displaySession(
   session: ContestSession,
   homework?: Pick<ContestSession, "deadlines" | "standings" | "variant">,
 ): ContestSession {
-  // One problem does not show whether another shares its number; the last status does.
+  // One problem does not show whether another shares its number. Until a status does, the judge's name stays.
   let shown: ReadonlyMap<ProblemId, string> = new Map();
   const extended = extendSession(session, {
     status: async (request) => {
@@ -42,7 +42,7 @@ export function displaySession(
     },
     problem: async (id, signal) => {
       const problem = await session.problem(id, signal);
-      return label(problem, shown.get(id) ?? assignmentNumber(problem.shortName));
+      return label(problem, shown.get(id) ?? problem.shortName);
     },
     runs: async (filter, signal) => {
       const runs = await session.runs(filter, signal);

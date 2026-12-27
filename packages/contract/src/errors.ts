@@ -161,7 +161,8 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   typeof error.retryable === "boolean" &&
   (error.kind !== "submitOutcomeUnknown" || !error.retryable);
 
-const QUOTED_VALUE = /"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*'/u.source;
+// The closing quote is optional: a truncated dump can cut a credential before it.
+const QUOTED_VALUE = /"(?:[^"\\\r\n]|\\[^\r\n])*"?|'(?:[^'\\\r\n]|\\[^\r\n])*'?/u.source;
 const URL_CREDENTIALS = /(\bhttps?:\/\/)[^\s/@]+@/giu;
 const CREDENTIAL_LABEL =
   /password|(?:old|new)?passwd[12]?|secret|sid|ejsid|hse[-_]?allowance|пароль/u.source;
@@ -172,7 +173,8 @@ const TOKEN_KIND =
     .source;
 const TOKEN_LABEL = `(?:${CREDENTIAL_LABEL}|токен|(?:${TOKEN_KIND}[-_]?)?token)`;
 // Unlike `\b`, these see Cyrillic letters. The first also finds a label after an underscore, as in `user_password`.
-const LABEL_START = /(?<![\p{L}\p{N}])/u.source;
+// After "логин или" or "login or" the word ends a sentence about a refused sign-in, and its cause follows.
+const LABEL_START = /(?<![\p{L}\p{N}])(?<!(?:логин или|login or|username or)[ \t])/u.source;
 const STDERR_LABEL_START = /(?<![\p{L}\p{N}_])/u.source;
 const HEADER_NAME = /(?:proxy-authorization|authorization|set-cookie|cookie)["']?[ \t]*[:=][ \t]*/u
   .source;

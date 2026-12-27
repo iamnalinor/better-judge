@@ -1,4 +1,5 @@
-const months = [
+/** Genitive month names, as in a date. */
+export const MONTHS = [
   "января",
   "февраля",
   "марта",
@@ -11,7 +12,7 @@ const months = [
   "октября",
   "ноября",
   "декабря",
-];
+] as const;
 
 const moscowOffsetMs = 3 * 60 * 60 * 1000;
 
@@ -25,7 +26,7 @@ export function parseMoscowDeadline(label: string): null | number {
   if (hour > 23) {
     return null;
   }
-  const monthNumber = months.indexOf(month.toLowerCase()) + 1;
+  const monthNumber = MONTHS.findIndex((name) => name === month.toLowerCase()) + 1;
   if (monthNumber === 0) {
     return null;
   }

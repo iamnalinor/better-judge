@@ -13,9 +13,14 @@ import { awaitWithSignal } from "./await-with-signal.ts";
 import { displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import { decorateHomework } from "./homework-session.ts";
-import { type AdapterLogger, loadSessionGroup, type SessionGroup } from "./load-session-group.ts";
-import { type DescribeError, describeTransportError } from "./page-diagnostic.ts";
-import { type Reporting, streamCatalog } from "./stream-catalog.ts";
+import { loadSessionGroup, type SessionGroup } from "./load-session-group.ts";
+import {
+  type AdapterLogger,
+  type DescribeError,
+  describeTransportError,
+  type Reporting,
+} from "./page-diagnostic.ts";
+import { streamCatalog } from "./stream-catalog.ts";
 
 export type HseAdapterOptions = {
   readonly describeError?: DescribeError;

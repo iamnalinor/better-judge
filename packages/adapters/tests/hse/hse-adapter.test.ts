@@ -320,9 +320,13 @@ describe("HSE adapter", () => {
         title: "Дедлайн",
       },
     ]);
-    expect(logger.warn.mock.calls).toEqual(
-      Array.from({ length: retries ? 2 : 1 }, () => ["Unable to resolve the HSE group."]),
-    );
+    const prefix = "Unable to resolve the HSE group";
+    const messages: readonly unknown[] = logger.warn.mock.calls.flat();
+    const isExpected = (message: unknown) =>
+      retries ? String(message).startsWith(`${prefix}: `) : message === `${prefix}.`;
+    expect(messages).toHaveLength(retries ? 2 : 1);
+    expect(messages.every((message) => isExpected(message))).toBe(true);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(user.login);
   });
 
   test.each([
@@ -458,6 +462,54 @@ describe("HSE adapter", () => {
         title: "Дедлайн",
       },
     ]);
+  });
+
+  test("keeps each deadline of the judge with its own problem", async () => {
+    const { adapter, context, session } = setup();
+    session.deadlines.load.mockResolvedValue([
+      { ...nativeDeadline, at: 1000, problemId: problemId("1") },
+      { ...nativeDeadline, at: 9000, problemId: problemId("2") },
+    ]);
+    const deadlines = await adapter.decorate(session, context).deadlines?.load();
+    expect(deadlines).toMatchObject([
+      { at: 1000, problemId: problemId("1") },
+      { at: 9000, problemId: problemId("2") },
+    ]);
+    expect(deadlines?.some(({ blocksSubmission }) => blocksSubmission === true)).toBe(false);
+  });
+
+  test("keeps the judge's name of a directly opened problem until a status names it", async () => {
+    const { adapter, context, session } = setup({}, [
+      { id: problemId("1"), shortName: "02-7" },
+      { id: problemId("2"), shortName: "03-7" },
+      { id: problemId("3"), shortName: "02-8" },
+    ]);
+    session.problem.mockImplementation(async (id: string) => {
+      await Promise.resolve();
+      return { id, shortName: id === "3" ? "02-8" : "02-7" };
+    });
+    const view = adapter.decorate(session, context);
+    await expect(view.problem(problemId("1"))).resolves.toMatchObject({ shortName: "02-7" });
+    await view.status();
+    await expect(view.problem(problemId("1"))).resolves.toMatchObject({ shortName: "02-7" });
+    await expect(view.problem(problemId("3"))).resolves.toMatchObject({ shortName: "8" });
+  });
+
+  test.each([
+    { status: 408, kind: "timeout", retryable: true },
+    { status: 429, kind: "rateLimited", retryable: true },
+    { status: 503, kind: "protocol", retryable: true },
+  ])("names HTTP $status of the group page as the judge provider does", async (failure) => {
+    const { status, ...expected } = failure;
+    const { adapter, context, session } = setup({ "/hse/261/": { status } });
+    const error = await rejectionOf(adapter.decorate(session, context).standings?.load());
+    expect(error).toMatchObject({ ...expected, httpStatus: status });
+  });
+
+  test("reports a missing stream page as not found", async () => {
+    const { adapter, context } = setup({ "/hse/": { status: 404 } });
+    const error = await rejectionOf(adapter.catalog(context).load());
+    expect(error).toMatchObject({ kind: "notFound", httpStatus: 404 });
   });
 
   test("computes HSE deadline header labels across all three boundaries", () => {
@@ -796,7 +848,10 @@ test("shows the host's description of a transport failure without adding it to l
       "offline (Connection closed early) on http://localhost:8080/hse/261/ by hse-group",
     requestDiagnostic: { resource: "http://localhost:8080/hse/261/", operation: "hse-group" },
   });
-  expect(logger.warn.mock.calls).toEqual([["Unable to resolve the HSE group."]]);
+  expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+    `Unable to resolve the HSE group: ${(error as Error).message}`,
+  );
+  expect(JSON.stringify(logger.warn.mock.calls)).not.toContain("Connection closed early");
 });
 
 test("uses provider samples once, preserving spaces, empty output and unmatched HTML", async () => {

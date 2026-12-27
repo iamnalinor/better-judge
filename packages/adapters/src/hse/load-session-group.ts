@@ -1,19 +1,18 @@
-import { type AdapterContext, isProviderError, type Logger } from "@better-judge/contract";
+import { type AdapterContext, isProviderError } from "@better-judge/contract";
 
-import type { DescribeError, PageRequest } from "./page-diagnostic.ts";
+import type { AdapterLogger, DescribeError, PageRequest } from "./page-diagnostic.ts";
 
 import { awaitWithSignal } from "./await-with-signal.ts";
 import {
   hsePageErrorKind,
   hsePageFailure,
   HsePageHttpError,
+  isRetryablePageError,
   type Page,
   readPage,
   unrecognizedPage,
 } from "./page-request.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
-
-export type AdapterLogger = Pick<Logger, "warn">;
 
 const GROUP_PAGE_TTL_MS = 60 * 60 * 1000;
 
@@ -53,7 +52,7 @@ const readCandidatePage = async (
       return null;
     }
     throw hsePageFailure(
-      { kind: hsePageErrorKind(error), retryable: isProviderError(error) && error.retryable },
+      { kind: hsePageErrorKind(error), retryable: isRetryablePageError(error) },
       groupRequest(new URL(path, context.instance.origin).href),
       { describeError, error },
     );
@@ -105,8 +104,12 @@ async function resolveGroup(
     }
   };
   const result = await lookup();
-  if (result.kind !== "found") {
+  if (result.kind === "absent") {
     logger.warn("Unable to resolve the HSE group.");
+  } else if (result.kind === "failed") {
+    // The message of a provider error is built for logs: a kind, a known code and the page address.
+    const reason = isProviderError(result.error) ? result.error.message : "unexpected failure";
+    logger.warn(`Unable to resolve the HSE group: ${reason}`);
   }
   return result;
 }

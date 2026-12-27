@@ -57,7 +57,7 @@ export type PublishedRow = {
   readonly problems: readonly PublishedProblem[];
 };
 
-type Homework = HseContest & {
+export type Homework = HseContest & {
   readonly deadlineAt: null | number;
   readonly problemNumbers: null | readonly string[];
   readonly publishedRows: readonly PublishedRow[];

@@ -46,6 +46,8 @@ const title = courseTitle ?? (await session.status({ signal })).title;
 
 A group page is kept for an hour. `hse.isGroupExpired(instance, user)` only reports that the hour has passed. The page is requested again on the next read of the variant, deadlines or standings.
 
+If a group page cannot be read, the variant and deadlines fall back to the judge's own data, and the logger receives the reason. If the stream page cannot be read, `catalog.load` rejects: an account then has no list of contests.
+
 ### Describe transport failures
 
 By default the adapter shows the provider error's `uiDiagnostic`, or the error's own text, and builds the logged code from the error kind, HTTP status, timeout and a list of known codes. Pass `describeError` when your transport keeps failure details outside `ProviderError`.

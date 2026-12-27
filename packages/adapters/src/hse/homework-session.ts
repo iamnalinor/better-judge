@@ -1,11 +1,14 @@
 import type {
   ContestSession,
+  DeadlineNote,
   ProblemId,
   ProblemSummary,
   StandingsFeature,
 } from "@better-judge/contract";
 
-import type { AdapterLogger, SessionGroup } from "./load-session-group.ts";
+import type { SessionGroup } from "./load-session-group.ts";
+import type { AdapterLogger } from "./page-diagnostic.ts";
+import type { Homework } from "./parse-group-page.ts";
 
 import { assignmentIndex } from "./assignment-numbers.ts";
 import { hseDeadlineHeaderLabel } from "./deadline-label.ts";
@@ -59,6 +62,19 @@ const standingsFeature = ({ session, loadGroup }: HomeworkSource): StandingsFeat
   };
 };
 
+/** Keeps the problem of the judge's deadline, but not its block: HSE accepts late submissions. */
+const deadline = ({ at, problemId }: Pick<DeadlineNote, "at" | "problemId">): DeadlineNote => ({
+  ...(problemId !== undefined && { problemId }),
+  at,
+  title: "Дедлайн",
+  formatHeaderLabel: (nowMs) => hseDeadlineHeaderLabel(at, nowMs),
+});
+
+const publishedDeadline = (entry: Homework | undefined): readonly DeadlineNote[] => {
+  const at = entry?.deadlineAt ?? null;
+  return at === null ? [] : [deadline({ at })];
+};
+
 export function decorateHomework(
   source: HomeworkSource,
 ): Required<Pick<ContestSession, "deadlines" | "standings" | "variant">> {
@@ -97,17 +113,7 @@ export function decorateHomework(
           homework(signal),
           session.deadlines?.load(signal) ?? [],
         ]);
-        // One contest-wide deadline from eJudge, falling back to the public schedule. Submissions stay open.
-        const at = native[0]?.at ?? entry?.deadlineAt ?? null;
-        return at === null
-          ? []
-          : [
-              {
-                at,
-                title: "Дедлайн",
-                formatHeaderLabel: (nowMs: number) => hseDeadlineHeaderLabel(at, nowMs),
-              },
-            ];
+        return native.length > 0 ? native.map((note) => deadline(note)) : publishedDeadline(entry);
       },
     },
   };

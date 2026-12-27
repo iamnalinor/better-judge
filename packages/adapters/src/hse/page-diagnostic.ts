@@ -1,6 +1,7 @@
 import {
   type FailureDetail,
   isProviderError,
+  type Logger,
   type ProviderError,
   providerError,
   redactDiagnosticSecrets,
@@ -15,6 +16,10 @@ export type ErrorDescription = {
 
 /** Hosts whose transport keeps diagnostics outside `ProviderError` supply their own description. */
 export type DescribeError = (error: unknown) => ErrorDescription;
+
+export type AdapterLogger = Pick<Logger, "warn">;
+
+export type Reporting = { readonly describeError: DescribeError; readonly logger: AdapterLogger };
 
 const UNKNOWN_CODE = "No safe diagnostic details available";
 const BROWSER_MESSAGE = new Set([

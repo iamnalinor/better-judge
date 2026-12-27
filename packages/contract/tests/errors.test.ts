@@ -167,6 +167,31 @@ it.each([
   expect(redactDiagnosticSecrets(once)).toBe(once);
 });
 
+it.each([
+  '{"EJSID":"0123456789abcdef',
+  '"password":"hunter2',
+  "password='abc def",
+  '"accessToken":"eyJhbGciOi.MK',
+])("hides a quoted credential cut before its closing quote in %s", (credential) => {
+  const hidden = redactDiagnosticSecrets(`Socket closed · ${credential}`);
+  expect(hidden).toMatch(/^Socket closed/u);
+  expect(hidden).not.toMatch(/0123456789abcdef|hunter2|abc|def|eyJhbGciOi/u);
+});
+
+it.each([
+  "Неверный логин или пароль: unexpected end of JSON input",
+  "Invalid login or password: connection reset",
+])("keeps the cause of a refused sign-in in %s", (text) => {
+  expect(redactDiagnosticSecrets(text)).toBe(text);
+});
+
+it.each(["Ваш пароль: FAKE", "Введите пароль: FAKE", "login=ivan password=FAKE"])(
+  "still hides a credential named inside a sentence in %s",
+  (text) => {
+    expect(redactDiagnosticSecrets(text)).not.toContain("FAKE");
+  },
+);
+
 it("keeps ordinary words that only contain a credential name", () => {
   for (const text of ["inside=3", "беспароль=3", "mytoken=3", "cookies=3"]) {
     expect(redactDiagnosticSecrets(text)).toBe(text);

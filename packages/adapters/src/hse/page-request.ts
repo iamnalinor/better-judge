@@ -39,19 +39,28 @@ export class HsePageHttpError extends Error {
 }
 
 /** Reading a page submits nothing, so an unknown submission outcome cannot describe its failure. */
-export const hsePageErrorKind = (
-  error: unknown,
-): Exclude<ProviderErrorKind, "submitOutcomeUnknown"> => {
+type PageErrorKind = Exclude<ProviderErrorKind, "submitOutcomeUnknown">;
+
+// The judge provider maps and retries the same statuses, so one screen names both failures alike.
+const STATUS_KINDS: ReadonlyMap<number, PageErrorKind> = new Map([
+  [403, "forbidden"],
+  [404, "notFound"],
+  [408, "timeout"],
+  [429, "rateLimited"],
+]);
+const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([408, 429, 500, 502, 503, 504]);
+
+export const hsePageErrorKind = (error: unknown): PageErrorKind => {
   if (error instanceof HsePageHttpError) {
-    if (error.status === 403) {
-      return "forbidden";
-    }
-    if (error.status === 429) {
-      return "rateLimited";
-    }
+    return STATUS_KINDS.get(error.status) ?? "protocol";
   }
   return isProviderError(error) && error.kind !== "submitOutcomeUnknown" ? error.kind : "protocol";
 };
+
+export const isRetryablePageError = (error: unknown): boolean =>
+  error instanceof HsePageHttpError
+    ? RETRYABLE_STATUSES.has(error.status)
+    : isProviderError(error) && error.retryable;
 
 export async function readPage(
   { instance, transport }: CatalogContext,

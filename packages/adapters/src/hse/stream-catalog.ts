@@ -1,7 +1,6 @@
 import type { CatalogContext, ContestCatalogFeature, ContestSummary } from "@better-judge/contract";
 
-import type { AdapterLogger } from "./load-session-group.ts";
-import type { DescribeError } from "./page-diagnostic.ts";
+import type { Reporting } from "./page-diagnostic.ts";
 
 import { hsePageErrorKind, hsePageFailure, readPage, unrecognizedPage } from "./page-request.ts";
 import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
@@ -12,8 +11,6 @@ function summaries(
 ): readonly ContestSummary[] {
   return contests.map(({ contestId, title }) => ({ ref: { instance, contestId }, title }));
 }
-
-export type Reporting = { readonly describeError: DescribeError; readonly logger: AdapterLogger };
 
 export function streamCatalog(
   context: CatalogContext,
