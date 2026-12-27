@@ -1,8 +1,36 @@
 import { type JudgeAddress, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
 
 const MEMORY_KEY = "better-judge:contest";
-const JUDGE_MARKUP =
-  'input[name="contest_id"], a[href*="/new-client?SID="], a[href*="/new-client.cgi?SID="]';
+const CONTEST_FIELD = 'input[name="contest_id"]';
+
+const hasJudgeMarkup = (page: Document, url: URL): boolean => {
+  const hasLogin = [...page.forms].some(
+    (form) =>
+      form.method === "post" &&
+      form.querySelector('input[type="hidden"][name="contest_id"]') !== null &&
+      form.querySelector('input[name="login"]') !== null &&
+      form.querySelector('input[type="password"][name="password"]') !== null,
+  );
+  if (hasLogin) {
+    return true;
+  }
+  const hasMenu = [...page.querySelectorAll("a[href]")].some((link) => {
+    const target = URL.parse(link.getAttribute("href") ?? "", url);
+    return (
+      target?.origin === url.origin &&
+      target.pathname === url.pathname &&
+      target.searchParams.has("SID") &&
+      target.searchParams.has("action")
+    );
+  });
+  return (
+    hasMenu &&
+    [...page.querySelectorAll("link[href], script[src]")].some((resource) => {
+      const path = resource.getAttribute("href") ?? resource.getAttribute("src") ?? "";
+      return /\/unpriv(?:3?\.css|\.js)$/u.test(URL.parse(path, url)?.pathname ?? "");
+    })
+  );
+};
 
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type Seen = { readonly contestId: string; readonly entry: string; readonly name: string };
@@ -14,9 +42,18 @@ const contestName = (title: string): string => {
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
 };
 
-const visibleContestId = (page: Document, url: URL): string | undefined => {
-  const field = page.querySelector<HTMLInputElement>('input[name="contest_id"]')?.value;
-  return parseContestId(url.searchParams.get("contest_id") ?? field ?? "");
+/** Null means malformed or contradictory evidence, undefined means no number is visible. */
+const visibleContestId = (page: Document, url: URL): null | string | undefined => {
+  const fields = page.querySelectorAll<HTMLInputElement>(CONTEST_FIELD);
+  const values = new Set([
+    ...url.searchParams.getAll("contest_id"),
+    ...[...fields].map((field) => field.value),
+  ]);
+  if (values.size === 0) {
+    return undefined;
+  }
+  const [value] = values;
+  return values.size === 1 ? (parseContestId(value ?? "") ?? null) : null;
 };
 
 const recall = (memory: Memory, entry: string, name: string): string | undefined => {
@@ -41,7 +78,7 @@ const remember = (memory: Memory, seen: Seen): void => {
 /**
 Recognizes a participant page of eJudge. After sign-in its pages carry only the session and the
 contest name, so the number seen on the sign-in page is kept for the tab and used while the name
-stays the same. The session identifier in the page address is never read or copied.
+stays the same. The session identifier in the page address is never stored or copied.
 */
 export const readJudgePage = (
   page: Document,
@@ -51,12 +88,15 @@ export const readJudgePage = (
   const url = new URL(href);
   const path = url.pathname.replace(/\/new-register(\.cgi)?$/u, "/new-client$1");
   const instance = parseEntryUrl(`${url.origin}${path}`);
-  if (instance === undefined || page.querySelector(JUDGE_MARKUP) === null) {
+  if (instance === undefined || !hasJudgeMarkup(page, url)) {
     return undefined;
   }
   const entry = `${instance.origin}${instance.entryPath}`;
   const name = contestName(page.title);
   const visible = visibleContestId(page, url);
+  if (visible === null) {
+    return undefined;
+  }
   if (visible !== undefined && name !== "") {
     remember(memory, { contestId: visible, entry, name });
   }

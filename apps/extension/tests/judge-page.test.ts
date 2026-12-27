@@ -13,11 +13,15 @@ const createPage = (title: string, body: string) => {
   return page;
 };
 const signIn = (name: string) =>
-  createPage(`User login page [${name}]`, `<input type="hidden" name="contest_id" value="4">`);
+  createPage(
+    `User login page [${name}]`,
+    `<form method="POST"><input type="hidden" name="contest_id" value="4">
+      <input name="login"><input type="password" name="password"></form>`,
+  );
 const signedIn = (name: string) =>
   createPage(
     `student [${name}]: Contest status`,
-    `<a href="${CLIENT}?SID=0123&amp;action=137">Info</a>`,
+    `<link rel="stylesheet" href="/style/unpriv3.css"><a href="${CLIENT}?SID=0123&amp;action=137">Info</a>`,
   );
 
 const memory = sessionStorage;
@@ -50,6 +54,19 @@ describe("judge page", () => {
   });
 
   test.each([
+    ["CRM field", CLIENT, createPage("CRM [Client]", '<input name="contest_id" value="4">')],
+    ["one link", CLIENT, createPage("CRM", `<a href="${CLIENT}?SID=123&action=4">Info</a>`)],
+    [
+      "separate forms",
+      CLIENT,
+      createPage(
+        "CRM",
+        '<form method="post"><input type="hidden" name="contest_id" value="4"></form><form method="post"><input name="login"><input type="password" name="password"></form>',
+      ),
+    ],
+    ["conflicting query", `${CLIENT}?contest_id=4&contest_id=5`, signIn("Graphs")],
+    ["conflicting field", `${CLIENT}?contest_id=5`, signIn("Graphs")],
+    ["invalid number", `${CLIENT}?contest_id=0`, signIn("Graphs")],
     ["another path", "https://judge.example/news", signIn("Graphs")],
     ["another program", "https://judge.example/cgi-bin/new-master", signIn("Graphs")],
     ["another site on the same path", CLIENT, createPage("New client [CRM]", "<p>Hello</p>")],
