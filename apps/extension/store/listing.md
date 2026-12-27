@@ -50,14 +50,14 @@
 
 ## Остальные поля
 
-| Поле                        | Значение                                                                 |
-| --------------------------- | ------------------------------------------------------------------------ |
-| Категория Chrome            | Education                                                                |
+| Поле                        | Значение                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------- |
+| Категория Chrome            | Education                                                                           |
 | Языки                       | русский (основной, `_locales/ru`); английский (`_locales/en`, интерфейс на русском) |
-| Сайт                        | <https://github.com/iamnalinor/better-judge>                             |
-| Поддержка                   | <https://github.com/iamnalinor/better-judge/issues>                      |
-| Политика конфиденциальности | <https://github.com/iamnalinor/better-judge/blob/main/docs/privacy.md>   |
-| Лицензия в Firefox          | Своя: PolyForm Noncommercial 1.0.0, текст из [LICENSE](../../../LICENSE) |
+| Сайт                        | <https://github.com/iamnalinor/better-judge>                                        |
+| Поддержка                   | <https://github.com/iamnalinor/better-judge/issues>                                 |
+| Политика конфиденциальности | <https://github.com/iamnalinor/better-judge/blob/main/docs/privacy.md>              |
+| Лицензия в Firefox          | Своя: PolyForm Noncommercial 1.0.0, текст из [LICENSE](../../../LICENSE)            |
 
 ## Картинки
 

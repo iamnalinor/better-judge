@@ -31,10 +31,10 @@ The Firefox package is `apps/extension/dist/better-judge-<version>-firefox.zip` 
 
 Python and C++ run in the browser, in a sandboxed frame without network access. Their compilers and runtimes are in `bj/runner`, split into gzip files named by content hash.
 
-| Files                 | Source                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `python.*`            | unmodified npm package `pyodide` 0.27.7                                                                                              |
-| `native.*`            | unmodified npm package `browsercc` 0.1.1 with Clang and LLD                                                                          |
+| Files                 | Source                                                                                                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `python.*`            | unmodified npm package `pyodide` 0.27.7                                                                                                  |
+| `native.*`            | unmodified npm package `browsercc` 0.1.1 with Clang and LLD                                                                              |
 | `native.sysroot.tar*` | assembled during the build from `browsercc`'s `sysroot.tar` with the C++ runtime from `wasi-sysroot-33.0+m.tar.gz` in `.cache/wasi-sdk/` |
 
 `wasi-sysroot-33.0+m.tar.gz` is the unchanged [wasi-sdk 33 release archive](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-33) (source tag `wasi-sdk-33`). Its SHA-256 is pinned and checked in `packages/runner/bin/wasi-sdk.ts`. During `assets`, `packages/runner/bin/copy-assets.ts` overlays the `wasm32-wasip1/eh` C++ headers and libraries (`libc++`, `libc++abi`, `libc++experimental`, `libunwind`) from that archive onto `browsercc`'s `sysroot.tar` to produce `native.sysroot.tar*`.
