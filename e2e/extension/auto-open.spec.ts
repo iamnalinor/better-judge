@@ -127,7 +127,8 @@ test("the popup returns to the current contest or the site root after a catalog 
   await catalog.reload();
   await openedApp(catalog);
   await returnToSite(context, background, catalog);
-  await expect(catalog).toHaveURL(`${judge}/#better-judge-return`);
+  // The mark of the return serves one load and leaves the address.
+  await expect(catalog).toHaveURL(`${judge}/`);
   await expect(catalog.locator("better-judge-app")).toHaveCount(0);
 });
 
