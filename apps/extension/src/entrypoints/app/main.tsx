@@ -60,7 +60,11 @@ const fail = (error?: unknown, operation = "app.html"): void => {
 const outlet = document.createElement("div");
 container.before(outlet);
 const diagnostics = createRoot(outlet);
-const root = createRoot(container, { onUncaughtError: (error) => { fail(error); } });
+const root = createRoot(container, {
+  onUncaughtError: (error) => {
+    fail(error);
+  },
+});
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
   const local = await openAppStorage(browser, {
@@ -77,7 +81,6 @@ const installStorage = async (): Promise<void> => {
   if (theme === "dark" || theme === "light") {
     document.documentElement.dataset["theme"] = theme;
   }
-
 };
 
 const start = async (): Promise<void> => {

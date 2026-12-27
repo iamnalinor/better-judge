@@ -35,14 +35,17 @@ const isJudgeTab = (
 /** Snapshot only writes the background has already accepted from this tab. */
 const trackWrites = (write: Actions["write"]) => {
   const pending = new Map<Promise<void>, number | undefined>();
-  return async (message: Extract<ParsedMessage, {type:"app-write"|"flush-app"}>, tabId?: number): Promise<void> => {
+  return async (
+    message: Extract<ParsedMessage, { type: "app-write" | "flush-app" }>,
+    tab: Sender["tab"],
+  ): Promise<void> => {
     if (message.type === "flush-app") {
-      const tasks = [...pending].filter(([,id])=>id===message.tabId).map(([task])=>task);
+      const tasks = [...pending].filter(([, id]) => id === message.tabId).map(([task]) => task);
       await Promise.allSettled(tasks);
       return;
     }
     const task = write(message.name, message.value);
-    pending.set(task, tabId);
+    pending.set(task, tab?.id);
     try {
       await task;
     } finally {
@@ -97,7 +100,7 @@ export const createAnswer = (
     switch (message.type) {
       case "flush-app":
       case "app-write": {
-        await handleWrite(message, sender.tab?.id);
+        await handleWrite(message, sender.tab);
         return true;
       }
       case "take-login":

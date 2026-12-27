@@ -144,8 +144,10 @@ const openWithForm = (address: JudgeAddress): void => {
   if (current === undefined || appSearch(current) !== appSearch(address)) {
     return;
   }
-  const isMatching = !location.hash.startsWith("#/") || routeContestId(location.hash) === address.contestId;
-  const filled = isMatching && address.contestId !== undefined ? readSignInForm(document) : undefined;
+  const isMatching =
+    !location.hash.startsWith("#/") || routeContestId(location.hash) === address.contestId;
+  const filled =
+    isMatching && address.contestId !== undefined ? readSignInForm(document) : undefined;
   replaceWithApp(address, beginOpening(), filled);
 };
 

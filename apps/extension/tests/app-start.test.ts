@@ -94,7 +94,10 @@ test("the popup receives the cause of an initial storage failure", async () => {
   get.mockRejectedValueOnce(new Error("storage blocked"));
   await import("../src/entrypoints/app/main.tsx");
   await vi.waitFor(() => {
-    expect(sendMessage).toHaveBeenCalledWith({type: "startup-error",error: "storage.local.get: Error: storage blocked"});
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "startup-error",
+      error: "storage.local.get: Error: storage blocked",
+    });
     expect(notifyPage).toHaveBeenCalledWith(expect.anything(), "better-judge:failed");
   });
 });

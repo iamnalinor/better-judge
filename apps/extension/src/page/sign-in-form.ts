@@ -37,7 +37,10 @@ export const readSignInForm = (page: Document): Credentials | undefined => {
     .map((form) => readForm(form))
     .filter((value) => value !== undefined);
   const [pair] = forms;
-  return forms.length === 1 && pair !== undefined && pair !== null && (pair.login !== "" || pair.password !== "")
+  return pair !== undefined &&
+    pair !== null &&
+    forms.length === 1 &&
+    (pair.login !== "" || pair.password !== "")
     ? pair
     : undefined;
 };

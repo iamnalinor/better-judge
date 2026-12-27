@@ -49,7 +49,7 @@ test.each(["startup", "removed"])(
     await vi.waitFor(() => {
       expect(reply).toHaveBeenCalledWith(true);
     });
-    tabs.push({ id: 3, url:"https://judge.example/cgi-bin/new-client" }, { id: 4 });
+    tabs.push({ id: 3, url: "https://judge.example/cgi-bin/new-client" }, { id: 4 });
     const sendMessage = vi.spyOn(api.tabs, "sendMessage");
     origins.delete(first);
     if (event === "startup") {
@@ -66,7 +66,7 @@ test.each(["startup", "removed"])(
     origins.add(first);
     api.permissions.onAdded.emit();
     await vi.waitFor(() => {
-      expect(injected).toContainEqual({tabId:3,script:"/page.js"});
+      expect(injected).toContainEqual({ tabId: 3, script: "/page.js" });
       expect(scripts.get(PAGE_SCRIPT_ID)).toMatchObject({
         matches: [first, second],
       });

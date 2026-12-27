@@ -1,5 +1,12 @@
 import { createContext, use, useEffect, useState } from "react";
-import { createHashRouter, Outlet, RouterProvider, useLocation, useParams, useRouteError } from "react-router";
+import {
+  createHashRouter,
+  Outlet,
+  RouterProvider,
+  useLocation,
+  useParams,
+  useRouteError,
+} from "react-router";
 
 import type { Credentials } from "@better-judge/contract";
 
@@ -68,10 +75,12 @@ const useFirstScreen = (status: "better-judge:failed" | "better-judge:ready", er
 };
 
 const isLoginTarget = (address: JudgeAddress | undefined, hash: string): boolean => {
-  const path = hash.slice(1).split("?")[0] ?? "";
-  return address?.contestId !== undefined &&
+  const path = hash.slice(1).split("?", 1)[0] ?? "";
+  return (
+    address?.contestId !== undefined &&
     routeContestId(hash) === address.contestId &&
-    parseContestPath(path).kind !== "unknown";
+    parseContestPath(path).kind !== "unknown"
+  );
 };
 
 const Shell = () => {
@@ -114,7 +123,8 @@ const Login = () => {
   const takeLogin = use(LoginContext);
   return (
     <LoginView
-      {...(takeLogin !== undefined && isLoginTarget(address, location.hash) && { takeFilled: takeLogin })}
+      {...(takeLogin !== undefined &&
+        isLoginTarget(address, location.hash) && { takeFilled: takeLogin })}
       footnote={isEmbedded ? undefined : <OriginalLink />}
       title={
         <>
@@ -171,7 +181,9 @@ export const JudgeScreens = ({
       onFirstSignIn(app, takeLogin);
     }
     const router = createRouter(address);
-    if (takeLogin !== undefined && !isLoginTarget(address, location.hash)) { takeLogin(); }
+    if (takeLogin !== undefined && !isLoginTarget(address, location.hash)) {
+      takeLogin();
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
     setScreens({ app, course, router, firstScreen: createOnce(address) });
     return () => {

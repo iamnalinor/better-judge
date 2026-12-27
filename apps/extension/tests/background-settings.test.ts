@@ -97,17 +97,17 @@ test("app writes are namespaced and failures survive the originating frame", asy
 
 test("a return waits only for accepted writes from the requested tab, including a delayed failure", async () => {
   const { api } = start();
-  const pending = Promise.withResolvers<void>();
-  vi.spyOn(api.storage.local,"set").mockReturnValueOnce(pending.promise);
-  const app = {url:api.runtime.getURL("/app.html"),tab:TAB,frameId:2};
-  const save = await send(api,{type:"app-write", name:"draft",value:"private"},app);
+  const pending = Promise.withResolvers<undefined>();
+  vi.spyOn(api.storage.local, "set").mockReturnValueOnce(pending.promise);
+  const app = { url: api.runtime.getURL("/app.html"), tab: TAB, frameId: 2 };
+  const save = await send(api, { type: "app-write", name: "draft", value: "private" }, app);
   expect(save).toEqual([]);
-  const flush = {type:"flush-app",tabId:TAB.id};
-  expect(await send(api,{...flush,tabId:8})).toEqual([[true]]);
-  const reply=await send(api,flush);
+  const flush = { type: "flush-app", tabId: TAB.id };
+  expect(await send(api, { ...flush, tabId: 8 })).toEqual([[true]]);
+  const reply = await send(api, flush);
   expect(reply).toEqual([]);
   pending.reject(new Error("quota"));
   await settle();
   expect(reply).toEqual([[true]]);
-  expect(save).toEqual([[{error:expect.stringContaining("quota") as unknown}]]);
+  expect(save).toEqual([[{ error: expect.stringContaining("quota") as unknown }]]);
 });

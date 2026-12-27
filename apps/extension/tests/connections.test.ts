@@ -261,10 +261,14 @@ test("cancelling while detection is pending prevents delivery", async () => {
 });
 
 test("the browser delivers replacements only to a document with a listener", async () => {
-  const {api} = start([PATTERN]);
-  const send = async (documentId: string) => await api.tabs.sendMessage(TAB.id,{type:"replace"},{documentId});
+  const { api } = start([PATTERN]);
+  const send = async (documentId: string) =>
+    await api.tabs.sendMessage(TAB.id, { type: "replace" }, { documentId });
   await expect(send("first")).rejects.toThrow();
-  await api.scripting.executeScript({files:["/page.js"],target:{tabId:TAB.id,documentIds:["first"]}});
+  await api.scripting.executeScript({
+    files: ["/page.js"],
+    target: { tabId: TAB.id, documentIds: ["first"] },
+  });
   await expect(send("other")).rejects.toThrow();
   await expect(send("first")).resolves.toBe(true);
 });

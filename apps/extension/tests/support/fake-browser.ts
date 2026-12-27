@@ -152,7 +152,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
         if (type === "take-login") {
           return await reply(page.login);
         }
-        if (type === "replace" && (!receivers.has(tabId) || (options?.documentId !== undefined && receivers.get(tabId) !== options.documentId))) {
+        if (
+          type === "replace" &&
+          (!receivers.has(tabId) ||
+            (options?.documentId !== undefined && receivers.get(tabId) !== options.documentId))
+        ) {
           throw new Error("Missing page listener");
         }
         injected.push({ tabId, script: type });

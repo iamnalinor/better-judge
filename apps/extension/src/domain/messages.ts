@@ -12,11 +12,11 @@ The rest comes from `app.html` inside a page of the judge: `embed` asks whether 
 `take-login` requests the filled form once. Other requests check access and install connection rules in the background.
 */
 export type ExtensionMessage =
-  | { readonly type: "flush-app"; readonly tabId: number }
   | { readonly type: "app-write"; readonly name: string; readonly value: null | string }
   | { readonly type: "embed"; readonly search: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "first-sign-in"; readonly pattern: string }
+  | { readonly type: "flush-app"; readonly tabId: number }
   | { readonly type: "has-access"; readonly origins: string[] }
   | {
       readonly type: "setting";
@@ -45,7 +45,8 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
-  "flush-app": ({tabId}: Fields) => typeof tabId === "number" ? {type:"flush-app",tabId} : undefined,
+  "flush-app": ({ tabId }: Fields) =>
+    typeof tabId === "number" ? { type: "flush-app", tabId } : undefined,
   "app-write": ({ name, value }: Fields) =>
     typeof name === "string" && (typeof value === "string" || value === null)
       ? { type: "app-write", name, value }
