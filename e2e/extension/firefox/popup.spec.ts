@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { full } from "../../live/participant";
@@ -8,6 +9,7 @@ import { hasLogin, savePassword, waitForAutofill } from "./password-manager";
 
 const WIDGET = "better-judge_iamnalinor_github_io";
 const PROMPT = "#addon-webext-permissions-notification";
+const PROMPT_DELAY = 1500;
 const point = z.tuple([z.number(), z.number()]);
 
 /** Popups and permission prompts need the real mouse, so the test moves the one of the display. */
@@ -29,19 +31,29 @@ const clickBrowser = async (firefox: Firefox, selector: string, fromBottom = 0):
       return success;
     })
     .toBe(true);
-  // Firefox ignores early clicks on the permission prompt. Retry only while it is still visible.
-  await expect
-    .poll(async () => {
-      const current = await position();
-      if (!current.success) {
-        return true;
-      }
-      const [x, y] = current.data;
-      // eslint-disable-next-line sonarjs/no-os-command-from-path -- A tool of the developer's own system, see docs/extension.md.
-      execFileSync("xdotool", ["mousemove", "--sync", String(x), String(y), "click", "1"]);
-      return !selector.startsWith(PROMPT);
-    })
-    .toBe(true);
+  // Firefox ignores early clicks on the permission prompt, and each of them prolongs the pause. Wait
+  // before every click and retry only while the prompt is still visible.
+  await expect(async () => {
+    await delay(PROMPT_DELAY);
+    const current = await position();
+    if (!current.success) {
+      return;
+    }
+    const [x, y] = current.data;
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- A tool of the developer's own system, see docs/extension.md.
+    execFileSync("xdotool", ["mousemove", String(x), String(y), "sleep", "0.2", "click", "1"]);
+    if (selector.startsWith(PROMPT)) {
+      await expect
+        .poll(
+          async () => {
+            const { success } = await position();
+            return success;
+          },
+          { timeout: 3000 },
+        )
+        .toBe(false);
+    }
+  }).toPass({ timeout: 25_000 });
 };
 
 /** The first tab keeps an extension page: from there the test can see the popup and the scripts. */
