@@ -304,3 +304,18 @@ test("an unrelated grant cannot confirm a stale request", async () => {
   await settle();
   expect(replacedTabs(state)).toEqual([]);
 });
+
+test("the delivery deadline includes saving the approval", async () => {
+  const state = start();
+  state.tabs.push(TAB);
+  const key = await saveIntent(state.api, intent);
+  await settle();
+  const waiting = Promise.withResolvers<undefined>();
+  vi.spyOn(state.api.storage.session, "set").mockReturnValueOnce(waiting.promise);
+  await grant(state);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(state.session.has(key)).toBe(false);
+  waiting.resolve(undefined);
+  await settle();
+  expect(replacedTabs(state)).toEqual([]);
+});

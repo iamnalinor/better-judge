@@ -55,6 +55,7 @@ const inspect = async (api: ConnectionApi, { address, tabId, documentId, token }
 
 const connect = async (api: ConnectionApi, intent: Intent): Promise<void> => {
   const { address, tabId, expiresAt, key } = intent;
+  await api.storage.session.set({ [approvalKey(key)]: expiresAt });
   const current = await inspect(api, intent);
   if (!(await isCurrent(api, intent))) {
     throw new Error("Connection cancelled");
@@ -79,7 +80,6 @@ const deliver = async (api: ConnectionApi, intent: Intent): Promise<void> => {
     }, expiresAt - Date.now());
   });
   try {
-    await api.storage.session.set({ [approvalKey(key)]: expiresAt });
     await Promise.race([connect(api, intent), deadline]);
     const { waiting } = await readIntents(api);
     const receipts = waiting
