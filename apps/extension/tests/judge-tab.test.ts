@@ -10,14 +10,17 @@ const hasSent = vi.hoisted(() => vi.fn<(id: number, data: unknown) => Promise<bo
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     tabs: { sendMessage: hasSent },
-    runtime: { getURL: () => "about:blank", onMessage: {addListener:vi.fn(),removeListener:vi.fn()} },
+    runtime: {
+      getURL: () => "about:blank",
+      onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
     storage: { local: { get: vi.fn().mockResolvedValue({}) } },
   },
 }));
 
 const address = { instance: { origin: location.origin, entryPath: "/new-client" }, contestId: "7" };
-const target = { tabId:12, address, token:pageState.token };
-const message = { token:pageState.token, type: "replace", search: appSearch(address) };
+const target = { tabId: 12, address, token: pageState.token };
+const message = { token: pageState.token, type: "replace", search: appSearch(address) };
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -55,7 +58,7 @@ test("the popup closes only after the tab restores the original address and reco
       }),
   );
   await returnToSite(target);
-  expect(hasSent).toHaveBeenCalledWith(12, {...message,type:"return-to-site"}, {frameId:0});
+  expect(hasSent).toHaveBeenCalledWith(12, { ...message, type: "return-to-site" }, { frameId: 0 });
   expect(location.href).toBe(location.origin + original);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBe("1");
@@ -76,17 +79,17 @@ test("return follows the current contest and uses the front page after reloading
 });
 
 test("stale popup commands cannot open a reload or close another contest", () => {
-  history.replaceState(null,"","/new-client?contest_id=7");
+  history.replaceState(null, "", "/new-client?contest_id=7");
   const reply = vi.fn();
-  handleTabMessage({...message,token:"old"}, {}, reply);
+  handleTabMessage({ ...message, token: "old" }, {}, reply);
   expect(reply).toHaveBeenLastCalledWith(false);
-  handleTabMessage(message,{}, reply);
-  history.replaceState(history.state,"","#/contests/9");
-  handleTabMessage({...message,type:"return-to-site"}, {}, reply);
+  handleTabMessage(message, {}, reply);
+  history.replaceState(history.state, "", "#/contests/9");
+  handleTabMessage({ ...message, type: "return-to-site" }, {}, reply);
   expect(reply).toHaveBeenLastCalledWith(false);
   expect(document.querySelector("better-judge-app")).not.toBeNull();
-  history.replaceState(history.state,"","#/contests/7");
-  handleTabMessage({...message,type:"return-to-site"}, {}, reply);
+  history.replaceState(history.state, "", "#/contests/7");
+  handleTabMessage({ ...message, type: "return-to-site" }, {}, reply);
   expect(reply).toHaveBeenLastCalledWith(true);
 });
 
@@ -110,15 +113,17 @@ test("a late banner cannot cover the app and revocation restores the site withou
 });
 
 test("failed startup rechecks the form and bypasses auto-open only for the recovery load", () => {
-  history.replaceState(null,"","/new-client?contest_id=7");
+  history.replaceState(null, "", "/new-client?contest_id=7");
   const recover = createReturnUrl(address);
   document.body.textContent = "Invalid contest";
-  history.replaceState(null,"","/new-client#/contests/7");
-  expect(recover(false)).toBe(location.origin + "/new-client?contest_id=7#better-judge-recover");
+  history.replaceState(null, "", "/new-client#/contests/7");
+  expect(recover(false)).toBe(`${location.origin}/new-client?contest_id=7#better-judge-recover`);
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
 });
 
 test("a replacement form cannot be returned as the wrong contest", () => {
-  history.replaceState(null,"","/new-client#/contests/9");
-  expect(createReturnUrl({...address,contestId:"9"})()).toBe(location.origin + "/new-client?contest_id=9#better-judge-return");
+  history.replaceState(null, "", "/new-client#/contests/9");
+  expect(createReturnUrl({ ...address, contestId: "9" })()).toBe(
+    `${location.origin}/new-client?contest_id=9#better-judge-return`,
+  );
 });

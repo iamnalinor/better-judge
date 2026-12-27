@@ -5,6 +5,8 @@ type DocumentState = {
 };
 
 const world = globalThis as { betterJudgeDocument?: DocumentState };
-export const pageState = (world.betterJudgeDocument ??= { token: crypto.getRandomValues(new Uint32Array(4)).join("-") });
+export const pageState: DocumentState = (world.betterJudgeDocument ??= {
+  token: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+});
 
 export const isReplaced = (): boolean => pageState.host?.isConnected === true;

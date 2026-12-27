@@ -91,4 +91,3 @@ messages of the extension, unlike those between windows.
 */
 export const isTakeLoginMessage = (message: unknown): boolean =>
   isRecord(message) && message["type"] === "take-login";
-

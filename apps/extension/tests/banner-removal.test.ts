@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { pageState } from "../src/page/document-state.ts";
 import { hostPattern } from "../src/domain/judge-address.ts";
+import { pageState } from "../src/page/document-state.ts";
 
 type Message = (message: unknown, sender: object, respond: (isDone: boolean) => void) => void;
 const { messages, changes, get, sendMessage } = vi.hoisted(() => ({
-  sendMessage:vi.fn<() => Promise<boolean>>(),
+  sendMessage: vi.fn<() => Promise<boolean>>(),
   messages: { addListener: vi.fn<(listen: Message) => void>(), removeListener: vi.fn() },
   changes: {
     addListener: vi.fn<(listen: (changes: object) => void) => void>(),
@@ -15,7 +15,10 @@ const { messages, changes, get, sendMessage } = vi.hoisted(() => ({
   get: vi.fn<() => Promise<object>>(),
 }));
 vi.mock("@wxt-dev/browser", () => ({
-  browser: { runtime: { onMessage: messages, sendMessage, getURL: () => "about:blank" }, storage: { local: { get, onChanged: changes } } },
+  browser: {
+    runtime: { onMessage: messages, sendMessage, getURL: () => "about:blank" },
+    storage: { local: { get, onChanged: changes } },
+  },
 }));
 
 const banner = () => document.querySelector("better-judge-banner");
@@ -85,22 +88,29 @@ test("a throwing sessionStorage getter cannot stop the injected script", async (
 test("a persisted banner checks access and detaches after a missed revoke", async () => {
   await inject();
   sendMessage.mockResolvedValue(false);
-  globalThis.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
-  await vi.waitFor(() => { expect(banner()).toBeNull(); });
+  globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  await vi.waitFor(() => {
+    expect(banner()).toBeNull();
+  });
   expect(messages.removeListener).toHaveBeenCalled();
 });
 
 test("returning in another document also releases the restored frame", async () => {
-  vi.stubGlobal("matchMedia", () => ({matches:false}));
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   await inject();
-  const {handleTabMessage} = await import("../src/page/judge-tab.ts");
-  const {appSearch} = await import("../src/domain/app-address.ts");
-  const search = appSearch({instance:{origin:location.origin,entryPath:"/new-client"},contestId:"7"});
-  handleTabMessage({type:"replace", token:pageState.token, search},{},vi.fn());
+  const { handleTabMessage } = await import("../src/page/judge-tab.ts");
+  const { appSearch } = await import("../src/domain/app-address.ts");
+  const search = appSearch({
+    instance: { origin: location.origin, entryPath: "/new-client" },
+    contestId: "7",
+  });
+  handleTabMessage({ type: "replace", token: pageState.token, search }, {}, vi.fn());
   expect(document.querySelector("better-judge-app")).not.toBeNull();
-  sessionStorage.setItem("better-judge:stay","1");
+  sessionStorage.setItem("better-judge:stay", "1");
   sendMessage.mockResolvedValue(true);
-  globalThis.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
-  await vi.waitFor(() => { expect(document.querySelector("better-judge-app")).toBeNull(); });
+  globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  await vi.waitFor(() => {
+    expect(document.querySelector("better-judge-app")).toBeNull();
+  });
   vi.unstubAllGlobals();
 });

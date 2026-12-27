@@ -10,13 +10,18 @@ export const address = {
   contestId: "7",
 };
 export const TAB = { id: 3, url: "https://judge.example/cgi-bin/new-client?contest_id=7" };
-export const intent = { address, token:"doc", tabId: TAB.id };
+export const intent = { address, token: "doc", tabId: TAB.id };
 export const start = (origins?: readonly string[]) => {
   const browser = createFakeBrowser(origins);
   const execute = browser.api.scripting.executeScript;
   vi.spyOn(browser.api.scripting, "executeScript").mockImplementation(async (injection) =>
     injection.files?.[0] === "/detect.js"
-      ? [{ documentId: "first", result: { kind: "contest", token:"doc", name: "", search: appSearch(address) } }]
+      ? [
+          {
+            documentId: "first",
+            result: { kind: "contest", token: "doc", name: "", search: appSearch(address) },
+          },
+        ]
       : await execute(injection),
   );
   startBackground(browser.api);

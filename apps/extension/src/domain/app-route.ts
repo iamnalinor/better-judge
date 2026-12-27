@@ -1,21 +1,25 @@
 import { parseContestId } from "./judge-address.ts";
 
-const contestPath =
-  /^#\/contests\/([1-9]\d{0,8})(?:\/(?:problem(?:\/[\w.-]+)?|runs(?:\/\d+)?|standings))?$/u;
+const contestPath = (path: string): string | undefined => {
+  const match = /^#\/contests\/([1-9]\d{0,8})(.*)$/u.exec(path);
+  const suffix = match?.[2] ?? "";
+  return ["", "/standings", "/problem", "/runs"].includes(suffix) ||
+    /^\/problem\/[\w.-]+$/u.test(suffix) ||
+    /^\/runs\/\d+$/u.test(suffix)
+    ? match?.[1]
+    : undefined;
+};
 
 const contestIdOf = (mark: string): string | undefined => {
   const index = mark.indexOf("?");
   const path = index === -1 ? mark : mark.slice(0, index);
-  if (
-    index !== -1 &&
-    !mark
+  return index === -1 ||
+    mark
       .slice(index + 1)
       .split("&")
       .every((pair) => /^(?:tab=(?:runs|subs)|(?:tab|page|run)=\d+)$/u.test(pair))
-  ) {
-    return undefined;
-  }
-  return contestPath.exec(path)?.[1];
+    ? contestPath(path)
+    : undefined;
 };
 
 /** Only public screen parameters may cross the frame boundary or enter history. */
@@ -26,7 +30,11 @@ export const publicRoute = (mark: string): string | undefined => {
   if (!mark.startsWith("#/login?")) {
     return undefined;
   }
-  const params = new URLSearchParams(mark.slice(8));
+  return loginRoute(mark.slice(8));
+};
+
+const loginRoute = (search: string): string | undefined => {
+  const params = new URLSearchParams(search);
   const id = params.get("contestId");
   const next = params.get("next");
   if (

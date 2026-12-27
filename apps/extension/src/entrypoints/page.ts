@@ -5,10 +5,10 @@ import { isInsecureUrl } from "@better-judge/transport-ext";
 
 import { publicRoute } from "../domain/app-route.ts";
 import { readAutoOpen } from "../domain/auto-open.ts";
-import { reportStartupError } from "../startup-error.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { sitePageUrl } from "../domain/original-page.ts";
-import { hasJudgeMarkup, readJudgePage } from "../page/judge-page.ts";
+import { isReplaced } from "../page/document-state.ts";
+import { hasJudgeMarkup, readAppPage, readJudgePage } from "../page/judge-page.ts";
 import {
   beginOpening,
   handleTabMessage,
@@ -16,10 +16,10 @@ import {
   replaceWithApp,
   watchBanner,
 } from "../page/judge-tab.ts";
-import { isReplaced } from "../page/document-state.ts";
 import { APP_TAG, type PageCover, uncoverPage } from "../page/page-cover.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 import { chooseView, noteSiteVisit, type View } from "../page/view.ts";
+import { reportStartupError } from "../startup-error.ts";
 
 const untilParsed = async (): Promise<void> => {
   if (document.readyState === "loading") {
@@ -62,6 +62,9 @@ const showSite = async (address: JudgeAddress, view: InitialView): Promise<void>
   await offerApp(address);
 };
 
+const addressFor = (view: InitialView) =>
+  (view === "app" ? readAppPage : readJudgePage)(document, location.href, tabMemory)?.address;
+
 const show = async (
   view: InitialView,
   cover: PageCover | undefined,
@@ -70,7 +73,7 @@ const show = async (
   if (isWanted && cover?.signal.aborted === true) {
     return;
   }
-  const address = readJudgePage(document, location.href, tabMemory, view === "app")?.address;
+  const address = addressFor(view);
   if (address === undefined) {
     return;
   }

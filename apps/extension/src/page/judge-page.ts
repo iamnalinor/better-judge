@@ -1,6 +1,8 @@
 import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import {
-  CONTEST_SOLUTIONS, isJudgeServer, type JudgeAddress,
+  CONTEST_SOLUTIONS,
+  isJudgeServer,
+  type JudgeAddress,
   judgeInstance,
   parseContestId,
   participantPageUrl,
@@ -131,38 +133,54 @@ const pageContestId = (
 
 /** A shared link can reach the participant program without a contest query. */
 const isSharedLink = (page: Document, url: URL): boolean =>
-  isJudgeServer(url) && publicRoute(url.hash) !== undefined &&
+  isJudgeServer(url) &&
+  publicRoute(url.hash) !== undefined &&
   url.search === "" &&
   (url.origin + url.pathname === CONTEST_SOLUTIONS.origin + CONTEST_SOLUTIONS.entryPath ||
-    /invalid contest|неверный (?:номер )?контест|ejudge/iu.test(page.title || page.body?.textContent || ""));
+    /invalid contest|неверный (?:номер )?контест|ejudge/iu.test(
+      page.title === "" ? page.body.textContent : page.title,
+    ));
+
+const routedPage = (url: URL, instance: JudgeAddress["instance"], site?: JudgePage): JudgePage => {
+  const contestId = routeContestId(url.hash);
+  return {
+    address: { instance, ...(contestId !== undefined && { contestId }) },
+    name: site !== undefined && site.address.contestId === contestId ? site.name : "",
+  };
+};
 
 /** A fragment on a site form cannot change the destination of the filled login. */
 export const readJudgePage = (
   page: Document,
   href: string,
   memory: Memory,
-  ownsRoute = false,
 ): JudgePage | undefined => {
   const url = new URL(href);
   const instance = judgeInstance(url);
   if (instance === undefined || JURY_PATH.test(url.pathname)) {
     return undefined;
   }
-  const hasMarkup = hasJudgeMarkup(page, url);
-  if (!hasMarkup && !ownsRoute && !isSharedLink(page, url)) {
-    return undefined;
+  if (!hasJudgeMarkup(page, url)) {
+    return isSharedLink(page, url) ? routedPage(url, instance) : undefined;
   }
-  const name = hasMarkup ? contestName(page) : "";
+  const name = contestName(page);
   const entry = instance.origin + instance.entryPath;
-  const shown = hasMarkup ? pageContestId(page, url, { entry, memory, name }) : undefined;
-  if (shown === null && !ownsRoute) {
-    return undefined;
-  }
-  const contestId = ownsRoute || !hasMarkup ? routeContestId(url.hash) : shown;
-  return {
-    address: { instance, ...(contestId != null && { contestId }) },
-    name: contestId === shown ? name : "",
-  };
+  const contestId = pageContestId(page, url, { entry, memory, name });
+  return contestId === null
+    ? undefined
+    : { address: { instance, ...(contestId !== undefined && { contestId }) }, name };
+};
+
+export const readAppPage = (
+  page: Document,
+  href: string,
+  memory: Memory,
+): JudgePage | undefined => {
+  const url = new URL(href);
+  const instance = judgeInstance(url);
+  return instance === undefined || JURY_PATH.test(url.pathname)
+    ? undefined
+    : routedPage(url, instance, readJudgePage(page, href, memory));
 };
 
 /** Recognizes a jury page of eJudge and returns the participant page of the same contest. */

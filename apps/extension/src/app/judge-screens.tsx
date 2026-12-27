@@ -49,17 +49,19 @@ const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) =
 };
 
 // The router may mount an empty root while its first lazy module is still pending.
-const FirstScreen = createContext<(() => JudgeAddress | undefined) | undefined>(undefined);
-const useFirstScreen = (status: "better-judge:ready" | "better-judge:failed", error?: unknown) => {
-  const take = use(FirstScreen);
+const FirstScreenContext = createContext<(() => JudgeAddress | undefined) | undefined>(undefined);
+const useFirstScreen = (status: "better-judge:failed" | "better-judge:ready", error?: unknown) => {
+  const take = use(FirstScreenContext);
   useEffect(() => {
     const address = take?.();
-    if (isEmbedded && address !== undefined) {
-      if (error !== undefined) {
-        void reportStartupError("initial route",error);
-      }
-      notifyPage(address, status);
+    if (!isEmbedded || address === undefined) {
+      return;
     }
+
+    if (error !== undefined) {
+      void reportStartupError("initial route", error);
+    }
+    notifyPage(address, status);
   }, [status, take, error]);
 };
 
@@ -113,7 +115,7 @@ const Login = () => {
 };
 
 const ShellError = () => {
-  useFirstScreen("better-judge:failed",useRouteError());
+  useFirstScreen("better-judge:failed", useRouteError());
   const takeLogin = use(LoginContext);
   useEffect(() => {
     takeLogin?.();
@@ -171,11 +173,11 @@ export const JudgeScreens = ({
       return;
     }
     const controller = new AbortController();
-    followPage(screens.router, controller.signal,address.instance.origin);
+    followPage(screens.router, controller.signal, address.instance.origin);
     return () => {
       controller.abort();
     };
-  }, [screens,address.instance.origin]);
+  }, [screens, address.instance.origin]);
   if (screens === undefined) {
     return null;
   }
@@ -185,9 +187,9 @@ export const JudgeScreens = ({
       <AddressContext value={address}>
         <CourseContext value={course}>
           <LoginContext value={takeLogin}>
-            <FirstScreen value={screens.firstScreen}>
+            <FirstScreenContext value={screens.firstScreen}>
               <RouterProvider router={router} />
-            </FirstScreen>
+            </FirstScreenContext>
           </LoginContext>
         </CourseContext>
       </AddressContext>

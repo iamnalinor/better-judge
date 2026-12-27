@@ -2,17 +2,16 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 type Listener = (changes: Record<string, { newValue: unknown }>) => void;
-const { addListener, get, isFrameAllowed, notifyPage,sendMessage } = vi.hoisted(() => ({
+const { addListener, get, isFrameAllowed, notifyPage, sendMessage } = vi.hoisted(() => ({
   addListener: vi.fn<(listener: Listener) => void>(),
   get: vi.fn<() => Promise<Record<string, string>>>().mockResolvedValue({}),
   isFrameAllowed: vi.fn<() => Promise<boolean>>(),
-  sendMessage:vi.fn(),notifyPage: vi.fn(),
+  sendMessage: vi.fn(),
+  notifyPage: vi.fn(),
 }));
 
 vi.mock("@wxt-dev/browser", () => ({
-  browser: { runtime:{sendMessage},
-    storage: { local: { get, onChanged: { addListener } } },
-  },
+  browser: { runtime: { sendMessage }, storage: { local: { get, onChanged: { addListener } } } },
 }));
 vi.mock("../src/styles.css", () => ({}));
 vi.mock("../src/app/embedding.ts", () => ({
@@ -33,7 +32,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.resetModules();
-  notifyPage.mockClear();sendMessage.mockClear();
+  notifyPage.mockClear();
+  sendMessage.mockClear();
 });
 
 test.each([true, false])("a failed start releases the host (allowed: %s)", async (isAllowed) => {
@@ -50,9 +50,8 @@ test.each([true, false])("a failed start releases the host (allowed: %s)", async
   await import("../src/entrypoints/app/main.tsx");
   expect(location.href.includes("marker")).toBe(false);
   await vi.waitFor(() => {
-    if (isAllowed) {
-      expect(sendMessage).toHaveBeenCalledWith({type:"startup-error",error:"app.html: Error: first render failed"});
-    }
+    const failure = { type: "startup-error", error: "app.html: Error: first render failed" };
+    expect(sendMessage.mock.calls).toEqual(isAllowed ? [[failure]] : []);
     expect(notifyPage.mock.calls).toEqual([[expect.anything(), "better-judge:failed"]]);
   });
 });

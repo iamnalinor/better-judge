@@ -8,19 +8,17 @@ import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { isRecord, isTakeLoginMessage } from "../domain/messages.ts";
-import { reportStartupError } from "../startup-error.ts";
-import { hasStayed } from "./view.ts";
 import { originalPageUrl, RECOVER_HASH, sitePageUrl } from "../domain/original-page.ts";
+import { reportStartupError } from "../startup-error.ts";
 import { showBanner } from "./banner.ts";
-import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
-import { createHandover } from "./login-handover.ts";
 import { isReplaced, pageState } from "./document-state.ts";
+import { hasJudgeMarkup, readAppPage, readJudgePage } from "./judge-page.ts";
+import { createHandover } from "./login-handover.ts";
 import { coverPage, type PageCover } from "./page-cover.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
 import { tabMemory } from "./tab-memory.ts";
-
-
+import { hasStayed } from "./view.ts";
 
 const tab: {
   active?: PageCover | undefined;
@@ -45,7 +43,11 @@ const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknow
   }
   tab.revision += 1;
   document.querySelector(BANNER_TAG)?.remove();
-  const address = readJudgePage(document, location.href, tabMemory, isReplaced())?.address;
+  const address = (isReplaced() ? readAppPage : readJudgePage)(
+    document,
+    location.href,
+    tabMemory,
+  )?.address;
   if (address !== undefined && !hasPattern(change.newValue) && !isReplaced()) {
     void offerApp(address);
   }
@@ -63,7 +65,7 @@ const resume = async (): Promise<void> => {
       return;
     }
     const page = readJudgePage(document, location.href, tabMemory);
-    if (!isReplaced() && page !== undefined && hasJudgeMarkup(document)) {
+    if (page !== undefined && !isReplaced() && hasJudgeMarkup(document)) {
       await offerApp(page.address);
     }
   } catch (error) {
@@ -73,11 +75,15 @@ const resume = async (): Promise<void> => {
 };
 
 export const watchBanner = (): void => {
-  globalThis.addEventListener("pageshow", ({ persisted }) => {
-    if (persisted) {
-      void resume();
-    }
-  }, {signal:lifetime.signal});
+  globalThis.addEventListener(
+    "pageshow",
+    ({ persisted }) => {
+      if (persisted) {
+        void resume();
+      }
+    },
+    { signal: lifetime.signal },
+  );
   browser.storage.local.onChanged.addListener(changed);
   lifetime.signal.addEventListener(
     "abort",
@@ -96,7 +102,7 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
   try {
     hidden = await readHiddenBanners(browser);
   } catch (error) {
-    void reportStartupError("storage.local.get(hidden-banners)",error);
+    void reportStartupError("storage.local.get(hidden-banners)", error);
     return;
   }
   if (
@@ -113,7 +119,7 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
 
 const appPageUrl = (address: JudgeAddress): string => {
   const id = routeContestId(location.hash);
-  const route = id === address.contestId ? publicRoute(location.hash) ?? "" : "";
+  const route = id === address.contestId ? (publicRoute(location.hash) ?? "") : "";
   return `${browser.runtime.getURL("/app.html")}${appSearch(address)}${route}`;
 };
 
@@ -122,14 +128,14 @@ The page under the app is no use when the user has moved to another contest, or 
 address of the app and shows an error. Then the way back leads to the page of the current contest.
 */
 export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
-  return (explicit = true): string | undefined => {
+  return (isExplicit = true): string | undefined => {
     const current = routeContestId(location.hash) ?? contestId;
     const site = readJudgePage(document, location.href, tabMemory);
-    if (hasJudgeMarkup(document) && site !== undefined && current === site.address.contestId) {
+    if (site !== undefined && current === site.address.contestId && hasJudgeMarkup(document)) {
       return undefined;
     }
     const address = { instance, ...(current !== undefined && { contestId: current }) };
-    return explicit ? originalPageUrl(address) : sitePageUrl(address) + RECOVER_HASH;
+    return isExplicit ? originalPageUrl(address) : sitePageUrl(address) + RECOVER_HASH;
   };
 };
 
@@ -161,10 +167,12 @@ export const replaceWithApp = (
   };
   cover.signal.addEventListener("abort", discard, { once: true });
   tab.leave = replacePage({
-    cover, lifetime:lifetime.signal,
+    cover,
+    lifetime: lifetime.signal,
     onIdentify: handover.identify,
     onReady: discard,
-    src: appPageUrl(address), extensionId:browser.runtime.id,
+    src: appPageUrl(address),
+    extensionId: browser.runtime.id,
     getReturnUrl: createReturnUrl(address),
     onReturn: () => {
       tab.leave = undefined;
@@ -173,7 +181,7 @@ export const replaceWithApp = (
       }
 
       tab.active = undefined;
-      const site = readJudgePage(document,location.href,tabMemory);
+      const site = readJudgePage(document, location.href, tabMemory);
       if (site !== undefined && hasJudgeMarkup(document)) {
         void offerApp(site.address);
       }
@@ -190,8 +198,12 @@ const revoke = (): void => {
 };
 
 /** Re-read the actual document, even when the browser can pin a message to its documentId. */
-const applyCommand = (search: unknown, shouldReturn: boolean): boolean => {
-  const address = readJudgePage(document, location.href, tabMemory, isReplaced())?.address;
+const hasAppliedCommand = (search: unknown, shouldReturn: boolean): boolean => {
+  const address = (isReplaced() ? readAppPage : readJudgePage)(
+    document,
+    location.href,
+    tabMemory,
+  )?.address;
   if (address === undefined || appSearch(address) !== search || lifetime.signal.aborted) {
     return false;
   }
@@ -207,18 +219,18 @@ const applyCommand = (search: unknown, shouldReturn: boolean): boolean => {
 };
 
 const delivered = new Set<string>();
-const acceptCommand = (message: Readonly<Record<string,unknown>>): boolean => {
-  const {requestId,expiresAt,token,search,type} = message;
-  if (token !== pageState.token) {
+const hasAcceptedCommand = (message: Readonly<Record<string, unknown>>): boolean => {
+  const { requestId, expiresAt, token: documentToken, search, type } = message;
+  if (documentToken !== pageState.token) {
     return false;
   }
   if (typeof requestId !== "string") {
-    return applyCommand(search,type === "return-to-site");
+    return hasAppliedCommand(search, type === "return-to-site");
   }
   if (typeof expiresAt !== "number" || expiresAt <= Date.now()) {
     return false;
   }
-  if (!delivered.has(requestId) && !applyCommand(search,false)) {
+  if (!delivered.has(requestId) && !hasAppliedCommand(search, false)) {
     return false;
   }
   delivered.add(requestId);
@@ -237,6 +249,6 @@ export const handleTabMessage = (
     revoke();
     respond(true);
   } else if (message["type"] === "replace" || message["type"] === "return-to-site") {
-    respond(acceptCommand(message));
+    respond(hasAcceptedCommand(message));
   }
 };

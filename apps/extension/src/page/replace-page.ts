@@ -1,8 +1,8 @@
 import { BANNER_TAG } from "../background/open-tabs.ts";
-import { startHistory } from "./app-history.ts";
-import { pageState } from "./document-state.ts";
 import { type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
 import { isRecord } from "../domain/messages.ts";
+import { startHistory } from "./app-history.ts";
+import { pageState } from "./document-state.ts";
 import { APP_TAG, type PageCover } from "./page-cover.ts";
 import { tabMemory } from "./tab-memory.ts";
 import { forgetStay, rememberStay } from "./view.ts";
@@ -46,7 +46,7 @@ const isIdentity = (data: unknown, origin: string): data is { nonce: string } =>
   typeof data["nonce"] === "string";
 
 type Listeners = {
-  readonly expectedOrigin:string;
+  readonly expectedOrigin: string;
   readonly routes: ReturnType<typeof startHistory>;
   readonly frame: HTMLIFrameElement;
   readonly onIdentify: (nonce: string) => void;
@@ -58,7 +58,9 @@ type Listeners = {
 
 /** Follows what the app says, and tells it where the history of the tab goes. */
 const connectFrame = ({
-  frame, routes, expectedOrigin,
+  frame,
+  routes,
+  expectedOrigin,
   onIdentify,
   onFailure,
   onReady,
@@ -99,7 +101,8 @@ const connectFrame = ({
   };
   const identify = ({ data, origin, source, isTrusted }: MessageEvent): void => {
     if (
-      !isTrusted || origin !== expectedOrigin ||
+      !isTrusted ||
+      origin !== expectedOrigin ||
       source === null ||
       !Object.is(source, frame.contentWindow) ||
       !isIdentity(data, origin)
@@ -118,7 +121,7 @@ type Options = {
   readonly lifetime?: AbortSignal;
   readonly onIdentify?: (nonce: string) => void;
   readonly onReady?: () => void;
-  readonly getReturnUrl: (explicit: boolean) => string | undefined;
+  readonly getReturnUrl: (isExplicit: boolean) => string | undefined;
   readonly onReturn: () => void;
   readonly src: string;
   readonly extensionId?: string;
@@ -126,7 +129,9 @@ type Options = {
 
 /** Returns the explicit way back. A failed start must not opt the user out of automatic opening. */
 export const replacePage = ({
-  cover, lifetime, extensionId,
+  cover,
+  lifetime,
+  extensionId,
   getReturnUrl,
   onReturn,
   src,
@@ -134,17 +139,16 @@ export const replacePage = ({
   onReady,
 }: Options): (() => void) => {
   document.querySelector(BANNER_TAG)?.remove();
-  const routes = startHistory(src, cover.signal, cover.restore, lifetime);
-  let explicit = false;
+  const routes = startHistory(src, cover, lifetime);
+  let isExplicit = false;
   const { frame, host } = createFrame(src);
   const leave = (): void => {
     if (cover.signal.aborted) {
       return;
     }
-    explicit = true;
+    isExplicit = true;
     rememberStay(tabMemory);
     cover.restore();
-
   };
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
@@ -156,7 +160,7 @@ export const replacePage = ({
     () => {
       observer.disconnect();
       pageState.host = undefined;
-      const url = routes.owns() ? getReturnUrl(explicit) : undefined;
+      const url = routes.isOwned() ? getReturnUrl(isExplicit) : undefined;
       routes.restore(url === undefined);
       if (url !== undefined) {
         location.replace(url);
@@ -167,9 +171,14 @@ export const replacePage = ({
   );
   // Chrome redirects a dynamic resource URL to the stable extension origin.
   const url = new URL(src);
-  const expectedOrigin = url.protocol === "chrome-extension:" ? `chrome-extension://${extensionId}` : `${url.protocol}//${url.host}`;
+  const expectedOrigin =
+    url.protocol === "chrome-extension:"
+      ? `chrome-extension://${extensionId}`
+      : `${url.protocol}//${url.host}`;
   connectFrame({
-    routes, frame, expectedOrigin,
+    routes,
+    frame,
+    expectedOrigin,
     onIdentify: onIdentify ?? (() => undefined),
     onFailure: cover.restore,
     onReady: () => {

@@ -17,7 +17,7 @@ export type IntentStorage = {
   };
 };
 
-export type Intent = TabTarget & { readonly key:string; readonly expiresAt:number };
+export type Intent = TabTarget & { readonly key: string; readonly expiresAt: number };
 
 /** A refusal in one window must never cancel another window's request. */
 export const saveIntent = async (
@@ -28,7 +28,8 @@ export const saveIntent = async (
   await api.storage.session.set({
     [key]: {
       search: appSearch(address),
-      tabId, token,
+      tabId,
+      token,
       ...(documentId !== undefined && { documentId }),
       expiresAt: Date.now() + INTENT_TTL_MS,
     },
@@ -38,16 +39,19 @@ export const saveIntent = async (
 
 export const hasNewIntent = (changes: Record<string, { newValue?: unknown }>): boolean =>
   Object.entries(changes).some(
-    ([key, change]) => key.startsWith(PREFIX) && isRecord(change.newValue) && "search" in change.newValue,
+    ([key, change]) =>
+      key.startsWith(PREFIX) && isRecord(change.newValue) && "search" in change.newValue,
   );
 
-const parseTarget = (stored: Record<string,unknown>): TabTarget | undefined => {
+const hasId = (id: unknown): id is string => typeof id === "string" && id !== "";
+
+const parseTarget = (stored: Record<string, unknown>): TabTarget | undefined => {
   const { documentId, search, tabId, token } = stored;
   if (
     typeof search !== "string" ||
     typeof tabId !== "number" ||
-    typeof token !== "string" || token === "" ||
-    (documentId !== undefined && (typeof documentId !== "string" || documentId === ""))
+    !hasId(token) ||
+    (documentId !== undefined && !hasId(documentId))
   ) {
     return undefined;
   }
@@ -55,6 +59,21 @@ const parseTarget = (stored: Record<string,unknown>): TabTarget | undefined => {
   return parsed.kind === "ok" && isJudgeServer(new URL(parsed.address.instance.origin))
     ? { address: parsed.address, tabId, token, ...(documentId !== undefined && { documentId }) }
     : undefined;
+};
+
+const parseIntent = (key: string, value: unknown): Intent | undefined | { done: true } => {
+  if (
+    !isRecord(value) ||
+    typeof value["expiresAt"] !== "number" ||
+    value["expiresAt"] <= Date.now()
+  ) {
+    return undefined;
+  }
+  if (value["done"] === true) {
+    return { done: true };
+  }
+  const target = parseTarget(value);
+  return target === undefined ? undefined : { ...target, key, expiresAt: value["expiresAt"] };
 };
 
 /** A completed request retains only an acknowledgement until the original deadline. */
@@ -67,18 +86,14 @@ export const readIntents = async (api: IntentStorage) => {
     if (!key.startsWith(PREFIX)) {
       continue;
     }
-    if (isRecord(value) && typeof value["expiresAt"] === "number" && value["expiresAt"] > Date.now()) {
-      if (value["done"] === true) {
-        completed.add(key);
-        continue;
-      }
-      const target = parseTarget(value);
-      if (target !== undefined) {
-        waiting.push({ ...target, key, expiresAt:value["expiresAt"] });
-        continue;
-      }
+    const item = parseIntent(key, value);
+    if (item === undefined) {
+      await session.remove(key);
+    } else if ("done" in item) {
+      completed.add(key);
+    } else {
+      waiting.push(item);
     }
-    await session.remove(key);
   }
-  return {waiting,completed};
+  return { waiting, completed };
 };

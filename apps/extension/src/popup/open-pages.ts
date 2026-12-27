@@ -1,20 +1,20 @@
 import { browser } from "@wxt-dev/browser";
 
+import type { TabTarget } from "../domain/page-report.ts";
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import type { TabTarget } from "../domain/page-report.ts";
-import { sendTabCommand } from "../tab-command.ts";
 import { askBackground } from "../domain/ask-background.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { saveIntent } from "../storage/connection-intent.ts";
+import { sendTabCommand } from "../tab-command.ts";
 
 export const askToReplaceTab = async (target: TabTarget): Promise<void> => {
-  await sendTabCommand(browser,target,"replace");
+  await sendTabCommand(browser, target, { type: "replace" });
   window.close();
 };
 
 export const returnToSite = async (target: TabTarget): Promise<void> => {
-  await sendTabCommand(browser,target,"return-to-site");
+  await sendTabCommand(browser, target, { type: "return-to-site" });
   window.close();
 };
 

@@ -126,7 +126,7 @@ describe("connection intent", () => {
     api.permissions.onAdded.emit();
     await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
-    expect(session.get(requestId)).toEqual({done:true,expiresAt:Date.now()+INTENT_TTL_MS});
+    expect(session.get(requestId)).toEqual({ done: true, expiresAt: Date.now() + INTENT_TTL_MS });
     // Only a sign-in switches automatic opening on.
     expect(local.has("auto-open")).toBe(false);
   });
@@ -187,7 +187,9 @@ describe("messages", () => {
     { name: "a page without a tab" },
   ])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
     const { api } = start(origins);
-    expect(await send(api, embed, { tab, frameId:2,url:EXTENSION_URL + "/app.html" })).toEqual([[isAllowed]]);
+    expect(await send(api, embed, { tab, frameId: 2, url: `${EXTENSION_URL}/app.html` })).toEqual([
+      [isAllowed],
+    ]);
   });
 
   test.each([
@@ -214,14 +216,14 @@ describe("messages", () => {
     expect(await send(api, { type: "update-rules", rules: { removeRuleIds: [1] } })).toBe(
       "ignored",
     );
-    const frame = {tab:TAB,frameId:2,url:EXTENSION_URL + "/app.html" + appSearch(address)};
-    expect(await send(api, { type: "update-rules", origin: "https://other.example" },frame)).toEqual([
-      [{error:"update-rules: Error: Unexpected judge origin"}],
-    ]);
+    const frame = { tab: TAB, frameId: 2, url: `${EXTENSION_URL}/app.html${appSearch(address)}` };
+    expect(
+      await send(api, { type: "update-rules", origin: "https://other.example" }, frame),
+    ).toEqual([[{ error: "update-rules: Error: Unexpected judge origin" }]]);
     expect(rules).toEqual([]);
-    expect(await send(api, { type: "update-rules", origin: address.instance.origin },frame)).toEqual([
-      [true],
-    ]);
+    expect(
+      await send(api, { type: "update-rules", origin: address.instance.origin }, frame),
+    ).toEqual([[true]]);
     expect(rules).toMatchObject([
       {
         removeRuleIds: [expect.any(Number)],
@@ -268,15 +270,21 @@ test("waits for the inspected document to acknowledge the connection", async () 
   expect(session.size).toBe(0);
   expect(delivery).toHaveBeenCalledExactlyOnceWith(
     TAB.id,
-    { type: "replace", token:"doc", search: appSearch(address),requestId,expiresAt:Date.now()+INTENT_TTL_MS },
+    {
+      type: "replace",
+      token: "doc",
+      search: appSearch(address),
+      requestId,
+      expiresAt: Date.now() + INTENT_TTL_MS,
+    },
     { documentId: "first" },
   );
 });
 
-test("revoked network access returns the permission error",async () => {
-  const {api} = start([]);
-  const frame = {tab:TAB,frameId:2,url:EXTENSION_URL + "/app.html" + appSearch(address)};
-  expect(await send(api, { type: "update-rules", origin: address.instance.origin },frame)).toEqual([
-    [{error:"update-rules: Error: Missing host permission"}],
-  ]);
+test("revoked network access returns the permission error", async () => {
+  const { api } = start([]);
+  const frame = { tab: TAB, frameId: 2, url: `${EXTENSION_URL}/app.html${appSearch(address)}` };
+  expect(await send(api, { type: "update-rules", origin: address.instance.origin }, frame)).toEqual(
+    [[{ error: "update-rules: Error: Missing host permission" }]],
+  );
 });

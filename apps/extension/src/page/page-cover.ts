@@ -1,4 +1,5 @@
 import { pageState } from "./document-state.ts";
+
 export const APP_TAG = "better-judge-app";
 
 const properties = ["visibility", "overflow-x", "overflow-y"] as const;

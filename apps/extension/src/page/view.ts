@@ -1,5 +1,10 @@
 import { publicRoute } from "../domain/app-route.ts";
-import { isJudgeServer, judgeInstance, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
+import {
+  isJudgeServer,
+  judgeInstance,
+  parseContestId,
+  parseEntryUrl,
+} from "../domain/judge-address.ts";
 import { isRecord } from "../domain/messages.ts";
 import { RECOVER_HASH, RETURN_HASH } from "../domain/original-page.ts";
 
@@ -8,7 +13,8 @@ const STAY_KEY = "better-judge:stay";
 export const APP_STATE = "better-judge";
 
 export const isAppEntry = (state: unknown): boolean =>
-  state === APP_STATE || (isRecord(state) && state["app"] === APP_STATE && typeof state["opening"] === "string");
+  state === APP_STATE ||
+  (isRecord(state) && state["app"] === APP_STATE && typeof state["opening"] === "string");
 
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type PageHistory = Pick<History, "pushState" | "replaceState" | "state">;
@@ -43,8 +49,20 @@ export const hasStayed = (memory: Memory): boolean => {
 Shows the route of the app in the address of the judge page. The parameters of the judge go away: the
 route has the contest number.
 */
-export const writeRoute = (history: PageHistory, address: string, isNew: boolean, opening = crypto.randomUUID(), initial = false): void => {
-  history[isNew ? "pushState" : "replaceState"]({app: APP_STATE, opening, initial}, "", address);
+export const writeRoute = (
+  history: PageHistory,
+  address: string,
+  {
+    opening,
+    isInitial = false,
+    isNew = false,
+  }: { opening: string; isInitial?: boolean; isNew?: boolean },
+): void => {
+  history[isNew ? "pushState" : "replaceState"](
+    { app: APP_STATE, opening, initial: isInitial },
+    "",
+    address,
+  );
 };
 
 const isContestAddress = ({ hash, searchParams }: URL): boolean =>
@@ -74,7 +92,7 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
   if (
     !isJudgeServer(url) ||
     judgeInstance(url) === undefined ||
-    url.hash === RETURN_HASH || url.hash === RECOVER_HASH ||
+    [RETURN_HASH, RECOVER_HASH].includes(url.hash) ||
     hasStayed(memory)
   ) {
     return "site";

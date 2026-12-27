@@ -72,7 +72,7 @@ test.each(["app", "popup"])("%s stops before permissions and login on plain HTTP
   } else {
     api.query.mockResolvedValue([{ id: 4, url: `${origin}/cgi-bin/new-client?SID=secret` }]);
     api.executeScript.mockResolvedValue([
-      { result: { kind: "contest", token:"doc", name: "", search: search(origin) } },
+      { result: { kind: "contest", token: "doc", name: "", search: search(origin) } },
     ]);
     render(<PopupView />);
   }
@@ -93,7 +93,7 @@ test("the return link retains the registration path but discards the original se
     { id: 4, url: `${registration}?SID=secret&contest_id=7#EJSID=secret` },
   ]);
   api.executeScript.mockResolvedValue([
-    { result: { kind: "contest", token:"doc", name: "", search: search(origin) } },
+    { result: { kind: "contest", token: "doc", name: "", search: search(origin) } },
   ]);
   render(<PopupView />);
   const link = await screen.findByRole("link", { name: "Вернуться обратно" });
@@ -153,10 +153,10 @@ const failures: Record<string, (error: Error) => void> = {
   open: (error) => {
     api.sendMessage.mockResolvedValueOnce(true).mockRejectedValue(error);
   },
-  "app.html": ({message}) => {
-    api.sendMessage.mockResolvedValue({error:message});
+  "app.html": ({ message }) => {
+    api.sendMessage.mockResolvedValue({ error: message });
   },
-  "storage.local.get(hidden-banners)": ({message}) => {
+  "storage.local.get(hidden-banners)": ({ message }) => {
     api.sendMessage.mockResolvedValue({ error: message });
   },
 };
@@ -171,7 +171,14 @@ test.each(Object.entries(failures))(
     );
     api.query.mockResolvedValue([{ id: 1 }]);
     api.executeScript.mockResolvedValue([
-      { result: { kind: "contest", token:"doc", name: "", search: search("https://judge.example") } },
+      {
+        result: {
+          kind: "contest",
+          token: "doc",
+          name: "",
+          search: search("https://judge.example"),
+        },
+      },
     ]);
     api.contains.mockResolvedValue(stage === "open");
     fail(error);
@@ -223,7 +230,14 @@ test("a failed write stays visible after access was granted and the prompt unmou
   api.contains.mockResolvedValueOnce(false).mockResolvedValue(true);
   api.query.mockResolvedValue([{ id: 1 }]);
   api.executeScript.mockResolvedValue([
-    { result: { kind: "contest", token:"doc", name: "", search: search("https://judge.example:8443") } },
+    {
+      result: {
+        kind: "contest",
+        token: "doc",
+        name: "",
+        search: search("https://judge.example:8443"),
+      },
+    },
   ]);
   render(<PopupView />);
   const button = await screen.findByRole("button", { name: "Разрешить и открыть" });
@@ -242,7 +256,9 @@ test("a refusal is distinct from a request failure and clears its own intent", a
   const user = userEvent.setup();
   api.query.mockResolvedValue([{ id: 1 }]);
   api.executeScript.mockResolvedValue([
-    { result: { kind: "contest", token:"doc", name: "", search: search("https://judge.example") } },
+    {
+      result: { kind: "contest", token: "doc", name: "", search: search("https://judge.example") },
+    },
   ]);
   api.contains.mockResolvedValue(false);
   api.request.mockResolvedValue(false);
@@ -274,11 +290,16 @@ test.each([1, 2])("a closed prompt belongs to tab %i only", async (tabId) => {
   const origin = "https://judge.example";
   api.query.mockResolvedValue([{ id: 1 }]);
   api.executeScript.mockResolvedValue([
-    { result: { kind: "contest", token:"doc", name: "", search: search(origin) } },
+    { result: { kind: "contest", token: "doc", name: "", search: search(origin) } },
   ]);
   api.contains.mockResolvedValue(false);
   api.get.mockResolvedValue({
-    "connection-intent:old": { tabId, token:"doc", search: search(origin), expiresAt: Date.now() + 10_000 },
+    "connection-intent:old": {
+      tabId,
+      token: "doc",
+      search: search(origin),
+      expiresAt: Date.now() + 10_000,
+    },
   });
   render(<PopupView />);
   const button = await screen.findByRole("button", {

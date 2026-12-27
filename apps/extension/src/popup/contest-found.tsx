@@ -33,12 +33,18 @@ const useRefusal = (page: FoundPage) => {
   useEffect(() => {
     const check = async (): Promise<void> => {
       try {
-        const {waiting} = await readIntents(browser);
+        const { waiting } = await readIntents(browser);
         const denied = waiting.filter(
-            (item) =>
-              item.tabId === page.tabId && item.token === page.token && appSearch(item.address) === appSearch(page.address),
-          );
-        await Promise.all(denied.map(async ({key}) => { await browser.storage.session.remove(key); }));
+          (item) =>
+            item.tabId === page.tabId &&
+            item.token === page.token &&
+            appSearch(item.address) === appSearch(page.address),
+        );
+        await Promise.all(
+          denied.map(async ({ key }) => {
+            await browser.storage.session.remove(key);
+          }),
+        );
         setIsDenied(denied.length > 0);
       } catch (error) {
         setIsDenied(safeDiagnostic(error));
@@ -121,9 +127,9 @@ export const ContestFound = ({
         className="w-full"
         onClick={async () => {
           if (isReplaced) {
-            await run("return-to-site",returnToSite(page));
+            await run("return-to-site", returnToSite(page));
           } else {
-            await run("open-app",askToReplaceTab(page));
+            await run("open-app", askToReplaceTab(page));
           }
         }}
         variant={isReplaced ? "secondary" : "primary"}

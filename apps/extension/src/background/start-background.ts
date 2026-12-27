@@ -1,9 +1,9 @@
 import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
 
 import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
-import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
+import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
 import { hasNewIntent } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
@@ -86,6 +86,7 @@ const bindEvents = (
       }),
     );
   };
+  void unattended(finish());
   api.runtime.onInstalled.addListener(() => {
     sync();
   });
@@ -110,112 +111,129 @@ const bindEvents = (
   });
 };
 
-  const isSenderAllowed = (api:BackgroundApi,type: string, url: string, frameId = 0): boolean => {
-    const popup = api.runtime.getURL("/popup.html");
-    const isApp = new URL(url).pathname === "/app.html";
-    switch (type) {
-      case "app-write":
-      case "first-sign-in": {
-        return isApp;
-      }
-      case "embed":
-      case "update-rules":
-      case "take-login": {
-        return frameId > 0 && isApp;
-      }
-      case "finish-connection": { return url === popup && frameId === 0; }
-      case "setting": {
-        return url === popup || url === api.runtime.getURL("/options.html");
-      }
-      default: {
-        return true;
-      }
-    }
-  };
+const isSenderAllowed = (
+  api: BackgroundApi,
+  type: string,
+  { url = "", frameId = 0 }: Sender,
+): boolean => {
+  const popup = api.runtime.getURL("/popup.html");
+  if (type === "finish-connection") {
+    return url === popup && frameId === 0;
+  }
+  if (type === "setting") {
+    return url === popup || url === api.runtime.getURL("/options.html");
+  }
+  if (type === "has-access") {
+    return true;
+  }
+  const requiresFrame = ["take-login", "embed", "update-rules"].includes(type);
+  return (!requiresFrame || frameId > 0) && new URL(url).pathname === "/app.html";
+};
 
-const createTabErrors = (api:BackgroundApi) => {
-  const errors = new Map<number,string>();
+const createErrors = (api: BackgroundApi) => {
+  let pending: string | undefined;
+  const errors = new Map<number, string>();
   return {
-    report: (tabId:number,error:unknown) => {
-      errors.set(tabId,safeDiagnostic(error));
+    report: (error: unknown) => {
+      pending = safeDiagnostic(error);
     },
-    take: async ():Promise<Answer> => {
-      const [tab] = await api.tabs.query({active:true,lastFocusedWindow:true});
+    reportTab: (tabId: number, error: unknown) => {
+      errors.set(tabId, safeDiagnostic(error));
+    },
+    take: async (): Promise<Answer> => {
+      if (pending !== undefined) {
+        const error = pending;
+        pending = undefined;
+        return { error };
+      }
+      const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
       const id = tab?.id;
       if (id === undefined) {
         return true;
       }
       const error = errors.get(id);
       errors.delete(id);
-      return error === undefined ? true : {error};
+      return error === undefined ? true : { error };
     },
   };
+};
+
+type Errors = ReturnType<typeof createErrors>;
+type Respond = (answer: Answer) => void;
+
+const reply = async (
+  respond: Respond,
+  operation: string,
+  result: Promise<Answer>,
+): Promise<void> => {
+  try {
+    respond(await result);
+  } catch (error) {
+    respond({ error: diagnostic(operation, error) });
+  }
+};
+
+const hasRecordedFailure = (errors: Errors, sender: Sender, message: unknown): boolean => {
+  if (
+    isRecord(message) &&
+    message["type"] === "startup-error" &&
+    sender.tab?.id !== undefined &&
+    typeof message["error"] === "string"
+  ) {
+    errors.reportTab(sender.tab.id, message["error"]);
+    return true;
+  }
+  return false;
 };
 
 const bindMessages = (
   api: BackgroundApi,
   answer: ReturnType<typeof createAnswer>,
-  tabErrors:ReturnType<typeof createTabErrors>, takeError: () => Answer,
+  errors: Errors,
 ): void => {
   const extensionUrl = api.runtime.getURL("/");
   const popup = api.runtime.getURL("/popup.html");
-  api.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== api.runtime.id) {
-      return false;
-    }
-    if (isRecord(message) && message["type"] === "startup-error" && sender.tab?.id !== undefined && typeof message["error"] === "string") {
-      tabErrors.report(sender.tab.id,message["error"]);
-      respond(true);
-      return false;
-    }
-    if (message === "check-page-access" && sender.frameId === 0) {
-      const url = URL.parse(sender.url ?? "");
-      if (url === null || !isJudgeServer(url)) {
-        return false;
-      }
-      void hasAccess(api, hostPattern(url)).then(respond, () => { respond(false); });
-      return true;
-    }
+  const hasPageAccess = async ({ url = "" }: Sender) => {
+    const site = URL.parse(url);
+    return site !== null && isJudgeServer(site) && (await hasAccess(api, hostPattern(site)));
+  };
+  const hasHandled = (message: unknown, sender: Sender, respond: Respond): boolean => {
     if (sender.url?.startsWith(extensionUrl) !== true) {
       return false;
     }
     if (message === "take-background-error" && sender.url === popup) {
-      const error = takeError();
-      if (error !== true) {
-        respond(error);
-        return false;
-      }
-      void tabErrors.take().then(respond, (reason:unknown) => {
-        respond({error:diagnostic("tabs.query",reason)});
-      });
+      void reply(respond, "tabs.query", errors.take());
       return true;
     }
     const parsed = parseMessage(message);
-    if (parsed === undefined || !isSenderAllowed(api,parsed.type, sender.url ?? "", sender.frameId)) {
+    if (parsed === undefined || !isSenderAllowed(api, parsed.type, sender)) {
       return false;
     }
-    const reply = async (): Promise<void> => {
-      try {
-        respond(await answer(parsed, sender));
-      } catch (error) {
-        respond({ error: diagnostic(parsed.type, error) });
-      }
-    };
-    void reply();
+    void reply(respond, parsed.type, answer(parsed, sender));
     return true;
+  };
+  api.runtime.onMessage.addListener((message, sender, respond) => {
+    if (sender.id !== api.runtime.id) {
+      return false;
+    }
+    if (hasRecordedFailure(errors, sender, message)) {
+      respond(true);
+      return false;
+    }
+    if (message === "check-page-access" && sender.frameId === 0) {
+      void reply(respond, message, hasPageAccess(sender));
+      return true;
+    }
+    return hasHandled(message, sender, respond);
   });
 };
 
 /** Attach listeners synchronously so the browser can wake the background for any event. */
 export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
-  let pending: string | undefined;
-  const report = (error: unknown): void => {
-    pending = safeDiagnostic(error);
-  };
   const enqueue = createQueue();
-  const tabErrors = createTabErrors(api);
-  const finish = createConnections(api,tabErrors.report);
-  void finish().catch(report);
+  const errors = createErrors(api);
+  const { report } = errors;
+  const finish = createConnections(api, errors.reportTab);
   bindEvents(api, enqueue, { finish, report });
   const answer = createAnswer(api, {
     write: createAppWrites(api.storage.local, report),
@@ -245,10 +263,6 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       });
     },
   });
-  bindMessages(api, answer, tabErrors, () => {
-    const error = pending;
-    pending = undefined;
-    return error === undefined ? true : { error };
-  });
+  bindMessages(api, answer, errors);
   return report;
 };

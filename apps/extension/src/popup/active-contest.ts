@@ -1,6 +1,7 @@
 import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { ActivePage } from "../domain/page-report.ts";
-import {type DetectionApi,detectPage} from "../detect-page.ts";
+
+import { type DetectionApi, detectPage } from "../detect-page.ts";
 
 export type ActiveTabApi = DetectionApi & {
   readonly tabs: {
@@ -14,8 +15,9 @@ export type ActiveTabApi = DetectionApi & {
   };
 };
 
-export type FoundPage = Extract<ActivePage, { kind: "contest" }> &
-  { readonly originalPath: string };
+export type FoundPage = Extract<ActivePage, { kind: "contest" }> & {
+  readonly originalPath: string;
+};
 export type PopupPage = Exclude<ActivePage, { kind: "contest" }> | FoundPage;
 
 const isRestricted = (url: URL): boolean =>

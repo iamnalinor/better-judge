@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { showBanner } from "../src/page/banner.ts";
-import { readJudgePage, readJuryPage } from "../src/page/judge-page.ts";
+import { readAppPage, readJudgePage, readJuryPage } from "../src/page/judge-page.ts";
 import { readSignInForm } from "../src/page/sign-in-form.ts";
 
 const CLIENT = "https://judge.example/cgi-bin/new-client";
@@ -56,7 +56,7 @@ describe("judge page", () => {
     const url = `${CLIENT}#/contests/9/standings`;
     const routed = { address: { instance, contestId: "9" }, name: "" };
     expect(readJudgePage(signIn("Graphs"), url, memory)?.address.contestId).toBe("4");
-    expect(readJudgePage(signIn("Graphs"), url, memory, true)).toEqual(routed);
+    expect(readAppPage(signIn("Graphs"), url, memory)).toEqual(routed);
     expect(readJudgePage(createPage("Error: Invalid contest", ""), url, memory)).toEqual(routed);
   });
 
@@ -281,14 +281,17 @@ describe("sign-in form", () => {
   });
 });
 
-test.each(["SID=marker", "EJSID=marker", "https://judge.test/?sid=marker", "password=marker"])("keeps sensitive titles out of tab memory %#", (name) => {
-  expect(readJudgePage(signIn(name), CLIENT, memory)?.name === "").toBe(true);
-  expect(memory).toHaveLength(0);
-});
+test.each(["SID=marker", "EJSID=marker", "https://judge.test/?sid=marker", "password=marker"])(
+  "keeps sensitive titles out of tab memory %#",
+  (name) => {
+    expect(readJudgePage(signIn(name), CLIENT, memory)?.name).toBe("");
+    expect(memory).toHaveLength(0);
+  },
+);
 
 test("a route alone cannot turn an unrelated page into a judge or cache its title", () => {
   const page = createPage("CRM [Contact]", "");
-  expect(readJudgePage(page, CLIENT + "#/", memory)).toBeUndefined();
-  expect(readJudgePage(page, CLIENT + "?contest_id=7#/contests/7", memory)).toBeUndefined();
+  expect(readJudgePage(page, `${CLIENT}#/`, memory)).toBeUndefined();
+  expect(readJudgePage(page, `${CLIENT}?contest_id=7#/contests/7`, memory)).toBeUndefined();
   expect(memory).toHaveLength(0);
 });

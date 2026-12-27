@@ -61,7 +61,7 @@ describe("choice between the site and Better Judge", () => {
     const history = createHistory();
     const memory = createMemory();
     const href = "https://judge.example/cgi-bin/new-client?SID=0123";
-    writeRoute(history, "/cgi-bin/new-client#/contests/7", false);
+    writeRoute(history, "/cgi-bin/new-client#/contests/7", { opening: "test" });
     expect(chooseView({ history, href, memory })).toBe("app");
 
     rememberStay(memory);
@@ -149,15 +149,17 @@ describe("messages between the page and the frame", () => {
 test.each([
   "#/contests/7?tab=?&SID=marker",
   "#/contests/7?tab=runs?SID=marker",
-  "#/login?next=" +
-    encodeURIComponent("/login?next=" + encodeURIComponent("/contests/7?EJSID=marker")),
+  "#/login?next=%2Flogin%3Fnext%3D%252Fcontests%252F7%253FEJSID%253Dmarker",
+  "#/contests/7#SID=marker",
   "#/login?next=/contests/7&next=/contests/8",
   "#/login?contestId=7&next=/contests/9",
   "#/contests/7/problem/SID%3Dmarker",
 ])("rejects ambiguous routes in both directions %#", (route) => {
-  expect(parsePageMessage({ type: "better-judge:go", route }) === undefined).toBe(true);
-  expect(parseAppMessage({ type: "better-judge:route", route }) === undefined).toBe(true);
-  expect(visibleRoute(route) === "#/").toBe(true);
+  const isRejected =
+    parsePageMessage({ type: "better-judge:go", route }) === undefined &&
+    parseAppMessage({ type: "better-judge:route", route }) === undefined &&
+    visibleRoute(route) === "#/";
+  expect(isRejected).toBe(true);
 });
 
 test("reads routes where Firefox hides the iterator of parameter names", () => {
@@ -172,12 +174,15 @@ test("reads routes where Firefox hides the iterator of parameter names", () => {
   }
 });
 
-test.each(["new-register", "new-register.cgi"])("only reloads an owned registration route on %s", (path) => {
-  const history = createHistory();
-  const memory = createMemory();
-  const href = "https://judge.example/" + path + "#/contests/7";
-  expect(chooseView({history,href,memory})).toBe("site");
-  writeRoute(history, href, false);
-  expect(chooseView({history,href,memory})).toBe("app");
-  expect(chooseView({history,href:href.replace(path,"new-judge"),memory})).toBe("site");
-});
+test.each(["new-register", "new-register.cgi"])(
+  "only reloads an owned registration route on %s",
+  (path) => {
+    const history = createHistory();
+    const memory = createMemory();
+    const href = `https://judge.example/${path}#/contests/7`;
+    expect(chooseView({ history, href, memory })).toBe("site");
+    writeRoute(history, href, { opening: "test" });
+    expect(chooseView({ history, href, memory })).toBe("app");
+    expect(chooseView({ history, href: href.replace(path, "new-judge"), memory })).toBe("site");
+  },
+);

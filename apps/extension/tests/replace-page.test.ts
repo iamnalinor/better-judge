@@ -30,11 +30,18 @@ afterEach(() => {
 
 const open = (delay = 0) => {
   const cover = coverPage();
-  if (delay > 0) { vi.advanceTimersByTime(delay); }
+  if (delay > 0) {
+    vi.advanceTimersByTime(delay);
+  }
   const onReturn = vi.fn<() => void>();
   const source = document.defaultView;
   vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
-  const leave = replacePage({ cover, src: location.origin + "/app.html", getReturnUrl: () => undefined, onReturn });
+  const leave = replacePage({
+    cover,
+    src: `${location.origin}/app.html`,
+    getReturnUrl: () => undefined,
+    onReturn,
+  });
   const send = (data: unknown): void => {
     globalThis.dispatchEvent(
       new MessageEvent("message", { source, data, origin: location.origin }),
@@ -92,7 +99,7 @@ test("replace, push and forward keep SID out of app addresses and restore the si
   for (const isNew of [false, true]) {
     send(route(isNew));
     expect(location.search).toBe("");
-    expect(history.state).toMatchObject({app: APP_STATE});
+    expect(history.state).toMatchObject({ app: APP_STATE });
   }
   send({ type: "better-judge:look", title: "App", icon: "data:," });
   expect(document.title).toBe("App");
@@ -112,7 +119,7 @@ test("hashchange and popstate forward the same route only once", () => {
   globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
   globalThis.dispatchEvent(new PopStateEvent("popstate"));
   expect(post).toHaveBeenCalledOnce();
-  expect(history.state).toMatchObject({app: APP_STATE});
+  expect(history.state).toMatchObject({ app: APP_STATE });
   leave();
   expectOriginal();
   history.replaceState(null, "", "/new-client#/site");
@@ -128,7 +135,6 @@ test("a new extension context can undo the old cover", () => {
   expect(document.title).toBe("Graphs");
   expect(style.visibility).toBe("visible");
   expect(document.querySelector("better-judge-app")).toBeNull();
-  // Only the original context can restore the private URL, never the replacement script.
   expect(location.search).toBe("");
   cover.restore();
   expectOriginal();
@@ -161,7 +167,7 @@ test("removed banners no longer measure the form on resize", async () => {
   showBanner(document, sessionStorage, () => undefined);
   showBanner(document, sessionStorage, () => undefined);
   globalThis.dispatchEvent(new Event("resize"));
-  const frame = schedule.mock.results.at(-1)?.value;
+  const frame: unknown = schedule.mock.results.at(-1)?.value;
   expect(frame).toBeDefined();
   document.querySelector("better-judge-banner")?.remove();
   await Promise.resolve();
@@ -200,7 +206,7 @@ test("banner buttons highlight a mouse and keyboard focus, but not a touch", () 
 
 test("return never copies a session through Back, Forward or a second opening", async () => {
   vi.useRealTimers();
-  const {leave,send} = open();
+  const { leave, send } = open();
   send(ready);
   send(route(false));
   send(route(true));
@@ -208,7 +214,13 @@ test("return never copies a session through Back, Forward or a second opening", 
   leave();
   const move = async (direction: "back" | "forward") => {
     const moved = new Promise<void>((resolve) => {
-      globalThis.addEventListener("popstate", () => { resolve(); }, { once:true });
+      globalThis.addEventListener(
+        "popstate",
+        () => {
+          resolve();
+        },
+        { once: true },
+      );
     });
     history[direction]();
     await moved;
@@ -225,31 +237,39 @@ test("return never copies a session through Back, Forward or a second opening", 
   await move("back");
 });
 
-test.each(["#rules","#/contests/7"])("Back to an unowned entry %s uncovers without rewriting it", (hash) => {
-  const {send} = open();
-  send(ready);
-  history.replaceState(null,"","/new-client?contest_id=9"+hash);
-  globalThis.dispatchEvent(new PopStateEvent("popstate"));
-  expect(style.visibility).toBe("visible");
-  expect(location.hash).toBe(hash);
-  expect(location.search).toBe("?contest_id=9");
-});
+test.each(["#rules", "#/contests/7"])(
+  "Back to an unowned entry %s uncovers without rewriting it",
+  (hash) => {
+    const { send } = open();
+    send(ready);
+    history.replaceState(null, "", `/new-client?contest_id=9${hash}`);
+    globalThis.dispatchEvent(new PopStateEvent("popstate"));
+    expect(style.visibility).toBe("visible");
+    expect(location.hash).toBe(hash);
+    expect(location.search).toBe("?contest_id=9");
+  },
+);
 
 test("navigation during startup wins over the first router write", () => {
-  const {send,leave} = open();
-  const post = vi.spyOn(globalThis,"postMessage").mockImplementation(() => undefined);
-  history.replaceState(history.state,"","#/contests/9");
+  const { send, leave } = open();
+  const post = vi.spyOn(globalThis, "postMessage").mockImplementation(() => undefined);
+  history.replaceState(history.state, "", "#/contests/9");
   globalThis.dispatchEvent(new PopStateEvent("popstate"));
   send(route(false));
   send(ready);
-  expect(post).toHaveBeenCalledWith({type:"better-judge:go",route:"#/contests/9"},expect.any(String));
+  expect(post).toHaveBeenCalledWith(
+    { type: "better-judge:go", route: "#/contests/9" },
+    expect.any(String),
+  );
   leave();
 });
 
 test("removing the actual host after ready restores the site once", async () => {
-  const {send,leave,onReturn} = open();
+  const { send, leave, onReturn } = open();
   send(ready);
-  document.querySelector("better-judge-app")?.replaceWith(document.createElement("better-judge-app"));
+  document
+    .querySelector("better-judge-app")
+    ?.replaceWith(document.createElement("better-judge-app"));
   await Promise.resolve();
   expect(style.visibility).toBe("visible");
   leave();
@@ -258,7 +278,13 @@ test("removing the actual host after ready restores the site once", async () => 
 
 test("another origin in the same frame cannot cancel the deadline", () => {
   open();
-  globalThis.dispatchEvent(new MessageEvent("message",{source:document.defaultView,data:ready,origin:"https://another.test"}));
+  globalThis.dispatchEvent(
+    new MessageEvent("message", {
+      source: document.defaultView,
+      data: ready,
+      origin: "https://another.test",
+    }),
+  );
   vi.advanceTimersByTime(10_000);
   expect(style.visibility).toBe("visible");
 });
