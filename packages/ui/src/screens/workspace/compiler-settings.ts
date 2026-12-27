@@ -3,8 +3,11 @@ import type { ContestRef, Language, LanguageId } from "@better-judge/contract";
 import { displayLanguageName } from "../parts/format.ts";
 import { readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
 
-export const buildCompileSettingsKey = (ref: ContestRef, langId: LanguageId): string =>
-  workspaceKey("local-compile", ref, langId);
+export const buildCompileSettingsKey = (
+  ref: ContestRef,
+  langId: LanguageId,
+  userId: string,
+): string => workspaceKey("local-compile", ref, langId, userId);
 
 /** Loads a custom manual override string from localStorage, or null when default/published options apply. */
 export const loadCompileOverride = (storageKey: string): null | string => {

@@ -1,6 +1,6 @@
 # Браузерное расширение
 
-Расширение показывает Better Judge вместо страницы eJudge, в той же вкладке и на том же сайте. К серверу оно обращается напрямую, без посредника. Одна кодовая база в [apps/extension](../apps/extension/wxt.config.ts) даёт сборки Manifest V3 для Chrome 130+ и Firefox 140+. Первая версия рассчитана на `contest.solutions`.
+Расширение показывает Better Judge вместо страницы eJudge, в той же вкладке и на том же сайте. К серверу оно обращается напрямую, без посредника. Одна кодовая база в [apps/extension](../apps/extension/wxt.config.ts) даёт сборки Manifest V3 для Chrome 137+ и Firefox 140+. Первая версия рассчитана на `contest.solutions`.
 
 ## Собрать и установить
 
