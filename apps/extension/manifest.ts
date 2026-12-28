@@ -25,6 +25,8 @@ export const E2E_COURSE_ORIGIN = "http://127.0.0.1:8090";
 const JUDGE_PAGES = ["https://*/*", ...LOOPBACK_HOSTS.map((host) => `http://${host}/*`)];
 
 const chromeOnly = (): UserManifest => ({
+  // Public SPKI only. Keep the unpacked extension ID stable across installation paths.
+  key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiGFr7kDRHXgPbQbrxkebYeHlI0gzu4CKHae1+1hgvnLNpURfpWe9nUaIEt6M38FhcoWK8e+mKKPcmjeGipR5QHwZLzfaD4iwAX2BdK/9m448ix/G/+EnbC07MHzERZghemvwTaFHC6j1mtVHZVqH+0I9ADKaWAti7GJA0ztrhQMxhVti7zuudo4OzqeV76nObIIakdfBK1EIhbMswFJHU1k8cWJDdR/imjZJ6HOwyxUFb55uXzTMOV2N+NXPY0aNsTx5ST7oZKFn9tO7TqzCzXtDV8TYJfwZc05IQBvicR8Mc8ppF6dDxpK2+6D8BwvwJTLrYlPukk9gQqTPQb4PMQIDAQAB",
   web_accessible_resources: [
     // The address changes with every session, so other sites cannot guess it.
     { resources: ["app.html"], matches: JUDGE_PAGES, use_dynamic_url: true },

@@ -66,7 +66,9 @@ const Actions = ({
   ) : null;
 };
 
-const Heading = ({ mode }: { readonly mode: AccessMode }) => {
+type DoneProps = { readonly mode: AccessMode; readonly onBack: () => void };
+
+const Heading = ({ mode, onBack }: DoneProps) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -75,9 +77,32 @@ const Heading = ({ mode }: { readonly mode: AccessMode }) => {
     <>
       <div className="flex items-center justify-between gap-3">
         <Brand />
-        <span className="rounded-full bg-wash px-3 py-1 text-caption text-muted">
-          Режим: <b className="font-semibold text-ink">{DONE_TEXT[mode].modeName}</b>
-        </span>
+        <button
+          aria-describedby="current-mode"
+          aria-label="Изменить режим"
+          className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-wash px-3 text-caption whitespace-nowrap text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-def"
+          onClick={onBack}
+          title="Изменить режим"
+          type="button"
+        >
+          <span id="current-mode">
+            <span className="max-[359px]:sr-only">Режим: </span>
+            <b className="font-semibold text-ink">{DONE_TEXT[mode].modeName}</b>
+          </span>
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+          >
+            <path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z" />
+          </svg>
+        </button>
       </div>
       <h1
         className="m-0 mt-6 text-title2 font-bold tracking-[-0.01em] text-balance text-ink outline-none sm:text-headline"
@@ -91,19 +116,13 @@ const Heading = ({ mode }: { readonly mode: AccessMode }) => {
 };
 
 /** The second welcome screen: shows on a picture of a judge what happens in the chosen mode. */
-export const DoneView = ({
-  mode,
-  onBack,
-}: {
-  readonly mode: AccessMode;
-  readonly onBack: () => void;
-}) => {
+export const DoneView = ({ mode, onBack }: DoneProps) => {
   const { act, rootRef, state } = useDemoState(mode);
   const text = DONE_TEXT[mode];
   return (
     <div className="min-h-dvh bg-paper text-ink">
       <main className="mx-auto w-full max-w-[960px] px-4 py-6 sm:px-8 sm:py-9" ref={rootRef}>
-        <Heading mode={mode} />
+        <Heading mode={mode} onBack={onBack} />
         <p aria-live="polite" className="m-0 mt-2 mb-5 min-h-[52px] max-w-[700px] text-muted">
           {text.lead[state]}
         </p>
@@ -120,14 +139,7 @@ export const DoneView = ({
         >
           <DemoWindow mode={mode} onState={act} state={state} />
         </div>
-        <div className="mt-3 flex min-h-11 items-center justify-between gap-3">
-          <button
-            className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-footnote text-muted underline underline-offset-2 hover:text-ink"
-            onClick={onBack}
-            type="button"
-          >
-            Изменить режим
-          </button>
+        <div className="mt-3 flex items-center justify-end empty:hidden">
           <Actions mode={mode} onState={act} state={state} />
         </div>
       </main>

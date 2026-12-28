@@ -5,22 +5,24 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { SettingsView } from "../src/settings/settings-view.tsx";
 
-const { get, contains, getAll, remove, request, sendMessage, addListener } = vi.hoisted(() => ({
-  get: vi.fn(),
-  contains: vi.fn(),
-  getAll: vi.fn(),
-  remove: vi.fn(),
-  request: vi.fn(),
-  sendMessage: vi.fn(),
-  addListener: vi.fn<(handler: (changes: object) => void) => void>(),
-}));
+const { get, contains, getAll, getManifest, remove, request, sendMessage, addListener } =
+  vi.hoisted(() => ({
+    get: vi.fn(),
+    contains: vi.fn(),
+    getAll: vi.fn(),
+    getManifest: vi.fn(),
+    remove: vi.fn(),
+    request: vi.fn(),
+    sendMessage: vi.fn(),
+    addListener: vi.fn<(handler: (changes: object) => void) => void>(),
+  }));
 vi.mock("@wxt-dev/browser", () => {
   const change = { addListener: vi.fn(), removeListener: vi.fn() };
   return {
     browser: {
       runtime: {
         sendMessage,
-        getManifest: () => ({}),
+        getManifest,
         getURL: (path: string) => `chrome-extension://test${path}`,
       },
       permissions: {
@@ -41,6 +43,7 @@ beforeEach(() => {
   );
   get.mockResolvedValue({});
   getAll.mockResolvedValue({ origins: ["https://judge.example/*"] });
+  getManifest.mockReturnValue({});
   request.mockResolvedValue(true);
 });
 afterEach(() => {
@@ -198,4 +201,68 @@ test("global auto applies to individual and banner-only hosts and explains cover
   }
   expect(screen.queryByRole("button", { name: /Отозвать/u })).toBeNull();
   expect(screen.getAllByText(/Действует общий доступ/u)).toHaveLength(4);
+});
+
+test("selecting a mode requests access and saves it without a second click or success notice", async () => {
+  const user = userEvent.setup();
+  sendMessage.mockResolvedValue(true);
+  render(<SettingsView />);
+  await user.click(await screen.findByRole("radio", { name: /Открывать на любом eJudge/u }));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Применить" })).toBeNull();
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "access-mode", mode: "auto" }),
+  );
+  expect(document.body.textContent).not.toContain("включён");
+});
+
+test("keyboard selection of a mode requests access and saves it", async () => {
+  const user = userEvent.setup();
+  sendMessage.mockResolvedValue(true);
+  render(<SettingsView />);
+  const offer = await screen.findByRole("radio", { name: /Предлагать на любом eJudge/u });
+  offer.focus();
+  await user.keyboard(" ");
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "access-mode", mode: "offer" }),
+  );
+});
+
+test("declining access keeps the current mode selected and shows a refusal notice", async () => {
+  const user = userEvent.setup();
+  request.mockResolvedValue(false);
+  render(<SettingsView />);
+  await user.click(await screen.findByRole("radio", { name: /Открывать на любом eJudge/u }));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(sendMessage).not.toHaveBeenCalled();
+  expect(screen.getByRole("radio", { name: /Вручную/u })).toHaveProperty("checked", true);
+  expect(screen.getByText(/Доступ ко всем сайтам не выдан/u)).toBeTruthy();
+});
+
+test("built-in site uses concise label and settings omits the old autostart paragraph", async () => {
+  getManifest.mockReturnValue({ host_permissions: ["https://contest.solutions/*"] });
+  getAll.mockResolvedValue({ origins: ["https://contest.solutions/*"] });
+  render(<SettingsView />);
+  await screen.findByText("Встроено в расширение");
+  expect(document.body.textContent).not.toContain("Доступ выдан при установке расширения");
+  expect(document.body.textContent).not.toContain("автооткрытие включается после первого входа");
+});
+
+test("switching to manual revokes broad access without a success notice and reports refusal", async () => {
+  const user = userEvent.setup();
+  contains.mockResolvedValue(true);
+  get.mockResolvedValue({ "access-mode": "auto" });
+  remove.mockResolvedValue(false);
+  render(<SettingsView />);
+  const manual = await screen.findByRole("radio", { name: /Вручную/u });
+  await user.click(manual);
+  expect(screen.getByText("Браузер не дал отозвать доступ ко всем сайтам.")).toBeTruthy();
+
+  contains.mockResolvedValue(false);
+  remove.mockResolvedValue(true);
+  sendMessage.mockResolvedValue(true);
+  await user.click(manual);
+  expect(sendMessage).toHaveBeenCalledWith({ type: "access-mode", mode: "manual" });
+  expect(screen.queryByText(/отозван|сохранён/u)).toBeNull();
 });

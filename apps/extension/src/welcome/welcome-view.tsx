@@ -15,11 +15,13 @@ import { useAccessModeActions, useAccessModeState } from "./use-access-mode.ts";
 
 const PRIVACY_URL = "https://github.com/iamnalinor/better-judge/blob/main/docs/privacy.md";
 
+const BROAD_ACCESS_HINT =
+  "Браузер запросит доступ ко всем сайтам, чтобы расширение могло определять страницы eJudge автоматически.";
+
 const MODE_HINT: Record<AccessMode, string> = {
   manual: "Выбор можно поменять в настройках.",
-  offer:
-    "Браузер спросит про доступ ко всем сайтам. Работать расширение будет только на страницах eJudge.",
-  auto: "Браузер спросит про доступ ко всем сайтам. Работать расширение будет только на страницах eJudge.",
+  offer: BROAD_ACCESS_HINT,
+  auto: BROAD_ACCESS_HINT,
 };
 
 const DENIED_NOTE =
@@ -31,7 +33,7 @@ const WelcomeHeader = () => (
     <h1 className="m-0 mt-6 text-[24px] leading-[30px] font-bold tracking-[-0.01em] text-ink @min-[600px]:mt-8 @min-[600px]:text-[28px] @min-[600px]:leading-[34px]">
       Better Judge установлен
     </h1>
-    <p className="m-0 mt-2 max-w-[560px] text-body text-muted">
+    <p className="m-0 mt-2.5 max-w-[640px] text-body text-pretty text-muted">
       Теперь контесты eJudge можно решать в удобном редакторе: условие, код, запуск на тестах и
       отправка на одной странице.
     </p>
@@ -39,17 +41,16 @@ const WelcomeHeader = () => (
 );
 
 const WelcomeFooter = () => (
-  <p className="m-0 mt-8 border-t border-rule pt-4 text-footnote text-muted">
-    Решения отправляются только на сервер твоего контеста, пароль расширение не хранит.{" "}
+  <footer className="mt-10 text-center text-caption text-muted">
     <a
-      className="text-ink underline underline-offset-2"
+      className="underline decoration-rule2 underline-offset-4 hover:text-ink focus-visible:text-ink"
       href={PRIVACY_URL}
       rel="noopener noreferrer"
       target="_blank"
     >
       Политика конфиденциальности
     </a>
-  </p>
+  </footer>
 );
 
 const ContinueButton = ({
@@ -125,10 +126,10 @@ const WelcomeContent = () => {
 
   return (
     <div className="min-h-dvh bg-paper text-ink">
-      <main className="@container mx-auto w-full max-w-[784px] px-4 py-6 min-[600px]:px-8 min-[600px]:pt-10 min-[600px]:pb-8">
+      <main className="@container mx-auto w-full max-w-[960px] px-5 py-8 min-[600px]:px-8 min-[600px]:pt-12 min-[600px]:pb-10">
         <WelcomeHeader />
         <h2
-          className="m-0 mt-8 mb-3 text-[20px] leading-[26px] font-semibold text-ink"
+          className="m-0 mt-10 mb-4 text-[20px] leading-[26px] font-semibold text-ink"
           id={headingId}
         >
           Как открывать контесты?
@@ -143,13 +144,13 @@ const WelcomeContent = () => {
           }}
           value={selected}
         />
-        <div className="mt-5 flex flex-col items-stretch gap-2.5 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:gap-4">
+        <div className="mt-6 flex flex-col items-stretch gap-3 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:gap-5">
           <ContinueButton
             accessState={accessState}
             actions={{ applyBroad, applyManual, busy }}
             selected={selected}
           />
-          <p className="m-0 text-footnote text-muted" role="status">
+          <p className="m-0 max-w-[600px] text-footnote text-pretty text-muted" role="status">
             {status.kind === "denied" ? DENIED_NOTE : MODE_HINT[selected]}
           </p>
         </div>

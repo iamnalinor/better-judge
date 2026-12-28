@@ -1,48 +1,87 @@
 import { browser } from "@wxt-dev/browser";
 import { useId, useState } from "react";
 
-import { Button } from "@better-judge/ui";
-
-import type { AccessMode } from "../domain/access-mode.ts";
 import type { AccessModeState } from "./use-sites.ts";
 
 import { requestHostAccess } from "../permissions/request-access.ts";
-import { ModeCards } from "../welcome/mode-cards.tsx";
+import { ModeCards, type ModeRadioProps } from "../welcome/mode-cards.tsx";
 import { type AccessModeOutcome, useAccessModeActions } from "../welcome/use-access-mode.ts";
 
 const outcomeNotice = (outcome: AccessModeOutcome): string => {
-  if (outcome.kind === "granted") {
-    return outcome.mode === "auto"
-      ? "Режим «Открывать на любом eJudge» включён."
-      : "Режим «Предлагать на любом eJudge» включён.";
-  }
   if (outcome.kind === "denied") {
     return "Доступ ко всем сайтам не выдан — действует режим «Вручную».";
   }
-  return outcome.isRemoved
-    ? "Режим «Вручную» сохранён, доступ ко всем сайтам отозван."
-    : "Браузер не дал отозвать доступ ко всем сайтам.";
+  if (outcome.kind === "manual" && !outcome.isRemoved) {
+    return "Браузер не дал отозвать доступ ко всем сайтам.";
+  }
+  return "";
 };
 
-export const AccessModeSection = ({
+const ModeRadio = ({
   accessState,
-  onNotice,
-}: {
+  actions: { applyBroad, applyManual },
+  checked,
+  className,
+  disabled,
+  mode,
+  name,
+}: ModeRadioProps & {
   readonly accessState: AccessModeState;
-  readonly onNotice: (text: string) => void;
+  readonly actions: ReturnType<typeof useAccessModeActions>;
 }) => {
+  if (checked) {
+    return (
+      <input
+        checked
+        className={className}
+        disabled={disabled}
+        name={name}
+        readOnly
+        type="radio"
+        value={mode}
+      />
+    );
+  }
+  if (mode === "manual") {
+    return (
+      <input
+        checked={false}
+        className={className}
+        disabled={disabled}
+        name={name}
+        onChange={async () => {
+          await applyManual("permissions.remove (all sites)");
+        }}
+        type="radio"
+        value={mode}
+      />
+    );
+  }
+  return (
+    <input
+      checked={false}
+      className={className}
+      disabled={disabled}
+      name={name}
+      onClick={async () => {
+        const decision = requestHostAccess(browser, accessState.allSiteOrigins);
+        await applyBroad(mode, decision);
+      }}
+      readOnly
+      type="radio"
+      value={mode}
+    />
+  );
+};
+
+export const AccessModeSection = ({ accessState }: { readonly accessState: AccessModeState }) => {
   const headingId = useId();
-  const [draft, setDraft] = useState<AccessMode>();
-  const { applyBroad, applyManual, busy } = useAccessModeActions(accessState, {
+  const [notice, setNotice] = useState("");
+  const actions = useAccessModeActions(accessState, {
     onOutcome: (outcome) => {
-      if (outcome.kind !== "manual" || outcome.isRemoved) {
-        setDraft(undefined);
-      }
-      onNotice(outcomeNotice(outcome));
+      setNotice(outcomeNotice(outcome));
     },
   });
-  const selected = draft ?? accessState.effectiveMode;
-  const hasChange = draft !== undefined && draft !== accessState.effectiveMode;
 
   return (
     <section aria-labelledby={headingId} className="@container mt-8">
@@ -57,50 +96,22 @@ export const AccessModeSection = ({
           Открыть приветственную страницу
         </a>
       </div>
-      <p className="m-0 mt-1 mb-3 text-footnote text-muted">
+      <p className="m-0 mt-1 mb-4 text-footnote text-muted">
         Настройка отдельного сайта ниже важнее общего режима.
       </p>
       <ModeCards
-        disabled={busy}
+        disabled={actions.busy}
         labelledBy={headingId}
         name="settings-access-mode"
-        onChange={setDraft}
-        value={selected}
+        renderRadio={(props) => (
+          <ModeRadio accessState={accessState} actions={actions} {...props} />
+        )}
+        value={accessState.effectiveMode}
       />
-      {hasChange && (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          {selected === "manual" ? (
-            <Button
-              disabled={busy}
-              onClick={async () => {
-                await applyManual("permissions.remove (all sites)");
-              }}
-              variant="primary"
-            >
-              Применить
-            </Button>
-          ) : (
-            <Button
-              disabled={busy}
-              onClick={async () => {
-                const decision = requestHostAccess(browser, accessState.allSiteOrigins);
-                await applyBroad(selected, decision);
-              }}
-              variant="primary"
-            >
-              Применить
-            </Button>
-          )}
-          <Button
-            disabled={busy}
-            onClick={() => {
-              setDraft(undefined);
-            }}
-            variant="ghost"
-          >
-            Отмена
-          </Button>
-        </div>
+      {notice !== "" && (
+        <p className="m-0 mt-3 text-footnote text-muted" role="status">
+          {notice}
+        </p>
       )}
     </section>
   );

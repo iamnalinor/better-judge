@@ -3,7 +3,7 @@ import { type PageMessage, parseAppMessage } from "../domain/frame-messages.ts";
 import { isRecord } from "../domain/messages.ts";
 import { startHistory } from "./app-history.ts";
 import { pageState } from "./document-state.ts";
-import { APP_TAG, type PageCover } from "./page-cover.ts";
+import { APP_TAG, loadingBackground, type PageCover } from "./page-cover.ts";
 import { tabMemory } from "./tab-memory.ts";
 import { forgetStay, rememberStay } from "./view.ts";
 
@@ -25,9 +25,8 @@ const createLook = () => {
 
 /** The page cannot reach into a closed shadow root, and its styles do not apply there. */
 const createFrame = (src: string) => {
-  const isDark = matchMedia("(prefers-color-scheme: dark)").matches;
   const host = document.createElement(APP_TAG);
-  host.style.cssText = `all:initial;position:fixed;inset:0;z-index:2147483647;visibility:visible;background:${isDark ? "#141414" : "#fafaf8"}`;
+  host.style.cssText = `all:initial;position:fixed;inset:0;z-index:2147483647;visibility:visible;background:${loadingBackground()}`;
   host.dataset["title"] = document.title;
   const frame = document.createElement("iframe");
   frame.style.cssText = "display:block;width:100%;height:100%;border:0";

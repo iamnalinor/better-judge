@@ -1,4 +1,14 @@
+import type { ReactNode } from "react";
+
 import type { AccessMode } from "../domain/access-mode.ts";
+
+export type ModeRadioProps = {
+  readonly checked: boolean;
+  readonly className: string;
+  readonly disabled: boolean;
+  readonly mode: AccessMode;
+  readonly name: string;
+};
 
 type ModeOption = {
   readonly mode: AccessMode;
@@ -77,7 +87,11 @@ const JudgeSkeleton = () => (
 );
 
 const ModePicture = ({ mode }: { readonly mode: AccessMode }) => (
-  <svg aria-hidden="true" className="block w-24 flex-none @min-[600px]:w-full" viewBox="0 0 160 90">
+  <svg
+    aria-hidden="true"
+    className="block w-24 flex-none @min-[440px]:w-32 @min-[720px]:w-full"
+    viewBox="0 0 160 90"
+  >
     <BrowserChrome />
     {mode === "manual" && (
       <>
@@ -116,29 +130,40 @@ const ModePicture = ({ mode }: { readonly mode: AccessMode }) => (
   </svg>
 );
 
+type ModeCardsProps = {
+  readonly disabled?: boolean;
+  readonly labelledBy: string;
+  readonly name: string;
+  readonly value: AccessMode;
+} & (
+  | {
+      readonly onChange: (mode: AccessMode) => void;
+      readonly renderRadio?: never;
+    }
+  | {
+      readonly onChange?: never;
+      readonly renderRadio: (props: ModeRadioProps) => ReactNode;
+    }
+);
+
 export const ModeCards = ({
   disabled = false,
   labelledBy,
   name,
   onChange,
+  renderRadio,
   value,
-}: {
-  readonly disabled?: boolean;
-  readonly labelledBy: string;
-  readonly name: string;
-  readonly onChange: (mode: AccessMode) => void;
-  readonly value: AccessMode;
-}) => (
+}: ModeCardsProps) => (
   <div
     aria-labelledby={labelledBy}
-    className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-3 @min-[600px]:gap-3"
+    className="grid grid-cols-1 gap-3 @min-[720px]:grid-cols-3 @min-[720px]:gap-4"
     role="radiogroup"
   >
     {MODE_OPTIONS.map((option) => {
       const isSelected = value === option.mode;
       return (
         <label
-          className={`relative flex cursor-pointer flex-row items-start gap-3 rounded-lg bg-card p-3 transition-shadow @min-[600px]:flex-col ${
+          className={`relative flex cursor-pointer flex-row items-start gap-3.5 rounded-lg bg-card p-4 transition-shadow @min-[720px]:flex-col @min-[720px]:gap-4 @min-[760px]:p-5 ${
             isSelected
               ? "shadow-[inset_0_0_0_2px_var(--ink)]"
               : "shadow-[inset_0_0_0_1px_var(--rule)] hover:shadow-[inset_0_0_0_1px_var(--rule2)]"
@@ -147,30 +172,32 @@ export const ModeCards = ({
           }`}
           key={option.mode}
         >
-          <input
-            checked={isSelected}
-            className="sr-only"
-            disabled={disabled}
-            name={name}
-            onChange={() => {
-              onChange(option.mode);
-            }}
-            type="radio"
-            value={option.mode}
-          />
+          {renderRadio === undefined ? (
+            <input
+              checked={isSelected}
+              className="sr-only"
+              disabled={disabled}
+              name={name}
+              onChange={() => {
+                onChange(option.mode);
+              }}
+              type="radio"
+              value={option.mode}
+            />
+          ) : (
+            renderRadio({
+              checked: isSelected,
+              className: "sr-only",
+              disabled,
+              mode: option.mode,
+              name,
+            })
+          )}
           <ModePicture mode={option.mode} />
-          <span className="flex flex-1 flex-col gap-1">
-            <span className="flex gap-2 text-body font-semibold text-ink">
-              <span
-                aria-hidden="true"
-                className={`mt-0.5 size-4 flex-none rounded-full ${
-                  isSelected ? "border-[5px] border-ink" : "border-[1.5px] border-rule2"
-                }`}
-              />
-              {option.title}
-            </span>
-            <span className="text-footnote text-muted">{option.description}</span>
-            <small className="mt-auto pt-1 text-caption text-faint">{option.accessNote}</small>
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5 self-stretch">
+            <span className="text-subhead font-semibold text-balance text-ink">{option.title}</span>
+            <span className="text-footnote text-pretty text-muted">{option.description}</span>
+            <small className="mt-auto pt-2 text-caption text-faint">{option.accessNote}</small>
           </span>
         </label>
       );

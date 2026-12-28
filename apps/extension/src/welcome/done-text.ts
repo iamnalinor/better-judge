@@ -9,12 +9,12 @@ type DoneText = {
   readonly modeName: string;
 };
 
-const OPENED = "Вот так. На своём контесте — то же самое.";
+const OPENED = "Вот так. Можно вернуться обратно в любой момент";
 const PRESS_BUTTON = "Нажми на неё — и увидишь новый интерфейс.";
 
 export const DONE_TEXT: Readonly<Record<AccessMode, DoneText>> = {
   offer: {
-    heading: "Открой eJudge — там ждёт эта кнопка",
+    heading: "Открой eJudge — там будет эта кнопка",
     modeName: "Предлагать",
     lead: { rest: PRESS_BUTTON, popup: PRESS_BUTTON, open: OPENED },
   },
@@ -33,7 +33,7 @@ export const DONE_TEXT: Readonly<Record<AccessMode, DoneText>> = {
     lead: {
       rest: "Так было раньше.",
       popup: "",
-      open: "Вместо старой страницы сразу откроется эта.",
+      open: "Теперь любой eJudge будет сразу в новом интерфейсе",
     },
   },
 };

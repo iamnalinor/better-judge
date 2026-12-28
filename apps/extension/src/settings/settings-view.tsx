@@ -1,5 +1,5 @@
 import { browser } from "@wxt-dev/browser";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 
 import { Button, Empty } from "@better-judge/ui";
 
@@ -23,9 +23,7 @@ const SiteRow = ({
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule px-4 py-3 first:border-t-0">
       <div className="min-w-0 flex-[1_1_220px]">
         <h3 className="m-0 text-subhead font-semibold wrap-anywhere text-ink">{name}</h3>
-        {isBuiltIn && (
-          <p className="m-0 text-footnote text-muted">Доступ выдан при установке расширения</p>
-        )}
+        {isBuiltIn && <p className="m-0 text-footnote text-muted">Встроено в расширение</p>}
       </div>
       {!isBuiltIn && isCovered && (
         <p className="m-0 text-footnote text-muted">
@@ -126,12 +124,13 @@ const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
     headingRef.current?.focus();
     setNotice(`Доступ к ${name} отозван`);
   };
-  return { notice, setNotice, revoke, revision };
+  return { notice, revoke, revision };
 };
 
 const Settings = () => {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { notice, setNotice, revoke, revision } = useRevoke(headingRef);
+  const sitesHeadingId = useId();
+  const { notice, revoke, revision } = useRevoke(headingRef);
   const snapshot = useSettingsSnapshot(revision);
   const sites = snapshot?.sites;
   const accessState = snapshot?.access ?? defaultAccessModeState();
@@ -145,30 +144,33 @@ const Settings = () => {
       >
         Настройки
       </h1>
-      <AccessModeSection accessState={accessState} onNotice={setNotice} />
-      <h2 className="m-0 mt-10 text-title2 font-semibold text-ink">Сайты с доступом</h2>
-      <p className="m-0 mt-2 text-subhead text-muted">
-        В режиме «Вручную» и на contest.solutions автооткрытие включается после первого входа. В
-        режиме «Предлагать» на других сайтах остаётся кнопка открытия. Чтобы добавить сайт, открой
-        на нём контест и нажми на значок Better Judge.
-      </p>
-      {sites?.length === 0 && <Empty title="Пока ни одного сайта" />}
-      {sites !== undefined && sites.length > 0 && (
-        <ul className="m-0 mt-6 list-none rounded-lg border border-rule bg-card p-0">
-          {sites.map((site) => (
-            <SiteRow
-              key={site.pattern}
-              onRevoke={async () => {
-                await revoke(site.pattern);
-              }}
-              site={site}
-            />
-          ))}
-        </ul>
-      )}
-      <p className="m-0 mt-3 min-h-5 text-footnote text-muted" role="status">
-        {notice}
-      </p>
+      <AccessModeSection accessState={accessState} />
+      <section aria-labelledby={sitesHeadingId} className="mt-10">
+        <h2 className="m-0 text-title2 font-semibold text-ink" id={sitesHeadingId}>
+          Сайты с доступом
+        </h2>
+        {sites?.length === 0 && (
+          <div className="mt-4">
+            <Empty title="Пока ни одного сайта" />
+          </div>
+        )}
+        {sites !== undefined && sites.length > 0 && (
+          <ul className="m-0 mt-4 list-none rounded-lg border border-rule bg-card p-0">
+            {sites.map((site) => (
+              <SiteRow
+                key={site.pattern}
+                onRevoke={async () => {
+                  await revoke(site.pattern);
+                }}
+                site={site}
+              />
+            ))}
+          </ul>
+        )}
+        <p className="m-0 mt-3 min-h-5 text-footnote text-muted" role="status">
+          {notice}
+        </p>
+      </section>
     </main>
   );
 };

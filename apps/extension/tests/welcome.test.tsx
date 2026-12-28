@@ -79,6 +79,19 @@ describe("welcome screen", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
+  test("explains automatic detection only for modes requiring site access", async () => {
+    const user = userEvent.setup();
+    render(<WelcomeView />);
+    const hint =
+      "Браузер запросит доступ ко всем сайтам, чтобы расширение могло определять страницы eJudge автоматически";
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain(hint);
+    await user.click(screen.getByRole("radio", { name: /Вручную/u }));
+    expect(status.textContent).not.toContain(hint);
+    await user.click(screen.getByRole("radio", { name: /Открывать на любом eJudge/u }));
+    expect(status.textContent).toContain(hint);
+  });
+
   test("manual mode saves without requesting host permissions", async () => {
     const user = userEvent.setup();
     render(<WelcomeView />);
@@ -101,7 +114,7 @@ describe("welcome screen", () => {
       mode: "offer",
       addedOrigins: expect.arrayContaining(OPTIONAL_ORIGINS) as unknown,
     });
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("ждёт эта кнопка");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("будет эта кнопка");
 
     await user.click(screen.getByRole("button", { name: "Изменить режим" }));
     await user.click(screen.getByRole("radio", { name: /Открывать на любом eJudge/u }));

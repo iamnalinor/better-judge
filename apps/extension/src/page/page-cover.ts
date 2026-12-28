@@ -2,7 +2,13 @@ import { pageState } from "./document-state.ts";
 
 export const APP_TAG = "better-judge-app";
 
-const properties = ["visibility", "overflow-x", "overflow-y"] as const;
+const properties = ["visibility", "overflow-x", "overflow-y", "background-color"] as const;
+
+// The original page can stay hidden for a while before its HTML is parsed and the frame mounts.
+const DARK_PAPER = "rgb(20, 20, 20)";
+const LIGHT_PAPER = "rgb(250, 250, 248)";
+export const loadingBackground = (): string =>
+  matchMedia("(prefers-color-scheme: dark)").matches ? DARK_PAPER : LIGHT_PAPER;
 
 /** Keep just these properties in the document so a new extension context can undo the cover. */
 const hidePage = (): void => {
@@ -13,7 +19,11 @@ const hidePage = (): void => {
   }
   dataset["betterJudgeStyles"] = previous.cssText;
   for (const name of properties) {
-    style.setProperty(name, "hidden", "important");
+    style.setProperty(
+      name,
+      name === "background-color" ? loadingBackground() : "hidden",
+      "important",
+    );
   }
 };
 
@@ -26,10 +36,12 @@ const showPage = (): void => {
   const previous = document.createElement("div").style;
   previous.cssText = saved;
   for (const name of properties) {
-    if (
-      style.getPropertyValue(name) === "hidden" &&
-      style.getPropertyPriority(name) === "important"
-    ) {
+    const current = style.getPropertyValue(name);
+    const isCover =
+      name === "background-color"
+        ? current === DARK_PAPER || current === LIGHT_PAPER
+        : current === "hidden";
+    if (isCover && style.getPropertyPriority(name) === "important") {
       style.setProperty(name, previous.getPropertyValue(name), previous.getPropertyPriority(name));
     }
   }
@@ -45,7 +57,9 @@ const clearLegacyCover = (): void => {
   const { style } = document.documentElement;
   for (const name of ["visibility", "overflow"]) {
     if (
-      style.getPropertyValue(name) === "hidden" &&
+      (name === "background-color"
+        ? ["rgb(20, 20, 20)", "rgb(250, 250, 248)"].includes(style.backgroundColor)
+        : style.getPropertyValue(name) === "hidden") &&
       style.getPropertyPriority(name) === "important"
     ) {
       style.removeProperty(name);

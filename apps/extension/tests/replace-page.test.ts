@@ -61,6 +61,26 @@ const expectOriginal = () => {
   expect(style.overflowY).toBe("auto");
 };
 
+test.each([
+  [true, "rgb(20, 20, 20)"],
+  [false, "rgb(250, 250, 248)"],
+] as const)("the cover follows system dark mode (%s) before the frame mounts", (matches, color) => {
+  vi.stubGlobal("matchMedia", () => ({ matches }));
+  style.setProperty("background-color", "navy", "important");
+  const cover = coverPage();
+  expect(style.backgroundColor).toBe(color);
+  cover.restore();
+  expect(style.backgroundColor).toBe("navy");
+  expect(style.getPropertyPriority("background-color")).toBe("important");
+});
+
+test("restoring the page preserves a background changed by the site", () => {
+  const cover = coverPage();
+  style.setProperty("background-color", "red", "important");
+  cover.restore();
+  expect(style.backgroundColor).toBe("red");
+});
+
 test("opening the catalog removes the site query even before the first router write", () => {
   const { send, leave } = open();
   expect(location.search).toBe("");
