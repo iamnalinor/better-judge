@@ -1,12 +1,5 @@
 import { DemoMark } from "./demo-mark.tsx";
-
-const RAIL = [
-  { name: "01-1", tone: "cur" },
-  { name: "01-2", tone: "ok" },
-  { name: "01-3", tone: "bad" },
-  { name: "01-4", tone: "" },
-  { name: "01-5", tone: "" },
-];
+import { PROBLEMS } from "./demo-problems.ts";
 
 const Statement = () => (
   <div className="wd-card">
@@ -67,7 +60,7 @@ export const DemoApp = ({ onBack }: { readonly onBack: () => void }) => (
     </div>
     <div aria-hidden="true" className="wd-body">
       <div className="wd-card wd-rail">
-        {RAIL.map(({ name, tone }) => (
+        {PROBLEMS.map(({ name, tone }) => (
           <i data-tone={tone} key={name}>
             {name}
           </i>

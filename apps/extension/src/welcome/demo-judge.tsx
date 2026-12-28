@@ -1,11 +1,5 @@
 /** A generic picture of a classic eJudge page. The logo, names and logins are made up. */
-const PROBLEMS = [
-  { name: "01-1", tone: "cur" },
-  { name: "01-2", tone: "ok" },
-  { name: "01-3", tone: "bad" },
-  { name: "01-4", tone: "" },
-  { name: "01-5", tone: "" },
-];
+import { PROBLEMS } from "./demo-problems.ts";
 
 const MENU = ["Инфо", "Итог", "Посылки", "Положение участников", "Сообщения", "Настройки", "Выйти"];
 

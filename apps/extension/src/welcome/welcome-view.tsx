@@ -125,7 +125,7 @@ const WelcomeContent = () => {
 
   return (
     <div className="min-h-dvh bg-paper text-ink">
-      <main className="@container mx-auto w-full max-w-[784px] px-4 py-6 @min-[600px]:px-8 @min-[600px]:pt-10 @min-[600px]:pb-8">
+      <main className="@container mx-auto w-full max-w-[784px] px-4 py-6 min-[600px]:px-8 min-[600px]:pt-10 min-[600px]:pb-8">
         <WelcomeHeader />
         <h2
           className="m-0 mt-8 mb-3 text-[20px] leading-[26px] font-semibold text-ink"
