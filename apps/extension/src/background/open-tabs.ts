@@ -1,6 +1,6 @@
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
-import { hostPattern, judgeInstance } from "../domain/judge-address.ts";
+import { hostPattern, isParticipantPath, judgeInstance } from "../domain/judge-address.ts";
 import { checkInjection, type Injections } from "../injection-result.ts";
 
 type Target = { readonly tabId: number; readonly documentIds?: string[] };
@@ -38,7 +38,10 @@ export const BANNER_TAG = "better-judge-banner";
 
 const judgePattern = (address: string): string | undefined => {
   const url = URL.parse(address);
-  const instance = url === null || isInsecureUrl(url) ? undefined : judgeInstance(url);
+  const instance =
+    url === null || !isParticipantPath(url.pathname) || isInsecureUrl(url)
+      ? undefined
+      : judgeInstance(url);
   return instance === undefined ? undefined : hostPattern(instance);
 };
 

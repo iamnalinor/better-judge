@@ -289,3 +289,13 @@ test.each(["auto-open", "hidden-banners", "return"])(
     });
   },
 );
+
+test.each(["/crm/new-client-report", "/new-judge", "/new-master.cgi", "/crm?next=/new-client"])(
+  "does not install listeners at %s",
+  async (path) => {
+    history.replaceState(null, "", path);
+    await page.main();
+    expect("betterJudgePage" in globalThis).toBe(false);
+    expect(sendMessage).not.toHaveBeenCalled();
+  },
+);

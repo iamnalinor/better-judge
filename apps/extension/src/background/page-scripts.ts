@@ -6,12 +6,9 @@ import { PAGE_FILE } from "./open-tabs.ts";
 
 export const PAGE_SCRIPT_ID = "better-judge-page";
 
-const PARTICIPANT_PATHS = [
-  "new-client*",
-  "*/new-client*",
-  "new-register*",
-  "*/new-register*",
-] as const;
+const PARTICIPANT_PATHS = ["new-client", "*/new-client", "new-register", "*/new-register"].flatMap(
+  (path) => [path, `${path}?*`, `${path}.cgi`, `${path}.cgi?*`],
+);
 
 type PageScript = {
   id: string;

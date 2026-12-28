@@ -380,7 +380,13 @@ test("locks storage.local to trusted contexts, clears saved sessions on revoke, 
     user: { id: "1", login: "alice", displayName: "Alice" },
     pair: { SID: "0123456789abcdef", EJSID: "fedcba9876543210" },
   });
-  await api.storage.local.set({ [keptKey]: payload, [revokedKey]: payload });
+  const legacyKey = keptKey.replace("/cgi-bin/", "/old/");
+  const encrypted = { iv: [1], data: [2] };
+  await api.storage.local.set({
+    [keptKey]: encrypted,
+    [revokedKey]: encrypted,
+    [legacyKey]: payload,
+  });
   tabs.push(TAB);
 
   const pageReply = await send(api, "page-settings", { url: TAB.url, frameId: 0 });
@@ -400,4 +406,5 @@ test("locks storage.local to trusted contexts, clears saved sessions on revoke, 
   await settle();
   expect(local.has(revokedKey)).toBe(false);
   expect(local.has(keptKey)).toBe(true);
+  expect(local.has(legacyKey)).toBe(false);
 });

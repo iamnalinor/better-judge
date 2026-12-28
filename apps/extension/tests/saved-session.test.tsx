@@ -209,3 +209,62 @@ test("synchronizes logout and login across tabs via storage.local events", async
   });
   dispose();
 });
+
+test.each(["Повторить", "Войти заново"])(
+  "a failed Alice restore cannot use Bob's replacement via %s",
+  async (button) => {
+    const { area, mirror } = await installFakeStorage({ [fullKey]: savedSnapshot() });
+    sendRequest.mockRejectedValue(providerError({ kind: "offline", retryable: true }, "offline"));
+    render(<JudgeScreens address={{ instance }} siteUser="Alice Smith" />);
+    const action = await screen.findByRole("button", { name: button });
+    const replacement = savedSnapshot("bob", "Bob Jones");
+    await area.local.set({ [fullKey]: replacement });
+    await waitFor(() => {
+      expect(mirror.getItem(storageKey)).toBe(replacement);
+    });
+    const before = sendRequest.mock.calls.length;
+    fireEvent.click(action);
+    await screen.findByRole("button", { name: "Войти" });
+    expect(sendRequest.mock.calls).toHaveLength(before);
+    expect(area.saved.get(fullKey)).toBe(replacement);
+  },
+);
+
+test("logout invalidates an outstanding catalog before it can restore a user or a key", async () => {
+  const { area, mirror } = await installFakeStorage({ [fullKey]: savedSnapshot() });
+  const catalog = Promise.withResolvers<HttpResponse>();
+  sendRequest.mockReturnValue(catalog.promise);
+  const { app, accountRestore, dispose } = createJudgeApp(instance);
+  const restoring = accountRestore.restore(new AbortController().signal);
+  await waitFor(() => {
+    expect(sendRequest).toHaveBeenCalled();
+  });
+  await area.local.remove(fullKey);
+  await waitFor(() => {
+    expect(mirror.getItem(storageKey)).toBeNull();
+  });
+  catalog.resolve(jsonResponse({ ok: true, result: { contests: [] } }));
+  await restoring;
+  expect(app.account?.getUser()).toBeUndefined();
+  expect(area.saved.has(fullKey)).toBe(false);
+  dispose();
+});
+
+test.each(["alice", "bob"])("a newer pair for %s wins over the previous session", async (login) => {
+  const { area, mirror } = await installFakeStorage({ [fullKey]: savedSnapshot() });
+  sendRequest.mockResolvedValue(jsonResponse({ ok: true, result: { contests: [] } }));
+  const { app, accountRestore, dispose } = createJudgeApp(instance, "alice");
+  await accountRestore.restore(new AbortController().signal);
+  const user = app.account?.getUser();
+  const next = savedSnapshot(login, login).replace(pair.SID, "aaaaaaaaaaaaaaaa");
+  await area.local.set({ [fullKey]: next });
+  await waitFor(() => {
+    expect(mirror.getItem(storageKey)).toBe(next);
+  });
+  await waitFor(() => {
+    expect(app.account?.getUser()?.login).toBe("alice");
+    expect(app.account?.getUser() === user).toBe(login === "bob");
+  });
+  expect(area.saved.get(fullKey)).toBe(next);
+  dispose();
+});

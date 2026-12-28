@@ -124,13 +124,24 @@ export const createWebStorageAccountStore = ({
     },
     accept: (user) => {
       const pending = staged.get(user);
-      if (pending !== undefined) {
+      if (pending === undefined) {
+        return;
+      }
+      staged.delete(user);
+      const current = readStored(storage, storageKey);
+      if (current === undefined || !isSamePair(current.pair, pending.pair)) {
         writeStored(storage, storageKey, pending);
       }
     },
     forget: (snapshot) => {
       const saved = readStored(storage, storageKey);
-      if (saved !== undefined && isSamePair(saved.pair, snapshot.pair)) {
+      if (
+        saved !== undefined &&
+        isSameInstance(saved.instance, snapshot.instance) &&
+        saved.user.id === snapshot.user.id &&
+        saved.user.login === snapshot.user.login &&
+        isSamePair(saved.pair, snapshot.pair)
+      ) {
         removeStored(storage, storageKey);
       }
     },

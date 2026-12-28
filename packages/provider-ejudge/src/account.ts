@@ -20,6 +20,8 @@ export type { EjudgeAccountSnapshot } from "./account-child.ts";
 /** Keep snapshots in the host's session store, outside UI and query caches. */
 export type EjudgeAccountSnapshots = {
   readonly load: (instance: InstanceRef) => EjudgeAccountSnapshot | undefined;
+  /** A shared store can recheck the version after the network round trip. */
+  readonly isCurrent?: (snapshot: EjudgeAccountSnapshot) => Promise<boolean>;
   /** Stage by identity. Persist only after the app accepts this same user object. */
   readonly stage: (snapshot: EjudgeAccountSnapshot) => void;
   /** Forget only if the stored pair still matches this snapshot. */
@@ -193,6 +195,22 @@ async function releaseUnaccepted(
   ]);
 }
 
+const confirmRestored = async (
+  snapshots: EjudgeAccountSnapshots | undefined,
+  { account, snapshot }: { account: AccountSession; snapshot: EjudgeAccountSnapshot },
+  signal?: AbortSignal,
+) => {
+  checkAborted(signal);
+  if ((await snapshots?.isCurrent?.(snapshot)) === false) {
+    return;
+  }
+  checkAborted(signal);
+  if (account.user !== snapshot.user) {
+    snapshots?.stage({ ...snapshot, user: account.user });
+  }
+  return account;
+};
+
 export const accountAccess = (options: AccountOptions): AccountAccess => ({
   login: async (instance, credentials, signal) => {
     const registration = registerEntry(instance, options.registrationPath);
@@ -234,10 +252,7 @@ export const accountAccess = (options: AccountOptions): AccountAccess => ({
           },
           signal,
         );
-        if (account.user !== snapshot.user) {
-          options.snapshots?.stage({ ...snapshot, user: account.user });
-        }
-        return account;
+        return await confirmRestored(options.snapshots, { account, snapshot }, signal);
       } catch (error) {
         if (
           isProviderError(error) &&

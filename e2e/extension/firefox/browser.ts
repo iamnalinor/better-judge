@@ -236,6 +236,22 @@ export const signIn = async (firefox: Firefox, { login, password } = alice): Pro
 /** Signs in on the open app page and opens the first problem. */
 export const enterProblem = async (firefox: Firefox): Promise<void> => {
   await signIn(firefox);
+  await openProblem(firefox);
+};
+
+export const expectAlice = async (firefox: Firefox): Promise<void> => {
+  await expect
+    .poll(
+      async () =>
+        await firefox.run(
+          "return document.querySelector(args[0])?.checkVisibility() === true;",
+          `button[aria-label="Выйти (${alice.login})"]:enabled`,
+        ),
+    )
+    .toBe(true);
+};
+
+export const openProblem = async (firefox: Firefox): Promise<void> => {
   const { name, shortName } = problemA(full);
   await expect.poll(firefox.text).toContain(name);
   await firefox.click("button", `${shortName}${name}`);

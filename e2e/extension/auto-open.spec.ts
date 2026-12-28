@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Page, type Worker } from "@playwright
 
 import { alice } from "../ejudge/stand-manifest";
 import { fillPassword, full, minimal, problemA, signIn } from "../live/participant";
+import { isAccountIsolated } from "./account-isolation";
 import { clickBanner, expectNoSecrets, openedApp, picture, test } from "./browser";
 import { showAppInFrame, startFramingSite, startStrictJudge } from "./frame-pages";
 import { openPopup, returnToSite } from "./popup";
@@ -63,6 +64,7 @@ test("a site opens by itself after the first sign-in, until the user switches th
   await expectOriginal(await visit(context, url));
   await signIn(app, alice);
   await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
+  await expect.poll(async () => await background.evaluate(isAccountIsolated, judge)).toBe(true);
   const second = await visit(context, url);
   const secondApp = await openedApp(second);
   await expect(secondApp.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
@@ -341,6 +343,17 @@ test("the secret check rejects incomplete readings and detects each source", () 
       },
       ["0123456789abcdef", "fedcba9876543210"],
     ),
+  ).toBe(false);
+  const encrypted = {
+    iv: Array.from({ length: 12 }, () => 1),
+    data: Array.from({ length: 32 }, () => 2),
+  };
+  const secondKey = accountKey.replace("/cgi-bin/", "/other/");
+  expect(
+    hasCleanSnapshot({
+      ...clean,
+      extension: [{ [`app:${accountKey}`]: encrypted, [`app:${secondKey}`]: encrypted }, {}],
+    }),
   ).toBe(true);
   expect(
     hasCleanSnapshot({
@@ -358,4 +371,46 @@ test("the secret check rejects incomplete readings and detects each source", () 
       frame: web,
     }),
   ).toBe(false);
+});
+
+test("signing out while another tab restores cancels its pending catalog", async ({
+  background,
+  context,
+  judge,
+}) => {
+  const url = signInPage(judge);
+  const page = await visit(context, url);
+  await clickBanner(page);
+  const app = await expectApp(page);
+  await signIn(app, alice);
+  const logout = app.getByRole("button", { name: `Выйти (${alice.login})` });
+  await expect(logout).toBeVisible();
+  await expect.poll(async () => await background.evaluate(isAccountIsolated, judge)).toBe(true);
+  const second = await context.newPage();
+  const gate = Promise.withResolvers<undefined>();
+  let isWaiting = false;
+  await second.route(`${judge}/cgi-bin/new-register**`, async (route) => {
+    const params = new URLSearchParams(route.request().postData() ?? "");
+    if (params.get("action") !== "user-contests-json") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    isWaiting = true;
+    await gate.promise;
+    await route.fulfill({ response });
+  });
+  await second.goto(url, { waitUntil: "domcontentloaded" });
+  const restoring = await openedApp(second);
+  try {
+    await expect.poll(() => isWaiting).toBe(true);
+    await logout.click();
+    await expect(restoring.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+  } finally {
+    gate.resolve(undefined);
+  }
+  await second.reload();
+  await expect(
+    (await openedApp(second)).getByRole("button", { name: "Войти", exact: true }),
+  ).toBeVisible();
 });

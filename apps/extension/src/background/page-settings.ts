@@ -11,7 +11,7 @@ import {
   saveAccessMode,
   saveAllSitesOrigins,
 } from "../domain/access-mode.ts";
-import { readChoices, startAutoOpen } from "../domain/auto-open.ts";
+import { isAutoOpenEnabled, readChoices, startAutoOpen } from "../domain/auto-open.ts";
 import { readHiddenBanners } from "../domain/hidden-banners.ts";
 import { CONTEST_SOLUTIONS, hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { hasAccess } from "./open-tabs.ts";
@@ -26,17 +26,25 @@ type AccessLevelApi = {
 
 type PageSettingsApi = SettingsStorage & {
   readonly permissions: {
+    readonly remove: (permissions: { origins: string[] }) => Promise<boolean>;
     readonly contains: (permissions: { origins: string[] }) => Promise<boolean>;
   };
 };
 
-/** Keeps storage.local restricted to trusted extension pages (Chrome MV3; Firefox enforces it by default). */
+/** Additional protection where supported. Account encryption does not depend on this API. */
 export const lockLocalStorage = async ({
   storage,
 }: {
   readonly storage: { readonly local: AccessLevelApi };
 }): Promise<void> => {
   await storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+};
+
+const grantedOrigins = async (api: PageSettingsApi, origins: readonly string[]) => {
+  const grants = await Promise.all(
+    origins.map(async (pattern) => ((await hasAccess(api, pattern)) ? [pattern] : [])),
+  );
+  return grants.flat();
 };
 
 /** Resets stored all-sites mode when the browser permission was revoked externally. */
@@ -51,9 +59,14 @@ export const syncAccessMode = async (api: PageSettingsApi): Promise<void> => {
   if (storedMode !== undefined && storedMode !== "manual") {
     await saveAccessMode(api, "manual");
   }
-  if (addedOrigins.length > 0) {
-    await saveAllSitesOrigins(api, []);
+  if (addedOrigins.length === 0) {
+    return;
   }
+  const remaining = await grantedOrigins(api, addedOrigins);
+  if (remaining.length > 0) {
+    await api.permissions.remove({ origins: remaining });
+  }
+  await saveAllSitesOrigins(api, await grantedOrigins(api, remaining));
 };
 
 /** Applies the chosen global access mode after verifying the required host permission. */
@@ -67,7 +80,11 @@ export const applyAccessMode = async (
   }
   await saveAccessMode(api, mode);
   if (mode === "manual") {
-    await saveAllSitesOrigins(api, []);
+    await syncAccessMode(api);
+    const left = await readAllSitesOrigins(api);
+    if (left.length > 0 || (await hasAllSitesAccess(api))) {
+      throw new Error("Missing confirmation of permission removal");
+    }
   } else if (addedOrigins !== undefined) {
     await saveAllSitesOrigins(api, addedOrigins);
   }
@@ -99,7 +116,7 @@ export const readPageSettings = async (
     effectiveAccessMode(api),
   ]);
   const explicit = new Map(choices).get(pattern);
-  const isAutoOpen = explicit ?? (pattern !== BUILT_IN && mode === "auto");
+  const isAutoOpen = isAutoOpenEnabled(pattern, mode, explicit);
   return {
     isAutoOpen,
     isBannerHidden: hiddenBanners.includes(pattern),

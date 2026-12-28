@@ -7,7 +7,7 @@ const failures = new Map<string, string>();
 
 /** One outlet per app document. A successful save must not clear an unrelated setting failure. */
 export const reportAppFailure = (
-  source: "app" | "first-sign-in" | "storage",
+  source: "account" | "app" | "first-sign-in" | "storage",
   failure?: string,
 ): void => {
   if (failure !== undefined) {

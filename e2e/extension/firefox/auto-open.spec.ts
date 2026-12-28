@@ -1,16 +1,19 @@
 import { expect } from "@playwright/test";
 
 import { full } from "../../live/participant";
+import { isAccountIsolated } from "../account-isolation";
 import { startFramingSite } from "../frame-pages";
 import {
   appUrl,
   clickBanner,
-  enterProblem,
+  expectAlice,
   type Firefox,
   openedApp,
+  openProblem,
   signIn,
   test,
 } from "./browser";
+import { runInExtension } from "./extension-page";
 
 const signInPage = (judge: string): string => `${judge}/cgi-bin/new-client?contest_id=${full.id}`;
 
@@ -42,6 +45,7 @@ const openAfterSignIn = async (firefox: Firefox, judge: string): Promise<void> =
   await firefox.open("about:blank");
   await firefox.open(signInPage(judge));
   await openedApp(firefox);
+  await expectAlice(firefox);
 };
 
 test("after the first sign-in a site turns into Better Judge and back in the same tab", async ({
@@ -51,7 +55,9 @@ test("after the first sign-in a site turns into Better Judge and back in the sam
   const url = signInPage(judge);
   await openAfterSignIn(firefox, judge);
   expect(await address(firefox)).toContain(`/cgi-bin/new-client#/contests/${full.id}`);
-  await firefox.leaveFrame();
+  expect(
+    await runInExtension(firefox, `return (${isAccountIsolated.toString()})(args[0]);`, judge),
+  ).toBe(true);
   await firefox.open(`${url}#better-judge-return`);
   await expectOriginal(firefox, url);
   await firefox.command("WebDriver:Refresh");
@@ -60,7 +66,7 @@ test("after the first sign-in a site turns into Better Judge and back in the sam
 
 test("the history and a reload follow the screens of Better Judge", async ({ firefox, judge }) => {
   await openAfterSignIn(firefox, judge);
-  await enterProblem(firefox);
+  await openProblem(firefox);
   const heading = async () => await firefox.run("return document.querySelector('h1')?.innerText;");
   const problem = await heading();
   await firefox.click('a[href$="/standings"]');
@@ -72,6 +78,7 @@ test("the history and a reload follow the screens of Better Judge", async ({ fir
   await firefox.leaveFrame();
   await firefox.command("WebDriver:Refresh");
   await openedApp(firefox);
+  await expectAlice(firefox);
   await expect.poll(heading).toBe("Результаты");
 });
 

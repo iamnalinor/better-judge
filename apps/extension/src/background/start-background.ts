@@ -6,6 +6,7 @@ import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { type Answer, parseMessage } from "../domain/messages.ts";
 import { forgetSavedAccounts } from "../domain/saved-accounts.ts";
 import { cancelIntents, hasNewIntent, readIntents } from "../storage/connection-intent.ts";
+import { accountRequest } from "./account-vault.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
 import { type BackgroundErrors, createBackgroundErrors } from "./background-errors.ts";
@@ -39,6 +40,7 @@ export type BackgroundApi = ConnectionApi &
   RegistrationApi &
   Pick<ExtensionApi, "declarativeNetRequest"> & {
     readonly permissions: {
+      readonly remove: (permissions: { origins: string[] }) => Promise<boolean>;
       readonly onAdded: Event<(added: { origins?: string[] | undefined }) => void>;
       readonly onRemoved: Event<(removed: { origins?: string[] | undefined }) => void>;
     };
@@ -105,16 +107,15 @@ const bindEvents = (
   const sync = (shouldInject = true): void => {
     void unattended(
       enqueue(async () => {
-        await lockLocalStorage(api);
         const isAllowed = async (pattern: string) => await hasAccess(api, pattern);
+        await unattended(forgetSavedAccounts(api, isAllowed));
+        await syncAccessMode(api);
         await syncPageScript(api);
         if (shouldInject) {
           void unattended(updateOpenTabs(api));
         }
-        await syncAccessMode(api);
         await forgetAutoOpen(api, isAllowed);
         await forgetHiddenBanners(api, isAllowed);
-        await forgetSavedAccounts(api, isAllowed);
       }),
     );
   };
@@ -249,6 +250,13 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
   const finish = createConnections(api, errors.reportTab);
   bindEvents(api, enqueue, { finish, report });
   const answer = createAnswer(api, {
+    account: async (message, url) => {
+      let result: Answer = false;
+      await enqueue(async () => {
+        result = await accountRequest(api, message, url);
+      });
+      return result;
+    },
     write: createAppWrites(api.storage.local, errors.reportWrite),
     finishConnection: finish,
     takeLogin: async (tabId, request) => {

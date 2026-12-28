@@ -63,15 +63,7 @@ const loadItems = async (
   touched = undefined;
 };
 
-/** Read the current value instead of trusting the order of local and foreign change events.
-A pending or failed write owns the in-memory copy until the latest edit succeeds. */
-export const openAppStorage = async (
-  { storage: { local } }: AppStorageApi,
-  { write, report, onExternalChange, onUnsaved }: Operations,
-): Promise<Storage> => {
-  const items = new Map<string, string>();
-  const pending = new Map<string, symbol>();
-  const reading = new Map<string, symbol>();
+const createStatus = ({ report, onUnsaved }: Pick<Operations, "onUnsaved" | "report">) => {
   const unsaved = new Set<string>();
   const failures = new Map<string, StorageFailure>();
   const status = (key: string, failure?: StorageFailure): void => {
@@ -95,6 +87,35 @@ export const openAppStorage = async (
     }
     status(key, failure === "unsaved" ? undefined : failure);
   };
+  return { status, writeStatus };
+};
+
+const syncKey = (
+  items: Map<string, string>,
+  key: string,
+  {
+    value,
+    onChange,
+  }: { readonly value: unknown; readonly onChange: Operations["onExternalChange"] },
+): void => {
+  const name = key.slice(APP_PREFIX.length);
+  const previous = items.get(name);
+  put(items, key, value);
+  if (previous !== items.get(name)) {
+    onChange?.(name);
+  }
+};
+
+/** Read the current value instead of trusting the order of local and foreign change events.
+A pending or failed write owns the in-memory copy until the latest edit succeeds. */
+export const openAppStorage = async (
+  { storage: { local } }: AppStorageApi,
+  { write, report, onExternalChange, onUnsaved }: Operations,
+): Promise<Storage> => {
+  const items = new Map<string, string>();
+  const pending = new Map<string, symbol>();
+  const reading = new Map<string, symbol>();
+  const { status, writeStatus } = createStatus({ report, onUnsaved });
   const refresh = async (key: string, isExternal = false): Promise<void> => {
     if (pending.has(key)) {
       return;
@@ -104,13 +125,11 @@ export const openAppStorage = async (
     try {
       const saved = await local.get(key);
       if (reading.get(key) === revision) {
-        const name = key.slice(APP_PREFIX.length);
-        const previous = items.get(name);
-        put(items, key, saved[key]);
+        syncKey(items, key, {
+          value: saved[key],
+          onChange: isExternal ? onExternalChange : undefined,
+        });
         status(key);
-        if (isExternal && items.get(name) !== previous) {
-          onExternalChange?.(name);
-        }
       }
     } catch (error) {
       if (reading.get(key) === revision) {

@@ -1,4 +1,4 @@
-import { APP_PREFIX } from "../domain/app-keys.ts";
+import { ACCOUNT_KEY_PREFIX, APP_PREFIX } from "../domain/app-keys.ts";
 import { type StorageFailure, writeFailure } from "../storage/storage-failures.ts";
 
 type Local = {
@@ -40,6 +40,9 @@ export const createAppWrites = (
   };
 
   return async (name: string, value: null | string, writer: string): Promise<void> => {
+    if (name.startsWith(ACCOUNT_KEY_PREFIX)) {
+      throw new Error("Use the protected account store");
+    }
     const key = APP_PREFIX + name;
     const queue = waiting.get(key);
     const pending = queue?.at(-1);

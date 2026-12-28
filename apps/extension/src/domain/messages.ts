@@ -6,7 +6,12 @@ import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
 export type PageSettings = { readonly isAutoOpen: boolean; readonly isBannerHidden: boolean };
 
-export type Answer = boolean | LoginHandover | PageSettings | { readonly error: string };
+export type Answer =
+  | boolean
+  | LoginHandover
+  | PageSettings
+  | { readonly account: null | string }
+  | { readonly error: string };
 /**
 `finish-connection` opens the contest for the connection
 the user has just allowed, unless the background has already done it.
@@ -19,6 +24,12 @@ export type ExtensionMessage =
       readonly type: "access-mode";
       readonly mode: AccessMode;
       readonly addedOrigins?: readonly string[];
+    }
+  | { readonly type: "account-read" }
+  | {
+      readonly type: "account-write";
+      readonly previous: null | string;
+      readonly value: null | string;
     }
   | {
       readonly type: "app-write";
@@ -58,6 +69,12 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
+  "account-read": () => ({ type: "account-read" }),
+  "account-write": ({ previous, value }: Fields) =>
+    (previous === null || typeof previous === "string") &&
+    (value === null || typeof value === "string")
+      ? { type: "account-write", previous, value }
+      : undefined,
   "access-mode": ({ addedOrigins, mode }: Fields) =>
     isAccessMode(mode) &&
     (addedOrigins === undefined ||

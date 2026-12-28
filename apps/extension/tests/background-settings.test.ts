@@ -196,3 +196,41 @@ test("a stalled save has a deadline but must not bypass an existing guard", asyn
   pending.resolve(undefined);
   await settle();
 });
+
+test("failed registration cannot block revocation and neither write channel can recreate a revoked account", async () => {
+  const { api, origins, local } = start([PATTERN]);
+  const name = 'bj:account:["https://judge.example","/cgi-bin/new-client"]';
+  local.set(`app:${name}`, { iv: [], data: [] });
+  vi.spyOn(api.scripting, "getRegisteredContentScripts").mockRejectedValue(new Error("broken"));
+  origins.clear();
+  api.permissions.onRemoved.emit({ origins: [PATTERN] });
+  await settle();
+  const app = {
+    url: api.runtime.getURL("/app.html?server=https://judge.example/cgi-bin/new-client"),
+  };
+  expect(await send(api, { type: "account-write", previous: null, value: "private" }, app)).toEqual(
+    [[false]],
+  );
+  expect(await send(api, { type: "account-read" }, { url: TAB.url })).toBe("ignored");
+  expect(await send(api, { type: "app-write", writer: "a", name, value: "private" }, app)).toEqual([
+    [{ error: expect.any(String) as unknown }],
+  ]);
+  expect(local.has(`app:${name}`)).toBe(false);
+});
+
+test.each([true, false])(
+  "partial removal preserves only pre-existing localhost grants (individual: %s)",
+  async (individual) => {
+    const host = "http://localhost/*";
+    const { api, local, origins, scripts } = start([host]);
+    local.set("access-mode", "auto");
+    local.set("all-sites-origins", individual ? ["https://*/*"] : ["https://*/*", host]);
+    api.permissions.onRemoved.emit({ origins: ["https://*/*"] });
+    await settle();
+    expect(origins.has(host)).toBe(individual);
+    expect(local.get("all-sites-origins")).toEqual([]);
+    expect([...scripts.values()].flatMap((script) => script.matches)).toEqual(
+      individual ? [host] : [],
+    );
+  },
+);

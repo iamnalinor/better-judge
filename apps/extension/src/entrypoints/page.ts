@@ -3,9 +3,8 @@ import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
-import type { JudgeAddress } from "../domain/judge-address.ts";
-
 import { publicRoute } from "../domain/app-route.ts";
+import { isParticipantPath, type JudgeAddress } from "../domain/judge-address.ts";
 import { sitePageUrl } from "../domain/original-page.ts";
 import { isReplaced } from "../page/document-state.ts";
 import { hasJudgeMarkup, readAppPage, readJudgePage } from "../page/judge-page.ts";
@@ -203,7 +202,15 @@ const start = (): void => {
 /** Repeated injections share the isolated world. A reloaded extension gets a fresh one. */
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript(() => {
-  if ("betterJudgePage" in globalThis || isInsecureUrl(new URL(location.href))) {
+  if (location.pathname === "/" && location.search === "") {
+    clearReturnMark(new URL(location.href));
+    return;
+  }
+  if (
+    !isParticipantPath(location.pathname) ||
+    "betterJudgePage" in globalThis ||
+    isInsecureUrl(new URL(location.href))
+  ) {
     return;
   }
   Object.assign(globalThis, { betterJudgePage: true });

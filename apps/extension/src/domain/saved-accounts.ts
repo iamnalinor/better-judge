@@ -35,7 +35,10 @@ export const forgetSavedAccounts = async (
   const checks = await Promise.all(
     accountKeys.map(async (key) => {
       const origin = originOfKey(key);
-      const isKept = origin !== undefined && (await isAllowed(hostPattern({ origin })));
+      const isKept =
+        typeof all[key] !== "string" &&
+        origin !== undefined &&
+        (await isAllowed(hostPattern({ origin })));
       return isKept ? undefined : key;
     }),
   );

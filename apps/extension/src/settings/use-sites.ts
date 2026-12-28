@@ -10,13 +10,14 @@ import {
   readAllSitesOrigins,
   readStoredAccessMode,
 } from "../domain/access-mode.ts";
-import { AUTO_OPEN_KEY, readChoices } from "../domain/auto-open.ts";
+import { AUTO_OPEN_KEY, isAutoOpenEnabled, readChoices } from "../domain/auto-open.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { webPatterns } from "../domain/sites.ts";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 
 export type Site = {
   readonly pattern: string;
+  readonly isCovered: boolean;
   readonly hasBanner: boolean;
   /** Its sign-in pages open in Better Judge without a click. */
   readonly isAutoOpen: boolean;
@@ -49,6 +50,7 @@ const readSnapshot = async (): Promise<SettingsSnapshot> => {
       readStoredAccessMode(browser),
       hasAllSitesAccess(browser),
     ]);
+  const effectiveMode = storedMode === undefined || !isBroad ? "manual" : storedMode;
   const autoOpen = new Map(choices);
   const broadOnly = new Set(allSitesOrigins);
   const known = webPatterns([...origins, ...builtIn, ...hidden, ...autoOpen.keys()]);
@@ -67,7 +69,8 @@ const readSnapshot = async (): Promise<SettingsSnapshot> => {
       return [
         {
           pattern,
-          isAutoOpen: autoOpen.get(pattern) === true,
+          isCovered: (isBroad && pattern.startsWith("https://")) || broadOnly.has(pattern),
+          isAutoOpen: isAutoOpenEnabled(pattern, effectiveMode, autoOpen.get(pattern)),
           hasBanner: !hidden.includes(pattern),
           isBuiltIn: builtIn.includes(pattern),
         },
@@ -78,7 +81,7 @@ const readSnapshot = async (): Promise<SettingsSnapshot> => {
     sites: sites.flat(),
     access: {
       allSiteOrigins: optionalHostOrigins(manifest),
-      effectiveMode: storedMode === undefined || !isBroad ? "manual" : storedMode,
+      effectiveMode,
       existingOrigins: webPatterns(origins),
       hasStoredChoice: storedMode !== undefined,
       isLoaded: true,

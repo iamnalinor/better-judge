@@ -1,3 +1,4 @@
+import type { AccessMode } from "./access-mode.ts";
 import type { SettingsStorage } from "./settings-storage.ts";
 
 import { CONTEST_SOLUTIONS, hostPattern } from "./judge-address.ts";
@@ -47,6 +48,12 @@ export const startAutoOpen = async (api: SettingsStorage, pattern: string): Prom
 
 /** Access to this site comes with the extension, so its choice outlives a lost permission. */
 const BUILT_IN = hostPattern(CONTEST_SOLUTIONS);
+
+export const isAutoOpenEnabled = (
+  pattern: string,
+  mode: AccessMode,
+  isExplicit?: boolean,
+): boolean => isExplicit ?? (mode === "auto" && pattern !== BUILT_IN);
 
 /** Forgets the sites whose access is gone. */
 export const forgetAutoOpen = async (

@@ -9,6 +9,10 @@ import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { hasAccess, type OpenTabsApi } from "./open-tabs.ts";
 
 type Actions = {
+  readonly account: (
+    message: Extract<ParsedMessage, { type: "account-read" | "account-write" }>,
+    url: string | undefined,
+  ) => Promise<Answer>;
   readonly write: (name: string, value: null | string, writer: string) => Promise<void>;
   readonly takeLogin: (
     tabId: number,
@@ -139,6 +143,9 @@ export const createAnswer = (
   const hasUpdatedRules = createRuleUpdater(api);
   const answerFrame = createFrameAnswer(api, actions.takeLogin);
   return async (message, sender) => {
+    if (message.type === "account-read" || message.type === "account-write") {
+      return await actions.account(message, sender.url);
+    }
     if (message.type === "flush-app" || message.type === "app-write") {
       return await hasSaved(message, sender.tab);
     }

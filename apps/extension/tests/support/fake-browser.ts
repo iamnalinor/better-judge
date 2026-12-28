@@ -116,6 +116,12 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     permissions: {
+      remove: async (request: { origins: string[] }) => {
+        for (const origin of request.origins) {
+          origins.delete(origin);
+        }
+        return await reply(true);
+      },
       contains: async (request: { origins: string[] }) =>
         await reply(
           request.origins.every(
@@ -152,7 +158,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
         const script = injection.files?.join(" ") ?? injection.func?.name ?? "";
         injected.push({ tabId: injection.target.tabId, script });
         if (script === "/page.js") {
-          receivers.set(injection.target.tabId, injection.target.documentIds?.[0]);
+          // A repeat injection into the same tab does not remove a document-specific listener.
+          receivers.set(
+            injection.target.tabId,
+            injection.target.documentIds?.[0] ?? receivers.get(injection.target.tabId),
+          );
         }
         return [] as { result?: unknown; error?: unknown; documentId?: string }[];
       },

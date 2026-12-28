@@ -102,6 +102,7 @@ test("revocation never waits for tabs and locks the button until confirmed", asy
   expect(button).toHaveProperty("disabled", true);
   expect(remove).toHaveBeenCalledExactlyOnceWith({ origins: ["https://judge.example/*"] });
   await act(async () => {
+    contains.mockResolvedValue(false);
     decision.resolve(true);
     await decision.promise;
   });
@@ -177,4 +178,24 @@ test("a wildcard lists only known concrete sites including explicit switch-offs"
   await screen.findByText("course.example");
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
   expect(screen.getByRole("checkbox", { name: /автоматически/u })).toHaveProperty("checked", false);
+});
+
+test("global auto applies to individual and banner-only hosts and explains covering permissions", async () => {
+  contains.mockResolvedValue(true);
+  getAll.mockResolvedValue({
+    origins: ["https://*/*", "https://judge.example/*", "https://contest.solutions/*"],
+  });
+  get.mockResolvedValue({
+    "access-mode": "auto",
+    "hidden-banners": ["https://other.example/*"],
+    "auto-open": { "https://off.example/*": false },
+  });
+  render(<SettingsView />);
+  for (const host of ["judge.example", "other.example", "off.example", "contest.solutions"]) {
+    expect(
+      await screen.findByRole("checkbox", { name: `Открывать автоматически контесты на ${host}` }),
+    ).toHaveProperty("checked", ["judge.example", "other.example"].includes(host));
+  }
+  expect(screen.queryByRole("button", { name: /Отозвать/u })).toBeNull();
+  expect(screen.getAllByText(/Действует общий доступ/u)).toHaveLength(4);
 });

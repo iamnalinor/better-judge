@@ -12,7 +12,7 @@ import { defaultAccessModeState, type Site, useSettingsSnapshot } from "./use-si
 
 const SiteRow = ({
   onRevoke,
-  site: { hasBanner, isAutoOpen, isBuiltIn, pattern },
+  site: { hasBanner, isAutoOpen, isBuiltIn, isCovered, pattern },
 }: {
   readonly onRevoke: () => Promise<void>;
   readonly site: Site;
@@ -27,7 +27,12 @@ const SiteRow = ({
           <p className="m-0 text-footnote text-muted">Доступ выдан при установке расширения</p>
         )}
       </div>
-      {!isBuiltIn && (
+      {!isBuiltIn && isCovered && (
+        <p className="m-0 text-footnote text-muted">
+          Действует общий доступ. Выбери «Вручную», затем отзови отдельный доступ, если он остался.
+        </p>
+      )}
+      {!isBuiltIn && !isCovered && (
         <Button
           aria-label={`Отозвать доступ к ${name}`}
           disabled={busy}
@@ -85,24 +90,6 @@ const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
   const run = useBrowserOperation();
-  const isAlreadyRevoked = async (pattern: string, name: string): Promise<boolean> => {
-    const checked = await runResult(
-      run,
-      `permissions.contains(${name})`,
-      async () => await browser.permissions.contains({ origins: [pattern] }),
-    );
-    if (!checked.ok) {
-      return false;
-    }
-    if (checked.value) {
-      setNotice(`Браузер не дал отозвать доступ к ${name}`);
-      await run(`permissions.remove(${name})`, Promise.reject(new Error("false")));
-      return false;
-    }
-    // Another window removed the grant before this request.
-    setRevision((value) => value + 1);
-    return true;
-  };
   const revoke = async (pattern: string): Promise<void> => {
     setNotice("");
     const name = siteName(pattern);
@@ -111,8 +98,30 @@ const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
       `permissions.remove(${name})`,
       async () => await browser.permissions.remove({ origins: [pattern] }),
     );
-    if (!removed.ok || (!removed.value && !(await isAlreadyRevoked(pattern, name)))) {
+    if (!removed.ok) {
       return;
+    }
+    const checked = await runResult(
+      run,
+      `permissions.contains(${name})`,
+      async () => await browser.permissions.contains({ origins: [pattern] }),
+    );
+    if (!checked.ok) {
+      return;
+    }
+    if (checked.value) {
+      if (removed.value) {
+        setNotice("Доступ сохраняется. Проверь общие разрешения в настройках браузера.");
+        setRevision((value) => value + 1);
+        return;
+      }
+      setNotice(`Браузер не дал отозвать доступ к ${name}`);
+      await run(`permissions.remove(${name})`, Promise.reject(new Error("false")));
+      return;
+    }
+    if (!removed.value) {
+      // Another window removed the grant before this request.
+      setRevision((value) => value + 1);
     }
     headingRef.current?.focus();
     setNotice(`Доступ к ${name} отозван`);
@@ -139,8 +148,8 @@ const Settings = () => {
       <AccessModeSection accessState={accessState} onNotice={setNotice} />
       <h2 className="m-0 mt-10 text-title2 font-semibold text-ink">Сайты с доступом</h2>
       <p className="m-0 mt-2 text-subhead text-muted">
-        На этих сайтах расширение открывает контесты: сначала по кнопке «Открыть в Better Judge» в
-        углу страницы, а после первого входа само вместо страницы входа. Чтобы добавить сайт, открой
+        В режиме «Вручную» и на contest.solutions автооткрытие включается после первого входа. В
+        режиме «Предлагать» на других сайтах остаётся кнопка открытия. Чтобы добавить сайт, открой
         на нём контест и нажми на значок Better Judge.
       </p>
       {sites?.length === 0 && <Empty title="Пока ни одного сайта" />}

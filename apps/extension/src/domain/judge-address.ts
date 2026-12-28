@@ -16,6 +16,8 @@ export const isJudgeServer = (url: URL): boolean =>
   !url.hostname.includes("*") && ["http:", "https:"].includes(url.protocol) && !isInsecureUrl(url);
 
 const MAX_ADDRESS_LENGTH = 2048;
+export const isParticipantPath = (path: string): boolean =>
+  /\/new-(?:client|register)(?:\.cgi)?$/u.test(path);
 const CLIENT_PATH = /\/new-client(?:\.cgi)?$/u;
 
 /** Accepts only a clean address of the participant program: no credentials, query or fragment. */

@@ -170,13 +170,13 @@ describe("background install, script matching, and mode priority", () => {
       { url: `${EXTENSION_URL}/welcome.html` },
     );
     const matches = scripts.get(PAGE_SCRIPT_ID)?.matches ?? [];
-    expect(matches).toEqual([
-      "https://*/*/new-client*",
-      "https://*/*/new-register*",
-      "https://*/new-client*",
-      "https://*/new-register*",
-      "https://contest.solutions/*",
-    ]);
+    expect(matches).toHaveLength(17);
+    expect(matches).toContain("https://contest.solutions/*");
+    for (const path of ["new-client", "new-register", "*/new-client", "*/new-register"]) {
+      for (const suffix of ["", "?*", ".cgi", ".cgi?*"]) {
+        expect(matches).toContain(`https://*/${path}${suffix}`);
+      }
+    }
     expect(matches).not.toContain(ALL_SITES_PATTERN);
     expect(scriptMatchesFor([ALL_SITES_PATTERN])).not.toContain(ALL_SITES_PATTERN);
 

@@ -18,12 +18,13 @@ import {
 } from "../../app/embedding.ts";
 import { isAllSaved } from "../../app/unsaved.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
-import { ACCOUNT_KEY_PREFIX, THEME_KEY } from "../../domain/app-keys.ts";
+import { accountStorageKey, THEME_KEY } from "../../domain/app-keys.ts";
 import { publicRoute } from "../../domain/app-route.ts";
 import { askBackground } from "../../domain/ask-background.ts";
 import { diagnostic } from "../../domain/diagnostic.ts";
 import { isRecord } from "../../domain/messages.ts";
 import { reportStartupError } from "../../startup-error.ts";
+import { installAccountMirror } from "../../storage/account-mirror.ts";
 import { openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
 import { createMemoryStorage } from "../../storage/web-storage.ts";
@@ -78,11 +79,6 @@ const installStorage = async (): Promise<void> => {
     });
   }
   const local = await openAppStorage(browser, {
-    onExternalChange: (name) => {
-      if (name.startsWith(ACCOUNT_KEY_PREFIX)) {
-        globalThis.dispatchEvent(new StorageEvent("storage", { key: name }));
-      }
-    },
     onUnsaved: (active) => {
       if (active) {
         window.addEventListener("beforeunload", warnBeforeLeaving);
@@ -97,6 +93,11 @@ const installStorage = async (): Promise<void> => {
       await askBackground({ type: "app-write", name, value, writer });
     },
   });
+  if (parsed.kind === "ok") {
+    await installAccountMirror(local, accountStorageKey(parsed.address.instance), (error) => {
+      reportAppFailure("account", error);
+    });
+  }
   Object.defineProperties(globalThis, {
     localStorage: { configurable: true, value: local },
     ...(isEmbedded && { sessionStorage: { configurable: true, value: createMemoryStorage() } }),
