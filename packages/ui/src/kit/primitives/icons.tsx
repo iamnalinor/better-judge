@@ -76,6 +76,9 @@ export const RotateCw: IconComponent = make(
     <path d="M21 3v5h-5" />
   </>,
 );
+export const WifiOff: IconComponent = make(
+  <path d="M2 2l20 20M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8a15 15 0 0 0-11.3-3.7M12 20h.01" />,
+);
 export const External: IconComponent = make(
   <>
     <path d="M15 3h6v6M10 14 21 3" />

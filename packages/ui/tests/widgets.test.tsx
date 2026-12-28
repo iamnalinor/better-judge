@@ -177,9 +177,7 @@ describe("header widgets", () => {
     expect(screen.getByText("Пропала связь. Переподключаемся")).toBeVisible();
 
     shouldFail = false;
-    act(() => {
-      app.connection.checkNow();
-    });
+    await userEvent.click(screen.getByRole("button", { name: "Проверить соединение" }));
     await waitFor(() => {
       expect(banner).toHaveAttribute("data-open", "false");
     });

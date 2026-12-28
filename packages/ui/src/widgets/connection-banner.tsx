@@ -1,8 +1,9 @@
 import type { JSX } from "react";
 
 import { useConnection, useContestApp } from "../app/contest-app-provider.tsx";
+import { LAYOUT_EDGE } from "../kit/primitives/brand.tsx";
 import { Button } from "../kit/primitives/button.tsx";
-import { Spinner } from "../kit/primitives/icons.tsx";
+import { RotateCw, Spinner, WifiOff } from "../kit/primitives/icons.tsx";
 
 export type ConnectionBannerProps = {
   readonly className?: string;
@@ -18,29 +19,30 @@ export const ConnectionBanner = ({ className = "" }: ConnectionBannerProps): JSX
   return (
     <div
       aria-hidden={!isDisconnected}
-      className={`bj-note bg-wash ${className}`.trim()}
+      className={`bj-note bg-warn-bg ${className}`.trim()}
       data-open={isDisconnected}
       role="status"
     >
       <div className="min-h-0 overflow-hidden">
-        <div className="flex items-center justify-center gap-3 border-b border-rule px-4 py-2.5 text-subhead text-ink">
-          {!isOffline && (
-            <span aria-hidden="true" className="flex-none text-muted">
-              <Spinner size={16} />
+        <div className="border-b border-rule">
+          <div className={`${LAYOUT_EDGE} flex items-center gap-2.5 py-1.5`}>
+            <span aria-hidden="true" className="flex flex-none text-warn">
+              {isOffline ? <WifiOff size={16} /> : <Spinner size={16} />}
             </span>
-          )}
-          <span>{isOffline ? "Нет соединения с сетью" : "Пропала связь. Переподключаемся"}</span>
-          {isOffline && (
+            <span className="min-w-0 flex-1 text-footnote font-semibold text-ink">
+              {isOffline ? "Нет соединения с сетью" : "Пропала связь. Переподключаемся"}
+            </span>
             <Button
+              aria-label="Проверить соединение"
               onClick={() => {
                 app.connection.checkNow();
               }}
               size="sm"
-              variant="ghost"
             >
+              <RotateCw size={14} />
               Проверить
             </Button>
-          )}
+          </div>
         </div>
       </div>
     </div>
