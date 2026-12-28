@@ -15,7 +15,7 @@ test("manual welcome mode opens the demo and returns to the access choice", asyn
   await expect(page.getByRole("heading", { name: /значок расширения/u })).toBeFocused();
   await page.getByRole("button", { name: "Значок Better Judge" }).click();
   await page.getByRole("button", { name: "Разрешить и открыть" }).click();
-  await expect(page.getByText(/На своём контесте/u)).toBeVisible();
+  await expect(page.getByText(/Можно вернуться обратно в любой момент/u)).toBeVisible();
   await page.getByRole("button", { name: "Изменить режим" }).click();
   await expect(page.getByRole("radio", { name: /Вручную/u })).toBeChecked();
 });
