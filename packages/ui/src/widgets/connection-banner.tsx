@@ -25,11 +25,11 @@ export const ConnectionBanner = ({ className = "" }: ConnectionBannerProps): JSX
     >
       <div className="min-h-0 overflow-hidden">
         <div className="border-b border-rule">
-          <div className={`${LAYOUT_EDGE} flex items-center gap-2.5 py-1.5`}>
+          <div className={`${LAYOUT_EDGE} flex items-center justify-center gap-2.5 py-1.5`}>
             <span aria-hidden="true" className="flex flex-none text-warn">
               {isOffline ? <WifiOff size={16} /> : <Spinner size={16} />}
             </span>
-            <span className="min-w-0 flex-1 text-footnote font-semibold text-ink">
+            <span className="min-w-0 text-center text-footnote font-semibold text-ink">
               {isOffline ? "Нет соединения с сетью" : "Пропала связь. Переподключаемся"}
             </span>
             <Button
