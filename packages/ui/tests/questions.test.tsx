@@ -884,8 +884,10 @@ describe("a refused mark and another tab", () => {
     try {
       editDraftItem(draftKey, "one");
       editDraftItem(draftKey, "two");
+      expect(changeItem).toHaveBeenCalledTimes(2);
+      expect(changeItem).toHaveBeenNthCalledWith(1, draftKey, "one", undefined);
+      expect(changeItem).toHaveBeenNthCalledWith(2, draftKey, "two", undefined);
       await settle();
-      expect(changeItem).toHaveBeenCalledTimes(1);
       expect(isLeavingGuarded()).toBe(true);
       first.resolve(true);
       await settle();

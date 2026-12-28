@@ -181,12 +181,15 @@ export const editDraftItem = (key: string, value: string): void => {
     setLocalDraft(key, outcome === "refused" ? draft : undefined);
     notify(key);
   };
-  if (extensionChange() === undefined && webLocks() === undefined) {
+  // The extension background serializes and coalesces edits. Hand it the entire input
+  // immediately, before a reload can destroy this document and its pending queue.
+  const submitted = extensionChange() === undefined ? undefined : editResult(key, value);
+  if (submitted === undefined && webLocks() === undefined) {
     finish(editHere(key, value));
     return;
   }
   queueWrite(key, async () => {
-    finish(await editResult(key, value));
+    finish(await (submitted ?? editResult(key, value)));
   });
 };
 
