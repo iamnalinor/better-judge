@@ -3,23 +3,24 @@ import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
-import { isRoute } from "../domain/app-route.ts";
+import { publicRoute } from "../domain/app-route.ts";
 import { readAutoOpen } from "../domain/auto-open.ts";
-import { reportFailure } from "../domain/diagnostic.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { sitePageUrl } from "../domain/original-page.ts";
-import { hasJudgeMarkup, readJudgePage } from "../page/judge-page.ts";
+import { isReplaced } from "../page/document-state.ts";
+import { hasJudgeMarkup, readAppPage, readJudgePage } from "../page/judge-page.ts";
 import {
   beginOpening,
+  createReturnUrl,
   handleTabMessage,
-  isReplaced,
   offerApp,
   replaceWithApp,
   watchBanner,
 } from "../page/judge-tab.ts";
-import { type PageCover, uncoverPage } from "../page/page-cover.ts";
+import { APP_TAG, type PageCover, uncoverPage } from "../page/page-cover.ts";
 import { tabMemory } from "../page/tab-memory.ts";
-import { chooseView, noteSiteVisit, type View } from "../page/view.ts";
+import { chooseView, clearReturnMark, noteSiteVisit, type View } from "../page/view.ts";
+import { reportStartupError } from "../startup-error.ts";
 
 const untilParsed = async (): Promise<void> => {
   if (document.readyState === "loading") {
@@ -43,7 +44,7 @@ const isAppWanted = async (view: InitialView): Promise<boolean> => {
 /** A page after sign-in opens only where the user has already chosen Better Judge. */
 const canOpen = (view: InitialView): boolean =>
   view === "app" ||
-  isRoute(location.hash) ||
+  publicRoute(location.hash) !== undefined ||
   document.querySelector('input[type="password"]') !== null;
 
 const initialView = (wasReplaced: boolean): InitialView =>
@@ -51,59 +52,128 @@ const initialView = (wasReplaced: boolean): InitialView =>
     ? chooseView({ history, href: location.href, memory: tabMemory })
     : "existing";
 
-const showSite = async (address: JudgeAddress, view: InitialView): Promise<void> => {
-  if (!hasJudgeMarkup(document)) {
-    if (view !== "existing") {
-      location.replace(sitePageUrl(address));
-    }
+const showSite = async (
+  address: JudgeAddress,
+  view: InitialView,
+  shouldRecover = false,
+): Promise<void> => {
+  if (hasJudgeMarkup(document)) {
+    noteSiteVisit(new URL(location.href), tabMemory);
+    await offerApp(address);
     return;
   }
-  noteSiteVisit(new URL(location.href), tabMemory);
-  await offerApp(address);
+  if (view === "existing") {
+    return;
+  }
+  const url = shouldRecover ? createReturnUrl(address)(false) : sitePageUrl(address);
+  if (url !== undefined) {
+    location.replace(url);
+  }
+};
+
+const addressFor = (view: InitialView) =>
+  (view === "app" ? readAppPage : readJudgePage)(document, location.href, tabMemory)?.address;
+
+type ShowOptions = {
+  readonly cover: PageCover | undefined;
+  readonly isWanted: boolean;
+  readonly onAbort: (() => void) | undefined;
+};
+
+const resolveAddress = (view: InitialView) =>
+  addressFor(view) ?? (publicRoute(location.hash) === undefined ? undefined : addressFor("app"));
+
+const detachAbort = (cover: PageCover | undefined, onAbort: (() => void) | undefined): void => {
+  if (onAbort !== undefined) {
+    cover?.signal.removeEventListener("abort", onAbort);
+  }
 };
 
 const show = async (
   view: InitialView,
-  cover: PageCover | undefined,
-  isWanted: boolean,
+  { cover, isWanted, onAbort }: ShowOptions,
 ): Promise<void> => {
-  if (isWanted && cover?.signal.aborted === true) {
-    return;
-  }
-  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  const isTimedOut = isWanted && cover?.signal.aborted === true;
+  const address = resolveAddress(view);
   if (address === undefined) {
+    clearReturnMark(new URL(location.href));
     return;
   }
-  if (isWanted && cover !== undefined && canOpen(view)) {
+  if (isWanted && !isTimedOut && cover !== undefined && canOpen(view)) {
+    detachAbort(cover, onAbort);
     replaceWithApp(address, cover);
     return;
   }
   cover?.restore();
-  await showSite(address, view);
+  await showSite(address, view, isTimedOut);
+};
+
+const recoverBeforeMount = (view: InitialView): void => {
+  if (view !== "app" && publicRoute(location.hash) === undefined) {
+    return;
+  }
+  const address = addressFor("app");
+  if (address === undefined) {
+    return;
+  }
+  const url = createReturnUrl(address)(false);
+  if (url !== undefined) {
+    location.replace(url);
+  }
+};
+
+const startCover = (
+  view: InitialView,
+): { readonly cover?: PageCover; readonly onAbort?: () => void } => {
+  if (view === "site" || view === "existing") {
+    return {};
+  }
+  const cover = beginOpening();
+  const onAbort = () => {
+    recoverBeforeMount(view);
+  };
+  cover.signal.addEventListener("abort", onAbort, { once: true });
+  return { cover, onAbort };
+};
+
+const shouldWantApp = async (view: InitialView): Promise<boolean> => {
+  try {
+    return await isAppWanted(view);
+  } catch (error) {
+    void reportStartupError("page.js", error);
+    return false;
+  }
+};
+
+const cancelCover = (cover: PageCover | undefined, onAbort: (() => void) | undefined): void => {
+  if (onAbort !== undefined) {
+    cover?.signal.removeEventListener("abort", onAbort);
+  }
+  cover?.restore();
 };
 
 const run = async (view: InitialView): Promise<void> => {
-  const cover = view === "site" || view === "existing" ? undefined : beginOpening();
+  const { cover, onAbort } = startCover(view);
   try {
-    const isWanted = await isAppWanted(view);
+    const isWanted = await shouldWantApp(view);
     if (!isWanted) {
-      cover?.restore();
+      cancelCover(cover, onAbort);
     }
     await untilParsed();
     if (!isReplaced()) {
-      await show(view, cover, isWanted);
+      await show(view, { cover, isWanted, onAbort });
     }
   } catch (error) {
-    reportFailure("page.js", error);
+    void reportStartupError("page.js", error);
   } finally {
     if (!isReplaced()) {
-      cover?.restore();
+      cancelCover(cover, onAbort);
     }
   }
 };
 
 const start = (): void => {
-  const wasReplaced = isReplaced();
+  const wasReplaced = document.querySelector(APP_TAG) !== null;
   uncoverPage();
   browser.runtime.onMessage.addListener(handleTabMessage);
   watchBanner();

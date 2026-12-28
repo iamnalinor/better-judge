@@ -4,21 +4,19 @@ import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
 export type Answer = boolean | Credentials | { readonly error: string };
-export type TabTarget = { readonly tabId: number; readonly documentId?: string };
-
 /**
-`open-app` shows the contest in the given tab. `finish-connection` does the same for the connection
+`finish-connection` opens the contest for the connection
 the user has just allowed, unless the background has already done it.
 
 The rest comes from `app.html` inside a page of the judge: `embed` asks whether it may work there,
 `take-login` requests the filled form once. Other requests check access and install connection rules in the background.
 */
 export type ExtensionMessage =
-  | (TabTarget & { readonly type: "open-app"; readonly search: string })
   | { readonly type: "app-write"; readonly name: string; readonly value: null | string }
   | { readonly type: "embed"; readonly search: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "first-sign-in"; readonly pattern: string }
+  | { readonly type: "flush-app"; readonly tabId: number }
   | { readonly type: "has-access"; readonly origins: string[] }
   | {
       readonly type: "setting";
@@ -47,6 +45,8 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
+  "flush-app": ({ tabId }: Fields) =>
+    typeof tabId === "number" ? { type: "flush-app", tabId } : undefined,
   "app-write": ({ name, value }: Fields) =>
     typeof name === "string" && (typeof value === "string" || value === null)
       ? { type: "app-write", name, value }
@@ -67,10 +67,6 @@ const parsers = {
     typeof requestId === "string" ? { type: "finish-connection", requestId } : undefined,
   "has-access": ({ origins }: Fields) =>
     Array.isArray(origins) ? { type: "has-access", origins: origins.map(String) } : undefined,
-  "open-app": ({ tabId, documentId, search }: Fields) =>
-    typeof tabId === "number" && typeof search === "string" && parseTarget(search) !== undefined
-      ? { type: "open-app", tabId, search, ...(typeof documentId === "string" && { documentId }) }
-      : undefined,
   setting: ({ key, pattern, isOn }: Fields) =>
     typeof pattern === "string" &&
     typeof isOn === "boolean" &&
@@ -98,8 +94,3 @@ messages of the extension, unlike those between windows.
 */
 export const isTakeLoginMessage = (message: unknown): boolean =>
   isRecord(message) && message["type"] === "take-login";
-
-/** Goes to the script on a judge page: the popup asks it to bring the original page back. */
-export const RETURN_MESSAGE = { type: "return-to-site" } as const;
-export const isReturnMessage = (message: unknown): boolean =>
-  isRecord(message) && message["type"] === RETURN_MESSAGE.type;

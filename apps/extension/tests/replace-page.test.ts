@@ -5,6 +5,7 @@ import { showBanner } from "../src/page/banner.ts";
 import { coverPage, uncoverPage } from "../src/page/page-cover.ts";
 import { replacePage } from "../src/page/replace-page.ts";
 import { APP_STATE } from "../src/page/view.ts";
+import { captureMessages } from "./support/trusted-messages.ts";
 
 const original = "/cgi-bin/new-client?SID=test-session#rules";
 const state = { site: 1 };
@@ -30,24 +31,30 @@ afterEach(() => {
 
 const open = (delay = 0) => {
   const cover = coverPage();
-  vi.advanceTimersByTime(delay);
+  if (delay > 0) {
+    vi.advanceTimersByTime(delay);
+  }
   const onReturn = vi.fn<() => void>();
   const source = document.defaultView;
   vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
-  const leave = replacePage({ cover, src: "about:blank", getReturnUrl: () => undefined, onReturn });
+  const deliver = captureMessages();
+  const leave = replacePage({
+    cover,
+    src: `${location.origin}/app.html`,
+    getReturnUrl: () => undefined,
+    onReturn,
+  });
   const send = (data: unknown): void => {
-    globalThis.dispatchEvent(
-      new MessageEvent("message", { source, data, origin: location.origin }),
-    );
+    deliver({ source, data, origin: location.origin });
   };
-  return { leave, send, onReturn, cover };
+  return { leave, send, onReturn, cover, deliver };
 };
 
 const expectOriginal = () => {
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(document.title).toBe("Graphs");
-  expect(location.href.endsWith(original)).toBe(true);
-  expect(history.state).toEqual(state);
+  expect(location.href.includes("test-session")).toBe(false);
+
   expect(style.visibility).toBe("visible");
   expect(style.overflowX).toBe("scroll");
   expect(style.getPropertyPriority("overflow-x")).toBe("important");
@@ -92,7 +99,7 @@ test("replace, push and forward keep SID out of app addresses and restore the si
   for (const isNew of [false, true]) {
     send(route(isNew));
     expect(location.search).toBe("");
-    expect(history.state).toBe(APP_STATE);
+    expect(history.state).toMatchObject({ app: APP_STATE });
   }
   send({ type: "better-judge:look", title: "App", icon: "data:," });
   expect(document.title).toBe("App");
@@ -101,7 +108,7 @@ test("replace, push and forward keep SID out of app addresses and restore the si
   expect(sessionStorage.getItem("better-judge:stay")).toBe("1");
   history.replaceState(APP_STATE, "", "/cgi-bin/new-client#/contests/8");
   globalThis.dispatchEvent(new PopStateEvent("popstate"));
-  expectOriginal();
+  expect(location.hash).toBe("#/contests/8");
 });
 
 test("hashchange and popstate forward the same route only once", () => {
@@ -112,7 +119,7 @@ test("hashchange and popstate forward the same route only once", () => {
   globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
   globalThis.dispatchEvent(new PopStateEvent("popstate"));
   expect(post).toHaveBeenCalledOnce();
-  expect(history.state).toBe(APP_STATE);
+  expect(history.state).toMatchObject({ app: APP_STATE });
   leave();
   expectOriginal();
   history.replaceState(null, "", "/new-client#/site");
@@ -128,7 +135,6 @@ test("a new extension context can undo the old cover", () => {
   expect(document.title).toBe("Graphs");
   expect(style.visibility).toBe("visible");
   expect(document.querySelector("better-judge-app")).toBeNull();
-  // Only the original context can restore the private URL, never the replacement script.
   expect(location.search).toBe("");
   cover.restore();
   expectOriginal();
@@ -155,14 +161,22 @@ test("only automatic cross-document navigation is cancelled under the app", () =
 
 test("removed banners no longer measure the form on resize", async () => {
   document.body.innerHTML = '<form><input type="password"></form>';
-  const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  const schedule = vi.spyOn(globalThis, "requestAnimationFrame");
+  const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+  const off = vi.spyOn(globalThis, "removeEventListener");
   showBanner(document, sessionStorage, () => undefined);
   showBanner(document, sessionStorage, () => undefined);
+  globalThis.dispatchEvent(new Event("resize"));
+  const frame: unknown = schedule.mock.results.at(-1)?.value;
+  expect(frame).toBeDefined();
   document.querySelector("better-judge-banner")?.remove();
   await Promise.resolve();
-  measure.mockClear();
+  expect(cancel).toHaveBeenCalledWith(frame);
+  expect(off).toHaveBeenCalledWith("resize", expect.any(Function));
+  schedule.mockClear();
   globalThis.dispatchEvent(new Event("resize"));
-  expect(measure).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(20);
+  expect(schedule).not.toHaveBeenCalled();
 });
 
 test("banner buttons highlight a mouse and keyboard focus, but not a touch", () => {
@@ -183,9 +197,144 @@ test("banner buttons highlight a mouse and keyboard focus, but not a touch", () 
     button.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
     expect(button.style.backgroundColor).toBe("transparent");
     button.focus();
-    expect(button.style.outline).toContain("2px solid");
+    expect(button.style.outline).toMatch(/2px solid (#fff|rgb\(255, 255, 255\))/u);
     button.blur();
     expect(button.style.outline).toBe("");
   }
   banner?.remove();
+});
+
+test("return never copies a session through Back, Forward or a second opening", async () => {
+  vi.useRealTimers();
+  const { leave, send } = open();
+  send(ready);
+  send(route(false));
+  send(route(true));
+  send(route(true));
+  leave();
+  const move = async (direction: "back" | "forward") => {
+    const moved = new Promise<void>((resolve) => {
+      globalThis.addEventListener(
+        "popstate",
+        () => {
+          resolve();
+        },
+        { once: true },
+      );
+    });
+    history[direction]();
+    await moved;
+    expect(location.href.includes("test-session")).toBe(false);
+  };
+  expect(location.href.includes("test-session")).toBe(false);
+  await move("back");
+  await move("back");
+  expect(history.state).toEqual(state);
+  await move("forward");
+  await move("forward");
+  const next = open();
+  next.leave();
+  await move("back");
+});
+
+test.each(["#rules", "#/contests/7"])(
+  "Back to an unowned entry %s uncovers without rewriting it",
+  (hash) => {
+    const { send } = open();
+    send(ready);
+    history.replaceState(null, "", `/new-client?contest_id=9${hash}`);
+    globalThis.dispatchEvent(new PopStateEvent("popstate"));
+    expect(style.visibility).toBe("visible");
+    expect(location.hash).toBe(hash);
+    expect(location.search).toBe("?contest_id=9");
+  },
+);
+
+test("navigation during startup wins over the first router write", () => {
+  const { send, leave } = open();
+  const post = vi.spyOn(globalThis, "postMessage").mockImplementation(() => undefined);
+  history.replaceState(history.state, "", "#/contests/9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  send(route(false));
+  send(ready);
+  expect(post).toHaveBeenCalledWith(
+    { type: "better-judge:go", route: "#/contests/9" },
+    expect.any(String),
+  );
+  leave();
+});
+
+test("removing the actual host after ready restores the site once", async () => {
+  const { send, leave, onReturn } = open();
+  send(ready);
+  document
+    .querySelector("better-judge-app")
+    ?.replaceWith(document.createElement("better-judge-app"));
+  await Promise.resolve();
+  expect(style.visibility).toBe("visible");
+  leave();
+  expect(onReturn).toHaveBeenCalledOnce();
+});
+
+test("another origin or an event made by the page cannot cancel the deadline", () => {
+  const { deliver } = open();
+  const source = document.defaultView;
+  deliver({ source, data: ready, origin: "https://another.test" });
+  globalThis.dispatchEvent(
+    new MessageEvent("message", { source, data: ready, origin: location.origin }),
+  );
+  vi.advanceTimersByTime(10_000);
+  expect(style.visibility).toBe("visible");
+});
+
+test("an unknown hash edit keeps the live screen and its way back", () => {
+  const { send, leave, onReturn } = open();
+  send(ready);
+  send(route(false));
+  history.replaceState(null, "", "#/missing");
+  globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(onReturn).not.toHaveBeenCalled();
+  expect(location.hash).toBe("#/contests/7");
+  leave();
+  expect(onReturn).toHaveBeenCalledOnce();
+});
+
+test("a reloaded iframe arms a fresh startup deadline and restores if it hangs", () => {
+  const cover = coverPage();
+  const onReturn = vi.fn<() => void>();
+  const source = document.defaultView;
+  const origin = "moz-extension://test";
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
+  const deliver = captureMessages();
+  replacePage({
+    cover,
+    src: `${origin}/app.html`,
+    getReturnUrl: () => undefined,
+    onReturn,
+  });
+  deliver({ source, data: ready, origin });
+  vi.advanceTimersByTime(15_000);
+  expect(style.visibility).toBe("hidden");
+  deliver({ source, data: { type: "better-judge:identify", nonce: "reload" }, origin });
+  vi.advanceTimersByTime(10_000);
+  expectOriginal();
+  expect(onReturn).toHaveBeenCalledOnce();
+});
+
+test("Back after returning navigates when a history entry belongs to another contest", () => {
+  history.replaceState(state, "", "/cgi-bin/new-client?contest_id=7");
+  const { send, leave } = open();
+  send(ready);
+  send({ type: "better-judge:route", isNew: true, route: "#/contests/9" });
+  send({ type: "better-judge:route", isNew: true, route: "#/contests/7" });
+  const entry9 = { ...(history.state as Record<string, unknown>), initial: false };
+  leave();
+  const replace = vi.fn();
+  vi.stubGlobal(
+    "location",
+    Object.assign(new URL(`${location.origin}/cgi-bin/new-client#/contests/9`), { replace }),
+  );
+  history.replaceState(entry9, "", "/cgi-bin/new-client#/contests/9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/cgi-bin/new-client?contest_id=9");
 });

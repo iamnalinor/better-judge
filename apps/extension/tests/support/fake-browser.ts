@@ -31,6 +31,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
 
+  const receivers = new Map<number, string | undefined>();
   const sent: unknown[] = [];
   const page: { login: unknown } = { login: undefined };
   const rules: unknown[] = [];
@@ -69,7 +70,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       contains: async (request: { origins: string[] }) =>
         await reply(request.origins.every((origin) => origins.has(origin))),
       getAll: async () => await reply({ origins: [...origins] }),
-      onAdded: createEvent<[]>(),
+      onAdded: createEvent<[{ origins: string[] }]>(),
       onRemoved: createEvent<[{ origins: string[] }]>(),
     },
     runtime: {
@@ -90,11 +91,14 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       executeScript: async (injection: {
         files?: string[];
         func?: (tag: string) => void;
-        target: { tabId: number };
+        target: { tabId: number; documentIds?: string[] };
       }) => {
         await Promise.resolve();
         const script = injection.files?.join(" ") ?? injection.func?.name ?? "";
         injected.push({ tabId: injection.target.tabId, script });
+        if (script === "/page.js") {
+          receivers.set(injection.target.tabId, injection.target.documentIds?.[0]);
+        }
         return [] as { result?: unknown; error?: unknown; documentId?: string }[];
       },
       getRegisteredContentScripts: async ({ ids }: { ids: string[] }) =>
@@ -137,7 +141,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     },
     tabs: {
       get: async (id: number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
-      query: async () => await reply(tabs),
+      query: async (query: object) => await reply("active" in query ? tabs.slice(-1) : tabs),
       sendMessage: async (
         tabId: number,
         message: unknown,
@@ -147,6 +151,13 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
         sent.push([tabId, message, options]);
         if (type === "take-login") {
           return await reply(page.login);
+        }
+        if (
+          type === "replace" &&
+          (!receivers.has(tabId) ||
+            (options?.documentId !== undefined && receivers.get(tabId) !== options.documentId))
+        ) {
+          throw new Error("Missing page listener");
         }
         injected.push({ tabId, script: type });
         return await reply(true);

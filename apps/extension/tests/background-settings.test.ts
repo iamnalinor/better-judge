@@ -90,7 +90,24 @@ test("app writes are namespaced and failures survive the originating frame", asy
   expect(await send(api, remove, app)).toEqual([
     [{ error: expect.stringContaining("storage.local.remove") as unknown }],
   ]);
-  expect(takeFailure()).toEqual({ error: expect.stringContaining("quota") as unknown });
+  expect(await takeFailure()).toEqual({ error: expect.stringContaining("quota") as unknown });
   expect(await send(api, remove, app)).toEqual([[true]]);
   expect(local.has("app:auto-open")).toBe(false);
+});
+
+test("a return waits only for accepted writes from the requested tab, including a delayed failure", async () => {
+  const { api } = start();
+  const pending = Promise.withResolvers<undefined>();
+  vi.spyOn(api.storage.local, "set").mockReturnValueOnce(pending.promise);
+  const app = { url: api.runtime.getURL("/app.html"), tab: TAB, frameId: 2 };
+  const save = await send(api, { type: "app-write", name: "draft", value: "private" }, app);
+  expect(save).toEqual([]);
+  const flush = { type: "flush-app", tabId: TAB.id };
+  expect(await send(api, { ...flush, tabId: 8 })).toEqual([[true]]);
+  const reply = await send(api, flush);
+  expect(reply).toEqual([]);
+  pending.reject(new Error("quota"));
+  await settle();
+  expect(reply).toEqual([[true]]);
+  expect(save).toEqual([[{ error: expect.stringContaining("quota") as unknown }]]);
 });

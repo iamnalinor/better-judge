@@ -43,17 +43,16 @@ const identifyFrame = async (origin: string): Promise<string> => {
   return nonce;
 };
 
-export const takeFilledLogin = async (address: JudgeAddress): Promise<Credentials | undefined> => {
-  try {
-    const reply: unknown = await browser.runtime.sendMessage({
+/** Answers `true` when nothing was filled in, and `false` when the page did not insert this frame. */
+export const takeFilledLogin = async (address: JudgeAddress): Promise<boolean | Credentials> => {
+  const reply = backgroundReply(
+    await browser.runtime.sendMessage({
       type: "take-login",
       nonce: await identifyFrame(address.instance.origin),
       search: appSearch(address),
-    });
-    return parseFilledLogin(backgroundReply(reply));
-  } catch {
-    return undefined;
-  }
+    }),
+  );
+  return reply === true || (parseFilledLogin(reply) ?? false);
 };
 
 /** In a frame, let the background build the rules for the given origin with its own extension URL. */
@@ -89,11 +88,6 @@ follows «Back» and «Forward» of the tab.
 */
 export const connectToPage = (address: JudgeAddress): void => {
   const { instance } = address;
-  window.addEventListener("pageshow", ({ persisted }) => {
-    if (persisted) {
-      void recheckAccess(address);
-    }
-  });
   const send = createSend(instance.origin);
   const replace = history.replaceState.bind(history);
   const write =
@@ -137,26 +131,17 @@ export const notifyPage = (
 export const followPage = (
   router: ReturnType<typeof createHashRouter>,
   signal: AbortSignal,
+  origin: string,
 ): void => {
   globalThis.addEventListener(
     "message",
-    ({ data, source }) => {
-      const message = source === window.parent ? parsePageMessage(data) : undefined;
+    ({ data, source, origin: sender }) => {
+      const message =
+        sender === origin && source === window.parent ? parsePageMessage(data) : undefined;
       if (message !== undefined) {
         void router.navigate(message.route.slice(1), { replace: true });
       }
     },
     { signal },
   );
-};
-
-const recheckAccess = async (address: JudgeAddress): Promise<void> => {
-  try {
-    if (await isFrameAllowed(address)) {
-      return;
-    }
-  } catch (error) {
-    reportFailure("embed", error);
-  }
-  notifyPage(address, "better-judge:failed");
 };

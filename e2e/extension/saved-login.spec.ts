@@ -67,15 +67,19 @@ test("the banner takes the filled login along, once, and does not sign in", asyn
   await expect(app.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
   await expectNoSecrets(background, app);
   await expectNoSecrets(background, page);
-  expect(await page.evaluate(() => JSON.stringify(globalThis.history.state))).toBe(
-    '"better-judge"',
-  );
+  // The tab entry names this opening and holds nothing else of the site.
+  expect(await page.evaluate((): unknown => globalThis.history.state)).toEqual({
+    app: "better-judge",
+    opening: expect.any(String),
+    initial: true,
+  });
 
-  // A reload of the frame alone asks again and gets nothing.
+  // A reload of the frame alone asks again and gets nothing. The form comes back after a moment.
   await app.evaluate(() => {
     location.reload();
   });
-  await expect.poll(async () => await hasLogin(await openForm(page), EMPTY)).toBe(true);
+  const reloaded = await openForm(page);
+  await expect.poll(async () => await hasLogin(reloaded, EMPTY)).toBe(true);
   await page.reload();
   expect(await hasLogin(await openForm(page), EMPTY)).toBe(true);
   expect(actions.filter((name) => name?.includes("login") === true)).toEqual([]);

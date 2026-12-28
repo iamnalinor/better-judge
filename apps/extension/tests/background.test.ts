@@ -40,14 +40,14 @@ describe("banner registration", () => {
     await settle();
     expect(calls).toEqual(["register"]);
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*"]);
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toBe(true);
   });
 
   test("follows granted and revoked hosts and disappears with the last one", async () => {
     const { api, origins, scripts } = start();
     api.runtime.onInstalled.emit();
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*", PATTERN]);
     origins.delete(PATTERN);
@@ -67,8 +67,8 @@ describe("banner registration", () => {
     api.runtime.onInstalled.emit();
     api.runtime.onStartup.emit();
     await settle();
-    expect(takeFailure()).toEqual({ error: "Error: busy" });
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toEqual({ error: "Error: busy" });
+    expect(await takeFailure()).toBe(true);
     expect(scripts.size).toBe(1);
   });
 });
@@ -87,11 +87,11 @@ describe("open tabs", () => {
     api.runtime.onInstalled.emit();
     await settle();
     expect(injected).toEqual([]);
-    expect(takeFailure()).toEqual({ error: "Error: closed" });
-    api.permissions.onAdded.emit();
+    expect(await takeFailure()).toEqual({ error: "Error: closed" });
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(injected).toEqual([{ tabId: 1, script: "/page.js" }]);
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toBe(true);
   });
 
   test("preferences and unrelated writes do not reinject page scripts", async () => {
@@ -123,23 +123,23 @@ describe("connection intent", () => {
     tabs.push(TAB);
     const requestId = await saveIntent(api, intent);
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await send(api, { type: "finish-connection", requestId });
     expect(replacements({ injected })).toEqual(replaced);
-    expect(session.size).toBe(0);
+    expect(session.get(requestId)).toEqual({ done: true, expiresAt: Date.now() + INTENT_TTL_MS });
     // Only a sign-in switches automatic opening on.
     expect(local.has("auto-open")).toBe(false);
   });
 
-  test("waits for the popup when access is granted before the intent is stored", async () => {
+  test("finishes without the popup when access precedes the write", async () => {
     const { api, injected, origins, tabs } = start();
     tabs.push(TAB);
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(replacements({ injected })).toEqual([]);
-    const requestId = await saveIntent(api, intent);
-    await send(api, { type: "finish-connection", requestId });
+    await saveIntent(api, intent);
+    await settle();
     expect(replacements({ injected })).toEqual(replaced);
   });
 
@@ -154,10 +154,10 @@ describe("connection intent", () => {
     tabs.push(TAB);
     session.set("connection-intent:old", entry);
     origins.add(PATTERN);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [PATTERN] });
     await settle();
     expect(replacements({ injected })).toEqual([]);
-    expect(session.size).toBe(0);
+    expect([...session.keys()].filter((key) => !key.startsWith("startup-error:"))).toEqual([]);
   });
 
   test.each([
@@ -169,7 +169,7 @@ describe("connection intent", () => {
     await saveIntent(api, intent);
     origins.add(granted);
     vi.setSystemTime(Date.now() + delay);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [granted] });
     await settle();
     expect(replacements({ injected })).toEqual([]);
   });
@@ -187,15 +187,9 @@ describe("messages", () => {
     { name: "a page without a tab" },
   ])("app.html inside $name", async ({ isAllowed = false, origins = [PATTERN], tab }) => {
     const { api } = start(origins);
-    expect(await send(api, embed, { tab })).toEqual([[isAllowed]]);
-  });
-
-  test("the popup replaces the page of its tab", async () => {
-    const { api, injected } = start();
-    expect(
-      await send(api, { type: "open-app", tabId: TAB.id, search: appSearch(address) }),
-    ).toEqual([[true]]);
-    expect(injected).toEqual(replaced);
+    expect(await send(api, embed, { tab, frameId: 2, url: `${EXTENSION_URL}/app.html` })).toEqual([
+      [isAllowed],
+    ]);
   });
 
   test.each([
@@ -204,10 +198,16 @@ describe("messages", () => {
     ["another extension", { id: "other" }],
   ])("%s is not heard", async (_name, sender) => {
     const { api, injected } = start([PATTERN]);
-    expect(
-      await send(api, { type: "open-app", tabId: TAB.id, search: appSearch(address) }, sender),
-    ).toBe("ignored");
+    expect(await send(api, { type: "finish-connection", requestId: "req-1" }, sender)).toBe(
+      "ignored",
+    );
+    expect(await send(api, { type: "flush-app", tabId: TAB.id }, sender)).toBe("ignored");
     expect(injected).toEqual([]);
+  });
+
+  test("the popup sender is accepted for flush-app", async () => {
+    const { api } = start([PATTERN]);
+    expect(await send(api, { type: "flush-app", tabId: TAB.id })).toEqual([[true]]);
   });
 
   test("stands for the calls that Firefox does not give to a framed page", async () => {
@@ -222,13 +222,14 @@ describe("messages", () => {
     expect(await send(api, { type: "update-rules", rules: { removeRuleIds: [1] } })).toBe(
       "ignored",
     );
-    expect(await send(api, { type: "update-rules", origin: "https://other.example" })).toEqual([
-      [false],
-    ]);
+    const frame = { tab: TAB, frameId: 2, url: `${EXTENSION_URL}/app.html${appSearch(address)}` };
+    expect(
+      await send(api, { type: "update-rules", origin: "https://other.example" }, frame),
+    ).toEqual([[{ error: "update-rules: Error: Unexpected judge origin" }]]);
     expect(rules).toEqual([]);
-    expect(await send(api, { type: "update-rules", origin: address.instance.origin })).toEqual([
-      [true],
-    ]);
+    expect(
+      await send(api, { type: "update-rules", origin: address.instance.origin }, frame),
+    ).toEqual([[true]]);
     expect(rules).toMatchObject([
       {
         removeRuleIds: [expect.any(Number)],
@@ -239,7 +240,7 @@ describe("messages", () => {
     expect(await send(api, { type: "has-access", origins: [PATTERN] })).toEqual([
       [{ error: "has-access: Error: busy" }],
     ]);
-    expect(takeFailure()).toBe(true);
+    expect(await takeFailure()).toBe(true);
   });
 });
 
@@ -268,14 +269,98 @@ test("waits for the inspected document to acknowledge the connection", async () 
   tabs.push(TAB);
   const requestId = await saveIntent(api, { ...intent, documentId: "first" });
   const delivery = vi.spyOn(api.tabs, "sendMessage").mockResolvedValue(false);
-  api.permissions.onAdded.emit();
+  api.permissions.onAdded.emit({ origins: [PATTERN] });
   expect(await send(api, { type: "finish-connection", requestId })).toEqual([
     [{ error: expect.stringContaining("tabs.sendMessage") as unknown }],
   ]);
-  expect(session.size).toBe(0);
+  expect([...session.keys()].filter((key) => !key.startsWith("startup-error:"))).toEqual([]);
   expect(delivery).toHaveBeenCalledExactlyOnceWith(
     TAB.id,
-    { type: "replace", search: appSearch(address) },
+    {
+      type: "replace",
+      token: "doc",
+      search: appSearch(address),
+      requestId,
+      expiresAt: Date.now() + INTENT_TTL_MS,
+    },
     { documentId: "first" },
   );
+});
+
+test("revoked network access returns the permission error", async () => {
+  const { api } = start([]);
+  const frame = { tab: TAB, frameId: 2, url: `${EXTENSION_URL}/app.html${appSearch(address)}` };
+  expect(await send(api, { type: "update-rules", origin: address.instance.origin }, frame)).toEqual(
+    [[{ error: "update-rules: Error: Missing host permission" }]],
+  );
+});
+
+test("revoking access cancels an in-flight connection even if access is regranted", async () => {
+  const { api, injected, origins, session, tabs } = start();
+  tabs.push(TAB);
+  const requestId = await saveIntent(api, intent);
+  const detect = Promise.withResolvers<[{ documentId: string; result: unknown }]>();
+  const baseExecute = api.scripting.executeScript;
+  vi.spyOn(api.scripting, "executeScript").mockImplementation(async (injection) =>
+    injection.files?.[0] === "/detect.js" ? await detect.promise : await baseExecute(injection),
+  );
+  origins.add(PATTERN);
+  api.permissions.onAdded.emit({ origins: [PATTERN] });
+  await settle();
+  origins.delete(PATTERN);
+  api.permissions.onRemoved.emit({ origins: [PATTERN] });
+  await settle();
+  origins.add(PATTERN);
+  api.permissions.onAdded.emit({ origins: [PATTERN] });
+  detect.resolve([
+    {
+      documentId: "first",
+      result: { kind: "contest", token: "doc", name: "", search: appSearch(address) },
+    },
+  ]);
+  await settle();
+  expect(replacements({ injected })).toEqual([]);
+  expect(session.has(requestId)).toBe(false);
+});
+
+test("losing focus disables auto-delivery without breaking explicit finish-connection", async () => {
+  const { api, injected, origins, tabs } = start();
+  tabs.push(TAB, { id: 5, url: "https://other.example/" });
+  const requestId = await saveIntent(api, intent);
+  origins.add(PATTERN);
+  api.permissions.onAdded.emit({ origins: [PATTERN] });
+  await settle();
+  expect(replacements({ injected })).toEqual([]);
+  expect(await send(api, { type: "finish-connection", requestId })).toEqual([[true]]);
+  expect(replacements({ injected })).toEqual(replaced);
+});
+
+test("broad permission allows saving settings and startup errors survive background restart", async () => {
+  const { api, origins, tabs } = start(["https://*/*"]);
+  vi.spyOn(api.permissions, "contains").mockImplementation(async ({ origins: requested }) => {
+    await Promise.resolve();
+    return requested.every((origin) => origins.has(origin) || origins.has("https://*/*"));
+  });
+  expect(
+    await send(api, { type: "setting", key: "auto-open", pattern: PATTERN, isOn: true }),
+  ).toEqual([[true]]);
+  tabs.push(TAB);
+  api.runtime.onMessage.emit(
+    { type: "startup-error", error: "Error: boom" },
+    { id: api.runtime.id, tab: TAB, url: TAB.url },
+    vi.fn(),
+  );
+  await settle();
+  const respond = vi.fn();
+  // Simulate a fresh background instance sharing the same storage.session.
+  api.runtime.onMessage.listeners.length = 0;
+  const { startBackground } = await import("../src/background/start-background.ts");
+  startBackground(api);
+  api.runtime.onMessage.emit(
+    "take-background-error",
+    { id: api.runtime.id, url: `${EXTENSION_URL}/popup.html` },
+    respond,
+  );
+  await settle();
+  expect(respond).toHaveBeenCalledWith({ error: "Error: boom" });
 });

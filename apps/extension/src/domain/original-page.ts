@@ -1,6 +1,7 @@
 import type { JudgeAddress } from "./judge-address.ts";
 
 /** Tells the script on the judge page that the user came back on purpose. */
+export const RECOVER_HASH = "#better-judge-recover";
 export const RETURN_HASH = "#better-judge-return";
 
 /** The same contest on the site of the judge, or its front page when the contest is unknown. */

@@ -42,14 +42,14 @@ test("only extension controls can change granted sites, and concurrent writes ac
 });
 
 test.each(["startup", "removed"])(
-  "removes orphaned choices on %s and restores the banner on regrant",
+  "removes orphaned choices on %s and reinjects the page script on regrant",
   async (event) => {
-    const { api, change, origins, scripts, tabs } = start();
+    const { api, change, origins, scripts, tabs, injected } = start();
     const reply = change(first);
     await vi.waitFor(() => {
       expect(reply).toHaveBeenCalledWith(true);
     });
-    tabs.push({ id: 3 }, { id: 4 });
+    tabs.push({ id: 3, url: "https://judge.example/cgi-bin/new-client" }, { id: 4 });
     const sendMessage = vi.spyOn(api.tabs, "sendMessage");
     origins.delete(first);
     if (event === "startup") {
@@ -64,8 +64,9 @@ test.each(["startup", "removed"])(
       event === "removed" ? [3, 4].map((id) => [id, { type: "revoke", pattern: first }]) : [],
     );
     origins.add(first);
-    api.permissions.onAdded.emit();
+    api.permissions.onAdded.emit({ origins: [first] });
     await vi.waitFor(() => {
+      expect(injected).toContainEqual({ tabId: 3, script: "/page.js" });
       expect(scripts.get(PAGE_SCRIPT_ID)).toMatchObject({
         matches: [first, second],
       });

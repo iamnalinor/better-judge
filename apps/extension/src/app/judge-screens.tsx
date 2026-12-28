@@ -1,5 +1,12 @@
 import { createContext, use, useEffect, useState } from "react";
-import { createHashRouter, Outlet, RouterProvider, useParams } from "react-router";
+import {
+  createHashRouter,
+  Outlet,
+  RouterProvider,
+  useLocation,
+  useParams,
+  useRouteError,
+} from "react-router";
 
 import type { Credentials } from "@better-judge/contract";
 
@@ -12,11 +19,15 @@ import {
   errorPanelSummary,
   installClassicScrollbarFade,
   LoginView,
+  parseContestPath,
   useContestApp,
 } from "@better-judge/ui";
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
+import { routeContestId } from "../domain/app-route.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
+import { reportStartupError } from "../startup-error.ts";
+import { createOnce } from "../storage/once.ts";
 import { ContestList } from "./contest-list.tsx";
 import { useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
@@ -46,15 +57,43 @@ const OriginalLink = ({ isCompact = false }: { readonly isCompact?: boolean }) =
   );
 };
 
+// The router may mount an empty root while its first lazy module is still pending.
+const FirstScreenContext = createContext<(() => JudgeAddress | undefined) | undefined>(undefined);
+const useFirstScreen = (status: "better-judge:failed" | "better-judge:ready", error?: unknown) => {
+  const take = use(FirstScreenContext);
+  useEffect(() => {
+    const address = take?.();
+    if (!isEmbedded || address === undefined) {
+      return;
+    }
+
+    if (error !== undefined) {
+      void reportStartupError("initial route", error);
+    }
+    notifyPage(address, status);
+  }, [status, take, error]);
+};
+
+const isLoginTarget = (address: JudgeAddress | undefined, hash: string): boolean => {
+  const path = hash.slice(1).split("?", 1)[0] ?? "";
+  return (
+    address?.contestId !== undefined &&
+    routeContestId(hash) === address.contestId &&
+    parseContestPath(path).kind !== "unknown"
+  );
+};
+
 const Shell = () => {
+  useFirstScreen("better-judge:ready");
   const { contestId } = useParams<{ contestId?: string }>();
   const takeLogin = use(LoginContext);
   const address = use(AddressContext);
+  const { pathname, search } = useLocation();
   useEffect(() => {
-    if (contestId === undefined || contestId !== address?.contestId) {
+    if (!isLoginTarget(address, `#${pathname}${search}`)) {
       takeLogin?.();
     }
-  }, [address, contestId, takeLogin]);
+  }, [address, pathname, search, takeLogin]);
   const course = use(CourseContext);
   if (course === null) {
     throw new Error("Missing CourseContext");
@@ -80,10 +119,12 @@ const Shell = () => {
 /** Names the server that receives the password. */
 const Login = () => {
   const { instance } = useContestApp();
+  const address = use(AddressContext);
   const takeLogin = use(LoginContext);
   return (
     <LoginView
-      {...(takeLogin !== undefined && { takeFilled: takeLogin })}
+      {...(takeLogin !== undefined &&
+        isLoginTarget(address, location.hash) && { takeFilled: takeLogin })}
       footnote={isEmbedded ? undefined : <OriginalLink />}
       title={
         <>
@@ -95,6 +136,7 @@ const Login = () => {
 };
 
 const ShellError = () => {
+  useFirstScreen("better-judge:failed", useRouteError());
   const takeLogin = use(LoginContext);
   useEffect(() => {
     takeLogin?.();
@@ -128,6 +170,7 @@ export const JudgeScreens = ({
   readonly takeLogin?: () => Credentials | undefined;
 }) => {
   const [screens, setScreens] = useState<{
+    readonly firstScreen: () => JudgeAddress | undefined;
     readonly course: CoursePages;
     readonly app: ReturnType<typeof createJudgeApp>["app"];
     readonly router: ReturnType<typeof createRouter>;
@@ -138,8 +181,11 @@ export const JudgeScreens = ({
       onFirstSignIn(app, takeLogin);
     }
     const router = createRouter(address);
+    if (takeLogin !== undefined && !isLoginTarget(address, location.hash)) {
+      takeLogin();
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
-    setScreens({ app, course, router });
+    setScreens({ app, course, router, firstScreen: createOnce(address) });
     return () => {
       router.dispose();
       dispose();
@@ -151,12 +197,11 @@ export const JudgeScreens = ({
       return;
     }
     const controller = new AbortController();
-    followPage(screens.router, controller.signal);
-    notifyPage(address, "better-judge:ready");
+    followPage(screens.router, controller.signal, address.instance.origin);
     return () => {
       controller.abort();
     };
-  }, [address, screens]);
+  }, [screens, address.instance.origin]);
   if (screens === undefined) {
     return null;
   }
@@ -166,7 +211,9 @@ export const JudgeScreens = ({
       <AddressContext value={address}>
         <CourseContext value={course}>
           <LoginContext value={takeLogin}>
-            <RouterProvider router={router} />
+            <FirstScreenContext value={screens.firstScreen}>
+              <RouterProvider router={router} />
+            </FirstScreenContext>
           </LoginContext>
         </CourseContext>
       </AddressContext>

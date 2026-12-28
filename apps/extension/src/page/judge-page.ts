@@ -1,5 +1,9 @@
-import { isRoute, routeContestId } from "../domain/app-route.ts";
+import { redactDiagnosticSecrets } from "@better-judge/contract";
+
+import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import {
+  CONTEST_SOLUTIONS,
+  isJudgeServer,
   type JudgeAddress,
   judgeInstance,
   parseContestId,
@@ -58,10 +62,33 @@ const hasJuryMarkup = (page: Document, url: URL): boolean =>
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type Seen = { readonly contestId: string; readonly entry: string; readonly name: string };
 
+const decodePercent = (text: string): string => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text.replaceAll(/%[0-7][0-9a-f]/giu, (hex) =>
+      String.fromCodePoint(Number.parseInt(hex.slice(1), 16)),
+    );
+  }
+};
+
+const hasTitleSecret = (title: string): boolean => {
+  const decoded = decodePercent(title);
+  return (
+    /https?:\/\//iu.test(title) ||
+    /https?:\/\//iu.test(decoded) ||
+    redactDiagnosticSecrets(title) !== title ||
+    redactDiagnosticSecrets(decoded) !== decoded
+  );
+};
+
 /** eJudge puts the contest name in the title, in brackets: `login [Name]: section`. */
 const contestName = (page: Document): string => {
   // Better Judge changes the title of the page that it covers.
   const title = originalTitle(page);
+  if (hasTitleSecret(title)) {
+    return "";
+  }
   const start = title.indexOf("[");
   const end = title.lastIndexOf("]");
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
@@ -126,14 +153,25 @@ const pageContestId = (
   return visible;
 };
 
-/** Reloads of the catalog or a contest may reach eJudge without its original query. */
-const isAppAddress = (hash: string): boolean =>
-  isRoute(hash) && (hash === "#/" || hash === "#/login" || routeContestId(hash) !== undefined);
+/** A shared link can reach the participant program without a contest query. */
+const isSharedLink = (page: Document, url: URL): boolean =>
+  isJudgeServer(url) &&
+  publicRoute(url.hash) !== undefined &&
+  url.search === "" &&
+  (url.origin + url.pathname === CONTEST_SOLUTIONS.origin + CONTEST_SOLUTIONS.entryPath ||
+    /invalid contest|неверный (?:номер )?контест|ejudge/iu.test(
+      page.title === "" ? page.documentElement.textContent : page.title,
+    ));
 
-/**
-Recognizes a participant page of eJudge, or an address with a route of Better Judge. The route names
-the contest that the user sees, while the page under the app can show another one. The session identifier in the page address is never read or copied.
-*/
+const routedPage = (url: URL, instance: JudgeAddress["instance"], site?: JudgePage): JudgePage => {
+  const contestId = routeContestId(url.hash);
+  return {
+    address: { instance, ...(contestId !== undefined && { contestId }) },
+    name: site !== undefined && site.address.contestId === contestId ? site.name : "",
+  };
+};
+
+/** A fragment on a site form cannot change the destination of the filled login. */
 export const readJudgePage = (
   page: Document,
   href: string,
@@ -141,24 +179,30 @@ export const readJudgePage = (
 ): JudgePage | undefined => {
   const url = new URL(href);
   const instance = judgeInstance(url);
-  if (
-    instance === undefined ||
-    JURY_PATH.test(url.pathname) ||
-    !(hasJudgeMarkup(page, url) || isAppAddress(url.hash))
-  ) {
+  if (instance === undefined || JURY_PATH.test(url.pathname)) {
     return undefined;
   }
-  const entry = `${instance.origin}${instance.entryPath}`;
+  if (!hasJudgeMarkup(page, url)) {
+    return isSharedLink(page, url) ? routedPage(url, instance) : undefined;
+  }
   const name = contestName(page);
-  const shown = pageContestId(page, url, { entry, memory, name });
-  if (shown === null) {
-    return undefined;
-  }
-  const contestId = routeContestId(url.hash) ?? shown;
-  return {
-    address: { instance, ...(contestId !== undefined && { contestId }) },
-    name: contestId === shown ? name : "",
-  };
+  const entry = instance.origin + instance.entryPath;
+  const contestId = pageContestId(page, url, { entry, memory, name });
+  return contestId === null
+    ? undefined
+    : { address: { instance, ...(contestId !== undefined && { contestId }) }, name };
+};
+
+export const readAppPage = (
+  page: Document,
+  href: string,
+  memory: Memory,
+): JudgePage | undefined => {
+  const url = new URL(href);
+  const instance = judgeInstance(url);
+  return instance === undefined || JURY_PATH.test(url.pathname)
+    ? undefined
+    : routedPage(url, instance, readJudgePage(page, href, memory));
 };
 
 /** Recognizes a jury page of eJudge and returns the participant page of the same contest. */

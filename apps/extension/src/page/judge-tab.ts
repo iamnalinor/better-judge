@@ -4,27 +4,29 @@ import type { Credentials } from "@better-judge/contract";
 
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { appSearch } from "../domain/app-address.ts";
-import { isRoute, routeContestId } from "../domain/app-route.ts";
+import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
-import { isRecord, isReturnMessage, isTakeLoginMessage } from "../domain/messages.ts";
-import { originalPageUrl } from "../domain/original-page.ts";
+import { isRecord, isTakeLoginMessage } from "../domain/messages.ts";
+import { originalPageUrl, RECOVER_HASH, sitePageUrl } from "../domain/original-page.ts";
+import { reportStartupError } from "../startup-error.ts";
 import { showBanner } from "./banner.ts";
-import { hasJudgeMarkup, readJudgePage } from "./judge-page.ts";
+import { isReplaced, pageState } from "./document-state.ts";
+import { hasJudgeMarkup, readAppPage, readJudgePage } from "./judge-page.ts";
 import { createHandover } from "./login-handover.ts";
-import { APP_TAG, coverPage, type PageCover } from "./page-cover.ts";
+import { coverPage, type PageCover } from "./page-cover.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
 import { tabMemory } from "./tab-memory.ts";
-
-export const isReplaced = (): boolean => document.querySelector(APP_TAG) !== null;
+import { hasStayed } from "./view.ts";
 
 const tab: {
   active?: PageCover | undefined;
   leave?: (() => void) | undefined;
+  /** Lasts until access is revoked. The document can outlive that and get its access back. */
+  lifetime: AbortController;
   revision: number;
-} = { revision: 0 };
-const lifetime = new AbortController();
+} = { lifetime: new AbortController(), revision: 0 };
 export const beginOpening = (): PageCover => {
   tab.active?.restore();
   tab.active = coverPage();
@@ -42,14 +44,87 @@ const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknow
   }
   tab.revision += 1;
   document.querySelector(BANNER_TAG)?.remove();
-  const address = readJudgePage(document, location.href, tabMemory)?.address;
+  const address = (isReplaced() ? readAppPage : readJudgePage)(
+    document,
+    location.href,
+    tabMemory,
+  )?.address;
   if (address !== undefined && !hasPattern(change.newValue) && !isReplaced()) {
     void offerApp(address);
   }
 };
+const isBroadPattern = (pattern: unknown): boolean =>
+  typeof pattern === "string" && (pattern === "<all_urls>" || pattern.includes("://*"));
+
+const isCurrentLifetime = (lifetime: AbortController, revision?: number): boolean =>
+  !lifetime.signal.aborted &&
+  tab.lifetime === lifetime &&
+  (revision === undefined || revision === tab.revision);
+
+const restoreOrOffer = async (): Promise<void> => {
+  if (hasStayed(tabMemory) && isReplaced()) {
+    tab.active?.restore();
+    return;
+  }
+  const page = readJudgePage(document, location.href, tabMemory);
+  if (page !== undefined && !isReplaced() && hasJudgeMarkup(document)) {
+    await offerApp(page.address);
+  }
+};
+
+const resume = async (): Promise<void> => {
+  const { lifetime } = tab;
+  const revision = (tab.revision += 1);
+  document.querySelector(BANNER_TAG)?.remove();
+  try {
+    const hasPermission = (await browser.runtime.sendMessage("check-page-access")) === true;
+    if (!isCurrentLifetime(lifetime, revision)) {
+      return;
+    }
+    if (!hasPermission) {
+      revoke();
+      return;
+    }
+    await restoreOrOffer();
+  } catch (error) {
+    if (isCurrentLifetime(lifetime)) {
+      revoke();
+    }
+    void reportStartupError("check-page-access", error);
+  }
+};
+
+const verifyAccessAfterRevoke = async (lifetime: AbortController): Promise<void> => {
+  try {
+    if (
+      (await browser.runtime.sendMessage("check-page-access")) !== true &&
+      isCurrentLifetime(lifetime)
+    ) {
+      revoke();
+    }
+  } catch (error) {
+    if (isCurrentLifetime(lifetime)) {
+      revoke();
+    }
+    void reportStartupError("check-page-access", error);
+  }
+};
+
 export const watchBanner = (): void => {
+  if (tab.lifetime.signal.aborted) {
+    tab.lifetime = new AbortController();
+  }
+  globalThis.addEventListener(
+    "pageshow",
+    ({ persisted }) => {
+      if (persisted) {
+        void resume();
+      }
+    },
+    { signal: tab.lifetime.signal },
+  );
   browser.storage.local.onChanged.addListener(changed);
-  lifetime.signal.addEventListener(
+  tab.lifetime.signal.addEventListener(
     "abort",
     () => {
       browser.storage.local.onChanged.removeListener(changed);
@@ -62,10 +137,16 @@ export const watchBanner = (): void => {
 
 export const offerApp = async (address: JudgeAddress): Promise<void> => {
   const current = tab.revision;
-  const hidden = await readHiddenBanners(browser);
+  let hidden: readonly string[];
+  try {
+    hidden = await readHiddenBanners(browser);
+  } catch (error) {
+    void reportStartupError("storage.local.get(hidden-banners)", error);
+    return;
+  }
   if (
     current === tab.revision &&
-    !lifetime.signal.aborted &&
+    !tab.lifetime.signal.aborted &&
     !isReplaced() &&
     !hidden.includes(hostPattern(address.instance))
   ) {
@@ -76,7 +157,8 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
 };
 
 const appPageUrl = (address: JudgeAddress): string => {
-  const route = isRoute(location.hash) ? location.hash : "";
+  const id = routeContestId(location.hash);
+  const route = id === address.contestId ? (publicRoute(location.hash) ?? "") : "";
   return `${browser.runtime.getURL("/app.html")}${appSearch(address)}${route}`;
 };
 
@@ -85,17 +167,26 @@ The page under the app is no use when the user has moved to another contest, or 
 address of the app and shows an error. Then the way back leads to the page of the current contest.
 */
 export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
-  const isPageAlive = hasJudgeMarkup(document);
-  return (): string | undefined => {
+  return (isExplicit = true): string | undefined => {
     const current = routeContestId(location.hash) ?? contestId;
-    return isPageAlive && current === contestId
-      ? undefined
-      : originalPageUrl({ instance, ...(current !== undefined && { contestId: current }) });
+    const site = readJudgePage(document, location.href, tabMemory);
+    if (site !== undefined && current === site.address.contestId && hasJudgeMarkup(document)) {
+      return undefined;
+    }
+    const address = { instance, ...(current !== undefined && { contestId: current }) };
+    return isExplicit ? originalPageUrl(address) : sitePageUrl(address) + RECOVER_HASH;
   };
 };
 
 const openWithForm = (address: JudgeAddress): void => {
-  const filled = readSignInForm(document);
+  const current = readJudgePage(document, location.href, tabMemory)?.address;
+  if (current === undefined || appSearch(current) !== appSearch(address)) {
+    return;
+  }
+  const isMatching =
+    !location.hash.startsWith("#/") || routeContestId(location.hash) === address.contestId;
+  const filled =
+    isMatching && address.contestId !== undefined ? readSignInForm(document, address) : undefined;
   replaceWithApp(address, beginOpening(), filled);
 };
 
@@ -105,32 +196,29 @@ export const replaceWithApp = (
   filled?: Credentials,
 ): void => {
   tab.active = cover;
-  const hasLogin = filled !== undefined;
   const handover = createHandover(appSearch(address), filled);
   const onLogin = (
     message: unknown,
     _sender: unknown,
-    respond: (value?: Credentials) => void,
+    respond: (value?: Credentials | true) => void,
   ): void => {
     if (isTakeLoginMessage(message)) {
       respond(handover.answer(message));
     }
   };
-  if (hasLogin) {
-    browser.runtime.onMessage.addListener(onLogin);
-  }
-  const discard = (): void => {
+  browser.runtime.onMessage.addListener(onLogin);
+  const disconnect = (): void => {
     handover.discard();
-    if (hasLogin) {
-      browser.runtime.onMessage.removeListener(onLogin);
-    }
+    browser.runtime.onMessage.removeListener(onLogin);
   };
-  cover.signal.addEventListener("abort", discard, { once: true });
+  cover.signal.addEventListener("abort", disconnect, { once: true });
   tab.leave = replacePage({
     cover,
+    lifetime: tab.lifetime.signal,
     onIdentify: handover.identify,
-    onReady: discard,
+    onReady: handover.discard,
     src: appPageUrl(address),
+    extensionId: browser.runtime.id,
     getReturnUrl: createReturnUrl(address),
     onReturn: () => {
       tab.leave = undefined;
@@ -139,13 +227,16 @@ export const replaceWithApp = (
       }
 
       tab.active = undefined;
-      void offerApp(address);
+      const site = readJudgePage(document, location.href, tabMemory);
+      if (site !== undefined && hasJudgeMarkup(document)) {
+        void offerApp(site.address);
+      }
     },
   });
 };
 
 const revoke = (): void => {
-  lifetime.abort();
+  tab.lifetime.abort();
   const cover = tab.active;
   tab.active = undefined;
   cover?.restore();
@@ -153,14 +244,42 @@ const revoke = (): void => {
 };
 
 /** Re-read the actual document, even when the browser can pin a message to its documentId. */
-const hasReplaced = (search: unknown): boolean => {
-  const address = readJudgePage(document, location.href, tabMemory)?.address;
-  if (address === undefined || appSearch(address) !== search || lifetime.signal.aborted) {
+const hasAppliedCommand = (search: unknown, shouldReturn: boolean): boolean => {
+  const address = (isReplaced() ? readAppPage : readJudgePage)(
+    document,
+    location.href,
+    tabMemory,
+  )?.address;
+  if (address === undefined || appSearch(address) !== search || tab.lifetime.signal.aborted) {
     return false;
   }
-  if (!isReplaced()) {
+  if (shouldReturn) {
+    if (!isReplaced() || tab.leave === undefined) {
+      return false;
+    }
+    tab.leave();
+  } else if (!isReplaced()) {
     openWithForm(address);
   }
+  return true;
+};
+
+const delivered = new Set<string>();
+const hasAcceptedCommand = (message: Readonly<Record<string, unknown>>): boolean => {
+  const { requestId, expiresAt, token: documentToken, search, type } = message;
+  if (documentToken !== pageState.token) {
+    return false;
+  }
+  if (typeof requestId !== "string") {
+    return hasAppliedCommand(search, type === "return-to-site");
+  }
+  if (typeof expiresAt !== "number" || expiresAt <= Date.now()) {
+    return false;
+  }
+  if (!delivered.has(requestId) && !hasAppliedCommand(search, false)) {
+    return false;
+  }
+  delivered.add(requestId);
   return true;
 };
 
@@ -169,19 +288,18 @@ export const handleTabMessage = (
   _sender: unknown,
   respond: (isDone: boolean) => void,
 ): void => {
-  if (isReturnMessage(message)) {
-    const restore = tab.leave;
-    restore?.();
-    respond(restore !== undefined);
-    return;
-  }
   if (!isRecord(message)) {
     return;
   }
-  if (message["type"] === "revoke" && message["pattern"] === hostPattern(location)) {
-    revoke();
-    respond(true);
-  } else if (message["type"] === "replace") {
-    respond(hasReplaced(message["search"]));
+  if (message["type"] === "revoke") {
+    if (message["pattern"] === hostPattern(location)) {
+      revoke();
+      respond(true);
+    } else if (isBroadPattern(message["pattern"])) {
+      void verifyAccessAfterRevoke(tab.lifetime);
+      respond(true);
+    }
+  } else if (message["type"] === "replace" || message["type"] === "return-to-site") {
+    respond(hasAcceptedCommand(message));
   }
 };

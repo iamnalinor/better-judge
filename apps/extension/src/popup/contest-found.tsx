@@ -33,13 +33,19 @@ const useRefusal = (page: FoundPage) => {
   useEffect(() => {
     const check = async (): Promise<void> => {
       try {
-        const waiting = await readIntents(browser);
-        setIsDenied(
-          waiting.some(
-            (item) =>
-              item.tabId === page.tabId && appSearch(item.address) === appSearch(page.address),
-          ),
+        const { waiting } = await readIntents(browser);
+        const denied = waiting.filter(
+          (item) =>
+            item.tabId === page.tabId &&
+            item.token === page.token &&
+            appSearch(item.address) === appSearch(page.address),
         );
+        await Promise.all(
+          denied.map(async ({ key }) => {
+            await browser.storage.session.remove(key);
+          }),
+        );
+        setIsDenied(denied.length > 0);
       } catch (error) {
         setIsDenied(safeDiagnostic(error));
       }
@@ -91,7 +97,7 @@ export const ContestFound = ({
   readonly page: FoundPage;
   readonly retry: () => void;
 }) => {
-  const { address, name, tabId, isReplaced } = page;
+  const { address, name, isReplaced } = page;
   const run = useBrowserOperation();
   const access = useHostAccess(address.instance);
   if (access === "checking") {
@@ -120,7 +126,11 @@ export const ContestFound = ({
       <Button
         className="w-full"
         onClick={async () => {
-          await run("open-app", isReplaced ? returnToSite(tabId) : askToReplaceTab(page));
+          if (isReplaced) {
+            await run("return-to-site", returnToSite(page));
+          } else {
+            await run("open-app", askToReplaceTab(page));
+          }
         }}
         variant={isReplaced ? "secondary" : "primary"}
       >

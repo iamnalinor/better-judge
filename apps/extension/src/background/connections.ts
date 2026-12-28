@@ -1,18 +1,17 @@
-import { safeDiagnostic } from "@better-judge/transport-ext";
-
-import type { TabTarget } from "../domain/messages.ts";
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
+import { detectPage } from "../detect-page.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 import { checkInjection } from "../injection-result.ts";
-import { detectContest } from "../popup/active-contest.ts";
 import {
+  approvalKey,
+  disableAutoIntent,
   type Intent,
-  INTENT_TTL_MS,
   type IntentStorage,
   readIntents,
 } from "../storage/connection-intent.ts";
+import { sendTabCommand } from "../tab-command.ts";
 import { hasAccess, type OpenTabsApi, PAGE_FILE } from "./open-tabs.ts";
 
 export type ConnectionApi = OpenTabsApi &
@@ -23,83 +22,161 @@ export type ConnectionApi = OpenTabsApi &
     };
   };
 
-export const replaceInTab = async (
-  api: OpenTabsApi,
-  { tabId, documentId, search }: TabTarget & { search: string },
-): Promise<void> => {
-  const options = documentId === undefined ? {} : { documentId };
-  const result = await api.tabs.sendMessage(tabId, { type: "replace", search }, options);
-  if (result !== true) {
-    throw new Error(`tabs.sendMessage(replace): ${String(result)}`);
-  }
+const isSameTarget = (a: Intent, b: Intent) =>
+  a.tabId === b.tabId &&
+  a.token === b.token &&
+  a.documentId === b.documentId &&
+  appSearch(a.address) === appSearch(b.address);
+
+const isCurrent = async (api: ConnectionApi, intent: Intent): Promise<boolean> => {
+  const { waiting, approved } = await readIntents(api);
+  return (
+    waiting.some(({ key }) => key === intent.key) &&
+    approved.has(intent.key) &&
+    intent.expiresAt > Date.now()
+  );
 };
 
 /** Recheck the whole server path and contest. A new page on the same origin is not enough. */
-const hasConnected = async (
-  api: ConnectionApi,
-  { address, tabId, documentId }: Intent,
-): Promise<boolean> => {
+const inspect = async (api: ConnectionApi, { address, tabId, documentId, token }: Intent) => {
+  if (!(await hasAccess(api, hostPattern(address.instance)))) {
+    throw new Error("Missing host permission");
+  }
   const { url = "" } = await api.tabs.get(tabId);
   if (URL.parse(url)?.origin !== address.instance.origin) {
-    return false;
+    throw new Error("The inspected tab is no longer open");
   }
-  const current = await detectContest(api, tabId);
-  const search = appSearch(address);
+  const current = await detectPage(api, tabId);
   if (
-    current === undefined ||
-    appSearch(current.address) !== search ||
+    current.kind !== "contest" ||
+    current.token !== token ||
+    appSearch(current.address) !== appSearch(address) ||
     (documentId !== undefined && current.documentId !== documentId)
   ) {
-    return false;
+    throw new Error("The inspected contest is no longer open");
   }
-  // A grant can be newer than the page. Wait for this listener only.
-  checkInjection(await api.scripting.executeScript({ files: [PAGE_FILE], target: { tabId } }));
-  await replaceInTab(api, { ...current, search });
-  return true;
+  return current;
 };
 
-/** A grant, a write and an explicit popup request may arrive in any order. */
-export const createConnections = (api: ConnectionApi, report: (error: unknown) => void) => {
-  type Receipt = { readonly expires: number; readonly error?: string };
-  const receipts = new Map<string, Receipt>();
-  const process = async (intent: Intent & { key: string }, opened: Set<string>): Promise<void> => {
-    const { address, key, tabId } = intent;
-    const target = JSON.stringify([tabId, intent.documentId, appSearch(address)]);
-    const expires = Date.now() + INTENT_TTL_MS;
-    try {
-      if (!(await hasAccess(api, hostPattern(address.instance)))) {
-        return;
-      }
-      await api.storage.session.remove(key);
-      if (!opened.has(target) && !(await hasConnected(api, intent))) {
-        receipts.set(key, { expires, error: "The inspected contest is no longer open" });
-        return;
-      }
-      opened.add(target);
-      receipts.set(key, { expires });
-    } catch (error) {
-      receipts.set(key, { expires, error: safeDiagnostic(error) });
-      report(error);
-    }
+const connect = async (api: ConnectionApi, intent: Intent): Promise<void> => {
+  const { address, tabId, expiresAt, key } = intent;
+  await api.storage.session.set({ [approvalKey(key)]: expiresAt });
+  const current = await inspect(api, intent);
+  if (!(await isCurrent(api, intent))) {
+    throw new Error("Connection cancelled");
+  }
+  const target = {
+    tabId,
+    ...(current.documentId !== undefined && { documentIds: [current.documentId] }),
   };
+  checkInjection(await api.scripting.executeScript({ files: [PAGE_FILE], target }));
+  if (!(await hasAccess(api, hostPattern(address.instance))) || !(await isCurrent(api, intent))) {
+    throw new Error("Connection cancelled");
+  }
+  await sendTabCommand(api, current, { type: "replace", requestId: key, expiresAt });
+};
 
-  return async (requestId?: string): Promise<void> => {
-    for (const [key, receipt] of receipts) {
-      if (receipt.expires <= Date.now()) {
-        receipts.delete(key);
+const deliver = async (api: ConnectionApi, intent: Intent): Promise<void> => {
+  const { key, expiresAt } = intent;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Connection expired"));
+    }, expiresAt - Date.now());
+  });
+  try {
+    await Promise.race([connect(api, intent), deadline]);
+    const { waiting } = await readIntents(api);
+    const receipts = waiting
+      .filter((item) => isSameTarget(item, intent) && item.expiresAt <= expiresAt)
+      .map((item) => [item.key, { done: true, expiresAt: item.expiresAt }] as const);
+    await api.storage.session.set(Object.fromEntries(receipts));
+  } catch (error) {
+    await api.storage.session.remove(key);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    await api.storage.session.remove(approvalKey(key));
+  }
+};
+
+/** A grant has no request id. Only the newest prompt in the active tab may act without its popup. */
+const granted = async (
+  api: ConnectionApi,
+  waiting: readonly Intent[],
+  isMatch: (item: Intent) => boolean,
+): Promise<Intent | undefined> => {
+  const [active] = await api.tabs.query({ active: true, lastFocusedWindow: true });
+  const candidates = waiting.filter(({ tabId }) => tabId === active?.id);
+  const [latest] = candidates.toSorted((a, b) => b.expiresAt - a.expiresAt);
+  if (latest === undefined) {
+    await Promise.all(
+      waiting
+        .filter((item) => isMatch(item))
+        .map(async (item) => {
+          if (await hasAccess(api, hostPattern(item.address.instance))) {
+            await disableAutoIntent(api, item);
+          }
+        }),
+    );
+    return undefined;
+  }
+  if (!isMatch(latest) || !(await hasAccess(api, hostPattern(latest.address.instance)))) {
+    return undefined;
+  }
+  const pattern = hostPattern(latest.address.instance);
+  const others = waiting.filter(
+    (item) => !isSameTarget(latest, item) && hostPattern(item.address.instance) === pattern,
+  );
+  if (others.some((item) => item.expiresAt >= latest.expiresAt)) {
+    return undefined;
+  }
+  await Promise.all(
+    others.map(async ({ key }) => {
+      await api.storage.session.remove(key);
+    }),
+  );
+  return latest;
+};
+
+/** Each request waits for its own document, never for a different tab or the settings queue. */
+export const createConnections = (
+  api: ConnectionApi,
+  report?: (tabId: number, error: unknown) => void,
+) => {
+  type Request = ((item: Intent) => boolean) | string;
+  const running = new Map<string, Promise<void>>();
+  const find = async (request: Request): Promise<Intent | undefined> => {
+    const { waiting, completed, approved } = await readIntents(api);
+    if (typeof request === "string") {
+      const current = waiting.find(({ key }) => key === request);
+      if (current === undefined && !completed.has(request)) {
+        throw new Error("storage.session: connection-intent missing");
       }
+      return current;
     }
-    const opened = new Set<string>();
-    const intents = await readIntents(api);
-    for (const intent of intents) {
-      await process(intent, opened);
-    }
-    if (requestId === undefined) {
+    const candidates = waiting.filter(
+      (item) => item.manualOnly !== true && !running.has(item.key) && !approved.has(item.key),
+    );
+    return candidates.length === 0 ? undefined : await granted(api, candidates, request);
+  };
+  return async (request: Request): Promise<void> => {
+    const intent = await find(request);
+    if (intent === undefined) {
       return;
     }
-    const receipt = receipts.get(requestId);
-    if (receipt === undefined || receipt.error !== undefined) {
-      throw new Error(receipt?.error ?? "storage.session: connection-intent missing");
+    const { key } = intent;
+    const task = running.get(key) ?? deliver(api, intent);
+    running.set(key, task);
+    try {
+      await task;
+    } catch (error) {
+      if (typeof request === "string") {
+        throw error;
+      }
+      report?.(intent.tabId, error);
+    } finally {
+      running.delete(key);
     }
   };
 };

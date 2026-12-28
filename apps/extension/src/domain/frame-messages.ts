@@ -1,4 +1,4 @@
-import { isRoute } from "./app-route.ts";
+import { publicRoute } from "./app-route.ts";
 import { isRecord } from "./messages.ts";
 
 /**
@@ -13,9 +13,6 @@ export type AppMessage =
 
 /** Scripts on the site share window.parent with us. Only allow navigation here, never privileged actions. */
 export type PageMessage = { readonly type: "better-judge:go"; readonly route: string };
-
-const isValidRoute = (route: unknown): route is string =>
-  typeof route === "string" && isRoute(route);
 
 export const parseAppMessage = (message: unknown): AppMessage | undefined => {
   if (!isRecord(message)) {
@@ -33,7 +30,8 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
         : undefined;
     }
     case "better-judge:route": {
-      return isValidRoute(route) ? { type, isNew: isNew === true, route } : undefined;
+      const clean = typeof route === "string" ? publicRoute(route) : undefined;
+      return clean === undefined ? undefined : { type, isNew: isNew === true, route: clean };
     }
     default: {
       return undefined;
@@ -41,7 +39,14 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
   }
 };
 
-export const parsePageMessage = (message: unknown): PageMessage | undefined =>
-  isRecord(message) && message["type"] === "better-judge:go" && isValidRoute(message["route"])
-    ? { type: "better-judge:go", route: message["route"] }
-    : undefined;
+export const parsePageMessage = (message: unknown): PageMessage | undefined => {
+  if (
+    !isRecord(message) ||
+    message["type"] !== "better-judge:go" ||
+    typeof message["route"] !== "string"
+  ) {
+    return undefined;
+  }
+  const route = publicRoute(message["route"]);
+  return route === undefined ? undefined : { type: "better-judge:go", route };
+};

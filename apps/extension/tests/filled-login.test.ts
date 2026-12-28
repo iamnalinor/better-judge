@@ -49,7 +49,6 @@ test("only the inserted frame can take the form, once, for this contest", () => 
   const message = { type: "take-login", search, nonce: "frame" };
   expect(handover.answer(message)).toBeUndefined();
   handover.identify("frame");
-  handover.identify("other");
   expect(handover.answer({ ...message, nonce: "other" })).toBeUndefined();
   expect(handover.answer({ ...message, search: "?contest=8" })).toBeUndefined();
   expect(handover.answer(message)).toEqual(LOGIN);
@@ -60,10 +59,52 @@ test("only the inserted frame can take the form, once, for this contest", () => 
   expect(aborted.answer(message)).toBeUndefined();
 });
 
+test.each([true, false])(
+  "only the first document can collect credentials (collected: %s)",
+  (hasCollected) => {
+    const search = appSearch(address);
+    const handover = createHandover(search, LOGIN);
+    const first = { type: "take-login", search, nonce: "first" };
+    const reload = { ...first, nonce: "reload" };
+    handover.identify(first.nonce);
+    if (hasCollected) {
+      handover.answer(first);
+    }
+    handover.identify(reload.nonce);
+    expect(handover.answer(first)).toBeUndefined();
+    expect(handover.answer(reload)).toBe(true);
+    expect(handover.answer(reload)).toBeUndefined();
+  },
+);
+
 test("the popup and a top-level app cannot collect credentials", async () => {
   const { api, sent } = start([PATTERN]);
   const message = { type: "take-login", nonce: "frame", search: appSearch(address) };
   expect(await send(api, message, { tab: TAB, frameId: 1 })).toBe("ignored");
   expect(await send(api, message, { ...frame, tab: TAB, frameId: 0 })).toBe("ignored");
   expect(sent).toEqual([]);
+});
+
+test("an empty form still requires the nonce of the inserted frame", () => {
+  const search = appSearch(address);
+  const handover = createHandover(search);
+  handover.identify("ours");
+  const request = { type: "take-login", nonce: "other", search };
+  expect(handover.answer(request)).toBeUndefined();
+  expect(handover.answer({ ...request, nonce: "ours" })).toBe(true);
+});
+
+test("roles and the exact participant path are checked before embedding", async () => {
+  const { api } = start([PATTERN]);
+  const embed = { type: "embed", search: appSearch(address) };
+  expect(await send(api, embed, { tab: TAB })).toBe("ignored");
+  expect(
+    await send(api, embed, {
+      ...frame,
+      tab: { ...TAB, url: TAB.url.replace("/cgi-bin/", "/other/") },
+    }),
+  ).toEqual([[false]]);
+  expect(
+    await send(api, { type: "finish-connection", requestId: "stale" }, { ...frame, tab: TAB }),
+  ).toBe("ignored");
 });

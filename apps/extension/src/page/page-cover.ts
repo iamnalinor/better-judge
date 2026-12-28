@@ -1,3 +1,5 @@
+import { pageState } from "./document-state.ts";
+
 export const APP_TAG = "better-judge-app";
 
 const properties = ["visibility", "overflow-x", "overflow-y"] as const;
@@ -56,10 +58,10 @@ export const originalTitle = (page: Document): string =>
 
 /** After a reload the closed shadow root belongs to the old, unreachable extension context. */
 export const uncoverPage = (): void => {
-  const host = document.querySelector<HTMLElement>(APP_TAG);
+  const host = pageState.host ?? document.querySelector<HTMLElement>(APP_TAG);
   if (host !== null) {
     clearLegacyCover();
-    document.title = originalTitle(document);
+    document.title = host.dataset["title"] ?? document.title;
     host.remove();
     document.querySelector("link[data-better-judge-icon]")?.remove();
   }
@@ -89,22 +91,33 @@ const preventRefresh = (signal: AbortSignal): void => {
 /** One deadline from the first hidden paint through permission checks, parsing and React commit. */
 export const coverPage = () => {
   const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const restore = (): void => {
     if (controller.signal.aborted) {
       return;
     }
 
     clearTimeout(timer);
+    timer = undefined;
     uncoverPage();
     controller.abort();
   };
-  const timer = setTimeout(restore, 10_000);
+  const arm = (): void => {
+    if (controller.signal.aborted) {
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(restore, 10_000);
+  };
+  arm();
   preventRefresh(controller.signal);
   hidePage();
   return {
     signal: controller.signal,
+    arm,
     ready: () => {
       clearTimeout(timer);
+      timer = undefined;
     },
     restore,
   };

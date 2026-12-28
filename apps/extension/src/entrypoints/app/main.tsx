@@ -17,10 +17,12 @@ import {
   notifyPage,
   takeFilledLogin,
 } from "../../app/embedding.ts";
-import { parseAppAddress } from "../../domain/app-address.ts";
+import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
 import { THEME_KEY } from "../../domain/app-keys.ts";
+import { publicRoute } from "../../domain/app-route.ts";
 import { askBackground } from "../../domain/ask-background.ts";
-import { diagnostic, reportFailure } from "../../domain/diagnostic.ts";
+import { diagnostic } from "../../domain/diagnostic.ts";
+import { reportStartupError } from "../../startup-error.ts";
 import { openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
 import { createMemoryStorage } from "../../storage/web-storage.ts";
@@ -31,6 +33,8 @@ if (container === null) {
 }
 
 const parsed = parseAppAddress(location.search);
+const search = parsed.kind === "ok" ? appSearch(parsed.address) : "";
+history.replaceState(null, "", location.pathname + search + (publicRoute(location.hash) ?? ""));
 
 const report = (failure: string | undefined): void => {
   diagnostics.render(
@@ -38,23 +42,29 @@ const report = (failure: string | undefined): void => {
   );
 };
 
-const fail = (error?: unknown): void => {
+const fail = (error?: unknown, operation = "app.html"): void => {
   if (isEmbedded && parsed.kind === "ok") {
+    if (error !== undefined) {
+      void reportStartupError(operation, error);
+    }
     notifyPage(parsed.address, "better-judge:failed");
   }
   if (error === undefined) {
     return;
   }
 
-  reportFailure("app.html", error);
   if (!isEmbedded) {
-    report(diagnostic("app.html", error));
+    report(diagnostic(operation, error));
   }
 };
 const outlet = document.createElement("div");
 container.before(outlet);
 const diagnostics = createRoot(outlet);
-const root = createRoot(container, { onUncaughtError: fail });
+const root = createRoot(container, {
+  onUncaughtError: (error) => {
+    fail(error);
+  },
+});
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
   const local = await openAppStorage(browser, {
@@ -76,16 +86,26 @@ const installStorage = async (): Promise<void> => {
 const start = async (): Promise<void> => {
   let takeLogin = createOnce<Credentials>();
   if (isEmbedded) {
-    if (parsed.kind !== "ok" || !(await isFrameAllowed(parsed.address))) {
+    const filled =
+      parsed.kind === "ok" &&
+      (await isFrameAllowed(parsed.address)) &&
+      (await takeFilledLogin(parsed.address));
+    if (filled === false) {
+      // Any page can insert the app. That is not a failure of the extension to report.
       fail();
       root.render(<ForeignPage />);
       return;
     }
-    const [filled] = await Promise.all([takeFilledLogin(parsed.address), installStorage()]);
-    takeLogin = createOnce(filled);
-    connectToPage(parsed.address);
-  } else {
+    takeLogin = createOnce(filled === true ? undefined : filled);
+  }
+  try {
     await installStorage();
+  } catch (error) {
+    fail(error, "storage.local.get");
+    return;
+  }
+  if (isEmbedded && parsed.kind === "ok") {
+    connectToPage(parsed.address);
   }
   root.render(
     <StrictMode>

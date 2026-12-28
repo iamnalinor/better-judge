@@ -1,10 +1,20 @@
-import { isRoute } from "../domain/app-route.ts";
-import { isJudgeServer, parseContestId, parseEntryUrl } from "../domain/judge-address.ts";
-import { RETURN_HASH } from "../domain/original-page.ts";
+import { publicRoute } from "../domain/app-route.ts";
+import {
+  isJudgeServer,
+  judgeInstance,
+  parseContestId,
+  parseEntryUrl,
+} from "../domain/judge-address.ts";
+import { isRecord } from "../domain/messages.ts";
+import { RECOVER_HASH, RETURN_HASH } from "../domain/original-page.ts";
 
 const STAY_KEY = "better-judge:stay";
 /** Marks the entries of the tab history that show Better Judge. It outlives a reload. */
 export const APP_STATE = "better-judge";
+
+export const isAppEntry = (state: unknown): boolean =>
+  state === APP_STATE ||
+  (isRecord(state) && state["app"] === APP_STATE && typeof state["opening"] === "string");
 
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type PageHistory = Pick<History, "pushState" | "replaceState" | "state">;
@@ -27,7 +37,7 @@ export const forgetStay = (memory: Pick<Storage, "removeItem">): void => {
   }
 };
 
-const hasStayed = (memory: Memory): boolean => {
+export const hasStayed = (memory: Memory): boolean => {
   try {
     return memory.getItem(STAY_KEY) !== null;
   } catch {
@@ -39,13 +49,25 @@ const hasStayed = (memory: Memory): boolean => {
 Shows the route of the app in the address of the judge page. The parameters of the judge go away: the
 route has the contest number.
 */
-export const writeRoute = (history: PageHistory, address: string, isNew: boolean): void => {
-  history[isNew ? "pushState" : "replaceState"](APP_STATE, "", address);
+export const writeRoute = (
+  history: PageHistory,
+  address: string,
+  {
+    opening,
+    isInitial = false,
+    isNew = false,
+  }: { opening: string; isInitial?: boolean; isNew?: boolean },
+): void => {
+  history[isNew ? "pushState" : "replaceState"](
+    { app: APP_STATE, opening, initial: isInitial },
+    "",
+    address,
+  );
 };
 
 const isContestAddress = ({ hash, searchParams }: URL): boolean =>
   !searchParams.has("SID") &&
-  (isRoute(hash) ||
+  (publicRoute(hash) !== undefined ||
     (hash === "" && parseContestId(searchParams.get("contest_id") ?? "") !== undefined));
 
 /**
@@ -69,16 +91,30 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
   const url = new URL(href);
   if (
     !isJudgeServer(url) ||
-    parseEntryUrl(`${url.origin}${url.pathname}`) === undefined ||
-    url.hash === RETURN_HASH ||
+    judgeInstance(url) === undefined ||
+    [RETURN_HASH, RECOVER_HASH].includes(url.hash) ||
     hasStayed(memory)
   ) {
     return "site";
   }
-  if (history.state === APP_STATE) {
+  const isClient = parseEntryUrl(url.origin + url.pathname) !== undefined;
+  if (isAppEntry(history.state) && (isClient || /\/new-register(?:\.cgi)?$/u.test(url.pathname))) {
     return "app";
   }
-  return isContestAddress(url) ? "sign-in" : "site";
+  return isClient && isContestAddress(url) ? "sign-in" : "site";
+};
+
+/** The mark in the address serves one load. A copied link must not carry it. */
+export const clearReturnMark = (url: URL): void => {
+  if (
+    (url.hash !== RETURN_HASH && url.hash !== RECOVER_HASH) ||
+    (url.pathname !== "/" && parseEntryUrl(`${url.origin}${url.pathname}`) === undefined)
+  ) {
+    return;
+  }
+  const id = parseContestId(url.searchParams.get("contest_id") ?? "");
+  const nextState: unknown = isAppEntry(history.state) ? null : history.state;
+  history.replaceState(nextState, "", url.pathname + (id === undefined ? "" : `?contest_id=${id}`));
 };
 
 /** Only a confirmed participant document can record a preference for the original site. */
@@ -86,9 +122,9 @@ export const noteSiteVisit = (url: URL, memory: Memory): void => {
   if (parseEntryUrl(`${url.origin}${url.pathname}`) === undefined) {
     return;
   }
-  if (url.hash === RETURN_HASH) {
-    history.replaceState(history.state, "", `${url.pathname}${url.search}`);
-  } else if (!url.searchParams.has("SID")) {
+  clearReturnMark(url);
+  const isReturn = url.hash === RETURN_HASH;
+  if (url.hash === RECOVER_HASH || (!isReturn && !url.searchParams.has("SID"))) {
     return;
   }
   rememberStay(memory);

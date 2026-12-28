@@ -130,9 +130,13 @@ describe("page report", () => {
   test("keeps only checked addresses", () => {
     const search = query({ server: "https://judge.example/cgi-bin/new-client", contest: "17" });
     expect(
-      parsePageReport({ kind: "contest", isReplaced: true, search, name: "Graphs" }, 4),
+      parsePageReport(
+        { kind: "contest", token: "doc", isReplaced: true, search, name: "Graphs" },
+        4,
+      ),
     ).toEqual({
       kind: "contest",
+      token: "doc",
       address: { instance: judge, contestId: "17" },
       isReplaced: true,
       name: "Graphs",
@@ -150,7 +154,7 @@ describe("page report", () => {
     null,
     undefined,
     "?contest=1",
-    { kind: "contest", search: "?server=evil", name: "" },
+    { kind: "contest", token: "doc", search: "?server=evil", name: "" },
     { kind: "jury", url: "javascript:alert(1)" },
     { kind: "system" },
   ])("%j is not eJudge", (report) => {

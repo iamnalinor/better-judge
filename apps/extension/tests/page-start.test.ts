@@ -5,6 +5,7 @@ import { appSearch } from "../src/domain/app-address.ts";
 import { hostPattern } from "../src/domain/judge-address.ts";
 import * as original from "../src/domain/original-page.ts";
 import page from "../src/entrypoints/page.ts";
+import { pageState } from "../src/page/document-state.ts";
 import { handleTabMessage } from "../src/page/judge-tab.ts";
 import { APP_STATE } from "../src/page/view.ts";
 
@@ -12,8 +13,12 @@ const { get } = vi.hoisted(() => ({ get: vi.fn<() => Promise<Record<string, unkn
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
-    runtime: { getURL: () => "about:blank", onMessage: { addListener: vi.fn() } },
-    storage: { local: { get, onChanged: { addListener: vi.fn() } } },
+    runtime: {
+      sendMessage: vi.fn().mockResolvedValue(true),
+      getURL: () => "about:blank",
+      onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+    storage: { local: { get, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } },
   },
 }));
 
@@ -63,11 +68,16 @@ test("a late injection on grant keeps the short address until the popup replaces
     contestId: "7",
   });
   const reply = vi.fn();
-  handleTabMessage({ type: "replace", search }, {}, reply);
+  handleTabMessage({ type: "replace", token: pageState.token, search }, {}, reply);
   expect(reply).toHaveBeenCalledWith(true);
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
   await vi.advanceTimersByTimeAsync(10_000);
+  expect(replace).toHaveBeenCalledExactlyOnceWith(
+    `${location.origin}/new-client?contest_id=7#better-judge-recover`,
+  );
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
 });
@@ -91,10 +101,111 @@ test("reinjection replaces the previous extension's frame but preserves a live o
   await page.main();
   expect(document.querySelector("better-judge-app")).toBe(live);
   const respond = vi.fn<(isDone: boolean) => void>();
-  handleTabMessage({ type: "return-to-site" }, {}, respond);
+  handleTabMessage(
+    {
+      type: "return-to-site",
+      token: pageState.token,
+      search: appSearch({
+        instance: { origin: location.origin, entryPath: "/new-client" },
+        contestId: "7",
+      }),
+    },
+    {},
+    respond,
+  );
   expect(respond).toHaveBeenCalledWith(true);
   expect(document.title).toBe("Original");
   expect(document.documentElement.style.visibility).toBe("");
   expect(document.documentElement.style.overflow).toBe("");
   expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+test("the deadline can restore a short URL even before the document finishes parsing", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+  history.replaceState(APP_STATE, "", "/new-client#/contests/7");
+  document.body.textContent = "Invalid contest";
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
+  await page.main();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(replace).toHaveBeenCalledExactlyOnceWith(
+    `${location.origin}/new-client?contest_id=7#better-judge-recover`,
+  );
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+const hasBanner = () => document.querySelector("better-judge-banner") !== null;
+
+test("access granted again after a revocation revives the same document", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  get.mockResolvedValue({});
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  document.body.innerHTML =
+    '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
+  await page.main();
+  await vi.waitFor(() => {
+    expect(hasBanner()).toBe(true);
+  });
+  handleTabMessage({ type: "revoke", pattern: hostPattern(location) }, {}, vi.fn());
+  expect(hasBanner()).toBe(false);
+  await page.main();
+  await vi.waitFor(() => {
+    expect(hasBanner()).toBe(true);
+  });
+  const search = appSearch({
+    instance: { origin: location.origin, entryPath: "/new-client" },
+    contestId: "7",
+  });
+  const reply = vi.fn();
+  handleTabMessage({ type: "replace", token: pageState.token, search }, {}, reply);
+  expect(reply).toHaveBeenCalledWith(true);
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  handleTabMessage({ type: "return-to-site", token: pageState.token, search }, {}, reply);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+test("the mark of a return to the front page leaves the address", async () => {
+  get.mockResolvedValue({});
+  history.replaceState(null, "", "/#better-judge-return");
+  document.body.textContent = "Contests";
+  await page.main();
+  await vi.waitFor(() => {
+    expect(location.href).toBe(`${location.origin}/`);
+  });
+  expect(sessionStorage).toHaveLength(0);
+});
+
+test("first load of a short URL recovers after timeout before parsing finishes", async () => {
+  vi.useFakeTimers();
+  get.mockResolvedValue({ "auto-open": { [hostPattern(location)]: true } });
+  vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+  history.replaceState(null, "", "/new-client#/contests/7");
+  document.body.textContent = "Invalid contest";
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
+  await page.main();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(replace).toHaveBeenCalledExactlyOnceWith(
+    `${location.origin}/new-client?contest_id=7#better-judge-recover`,
+  );
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+test("return mark cleanup leaves unrelated pages and their history state untouched", async () => {
+  get.mockResolvedValue({});
+  const siteState = { chapter: 17 };
+  history.replaceState(siteState, "", "/article?lang=ru&chapter=17#better-judge-return");
+  document.body.textContent = "Article";
+  await page.main();
+  await vi.waitFor(() => {
+    expect(location.pathname + location.search + location.hash).toBe(
+      "/article?lang=ru&chapter=17#better-judge-return",
+    );
+  });
+  expect(history.state).toEqual(siteState);
 });
