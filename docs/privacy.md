@@ -18,9 +18,11 @@ _Действует с 28 декабря 2026 года. [English version](#priva
 
 ## Что хранится в браузере
 
+После успешного входа по кнопке «Войти» во встроенном приложении на защищённой странице расширение предлагает Chrome сохранить или обновить пароль для адреса сервера eJudge и подтверждённого логина. Решение о показе запроса принимает браузер. Расширение не запрашивает сохранённые пароли для автоматического входа. Если браузер не поддерживает эту функцию или запрещает сохранение, вход по-прежнему работает.
+
 Менеджер паролей браузера может отдельно сохранить пароль для страницы расширения и предложить его на другом сервере. Перед входом проверь адрес сервера.
 
-- Пароль живёт только в памяти браузера и исчезает после закрытия или перезагрузки вкладки. Расширение никогда не сохраняет пароль, в том числе взятый из формы сайта.
+- Расширение никогда не сохраняет пароль, в том числе взятый из формы сайта.
 - Чтобы восстановить вход после перезагрузки страницы и перезапуска браузера, расширение хранит в `storage.local` по адресу сервера и пути программы зашифрованную запись. В неё входят адрес и путь, ID участника, логин, отображаемое имя, `SID` и `EJSID`. Неизвлекаемый ключ AES-GCM хранится отдельно в IndexedDB расширения до очистки данных или удаления расширения. Запись заменяется при следующем входе и удаляется при выходе, отзыве доступа или отклонении истёкшей сессии сервером. На общем компьютере выходи из аккаунта после работы.
 - В локальном хранилище расширения (`storage.local`) сохраняются черновики решений, твои локальные тесты (входные данные и ожидаемые ответы), параметры локальной компиляции, последняя открытая задача, тема и настройки интерфейса. Ключи черновиков, тестов, параметров компиляции и последней задачи содержат адрес сервера, путь, номер контеста и ID участника. Эти данные остаются в профиле браузера, пока ты не очистишь данные расширения или не удалишь его — учитывай это на общем компьютере.
 - Отметка последней просмотренной посылки (с привязкой к серверу, контесту и ID участника) во фрейме хранится в памяти до перезагрузки. В отдельной вкладке приложения она хранится в `sessionStorage` до закрытия вкладки.
@@ -66,9 +68,11 @@ On `contest.solutions` the extension also reads the HSE course pages of the same
 
 ## What is stored in the browser
 
+After you press Sign in and the server accepts your credentials in the embedded app on a secure page, the extension asks Chrome to save or update the password for the eJudge origin and the confirmed login. Chrome decides whether to show a prompt. The extension does not request saved passwords for automatic sign-in. Sign-in still works if the browser lacks this feature or blocks saving.
+
 The browser password manager may separately save a password for the extension page and suggest it on another server. Check the server address before signing in.
 
-- The password stays in the memory of the browser and disappears when you close or reload the tab. The extension never saves passwords, including those taken from the sign-in form of the site.
+- The extension never saves passwords, including those taken from the sign-in form of the site.
 - To restore sign-in across reloads and browser restarts, the extension uses the server origin and entry path as a key in `storage.local`. The encrypted record contains that origin and path, participant ID, login, display name, `SID` and `EJSID`. A separate non-extractable AES-GCM key stays in extension IndexedDB until you clear extension data or uninstall. Signing in again replaces the record. Signing out, revoking access, or a server rejection of an expired session removes it. Sign out after use on shared computers.
 - In the extension's local storage (`storage.local`), we keep solution drafts, your custom local tests (inputs and expected outputs), local compiler settings, the last opened problem, the theme and interface settings. The keys for drafts, custom tests, compiler settings and the last opened problem include the server address, path, contest number and participant ID. This data stays in your browser profile until you clear extension data or remove the extension—keep this in mind on a shared computer.
 - A mark of the latest seen submission (keyed by server, contest and participant ID) stays in memory until the frame reloads. In a separate app tab it stays in `sessionStorage` until you close the tab.

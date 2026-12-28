@@ -16,6 +16,7 @@ import {
   notifyPage,
   takeFilledLogin,
 } from "../../app/embedding.ts";
+import { writer } from "../../app/password-offer.ts";
 import { isAllSaved } from "../../app/unsaved.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
 import { accountStorageKey, THEME_KEY } from "../../domain/app-keys.ts";
@@ -34,7 +35,6 @@ if (container === null) {
   throw new Error("Root container #root not found");
 }
 
-const writer = crypto.randomUUID();
 const parsed = parseAppAddress(location.search);
 const search = parsed.kind === "ok" ? appSearch(parsed.address) : "";
 history.replaceState(null, "", location.pathname + search + (publicRoute(location.hash) ?? ""));

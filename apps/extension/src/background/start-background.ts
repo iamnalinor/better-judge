@@ -3,7 +3,7 @@ import type { ExtensionApi } from "@better-judge/transport-ext";
 import { forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
-import { type Answer, parseMessage } from "../domain/messages.ts";
+import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
 import { forgetSavedAccounts } from "../domain/saved-accounts.ts";
 import { cancelIntents, hasNewIntent, readIntents } from "../storage/connection-intent.ts";
 import { accountRequest } from "./account-vault.ts";
@@ -27,6 +27,7 @@ import {
   recordFirstSignIn,
   syncAccessMode,
 } from "./page-settings.ts";
+import { hasRelayedPassword } from "./password-offer.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = {
@@ -210,6 +211,10 @@ const bindMessages = (
     }
     if (message === "take-background-error" && sender.url === popup) {
       void reply(respond, "tabs.query", errors.take());
+      return true;
+    }
+    if (isRecord(message) && message["type"] === "offer-password") {
+      void reply(respond, "offer-password", hasRelayedPassword(api, sender, message));
       return true;
     }
     const parsed = parseMessage(message);

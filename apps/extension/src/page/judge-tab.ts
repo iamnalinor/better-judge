@@ -15,6 +15,7 @@ import { hasJudgeMarkup, pageParticipant, readAppPage, readJudgePage } from "./j
 import { createHandover } from "./login-handover.ts";
 import { coverPage, type PageCover } from "./page-cover.ts";
 import { readPageSettings } from "./page-settings.ts";
+import { hasOfferedPassword } from "./password-offer.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
 import { tabMemory } from "./tab-memory.ts";
@@ -281,10 +282,14 @@ export const handleTabMessage = (
   if (!isRecord(message)) {
     return undefined;
   }
-  if (message["type"] === "revoke") {
+  if (message["type"] === "offer-password" || message["type"] === "revoke") {
     const { lifetime } = tab;
     const check = async (): Promise<void> => {
-      respond(!(await hasPageAccess(lifetime)));
+      respond(
+        message["type"] === "revoke"
+          ? !(await hasPageAccess(lifetime))
+          : await hasOfferedPassword(message),
+      );
     };
     void check();
     return true;

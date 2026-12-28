@@ -16,8 +16,9 @@ import { hostPattern } from "../domain/judge-address.ts";
 import { accountMirror, refreshAccount } from "../storage/account-mirror.ts";
 import { bindAccountStorage } from "./account-sync.ts";
 import { reportAppFailure } from "./diagnostics.tsx";
-import { extensionApi } from "./embedding.ts";
+import { extensionApi, isEmbedded } from "./embedding.ts";
 import { onFirstSignIn } from "./first-sign-in.ts";
+import { passwordOffers } from "./password-offer.ts";
 
 /** Set by `wxt.config.ts`, and only in the test build. */
 declare const COURSE_TEST_ORIGIN: string | undefined;
@@ -28,6 +29,17 @@ const testOrigin = typeof COURSE_TEST_ORIGIN === "undefined" ? undefined : COURS
 export type CoursePages = Pick<HseAdapter, "refreshGroup" | "subscribe"> & {
   readonly stream: ReturnType<HseAdapter["stream"]> | undefined;
 };
+
+const checkedSnapshots = (
+  saved: ReturnType<typeof createWebStorageAccountStore>,
+  instance: InstanceRef,
+) => ({
+  ...saved,
+  isCurrent: async (snapshot: ReturnType<typeof saved.load>) => {
+    await refreshAccount(localStorage);
+    return JSON.stringify(snapshot) === JSON.stringify(saved.load(instance));
+  },
+});
 
 /**
 The background persists encrypted sessions. Only this app document holds its private mirror.
@@ -47,13 +59,7 @@ export const createJudgeApp = (
     storageKey: accountStorageKey(instance),
     storage: accountMirror(localStorage),
   });
-  const accountSnapshots = {
-    ...saved,
-    isCurrent: async (snapshot: ReturnType<typeof saved.load>) => {
-      await refreshAccount(localStorage);
-      return JSON.stringify(snapshot) === JSON.stringify(saved.load(instance));
-    },
-  };
+  const accountSnapshots = checkedSnapshots(saved, instance);
   const hse = createHseAdapter({
     ...(testOrigin !== undefined && { testOrigin }),
     deadlineStorage: {
@@ -67,7 +73,11 @@ export const createJudgeApp = (
     },
   });
   const runner = createRunner({ assetsBaseUrl: browser.runtime.getURL("/bj/runner/") });
-  const app = createContestApp({
+  const app: ContestApp = createContestApp({
+    ...(isEmbedded &&
+      location.protocol === "chrome-extension:" && {
+        credentials: passwordOffers(() => app.account?.getUser()?.login),
+      }),
     provider: withAdapters(createEjudgeProvider({ transport, accountSnapshots }), [
       {
         ...hse,
