@@ -28,7 +28,12 @@ vi.mock("@wxt-dev/browser", () => ({
         removeListener: (listener: Listener) => listeners.delete(listener),
       },
     },
-    storage: { local: { get: vi.fn().mockResolvedValue({}) } },
+    storage: {
+      local: {
+        get: vi.fn().mockResolvedValue({}),
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    },
   },
 }));
 
@@ -203,4 +208,69 @@ test("manual return waits for accepted writes with a deadline", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("sign-in form with mismatched action does not transfer credentials", async () => {
+  const { readSignInForm } = await import("../src/page/sign-in-form.ts");
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  document.body.innerHTML =
+    '<form method="post" action="/other/new-client"><input type="hidden" name="contest_id" value="7"><input name="login" value="alice"><input type="password" name="password" value="pw"></form>';
+  expect(readSignInForm(document, address)).toBeUndefined();
+  document.body.innerHTML =
+    '<form method="post" action="https://evil.example/new-client"><input type="hidden" name="contest_id" value="7"><input name="login" value="alice"><input type="password" name="password" value="pw"></form>';
+  expect(readSignInForm(document, address)).toBeUndefined();
+  document.body.innerHTML =
+    '<form method="post" action="/new-client"><input type="hidden" name="contest_id" value="7"><input name="login" value="alice"><input type="password" name="password" value="pw"></form>';
+  expect(readSignInForm(document, address)).toEqual({ login: "alice", password: "pw" });
+});
+
+test("title secrets including tokens and percent-encoded SID are not saved to tab memory", async () => {
+  const { readJudgePage } = await import("../src/page/judge-page.ts");
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  for (const title of [
+    "u [token=marker]: main",
+    "u [access_token=marker]: main",
+    "u [S%49D=marker]: main",
+  ]) {
+    sessionStorage.clear();
+    document.title = title;
+    const page = readJudgePage(document, location.href, sessionStorage);
+    expect(page?.name).toBe("");
+    expect(sessionStorage.getItem("better-judge:contest")).toBeNull();
+  }
+});
+
+test("a stale pageshow check-page-access response cannot revoke a revived script", async () => {
+  const { watchBanner } = await import("../src/page/judge-tab.ts");
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  watchBanner();
+  const staleCheck = Promise.withResolvers<boolean>();
+  hasFlushed.mockReturnValueOnce(staleCheck.promise);
+  globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  handleTabMessage(
+    { type: "revoke", pattern: `${location.protocol}//${location.hostname}/*` },
+    {},
+    vi.fn(),
+  );
+  watchBanner();
+  await offerApp(address);
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
+  staleCheck.resolve(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
+});
+
+test("re-sending the same requestId after manual return is ignored as already delivered", () => {
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  const reply = vi.fn<(isDone: boolean) => void>();
+  const req = { ...message, requestId: "req-once", expiresAt: Date.now() + 60_000 };
+  handleTabMessage(req, {}, reply);
+  expect(reply).toHaveBeenLastCalledWith(true);
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  handleTabMessage({ ...message, type: "return-to-site" }, {}, reply);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  handleTabMessage(req, {}, reply);
+  expect(reply).toHaveBeenLastCalledWith(true);
+  expect(document.querySelector("better-judge-app")).toBeNull();
 });

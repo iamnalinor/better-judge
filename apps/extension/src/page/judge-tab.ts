@@ -53,24 +53,59 @@ const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknow
     void offerApp(address);
   }
 };
+const isBroadPattern = (pattern: unknown): boolean =>
+  typeof pattern === "string" && (pattern === "<all_urls>" || pattern.includes("://*"));
+
+const isCurrentLifetime = (lifetime: AbortController, revision?: number): boolean =>
+  !lifetime.signal.aborted &&
+  tab.lifetime === lifetime &&
+  (revision === undefined || revision === tab.revision);
+
+const restoreOrOffer = async (): Promise<void> => {
+  if (hasStayed(tabMemory) && isReplaced()) {
+    tab.active?.restore();
+    return;
+  }
+  const page = readJudgePage(document, location.href, tabMemory);
+  if (page !== undefined && !isReplaced() && hasJudgeMarkup(document)) {
+    await offerApp(page.address);
+  }
+};
+
 const resume = async (): Promise<void> => {
-  tab.revision += 1;
+  const { lifetime } = tab;
+  const revision = (tab.revision += 1);
   document.querySelector(BANNER_TAG)?.remove();
   try {
-    if ((await browser.runtime.sendMessage("check-page-access")) !== true) {
+    const hasPermission = (await browser.runtime.sendMessage("check-page-access")) === true;
+    if (!isCurrentLifetime(lifetime, revision)) {
+      return;
+    }
+    if (!hasPermission) {
       revoke();
       return;
     }
-    if (hasStayed(tabMemory) && isReplaced()) {
-      tab.active?.restore();
-      return;
+    await restoreOrOffer();
+  } catch (error) {
+    if (isCurrentLifetime(lifetime)) {
+      revoke();
     }
-    const page = readJudgePage(document, location.href, tabMemory);
-    if (page !== undefined && !isReplaced() && hasJudgeMarkup(document)) {
-      await offerApp(page.address);
+    void reportStartupError("check-page-access", error);
+  }
+};
+
+const verifyAccessAfterRevoke = async (lifetime: AbortController): Promise<void> => {
+  try {
+    if (
+      (await browser.runtime.sendMessage("check-page-access")) !== true &&
+      isCurrentLifetime(lifetime)
+    ) {
+      revoke();
     }
   } catch (error) {
-    revoke();
+    if (isCurrentLifetime(lifetime)) {
+      revoke();
+    }
     void reportStartupError("check-page-access", error);
   }
 };
@@ -151,7 +186,7 @@ const openWithForm = (address: JudgeAddress): void => {
   const isMatching =
     !location.hash.startsWith("#/") || routeContestId(location.hash) === address.contestId;
   const filled =
-    isMatching && address.contestId !== undefined ? readSignInForm(document) : undefined;
+    isMatching && address.contestId !== undefined ? readSignInForm(document, address) : undefined;
   replaceWithApp(address, beginOpening(), filled);
 };
 
@@ -256,9 +291,14 @@ export const handleTabMessage = (
   if (!isRecord(message)) {
     return;
   }
-  if (message["type"] === "revoke" && message["pattern"] === hostPattern(location)) {
-    revoke();
-    respond(true);
+  if (message["type"] === "revoke") {
+    if (message["pattern"] === hostPattern(location)) {
+      revoke();
+      respond(true);
+    } else if (isBroadPattern(message["pattern"])) {
+      void verifyAccessAfterRevoke(tab.lifetime);
+      respond(true);
+    }
   } else if (message["type"] === "replace" || message["type"] === "return-to-site") {
     respond(hasAcceptedCommand(message));
   }

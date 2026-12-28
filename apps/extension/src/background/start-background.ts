@@ -1,15 +1,16 @@
-import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
+import type { ExtensionApi } from "@better-judge/transport-ext";
 
 import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
-import { hasNewIntent, readIntents } from "../storage/connection-intent.ts";
+import { cancelIntents, hasNewIntent, readIntents } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
+import { type BackgroundErrors, createBackgroundErrors } from "./background-errors.ts";
 import { type ConnectionApi, createConnections } from "./connections.ts";
-import { hasAccess, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
+import { hasAccess, isBroadPattern, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
@@ -35,6 +36,9 @@ export type BackgroundApi = ConnectionApi &
         (message: unknown, sender: Sender, respond: (answer: Answer) => void) => boolean
       >;
       readonly onStartup: Event<() => void>;
+    };
+    readonly tabs: ConnectionApi["tabs"] & {
+      readonly onRemoved?: Event<(tabId: number) => void>;
     };
     readonly storage: {
       readonly local: { readonly remove: (key: string) => Promise<void> };
@@ -116,6 +120,13 @@ const bindEvents = (
     }
   });
   api.permissions.onRemoved.addListener(({ origins = [] }) => {
+    const hasBroad = origins.some((pattern) => isBroadPattern(pattern));
+    void unattended(
+      cancelIntents(api, async ({ address }) => {
+        const pattern = hostPattern(address.instance);
+        return origins.includes(pattern) || (hasBroad && !(await hasAccess(api, pattern)));
+      }),
+    );
     // Never block removal on tab loads, settings or a connection in progress.
     for (const pattern of origins) {
       void unattended(revokeTabs(api, pattern));
@@ -143,35 +154,6 @@ const isSenderAllowed = (
   return (!requiresFrame || frameId > 0) && new URL(url).pathname === "/app.html";
 };
 
-const createErrors = (api: BackgroundApi) => {
-  let pending: string | undefined;
-  const errors = new Map<number, string>();
-  return {
-    report: (error: unknown) => {
-      pending = safeDiagnostic(error);
-    },
-    reportTab: (tabId: number, error: unknown) => {
-      errors.set(tabId, safeDiagnostic(error));
-    },
-    take: async (): Promise<Answer> => {
-      if (pending !== undefined) {
-        const error = pending;
-        pending = undefined;
-        return { error };
-      }
-      const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
-      const id = tab?.id;
-      if (id === undefined) {
-        return true;
-      }
-      const error = errors.get(id);
-      errors.delete(id);
-      return error === undefined ? true : { error };
-    },
-  };
-};
-
-type Errors = ReturnType<typeof createErrors>;
 type Respond = (answer: Answer) => void;
 
 const reply = async (
@@ -186,7 +168,11 @@ const reply = async (
   }
 };
 
-const hasRecordedFailure = (errors: Errors, sender: Sender, message: unknown): boolean => {
+const hasRecordedFailure = (
+  errors: BackgroundErrors,
+  sender: Sender,
+  message: unknown,
+): boolean => {
   if (
     isRecord(message) &&
     message["type"] === "startup-error" &&
@@ -202,7 +188,7 @@ const hasRecordedFailure = (errors: Errors, sender: Sender, message: unknown): b
 const bindMessages = (
   api: BackgroundApi,
   answer: ReturnType<typeof createAnswer>,
-  errors: Errors,
+  errors: BackgroundErrors,
 ): void => {
   const extensionUrl = api.runtime.getURL("/");
   const popup = api.runtime.getURL("/popup.html");
@@ -244,8 +230,11 @@ const bindMessages = (
 /** Attach listeners synchronously so the browser can wake the background for any event. */
 export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
   const enqueue = createQueue();
-  const errors = createErrors(api);
+  const errors = createBackgroundErrors(api);
   const { report } = errors;
+  api.tabs.onRemoved?.addListener((tabId) => {
+    errors.forgetTab(tabId);
+  });
   const finish = createConnections(api, errors.reportTab);
   bindEvents(api, enqueue, { finish, report });
   const answer = createAnswer(api, {
@@ -262,8 +251,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     changeSetting: async (change) => {
       const { pattern } = change;
       await enqueue(async () => {
-        const { origins = [] } = await api.permissions.getAll();
-        if (!origins.includes(pattern)) {
+        if (!(await hasAccess(api, pattern))) {
           throw new Error(`permissions.contains(${pattern}): false`);
         }
         if (change.type === "first-sign-in") {

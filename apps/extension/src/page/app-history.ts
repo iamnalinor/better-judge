@@ -10,28 +10,38 @@ const cleanup: { afterReturn?: AbortController } = {};
 const publicSite = (path: string, id: string | undefined, anchor = ""): string =>
   path + (id === undefined ? "" : `?contest_id=${id}`) + anchor;
 
+const isForeignContest = (
+  event: Event | undefined,
+  id: string | undefined,
+  targetId: string | undefined,
+): targetId is string =>
+  event !== undefined && id !== undefined && targetId !== undefined && targetId !== id;
+
 /** The original state belongs only to the initial entry. Never retain the site's private URL. */
-const rememberSite = (opening: string, lifetime?: AbortSignal) => {
+const rememberSite = (opening: string, clientPath: string, lifetime?: AbortSignal) => {
   cleanup.afterReturn?.abort();
   const { pathname, hash, search } = location;
   const anchor = /^#[\w-]+$/u.test(hash) ? hash : "";
   const state: unknown = isAppEntry(history.state) ? null : history.state;
   const id = parseContestId(new URLSearchParams(search).get("contest_id") ?? "");
-  const restore = (): void => {
+  const restore = (event?: Event): void => {
     const entry: unknown = history.state;
     if (!isRecord(entry) || entry["opening"] !== opening) {
       return;
     }
-    const current = id ?? routeContestId(location.hash);
-    if (entry["initial"] === true) {
-      history.replaceState(state, "", publicSite(pathname, current, anchor));
-    } else {
-      history.replaceState(
-        null,
-        "",
-        publicSite(location.pathname, routeContestId(location.hash) ?? id),
-      );
+    const isInitial = entry["initial"] === true;
+    const targetId = isInitial
+      ? (id ?? routeContestId(location.hash))
+      : (routeContestId(location.hash) ?? id);
+    if (isForeignContest(event, id, targetId)) {
+      location.replace(publicSite(clientPath, targetId));
+      return;
     }
+    history.replaceState(
+      isInitial ? state : null,
+      "",
+      publicSite(isInitial ? pathname : location.pathname, targetId, isInitial ? anchor : ""),
+    );
   };
   return (shouldRestore: boolean): void => {
     if (shouldRestore) {
@@ -56,8 +66,8 @@ export const startHistory = (
   lifetime?: AbortSignal,
 ) => {
   const opening = crypto.randomUUID();
-  const restore = rememberSite(opening, lifetime);
   const path = location.pathname.replace(/\/new-register(\.cgi)?$/u, "/new-client$1");
+  const restore = rememberSite(opening, path, lifetime);
   let last = initialRoute(new URL(src));
   let pending: string | undefined;
   let go: ((route: string) => void) | undefined;

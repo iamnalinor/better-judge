@@ -1,3 +1,5 @@
+import { redactDiagnosticSecrets } from "@better-judge/contract";
+
 import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import {
   CONTEST_SOLUTIONS,
@@ -60,11 +62,31 @@ const hasJuryMarkup = (page: Document, url: URL): boolean =>
 type Memory = Pick<Storage, "getItem" | "setItem">;
 type Seen = { readonly contestId: string; readonly entry: string; readonly name: string };
 
+const decodePercent = (text: string): string => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text.replaceAll(/%[0-7][0-9a-f]/giu, (hex) =>
+      String.fromCodePoint(Number.parseInt(hex.slice(1), 16)),
+    );
+  }
+};
+
+const hasTitleSecret = (title: string): boolean => {
+  const decoded = decodePercent(title);
+  return (
+    /https?:\/\//iu.test(title) ||
+    /https?:\/\//iu.test(decoded) ||
+    redactDiagnosticSecrets(title) !== title ||
+    redactDiagnosticSecrets(decoded) !== decoded
+  );
+};
+
 /** eJudge puts the contest name in the title, in brackets: `login [Name]: section`. */
 const contestName = (page: Document): string => {
   // Better Judge changes the title of the page that it covers.
   const title = originalTitle(page);
-  if (/(?:sid|password|passwd)\s*(?:=|:|%3d)|https?:\/\//iu.test(title)) {
+  if (hasTitleSecret(title)) {
     return "";
   }
   const start = title.indexOf("[");

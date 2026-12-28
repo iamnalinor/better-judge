@@ -124,6 +124,40 @@ type Options = {
   readonly extensionId?: string;
 };
 
+const trackFrameDeadline = (frame: HTMLIFrameElement, cover: PageCover) => {
+  let hasLoadedOnce = false;
+  let isAwaitingReady = true;
+  frame.addEventListener(
+    "load",
+    () => {
+      if (!hasLoadedOnce || isAwaitingReady) {
+        return;
+      }
+      isAwaitingReady = true;
+      cover.arm();
+    },
+    { signal: cover.signal },
+  );
+  return {
+    identify: () => {
+      isAwaitingReady = true;
+      cover.arm();
+    },
+    ready: () => {
+      hasLoadedOnce = true;
+      isAwaitingReady = false;
+      cover.ready();
+    },
+  };
+};
+
+const frameOrigin = (src: string, extensionId: string | undefined): string => {
+  const url = new URL(src);
+  return url.protocol === "chrome-extension:"
+    ? `chrome-extension://${extensionId}`
+    : `${url.protocol}//${url.host}`;
+};
+
 /** Returns the explicit way back. A failed start must not opt the user out of automatic opening. */
 export const replacePage = ({
   cover,
@@ -167,20 +201,19 @@ export const replacePage = ({
     { once: true },
   );
   // Chrome redirects a dynamic resource URL to the stable extension origin.
-  const url = new URL(src);
-  const expectedOrigin =
-    url.protocol === "chrome-extension:"
-      ? `chrome-extension://${extensionId}`
-      : `${url.protocol}//${url.host}`;
+  const deadline = trackFrameDeadline(frame, cover);
   connectFrame({
     routes,
     frame,
-    expectedOrigin,
-    onIdentify: onIdentify ?? (() => undefined),
+    expectedOrigin: frameOrigin(src, extensionId),
+    onIdentify: (nonce) => {
+      deadline.identify();
+      onIdentify?.(nonce);
+    },
     onFailure: cover.restore,
     onReady: () => {
+      deadline.ready();
       onReady?.();
-      cover.ready();
       forgetStay(tabMemory);
       frame.focus();
     },

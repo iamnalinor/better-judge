@@ -91,22 +91,33 @@ const preventRefresh = (signal: AbortSignal): void => {
 /** One deadline from the first hidden paint through permission checks, parsing and React commit. */
 export const coverPage = () => {
   const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const restore = (): void => {
     if (controller.signal.aborted) {
       return;
     }
 
     clearTimeout(timer);
+    timer = undefined;
     uncoverPage();
     controller.abort();
   };
-  const timer = setTimeout(restore, 10_000);
+  const arm = (): void => {
+    if (controller.signal.aborted) {
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(restore, 10_000);
+  };
+  arm();
   preventRefresh(controller.signal);
   hidePage();
   return {
     signal: controller.signal,
+    arm,
     ready: () => {
       clearTimeout(timer);
+      timer = undefined;
     },
     restore,
   };

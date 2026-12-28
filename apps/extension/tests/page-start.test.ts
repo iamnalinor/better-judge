@@ -177,3 +177,35 @@ test("the mark of a return to the front page leaves the address", async () => {
   });
   expect(sessionStorage).toHaveLength(0);
 });
+
+test("first load of a short URL recovers after timeout before parsing finishes", async () => {
+  vi.useFakeTimers();
+  get.mockResolvedValue({ "auto-open": { [hostPattern(location)]: true } });
+  vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+  history.replaceState(null, "", "/new-client#/contests/7");
+  document.body.textContent = "Invalid contest";
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
+  await page.main();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(replace).toHaveBeenCalledExactlyOnceWith(
+    `${location.origin}/new-client?contest_id=7#better-judge-recover`,
+  );
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector("better-judge-app")).toBeNull();
+});
+
+test("return mark cleanup leaves unrelated pages and their history state untouched", async () => {
+  get.mockResolvedValue({});
+  const siteState = { chapter: 17 };
+  history.replaceState(siteState, "", "/article?lang=ru&chapter=17#better-judge-return");
+  document.body.textContent = "Article";
+  await page.main();
+  await vi.waitFor(() => {
+    expect(location.pathname + location.search + location.hash).toBe(
+      "/article?lang=ru&chapter=17#better-judge-return",
+    );
+  });
+  expect(history.state).toEqual(siteState);
+});

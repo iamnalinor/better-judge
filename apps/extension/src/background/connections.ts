@@ -6,6 +6,7 @@ import { hostPattern } from "../domain/judge-address.ts";
 import { checkInjection } from "../injection-result.ts";
 import {
   approvalKey,
+  disableAutoIntent,
   type Intent,
   type IntentStorage,
   readIntents,
@@ -28,8 +29,12 @@ const isSameTarget = (a: Intent, b: Intent) =>
   appSearch(a.address) === appSearch(b.address);
 
 const isCurrent = async (api: ConnectionApi, intent: Intent): Promise<boolean> => {
-  const { waiting } = await readIntents(api);
-  return waiting.some(({ key }) => key === intent.key) && intent.expiresAt > Date.now();
+  const { waiting, approved } = await readIntents(api);
+  return (
+    waiting.some(({ key }) => key === intent.key) &&
+    approved.has(intent.key) &&
+    intent.expiresAt > Date.now()
+  );
 };
 
 /** Recheck the whole server path and contest. A new page on the same origin is not enough. */
@@ -110,7 +115,7 @@ const granted = async (
         .filter((item) => isMatch(item))
         .map(async (item) => {
           if (await hasAccess(api, hostPattern(item.address.instance))) {
-            await api.storage.session.remove(item.key);
+            await disableAutoIntent(api, item);
           }
         }),
     );
@@ -150,7 +155,9 @@ export const createConnections = (
       }
       return current;
     }
-    const candidates = waiting.filter((item) => !running.has(item.key) && !approved.has(item.key));
+    const candidates = waiting.filter(
+      (item) => item.manualOnly !== true && !running.has(item.key) && !approved.has(item.key),
+    );
     return candidates.length === 0 ? undefined : await granted(api, candidates, request);
   };
   return async (request: Request): Promise<void> => {

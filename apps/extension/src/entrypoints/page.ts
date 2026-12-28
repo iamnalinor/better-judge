@@ -52,43 +52,66 @@ const initialView = (wasReplaced: boolean): InitialView =>
     ? chooseView({ history, href: location.href, memory: tabMemory })
     : "existing";
 
-const showSite = async (address: JudgeAddress, view: InitialView): Promise<void> => {
-  if (!hasJudgeMarkup(document)) {
-    if (view !== "existing") {
-      location.replace(sitePageUrl(address));
-    }
+const showSite = async (
+  address: JudgeAddress,
+  view: InitialView,
+  shouldRecover = false,
+): Promise<void> => {
+  if (hasJudgeMarkup(document)) {
+    noteSiteVisit(new URL(location.href), tabMemory);
+    await offerApp(address);
     return;
   }
-  noteSiteVisit(new URL(location.href), tabMemory);
-  await offerApp(address);
+  if (view === "existing") {
+    return;
+  }
+  const url = shouldRecover ? createReturnUrl(address)(false) : sitePageUrl(address);
+  if (url !== undefined) {
+    location.replace(url);
+  }
 };
 
 const addressFor = (view: InitialView) =>
   (view === "app" ? readAppPage : readJudgePage)(document, location.href, tabMemory)?.address;
 
+type ShowOptions = {
+  readonly cover: PageCover | undefined;
+  readonly isWanted: boolean;
+  readonly onAbort: (() => void) | undefined;
+};
+
+const resolveAddress = (view: InitialView) =>
+  addressFor(view) ?? (publicRoute(location.hash) === undefined ? undefined : addressFor("app"));
+
+const detachAbort = (cover: PageCover | undefined, onAbort: (() => void) | undefined): void => {
+  if (onAbort !== undefined) {
+    cover?.signal.removeEventListener("abort", onAbort);
+  }
+};
+
 const show = async (
   view: InitialView,
-  cover: PageCover | undefined,
-  isWanted: boolean,
+  { cover, isWanted, onAbort }: ShowOptions,
 ): Promise<void> => {
-  if (isWanted && cover?.signal.aborted === true) {
-    return;
-  }
-  const address = addressFor(view);
+  const isTimedOut = isWanted && cover?.signal.aborted === true;
+  const address = resolveAddress(view);
   if (address === undefined) {
     clearReturnMark(new URL(location.href));
     return;
   }
-  if (isWanted && cover !== undefined && canOpen(view)) {
-    cover.signal.removeEventListener("abort", recoverBeforeMount);
+  if (isWanted && !isTimedOut && cover !== undefined && canOpen(view)) {
+    detachAbort(cover, onAbort);
     replaceWithApp(address, cover);
     return;
   }
   cover?.restore();
-  await showSite(address, view);
+  await showSite(address, view, isTimedOut);
 };
 
-const recoverBeforeMount = (): void => {
+const recoverBeforeMount = (view: InitialView): void => {
+  if (view !== "app" && publicRoute(location.hash) === undefined) {
+    return;
+  }
   const address = addressFor("app");
   if (address === undefined) {
     return;
@@ -99,33 +122,52 @@ const recoverBeforeMount = (): void => {
   }
 };
 
-const startCover = (view: InitialView): PageCover | undefined => {
+const startCover = (
+  view: InitialView,
+): { readonly cover?: PageCover; readonly onAbort?: () => void } => {
   if (view === "site" || view === "existing") {
-    return undefined;
+    return {};
   }
   const cover = beginOpening();
-  if (view === "app") {
-    cover.signal.addEventListener("abort", recoverBeforeMount, { once: true });
+  const onAbort = () => {
+    recoverBeforeMount(view);
+  };
+  cover.signal.addEventListener("abort", onAbort, { once: true });
+  return { cover, onAbort };
+};
+
+const shouldWantApp = async (view: InitialView): Promise<boolean> => {
+  try {
+    return await isAppWanted(view);
+  } catch (error) {
+    void reportStartupError("page.js", error);
+    return false;
   }
-  return cover;
+};
+
+const cancelCover = (cover: PageCover | undefined, onAbort: (() => void) | undefined): void => {
+  if (onAbort !== undefined) {
+    cover?.signal.removeEventListener("abort", onAbort);
+  }
+  cover?.restore();
 };
 
 const run = async (view: InitialView): Promise<void> => {
-  const cover = startCover(view);
+  const { cover, onAbort } = startCover(view);
   try {
-    const isWanted = await isAppWanted(view);
+    const isWanted = await shouldWantApp(view);
     if (!isWanted) {
-      cover?.restore();
+      cancelCover(cover, onAbort);
     }
     await untilParsed();
     if (!isReplaced()) {
-      await show(view, cover, isWanted);
+      await show(view, { cover, isWanted, onAbort });
     }
   } catch (error) {
     void reportStartupError("page.js", error);
   } finally {
     if (!isReplaced()) {
-      cover?.restore();
+      cancelCover(cover, onAbort);
     }
   }
 };

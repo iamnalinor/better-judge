@@ -298,3 +298,43 @@ test("an unknown hash edit keeps the live screen and its way back", () => {
   leave();
   expect(onReturn).toHaveBeenCalledOnce();
 });
+
+test("a reloaded iframe arms a fresh startup deadline and restores if it hangs", () => {
+  const cover = coverPage();
+  const onReturn = vi.fn<() => void>();
+  const source = document.defaultView;
+  const origin = "moz-extension://test";
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(source);
+  const deliver = captureMessages();
+  replacePage({
+    cover,
+    src: `${origin}/app.html`,
+    getReturnUrl: () => undefined,
+    onReturn,
+  });
+  deliver({ source, data: ready, origin });
+  vi.advanceTimersByTime(15_000);
+  expect(style.visibility).toBe("hidden");
+  deliver({ source, data: { type: "better-judge:identify", nonce: "reload" }, origin });
+  vi.advanceTimersByTime(10_000);
+  expectOriginal();
+  expect(onReturn).toHaveBeenCalledOnce();
+});
+
+test("Back after returning navigates when a history entry belongs to another contest", () => {
+  history.replaceState(state, "", "/cgi-bin/new-client?contest_id=7");
+  const { send, leave } = open();
+  send(ready);
+  send({ type: "better-judge:route", isNew: true, route: "#/contests/9" });
+  send({ type: "better-judge:route", isNew: true, route: "#/contests/7" });
+  const entry9 = { ...(history.state as Record<string, unknown>), initial: false };
+  leave();
+  const replace = vi.fn();
+  vi.stubGlobal(
+    "location",
+    Object.assign(new URL(`${location.origin}/cgi-bin/new-client#/contests/9`), { replace }),
+  );
+  history.replaceState(entry9, "", "/cgi-bin/new-client#/contests/9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/cgi-bin/new-client?contest_id=9");
+});

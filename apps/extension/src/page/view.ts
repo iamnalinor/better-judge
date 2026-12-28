@@ -106,11 +106,15 @@ export const chooseView = ({ history, href, memory }: Visit): View => {
 
 /** The mark in the address serves one load. A copied link must not carry it. */
 export const clearReturnMark = (url: URL): void => {
-  if (url.hash !== RETURN_HASH && url.hash !== RECOVER_HASH) {
+  if (
+    (url.hash !== RETURN_HASH && url.hash !== RECOVER_HASH) ||
+    (url.pathname !== "/" && parseEntryUrl(`${url.origin}${url.pathname}`) === undefined)
+  ) {
     return;
   }
   const id = parseContestId(url.searchParams.get("contest_id") ?? "");
-  history.replaceState(null, "", url.pathname + (id === undefined ? "" : `?contest_id=${id}`));
+  const nextState: unknown = isAppEntry(history.state) ? null : history.state;
+  history.replaceState(nextState, "", url.pathname + (id === undefined ? "" : `?contest_id=${id}`));
 };
 
 /** Only a confirmed participant document can record a preference for the original site. */

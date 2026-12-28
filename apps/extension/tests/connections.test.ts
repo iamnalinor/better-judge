@@ -79,7 +79,9 @@ test.each([
     await grant(state);
     expect(replacedTabs(state)).toEqual([]);
     expect(state.local.has("auto-open")).toBe(false);
-    expect(state.session.size).toBe(0);
+    expect([...state.session.keys()].filter((key) => !key.startsWith("startup-error:"))).toEqual(
+      [],
+    );
   },
 );
 

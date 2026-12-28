@@ -20,7 +20,11 @@ export type IntentStorage = {
   };
 };
 
-export type Intent = TabTarget & { readonly key: string; readonly expiresAt: number };
+export type Intent = TabTarget & {
+  readonly key: string;
+  readonly expiresAt: number;
+  readonly manualOnly?: boolean;
+};
 
 /** A refusal in one window must never cancel another window's request. */
 export const saveIntent = async (
@@ -40,10 +44,48 @@ export const saveIntent = async (
   return key;
 };
 
+/** Keeps an intent deliverable by explicit popup request while stopping automatic grants. */
+export const disableAutoIntent = async (api: IntentStorage, intent: Intent): Promise<void> => {
+  const { address, documentId, expiresAt, key, tabId, token } = intent;
+  const items = await api.storage.session.get(null);
+  if (!Object.hasOwn(items, key)) {
+    return;
+  }
+  await api.storage.session.set({
+    [key]: {
+      search: appSearch(address),
+      tabId,
+      token,
+      ...(documentId !== undefined && { documentId }),
+      expiresAt,
+      manualOnly: true,
+    },
+  });
+};
+
+export const cancelIntents = async (
+  api: IntentStorage,
+  shouldCancel: (intent: Intent) => Promise<boolean>,
+): Promise<void> => {
+  const { waiting } = await readIntents(api);
+  await Promise.all(
+    waiting.map(async (item) => {
+      if (!(await shouldCancel(item))) {
+        return;
+      }
+      await api.storage.session.remove(item.key);
+      await api.storage.session.remove(approvalKey(item.key));
+    }),
+  );
+};
+
 export const hasNewIntent = (changes: Record<string, { newValue?: unknown }>): boolean =>
   Object.entries(changes).some(
     ([key, change]) =>
-      key.startsWith(PREFIX) && isRecord(change.newValue) && "search" in change.newValue,
+      key.startsWith(PREFIX) &&
+      isRecord(change.newValue) &&
+      "search" in change.newValue &&
+      change.newValue["manualOnly"] !== true,
   );
 
 const hasId = (id: unknown): id is string => typeof id === "string" && id !== "";
@@ -76,7 +118,14 @@ const parseIntent = (key: string, value: unknown): Intent | undefined | { done: 
     return { done: true };
   }
   const target = parseTarget(value);
-  return target === undefined ? undefined : { ...target, key, expiresAt: value["expiresAt"] };
+  return target === undefined
+    ? undefined
+    : {
+        ...target,
+        key,
+        expiresAt: value["expiresAt"],
+        ...(value["manualOnly"] === true && { manualOnly: true }),
+      };
 };
 
 const readApprovals = async (

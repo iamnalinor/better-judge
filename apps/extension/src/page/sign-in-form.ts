@@ -1,5 +1,7 @@
 import type { Credentials } from "@better-judge/contract";
 
+import { type JudgeAddress, judgeInstance } from "../domain/judge-address.ts";
+
 const isVisible = (input: HTMLInputElement): boolean => {
   const element: { checkVisibility?: (options: CheckVisibilityOptions) => boolean } = input;
   return (
@@ -9,11 +11,47 @@ const isVisible = (input: HTMLInputElement): boolean => {
   );
 };
 
+const isMatchingDestination = (
+  form: HTMLFormElement,
+  page: Document,
+  expected: JudgeAddress | undefined,
+): boolean => {
+  if (expected === undefined) {
+    return true;
+  }
+  const rawAction = form.getAttribute("action");
+  const target = URL.parse(rawAction === null || rawAction === "" ? page.URL : rawAction, page.URL);
+  if (target === null) {
+    return false;
+  }
+  const instance = judgeInstance(target);
+  if (
+    instance?.origin !== expected.instance.origin ||
+    instance.entryPath !== expected.instance.entryPath
+  ) {
+    return false;
+  }
+  const actionContests = target.searchParams.getAll("contest_id");
+  const hiddenContests = [
+    ...form.querySelectorAll<HTMLInputElement>('input[type="hidden"][name="contest_id"]'),
+  ].map((input) => input.value);
+  return (
+    expected.contestId === undefined ||
+    (actionContests.every((value) => value === expected.contestId) &&
+      hiddenContests.every((value) => value === expected.contestId))
+  );
+};
+
 /** Ignore hidden controls and unrelated forms. Never guess between two sign-in forms. */
-const readForm = (form: HTMLFormElement): Credentials | null | undefined => {
+const readForm = (
+  form: HTMLFormElement,
+  page: Document,
+  expected: JudgeAddress | undefined,
+): Credentials | null | undefined => {
   if (
     form.method !== "post" ||
-    form.querySelector('input[type="hidden"][name="contest_id"]') === null
+    form.querySelector('input[type="hidden"][name="contest_id"]') === null ||
+    !isMatchingDestination(form, page, expected)
   ) {
     return undefined;
   }
@@ -32,9 +70,12 @@ const readForm = (form: HTMLFormElement): Credentials | null | undefined => {
 };
 
 /** Only on a user's request. Chrome may show a password while still hiding it from scripts. */
-export const readSignInForm = (page: Document): Credentials | undefined => {
+export const readSignInForm = (
+  page: Document,
+  expected?: JudgeAddress,
+): Credentials | undefined => {
   const forms = [...page.forms]
-    .map((form) => readForm(form))
+    .map((form) => readForm(form, page, expected))
     .filter((value) => value !== undefined);
   const [pair] = forms;
   return pair !== undefined &&
