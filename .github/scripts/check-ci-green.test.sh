@@ -31,10 +31,10 @@ case "$2" in
   *runs/42/jobs*)
     case "$FIXTURE_MODE" in
       ok)
-        echo '[{"jobs":[{"name":"lint-and-unit-tests","status":"completed","conclusion":"success"},{"name":"ejudge-e2e (v3.14.0)","status":"completed","conclusion":"success"}]}]'
+        echo '[{"jobs":[{"name":"lint-test-build","status":"completed","conclusion":"success"},{"name":"ejudge-e2e (v3.14.0)","status":"completed","conclusion":"success"}]}]'
         ;;
       bad-job)
-        echo '[{"jobs":[{"name":"lint-and-unit-tests","status":"completed","conclusion":"success"},{"name":"extension-sources","status":"completed","conclusion":"skipped"}]}]'
+        echo '[{"jobs":[{"name":"lint-test-build","status":"completed","conclusion":"success"},{"name":"verify-extension","status":"completed","conclusion":"skipped"}]}]'
         ;;
       empty-jobs)
         echo '[{"jobs":[]}]'
