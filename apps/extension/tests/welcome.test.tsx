@@ -86,7 +86,7 @@ describe("welcome screen", () => {
     await user.click(screen.getByRole("button", { name: "Продолжить" }));
     expect(request).not.toHaveBeenCalled();
     expect(sendMessage).toHaveBeenCalledWith({ type: "access-mode", mode: "manual" });
-    expect(screen.getByRole("status").textContent).toContain("значок Better Judge");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("значок расширения");
   });
 
   test("offer and auto modes request optional_host_permissions and announce completion", async () => {
@@ -101,8 +101,9 @@ describe("welcome screen", () => {
       mode: "offer",
       addedOrigins: expect.arrayContaining(OPTIONAL_ORIGINS) as unknown,
     });
-    expect(screen.getByRole("status").textContent).toContain("появится кнопка");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("ждёт эта кнопка");
 
+    await user.click(screen.getByRole("button", { name: "Изменить режим" }));
     await user.click(screen.getByRole("radio", { name: /Открывать на любом eJudge/u }));
     await user.click(screen.getByRole("button", { name: "Продолжить" }));
     expect(sendMessage).toHaveBeenLastCalledWith(
@@ -122,6 +123,43 @@ describe("welcome screen", () => {
     expect(sendMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: "access-mode", mode: "offer" }),
     );
+  });
+
+  test("offer demo opens Better Judge by the page button and can be replayed", async () => {
+    const user = userEvent.setup();
+    render(<WelcomeView />);
+    await user.click(screen.getByRole("button", { name: "Продолжить" }));
+    await user.click(screen.getByRole("button", { name: "Открыть в Better Judge" }));
+    const replay = screen.getByRole("button", { name: "Показать ещё раз" });
+    expect(document.activeElement).toBe(replay);
+    await user.click(replay);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Открыть в Better Judge" }),
+    );
+  });
+
+  test("manual demo goes through the icon and the popup, and Escape closes the popup", async () => {
+    const user = userEvent.setup();
+    render(<WelcomeView />);
+    await user.click(screen.getByRole("radio", { name: /Вручную/u }));
+    await user.click(screen.getByRole("button", { name: "Продолжить" }));
+    await user.click(screen.getByRole("button", { name: "Значок Better Judge" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "Разрешить и открыть" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Значок Better Judge" }));
+    await user.click(screen.getByRole("button", { name: "Разрешить и открыть" }));
+    expect(screen.getByRole("button", { name: "Показать ещё раз" })).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test("auto demo starts in Better Judge and can show the classic page", async () => {
+    const user = userEvent.setup();
+    render(<WelcomeView />);
+    await user.click(screen.getByRole("radio", { name: /Открывать на любом eJudge/u }));
+    await user.click(screen.getByRole("button", { name: "Продолжить" }));
+    await user.click(screen.getByRole("button", { name: "Как было раньше" }));
+    await user.click(screen.getByRole("button", { name: "Вернуться" }));
+    expect(screen.getByRole("button", { name: "Как было раньше" })).toBeTruthy();
   });
 
   test("switching back to manual revokes only all-sites origins and keeps individually granted sites", async () => {

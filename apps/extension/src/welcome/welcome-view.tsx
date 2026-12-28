@@ -4,10 +4,12 @@ import { useId, useState } from "react";
 import { Button } from "@better-judge/ui";
 
 import type { AccessMode } from "../domain/access-mode.ts";
+import type { AccessModeState } from "../settings/use-sites.ts";
 
 import { Brand } from "../brand.tsx";
 import { BrowserOperations } from "../permissions/browser-operations.tsx";
 import { requestHostAccess } from "../permissions/request-access.ts";
+import { DoneView } from "./done-view.tsx";
 import { ModeCards } from "./mode-cards.tsx";
 import { useAccessModeActions, useAccessModeState } from "./use-access-mode.ts";
 
@@ -20,27 +22,8 @@ const MODE_HINT: Record<AccessMode, string> = {
   auto: "Браузер спросит про доступ ко всем сайтам. Работать расширение будет только на страницах eJudge.",
 };
 
-const DONE_NOTE: Record<AccessMode, string> = {
-  manual: "Готово. Открой контест и нажми на значок Better Judge.",
-  offer: "Готово. Открой любой контест на eJudge, и появится кнопка.",
-  auto: "Готово. Открой любой контест на eJudge.",
-};
-
 const DENIED_NOTE =
   "Браузер не выдал доступ ко всем сайтам — сейчас действует режим «Вручную». Можно повторить или поменять выбор в настройках.";
-
-const statusMessage = (
-  status:
-    | { readonly kind: "denied" }
-    | { readonly kind: "done"; readonly mode: AccessMode }
-    | { readonly kind: "idle" },
-  selected: AccessMode,
-): string => {
-  if (status.kind === "done") {
-    return DONE_NOTE[status.mode];
-  }
-  return status.kind === "denied" ? DENIED_NOTE : MODE_HINT[selected];
-};
 
 const WelcomeHeader = () => (
   <>
@@ -69,6 +52,40 @@ const WelcomeFooter = () => (
   </p>
 );
 
+const ContinueButton = ({
+  accessState,
+  actions: { applyBroad, applyManual, busy },
+  selected,
+}: {
+  readonly accessState: AccessModeState;
+  readonly actions: ReturnType<typeof useAccessModeActions>;
+  readonly selected: AccessMode;
+}) =>
+  selected === "manual" ? (
+    <Button
+      className="h-[46px] flex-none rounded-lg px-5 text-body"
+      disabled={busy}
+      onClick={async () => {
+        await applyManual("storage.local.set access-mode");
+      }}
+      variant="primary"
+    >
+      Продолжить
+    </Button>
+  ) : (
+    <Button
+      className="h-[46px] flex-none rounded-lg px-5 text-body"
+      disabled={busy}
+      onClick={async () => {
+        const decision = requestHostAccess(browser, accessState.allSiteOrigins);
+        await applyBroad(selected, decision);
+      }}
+      variant="primary"
+    >
+      Продолжить
+    </Button>
+  );
+
 const WelcomeContent = () => {
   const headingId = useId();
   const accessState = useAccessModeState();
@@ -95,6 +112,17 @@ const WelcomeContent = () => {
     },
   });
 
+  if (status.kind === "done") {
+    return (
+      <DoneView
+        mode={status.mode}
+        onBack={() => {
+          setStatus({ kind: "idle" });
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-dvh bg-paper text-ink">
       <main className="@container mx-auto w-full max-w-[784px] px-4 py-6 @min-[600px]:px-8 @min-[600px]:pt-10 @min-[600px]:pb-8">
@@ -116,32 +144,13 @@ const WelcomeContent = () => {
           value={selected}
         />
         <div className="mt-5 flex flex-col items-stretch gap-2.5 @min-[600px]:flex-row @min-[600px]:items-center @min-[600px]:gap-4">
-          {selected === "manual" ? (
-            <Button
-              className="h-[46px] flex-none rounded-lg px-5 text-body"
-              disabled={busy}
-              onClick={async () => {
-                await applyManual("storage.local.set access-mode");
-              }}
-              variant="primary"
-            >
-              Продолжить
-            </Button>
-          ) : (
-            <Button
-              className="h-[46px] flex-none rounded-lg px-5 text-body"
-              disabled={busy}
-              onClick={async () => {
-                const decision = requestHostAccess(browser, accessState.allSiteOrigins);
-                await applyBroad(selected, decision);
-              }}
-              variant="primary"
-            >
-              Продолжить
-            </Button>
-          )}
+          <ContinueButton
+            accessState={accessState}
+            actions={{ applyBroad, applyManual, busy }}
+            selected={selected}
+          />
           <p className="m-0 text-footnote text-muted" role="status">
-            {statusMessage(status, selected)}
+            {status.kind === "denied" ? DENIED_NOTE : MODE_HINT[selected]}
           </p>
         </div>
         <WelcomeFooter />

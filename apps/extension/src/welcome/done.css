@@ -1,0 +1,623 @@
+/* The demo window of the second welcome screen. Colors of the judge and of the banner are fixed:
+   they imitate pages that have none of our styles. */
+.wd {
+  --wd-ease: cubic-bezier(0.6, 0, 0.2, 1);
+}
+.wd-win button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.wd-mark {
+  display: block;
+  flex: none;
+}
+
+.wd-win {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--rule2),
+    0 24px 60px -24px rgb(0 0 0 / 0.35);
+}
+.wd-tool {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.wd-dots {
+  display: flex;
+  gap: 6px;
+}
+.wd-dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--rule2);
+}
+.wd-addr {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--wash);
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 28px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wd-ext {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+.wd-win button.wd-ext {
+  background: var(--wash);
+}
+.wd-ext[data-pulse="true"] {
+  box-shadow: 0 0 0 2px var(--thm);
+}
+.wd-ext[data-pulse="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 11px;
+  box-shadow: 0 0 0 2px var(--thm);
+  animation: wd-halo 1.8s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes wd-halo {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+/* The new interface appears in a growing circle above the old page. */
+.wd-stage {
+  --wd-x: calc(100% - 140px);
+  --wd-y: 40px;
+  --wd-r: 0px;
+  position: relative;
+  height: 444px;
+  overflow: hidden;
+  background: #5e5e5e;
+}
+.wd[data-mode="offer"] .wd-stage {
+  --wd-x: calc(100% - 150px);
+  --wd-y: calc(100% - 38px);
+  --wd-r: 250px;
+}
+.wd[data-state="open"] .wd-stage {
+  --wd-r: 1400px;
+}
+.wd-old,
+.wd-new {
+  position: absolute;
+  inset: 0;
+  user-select: none;
+}
+.wd-new {
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  font-size: 13px;
+  line-height: 18px;
+  clip-path: circle(var(--wd-r) at var(--wd-x) var(--wd-y));
+  transition: clip-path 0.95s var(--wd-ease);
+}
+.wd-ring {
+  display: none;
+}
+.wd[data-mode="offer"] .wd-ring {
+  display: block;
+  position: absolute;
+  left: var(--wd-x);
+  top: var(--wd-y);
+  width: calc(2 * var(--wd-r) + 4px);
+  height: calc(2 * var(--wd-r) + 4px);
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--brand-mark);
+  border-radius: 50%;
+  pointer-events: none;
+  transition:
+    width 0.95s var(--wd-ease),
+    height 0.95s var(--wd-ease),
+    opacity 0.3s 0.45s;
+}
+.wd[data-state="open"] .wd-ring {
+  opacity: 0;
+}
+
+/* The classic look of eJudge. */
+.wd-old {
+  padding: 8px 6px 0 12px;
+  background: #5e5e5e;
+  color: #111;
+  font:
+    12px / 16px Roboto,
+    "Segoe UI",
+    Arial,
+    sans-serif;
+}
+[data-theme="dark"] .wd-old {
+  filter: brightness(0.93);
+}
+.wd-ej {
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(#f1f1f1, #fff 34%, #fff 72%, #ececec);
+}
+.wd-ej-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px 10px 8px;
+  background: linear-gradient(#cdcdcd, #e6e6e6 55%, #f2f2f2);
+}
+.wd-ej-logo {
+  flex: none;
+  padding: 5px;
+  background: #9c9c9c;
+}
+.wd-ej-logo svg {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+.wd-ej-hr {
+  flex: 1;
+  min-width: 0;
+}
+.wd-ej-title {
+  margin: 3px 0 9px;
+  font-size: 13.5px;
+  line-height: 17px;
+  font-weight: 500;
+}
+.wd-ej-menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 1px 4px;
+  border: 1px solid #4f8bc8;
+  border-radius: 3px;
+  background: linear-gradient(#a8d0f6, #80b7ec 48%, #66a3e2 52%, #7db3ea);
+}
+.wd-ej-menu span {
+  padding: 1px 4px;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.wd-ej-status {
+  padding: 1px 14px;
+  border-top: 2px solid #7ca468;
+  background: linear-gradient(#aecb9b, #93b67f);
+  font-size: 10px;
+  line-height: 15px;
+}
+.wd-ej-probs {
+  display: flex;
+}
+.wd-ej-probs span {
+  width: 54px;
+  padding: 2px 0;
+  border-right: 1px solid #eef2f7;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(#d4dde8, #aebdd0);
+  text-align: center;
+}
+.wd-ej-probs [data-tone="cur"] {
+  background: linear-gradient(#f3f7fb, #cbd7e6);
+  font-weight: 700;
+}
+.wd-ej-probs [data-tone="ok"] {
+  background: linear-gradient(#d5eac6, #a8cb92);
+}
+.wd-ej-probs [data-tone="bad"] {
+  background: linear-gradient(#ebbaba, #d39595);
+}
+.wd-ej-sec {
+  width: max-content;
+  max-width: calc(100% - 20px);
+  margin: 12px 0 8px;
+  padding: 2px 30px 2px 14px;
+  border-radius: 0 13px 0 0;
+  background: linear-gradient(#b9d4a8, #90b67c);
+  box-shadow: 2px 2px 3px rgb(0 0 0 / 0.3);
+}
+.wd-ej-body {
+  padding: 0 14px;
+}
+.wd-ej-body p {
+  margin: 8px 0;
+}
+.wd-ej-body .wd-ej-sec {
+  margin-left: -14px;
+}
+.wd-ej-box {
+  width: max-content;
+  padding: 3px 10px;
+  background: #fff;
+  box-shadow: 0 0 5px rgb(0 0 0 / 0.16);
+  font-size: 11.5px;
+}
+.wd-ej-example {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 20px;
+}
+.wd-ej-example b {
+  font-weight: 500;
+}
+.wd-ej-form {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 8px;
+  justify-items: start;
+  font-size: 11px;
+}
+.wd-ej-ctl {
+  padding: 1px 7px;
+  border: 1px solid #8f8f8f;
+  border-radius: 3px;
+  background: linear-gradient(#fafafa, #dedede);
+}
+
+/* Better Judge. */
+.wd-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  white-space: nowrap;
+}
+.wd-bar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.wd-bar-title b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wd-win button.wd-back {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--muted);
+  font-size: 12px;
+}
+.wd-win button.wd-back:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.wd-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 46px 5fr 6fr;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px;
+}
+.wd-card {
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.wd-rail {
+  display: flex;
+  flex-direction: column;
+}
+.wd-rail i {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border-bottom: 1px solid var(--rule);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 11.5px;
+}
+.wd-rail [data-tone="cur"] {
+  background: var(--wash);
+}
+.wd-rail [data-tone="ok"] {
+  color: var(--ex);
+}
+.wd-rail [data-tone="bad"] {
+  color: var(--red);
+}
+.wd-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.wd-h b {
+  color: var(--ink);
+}
+.wd-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--ink);
+  font-size: 12px;
+}
+.wd-h b + .wd-btn {
+  margin-left: auto;
+}
+.wd-btn[data-tone="ink"] {
+  margin-left: -6px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.wd-p {
+  padding: 14px;
+}
+.wd-p h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  line-height: 21px;
+}
+.wd-p small {
+  color: var(--muted);
+}
+.wd-p p {
+  margin: 10px 0;
+}
+.wd-p pre {
+  margin: 0 0 6px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--wash);
+  font: 12px / 17px var(--mono);
+}
+.wd-p pre span {
+  display: block;
+  color: var(--faint);
+  font-size: 11px;
+}
+.wd-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.wd-ed {
+  flex: 1;
+}
+.wd-ed pre {
+  margin: 0;
+  padding: 10px 14px;
+  font: 12.5px / 21px var(--mono);
+}
+.wd-ed i {
+  font-style: normal;
+}
+.wd-ed [data-tone="thm"] {
+  color: var(--thm);
+}
+.wd-ed [data-tone="def"] {
+  color: var(--def);
+}
+.wd-ed [data-tone="ex"] {
+  color: var(--ex);
+}
+.wd-chips {
+  display: flex;
+  gap: 6px;
+  padding: 12px;
+}
+.wd-chips span {
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--wash);
+  white-space: nowrap;
+  transition:
+    background 0.3s,
+    color 0.3s;
+}
+.wd[data-state="open"] .wd-chips span {
+  background: var(--ok-bg);
+  color: var(--ex);
+  transition-delay: 1.05s;
+}
+
+/* The banner of the extension and its popup. */
+.wd-banner {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  background: #a14e17;
+  color: #fff;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.3);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  transition:
+    opacity 0.25s,
+    transform 0.25s,
+    visibility 0.25s;
+}
+.wd .wd-banner button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 14px 0 11px;
+  border-radius: 12px 0 0 12px;
+}
+.wd .wd-banner button:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+.wd .wd-banner button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.wd-banner > span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 20px;
+  border-left: 1px solid rgb(255 255 255 / 0.22);
+}
+.wd[data-state="open"] .wd-banner {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.92);
+}
+.wd-win button.wd-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: default;
+}
+.wd-callout {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  z-index: 2;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--thm);
+  color: var(--paper);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  animation: wd-bob 1.8s ease-in-out infinite;
+}
+@keyframes wd-bob {
+  50% {
+    transform: translateY(3px);
+  }
+}
+.wd-popup {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 268px;
+  padding: 14px 16px 16px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--rule2),
+    0 16px 40px rgb(0 0 0 / 0.4);
+  font-size: 13px;
+  line-height: 18px;
+}
+.wd-popup-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 -6px 12px 0;
+}
+.wd-win button.wd-popup-x {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.wd-popup > span {
+  color: var(--muted);
+}
+.wd-win button.wd-popup-go {
+  height: 44px;
+  margin-top: 14px;
+  border-radius: 9px;
+  background: var(--brand-mark);
+  color: #fff;
+  font-weight: 600;
+}
+
+@media (max-width: 699px) {
+  .wd-dots,
+  .wd-rail {
+    display: none;
+  }
+  .wd-stage {
+    height: 480px;
+  }
+  .wd[data-mode="offer"] .wd-stage {
+    --wd-r: 190px;
+  }
+  .wd[data-state="open"][data-mode="offer"] .wd-stage {
+    --wd-r: 1400px;
+  }
+  .wd-old {
+    padding: 6px 4px 0 8px;
+  }
+  .wd-ej-logo svg {
+    width: 30px;
+    height: 30px;
+  }
+  .wd-ej-menu {
+    justify-content: flex-start;
+  }
+  .wd-ej-probs span {
+    width: 20%;
+  }
+  .wd-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .wd-body > .wd-card {
+    flex: none;
+  }
+  .wd-p pre {
+    display: none;
+  }
+  .wd-ed pre {
+    font-size: 11.5px;
+    line-height: 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wd *,
+  .wd *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

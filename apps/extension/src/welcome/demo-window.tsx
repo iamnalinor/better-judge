@@ -1,0 +1,134 @@
+import type { AccessMode } from "../domain/access-mode.ts";
+import type { DemoState } from "./done-text.ts";
+
+import { DemoApp } from "./demo-app.tsx";
+import { DemoJudge } from "./demo-judge.tsx";
+import { CrossIcon, DemoMark } from "./demo-mark.tsx";
+
+type Props = {
+  readonly mode: AccessMode;
+  readonly onState: (state: DemoState) => void;
+  readonly state: DemoState;
+};
+
+/** The icon of the extension in the toolbar of the browser. It is a button only in the manual mode. */
+const ToolbarIcon = ({ mode, onState, state }: Props) => {
+  if (mode !== "manual" || state === "open") {
+    return (
+      <span aria-hidden="true" className="wd-ext">
+        <DemoMark size={20} />
+      </span>
+    );
+  }
+  return (
+    <button
+      aria-expanded={state === "popup"}
+      aria-label="Значок Better Judge"
+      className="wd-ext"
+      data-focus="rest"
+      data-pulse={state === "rest"}
+      onClick={() => {
+        onState(state === "popup" ? "rest" : "popup");
+      }}
+      type="button"
+    >
+      <DemoMark size={20} />
+    </button>
+  );
+};
+
+/** The popup of the extension on a judge it has no access to yet. */
+const Popup = ({ onState }: Pick<Props, "onState">) => (
+  <>
+    <button
+      aria-hidden="true"
+      className="wd-backdrop"
+      onClick={() => {
+        onState("rest");
+      }}
+      tabIndex={-1}
+      type="button"
+    />
+    <div aria-label="Окно расширения" className="wd-popup" role="group">
+      <div className="wd-popup-top">
+        <DemoMark size={20} />
+        <b>better judge</b>
+        <button
+          aria-label="Закрыть"
+          className="wd-popup-x"
+          onClick={() => {
+            onState("rest");
+          }}
+          type="button"
+        >
+          <CrossIcon />
+        </button>
+      </div>
+      <b>Основы программирования</b>
+      <span>Разреши доступ к сайту, чтобы открыть контест</span>
+      <button
+        className="wd-popup-go"
+        data-focus="popup"
+        onClick={() => {
+          onState("open");
+        }}
+        type="button"
+      >
+        Разрешить и открыть
+      </button>
+    </div>
+  </>
+);
+
+/** The button that the extension puts on a judge page. */
+const Banner = ({ onState, state }: Omit<Props, "mode">) => (
+  <div className="wd-banner" inert={state === "open"}>
+    <button
+      data-focus="rest"
+      onClick={() => {
+        onState("open");
+      }}
+      type="button"
+    >
+      <DemoMark size={26} />
+      Открыть в Better Judge
+    </button>
+    <span aria-hidden="true">
+      <CrossIcon />
+    </span>
+  </div>
+);
+
+export const DemoWindow = ({ mode, onState, state }: Props) => (
+  <div className="wd-win">
+    <div className="wd-tool">
+      <span aria-hidden="true" className="wd-dots">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span aria-hidden="true" className="wd-addr">
+        ejudge.example.org/cgi-bin/new-client
+      </span>
+      <ToolbarIcon mode={mode} onState={onState} state={state} />
+    </div>
+    <div className="wd-stage">
+      {mode === "offer" && <Banner onState={onState} state={state} />}
+      {state === "popup" && <Popup onState={onState} />}
+      {mode === "manual" && state === "rest" && (
+        <span aria-hidden="true" className="wd-callout">
+          Значок Better Judge — нажми
+        </span>
+      )}
+      <DemoJudge />
+      <div className="wd-new" inert={state !== "open"}>
+        <DemoApp
+          onBack={() => {
+            onState("rest");
+          }}
+        />
+      </div>
+      <i aria-hidden="true" className="wd-ring" />
+    </div>
+  </div>
+);
