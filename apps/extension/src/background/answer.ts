@@ -16,7 +16,7 @@ type Actions = {
   ) => Promise<unknown>;
   readonly finishConnection: (requestId: string) => Promise<void>;
   readonly changeSetting: (
-    message: Extract<ParsedMessage, { type: "first-sign-in" | "setting" }>,
+    message: Extract<ParsedMessage, { type: "access-mode" | "first-sign-in" | "setting" }>,
   ) => Promise<void>;
 };
 
@@ -88,12 +88,9 @@ const trackWrites = (write: Actions["write"], { runtime, tabs }: Messaging) => {
   };
 };
 
-export const createAnswer = (
-  api: ExtensionApi & Messaging,
-  actions: Actions,
-): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
-  const hasSaved = trackWrites(actions.write, api);
-  const hasUpdatedRules = async (origin: string, { tab, url = "" }: Sender): Promise<boolean> => {
+const createRuleUpdater =
+  (api: ExtensionApi & Messaging) =>
+  async (origin: string, { tab, url = "" }: Sender): Promise<boolean> => {
     const parsed = parseAppAddress(new URL(url).search);
     if (
       parsed.kind !== "ok" ||
@@ -108,7 +105,10 @@ export const createAnswer = (
     await installConnectionRules(api, new URL(api.runtime.getURL("/")), origin);
     return true;
   };
-  const answerFrame = async (
+
+const createFrameAnswer =
+  (api: ExtensionApi & Messaging, takeLogin: Actions["takeLogin"]) =>
+  async (
     message: Extract<ParsedMessage, { type: "embed" | "take-login" }>,
     tab: Sender["tab"],
   ): Promise<Answer> => {
@@ -127,34 +127,35 @@ export const createAnswer = (
       search: appSearch(message.address),
       nonce: message.nonce,
     } as const;
-    const result = await actions.takeLogin(tab.id, request);
+    const result = await takeLogin(tab.id, request);
     return result === true ? true : (parseLoginHandover(result) ?? false);
   };
+
+export const createAnswer = (
+  api: ExtensionApi & Messaging,
+  actions: Actions,
+): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
+  const hasSaved = trackWrites(actions.write, api);
+  const hasUpdatedRules = createRuleUpdater(api);
+  const answerFrame = createFrameAnswer(api, actions.takeLogin);
   return async (message, sender) => {
-    switch (message.type) {
-      case "flush-app":
-      case "app-write": {
-        return await hasSaved(message, sender.tab);
-      }
-      case "take-login":
-      case "embed": {
-        return await answerFrame(message, sender.tab);
-      }
-      case "has-access": {
-        return await api.permissions.contains({ origins: message.origins });
-      }
-      case "update-rules": {
-        return await hasUpdatedRules(message.origin, sender);
-      }
-      case "first-sign-in":
-      case "setting": {
-        await actions.changeSetting(message);
-        return true;
-      }
-      case "finish-connection": {
-        await actions.finishConnection(message.requestId);
-        return true;
-      }
+    if (message.type === "flush-app" || message.type === "app-write") {
+      return await hasSaved(message, sender.tab);
     }
+    if (message.type === "take-login" || message.type === "embed") {
+      return await answerFrame(message, sender.tab);
+    }
+    if (message.type === "has-access") {
+      return await api.permissions.contains({ origins: message.origins });
+    }
+    if (message.type === "update-rules") {
+      return await hasUpdatedRules(message.origin, sender);
+    }
+    if (message.type === "finish-connection") {
+      await actions.finishConnection(message.requestId);
+      return true;
+    }
+    await actions.changeSetting(message);
+    return true;
   };
 };

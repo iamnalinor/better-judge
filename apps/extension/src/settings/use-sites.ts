@@ -1,6 +1,15 @@
 import { type Browser, browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
+import {
+  ACCESS_MODE_KEY,
+  type AccessMode,
+  ALL_SITES_ORIGINS_KEY,
+  hasAllSitesAccess,
+  optionalHostOrigins,
+  readAllSitesOrigins,
+  readStoredAccessMode,
+} from "../domain/access-mode.ts";
 import { AUTO_OPEN_KEY, readChoices } from "../domain/auto-open.ts";
 import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
 import { webPatterns } from "../domain/sites.ts";
@@ -15,19 +24,41 @@ export type Site = {
   readonly isBuiltIn: boolean;
 };
 
-const readSites = async (): Promise<readonly Site[]> => {
-  const [{ origins = [] }, hidden, choices] = await Promise.all([
-    browser.permissions.getAll(),
-    readHiddenBanners(browser),
-    readChoices(browser),
-  ]);
-  const { host_permissions: builtIn = [] } =
-    browser.runtime.getManifest() as Browser.runtime.ManifestV3;
+export type AccessModeState = {
+  readonly allSiteOrigins: readonly string[];
+  readonly effectiveMode: AccessMode;
+  readonly existingOrigins: readonly string[];
+  readonly hasStoredChoice: boolean;
+  readonly isLoaded: boolean;
+};
+
+export type SettingsSnapshot = {
+  readonly access: AccessModeState;
+  readonly sites: readonly Site[];
+};
+
+const readSnapshot = async (): Promise<SettingsSnapshot> => {
+  const manifest = browser.runtime.getManifest() as Browser.runtime.ManifestV3;
+  const { host_permissions: builtIn = [] } = manifest;
+  const [{ origins = [] }, hidden, choices, allSitesOrigins, storedMode, isBroad] =
+    await Promise.all([
+      browser.permissions.getAll(),
+      readHiddenBanners(browser),
+      readChoices(browser),
+      readAllSitesOrigins(browser),
+      readStoredAccessMode(browser),
+      hasAllSitesAccess(browser),
+    ]);
   const autoOpen = new Map(choices);
+  const broadOnly = new Set(allSitesOrigins);
   const known = webPatterns([...origins, ...builtIn, ...hidden, ...autoOpen.keys()]);
   const sites = await Promise.all(
     known.map(async (pattern) => {
+      const hasExplicitSetting = hidden.includes(pattern) || autoOpen.has(pattern);
+      const isHiddenBroad =
+        broadOnly.has(pattern) && !builtIn.includes(pattern) && !hasExplicitSetting;
       if (
+        isHiddenBroad ||
         pattern.slice(0, -2).includes("*") ||
         !(await browser.permissions.contains({ origins: [pattern] }))
       ) {
@@ -43,13 +74,33 @@ const readSites = async (): Promise<readonly Site[]> => {
       ];
     }),
   );
-  return sites.flat();
+  return {
+    sites: sites.flat(),
+    access: {
+      allSiteOrigins: optionalHostOrigins(manifest),
+      effectiveMode: storedMode === undefined || !isBroad ? "manual" : storedMode,
+      existingOrigins: webPatterns(origins),
+      hasStoredChoice: storedMode !== undefined,
+      isLoaded: true,
+    },
+  };
 };
 
-/** Follows the granted hosts and the banner settings, which other pages can change too. */
-export const useSites = (initialRevision = 0): readonly Site[] | undefined => {
+export const defaultAccessModeState = (): AccessModeState => {
+  const manifest = browser.runtime.getManifest() as Browser.runtime.ManifestV3;
+  return {
+    allSiteOrigins: optionalHostOrigins(manifest),
+    effectiveMode: "manual",
+    existingOrigins: [],
+    hasStoredChoice: false,
+    isLoaded: false,
+  };
+};
+
+/** Follows the granted hosts, global mode, and site settings across all extension views. */
+export const useSettingsSnapshot = (initialRevision = 0): SettingsSnapshot | undefined => {
   const run = useBrowserOperation();
-  const [sites, setSites] = useState<readonly Site[]>();
+  const [snapshot, setSnapshot] = useState<SettingsSnapshot>();
   useEffect(() => {
     let revision = initialRevision;
     const onChange = (): void => {
@@ -57,15 +108,20 @@ export const useSites = (initialRevision = 0): readonly Site[] | undefined => {
       const current = revision;
       const isCurrent = () => current === revision;
       const load = async (): Promise<void> => {
-        const loaded = await readSites();
+        const loaded = await readSnapshot();
         if (isCurrent()) {
-          setSites(loaded);
+          setSnapshot(loaded);
         }
       };
       void run("permissions.getAll / storage.local.get", load(), isCurrent);
     };
     const onSettings = (changes: object): void => {
-      if (Object.hasOwn(changes, BANNERS_KEY) || Object.hasOwn(changes, AUTO_OPEN_KEY)) {
+      if (
+        Object.hasOwn(changes, BANNERS_KEY) ||
+        Object.hasOwn(changes, AUTO_OPEN_KEY) ||
+        Object.hasOwn(changes, ACCESS_MODE_KEY) ||
+        Object.hasOwn(changes, ALL_SITES_ORIGINS_KEY)
+      ) {
         onChange();
       }
     };
@@ -80,5 +136,5 @@ export const useSites = (initialRevision = 0): readonly Site[] | undefined => {
       browser.storage.local.onChanged.removeListener(onSettings);
     };
   }, [run, initialRevision]);
-  return sites;
+  return snapshot;
 };

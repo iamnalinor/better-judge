@@ -5,11 +5,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { SettingsView } from "../src/settings/settings-view.tsx";
 
-const { get, contains, getAll, remove, sendMessage, addListener } = vi.hoisted(() => ({
+const { get, contains, getAll, remove, request, sendMessage, addListener } = vi.hoisted(() => ({
   get: vi.fn(),
   contains: vi.fn(),
   getAll: vi.fn(),
   remove: vi.fn(),
+  request: vi.fn(),
   sendMessage: vi.fn(),
   addListener: vi.fn<(handler: (changes: object) => void) => void>(),
 }));
@@ -17,9 +18,14 @@ vi.mock("@wxt-dev/browser", () => {
   const change = { addListener: vi.fn(), removeListener: vi.fn() };
   return {
     browser: {
-      runtime: { sendMessage, getManifest: () => ({}) },
+      runtime: {
+        sendMessage,
+        getManifest: () => ({}),
+        getURL: (path: string) => `chrome-extension://test${path}`,
+      },
       permissions: {
         remove,
+        request,
         getAll,
         contains,
         onAdded: change,
@@ -30,9 +36,12 @@ vi.mock("@wxt-dev/browser", () => {
   };
 });
 beforeEach(() => {
-  contains.mockResolvedValue(true);
+  contains.mockImplementation(({ origins }: { origins: string[] }) =>
+    Promise.resolve(!origins.includes("https://*/*")),
+  );
   get.mockResolvedValue({});
   getAll.mockResolvedValue({ origins: ["https://judge.example/*"] });
+  request.mockResolvedValue(true);
 });
 afterEach(() => {
   cleanup();

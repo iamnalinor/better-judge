@@ -6,8 +6,9 @@ import { Button, Empty } from "@better-judge/ui";
 import { Brand } from "../brand.tsx";
 import { siteName } from "../domain/sites.ts";
 import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
+import { AccessModeSection } from "./access-mode-section.tsx";
 import { SiteCheckbox } from "./site-checkbox.tsx";
-import { type Site, useSites } from "./use-sites.ts";
+import { defaultAccessModeState, type Site, useSettingsSnapshot } from "./use-sites.ts";
 
 const SiteRow = ({
   onRevoke,
@@ -21,7 +22,7 @@ const SiteRow = ({
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule px-4 py-3 first:border-t-0">
       <div className="min-w-0 flex-[1_1_220px]">
-        <h2 className="m-0 text-subhead font-semibold wrap-anywhere text-ink">{name}</h2>
+        <h3 className="m-0 text-subhead font-semibold wrap-anywhere text-ink">{name}</h3>
         {isBuiltIn && (
           <p className="m-0 text-footnote text-muted">Доступ выдан при установке расширения</p>
         )}
@@ -116,23 +117,27 @@ const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
     headingRef.current?.focus();
     setNotice(`Доступ к ${name} отозван`);
   };
-  return { notice, revoke, revision };
+  return { notice, setNotice, revoke, revision };
 };
 
 const Settings = () => {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { notice, revoke, revision } = useRevoke(headingRef);
-  const sites = useSites(revision);
+  const { notice, setNotice, revoke, revision } = useRevoke(headingRef);
+  const snapshot = useSettingsSnapshot(revision);
+  const sites = snapshot?.sites;
+  const accessState = snapshot?.access ?? defaultAccessModeState();
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-[720px] px-4 py-8 text-ink sm:px-6 sm:py-12">
+    <main className="mx-auto min-h-dvh w-full max-w-[784px] px-4 py-8 text-ink sm:px-6 sm:py-12">
       <Brand />
       <h1
         className="m-0 mt-8 text-headline font-bold tracking-[-0.01em] outline-none"
         ref={headingRef}
         tabIndex={-1}
       >
-        Сайты с доступом
+        Настройки
       </h1>
+      <AccessModeSection accessState={accessState} onNotice={setNotice} />
+      <h2 className="m-0 mt-10 text-title2 font-semibold text-ink">Сайты с доступом</h2>
       <p className="m-0 mt-2 text-subhead text-muted">
         На этих сайтах расширение открывает контесты: сначала по кнопке «Открыть в Better Judge» в
         углу страницы, а после первого входа само вместо страницы входа. Чтобы добавить сайт, открой

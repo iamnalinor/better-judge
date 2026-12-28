@@ -1,10 +1,22 @@
 import type { PageSettings } from "../domain/messages.ts";
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
-import { readAutoOpen } from "../domain/auto-open.ts";
+import {
+  type AccessMode,
+  ALL_SITES_PATTERN,
+  effectiveAccessMode,
+  hasAllSitesAccess,
+  readAllSitesOrigins,
+  readStoredAccessMode,
+  saveAccessMode,
+  saveAllSitesOrigins,
+} from "../domain/access-mode.ts";
+import { readChoices, startAutoOpen } from "../domain/auto-open.ts";
 import { readHiddenBanners } from "../domain/hidden-banners.ts";
-import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
+import { CONTEST_SOLUTIONS, hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { hasAccess } from "./open-tabs.ts";
+
+const BUILT_IN = hostPattern(CONTEST_SOLUTIONS);
 
 type AccessLevelApi = {
   readonly setAccessLevel?: (options: {
@@ -27,6 +39,47 @@ export const lockLocalStorage = async ({
   await storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 };
 
+/** Resets stored all-sites mode when the browser permission was revoked externally. */
+export const syncAccessMode = async (api: PageSettingsApi): Promise<void> => {
+  if (await hasAllSitesAccess(api)) {
+    return;
+  }
+  const [storedMode, addedOrigins] = await Promise.all([
+    readStoredAccessMode(api),
+    readAllSitesOrigins(api),
+  ]);
+  if (storedMode !== undefined && storedMode !== "manual") {
+    await saveAccessMode(api, "manual");
+  }
+  if (addedOrigins.length > 0) {
+    await saveAllSitesOrigins(api, []);
+  }
+};
+
+/** Applies the chosen global access mode after verifying the required host permission. */
+export const applyAccessMode = async (
+  api: PageSettingsApi,
+  mode: AccessMode,
+  addedOrigins?: readonly string[],
+): Promise<void> => {
+  if (mode !== "manual" && !(await hasAllSitesAccess(api))) {
+    throw new Error(`permissions.contains(${ALL_SITES_PATTERN}): false`);
+  }
+  await saveAccessMode(api, mode);
+  if (mode === "manual") {
+    await saveAllSitesOrigins(api, []);
+  } else if (addedOrigins !== undefined) {
+    await saveAllSitesOrigins(api, addedOrigins);
+  }
+};
+
+/** Records automatic opening on first sign-in for built-in or individually managed sites. */
+export const recordFirstSignIn = async (api: PageSettingsApi, pattern: string): Promise<void> => {
+  if (pattern === BUILT_IN || (await effectiveAccessMode(api)) === "manual") {
+    await startAutoOpen(api, pattern);
+  }
+};
+
 /** Returns only the two page-level flags for a permitted judge host; never exposes app data or sessions. */
 export const readPageSettings = async (
   api: PageSettingsApi,
@@ -40,9 +93,15 @@ export const readPageSettings = async (
   if (!(await hasAccess(api, pattern))) {
     return false;
   }
-  const [autoOpen, hiddenBanners] = await Promise.all([readAutoOpen(api), readHiddenBanners(api)]);
+  const [choices, hiddenBanners, mode] = await Promise.all([
+    readChoices(api),
+    readHiddenBanners(api),
+    effectiveAccessMode(api),
+  ]);
+  const explicit = new Map(choices).get(pattern);
+  const isAutoOpen = explicit ?? (pattern !== BUILT_IN && mode === "auto");
   return {
-    isAutoOpen: autoOpen.includes(pattern),
+    isAutoOpen,
     isBannerHidden: hiddenBanners.includes(pattern),
   };
 };

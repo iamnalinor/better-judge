@@ -1,8 +1,9 @@
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
-import type { Answer } from "../domain/messages.ts";
 import type { OpenTabsApi } from "./open-tabs.ts";
 
+import { diagnostic } from "../domain/diagnostic.ts";
+import { type Answer, isRecord } from "../domain/messages.ts";
 import { failureSummary, type StorageFailure } from "../storage/storage-failures.ts";
 
 export const createErrors = (api: Pick<OpenTabsApi, "tabs">) => {
@@ -43,3 +44,37 @@ export const createErrors = (api: Pick<OpenTabsApi, "tabs">) => {
 };
 
 export type Errors = ReturnType<typeof createErrors>;
+
+export const reply = async (
+  respond: (answer: Answer) => void,
+  operation: string,
+  result: Promise<Answer>,
+): Promise<void> => {
+  try {
+    respond(await result);
+  } catch (error) {
+    respond({
+      error:
+        operation === "app-write" || operation === "first-sign-in"
+          ? safeDiagnostic(error)
+          : diagnostic(operation, error),
+    });
+  }
+};
+
+export const hasRecordedFailure = (
+  errors: Errors,
+  sender: { readonly tab?: { readonly id?: number | undefined } },
+  message: unknown,
+): boolean => {
+  if (
+    isRecord(message) &&
+    message["type"] === "startup-error" &&
+    sender.tab?.id !== undefined &&
+    typeof message["error"] === "string"
+  ) {
+    errors.reportTab(sender.tab.id, message["error"]);
+    return true;
+  }
+  return false;
+};

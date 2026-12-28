@@ -1,16 +1,16 @@
-import { type ExtensionApi, safeDiagnostic } from "@better-judge/transport-ext";
+import type { ExtensionApi } from "@better-judge/transport-ext";
 
-import { forgetAutoOpen, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
-import { diagnostic } from "../domain/diagnostic.ts";
+import { forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
-import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
+import { type Answer, parseMessage } from "../domain/messages.ts";
 import { forgetSavedAccounts } from "../domain/saved-accounts.ts";
 import { cancelIntents, hasNewIntent, readIntents } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
 import { type BackgroundErrors, createBackgroundErrors } from "./background-errors.ts";
 import { type ConnectionApi, createConnections } from "./connections.ts";
+import { hasRecordedFailure, reply } from "./errors.ts";
 import {
   hasAccess,
   isBroadPattern,
@@ -19,7 +19,13 @@ import {
   updateOpenTabs,
 } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
-import { lockLocalStorage, readPageSettings } from "./page-settings.ts";
+import {
+  applyAccessMode,
+  lockLocalStorage,
+  readPageSettings,
+  recordFirstSignIn,
+  syncAccessMode,
+} from "./page-settings.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = {
@@ -40,13 +46,14 @@ export type BackgroundApi = ConnectionApi &
       readonly getURL: (path: string) => string;
       readonly id: string;
       readonly sendMessage: (message: unknown) => Promise<unknown>;
-      readonly onInstalled: Event<() => void>;
+      readonly onInstalled: Event<(details?: { readonly reason?: string }) => void>;
       readonly onMessage: Event<
         (message: unknown, sender: Sender, respond: (answer: Answer) => void) => boolean
       >;
       readonly onStartup: Event<() => void>;
     };
     readonly tabs: ConnectionApi["tabs"] & {
+      readonly create?: (options: { readonly url: string }) => Promise<unknown>;
       readonly onRemoved?: Event<(tabId: number) => void>;
     };
     readonly storage: {
@@ -104,6 +111,7 @@ const bindEvents = (
         if (shouldInject) {
           void unattended(updateOpenTabs(api));
         }
+        await syncAccessMode(api);
         await forgetAutoOpen(api, isAllowed);
         await forgetHiddenBanners(api, isAllowed);
         await forgetSavedAccounts(api, isAllowed);
@@ -120,7 +128,14 @@ const bindEvents = (
     }
   };
   void unattended(resume());
-  api.runtime.onInstalled.addListener(() => {
+  api.runtime.onInstalled.addListener((details) => {
+    if (details?.reason === "install" && api.tabs.create !== undefined) {
+      void unattended(
+        (async () => {
+          await api.tabs.create?.({ url: api.runtime.getURL("/welcome.html") });
+        })(),
+      );
+    }
     sync();
   });
   api.runtime.onStartup.addListener(() => {
@@ -162,8 +177,12 @@ const isSenderAllowed = (
   if (["finish-connection", "flush-app"].includes(type)) {
     return url === popup && frameId === 0;
   }
+  const options = api.runtime.getURL("/options.html");
   if (type === "setting") {
-    return url === popup || url === api.runtime.getURL("/options.html");
+    return [popup, options].includes(url);
+  }
+  if (type === "access-mode") {
+    return [options, api.runtime.getURL("/welcome.html")].includes(url);
   }
   if (type === "has-access") {
     return true;
@@ -172,47 +191,12 @@ const isSenderAllowed = (
   return (!requiresFrame || frameId > 0) && new URL(url).pathname === "/app.html";
 };
 
-type Respond = (answer: Answer) => void;
-
-const reply = async (
-  respond: Respond,
-  operation: string,
-  result: Promise<Answer>,
-): Promise<void> => {
-  try {
-    respond(await result);
-  } catch (error) {
-    respond({
-      error:
-        operation === "app-write" || operation === "first-sign-in"
-          ? safeDiagnostic(error)
-          : diagnostic(operation, error),
-    });
-  }
-};
-
-const hasRecordedFailure = (
-  errors: BackgroundErrors,
-  sender: Sender,
-  message: unknown,
-): boolean => {
-  if (
-    isRecord(message) &&
-    message["type"] === "startup-error" &&
-    sender.tab?.id !== undefined &&
-    typeof message["error"] === "string"
-  ) {
-    errors.reportTab(sender.tab.id, message["error"]);
-    return true;
-  }
-  return false;
-};
-
 const bindMessages = (
   api: BackgroundApi,
   answer: ReturnType<typeof createAnswer>,
   errors: BackgroundErrors,
 ): void => {
+  type Respond = (answer: Answer) => void;
   const extensionUrl = api.runtime.getURL("/");
   const popup = api.runtime.getURL("/popup.html");
   const hasPageAccess = async ({ url = "" }: Sender) => {
@@ -276,13 +260,28 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
       }
     },
     changeSetting: async (change) => {
-      const { pattern } = change;
       await enqueue(async () => {
+        if (change.type === "access-mode") {
+          await applyAccessMode(api, change.mode, change.addedOrigins);
+          await syncPageScript(api);
+          if (change.mode !== "manual") {
+            const refresh = async (): Promise<void> => {
+              try {
+                await updateOpenTabs(api);
+              } catch (error) {
+                report(error);
+              }
+            };
+            void refresh();
+          }
+          return;
+        }
+        const { pattern } = change;
         if (!(await hasAccess(api, pattern))) {
           throw new Error(`permissions.contains(${pattern}): false`);
         }
         if (change.type === "first-sign-in") {
-          await startAutoOpen(api, pattern);
+          await recordFirstSignIn(api, pattern);
         } else if (change.key === "banner") {
           await setBannerHidden(api, pattern, !change.isOn);
           void notifyBannerSetting(api, pattern, !change.isOn);

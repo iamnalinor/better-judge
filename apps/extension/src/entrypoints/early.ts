@@ -50,7 +50,7 @@ const followTheme = async (): Promise<void> => {
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineUnlistedScript(() => {
   applyTheme(null);
-  if (["/popup.html", "/options.html"].includes(location.pathname)) {
+  if (["/popup.html", "/options.html", "/welcome.html"].includes(location.pathname)) {
     try {
       applyTheme(localStorage.getItem(THEME_KEY));
     } catch {

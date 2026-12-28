@@ -184,6 +184,7 @@ export const ENTRYPOINTS = [
   "app.html",
   "popup.html",
   "options.html",
+  "welcome.html",
   "background.js",
   "detect.js",
   "page.js",

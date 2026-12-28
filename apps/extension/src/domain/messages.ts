@@ -1,5 +1,6 @@
 import type { LoginHandover } from "./filled-login.ts";
 
+import { type AccessMode, isAccessMode } from "./access-mode.ts";
 import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
@@ -14,6 +15,11 @@ The rest comes from `app.html` inside a page of the judge: `embed` asks whether 
 `take-login` requests the filled form once. Other requests check access and install connection rules in the background.
 */
 export type ExtensionMessage =
+  | {
+      readonly type: "access-mode";
+      readonly mode: AccessMode;
+      readonly addedOrigins?: readonly string[];
+    }
   | {
       readonly type: "app-write";
       readonly writer: string;
@@ -52,6 +58,16 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
+  "access-mode": ({ addedOrigins, mode }: Fields) =>
+    isAccessMode(mode) &&
+    (addedOrigins === undefined ||
+      (Array.isArray(addedOrigins) && addedOrigins.every((item) => typeof item === "string")))
+      ? {
+          type: "access-mode",
+          mode,
+          ...(addedOrigins !== undefined && { addedOrigins }),
+        }
+      : undefined,
   "flush-app": ({ tabId, writer }: Fields) =>
     typeof tabId === "number" && (writer === undefined || typeof writer === "string")
       ? { type: "flush-app", tabId, ...(writer !== undefined && { writer }) }

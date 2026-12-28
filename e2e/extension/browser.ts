@@ -108,6 +108,12 @@ export const test = standTest.extend<Fixtures & Options>({
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     // The extension works only on pages opened after its registration.
     await expect.poll(async () => await countPageScripts(worker)).toBe(1);
+    const welcomeUrl = `${new URL("/", worker.url()).href}welcome.html`;
+    for (const open of context.pages()) {
+      if (open.url() === welcomeUrl) {
+        await open.close();
+      }
+    }
     await use(worker);
   },
   extensionUrl: async ({ background }, use) => {

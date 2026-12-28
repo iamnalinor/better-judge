@@ -96,6 +96,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
 
+  const createdTabs: { readonly url: string }[] = [];
   const receivers = new Map<number, string | undefined>();
   const sent: unknown[] = [];
   const page: { login: unknown } = { login: undefined };
@@ -116,7 +117,12 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     },
     permissions: {
       contains: async (request: { origins: string[] }) =>
-        await reply(request.origins.every((origin) => origins.has(origin))),
+        await reply(
+          request.origins.every(
+            (origin) =>
+              origins.has(origin) || (origin.startsWith("https://") && origins.has("https://*/*")),
+          ),
+        ),
       getAll: async () => await reply({ origins: [...origins] }),
       onAdded: createEvent<[{ origins: string[] }]>(),
       onRemoved: createEvent<[{ origins: string[] }]>(),
@@ -125,7 +131,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       getURL: (path: string) => `${EXTENSION_URL}${path}`,
       id: "better-judge",
       sendMessage: async (_message: unknown): Promise<unknown> => await reply(true),
-      onInstalled: createEvent<[]>(),
+      onInstalled: createEvent<[{ readonly reason?: string }?]>(),
       onMessage: createEvent<
         [
           unknown,
@@ -189,6 +195,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     tabs: {
+      create: async (options: { readonly url: string }) => {
+        await Promise.resolve();
+        createdTabs.push(options);
+        return options;
+      },
       get: async (id: number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
       query: async (query: object) => await reply("active" in query ? tabs.slice(-1) : tabs),
       sendMessage: async (
@@ -216,6 +227,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   return {
     accessLevels,
     api,
+    createdTabs,
     page,
     sent,
     calls,

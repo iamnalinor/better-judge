@@ -154,6 +154,15 @@ export const test = standTest.extend<Fixtures & Options>({
             ),
         )
         .toBe(true);
+      // Close the install-time welcome tab so tests start from a single controlled window handle.
+      await firefox.runInChrome(
+        `for (const tab of [...gBrowser.tabs]) {
+           if (tab.linkedBrowser.currentURI.spec === args[0] && gBrowser.tabs.length > 1) {
+             gBrowser.removeTab(tab);
+           }
+         }`,
+        `${extensionUrl}welcome.html`,
+      );
       await use({ ...firefox, extensionUrl });
     } finally {
       await close();
