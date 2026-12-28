@@ -94,6 +94,35 @@ const contestName = (page: Document): string => {
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
 };
 
+const participantFromHeader = (text: string, contest: string): string | undefined => {
+  const clean = text.replaceAll("\u{00A0}", " ").trim();
+  if (clean === "" || hasTitleSecret(clean)) {
+    return undefined;
+  }
+  const suffix = contest === "" ? -1 : clean.lastIndexOf(` [${contest}]`);
+  const boundary = suffix === -1 ? clean.indexOf("[") : suffix;
+  if (boundary <= 0) {
+    return undefined;
+  }
+  const name = clean.slice(0, boundary).trim();
+  return name === "" ? undefined : name;
+};
+
+/** Participant name or login shown on an already signed-in eJudge page. */
+export const pageParticipant = (
+  page: Document,
+  url = new URL(location.href),
+): string | undefined => {
+  if (hasLoginForm(page, 'input[type="hidden"][name="contest_id"]') || !hasJudgeMarkup(page, url)) {
+    return undefined;
+  }
+  const contest = contestName(page);
+  const phrase = page.querySelector(".main_phrase")?.textContent ?? "";
+  return (
+    participantFromHeader(phrase, contest) ?? participantFromHeader(originalTitle(page), contest)
+  );
+};
+
 /** Null means malformed or contradictory evidence, undefined means no number is visible. */
 const visibleContestId = (page: Document, url: URL): null | string | undefined => {
   const fields = page.querySelectorAll<HTMLInputElement>(CONTEST_FIELD);

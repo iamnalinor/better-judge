@@ -59,9 +59,11 @@ const noLogin = () => undefined;
 
 export const AppRoot = ({
   parsed,
+  siteUser,
   takeLogin = noLogin,
 }: {
   readonly parsed: ParsedAppAddress;
+  readonly siteUser?: string;
   readonly takeLogin?: () => Credentials | undefined;
 }) => {
   if (parsed.kind === "ok") {
@@ -73,7 +75,11 @@ export const AppRoot = ({
       );
     }
     return isEmbedded ? (
-      <JudgeScreens address={parsed.address} takeLogin={takeLogin} />
+      <JudgeScreens
+        address={parsed.address}
+        takeLogin={takeLogin}
+        {...(siteUser !== undefined && { siteUser })}
+      />
     ) : (
       <ConnectedJudge address={parsed.address} />
     );

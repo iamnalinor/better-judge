@@ -1,18 +1,18 @@
-import type { Credentials } from "@better-judge/contract";
+import type { LoginHandover } from "../domain/filled-login.ts";
 
 import { isRecord } from "../domain/messages.ts";
 import { createOnce } from "../storage/once.ts";
 
 /** Each document of the inserted frame registers its own nonce. A reload replaces any
-unclaimed reply, so only the first document can receive the login over the private channel. */
-export const createHandover = (search: string, filled?: Credentials) => {
-  const take = createOnce(filled);
-  let pending: undefined | { nonce: string; value: Credentials | true };
+unclaimed reply, so only the first document can receive the handover over the private channel. */
+export const createHandover = (search: string, handover?: LoginHandover) => {
+  const take = createOnce(handover);
+  let pending: undefined | { nonce: string; value: LoginHandover | true };
   return {
     identify: (nonce: string) => {
       pending = { nonce, value: take() ?? true };
     },
-    answer: (message: unknown): Credentials | true | undefined => {
+    answer: (message: unknown): LoginHandover | true | undefined => {
       if (
         pending === undefined ||
         !isRecord(message) ||

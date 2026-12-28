@@ -17,23 +17,25 @@ import { captureMessages } from "./support/trusted-messages.ts";
 
 type Listener = (message: unknown, sender: object, respond: (reply: unknown) => void) => void;
 const listeners = vi.hoisted(() => new Set<Listener>());
-const hasFlushed = vi.hoisted(() => vi.fn<() => Promise<boolean>>().mockResolvedValue(true));
+const sendRuntimeMessage = vi.hoisted(() =>
+  vi
+    .fn<(message: unknown) => Promise<unknown>>()
+    .mockImplementation((message) =>
+      Promise.resolve(
+        message === "page-settings" ? { isAutoOpen: false, isBannerHidden: false } : true,
+      ),
+    ),
+);
 const hasSent = vi.hoisted(() => vi.fn<(id: number, data: unknown) => Promise<boolean>>());
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     tabs: { sendMessage: hasSent },
     runtime: {
-      sendMessage: hasFlushed,
+      sendMessage: sendRuntimeMessage,
       getURL: () => "moz-extension://test/app.html",
       onMessage: {
         addListener: (listener: Listener) => listeners.add(listener),
         removeListener: (listener: Listener) => listeners.delete(listener),
-      },
-    },
-    storage: {
-      local: {
-        get: vi.fn().mockResolvedValue({}),
-        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
       },
     },
   },
@@ -55,7 +57,13 @@ beforeEach(() => {
     '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
 });
 afterEach(() => {
-  hasFlushed.mockReset().mockResolvedValue(true);
+  sendRuntimeMessage
+    .mockReset()
+    .mockImplementation((message) =>
+      Promise.resolve(
+        message === "page-settings" ? { isAutoOpen: false, isBannerHidden: false } : true,
+      ),
+    );
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -185,9 +193,9 @@ test("manual return asks the live frame after flushing and only leaves on confir
   if (current.kind !== "contest" || current.writer !== "frame") {
     throw new Error("Missing the writer of the detected frame");
   }
-  hasFlushed.mockClear().mockResolvedValueOnce(false);
+  sendRuntimeMessage.mockClear().mockResolvedValueOnce(false);
   await returnToSite(current);
-  expect(hasFlushed.mock.calls).toEqual([
+  expect(sendRuntimeMessage.mock.calls).toEqual([
     [{ type: "flush-app", tabId: target.tabId, writer: current.writer }],
   ]);
   expect(hasConfirmed).toHaveBeenCalledExactlyOnceWith(
@@ -197,7 +205,7 @@ test("manual return asks the live frame after flushing and only leaves on confir
   expect(close).not.toHaveBeenCalled();
   expect(frame?.isConnected).toBe(true);
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
-  hasFlushed.mockResolvedValueOnce(false);
+  sendRuntimeMessage.mockResolvedValueOnce(false);
   await returnToSite(current);
   expect(hasConfirmed).toHaveBeenCalledTimes(2);
   expect(hasSent).toHaveBeenCalledExactlyOnceWith(
@@ -224,7 +232,7 @@ test("a late banner cannot cover the app and revocation restores the site withou
   await pending;
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   expect(document.querySelector("better-judge-banner")).toBeNull();
-  hasFlushed.mockResolvedValueOnce(false);
+  sendRuntimeMessage.mockResolvedValueOnce(false);
   await new Promise<boolean>((resolve) => {
     handleTabMessage({ type: "revoke" }, {}, resolve);
   });
@@ -282,9 +290,9 @@ test("a stale pageshow check-page-access response cannot revoke a revived script
   history.replaceState(null, "", "/new-client?contest_id=7");
   watchBanner();
   const staleCheck = Promise.withResolvers<boolean>();
-  hasFlushed.mockReturnValueOnce(staleCheck.promise);
+  sendRuntimeMessage.mockReturnValueOnce(staleCheck.promise);
   globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  hasFlushed.mockResolvedValueOnce(false);
+  sendRuntimeMessage.mockResolvedValueOnce(false);
   handleTabMessage({ type: "revoke" }, {}, vi.fn());
   await Promise.resolve();
   watchBanner();

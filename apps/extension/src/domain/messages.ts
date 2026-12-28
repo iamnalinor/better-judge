@@ -1,9 +1,11 @@
-import type { Credentials } from "@better-judge/contract";
+import type { LoginHandover } from "./filled-login.ts";
 
 import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
-export type Answer = boolean | Credentials | { readonly error: string };
+export type PageSettings = { readonly isAutoOpen: boolean; readonly isBannerHidden: boolean };
+
+export type Answer = boolean | LoginHandover | PageSettings | { readonly error: string };
 /**
 `finish-connection` opens the contest for the connection
 the user has just allowed, unless the background has already done it.

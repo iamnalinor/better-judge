@@ -5,13 +5,21 @@ import { diagnostic } from "../domain/diagnostic.ts";
 import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
+import { forgetSavedAccounts } from "../domain/saved-accounts.ts";
 import { cancelIntents, hasNewIntent, readIntents } from "../storage/connection-intent.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
 import { type BackgroundErrors, createBackgroundErrors } from "./background-errors.ts";
 import { type ConnectionApi, createConnections } from "./connections.ts";
-import { hasAccess, isBroadPattern, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
+import {
+  hasAccess,
+  isBroadPattern,
+  notifyBannerSetting,
+  revokeTabs,
+  updateOpenTabs,
+} from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
+import { lockLocalStorage, readPageSettings } from "./page-settings.ts";
 
 type Event<Listener> = { readonly addListener: (listener: Listener) => void };
 type Sender = {
@@ -42,7 +50,13 @@ export type BackgroundApi = ConnectionApi &
       readonly onRemoved?: Event<(tabId: number) => void>;
     };
     readonly storage: {
-      readonly local: { readonly remove: (key: string) => Promise<void> };
+      readonly local: {
+        readonly get: (key: null | string) => Promise<Readonly<Record<string, unknown>>>;
+        readonly remove: (keys: string | string[]) => Promise<void>;
+        readonly setAccessLevel?: (options: {
+          readonly accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" | "TRUSTED_CONTEXTS";
+        }) => Promise<void>;
+      };
       readonly session: {
         readonly onChanged: Event<(changes: Record<string, { newValue?: unknown }>) => void>;
       };
@@ -84,6 +98,7 @@ const bindEvents = (
   const sync = (shouldInject = true): void => {
     void unattended(
       enqueue(async () => {
+        await lockLocalStorage(api);
         const isAllowed = async (pattern: string) => await hasAccess(api, pattern);
         await syncPageScript(api);
         if (shouldInject) {
@@ -91,9 +106,11 @@ const bindEvents = (
         }
         await forgetAutoOpen(api, isAllowed);
         await forgetHiddenBanners(api, isAllowed);
+        await forgetSavedAccounts(api, isAllowed);
       }),
     );
   };
+  void unattended(lockLocalStorage(api));
   const resume = async (): Promise<void> => {
     const { waiting, approved } = await readIntents(api);
     for (const { key } of waiting) {
@@ -229,6 +246,10 @@ const bindMessages = (
       void reply(respond, message, hasPageAccess(sender));
       return true;
     }
+    if (message === "page-settings" && sender.frameId === 0) {
+      void reply(respond, message, readPageSettings(api, sender.url));
+      return true;
+    }
     return hasHandled(message, sender, respond);
   });
 };
@@ -264,6 +285,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
           await startAutoOpen(api, pattern);
         } else if (change.key === "banner") {
           await setBannerHidden(api, pattern, !change.isOn);
+          void notifyBannerSetting(api, pattern, !change.isOn);
         } else {
           await setAutoOpen(api, pattern, change.isOn);
         }

@@ -3,9 +3,9 @@ import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
+import type { JudgeAddress } from "../domain/judge-address.ts";
+
 import { publicRoute } from "../domain/app-route.ts";
-import { readAutoOpen } from "../domain/auto-open.ts";
-import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { sitePageUrl } from "../domain/original-page.ts";
 import { isReplaced } from "../page/document-state.ts";
 import { hasJudgeMarkup, readAppPage, readJudgePage } from "../page/judge-page.ts";
@@ -19,6 +19,7 @@ import {
   watchBanner,
 } from "../page/judge-tab.ts";
 import { APP_TAG, type PageCover, uncoverPage } from "../page/page-cover.ts";
+import { readPageSettings } from "../page/page-settings.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 import { chooseView, clearReturnMark, noteSiteVisit, type View } from "../page/view.ts";
 import { reportStartupError } from "../startup-error.ts";
@@ -35,16 +36,8 @@ const untilParsed = async (): Promise<void> => {
 type InitialView = "existing" | View;
 
 const isAppWanted = async (view: InitialView): Promise<boolean | undefined> => {
-  if (view !== "sign-in") {
-    return view === "app";
-  }
-  try {
-    const patterns = await readAutoOpen(browser);
-    return patterns.includes(hostPattern(location));
-  } catch (error) {
-    void reportStartupError("storage.local.get(auto-open)", error);
-    return undefined;
-  }
+  const settings = view === "sign-in" ? await readPageSettings() : undefined;
+  return view === "sign-in" ? settings?.isAutoOpen : view === "app";
 };
 
 /** A page after sign-in opens only where the user has already chosen Better Judge. */

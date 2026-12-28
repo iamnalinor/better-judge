@@ -1,23 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { hostPattern } from "../src/domain/judge-address.ts";
 import { pageState } from "../src/page/document-state.ts";
 
 type Message = (message: unknown, sender: object, respond: (isDone: boolean) => void) => void;
-const { messages, changes, get, sendMessage } = vi.hoisted(() => ({
-  sendMessage: vi.fn<() => Promise<boolean>>(),
+const { messages, sendMessage } = vi.hoisted(() => ({
+  sendMessage: vi.fn<(message: unknown) => Promise<unknown>>(),
   messages: { addListener: vi.fn<(listen: Message) => void>(), removeListener: vi.fn() },
-  changes: {
-    addListener: vi.fn<(listen: (changes: object) => void) => void>(),
-    removeListener: vi.fn(),
-  },
-  get: vi.fn<() => Promise<object>>(),
 }));
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     runtime: { onMessage: messages, sendMessage, getURL: () => "about:blank" },
-    storage: { local: { get, onChanged: changes } },
   },
 }));
 
@@ -32,7 +25,11 @@ const inject = async () => {
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
-  get.mockResolvedValue({});
+  sendMessage.mockImplementation((message) =>
+    Promise.resolve(
+      message === "page-settings" ? { isAutoOpen: false, isBannerHidden: false } : true,
+    ),
+  );
   history.replaceState(null, "", "/new-client?contest_id=7");
   document.body.innerHTML =
     '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
@@ -61,22 +58,16 @@ test("reinjection keeps one listener and revocation only removes its own banner 
     expect(banner()).toBeNull();
   });
   expect(messages.removeListener).toHaveBeenCalledExactlyOnceWith(receive);
-  expect(changes.removeListener).toHaveBeenCalledExactlyOnceWith(
-    changes.addListener.mock.calls[0]?.[0],
-  );
   expect(sessionStorage).toHaveLength(0);
 });
 
-test("only this site's preference updates its banner without reinjection", async () => {
+test("banner setting message updates the banner without reinjection", async () => {
   await inject();
   const first = banner();
-  const change = changes.addListener.mock.calls[0]?.[0];
-  change?.({ "hidden-banners": { newValue: ["https://other.example/*"] } });
-  expect(banner()).toBe(first);
-  const local = [hostPattern(location)];
-  change?.({ "hidden-banners": { newValue: local } });
+  const receive = messages.addListener.mock.calls[0]?.[0];
+  receive?.({ type: "banner-setting", isHidden: true }, {}, vi.fn());
   expect(banner()).toBeNull();
-  change?.({ "hidden-banners": { oldValue: local, newValue: [] } });
+  receive?.({ type: "banner-setting", isHidden: false }, {}, vi.fn());
   await vi.waitFor(() => {
     expect(banner()).not.toBeNull();
   });

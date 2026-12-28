@@ -1,6 +1,6 @@
 # Better Judge: политика конфиденциальности
 
-_Действует с 27 декабря 2026 года. [English version](#privacy-policy)_
+_Действует с 28 декабря 2026 года. [English version](#privacy-policy)_
 
 Политика относится к браузерному расширению Better Judge. Расширение открывает контесты eJudge в удобном интерфейсе. У него нет своего сервера, аналитики и рекламы. Разработчик не получает данные пользователей.
 
@@ -20,7 +20,8 @@ _Действует с 27 декабря 2026 года. [English version](#priva
 
 Менеджер паролей браузера может отдельно сохранить пароль для страницы расширения и предложить его на другом сервере. Перед входом проверь адрес сервера.
 
-- Пароль и сессия eJudge живут только в памяти браузера и исчезают после закрытия или перезагрузки вкладки. Расширение их не сохраняет, в том числе логин и пароль, взятые из формы сайта.
+- Пароль живёт только в памяти браузера и исчезает после закрытия или перезагрузки вкладки. Расширение никогда не сохраняет пароль, в том числе взятый из формы сайта.
+- Сессия входа в eJudge (пара идентификаторов `SID` и `EJSID`, привязанная к адресу сервера и пути программы) сохраняется в локальном хранилище расширения (`storage.local`, недоступном скриптам сайтов), чтобы не входить заново после обновления страницы или перезапуска браузера. Запись стирается по кнопке «Выйти», при отзыве доступа к серверу или когда сервер отклоняет истёкшую сессию. На общем компьютере выходи из аккаунта после работы.
 - В локальном хранилище расширения (`storage.local`) сохраняются черновики решений, твои локальные тесты (входные данные и ожидаемые ответы), параметры локальной компиляции, последняя открытая задача, тема и настройки интерфейса. Ключи черновиков, тестов, параметров компиляции и последней задачи содержат адрес сервера, путь, номер контеста и ID участника. Эти данные остаются в профиле браузера, пока ты не очистишь данные расширения или не удалишь его — учитывай это на общем компьютере.
 - Отметка последней просмотренной посылки (с привязкой к серверу, контесту и ID участника) во фрейме хранится в памяти до перезагрузки. В отдельной вкладке приложения она хранится в `sessionStorage` до закрытия вкладки.
 - Для курсов ВШЭ в `storage.local` остаются адрес публичной страницы группы, номера контестов, последние подтверждённые сроки или отметки «Без срока» и время проверки. Ключ содержит адрес сервера и ID участника. При следующей успешной проверке расширение обновляет данные. Чтобы удалить их, очисти данные расширения или удали его.
@@ -46,7 +47,7 @@ _Действует с 27 декабря 2026 года. [English version](#priva
 
 # Privacy policy
 
-_Effective December 27, 2026_
+_Effective December 28, 2026_
 
 This policy covers the Better Judge browser extension, which opens eJudge programming contests in a more convenient interface. It has no server of its own, no analytics and no ads. The developer does not receive user data.
 
@@ -66,7 +67,8 @@ On `contest.solutions` the extension also reads the HSE course pages of the same
 
 The browser password manager may separately save a password for the extension page and suggest it on another server. Check the server address before signing in.
 
-- The password and the eJudge session stay in the memory of the browser and disappear when you close or reload the tab. The extension never saves them, including the login and password taken from the form of the site.
+- The password stays in the memory of the browser and disappears when you close or reload the tab. The extension never saves passwords, including those taken from the sign-in form of the site.
+- Your eJudge sign-in session (the `SID` and `EJSID` pair, keyed by the server address and entry path) is stored in the extension's local storage (`storage.local`, inaccessible to page scripts) so you stay signed in across page reloads and browser restarts. It is erased when you sign out (“Выйти”), revoke access to the server, or when the server rejects an expired session. Sign out after finishing on a shared computer.
 - In the extension's local storage (`storage.local`), we keep solution drafts, your custom local tests (inputs and expected outputs), local compiler settings, the last opened problem, the theme and interface settings. The keys for drafts, custom tests, compiler settings and the last opened problem include the server address, path, contest number and participant ID. This data stays in your browser profile until you clear extension data or remove the extension—keep this in mind on a shared computer.
 - A mark of the latest seen submission (keyed by server, contest and participant ID) stays in memory until the frame reloads. In a separate app tab it stays in `sessionStorage` until you close the tab.
 - For HSE courses, `storage.local` also keeps the public group page URL, contest numbers, last confirmed deadlines or “no deadline” markers, and verification times. The key includes the server address and participant ID. The next successful check updates these records. Clearing extension data or removing the extension deletes them.

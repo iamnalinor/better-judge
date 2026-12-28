@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 
+import { full, problemA } from "../../live/participant";
 import {
   clickBanner,
   enterProblem,
@@ -66,7 +67,8 @@ test("a refused upload and local test guard the tab only until saved", async ({
     .toBe(true);
   expect(await hasPrompt(firefox)).toBe(false);
   await openedApp(firefox);
-  await enterProblem(firefox);
+  const first = problemA(full);
+  await firefox.click("button", `${first.shortName}${first.name}`);
   await editorContains(firefox, saved);
   await firefox.click('button[aria-pressed]:has(+ button[aria-label^="Удалить Тест"])');
   expect(

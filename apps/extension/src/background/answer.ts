@@ -4,7 +4,7 @@ import type { Answer, ParsedMessage } from "../domain/messages.ts";
 
 import { hasAcknowledged } from "../background-reply.ts";
 import { appSearch, parseAppAddress } from "../domain/app-address.ts";
-import { parseFilledLogin } from "../domain/filled-login.ts";
+import { parseLoginHandover } from "../domain/filled-login.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { hasAccess, type OpenTabsApi } from "./open-tabs.ts";
 
@@ -128,7 +128,7 @@ export const createAnswer = (
       nonce: message.nonce,
     } as const;
     const result = await actions.takeLogin(tab.id, request);
-    return result === true ? true : (parseFilledLogin(result) ?? false);
+    return result === true ? true : (parseLoginHandover(result) ?? false);
   };
   return async (message, sender) => {
     switch (message.type) {

@@ -1,20 +1,20 @@
 import { browser } from "@wxt-dev/browser";
 
-import type { Credentials } from "@better-judge/contract";
+import type { LoginHandover } from "../domain/filled-login.ts";
+import type { JudgeAddress } from "../domain/judge-address.ts";
 
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { appSearch } from "../domain/app-address.ts";
 import { publicRoute, routeContestId } from "../domain/app-route.ts";
-import { BANNERS_KEY, readHiddenBanners } from "../domain/hidden-banners.ts";
-import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { isRecord, isTakeLoginMessage } from "../domain/messages.ts";
 import { originalPageUrl, RECOVER_HASH, sitePageUrl } from "../domain/original-page.ts";
 import { reportStartupError } from "../startup-error.ts";
 import { showBanner } from "./banner.ts";
 import { isReplaced, pageState } from "./document-state.ts";
-import { hasJudgeMarkup, readAppPage, readJudgePage } from "./judge-page.ts";
+import { hasJudgeMarkup, pageParticipant, readAppPage, readJudgePage } from "./judge-page.ts";
 import { createHandover } from "./login-handover.ts";
 import { coverPage, type PageCover } from "./page-cover.ts";
+import { readPageSettings } from "./page-settings.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
 import { tabMemory } from "./tab-memory.ts";
@@ -33,16 +33,7 @@ export const beginOpening = (): PageCover => {
   tab.active = coverPage();
   return tab.active;
 };
-const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>): void => {
-  const change = changes[BANNERS_KEY];
-  if (change === undefined) {
-    return;
-  }
-  const pattern = hostPattern(location);
-  const hasPattern = (items: unknown): boolean => Array.isArray(items) && items.includes(pattern);
-  if (hasPattern(change.oldValue) === hasPattern(change.newValue)) {
-    return;
-  }
+const applyBannerSetting = (isHidden: boolean): void => {
   tab.revision += 1;
   document.querySelector(BANNER_TAG)?.remove();
   const address = (isReplaced() ? readAppPage : readJudgePage)(
@@ -50,7 +41,7 @@ const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknow
     location.href,
     tabMemory,
   )?.address;
-  if (address !== undefined && !hasPattern(change.newValue) && !isReplaced()) {
+  if (address !== undefined && !isHidden && !isReplaced()) {
     void offerApp(address);
   }
 };
@@ -107,11 +98,9 @@ export const watchBanner = (): void => {
     },
     { signal: tab.lifetime.signal },
   );
-  browser.storage.local.onChanged.addListener(changed);
   tab.lifetime.signal.addEventListener(
     "abort",
     () => {
-      browser.storage.local.onChanged.removeListener(changed);
       browser.runtime.onMessage.removeListener(handleTabMessage);
       Reflect.deleteProperty(globalThis, "betterJudgePage");
     },
@@ -121,18 +110,13 @@ export const watchBanner = (): void => {
 
 export const offerApp = async (address: JudgeAddress): Promise<void> => {
   const current = tab.revision;
-  let hidden: readonly string[];
-  try {
-    hidden = await readHiddenBanners(browser);
-  } catch (error) {
-    void reportStartupError("storage.local.get(hidden-banners)", error);
-    return;
-  }
+  const settings = await readPageSettings();
   if (
+    settings !== undefined &&
     current === tab.revision &&
     !tab.lifetime.signal.aborted &&
     !isReplaced() &&
-    !hidden.includes(hostPattern(address.instance))
+    !settings.isBannerHidden
   ) {
     showBanner(document, tabMemory, () => {
       openWithForm(address);
@@ -185,17 +169,25 @@ const openWithForm = (address: JudgeAddress): void => {
   replaceWithApp(address, beginOpening(), filled);
 };
 
+const currentHandover = (filled?: LoginHandover): LoginHandover | undefined => {
+  if (filled !== undefined) {
+    return filled;
+  }
+  const siteUser = pageParticipant(document, new URL(location.href));
+  return siteUser === undefined ? undefined : { siteUser };
+};
+
 export const replaceWithApp = (
   address: JudgeAddress,
   cover: PageCover,
-  filled?: Credentials,
+  filled?: LoginHandover,
 ): void => {
   tab.active = cover;
-  const handover = createHandover(appSearch(address), filled);
+  const handover = createHandover(appSearch(address), currentHandover(filled));
   const onLogin = (
     message: unknown,
     _sender: unknown,
-    respond: (value?: Credentials | true) => void,
+    respond: (value?: LoginHandover | true) => void,
   ): void => {
     if (isTakeLoginMessage(message)) {
       respond(handover.answer(message));
@@ -296,6 +288,11 @@ export const handleTabMessage = (
     };
     void check();
     return true;
+  }
+  if (message["type"] === "banner-setting" && typeof message["isHidden"] === "boolean") {
+    applyBannerSetting(message["isHidden"]);
+    respond(true);
+    return undefined;
   }
   if (message["type"] === "replace" || message["type"] === "return-to-site") {
     respond(hasAcceptedCommand(message));

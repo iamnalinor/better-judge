@@ -1,11 +1,14 @@
 import { safeDiagnostic } from "@better-judge/transport-ext";
 
-import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
+import { ACCOUNT_KEY_PREFIX, APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
 
 // Never put a storage key (which can include a server and user id) in diagnostics.
 const dataKind = (name: string): string => {
   if (name === THEME_KEY) {
     return "theme";
+  }
+  if (name.startsWith(ACCOUNT_KEY_PREFIX)) {
+    return "account";
   }
   if (name.startsWith("bj:draft:")) {
     return name.endsWith(":tests") ? "tests" : "draft";

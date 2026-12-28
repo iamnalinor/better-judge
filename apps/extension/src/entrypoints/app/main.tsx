@@ -18,7 +18,7 @@ import {
 } from "../../app/embedding.ts";
 import { isAllSaved } from "../../app/unsaved.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
-import { THEME_KEY } from "../../domain/app-keys.ts";
+import { ACCOUNT_KEY_PREFIX, THEME_KEY } from "../../domain/app-keys.ts";
 import { publicRoute } from "../../domain/app-route.ts";
 import { askBackground } from "../../domain/ask-background.ts";
 import { diagnostic } from "../../domain/diagnostic.ts";
@@ -78,6 +78,11 @@ const installStorage = async (): Promise<void> => {
     });
   }
   const local = await openAppStorage(browser, {
+    onExternalChange: (name) => {
+      if (name.startsWith(ACCOUNT_KEY_PREFIX)) {
+        globalThis.dispatchEvent(new StorageEvent("storage", { key: name }));
+      }
+    },
     onUnsaved: (active) => {
       if (active) {
         window.addEventListener("beforeunload", warnBeforeLeaving);
@@ -102,20 +107,34 @@ const installStorage = async (): Promise<void> => {
   }
 };
 
+const readEmbeddedHandover = async (): Promise<
+  false | { readonly siteUser?: string; readonly takeLogin: () => Credentials | undefined }
+> => {
+  if (!isEmbedded) {
+    return { takeLogin: createOnce<Credentials>() };
+  }
+  const handover =
+    parsed.kind === "ok" &&
+    (await isFrameAllowed(parsed.address)) &&
+    (await takeFilledLogin(parsed.address, writer));
+  if (handover === false) {
+    return false;
+  }
+  if (handover === true) {
+    return { takeLogin: createOnce<Credentials>() };
+  }
+  return "password" in handover
+    ? { siteUser: handover.login, takeLogin: createOnce(handover) }
+    : { siteUser: handover.siteUser, takeLogin: createOnce<Credentials>() };
+};
+
 const start = async (): Promise<void> => {
-  let takeLogin = createOnce<Credentials>();
-  if (isEmbedded) {
-    const filled =
-      parsed.kind === "ok" &&
-      (await isFrameAllowed(parsed.address)) &&
-      (await takeFilledLogin(parsed.address, writer));
-    if (filled === false) {
-      // Any page can insert the app. That is not a failure of the extension to report.
-      fail();
-      root.render(<ForeignPage />);
-      return;
-    }
-    takeLogin = createOnce(filled === true ? undefined : filled);
+  const handover = await readEmbeddedHandover();
+  if (handover === false) {
+    // Any page can insert the app. That is not a failure of the extension to report.
+    fail();
+    root.render(<ForeignPage />);
+    return;
   }
   try {
     await installStorage();
@@ -128,7 +147,11 @@ const start = async (): Promise<void> => {
   }
   root.render(
     <StrictMode>
-      <AppRoot parsed={parsed} takeLogin={takeLogin} />
+      <AppRoot
+        parsed={parsed}
+        takeLogin={handover.takeLogin}
+        {...(handover.siteUser !== undefined && { siteUser: handover.siteUser })}
+      />
     </StrictMode>,
   );
 };

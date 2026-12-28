@@ -32,6 +32,7 @@ export const createLocalArea = (initial: Record<string, unknown> = {}) => {
       onChanged.emit(changes);
     }
   };
+  const accessLevels: string[] = [];
   const local = {
     onChanged,
     get: async (key: null | string): Promise<Record<string, unknown>> => {
@@ -40,11 +41,18 @@ export const createLocalArea = (initial: Record<string, unknown> = {}) => {
       }
       return await reply(saved.has(key) ? { [key]: saved.get(key) } : {});
     },
-    remove: async (key: string) => {
+    remove: async (keys: string | string[]) => {
       await Promise.resolve();
-      const oldValue = saved.get(key);
-      if (saved.delete(key)) {
-        notify({ [key]: { oldValue } });
+      const changes: Changes = {};
+      const list = Array.isArray(keys) ? keys : [keys];
+      for (const key of list) {
+        const oldValue = saved.get(key);
+        if (saved.delete(key)) {
+          changes[key] = { oldValue };
+        }
+      }
+      if (Object.keys(changes).length > 0) {
+        notify(changes);
       }
     },
     set: async (items: Record<string, unknown>) => {
@@ -56,8 +64,13 @@ export const createLocalArea = (initial: Record<string, unknown> = {}) => {
       }
       notify(changes);
     },
+    setAccessLevel: async ({ accessLevel }: { readonly accessLevel: string }) => {
+      await Promise.resolve();
+      accessLevels.push(accessLevel);
+    },
   };
   return {
+    accessLevels,
     local,
     saved,
     pauseEvents: () => {
@@ -79,7 +92,7 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const session = new Map<string, unknown>();
   const scripts = new Map<string, Script>();
   const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
-  const { local: localArea, saved: local } = createLocalArea();
+  const { accessLevels, local: localArea, saved: local } = createLocalArea();
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
 
@@ -200,5 +213,18 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
   } satisfies BackgroundApi;
-  return { api, page, sent, calls, injected, local, origins, rules, scripts, session, tabs };
+  return {
+    accessLevels,
+    api,
+    page,
+    sent,
+    calls,
+    injected,
+    local,
+    origins,
+    rules,
+    scripts,
+    session,
+    tabs,
+  };
 };

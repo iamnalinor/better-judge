@@ -82,3 +82,19 @@ export const updateOpenTabs = async (api: OpenTabsApi): Promise<void> => {
     }
   }
 };
+
+/** Pushes banner visibility updates to open tabs without exposing storage.local to content scripts. */
+export const notifyBannerSetting = async (
+  api: OpenTabsApi,
+  pattern: string,
+  isHidden: boolean,
+): Promise<void> => {
+  const openTabs = await findJudgeTabs(api);
+  const targets = openTabs.filter((tab) => tab.pattern === pattern);
+  await Promise.allSettled(
+    targets.map(
+      async ({ tabId }) =>
+        await api.tabs.sendMessage(tabId, { type: "banner-setting", isHidden }, { frameId: 0 }),
+    ),
+  );
+};

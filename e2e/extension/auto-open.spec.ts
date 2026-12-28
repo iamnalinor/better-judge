@@ -64,13 +64,15 @@ test("a site opens by itself after the first sign-in, until the user switches th
   await signIn(app, alice);
   await expect(app.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
   const second = await visit(context, url);
-  const secondApp = await expectApp(second);
+  const secondApp = await openedApp(second);
+  await expect(secondApp.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
 
   const popup = await openPopup(context, background, second);
   await expect.poll(popup.text).toContain("Открывать автоматически");
   await popup.toggle();
   await expectOriginal(await visit(context, url));
-  // Another sign-in does not switch it on again.
+  // Signing out and signing in again does not switch automatic opening back on.
+  await secondApp.getByRole("button", { name: `Выйти (${alice.login})` }).click();
   await signIn(secondApp, alice);
   await expect(secondApp.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
   await expectOriginal(await visit(context, url));
@@ -209,8 +211,8 @@ test("the history and a reload follow the screens of Better Judge", async ({
   await page.goForward();
   await expect(app.getByRole("heading", { name: "Результаты" })).toBeVisible();
   await page.reload();
-  const reloaded = await expectApp(page);
-  await signIn(reloaded, alice);
+  const reloaded = await openedApp(page);
+  await expect(reloaded.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
   await expect(reloaded.getByRole("heading", { name: "Результаты" })).toBeVisible();
   // The logo leads to the list of contests.
   await reloaded.getByRole("link", { name: /better.judge/iu }).click();
@@ -324,4 +326,36 @@ test("the secret check rejects incomplete readings and detects each source", () 
     expect(hasCleanSnapshot({ ...clean, [key]: data })).toBe(false);
   }
   expect(hasCleanSnapshot({ ...clean, extension: [{ value: token }, {}] }, [token])).toBe(false);
+  const accountKey = 'bj:account:["https://judge.example","/cgi-bin/new-client"]';
+  const accountValue = JSON.stringify({
+    instance: { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" },
+    user: { id: "1", login: "alice", displayName: "Alice" },
+    pair: { SID: "0123456789abcdef", EJSID: "fedcba9876543210" },
+  });
+  expect(
+    hasCleanSnapshot(
+      {
+        extension: [{ [`app:${accountKey}`]: accountValue }, {}],
+        top: web,
+        frame: [{ [accountKey]: accountValue }, {}, web[2]],
+      },
+      ["0123456789abcdef", "fedcba9876543210"],
+    ),
+  ).toBe(true);
+  expect(
+    hasCleanSnapshot({
+      extension: [
+        {
+          [`app:${accountKey}`]: JSON.stringify({
+            instance: { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" },
+            user: { id: "1", login: "alice", displayName: alice.password },
+            pair: { SID: "0123456789abcdef", EJSID: "fedcba9876543210" },
+          }),
+        },
+        {},
+      ],
+      top: web,
+      frame: web,
+    }),
+  ).toBe(false);
 });

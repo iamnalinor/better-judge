@@ -116,9 +116,8 @@ test.describe("with third-party cookies blocked", () => {
 
     await page.reload();
     const reloaded = await openedApp(page);
-    await expect(reloaded.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+    await expect(reloaded.getByRole("button", { name: `Выйти (${alice.login})` })).toBeVisible();
     expect(await theme(reloaded)).toBe("dark");
-    await signIn(reloaded);
     await expect(reloaded.locator(".monaco-editor .view-lines").first()).toContainText(marker);
     expect(failures).toEqual([]);
 

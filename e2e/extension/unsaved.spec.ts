@@ -86,7 +86,8 @@ test("a refused upload and local test guard the tab only until saved", async ({
     await prompt.accept();
   });
   await page.reload();
-  const reloaded = await openEditor(page);
+  const reloaded = await openedApp(page);
+  await chooseProblem(reloaded, problemA(full).shortName);
   expect(dialogs).toEqual([]);
   await expect(reloaded.locator(".monaco-editor .view-lines").first()).toContainText("#edited");
   await reloaded.locator('button[aria-pressed]:has(+ button[aria-label^="Удалить Тест"])').click();

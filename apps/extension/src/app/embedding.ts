@@ -2,7 +2,6 @@ import type { createHashRouter } from "react-router";
 
 import { browser } from "@wxt-dev/browser";
 
-import type { Credentials } from "@better-judge/contract";
 import type { TransportApi } from "@better-judge/transport-ext";
 
 import type { JudgeAddress } from "../domain/judge-address.ts";
@@ -12,7 +11,7 @@ import { appSearch } from "../domain/app-address.ts";
 import { visibleRoute } from "../domain/app-route.ts";
 import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
 import { reportFailure } from "../domain/diagnostic.ts";
-import { parseFilledLogin } from "../domain/filled-login.ts";
+import { type LoginHandover, parseLoginHandover } from "../domain/filled-login.ts";
 import { type AppMessage, parsePageMessage } from "../domain/frame-messages.ts";
 import { isAllSaved } from "./unsaved.ts";
 
@@ -42,11 +41,11 @@ const identifyFrame = async (origin: string, nonce: string): Promise<void> => {
   });
 };
 
-/** Answers `true` when nothing was filled in, and `false` when the page did not insert this frame. */
+/** Answers `true` when nothing was handed over, and `false` when the page did not insert this frame. */
 export const takeFilledLogin = async (
   address: JudgeAddress,
   nonce: string,
-): Promise<boolean | Credentials> => {
+): Promise<boolean | LoginHandover> => {
   await identifyFrame(address.instance.origin, nonce);
   const reply = backgroundReply(
     await browser.runtime.sendMessage({
@@ -55,7 +54,7 @@ export const takeFilledLogin = async (
       search: appSearch(address),
     }),
   );
-  return reply === true || (parseFilledLogin(reply) ?? false);
+  return reply === true || (parseLoginHandover(reply) ?? false);
 };
 
 /** In a frame, let the background build the rules for the given origin with its own extension URL. */

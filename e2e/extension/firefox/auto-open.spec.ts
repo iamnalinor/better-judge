@@ -72,7 +72,6 @@ test("the history and a reload follow the screens of Better Judge", async ({ fir
   await firefox.leaveFrame();
   await firefox.command("WebDriver:Refresh");
   await openedApp(firefox);
-  await signIn(firefox);
   await expect.poll(heading).toBe("Результаты");
 });
 
