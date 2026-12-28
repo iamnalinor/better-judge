@@ -13,6 +13,12 @@ archive="$fixture/better-judge.tgz"
 printf 'verified fixture archive' > "$archive"
 export FIXTURE_INTEGRITY="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
 
+cat > "$fixture/git" <<'GIT_CLI'
+#!/usr/bin/env bash
+[[ "$*" == "ls-remote origin refs/heads/main" ]] || exit 1
+printf '%s\trefs/heads/main\n' "${MAIN_SHA:-$FIXTURE_RELEASE}"
+GIT_CLI
+chmod 700 "$fixture/git"
 cat > "$fixture/gh" <<'GITHUB_CLI'
 #!/usr/bin/env bash
 [[ "$FIXTURE_ATTESTED" == true && "$*" == *"--source-digest $FIXTURE_RELEASE"* ]]
@@ -72,10 +78,12 @@ reject() {
 
 FIXTURE_VERSIONS_FAIL=true reject bash "$script" status
 [[ "$(bash "$script" status)" == false ]]
+MAIN_SHA=advanced reject finish false
+[[ ! -f "$fixture/wrote" ]]
 reject finish false
 [[ -f "$fixture/wrote" ]]
 [[ "$(bash "$script" status)" == true ]]
-export FIXTURE_PACK_FAIL=false
+export FIXTURE_PACK_FAIL=false MAIN_SHA=advanced
 finish true
 FIXTURE_ATTESTED=false reject finish true
 FIXTURE_TAG_FAIL=true reject finish true

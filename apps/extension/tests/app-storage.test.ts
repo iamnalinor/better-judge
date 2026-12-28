@@ -25,9 +25,11 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
   };
   const report = vi.fn<(failure: string | undefined) => void>();
   const background = vi.fn();
+  const onChange = vi.fn();
   const onUnsaved = vi.fn<(isActive: boolean) => void>();
-  const queue = createAppWrites(
+  const hasWritten = createAppWrites(
     {
+      get: local.get,
       set: async (items) => {
         await pause();
         await local.set(items);
@@ -42,16 +44,16 @@ const createLocal = (initial: Record<string, unknown> = {}) => {
   const open = async (onFailure = report, guard = onUnsaved) => {
     const writer = crypto.randomUUID();
     return await openAppStorage(api, {
-      write: async (name, value) => {
-        await queue(name, value, writer);
-      },
+      write: async (name, value, expected) => await hasWritten(name, value, { writer, expected }),
       report: onFailure,
+      onChange,
       onUnsaved: guard,
     });
   };
   return {
     api,
     background,
+    onChange,
     onUnsaved,
     echo,
     open,
@@ -257,10 +259,10 @@ test("groups one cause across operations without hiding read failures", async ()
 });
 
 test("in-flight and refused edits guard the document until every draft and test is saved", async () => {
+  const draft = "bj:draft:1";
   const { open, report, onUnsaved, writes } = createLocal();
   const storage = await open();
-  const draft = "bj:draft:1";
-  const tests = `${draft}:tests`;
+  const tests = "bj:draft:1:tests";
   storage.setItem(draft, "a");
   storage.setItem(tests, "b");
   expect(onUnsaved.mock.calls).toEqual([[true]]);
@@ -278,4 +280,104 @@ test("in-flight and refused edits guard the document until every draft and test 
   writes[3]?.resolve(undefined);
   await settle();
   expect(onUnsaved.mock.calls).toEqual([[true], [false]]);
+});
+
+test("notifies an open form about a change in another document only after refreshing its copy", async () => {
+  const { open, saved, echo, onChange } = createLocal();
+  const storage = await open();
+  const key = "bj:question:1";
+  saved.set(`app:${key}`, "pending");
+  echo(`app:${key}`, "obsolete");
+  await settle();
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(key);
+  expect(storage.getItem(key)).toBe("pending");
+  saved.delete(`app:${key}`);
+  echo(`app:${key}`);
+  await settle();
+  expect(onChange).toHaveBeenCalledTimes(2);
+  expect(storage.getItem(key)).toBeNull();
+});
+
+const finish = async (writes: PromiseWithResolvers<undefined>[]) => {
+  await settle();
+  for (const { resolve } of writes) {
+    resolve(undefined);
+  }
+  await settle();
+};
+
+describe("conditional writes", () => {
+  const key = "bj:question:1";
+  test("only one of two documents with the same copy wins", async () => {
+    const { open, saved, writes } = createLocal({ [`app:${key}`]: "draft" });
+    const [first, other] = [await open(), await open()];
+    const results = Promise.all([
+      first.changeItem(key, "sent by A", { value: "draft" }),
+      other.changeItem(key, "sent by B", { value: "draft" }),
+    ]);
+    await finish(writes);
+    expect(await results).toEqual([true, false]);
+    expect(saved.get(`app:${key}`)).toBe("sent by A");
+    expect(other.getItem(key)).toBe("sent by A");
+  });
+
+  test("a stale copy cannot remove a newer value", async () => {
+    const { open, saved, pauseEvents } = createLocal({ [`app:${key}`]: "old" });
+    const storage = await open();
+    pauseEvents();
+    saved.set(`app:${key}`, "new");
+    expect(await storage.changeItem(key, null, { value: "old" })).toBe(false);
+    expect(saved.get(`app:${key}`)).toBe("new");
+    expect(storage.getItem(key)).toBe("new");
+  });
+
+  test("an ordinary edit cannot remove the mark of a question that another document sends", async () => {
+    const { open, saved, writes, pauseEvents } = createLocal({ [`app:${key}`]: '{"body":"a"}' });
+    const [first, other] = [await open(), await open()];
+    pauseEvents();
+    const sending = '{"body":"a","unresolved":{"attempt":"1"}}';
+    const reserved = first.changeItem(key, sending, { value: '{"body":"a"}' });
+    const edited = other.changeItem(key, '{"body":"ab"}');
+    await finish(writes);
+    expect([await reserved, await edited]).toEqual([true, false]);
+    expect(saved.get(`app:${key}`)).toBe(sending);
+    expect(other.getItem(key)).toBe(sending);
+  });
+
+  test("a refused write rejects and leaves the shared copy", async () => {
+    const { open, saved, writes } = createLocal({ [`app:${key}`]: "draft" });
+    const storage = await open();
+    const result = Promise.allSettled([storage.changeItem(key, "mark", { value: "draft" })]);
+    await settle();
+    writes[0]?.reject(new Error("quota"));
+    expect(await result).toMatchObject([{ status: "rejected", reason: { message: "quota" } }]);
+    expect(saved.get(`app:${key}`)).toBe("draft");
+    expect(storage.getItem(key)).toBe("draft");
+  });
+});
+
+test("a refused edit refreshes the question without announcing an external change", async () => {
+  const { local, saved } = createLocalArea();
+  const onChange = vi.fn();
+  const onExternalChange = vi.fn();
+  const key = "bj:question:1";
+  const storage = await openAppStorage(
+    { storage: { local } },
+    {
+      write: () => Promise.resolve(false),
+      onChange,
+      onExternalChange,
+      report: vi.fn(),
+      onUnsaved: vi.fn(),
+    },
+  );
+  saved.set(`app:${key}`, "sending");
+  expect(await storage.changeItem(key, "stale")).toBe(false);
+  expect(storage.getItem(key)).toBe("sending");
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(key);
+  expect(onExternalChange).not.toHaveBeenCalled();
+  await local.remove(`app:${key}`);
+  await settle();
+  expect(onChange).toHaveBeenCalledTimes(2);
+  expect(onExternalChange).toHaveBeenCalledExactlyOnceWith(key);
 });

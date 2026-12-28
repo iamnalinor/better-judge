@@ -37,6 +37,7 @@ describe("contestHref and patterns", () => {
       runs: "contests/:contestId/runs",
       run: "contests/:contestId/runs/:runId",
       standings: "contests/:contestId/standings",
+      questions: "contests/:contestId/questions",
     });
   });
 
@@ -49,6 +50,7 @@ describe("contestHref and patterns", () => {
       expect(contestHref.runs(base, "2401")).toBe("/contests/2401/runs");
       expect(contestHref.run(base, "2401", "47")).toBe("/contests/2401/runs/47");
       expect(contestHref.standings(base, "2401")).toBe("/contests/2401/standings");
+      expect(contestHref.questions(base, "2401")).toBe("/contests/2401/questions");
     }
 
     for (const base of ["ejudge", "/ejudge", "/ejudge/", "///ejudge///"]) {
@@ -59,6 +61,7 @@ describe("contestHref and patterns", () => {
       expect(contestHref.runs(base, "2401")).toBe("/ejudge/contests/2401/runs");
       expect(contestHref.run(base, "2401", "47")).toBe("/ejudge/contests/2401/runs/47");
       expect(contestHref.standings(base, "2401")).toBe("/ejudge/contests/2401/standings");
+      expect(contestHref.questions(base, "2401")).toBe("/ejudge/contests/2401/questions");
     }
   });
 

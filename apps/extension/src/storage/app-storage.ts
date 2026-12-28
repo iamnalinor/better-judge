@@ -18,8 +18,22 @@ export type AppStorageApi = {
   };
 };
 
+/**
+Documents hold separate copies, so `changeItem` checks the shared value before it changes it. The
+copy follows the shared value. A conflict returns false and a storage failure rejects.
+*/
+export type AppStorage = Storage & {
+  readonly changeItem: Operations["write"];
+};
+
 type Operations = {
-  readonly write: (name: string, value: null | string) => Promise<void>;
+  /** Tells whether the stored value allowed the write. */
+  readonly write: (
+    name: string,
+    value: null | string,
+    expected?: { readonly value: null | string },
+  ) => Promise<boolean>;
+  readonly onChange?: (name: string) => void;
   readonly onExternalChange?: (name: string) => void;
   readonly onUnsaved: (isActive: boolean) => void;
   readonly report: (failure: string | undefined) => void;
@@ -63,6 +77,7 @@ const loadItems = async (
   touched = undefined;
 };
 
+/** Reports failed reads and writes, and whether any edit exists only in this document. */
 const createStatus = ({ report, onUnsaved }: Pick<Operations, "onUnsaved" | "report">) => {
   const unsaved = new Set<string>();
   const failures = new Map<string, StorageFailure>();
@@ -96,22 +111,29 @@ const syncKey = (
   {
     value,
     onChange,
-  }: { readonly value: unknown; readonly onChange: Operations["onExternalChange"] },
+    onExternalChange,
+  }: {
+    readonly value: unknown;
+    readonly onChange: Operations["onChange"];
+    readonly onExternalChange: Operations["onExternalChange"];
+  },
 ): void => {
   const name = key.slice(APP_PREFIX.length);
   const previous = items.get(name);
   put(items, key, value);
-  if (previous !== items.get(name)) {
-    onChange?.(name);
+  if (previous === items.get(name)) {
+    return;
   }
+  onChange?.(name);
+  onExternalChange?.(name);
 };
 
 /** Read the current value instead of trusting the order of local and foreign change events.
 A pending or failed write owns the in-memory copy until the latest edit succeeds. */
 export const openAppStorage = async (
   { storage: { local } }: AppStorageApi,
-  { write, report, onExternalChange, onUnsaved }: Operations,
-): Promise<Storage> => {
+  { write, report, onChange, onExternalChange, onUnsaved }: Operations,
+): Promise<AppStorage> => {
   const items = new Map<string, string>();
   const pending = new Map<string, symbol>();
   const reading = new Map<string, symbol>();
@@ -127,7 +149,8 @@ export const openAppStorage = async (
       if (reading.get(key) === revision) {
         syncKey(items, key, {
           value: saved[key],
-          onChange: isExternal ? onExternalChange : undefined,
+          onChange,
+          onExternalChange: isExternal ? onExternalChange : undefined,
         });
         status(key);
       }
@@ -168,9 +191,28 @@ export const openAppStorage = async (
     writeStatus(key);
     await refresh(key);
   };
-  return createStorage(items, (name, value) => {
+  const storage = createStorage(items, (name, value) => {
     void save(name, value);
   });
+  const changeItem: AppStorage["changeItem"] = async (name, value, expected) => {
+    const key = APP_PREFIX + name;
+    try {
+      const isWritten = await write(name, value, expected);
+      if (isWritten) {
+        put(items, key, value);
+      }
+      await refresh(key);
+      return isWritten;
+    } catch (error) {
+      // The write can succeed even when the reply about it is lost.
+      await refresh(key);
+      if (storage.getItem(name) === value) {
+        return true;
+      }
+      throw error;
+    }
+  };
+  return Object.assign(storage, { changeItem });
 };
 
 export const readSavedTheme = async ({ storage }: AppStorageApi): Promise<string | undefined> => {

@@ -2,15 +2,11 @@ import { isProviderError, type RunId, type SubmitInput } from "@better-judge/con
 
 import type { Client } from "../client/ejudge-client.ts";
 
-import { checkAborted } from "../client/retry-policy.ts";
 import { malformed, numericId } from "../client/validation.ts";
 import { decodeRuns } from "../decode/runs.ts";
+import { limited, search } from "./receipt-search.ts";
 import { checkCandidate, type ListedCandidate } from "./recovery-candidate.ts";
 
-/** Pauses before each look at the run list. A server can finish a submission after the connection drops. */
-const PAUSES_MS = [0, 1000, 2000];
-const TIME_LIMIT_MS = 10_000;
-const MAX_REQUESTS = 10;
 const MAX_CANDIDATES = 3;
 
 export type LostSubmission = {
@@ -42,43 +38,6 @@ type Step = Recovery | { readonly kind: "retry"; readonly retryAt: number | unde
 
 const UNKNOWN: Recovery = { kind: "unknown" };
 const ABSENT: Recovery = { kind: "absent" };
-
-async function pause(ms: number, signal: AbortSignal): Promise<void> {
-  if (ms <= 0 || signal.aborted) {
-    return;
-  }
-  const { promise, resolve } = Promise.withResolvers<undefined>();
-  const finish = () => {
-    resolve(undefined);
-  };
-  const timer = setTimeout(finish, ms);
-  signal.addEventListener("abort", finish, { once: true });
-  await promise;
-  clearTimeout(timer);
-  signal.removeEventListener("abort", finish);
-}
-
-/** Counts requests across the whole search and leaves repeating a failed read to its own schedule. */
-function limited(api: Client): Client {
-  let left = MAX_REQUESTS;
-  const spend = () => {
-    if (left === 0) {
-      throw new Error("recovery budget exhausted");
-    }
-    left--;
-  };
-  return {
-    clock: api.clock,
-    read: async (call, consume, signal) => {
-      spend();
-      return await api.read({ ...call, shouldRetryRead: false }, consume, signal);
-    },
-    json: async (call, parse, signal) => {
-      spend();
-      return await api.json({ ...call, shouldRetryRead: false }, parse, signal);
-    },
-  };
-}
 
 async function recentRuns(
   api: Client,
@@ -152,31 +111,6 @@ async function attempt(api: Client, lost: LostSubmission, signal: AbortSignal): 
   }
 }
 
-function searchLimits(signal: AbortSignal | undefined): {
-  readonly active: AbortSignal;
-  readonly deadlineAt: number;
-} {
-  const deadline = AbortSignal.timeout(TIME_LIMIT_MS);
-  return {
-    active: signal === undefined ? deadline : AbortSignal.any([signal, deadline]),
-    deadlineAt: performance.now() + TIME_LIMIT_MS,
-  };
-}
-
-/** Waits before the next look and tells whether there is still time for it. */
-async function hasTimeForLook(
-  { pauseMs, last, deadlineAt }: { pauseMs: number; last: Step; deadlineAt: number },
-  signal: AbortSignal,
-): Promise<boolean> {
-  const retryAt = last.kind === "retry" ? last.retryAt : undefined;
-  const waitMs = Math.max(pauseMs, retryAt === undefined ? 0 : retryAt - Date.now());
-  if (waitMs > 0 && waitMs >= deadlineAt - performance.now()) {
-    return false;
-  }
-  await pause(waitMs, signal);
-  return !signal.aborted;
-}
-
 function isSettled({ kind }: Step, isRejected: boolean): boolean {
   return kind === "found" || kind === "unknown" || (kind === "absent" && isRejected);
 }
@@ -191,19 +125,14 @@ export async function recoverSubmission(
   signal?: AbortSignal,
 ): Promise<Recovery> {
   const reads = limited(api);
-  const { active, deadlineAt } = searchLimits(signal);
-  let last: Step = { kind: "retry", retryAt: lost.initialRetryAt };
-  for (const pauseMs of PAUSES_MS) {
-    const hasTime = await hasTimeForLook({ pauseMs, last, deadlineAt }, active);
-    checkAborted(signal);
-    if (!hasTime) {
-      break;
-    }
-    last = await attempt(reads, lost, active);
-    checkAborted(signal);
-    if (isSettled(last, lost.isRejected)) {
-      break;
-    }
-  }
+  const last = await search<Step>(
+    { kind: "retry", retryAt: lost.initialRetryAt },
+    {
+      attempt: async (active) => await attempt(reads, lost, active),
+      isSettled: (step) => isSettled(step, lost.isRejected),
+      nextRead: (step) => (step.kind === "retry" ? step.retryAt : undefined),
+    },
+    signal,
+  );
   return last.kind === "retry" ? UNKNOWN : last;
 }

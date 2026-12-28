@@ -212,6 +212,8 @@ export {
   type NotFoundViewProps,
   ProblemWorkspace,
   type ProblemWorkspaceProps,
+  QuestionsView,
+  type QuestionsViewProps,
   RunDetailView,
   type RunDetailViewProps,
   RunsView,
@@ -233,7 +235,9 @@ export {
 export { buildQueryHref, sanitizeNextPath } from "./screens/parts/route-params.ts";
 export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
 
+export { JuryNotices } from "./screens/questions/jury-notices.tsx";
 export { installClassicScrollbarFade } from "./scrollbar-fade.ts";
+
 export {
   AccountMenu,
   type AccountMenuProps,

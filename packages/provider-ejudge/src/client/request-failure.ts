@@ -83,7 +83,56 @@ function scrubSubmittedSource(diagnostic: string, source: string): string | unde
   return ["", "[скрыто]"].includes(text.trim()) ? undefined : text;
 }
 
-function diagnosticWithoutCredentials(
+const HIDDEN = "[скрыто]";
+/** What is left of a reflected form field, such as a value that the server has cut. */
+const FORM_FIELD = /\b((?:text|subject)=)(?!\[скрыто\])[^&;"'<>\r\n]+/giu;
+
+const isWordPart = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}_]/u.test(char);
+
+/** A short value can be a part of an ordinary word, so it only counts as a whole word. */
+function scrubValue(text: string, value: string): string {
+  const isLong = value.length >= MIN_LINE_LEN;
+  return text.replaceAll(value, (match, offset: number) => {
+    const isInWord = isWordPart(text[offset - 1]) || isWordPart(text[offset + match.length]);
+    return isInWord && !isLong ? match : HIDDEN;
+  });
+}
+
+/** An error page can print the request body, where the question is percent-encoded or multiline. */
+function scrubQuestion(diagnostic: string, body: HttpRequest["body"]): string {
+  const raw = [body?.get("text"), body?.get("subject")].filter(
+    (value) => typeof value === "string",
+  );
+  const lines = raw.flatMap((value) =>
+    normalizedSource(value)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length >= MIN_LINE_LEN),
+  );
+  const values = [
+    ...new Set(
+      [...raw.flatMap((value) => sourceVariants(value)), ...lines].flatMap((value) => [
+        value,
+        new URLSearchParams([["", value]]).toString().slice(1),
+        encodeURIComponent(value.toWellFormed()),
+        JSON.stringify(value).slice(1, -1),
+      ]),
+    ),
+  ]
+    .filter((value) => value !== "")
+    // The subject can be the beginning of the text, so the longest value goes first.
+    .toSorted((a, b) => b.length - a.length);
+  let text = diagnostic.replaceAll(/%[\da-f]{2}/giu, (code) => code.toUpperCase());
+  for (const value of values) {
+    text = scrubValue(text, value);
+  }
+  for (const value of raw) {
+    text = scrubLongPrefix(text, normalizedSource(value).trim());
+  }
+  return text.replaceAll(FORM_FIELD, (_match, name: string) => name + HIDDEN);
+}
+
+function diagnosticWithoutSecrets(
   diagnostic: string,
   requestBody: HttpRequest["body"],
   sessionSecrets: readonly string[],
@@ -130,8 +179,13 @@ function redactedUiDiagnostic(
   if (diagnostic === undefined) {
     return undefined;
   }
+  // Hide secret headers and tokens before removing reflected question fields so a subject such as
+  // "Authorization" cannot mask the header name and leave its secret value exposed.
+  const withoutSecrets = diagnosticWithoutSecrets(diagnostic, req.body, sessionSecrets);
+  const decoded =
+    action === "submit-clar" ? scrubQuestion(withoutSecrets, req.body) : withoutSecrets;
   const withoutSource =
-    submittedSource === undefined ? diagnostic : scrubSubmittedSource(diagnostic, submittedSource);
+    submittedSource === undefined ? decoded : scrubSubmittedSource(decoded, submittedSource);
   if (withoutSource === undefined) {
     return undefined;
   }
@@ -139,7 +193,7 @@ function redactedUiDiagnostic(
     action === "login-json" || action === "enter-contest-json"
       ? withoutSource.replaceAll(AUTH_CODE, "$1[скрыто]")
       : withoutSource;
-  const cleaned = diagnosticWithoutCredentials(masked, req.body, sessionSecrets);
+  const cleaned = diagnosticWithoutSecrets(masked, req.body, sessionSecrets);
   return cleaned.trim() === "" || cleaned.trim() === "[скрыто]" ? undefined : cleaned;
 }
 

@@ -268,7 +268,8 @@ for (const { version, base } of targets) {
         if (feature === undefined) {
           throw new Error("Missing clars feature");
         }
-        const history = (await feature.list()).filter((entry) => entry.subject.includes(marker));
+        const { messages } = await feature.list();
+        const history = messages.filter((entry) => entry.subject.includes(marker));
         expect(history.map((entry) => entry.subject.split(": ").at(-1))).toEqual(
           markers.toReversed(),
         );

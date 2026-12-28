@@ -23,7 +23,7 @@ import { isAllSaved } from "../../app/unsaved.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
 import { accountStorageKey, THEME_KEY } from "../../domain/app-keys.ts";
 import { publicRoute } from "../../domain/app-route.ts";
-import { askBackground } from "../../domain/ask-background.ts";
+import { hasConfirmed } from "../../domain/ask-background.ts";
 import { diagnostic } from "../../domain/diagnostic.ts";
 import { isRecord } from "../../domain/messages.ts";
 import { reportStartupError } from "../../startup-error.ts";
@@ -81,6 +81,11 @@ const installStorage = async (): Promise<void> => {
     });
   }
   const local = await openAppStorage(browser, {
+    onChange: (key) => {
+      if (key.startsWith("bj:question:")) {
+        globalThis.dispatchEvent(new StorageEvent("storage", { key }));
+      }
+    },
     onUnsaved: (active) => {
       if (active) {
         window.addEventListener("beforeunload", warnBeforeLeaving);
@@ -91,9 +96,18 @@ const installStorage = async (): Promise<void> => {
     report: (failure) => {
       reportAppFailure("storage", failure);
     },
-    write: async (name, value) => {
-      await askBackground({ type: "app-write", name, value, writer });
-    },
+    write: async (name, value, expected) =>
+      await hasConfirmed({
+        type: "app-write",
+        name,
+        value,
+        writer,
+        ...(expected !== undefined && { expected }),
+      }),
+  });
+  Object.assign(local, {
+    questionOwner: async (attempt: string, operation: "check" | "claim" | "release") =>
+      await hasConfirmed({ type: "question-owner", attempt, operation }),
   });
   if (parsed.kind === "ok") {
     await installAccountMirror(local, accountStorageKey(parsed.address.instance), (error) => {

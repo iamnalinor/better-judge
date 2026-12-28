@@ -201,7 +201,10 @@ export const WorkspaceEditorCard = ({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-rule bg-card">
-      <div className="@container flex h-11 flex-none items-center gap-1.5 border-b border-rule pr-2 pl-4 @min-[440px]:gap-2 @min-[440px]:pl-5">
+      <div
+        className="@container flex h-11 flex-none items-center gap-1.5 border-b border-rule pr-2 pl-4 @min-[440px]:gap-2 @min-[440px]:pl-5"
+        data-toasts-below=""
+      >
         <LangPicker
           languages={languages}
           onChange={onSelectLang}

@@ -119,7 +119,12 @@ export const contestQueryKeys: {
 } as const;
 
 const shouldRetryQuery = (failureCount: number, error: unknown): boolean =>
-  failureCount < 1 && isProviderError(error) && error.retryable;
+  failureCount < 1 &&
+  isProviderError(error) &&
+  error.retryable &&
+  error.kind !== "rateLimited" &&
+  error.retryAt === undefined &&
+  error.retryAfterMs === undefined;
 
 /** Default QueryClient used when the host does not supply one. Mutations never retry automatically. */
 export const createDefaultQueryClient = (): QueryClient =>

@@ -67,6 +67,21 @@ const catalogPage = `<h2>Select one of available contests</h2>
   <td class="b1"><a href="${base.href}?contest_id=2&amp;locale_id=0">BJ Minimal</a></td></tr>
 </table>`;
 
+const clarRowOf = (
+  [id, flags]: readonly [string, string],
+  [from, to, subject]: readonly [string, string, string],
+) =>
+  `<tr><td class="b1">${id}</td><td class="b1">${flags}</td><td class="b1">0:00:10</td>
+      <td class="b1">9</td><td class="b1">${from}</td><td class="b1">${to}</td>
+      <td class="b1">${subject}</td><td class="b1">View</td></tr>`;
+const readReply = (text: string) =>
+  parseClar(
+    clarPage
+      .replace(">alice<", "><b>judges</b><")
+      .replace("May we print extra newlines?\n", () => text),
+    "4",
+  );
+
 describe("legacy contest catalog markup", () => {
   it("lists contests from selection page rows, skipping the header", () => {
     expect(parseContestCatalog(catalogPage, base)).toEqual([
@@ -230,25 +245,67 @@ describe("legacy standings markup", () => {
 describe("legacy clarification markup", () => {
   const startedAt = Date.UTC(2000, 0, 1);
   it("lists messages with ids from the first cell and anchored relative times", () => {
-    expect(parseClars(clarsPage.replace("clar_id=4", "run_id=19"), base, startedAt)).toEqual([
-      { id: "4", subject: "A: Long output?", sentAt: startedAt + 185_000 },
+    expect(
+      parseClars(clarsPage.replace("clar_id=4", "run_id=19"), { base, startedAt })?.messages,
+    ).toEqual([
+      {
+        id: "4",
+        kind: "question",
+        isAnswered: false,
+        isUnread: false,
+        subject: "A: Long output?",
+        sentAt: startedAt + 185_000,
+      },
     ]);
   });
+  it("tells questions, answers and announcements apart in any locale", () => {
+    const rows = [
+      clarRowOf(["9", "N"], ["<b>судьи</b>", "<b>всем</b>", "Продление"]),
+      clarRowOf(["8", "&nbsp;"], ["<b>судьи</b>", "judges", "B: (no subject)"]),
+      clarRowOf(["7", "A"], ["judges", "<b>судьи</b>", "B: (no subject)"]),
+    ].join("");
+    const start = clarsPage.indexOf('<tr><td class="b1">4');
+    const end = clarsPage.indexOf("</table>", start);
+    const page = clarsPage.slice(0, start) + rows + clarsPage.slice(end);
+    expect(parseClars(page, { base, problems })).toMatchObject({
+      canAsk: false,
+      messages: [
+        { id: "9", kind: "announcement", isUnread: true, isAnswered: false, subject: "Продление" },
+        { id: "8", kind: "personal", isUnread: false, subject: "", problemId: "2" },
+        { id: "7", kind: "question", isUnread: false, isAnswered: true, subject: "" },
+      ],
+    });
+  });
+  it("reads the right to ask from the link in the menu", () => {
+    const menu = `<a class="menu" href="${base.href}?action=141">Задать вопрос</a>`;
+    expect(parseClars(`${menu}${clarsPage}`, { base })?.canAsk).toBe(true);
+  });
+  it("separates the quoted question from the answer", () => {
+    expect(readReply("&gt; Первая\r\n&gt;\n&gt; третья\n\nДа, &gt; 0.\n")).toMatchObject({
+      quote: "Первая\n\nтретья",
+      body: "Да, > 0.\n",
+    });
+    const plain = readReply("&gt; 5 баллов\nне цитата\n");
+    expect(plain.body).toBe("> 5 баллов\nне цитата\n");
+    expect(plain.quote).toBeUndefined();
+  });
   it("uses the page subject and strips the stored subject line from the body", () => {
-    const clar = parseClar(
-      clarPage.replace("Subject: A: Long output?", "Subject: Outdated"),
-      "4",
+    const clar = parseClar(clarPage.replace("Subject: A: Long output?", "Subject: Outdated"), "4", {
+      problems,
       startedAt,
-    );
+    });
     expect(clar).toEqual({
       id: "4",
-      subject: "A: Long output?",
+      problemId: "1",
+      subject: "Long output?",
       sentAt: startedAt + 185_000,
       body: "May we print extra newlines?\n",
     });
   });
   it("keeps the whole text as the body when the subject header is missing", () => {
-    const clar = parseClar(clarPage.replace("Subject: A: Long output?\n\n", ""), "4", startedAt);
+    const clar = parseClar(clarPage.replace("Subject: A: Long output?\n\n", ""), "4", {
+      startedAt,
+    });
     expect(clar.subject).toBe("A: Long output?");
     expect(clar.body).toBe("May we print extra newlines?\n");
   });

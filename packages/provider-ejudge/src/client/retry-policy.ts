@@ -96,7 +96,7 @@ export async function transportOperation<T>(
 }
 
 export function isSubmission(action: string): boolean {
-  return action === "submit-run";
+  return action === "submit-run" || action === "submit-clar";
 }
 
 // Only explicitly known reads may reuse a connection or be retried after a lost response.

@@ -109,6 +109,29 @@ EJ_IMAGE_3_10_3=better-judge-ejudge:3.10.3 EJ_IMAGE_3_14_0=better-judge-ejudge:3
   bunx --no-install vitest run --project node packages/provider-ejudge/tests/live/submit-limits.test.ts
 ```
 
+## Questions to the jury
+
+eJudge calls them clarifications. The provider sends `submit-clar` and reads `view-clars` and `view-clar`, which are HTML pages. Both releases behave the same.
+
+- `prob_id` is optional. The server puts the short name of the problem before the subject, as in `A: Subject`, and the provider takes it off again.
+- An empty subject becomes `(no subject)`, so the provider sends the first words of the question instead. The list keeps 95 bytes of a subject.
+- By default a message may take 1024 bytes with its subject, and a participant may send 50 messages of 40 KB in total. Every excess gives `ERR_CLAR_QUOTA_EXCEEDED` (86). Participants cannot read the limits, so the interface only warns about the length.
+- `disable_clars` removes the feature. `disable_team_clars` forbids questions, but announcements still arrive. The link to the form in the menu shows whether asking is allowed. After the end it can remain for appeals, so the provider then ignores it.
+- In the list the jury and “all” are in bold in every language, and logins are not. `N` marks an unread message, `A` an answered question.
+- `view-clar` marks a message as read on the server. The interface reads texts only on the page with questions, and a notice shows the subject alone.
+- An answer has no link to its question. It quotes the question, and the interface matches the quote, the subject and the problem.
+
+eJudge does not detect duplicates: a repeated `submit-clar` creates another question. [The provider](../packages/provider-ejudge/src/session/clars-feature.ts) reads the list before sending and never repeats the request. Before the POST, the interface saves the list of existing message ids with the draft. After a lost or unreadable reply the provider looks for a new question with the same text, problem and given subject. It looks for up to 13 seconds, because the question can appear late, and only a look that starts ten seconds after the loss can rule out delivery. The accepted reply is recognised by its single redirect to the message list (`action=142`) of the same session (`SID`). If any answer about messages asks for a pause, the provider sends no other requests about them until it is over. If the tab closes during the request, an exact match can still confirm delivery.
+
+| What the search shows                              | Result of `ask`                                             |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| New id, same problem, text and any given subject   | Success                                                     |
+| No new questions after no reply                    | `offline`, and the participant may send the question again  |
+| No new questions after a bad reply                 | `protocol`, and the participant may send the question again |
+| Another new question, no answer or not enough time | `submitOutcomeUnknown`, and the interface leads to the list |
+
+Firefox can still repeat the request by itself if the server sends no `100 Continue`, as described above. Then the jury gets copies of the question, and the provider cannot prevent it.
+
 ## Sandbox and runtime
 
 On a stock Linux Docker Engine, the images use Docker's default capabilities and security profiles. Here is the equivalent 3.10.3 invocation with the same resource limits as Compose. For 3.14.0 use `better-judge-ejudge:3.14.0` and port 8081.

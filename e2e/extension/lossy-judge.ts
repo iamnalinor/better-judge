@@ -18,15 +18,15 @@ type Loss = {
 };
 
 /**
-Stands in front of the judge and loses its replies to `submit-run`: the judge has accepted the
-solution, but the browser sees a dropped connection. `copies` counts the submissions that arrived.
+Stands in front of the judge and loses its replies to `submit-run` and `submit-clar`: the judge has
+accepted the solution or the question, but the browser sees a dropped connection. `copies` counts what arrived.
 */
 export const startLossyJudge = async (judge: string, { hasInterimReply, lost }: Loss) => {
   let copies = 0;
   const relay = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const body = await buffer(req);
     const reply = await forward(judge, req, body);
-    if (body.includes("submit-run")) {
+    if (body.includes("submit-run") || body.includes("submit-clar")) {
       copies += 1;
       if (lost === "every reply" || copies === 1) {
         req.socket.destroy();

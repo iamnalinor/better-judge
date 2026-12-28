@@ -1,8 +1,11 @@
 import { type JSX, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import type { ContestRef, ContestSession } from "@better-judge/contract";
+
 import { useCapabilities, useRouterAdapter, useSession } from "../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../editor/monaco-loader.ts";
 import { contestHref } from "../router/paths.ts";
+import { questionsLabel, useClars } from "../screens/parts/clars-query.ts";
 import { useStandingsAvailability } from "../screens/parts/session-queries.ts";
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 
@@ -11,7 +14,7 @@ export type ContestNavTabsProps = {
   readonly className?: string;
 };
 
-type ActiveSection = "problems" | "runs" | "standings" | null;
+type ActiveSection = "problems" | "questions" | "runs" | "standings" | null;
 
 const EMPTY_REF = { instance: { origin: "", entryPath: "" }, contestId: "" } as const;
 
@@ -26,6 +29,9 @@ const resolveActiveSection = (
   }
   if (pathname === contestHref.standings(basePath, contestId)) {
     return "standings";
+  }
+  if (pathname === contestHref.questions(basePath, contestId)) {
+    return "questions";
   }
   const problemsHref = contestHref.problem(basePath, contestId);
   return pathname === problemsHref || pathname.startsWith(`${problemsHref}/`) ? "problems" : null;
@@ -97,16 +103,58 @@ const tabClassName = (isActive: boolean): string =>
     isActive ? "font-semibold text-ink" : "text-muted hover:text-ink"
   }`;
 
+type QuestionsSection = {
+  readonly label: string;
+  readonly unreadCount: number;
+  /** The first message has just arrived, so the tab enters in front of the participant. */
+  readonly isAppearing: boolean;
+};
+
+const QuestionsTab = ({
+  href,
+  isActive,
+  section: { isAppearing, label, unreadCount },
+}: {
+  readonly href: string;
+  readonly isActive: boolean;
+  readonly section: QuestionsSection;
+}): JSX.Element => {
+  const router = useRouterAdapter();
+  const Link = router.Link;
+  return (
+    <span className={isAppearing ? "bj-tab-appear" : undefined}>
+      <Link
+        {...(isActive && { "aria-current": "page" as const })}
+        className={`${tabClassName(isActive)} gap-1.5`}
+        to={href}
+      >
+        {label}
+        {unreadCount > 0 && (
+          <span
+            aria-label={`Непрочитанных: ${String(unreadCount)}`}
+            className="bj-fade-in flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-mark px-1.5 text-caption font-semibold text-white"
+            role="img"
+          >
+            {unreadCount}
+          </span>
+        )}
+      </Link>
+    </span>
+  );
+};
+
 const ContestNavList = ({
   activeSection,
   basePath,
   contestId,
   hasStandings,
+  questions,
 }: {
   readonly activeSection: ActiveSection;
   readonly basePath: string;
   readonly contestId: string;
   readonly hasStandings: boolean;
+  readonly questions: QuestionsSection | undefined;
 }): JSX.Element => {
   const router = useRouterAdapter();
   const Link = router.Link;
@@ -137,8 +185,42 @@ const ContestNavList = ({
           Результаты
         </Link>
       )}
+      {questions !== undefined && (
+        <QuestionsTab
+          href={contestHref.questions(basePath, contestId)}
+          isActive={activeSection === "questions"}
+          section={questions}
+        />
+      )}
     </>
   );
+};
+
+/** The section exists once there is something in it. Asking itself starts from a problem. */
+const useQuestionsSection = (
+  contestRef: ContestRef | undefined,
+  session: ContestSession | undefined,
+): QuestionsSection | undefined => {
+  const data = useClars(contestRef);
+  const scope = JSON.stringify([contestRef, session?.user.id]);
+  const [emptyScope, setEmptyScope] = useState<string>();
+  if (emptyScope !== undefined && emptyScope !== scope) {
+    setEmptyScope(undefined);
+  }
+  if (data === undefined) {
+    return undefined;
+  }
+  if (data.messages.length === 0) {
+    if (emptyScope !== scope) {
+      setEmptyScope(scope);
+    }
+    return undefined;
+  }
+  return {
+    label: questionsLabel(data),
+    unreadCount: data.messages.filter(({ isUnread }) => isUnread).length,
+    isAppearing: emptyScope === scope,
+  };
 };
 
 const useContestNavState = (contestIdProp: string | undefined) => {
@@ -150,6 +232,7 @@ const useContestNavState = (contestIdProp: string | undefined) => {
   const hasPublishedTable = session?.standings?.isAvailable !== undefined;
   const availability = useStandingsAvailability(hasPublishedTable ? contestRef : undefined);
   const { pathname } = router.useLocation();
+  const questions = useQuestionsSection(contestRef, session);
 
   if (contestId === undefined || session === undefined) {
     return null;
@@ -165,10 +248,11 @@ const useContestNavState = (contestIdProp: string | undefined) => {
     contestId,
     hasStandings,
     pathname,
+    questions,
   };
 };
 
-/** Contest section navigation tabs (Задачи / Посылки / Результаты) for host headers. */
+/** Contest section navigation tabs (Задачи / Посылки / Результаты / Вопросы) for host headers. */
 export const ContestNavTabs = ({
   className = "",
   contestId: contestIdProp,
@@ -179,7 +263,9 @@ export const ContestNavTabs = ({
   const { isPillReady } = useTabPillPosition(
     navRef,
     pillRef,
-    state === null ? "empty" : `${state.pathname}:${String(state.hasStandings)}`,
+    state === null
+      ? "empty"
+      : `${state.pathname}:${String(state.hasStandings)}:${state.questions?.label ?? ""}:${String(state.questions?.unreadCount ?? 0)}`,
   );
 
   if (state === null) {
@@ -203,6 +289,7 @@ export const ContestNavTabs = ({
         basePath={state.basePath}
         contestId={state.contestId}
         hasStandings={state.hasStandings}
+        questions={state.questions}
       />
     </nav>
   );

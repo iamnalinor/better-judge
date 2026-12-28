@@ -39,6 +39,8 @@ export type ExtensionMessage =
     }
   | {
       readonly type: "app-write";
+      /** Write only over this stored value. The reply is `false` when it has changed. */
+      readonly expected?: { readonly value: null | string };
       readonly writer: string;
       readonly name: string;
       readonly value: null | string;
@@ -48,6 +50,11 @@ export type ExtensionMessage =
   | { readonly type: "first-sign-in"; readonly pattern: string }
   | { readonly type: "flush-app"; readonly tabId: number; readonly writer?: string }
   | { readonly type: "has-access"; readonly origins: string[] }
+  | {
+      readonly type: "question-owner";
+      readonly attempt: string;
+      readonly operation: "check" | "claim" | "release";
+    }
   | {
       readonly type: "setting";
       readonly key: "auto-open" | "banner";
@@ -74,12 +81,22 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
     : undefined;
 };
 
+const isExpected = (value: unknown): value is { readonly value: null | string } =>
+  isRecord(value) && (value["value"] === null || typeof value["value"] === "string");
+
+const isOwnerOperation = (value: unknown): value is "check" | "claim" | "release" =>
+  typeof value === "string" && ["claim", "release", "check"].includes(value);
+
 const parsers = {
   "account-read": () => ({ type: "account-read" }),
   "account-write": ({ previous, value }: Fields) =>
     (previous === null || typeof previous === "string") &&
     (value === null || typeof value === "string")
       ? { type: "account-write", previous, value }
+      : undefined,
+  "question-owner": ({ attempt, operation }: Fields) =>
+    typeof attempt === "string" && attempt !== "" && isOwnerOperation(operation)
+      ? { type: "question-owner", attempt, operation }
       : undefined,
   "access-mode": ({ addedOrigins, mode }: Fields) =>
     isAccessMode(mode) &&
@@ -95,12 +112,13 @@ const parsers = {
     typeof tabId === "number" && (writer === undefined || typeof writer === "string")
       ? { type: "flush-app", tabId, ...(writer !== undefined && { writer }) }
       : undefined,
-  "app-write": ({ name, value, writer }: Fields) =>
+  "app-write": ({ expected, name, value, writer }: Fields) =>
     typeof writer === "string" &&
     writer !== "" &&
     typeof name === "string" &&
-    (typeof value === "string" || value === null)
-      ? { type: "app-write", name, value, writer }
+    (typeof value === "string" || value === null) &&
+    (expected === undefined || isExpected(expected))
+      ? { type: "app-write", name, value, writer, ...(expected !== undefined && { expected }) }
       : undefined,
   embed: ({ search }: Fields) => {
     const address = parseTarget(search);

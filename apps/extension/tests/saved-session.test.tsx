@@ -77,6 +77,7 @@ const installFakeStorage = async (initial: Record<string, unknown> = {}) => {
         } else {
           await area.local.set({ [APP_PREFIX + name]: value });
         }
+        return true;
       },
     },
   );

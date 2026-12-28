@@ -11,6 +11,7 @@ import {
   LoginView,
   NotFoundView,
   ProblemWorkspace,
+  QuestionsView,
   RunDetailView,
   RunsView,
   StandingsView,
@@ -28,6 +29,7 @@ const ROUTE_SCREENS = [
   ["contests/:contestId/runs", RunsView],
   ["contests/:contestId/runs/:runId", RunDetailView],
   ["contests/:contestId/standings", StandingsView],
+  ["contests/:contestId/questions", QuestionsView],
   ["*", NotFoundView],
 ] as const;
 
@@ -67,7 +69,7 @@ describe("createContestRoutes", () => {
 
   it("returns flat child routes when no basePath, layout, or handle is provided", () => {
     const routes = createContestRoutes();
-    expect(routes).toHaveLength(8);
+    expect(routes).toHaveLength(ROUTE_SCREENS.length);
     expect(routePaths(routes)).toEqual(ROUTE_SCREENS.map(([path]) => path));
     expect(routes.every((route) => route.children === undefined)).toBe(true);
   });

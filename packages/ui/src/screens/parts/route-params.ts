@@ -23,6 +23,7 @@ export const parseContestRoute = (pathname: string, basePath: string): ParsedCon
         ? { contestId: parsed.contestId }
         : { contestId: parsed.contestId, problemId: parsed.problemId };
     }
+    case "questions":
     case "runs":
     case "standings": {
       return { contestId: parsed.contestId };

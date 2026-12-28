@@ -9,6 +9,7 @@ import {
   useSession,
 } from "../../app/contest-app-provider.tsx";
 import { contestHref } from "../../router/paths.ts";
+import { JuryNotices } from "../questions/jury-notices.tsx";
 import { PageQueryError } from "./page-query-error.tsx";
 import { buildQueryHref, sanitizeNextPath } from "./route-params.ts";
 
@@ -88,7 +89,12 @@ export const ContestSessionGate = ({
   const session = useSession(contestRef);
   const user = useAccountUser();
   if (session !== undefined) {
-    return <>{children}</>;
+    return (
+      <>
+        {children}
+        <JuryNotices contestRef={contestRef} />
+      </>
+    );
   }
   if (user === undefined) {
     return (

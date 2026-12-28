@@ -1,7 +1,7 @@
 import type { ContestRef } from "@better-judge/contract";
 
 export const workspaceKey = (
-  kind: "draft" | "local-compile",
+  kind: "draft" | "local-compile" | "question",
   { instance, contestId }: ContestRef,
   ...ids: readonly string[]
 ): string =>

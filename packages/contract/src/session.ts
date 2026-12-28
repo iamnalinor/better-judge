@@ -1,4 +1,8 @@
-import type { Clarification, ClarificationSummary } from "./models/clarification.ts";
+import type {
+  Clarification,
+  ClarificationList,
+  ClarificationQuestion,
+} from "./models/clarification.ts";
 import type { ContestStatus, ContestSummary } from "./models/contest.ts";
 import type { CustomRunResult } from "./models/custom-run.ts";
 import type { UserIdentity } from "./models/identity.ts";
@@ -95,8 +99,24 @@ export type DeadlineNote = {
 
 export type DeadlinesFeature = { readonly load: Load<readonly DeadlineNote[]> };
 export type ClarsFeature = {
-  readonly list: Load<readonly ClarificationSummary[]>;
+  readonly list: Load<ClarificationList>;
+  /** Marks a message from the jury as read on the judge. */
   readonly read: (id: string, signal?: AbortSignal) => Promise<Clarification>;
+  /**
+  Sends the question at most once. After a lost reply the provider looks for the question itself:
+  it resolves when the question has arrived, rejects with `submitOutcomeUnknown` when that cannot be
+  told, and with any other error when nothing was created.
+  */
+  readonly ask?: (
+    question: ClarificationQuestion,
+    signal?: AbortSignal,
+    /** Awaited with the fresh list immediately before the single send. A rejection cancels the send. */
+    beforeSend?: (ids: readonly string[]) => Promise<void> | void,
+  ) => Promise<void>;
+  /** The judge stores a subject apart from the text, so the form may offer it. */
+  readonly hasSubject?: boolean;
+  /** The question exceeds the judge's usual limit. The contest can set its own, so this is a hint. */
+  readonly isLikelyTooLong?: (question: ClarificationQuestion) => boolean;
 };
 
 export type CustomRunFeature = {

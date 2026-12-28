@@ -247,6 +247,7 @@ export const MobileProblemStrip = ({
     <nav
       aria-label="Задачи"
       className="flex min-h-[58px] scrollbar-none items-center gap-1 overflow-x-auto overflow-y-hidden rounded-lg border border-rule bg-card px-3 py-1.5"
+      data-toasts-below=""
       ref={listRef}
     >
       {problems.map((item) => {

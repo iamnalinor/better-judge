@@ -180,10 +180,15 @@ const checkVersions = (): void => {
   }
 };
 
-export const collectLicenses = (): string => {
+export const bundledLibraries = (): Map<string, string> => {
   checkVersions();
   const libraries = new Map<string, string>();
   collect(EXTENSION, libraries);
+  return libraries;
+};
+
+export const collectLicenses = (): string => {
+  const libraries = bundledLibraries();
   const sections = [
     section(
       "Better Judge",
