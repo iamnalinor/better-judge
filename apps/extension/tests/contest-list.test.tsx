@@ -3,6 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 
+import type * as EjudgeProvider from "@better-judge/provider-ejudge";
+
 import {
   type AccountSession,
   type ContestSession,
@@ -27,7 +29,8 @@ vi.mock("@better-judge/runner", () => ({ createRunner: () => ({ dispose: vi.fn()
 vi.mock("@better-judge/transport-ext", () => ({
   createExtTransport: () => ({ kind: "fetch", send }),
 }));
-vi.mock("@better-judge/provider-ejudge", () => ({
+vi.mock("@better-judge/provider-ejudge", async (importOriginal) => ({
+  ...(await importOriginal<typeof EjudgeProvider>()),
   createEjudgeProvider: ({ transport }: { transport: Transport }) => ({
     kind: "test",
     login: vi.fn(),

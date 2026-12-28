@@ -12,7 +12,9 @@ const { addListener, get, sendMessage, connected, takeFilledLogin } = vi.hoisted
   sendMessage: vi.fn<() => Promise<unknown>>(),
   connected: vi.fn(),
   addListener: vi.fn<(listen: Listener) => void>(),
-  takeFilledLogin: vi.fn<(address: unknown, writer: string) => void>(),
+  takeFilledLogin: vi
+    .fn<(address: unknown, writer: string) => Promise<boolean>>()
+    .mockResolvedValue(true),
 }));
 
 vi.mock("@wxt-dev/browser", () => ({

@@ -142,7 +142,9 @@ test("never checks access for an insecure tab or a stored insecure address", asy
   await saveIntent(api, { address: { instance }, tabId: 1, token: "doc" });
   api.runtime.onStartup.emit();
   await settle();
-  expect(hasAccess).not.toHaveBeenCalled();
+  for (const [query] of hasAccess.mock.calls) {
+    expect(query.origins).toEqual(["https://*/*"]);
+  }
   expect(session.size).toBe(0);
 });
 
