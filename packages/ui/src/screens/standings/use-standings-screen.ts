@@ -1,6 +1,8 @@
 import {
   type ContestRef,
+  type ContestSession,
   hasDeferredDiscovery,
+  isProviderError,
   type ProblemId,
   type Standings,
 } from "@better-judge/contract";
@@ -17,6 +19,11 @@ import { useRetainedFailure } from "../parts/use-retained-failure.ts";
 const isWaiting = (query: { readonly isPending: boolean }, isEnabled: boolean): boolean =>
   isEnabled && query.isPending;
 
+const publicationStatus = (publication: ContestSession["publication"]) => ({
+  retry: publication?.retry,
+  failure: publication?.snapshot()?.standingsFailure,
+});
+
 const useStandingsAvailabilityState = (contestRef: ContestRef) => {
   const session = useSession(contestRef);
   const standings = session?.standings;
@@ -29,6 +36,7 @@ const useStandingsAvailabilityState = (contestRef: ContestRef) => {
     isWaiting(availability, hasPublishedTable) || isWaiting(status, shouldReadStatus);
   return {
     availability,
+    publication: publicationStatus(session?.publication),
     status,
     hasSession: session !== undefined,
     isPending,
@@ -50,13 +58,35 @@ type FailedQuery = {
   readonly refetch: () => Promise<unknown>;
 };
 
+const isPublicationFailure = (error: unknown): boolean =>
+  isProviderError(error) && error.requestDiagnostic?.source === "publication";
+
 const toFailedQuery = (
   failure: undefined | { readonly error: unknown },
   query: { readonly isFetching: boolean; readonly refetch: () => Promise<unknown> },
+  retry?: () => Promise<void>,
 ): FailedQuery | undefined =>
   failure === undefined
     ? undefined
-    : { error: failure.error, isRetrying: query.isFetching, refetch: query.refetch };
+    : {
+        error: failure.error,
+        isRetrying: query.isFetching,
+        refetch: async () => {
+          if (retry !== undefined && isPublicationFailure(failure.error)) {
+            await retry();
+            return;
+          }
+          await query.refetch();
+        },
+      };
+
+const latestFailure = (
+  retained: undefined | { readonly error: unknown },
+  publication: undefined | { readonly error: unknown },
+): undefined | { readonly error: unknown } =>
+  publication !== undefined && retained !== undefined && isPublicationFailure(retained.error)
+    ? publication
+    : retained;
 
 type StandingsScreen = {
   readonly hasSession: boolean;
@@ -74,10 +104,17 @@ export const useStandingsScreen = (contestRef: ContestRef): StandingsScreen => {
   const tableRef = canLoadTable ? contestRef : undefined;
   const standings = useStandingsQuery(tableRef, status.data?.problems);
   const variant = useVariantQuery(tableRef);
+  const retry = prerequisites.publication.retry;
+  const publicationError = prerequisites.publication.failure;
   const failedQuery = [
-    toFailedQuery(useRetainedFailure(availability), availability),
     toFailedQuery(useRetainedFailure(status), status),
-    toFailedQuery(useRetainedFailure(standings), standings),
+    toFailedQuery(
+      latestFailure(useRetainedFailure(availability), publicationError),
+      availability,
+      retry,
+    ),
+    toFailedQuery(latestFailure(useRetainedFailure(standings), publicationError), standings, retry),
+    toFailedQuery(publicationError, standings, retry),
   ].find((query) => query !== undefined);
   const isLoading = !hasSession || isPending || isWaiting(standings, canLoadTable);
   return {

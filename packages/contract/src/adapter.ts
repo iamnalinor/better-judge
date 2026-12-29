@@ -63,7 +63,17 @@ const accountCatalog = (
     const matching = [...publishedById.values()]
       .map((contest) => {
         const match = byId.get(contest.ref.contestId);
-        return match === undefined ? undefined : { ...match, ...contest, ref: match.ref };
+        return match === undefined
+          ? undefined
+          : {
+              ...match,
+              ...contest,
+              title:
+                published.useNativeTitleIfEmpty === true && contest.title === ""
+                  ? match.title
+                  : contest.title,
+              ref: match.ref,
+            };
       })
       .filter((contest) => contest !== undefined);
     return matching.length === 0 ? accessible : matching;

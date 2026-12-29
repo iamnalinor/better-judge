@@ -3,8 +3,11 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { useStandingsPins } from "../src/screens/standings/standings-pins.ts";
 
-const Table = () => {
-  const { tableRef, headRef, meRef, headPin, pin } = useStandingsPins(600);
+const Table = ({ position = 0 }: { position?: number }) => {
+  const { tableRef, headRef, meRef, headPin, pin } = useStandingsPins(
+    600,
+    Array.from({ length: 5 }, (_, index) => ({ isCurrentUser: position === index })),
+  );
   return (
     <main>
       <header data-site-header="">Course</header>
@@ -50,7 +53,7 @@ afterEach(() => {
 test("a late deadline moves both fixed copies without scrolling or resizing the window", () => {
   vi.useFakeTimers();
   const callbacks = observeSizes();
-  const { unmount } = render(<Table />);
+  const { unmount, rerender } = render(<Table />);
   const header = screen.getByText("Course");
   const head = screen.getByText("Tasks");
   const table = head.parentElement ?? head;
@@ -72,6 +75,14 @@ test("a late deadline moves both fixed copies without scrolling or resizing the 
   expect(screen.getByText("48 / 72")).toBeInTheDocument();
   resize(80);
   expect(screen.getByText("80 / 104")).toBeInTheDocument();
+  vi.spyOn(screen.getByText("Student"), "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 180, 320, 24),
+  );
+  rerender(<Table position={4} />);
+  act(() => {
+    vi.advanceTimersToNextFrame();
+  });
+  expect(screen.getByText("80 /")).toBeInTheDocument();
   unmount();
   expect(callbacks.size).toBe(0);
 });

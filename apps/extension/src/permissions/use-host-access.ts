@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 
 import type { InstanceRef } from "@better-judge/contract";
 
-import { safeDiagnostic } from "@better-judge/transport-ext";
-
+import { diagnostic } from "../domain/diagnostic.ts";
 import { hostPattern } from "../domain/judge-address.ts";
 
 export type HostAccess = "checking" | "denied" | "granted" | { readonly failed: string };
@@ -24,7 +23,7 @@ export const useHostAccess = (instance: InstanceRef): HostAccess => {
         const isGranted = await browser.permissions.contains({ origins: [pattern] });
         next = isGranted ? "granted" : "denied";
       } catch (error) {
-        next = { failed: safeDiagnostic(error) };
+        next = { failed: diagnostic(`permissions.contains(${pattern})`, error) };
       }
       if (current === generation) {
         setAccess(next);

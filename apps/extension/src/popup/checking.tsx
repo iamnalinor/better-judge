@@ -21,7 +21,7 @@ export const CheckFailure = ({
 }) => (
   <>
     <ErrorPanel compact summary={reason} title={title} />
-    <Button className="w-full" onClick={retry} variant="primary">
+    <Button className="w-full" data-primary="" onClick={retry} variant="primary">
       Повторить
     </Button>
   </>

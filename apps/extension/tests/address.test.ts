@@ -146,6 +146,7 @@ describe("page report", () => {
       parsePageReport({ kind: "jury", url: "https://judge.example/new-client?SID=1" }, 4),
     ).toEqual({
       kind: "jury",
+      address: { instance: { origin: "https://judge.example", entryPath: "/new-client" } },
       url: "https://judge.example/new-client",
     });
   });

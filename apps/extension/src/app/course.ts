@@ -1,97 +1,67 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useSyncExternalStore } from "react";
 
-import { type ContestRef, isProviderError } from "@better-judge/contract";
-import { type ContestApp, contestQueryKeys, useContestApp } from "@better-judge/ui";
+import { contestQueryKeys, useActiveUser, useContestApp, useSessionUser } from "@better-judge/ui";
 
 import type { CoursePages } from "./create-judge-app.ts";
 
-const CHECK_EVERY_MS = 60_000;
+export const CourseContext = createContext<CoursePages | null>(null);
 
-const retryInterval = (error: unknown): number =>
-  isProviderError(error)
-    ? Math.max(CHECK_EVERY_MS, (error.retryAt ?? 0) - Date.now(), error.retryAfterMs ?? 0)
-    : CHECK_EVERY_MS;
-
-/**
-The adapter keeps the page of a group for an hour, but asks for it again only when a query runs. The
-header never leaves the screen, so without this a tab open for days shows the old deadline and results.
-*/
-export const hasRefreshedGroup = async (
-  app: Pick<ContestApp, "getSession" | "queryClient">,
-  course: Pick<CoursePages, "refreshGroup">,
-  ref: ContestRef,
-): Promise<boolean> => {
-  const session = app.getSession(ref);
-  if (session === undefined || !(await course.refreshGroup(ref.instance, session.user))) {
-    return false;
+const titleOf = (
+  listing: ReturnType<NonNullable<CoursePages["stream"]>["snapshot"]> | undefined,
+  contestId: string | undefined,
+) => {
+  if (listing?.error !== undefined) {
+    return;
   }
-  const { user } = session;
-  const keys = [
-    contestQueryKeys.deadlines(ref, user.id),
-    contestQueryKeys.variant(ref, user.id),
-    contestQueryKeys.standingsAvailability(ref, user.id),
-    contestQueryKeys.standings(ref, user.id),
-  ];
-  await Promise.all(
-    keys.map(async (queryKey) => {
-      await app.queryClient.invalidateQueries({ queryKey });
-    }),
-  );
-  return true;
+  const title = listing?.value?.find(({ ref }) => ref.contestId === contestId)?.title;
+  return title === "" ? undefined : title;
 };
 
-const useFreshGroup = (course: CoursePages, contestId: string | undefined): unknown => {
-  const [failure, setFailure] = useState<{ contestId: string; error: unknown }>();
-  const app = useContestApp();
+const CHECK_EVERY_MS = 60_000;
+
+/** Refresh the title and group, leaving failure presentation to each feature. */
+export const useCourse = (
+  course: CoursePages,
+  contestId: string | undefined,
+): { readonly title: string | undefined } => {
+  const { instance, queryClient } = useContestApp();
+  const active = useActiveUser();
+  const session = useSessionUser(contestId === undefined ? undefined : { instance, contestId });
+  const user = contestId === undefined ? active : session;
+  const { stream } = course;
+  const listing = useSyncExternalStore(course.subscribe, () => stream?.snapshot());
   useEffect(() => {
-    if (contestId === undefined) {
+    if (stream === undefined) {
       return;
     }
     const refresh = async (): Promise<void> => {
-      try {
-        const isUpdated = await hasRefreshedGroup(app, course, {
-          instance: app.instance,
-          contestId,
-        });
-        if (isUpdated) {
-          setFailure(undefined);
+      if (user !== undefined) {
+        try {
+          await course.refreshGroup(instance, user);
+        } catch {
+          // The adapter publishes the failure to every subscriber.
         }
-      } catch (error) {
-        setFailure({ contestId, error });
       }
     };
-    const check = (): void => {
-      if (!document.hidden) {
-        void refresh();
+    const check = () => {
+      if (document.hidden) {
+        return;
       }
+      if (contestId !== undefined) {
+        void stream.read();
+      } else if (user !== undefined && stream.isExpired()) {
+        void queryClient.invalidateQueries({ queryKey: contestQueryKeys.catalog(instance) });
+      }
+      void refresh();
     };
+    check();
     const timer = setInterval(check, CHECK_EVERY_MS);
     document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [app, contestId, course]);
-  return failure?.contestId === contestId ? failure?.error : undefined;
-};
+  }, [course, contestId, instance, queryClient, stream, user]);
 
-/** Follows the course pages of the open contest and gives its course name. */
-export const useCourse = (
-  course: CoursePages,
-  contestId: string | undefined,
-): { readonly title: string | undefined; readonly failure: unknown } => {
-  const { instance } = useContestApp();
-  const failure = useFreshGroup(course, contestId);
-  const { data, error } = useQuery({
-    queryKey: ["course-title", instance.origin, contestId],
-    enabled: contestId !== undefined,
-    staleTime: Infinity,
-    queryFn: async ({ signal }) =>
-      contestId === undefined ? null : await course.loadTitle(contestId, signal),
-    // After `queryFn`: TypeScript takes the type of the data from the first callback it meets.
-    refetchInterval: (query) =>
-      query.state.status === "error" ? retryInterval(query.state.error) : false,
-  });
-  return { title: data ?? undefined, failure: failure ?? error ?? undefined };
+  return { title: titleOf(listing, contestId) };
 };

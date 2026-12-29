@@ -29,7 +29,27 @@ export type StatusRequest = {
 };
 type LoadStatus = (request?: StatusRequest) => Promise<ContestStatus>;
 
-export type ContestCatalogFeature = { readonly load: Load<readonly ContestSummary[]> };
+type PublicationFreshness = { readonly confirmedAt: number; readonly stale: boolean };
+
+export type DeadlineFailure =
+  | { readonly kind: "absent" | "date" | "structure" }
+  | { readonly kind: "http"; readonly status: number }
+  | { readonly kind: "network"; readonly message: string }
+  | { readonly kind: "timeout"; readonly timeoutMs: number };
+
+/** Absent while loading or when a readable publication does not list the contest. */
+export type DeadlinePublication =
+  | ({ readonly kind: "date" | "none"; readonly confirmedAt: number } & (
+      | { readonly stale: false }
+      | { readonly stale: true; readonly reason: DeadlineFailure }
+    ))
+  | { readonly kind: "unknown"; readonly reason: DeadlineFailure };
+
+export type ContestCatalogFeature = {
+  readonly load: Load<readonly ContestSummary[]>;
+  /** A publication may identify a course contest without confirming its title. */
+  readonly useNativeTitleIfEmpty?: boolean;
+};
 export type StandingsFeature = {
   readonly load: (
     signal?: AbortSignal,
@@ -53,6 +73,8 @@ The provider owns scoring tiers, penalties and formulas. New rules need only new
 wording here, so the UI can present them without interpreting the scoring model.
 */
 export type DeadlineNote = {
+  /** Present only for deadlines from a separate publication, never for native judge notes. */
+  readonly publication?: PublicationFreshness;
   /** Milliseconds since the Unix epoch. */
   readonly at: number;
   /** A missing ID makes this a contest-wide deadline. */
@@ -61,6 +83,8 @@ export type DeadlineNote = {
   readonly title: string;
   /** Provider wording that explains the consequence for the participant. */
   readonly note?: string;
+  /** Site-specific absolute date for deadline labels and catalog tables. */
+  readonly formatDate?: (style: "full" | "long" | "short") => string;
   /** Ready-to-render header text supplied by a site adapter; keeps `at` for the catalog. */
   readonly headerLabel?: string;
   /** Dynamic header formatter for time-dependent stages (for example penalty tiers); overrides `headerLabel`. */
@@ -115,6 +139,22 @@ export type ContestSession = {
     ]
   ) => Promise<Uint8Array>;
   readonly logout: Load<void>;
+  /** A separate, shared source for the variant, results and fallback deadlines. */
+  readonly publication?: {
+    readonly subscribe: (listener: () => void) => () => void;
+    readonly snapshot: () =>
+      | undefined
+      | {
+          readonly version: number;
+          readonly publishedVersion: number;
+          readonly variant?: PublicationFreshness;
+          readonly deadline?: DeadlinePublication;
+          /** A failed refresh can leave the previously published table visible. */
+          readonly standingsFailure?: { readonly error: unknown };
+        };
+    readonly selectDeadlines: (loaded: readonly DeadlineNote[]) => readonly DeadlineNote[];
+    readonly retry: () => Promise<void>;
+  };
   readonly standings?: StandingsFeature;
   readonly customRun?: CustomRunFeature;
   readonly clars?: ClarsFeature;

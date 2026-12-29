@@ -16,13 +16,21 @@ export function participantContestId(link: Element, pageUrl: URL): null | string
 }
 
 export function parseStreamPage(document: Document, pageUrl: URL): readonly HseContest[] {
-  const contests = new Map<string, HseContest>();
+  const contests = new Map<string, Set<string>>();
   for (const link of document.querySelectorAll("a[href]")) {
     const contestId = participantContestId(link, pageUrl);
-    const title = textOf(link);
-    if (contestId !== null && title !== "" && !contests.has(contestId)) {
-      contests.set(contestId, { contestId, title });
+    if (contestId === null) {
+      continue;
     }
+    const title = textOf(link);
+    const names = contests.get(contestId) ?? new Set<string>();
+    if (title !== "") {
+      names.add(title);
+    }
+    contests.set(contestId, names);
   }
-  return [...contests.values()];
+  return [...contests].map(([contestId, names]) => ({
+    contestId,
+    title: names.size === 1 ? ([...names][0] ?? "") : "",
+  }));
 }

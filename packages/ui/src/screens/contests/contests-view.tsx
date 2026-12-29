@@ -1,4 +1,4 @@
-import { type JSX, type ReactNode, useEffect } from "react";
+import { type JSX, useEffect, useState } from "react";
 
 import type { ContestSummary } from "@better-judge/contract";
 
@@ -18,12 +18,12 @@ import { PageQueryError } from "../parts/page-query-error.tsx";
 import { buildQueryHref, readSearchParams } from "../parts/route-params.ts";
 import { useNow } from "../parts/use-now.ts";
 import { useRetainedFailure } from "../parts/use-retained-failure.ts";
+import { displayDeadline, isCountingDown } from "./contest-timing.tsx";
 import { ContestsTable } from "./contests-table.tsx";
 import { type ContestPreview, useAccountPreviews } from "./use-account-previews.ts";
 
 export type ContestsViewProps = {
   readonly defaultContestId?: string;
-  readonly catalogRecovery?: (error: unknown) => ReactNode;
 };
 
 const useCatalogRedirect = ({
@@ -107,15 +107,37 @@ const ContestsCatalogBody = ({
   );
 };
 
+const hasActiveCountdown = (
+  contests: readonly ContestSummary[],
+  previews: ReadonlyMap<string, ContestPreview>,
+  now: number,
+): boolean =>
+  contests.some((contest) => {
+    const preview = previews.get(contest.ref.contestId)?.data;
+    const deadline = preview === undefined ? undefined : displayDeadline(preview.deadlines, now);
+    const endsAt = deadline?.at ?? preview?.status.endsAt ?? contest.endsAt;
+    return isCountingDown(endsAt, now);
+  });
+
+const useCatalogNow = (
+  contests: readonly ContestSummary[],
+  previews: ReadonlyMap<string, ContestPreview>,
+): number => {
+  const [isTickingFast, setIsTickingFast] = useState(false);
+  const now = useNow(contests.length > 0, isTickingFast ? 1000 : 60_000);
+  const shouldTickFast = hasActiveCountdown(contests, previews, now);
+  if (shouldTickFast !== isTickingFast) {
+    setIsTickingFast(shouldTickFast);
+  }
+  return now;
+};
+
 /** Contest catalog screen with contextual entry when the provider has no catalog. */
-export const ContestsView = ({
-  defaultContestId,
-  catalogRecovery,
-}: ContestsViewProps): JSX.Element | null => {
+export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
   const { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
   const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
-  const now = useNow(contests.length > 0, 60_000);
+  const now = useCatalogNow(contests, previews);
   const failure = useRetainedFailure(catalogQuery, accountUser?.id);
 
   useDocumentTitle(isCatalogUnavailable ? "Каталог недоступен" : "Контесты");
@@ -132,14 +154,11 @@ export const ContestsView = ({
   }
   if (failure !== undefined) {
     return (
-      <>
-        <PageQueryError
-          error={failure.error}
-          isRetrying={catalogQuery.isFetching}
-          onRetry={async () => await catalogQuery.refetch()}
-        />
-        {accountUser !== undefined && catalogRecovery?.(failure.error)}
-      </>
+      <PageQueryError
+        error={failure.error}
+        isRetrying={catalogQuery.isFetching}
+        onRetry={async () => await catalogQuery.refetch()}
+      />
     );
   }
   if (catalogQuery.isPending) {

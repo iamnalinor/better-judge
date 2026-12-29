@@ -75,7 +75,9 @@ test.each(["startup", "removed"])(
 );
 
 test("registration follows the script and timing, unrelated settings do not reinject", async () => {
-  const { api, calls, scripts } = start();
+  const { api, calls, scripts, tabs, injected } = start();
+  tabs.push({ id: 42, url: "https://judge.example/new-client" });
+  const read = vi.spyOn(api.scripting, "getRegisteredContentScripts");
   scripts.set(PAGE_SCRIPT_ID, {
     id: PAGE_SCRIPT_ID,
     matches: [first, second],
@@ -83,9 +85,13 @@ test("registration follows the script and timing, unrelated settings do not rein
     runAt: "document_start",
   });
   api.storage.local.onChanged.emit({ theme: {} });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(read).not.toHaveBeenCalled();
+  expect(injected).toEqual([]);
   api.runtime.onStartup.emit();
   await vi.waitFor(() => {
     expect(calls).toEqual(["update"]);
+    expect(injected).toEqual([{ tabId: 42, script: "/page.js" }]);
   });
   expect(scripts.get(PAGE_SCRIPT_ID)?.js).toEqual(["/page.js"]);
 });

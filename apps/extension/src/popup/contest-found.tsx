@@ -1,12 +1,12 @@
 import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
-import { safeDiagnostic } from "@better-judge/transport-ext";
 import { Button } from "@better-judge/ui";
 
 import type { FoundPage } from "./active-contest.ts";
 
 import { appSearch } from "../domain/app-address.ts";
+import { diagnostic } from "../domain/diagnostic.ts";
 import { hostPattern, judgeHost } from "../domain/judge-address.ts";
 import { AccessButton } from "../permissions/access-button.tsx";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
@@ -32,6 +32,8 @@ const useRefusal = (page: FoundPage) => {
   const [isDenied, setIsDenied] = useState<boolean | string>();
   useEffect(() => {
     const check = async (): Promise<void> => {
+      const host = judgeHost(page.address.instance);
+      let operation = `storage.session.get (${host})`;
       try {
         const { waiting } = await readIntents(browser);
         const denied = waiting.filter(
@@ -40,6 +42,7 @@ const useRefusal = (page: FoundPage) => {
             item.token === page.token &&
             appSearch(item.address) === appSearch(page.address),
         );
+        operation = `storage.session.remove (${host})`;
         await Promise.all(
           denied.map(async ({ key }) => {
             await browser.storage.session.remove(key);
@@ -47,7 +50,7 @@ const useRefusal = (page: FoundPage) => {
         );
         setIsDenied(denied.length > 0);
       } catch (error) {
-        setIsDenied(safeDiagnostic(error));
+        setIsDenied(diagnostic(operation, error));
       }
     };
     void check();

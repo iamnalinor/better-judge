@@ -4,12 +4,7 @@ import type { DeadlineNote, ProblemId } from "@better-judge/contract";
 
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Clock } from "../../kit/primitives/icons.tsx";
-import {
-  formatDayMonthTime,
-  formatElapsedAgo,
-  formatShortDate,
-  formatTimeLeft,
-} from "../parts/format.ts";
+import { formatDeadlineDate, formatElapsedAgo, formatTimeLeft } from "../parts/format.ts";
 import { useNow } from "../parts/use-now.ts";
 
 /** Filters contest-wide and problem-specific notes and sorts chronologically by timestamp. */
@@ -38,10 +33,10 @@ export const formatBlockingDeadlineNotice = (
     return null;
   }
   const elapsed = formatElapsedAgo(latest.at, nowMs);
-  const moment = nowMs - latest.at < 86_400_000 ? elapsed : formatDayMonthTime(latest.at);
+  const moment = nowMs - latest.at < 86_400_000 ? elapsed : formatDeadlineDate(latest, "long");
   return latest.title === "Дедлайн"
     ? `Дедлайн был ${moment}`
-    : `${latest.title} · ${formatShortDate(latest.at)} (${elapsed})`;
+    : `${latest.title} · ${formatDeadlineDate(latest, "short")} (${elapsed})`;
 };
 
 export type DeadlineStripProps = {
@@ -78,7 +73,7 @@ const DeadlineStripBadges = ({
           >
             <Clock size={12} />
             <span className="font-semibold">{item.title}</span>
-            <span className="text-muted">· {formatShortDate(item.at)}</span>
+            <span className="text-muted">· {formatDeadlineDate(item, "short")}</span>
             <span className="text-faint tabular-nums">({timing})</span>
           </span>
         );

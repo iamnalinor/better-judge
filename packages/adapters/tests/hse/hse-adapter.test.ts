@@ -5,6 +5,7 @@ import {
   type AdapterContext,
   type ContestSession,
   type ContestStatus,
+  type DeadlineNote,
   isProviderError,
   problemId,
   type ProblemSummary,
@@ -21,6 +22,10 @@ import { fixtureHtml } from "../support/fixture-html.ts";
 const instance = { origin: "http://localhost:8080", entryPath: "/cgi-bin/new-client" };
 const user = { id: "synthetic", login: "hse26101991", displayName: "Тестов Альфа Бета" };
 const ref = { instance, contestId: "840" };
+const formatters = {
+  formatDate: expect.any(Function) as NonNullable<DeadlineNote["formatDate"]>,
+  formatHeaderLabel: expect.any(Function) as NonNullable<DeadlineNote["formatHeaderLabel"]>,
+};
 const nativeDeadline = { at: 1_798_000_000_000, title: "Тестовый срок", blocksSubmission: true };
 const problems = [
   { id: problemId("1"), shortName: "7" },
@@ -175,7 +180,7 @@ describe("HSE adapter", () => {
     expect(deadlines).toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -282,7 +287,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -316,7 +321,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -324,7 +329,7 @@ describe("HSE adapter", () => {
     const messages: readonly unknown[] = logger.warn.mock.calls.flat();
     const isExpected = (message: unknown) =>
       retries ? String(message).startsWith(`${prefix}: `) : message === `${prefix}.`;
-    expect(messages).toHaveLength(retries ? 2 : 1);
+    expect(messages).toHaveLength(1);
     expect(messages.every((message) => isExpected(message))).toBe(true);
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(user.login);
   });
@@ -387,7 +392,7 @@ describe("HSE adapter", () => {
     await expect(deadlines).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -417,7 +422,7 @@ describe("HSE adapter", () => {
         [
           {
             at: nativeDeadline.at,
-            formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+            ...formatters,
             title: "Дедлайн",
           },
         ],
@@ -425,6 +430,13 @@ describe("HSE adapter", () => {
       expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
 
       delete pages["/hse/2610/"];
+      await expect(decorated.variant?.load()).resolves.toEqual(allIds);
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_001);
+      try {
+        await adapter.refreshGroup(instance, user);
+      } finally {
+        clock.mockRestore();
+      }
       await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
       expect(requestPaths()).toEqual(["/hse/261/", "/hse/261/", "/hse/2610/", "/hse/2610/"]);
     },
@@ -438,7 +450,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -458,7 +470,8 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: 1_797_058_800_000,
-        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        publication: { confirmedAt: expect.any(Number) as number, stale: false },
+        ...formatters,
         title: "Дедлайн",
       },
     ]);
@@ -606,6 +619,7 @@ describe("HSE adapter", () => {
     expect(requestPaths()).toEqual(["/hse/"]);
 
     delete pages["/hse/"];
+    await adapter.stream(context).read(undefined, true);
     await expect(load()).resolves.toBe("Поток");
   });
 
@@ -1006,8 +1020,9 @@ test("the first failure schedules a retry and later failures preserve the last v
     expect(await view.variant?.load()).toEqual(["1", "3"]);
     await expect(view.standings?.isAvailable?.()).rejects.toMatchObject({ httpStatus: 503 });
     delete pages["/hse/261/"];
-    await view.standings?.isAvailable?.();
+    now.mockReturnValue(4_060_000);
     expect(await hasRefreshed()).toBe(true);
+    await view.standings?.isAvailable?.();
   } finally {
     now.mockRestore();
   }

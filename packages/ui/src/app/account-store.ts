@@ -88,12 +88,13 @@ const accountOperations = (
     run: () => Promise<T>,
     shouldExpireOnSessionExpired = true,
   ): Promise<T> => {
+    const startedEpoch = connection.getFailureEpoch?.();
     try {
       const result = await run();
       if (!auth.isActive(state)) {
         throw cancelled();
       }
-      connection.reportSuccess();
+      connection.reportSuccess(startedEpoch);
       return result;
     } catch (error) {
       connection.reportNetworkError(error);

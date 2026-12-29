@@ -117,6 +117,7 @@ const ContestRow = ({
         isLoading={isLoading}
         now={now}
         phase={phase}
+        publication={preview?.data?.publication}
       />
     </div>
   );

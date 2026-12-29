@@ -14,9 +14,6 @@ import { AppFrame, ContestGate, HeaderBar, RouteError } from "@better-judge/app-
 import {
   ContestAppProvider,
   contestHref,
-  describeUiError,
-  ErrorPanel,
-  errorPanelSummary,
   installClassicScrollbarFade,
   LoginView,
   parseContestPath,
@@ -28,8 +25,7 @@ import { routeContestId } from "../domain/app-route.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { reportStartupError } from "../startup-error.ts";
 import { createOnce } from "../storage/once.ts";
-import { ContestList } from "./contest-list.tsx";
-import { useCourse } from "./course.ts";
+import { CourseContext, useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { followPage, isEmbedded, notifyPage } from "./embedding.ts";
 import { onFirstSignIn } from "./first-sign-in.ts";
@@ -37,7 +33,6 @@ import { SiteLink } from "./site-link.tsx";
 
 const routerAdapter = reactRouterAdapter("");
 
-const CourseContext = createContext<CoursePages | null>(null);
 /** The contest this page was opened for: some screens show none of their own. */
 const AddressContext = createContext<JudgeAddress | undefined>(undefined);
 /** The login from the page of the judge, for the first sign-in form that appears. */
@@ -98,13 +93,9 @@ const Shell = () => {
   if (course === null) {
     throw new Error("Missing CourseContext");
   }
-  const { title, failure } = useCourse(course, contestId);
-  const copy = failure === undefined ? undefined : describeUiError(failure);
+  const { title } = useCourse(course, contestId);
   return (
     <AppFrame contestId={contestId} contestTitle={title} siteLink={<OriginalLink isCompact />}>
-      {copy !== undefined && (
-        <ErrorPanel compact summary={errorPanelSummary(copy)} title={copy.title} />
-      )}
       {contestId === undefined ? (
         <Outlet />
       ) : (
@@ -153,7 +144,7 @@ const createRouter = ({ contestId }: JudgeAddress) => {
     history.replaceState(null, "", `#${contestHref.problem("", contestId)}`);
   }
   const router = createHashRouter(
-    createContestRoutes({ layout: Shell, login: Login, contests: ContestList }).map((route) => ({
+    createContestRoutes({ layout: Shell, login: Login }).map((route) => ({
       ...route,
       ErrorBoundary: ShellError,
     })),

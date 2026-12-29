@@ -122,7 +122,7 @@ const StandingsTable = ({
     reveal,
     syncX,
     tableRef,
-  } = useStandingsPins(layout.minWidth);
+  } = useStandingsPins(layout.minWidth, standings.rows);
   const hasVariant = variantSet.size > 0 && variantSet.size < standings.problems.length;
   const { cellWidth, hasPenalty, isByPoints } = layout;
   const columns = {

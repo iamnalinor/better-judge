@@ -31,9 +31,10 @@ export type ConnectionMonitorOptions = {
 
 export type ConnectionMonitor = {
   readonly getSnapshot: () => ConnectionState;
+  readonly getFailureEpoch?: () => number;
   readonly subscribe: (listener: () => void) => () => void;
   readonly reportNetworkError: (error: unknown) => void;
-  readonly reportSuccess: () => void;
+  readonly reportSuccess: (startedEpoch?: number) => void;
   readonly checkNow: () => void;
   readonly dispose: () => void;
 };
@@ -45,8 +46,7 @@ const DEFAULT_JITTER_RATIO = 0.2;
 
 const isNetworkFailure = (error: unknown): boolean =>
   isProviderError(error) &&
-  error.requestDiagnostic?.operation !== "hse-group" &&
-  error.requestDiagnostic?.operation !== "hse-catalog" &&
+  error.requestDiagnostic?.source !== "publication" &&
   (error.kind === "offline" || error.kind === "timeout");
 
 type MonitorCore = {
@@ -257,20 +257,30 @@ export const createConnectionMonitor = (options: ConnectionMonitorOptions): Conn
     logger,
   });
   const unbindEnv = bindEnvironmentListeners(env, core, checkNow);
+  let failureEpoch = 0;
 
   return {
     getSnapshot: core.getState,
+    getFailureEpoch: () => failureEpoch,
     subscribe: core.subscribe,
     reportNetworkError: (error) => {
-      if (core.isDisposed() || !isNetworkFailure(error) || core.getState() !== "online") {
+      if (core.isDisposed() || !isNetworkFailure(error)) {
+        return;
+      }
+      failureEpoch += 1;
+      if (core.getState() !== "online") {
         return;
       }
       core.resetAttempt();
       core.setState("reconnecting");
       scheduleNextProbe();
     },
-    reportSuccess: () => {
-      if (core.isDisposed() || core.getState() === "online") {
+    reportSuccess: (startedEpoch) => {
+      if (
+        core.isDisposed() ||
+        core.getState() === "online" ||
+        (startedEpoch !== undefined && startedEpoch !== failureEpoch)
+      ) {
         return;
       }
       core.clearRetryTimer();

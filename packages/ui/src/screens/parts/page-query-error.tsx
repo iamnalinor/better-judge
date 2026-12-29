@@ -1,7 +1,6 @@
 import type { JSX } from "react";
 
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
-import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
 import { RetryButton } from "../../kit/primitives/button.tsx";
 import { describePageError, errorPanelSummary } from "./error-view.ts";
 
@@ -19,7 +18,7 @@ export const PageQueryError = ({
 }): JSX.Element => {
   const copy = describePageError(error);
   return (
-    <Container className={Container === "main" ? ERROR_PAGE_LAYOUT : `${LAYOUT_PAGE} pt-8 pb-24`}>
+    <Container className={Container === "main" ? ERROR_PAGE_LAYOUT : "mb-6"}>
       <ErrorPanel
         actions={
           <RetryButton

@@ -307,7 +307,9 @@ describe("header widgets", () => {
   });
 
   it("uses the prototype label and full month for an upcoming contest deadline", async () => {
-    const at = new Date(2026, 11, 12, 10).getTime();
+    const at = Date.UTC(2026, 11, 12, 7);
+    const zone =
+      new Intl.DateTimeFormat().resolvedOptions().timeZone === "Europe/Moscow" ? "" : " МСК";
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 7, 10).getTime());
     const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
@@ -326,8 +328,8 @@ describe("header widgets", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(screen.getByText("До 12 декабря, 10:00")).toBeVisible();
-    expect(screen.getByText("до 12 дек, 10:00")).toBeVisible();
+    expect(screen.getByText(`До 12 декабря, 10:00${zone}`)).toBeVisible();
+    expect(screen.getByText(`до 12 дек, 10:00${zone}`)).toBeVisible();
     app.dispose();
   });
 
@@ -395,4 +397,79 @@ describe("header widgets", () => {
     expect(await screen.findByText("Загрузка со штрафом 0.5x")).toBeVisible();
     app.dispose();
   });
+});
+
+const publication: NonNullable<ContestSession["publication"]> = {
+  subscribe: () => vi.fn(),
+  snapshot: () => ({ version: 1, publishedVersion: 1 }),
+  retry: () => Promise.resolve(),
+  selectDeadlines: (loaded) => loaded,
+};
+
+it.each([
+  ["problem/7", true, "Штраф задачи 7"],
+  ["runs", true, "Штраф задачи 7"],
+  ["problem/7", false, "Срок задачи 8"],
+] as const)(
+  "selects the header deadline on %s with publication %s",
+  async (route, hasPublication, expected) => {
+    const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+    const session = createMockSession();
+    const now = Date.now();
+    const problems = ["7", "8"].map((id) => ({ id: problemId(id), shortName: id }));
+    app.setSession({
+      ...session,
+      status: async () => ({ ...(await session.status()), problems }),
+      ...(hasPublication && { publication }),
+      variant: { load: () => Promise.resolve([problemId("7")]) },
+      deadlines: {
+        load: () =>
+          Promise.resolve([
+            {
+              at: now - 1000,
+              problemId: problemId("7"),
+              title: "Дедлайн",
+              headerLabel: "Штраф задачи 7",
+            },
+            {
+              at: now + 60_000,
+              problemId: problemId("8"),
+              title: "Дедлайн",
+              headerLabel: "Срок задачи 8",
+            },
+          ]),
+      },
+    });
+    render(
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={[`/ejudge/contests/2401/${route}`]}>
+          <DeadlineBadge />
+        </MemoryRouter>
+      </ContestAppProvider>,
+    );
+    expect(await screen.findByText(expected)).toBeVisible();
+    app.dispose();
+  },
+);
+
+it.each([
+  [false, "До 26 декабря, 00:30 МСК"],
+  [true, "до 26 дек, 00:30 МСК"],
+] as const)("uses the course date in the header (compact: %s)", async (compact, expected) => {
+  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+  const note: DeadlineNote = {
+    at: Date.now() + 2 * 86_400_000,
+    title: "Дедлайн",
+    formatDate: (style) => (style === "short" ? "26 дек, 00:30 МСК" : "26 декабря, 00:30 МСК"),
+  };
+  app.setSession({ ...createMockSession(), deadlines: { load: () => Promise.resolve([note]) } });
+  render(
+    <ContestAppProvider app={app} router={adapter}>
+      <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
+        <DeadlineBadge compact={compact} />
+      </MemoryRouter>
+    </ContestAppProvider>,
+  );
+  expect(await screen.findByText(expected)).toBeVisible();
+  app.dispose();
 });

@@ -32,11 +32,11 @@ const readSites = async (): Promise<readonly Site[]> => {
 };
 
 /** Follows the granted hosts and the banner settings, which other pages can change too. */
-export const useSites = (): readonly Site[] | undefined => {
+export const useSites = (initialRevision = 0): readonly Site[] | undefined => {
   const run = useBrowserOperation();
   const [sites, setSites] = useState<readonly Site[]>();
   useEffect(() => {
-    let revision = 0;
+    let revision = initialRevision;
     const onChange = (): void => {
       revision += 1;
       const current = revision;
@@ -64,6 +64,6 @@ export const useSites = (): readonly Site[] | undefined => {
       browser.permissions.onRemoved.removeListener(onChange);
       browser.storage.local.onChanged.removeListener(onSettings);
     };
-  }, [run]);
+  }, [run, initialRevision]);
   return sites;
 };

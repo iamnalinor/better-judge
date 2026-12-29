@@ -22,6 +22,7 @@ type Failure =
     };
 
 type RequestDiagnostic = {
+  readonly source?: "publication";
   readonly operation: string;
   readonly resource: string;
   readonly status?: number;
@@ -231,6 +232,17 @@ const LINE_OF_HIDDEN_CREDENTIAL = new RegExp(hiddenAloneOnLine(), "iu");
 /** One line without its hidden credentials: each leaves with the separator before it, a leading one with the one after. */
 const withoutHiddenCredentials = (line: string): string =>
   line.replaceAll(HIDDEN_AFTER_SEPARATOR, "").replace(LEADING_HIDDEN_WITH_SEPARATOR, "");
+
+const PRIVATE_PARAM_EXACT =
+  /^(?:ejsid|sid|session|sessionid|phpsessid|jsessionid|password|(?:old|new)?passwd[12]?|secret|auth|cookie|hseallowance)$/u;
+const PRIVATE_PARAM_SUFFIX =
+  /(?:password|(?:old|new)?passwd[12]?|secret|token|sessionid|ejsid|hseallowance)$/u;
+
+/** Matches sensitive URL parameter names consistently across redaction and address prefill. */
+export const isSensitiveParamName = (rawName: string): boolean => {
+  const name = rawName.toLowerCase().replaceAll(/[-_]/gu, "");
+  return PRIVATE_PARAM_EXACT.test(name) || PRIVATE_PARAM_SUFFIX.test(name);
+};
 
 /** Redacts credentials from text presented locally: a hidden one is taken out, ordinary details stay. */
 export const redactDiagnosticSecrets = (text: string): string =>

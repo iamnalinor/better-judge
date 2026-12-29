@@ -1,5 +1,5 @@
 /** Genitive month names, as in a date. */
-export const MONTHS = [
+const MONTHS = [
   "января",
   "февраля",
   "марта",

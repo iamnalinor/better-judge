@@ -12,8 +12,7 @@ const MONTHS =
   "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split(" ");
 
 export type CoursePage = {
-  /** Time to the deadline in milliseconds, negative once it has passed. */
-  readonly untilDeadline?: number;
+  readonly deadlineAt?: () => number;
   readonly isDown?: boolean;
   readonly skipFirst?: boolean;
   /** Name of the homework in the list of contests. */
@@ -22,28 +21,41 @@ export type CoursePage = {
   readonly newcomer?: string;
 };
 
+// Both absolute labels land at 00:30 Moscow time, still the previous day in Berlin.
+const labelDay = Math.floor((Date.now() + MSK) / DAY) * DAY + 5 * DAY;
+const labelTime = labelDay + HOUR / 2 - MSK;
+
 /** Every state of the deadline in the header. */
 export const DEADLINES = {
-  "more-than-a-day": { untilDeadline: 5 * DAY },
-  "less-than-a-day": { untilDeadline: 7 * HOUR },
-  "penalty-075": { untilDeadline: -2 * DAY },
-  "penalty-075-last-day": { untilDeadline: -6 * DAY - 9 * HOUR },
-  "penalty-05": { untilDeadline: -8 * DAY },
+  "more-than-a-day": { deadlineAt: () => labelTime },
+  "less-than-a-day": { deadlineAt: () => Date.now() + 7 * HOUR },
+  "penalty-075": { deadlineAt: () => labelTime - 7 * DAY },
+  "penalty-075-last-day": { deadlineAt: () => Date.now() - 6 * DAY - 9 * HOUR },
+  "penalty-05": { deadlineAt: () => Date.now() - 8 * DAY },
   "no-deadline": {},
   "course-pages-down": { isDown: true },
 } as const satisfies Record<string, CoursePage>;
 
 export const DEADLINE_STATES = Object.keys(DEADLINES) as (keyof typeof DEADLINES)[];
 
-/** What the header says in each state, or nothing at all. */
-export const LABELS: Record<keyof typeof DEADLINES, RegExp | undefined> = {
-  "more-than-a-day": /^До \d+ \p{L}+, \d\d:\d\d$/u,
-  "less-than-a-day": /^Осталось \d:\d\d:\d\d$/u,
-  "penalty-075": /^До \d+ \p{L}+, \d\d:\d\d со штрафом ×0,75$/u,
-  "penalty-075-last-day": /^Осталось \d+:\d\d:\d\d для загрузки со штрафом ×0,75$/u,
-  "penalty-05": /^Загрузка со штрафом ×0,5$/u,
-  "no-deadline": undefined,
-  "course-pages-down": undefined,
+/** The expected day and time come from the fixture, independent of the test runner's zone. */
+export const deadlineLabel = (
+  name: keyof typeof DEADLINES,
+  zone: string,
+): RegExp | string | undefined => {
+  const date = new Date(labelDay);
+  const suffix = zone === "Europe/Moscow" ? "" : " МСК";
+  const label = `До ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""}, 00:30${suffix}`;
+  const labels = {
+    "more-than-a-day": label,
+    "less-than-a-day": /^Осталось (?:6:5[89]|7:0[01]):\d\d$/u,
+    "penalty-075": `${label} со штрафом ×0,75`,
+    "penalty-075-last-day": /^Осталось (?:14:5[89]|15:0[01]):\d\d для загрузки со штрафом ×0,75$/u,
+    "penalty-05": /^Загрузка со штрафом ×0,5$/u,
+    "no-deadline": undefined,
+    "course-pages-down": undefined,
+  };
+  return labels[name];
 };
 
 /** A synthetic student: the stand knows this login as `bj-alice`. */
@@ -65,11 +77,9 @@ const row = (name: string, marks: readonly (string | undefined)[], first = "7"):
   return `<tr><td class="student">${name}</td>${cells.join("")}</tr>`;
 };
 
-const groupPage = ({ untilDeadline }: CoursePage, rows: string): string => {
+const groupPage = ({ deadlineAt }: CoursePage, rows: string): string => {
   const deadline =
-    untilDeadline === undefined
-      ? "Будет объявлен позже"
-      : moscowTime(Math.ceil((Date.now() + untilDeadline) / 60_000) * 60_000);
+    deadlineAt === undefined ? "Без срока" : moscowTime(Math.ceil(deadlineAt() / 60_000) * 60_000);
   return `<a href="#hw1">ДЗ</a>
     <div class="tabcontent" id="block_hw1">
       <div class="main">

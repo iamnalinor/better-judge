@@ -1,4 +1,6 @@
-import { parseContestId } from "./judge-address.ts";
+/** eJudge contest numbers are positive integers. */
+export const parseContestId = (raw: string): string | undefined =>
+  /^[1-9]\d{0,8}$/u.test(raw) ? raw : undefined;
 
 const contestPath = (path: string): string | undefined => {
   const match = /^#\/contests\/([1-9]\d{0,8})(.*)$/u.exec(path);

@@ -6,8 +6,8 @@ import { Button, Field, TextInput } from "@better-judge/ui";
 import {
   type AddressProblem,
   CONTEST_SOLUTIONS,
-  type JudgeAddress,
   parseParticipantPage,
+  type ParticipantPage,
 } from "../domain/judge-address.ts";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
@@ -21,29 +21,26 @@ const problems: Record<AddressProblem, string> = {
 };
 
 /** The page is not eJudge: only the address of one can help. Access is offered on that page. */
-export const UnknownPage = () => {
-  const [address, setAddress] = useState("");
+export const UnknownPage = ({ initialAddress = "" }: { readonly initialAddress?: string }) => {
+  const [address, setAddress] = useState(initialAddress);
   const run = useBrowserOperation();
-  const [problem, setProblem] = useState<AddressProblem>();
-  const [blocked, setBlocked] = useState<JudgeAddress>();
-  const hasError = problem !== undefined;
+  const [failure, setFailure] = useState<ReturnType<typeof parseParticipantPage>>();
   const id = useId();
-  if (blocked !== undefined) {
+  if (failure !== undefined && "address" in failure) {
+    const blocked = failure.address;
     return <HttpsRequired address={blocked} originalPath={blocked.instance.entryPath} />;
   }
+  const problem = failure?.problem;
+  const hasError = problem !== undefined;
   const errorId = `${id}-error`;
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const page = parseParticipantPage(address);
-    if ("problem" in page) {
-      setProblem(page.problem);
+    if ("problem" in page || isInsecureUrl(new URL(page.url))) {
+      setFailure(page);
       return;
     }
-    if (isInsecureUrl(new URL(page.url))) {
-      setBlocked(page.address);
-      return;
-    }
-    await run("tabs.create", openPage(page.url));
+    await run(`tabs.create (${new URL(page.url).host})`, openPage(page.url));
   };
   return (
     <>
@@ -70,7 +67,7 @@ export const UnknownPage = () => {
             invalid={hasError}
             onChange={(event) => {
               setAddress(event.target.value);
-              setProblem(undefined);
+              setFailure(undefined);
             }}
             spellCheck={false}
             value={address}
@@ -107,7 +104,7 @@ const PageButton = ({ url, label }: { readonly url: string; readonly label: stri
     <Button
       className="w-full"
       onClick={async () => {
-        await run("tabs.create", openPage(url));
+        await run(`tabs.create (${new URL(url).host})`, openPage(url));
       }}
       variant="primary"
     >
@@ -125,13 +122,9 @@ export const SystemPage = () => (
   </>
 );
 
-export const JuryPage = ({ url }: { readonly url: string }) => {
-  const page = parseParticipantPage(url);
-  if ("problem" in page) {
-    return <UnknownPage />;
-  }
+export const JuryPage = ({ url, address }: ParticipantPage) => {
   if (isInsecureUrl(new URL(url))) {
-    return <HttpsRequired address={page.address} originalPath={page.address.instance.entryPath} />;
+    return <HttpsRequired address={address} originalPath={address.instance.entryPath} />;
   }
   return (
     <>

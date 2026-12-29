@@ -199,11 +199,13 @@ it("intersects an account catalog with the matching site publication before open
     enter,
     logout: vi.fn(),
   });
+  let shouldUseNativeTitle = false;
   const decorate = vi.fn(adapter.decorate);
   const provider = withAdapters({ ...base, account: { login } }, [
     {
       ...adapter,
       catalog: () => ({
+        useNativeTitleIfEmpty: shouldUseNativeTitle,
         load: vi.fn<ContestCatalogFeature["load"]>().mockResolvedValue(published),
       }),
       decorate,
@@ -215,6 +217,10 @@ it("intersects an account catalog with the matching site publication before open
   expect(enter).not.toHaveBeenCalled();
   await account?.enter(ref.contestId);
   expect(decorate).toHaveBeenCalledOnce();
+  published[0] = { ref, title: "" };
+  await expect(account?.catalog.load()).resolves.toEqual([{ ref, title: "" }]);
+  shouldUseNativeTitle = true;
+  await expect(account?.catalog.load()).resolves.toEqual([{ ref, title: "Native" }]);
   published.shift();
   await expect(account?.catalog.load()).resolves.toEqual(accessible);
   const unmatched = await provider.account?.login(other, credentials);

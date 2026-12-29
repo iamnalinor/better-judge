@@ -1,22 +1,39 @@
 import type { JSX } from "react";
 
-import type { ContestStatus, ContestSummary, DeadlineNote } from "@better-judge/contract";
+import {
+  type ContestStatus,
+  type ContestSummary,
+  type DeadlineNote,
+  type DeadlinePublication,
+  formatMoscowDeadline,
+} from "@better-judge/contract";
 
 import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
-import { formatShortDate, formatTimeLeft } from "../parts/format.ts";
+import { DeadlineInfo } from "../parts/deadline-info.tsx";
+import { formatDeadlineDate, formatTimeLeft } from "../parts/format.ts";
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
-const formatContestEndLabel = (
-  endsAt: number | undefined,
-  isClosed: boolean,
-  now: number,
-): string => {
-  if (endsAt === undefined) {
-    return "—";
+type ContestTimeProps = {
+  readonly deadline: DeadlineNote | undefined;
+  readonly publication: DeadlinePublication | undefined;
+  readonly endsAt: number | undefined;
+  readonly phase: ContestPhase;
+  readonly now: number;
+};
+
+export const isCountingDown = (at: number | undefined, now: number): boolean =>
+  at !== undefined && at > now && at - now < ONE_DAY_MS;
+
+const contestEndLabel = ({ deadline, endsAt, now, publication }: ContestTimeProps) => {
+  if (endsAt !== undefined) {
+    if (isCountingDown(endsAt, now)) {
+      return formatTimeLeft(endsAt, now);
+    }
+    return deadline === undefined
+      ? formatMoscowDeadline(endsAt, "short")
+      : formatDeadlineDate(deadline, "short");
   }
-  return !isClosed && endsAt - now < ONE_DAY_MS
-    ? formatTimeLeft(endsAt, now)
-    : formatShortDate(endsAt);
+  return publication?.kind === "none" ? "Без срока" : "—";
 };
 
 export type ContestPhase = "closed" | "open" | "unknown" | "upcoming";
@@ -84,32 +101,30 @@ const ContestTimeSkeleton = (): JSX.Element => (
   </span>
 );
 
-const ContestTimeValue = ({
-  deadline,
-  endsAt,
-  now,
-  phase,
-}: {
-  readonly deadline: DeadlineNote | undefined;
-  readonly endsAt: number | undefined;
-  readonly phase: ContestPhase;
-  readonly now: number;
-}): JSX.Element => {
-  const remaining = endsAt === undefined ? Infinity : endsAt - now;
-  const hasCountdown = phase === "open" && remaining > 0 && remaining < ONE_DAY_MS;
-  const label = formatContestEndLabel(endsAt, remaining <= 0, now);
+const ContestTimeValue = (props: ContestTimeProps): JSX.Element => {
+  const { deadline, endsAt, now, phase, publication } = props;
+  const hasCountdown = phase === "open" && isCountingDown(endsAt, now);
+  const isEmpty = endsAt === undefined && publication === undefined;
   // Below the table width there is no "Дедлайн" column to explain a dash. A cell with no date paints nothing
   // there, but keeps its line: rows with and without a date, and their skeleton, stay of one height.
   return (
     <span
-      className={`col-span-2 col-start-2 row-start-3 mt-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:text-right md:text-body md:whitespace-nowrap ${endsAt === undefined ? "max-md:invisible" : ""}`}
+      className={`col-span-2 col-start-2 row-start-3 mt-1.5 flex items-center gap-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:justify-end md:text-right md:text-body ${isEmpty ? "max-md:invisible" : ""}`}
     >
       <span
-        className={hasCountdown ? "font-semibold text-ink" : ""}
+        className={hasCountdown ? "font-semibold text-ink" : "text-balance"}
         title={deadline?.note ?? deadline?.title}
       >
-        {label}
+        {publication?.kind === "unknown" ? (
+          <>
+            <span className="hidden md:inline">Неизвестен</span>
+            <span className="md:hidden">Дедлайн неизвестен</span>
+          </>
+        ) : (
+          contestEndLabel(props)
+        )}
       </span>
+      <DeadlineInfo inList now={now} state={publication} />
     </span>
   );
 };
@@ -117,10 +132,11 @@ const ContestTimeValue = ({
 export const ContestTime = ({
   isLoading,
   ...props
-}: {
-  readonly deadline: DeadlineNote | undefined;
-  readonly endsAt: number | undefined;
-  readonly isLoading?: boolean;
-  readonly phase: ContestPhase;
-  readonly now: number;
-}): JSX.Element => (isLoading === true ? <ContestTimeSkeleton /> : <ContestTimeValue {...props} />);
+}: ContestTimeProps & { readonly isLoading?: boolean }): JSX.Element => {
+  if (isLoading === true) {
+    return <ContestTimeSkeleton />;
+  }
+  // The contest's own end time is not a course deadline.
+  const isContestEnd = props.deadline === undefined && props.endsAt !== undefined;
+  return <ContestTimeValue {...props} publication={isContestEnd ? undefined : props.publication} />;
+};

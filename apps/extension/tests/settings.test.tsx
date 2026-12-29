@@ -5,8 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { SettingsView } from "../src/settings/settings-view.tsx";
 
-const { get, remove, sendMessage, addListener } = vi.hoisted(() => ({
+const { get, contains, getAll, remove, sendMessage, addListener } = vi.hoisted(() => ({
   get: vi.fn(),
+  contains: vi.fn(),
+  getAll: vi.fn(),
   remove: vi.fn(),
   sendMessage: vi.fn(),
   addListener: vi.fn<(handler: (changes: object) => void) => void>(),
@@ -18,7 +20,8 @@ vi.mock("@wxt-dev/browser", () => {
       runtime: { sendMessage, getManifest: () => ({}) },
       permissions: {
         remove,
-        getAll: vi.fn().mockResolvedValue({ origins: ["https://judge.example/*"] }),
+        getAll,
+        contains,
         onAdded: change,
         onRemoved: change,
       },
@@ -28,6 +31,7 @@ vi.mock("@wxt-dev/browser", () => {
 });
 beforeEach(() => {
   get.mockResolvedValue({});
+  getAll.mockResolvedValue({ origins: ["https://judge.example/*"] });
 });
 afterEach(() => {
   cleanup();
@@ -107,5 +111,50 @@ test("a stale read failure cannot replace a newer successful read", async () => 
     slow.reject(new Error("Old failure"));
     await Promise.resolve();
   });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+const removeRefused = async (isGranted: boolean) => {
+  const user = userEvent.setup();
+  remove.mockResolvedValue(false);
+  contains.mockResolvedValue(isGranted);
+  render(<SettingsView />);
+  const button = await screen.findByRole("button", { name: /Отозвать/u });
+  if (!isGranted) {
+    getAll.mockResolvedValue({ origins: [] });
+  }
+  await user.click(button);
+  return { button, user };
+};
+
+test("reports a refused removal when the permission remains", async () => {
+  const { button, user } = await removeRefused(true);
+  await user.click(await screen.findByRole("button", { name: "Скопировать ошибку" }));
+  expect(await navigator.clipboard.readText()).toMatch(
+    /permissions\.remove\(judge\.example\).*false/u,
+  );
+  expect(button.isConnected).toBe(true);
+});
+
+test("refreshes the list when another tab already removed access", async () => {
+  await removeRefused(false);
+  await screen.findByText("Пока ни одного сайта");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a successful write to another setting or site cannot clear a failed banner write", async () => {
+  const user = userEvent.setup();
+  getAll.mockResolvedValue({ origins: ["https://judge.example/*", "https://other.example/*"] });
+  sendMessage.mockResolvedValueOnce({ error: "quota" }).mockResolvedValue(true);
+  render(<SettingsView />);
+  const first = await screen.findByRole("checkbox", { name: /Показывать.*judge/u });
+  await user.click(first);
+  await user.click(screen.getByRole("checkbox", { name: /Открывать.*judge/u }));
+  await user.click(screen.getByRole("checkbox", { name: /Показывать.*other/u }));
+  await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+  expect(await navigator.clipboard.readText()).toContain(
+    "storage.local.set banner (https://judge.example/*)",
+  );
+  await user.click(first);
   expect(screen.queryByRole("alert")).toBeNull();
 });

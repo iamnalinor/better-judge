@@ -329,3 +329,28 @@ test.each(["jury", "manual"])(
     expect(screen.getByRole("link").getAttribute("href")).toBe(url.split("&", 1)[0]);
   },
 );
+
+test.each(["tabs.query", "scripting.executeScript"])(
+  "copies %s and focuses retry on a failed check",
+  async (operation) => {
+    const user = userEvent.setup();
+    api.query.mockResolvedValue([{ id: 1, url: "https://judge.example/new-client?SID=private" }]);
+    api.executeScript.mockResolvedValue([{ result: null }]);
+    const target = operation === "tabs.query" ? api.query : api.executeScript;
+    target.mockRejectedValueOnce(new Error("503 busy"));
+    render(<PopupView />);
+    const retry = await screen.findByRole("button", { name: "Повторить" });
+    expect(document.activeElement).toBe(retry);
+    await user.keyboard("{Enter}");
+    await screen.findByText("Страница не похожа на eJudge");
+    expect(target).toHaveBeenCalledTimes(2);
+    cleanup();
+    target.mockRejectedValueOnce(new Error("503 busy"));
+    render(<PopupView />);
+    await user.click(await screen.findByRole("button", { name: "Скопировать ошибку" }));
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain(operation);
+    expect(text).not.toContain("private");
+    expect(text.includes("judge.example")).toBe(operation === "scripting.executeScript");
+  },
+);

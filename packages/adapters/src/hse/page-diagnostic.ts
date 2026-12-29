@@ -127,6 +127,6 @@ export const hseTransportError = (
     ...sourceDetail(error),
     reason: `${reason}${suffix}`,
     uiDiagnostic: `${text === "" ? reason : text.replace(suffix, "")}${suffix}`,
-    requestDiagnostic: { resource: url, operation },
+    requestDiagnostic: { source: "publication", resource: url, operation },
   });
 };

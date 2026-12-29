@@ -22,7 +22,7 @@ export const SiteCheckbox = ({
       disabled={isOn === undefined}
       onChange={async (event) => {
         await run(
-          "storage.local.set",
+          `storage.local.set ${setting} (${pattern})`,
           askBackground({ type: "setting", key: setting, pattern, isOn: event.target.checked }),
         );
       }}

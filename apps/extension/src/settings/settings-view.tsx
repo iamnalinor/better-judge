@@ -16,7 +16,6 @@ const SiteRow = ({
   readonly onRevoke: () => Promise<void>;
   readonly site: Site;
 }) => {
-  const run = useBrowserOperation();
   const [busy, setBusy] = useState(false);
   const name = siteName(pattern);
   return (
@@ -33,7 +32,7 @@ const SiteRow = ({
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            await run(`permissions.remove(${name})`, onRevoke());
+            await onRevoke();
             setBusy(false);
           }}
         >
@@ -64,25 +63,66 @@ const SiteRow = ({
   );
 };
 
+type StepResult<T> = { readonly ok: false } | { readonly ok: true; readonly value: T };
+
+const runResult = async <T,>(
+  run: ReturnType<typeof useBrowserOperation>,
+  operation: string,
+  task: () => Promise<T>,
+): Promise<StepResult<T>> => {
+  let result: StepResult<T> = { ok: false };
+  await run(
+    operation,
+    (async () => {
+      result = { ok: true, value: await task() };
+    })(),
+  );
+  return result;
+};
+
 const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
+  const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
+  const run = useBrowserOperation();
+  const isAlreadyRevoked = async (pattern: string, name: string): Promise<boolean> => {
+    const checked = await runResult(
+      run,
+      `permissions.contains(${name})`,
+      async () => await browser.permissions.contains({ origins: [pattern] }),
+    );
+    if (!checked.ok) {
+      return false;
+    }
+    if (checked.value) {
+      setNotice(`Браузер не дал отозвать доступ к ${name}`);
+      await run(`permissions.remove(${name})`, Promise.reject(new Error("false")));
+      return false;
+    }
+    // Another window removed the grant before this request.
+    setRevision((value) => value + 1);
+    return true;
+  };
   const revoke = async (pattern: string): Promise<void> => {
     setNotice("");
-    const isRemoved = await browser.permissions.remove({ origins: [pattern] });
-    if (isRemoved) {
-      // The pressed button disappears with its row.
-      headingRef.current?.focus();
-    }
     const name = siteName(pattern);
-    setNotice(isRemoved ? `Доступ к ${name} отозван` : `Браузер не дал отозвать доступ к ${name}`);
+    const removed = await runResult(
+      run,
+      `permissions.remove(${name})`,
+      async () => await browser.permissions.remove({ origins: [pattern] }),
+    );
+    if (!removed.ok || (!removed.value && !(await isAlreadyRevoked(pattern, name)))) {
+      return;
+    }
+    headingRef.current?.focus();
+    setNotice(`Доступ к ${name} отозван`);
   };
-  return { notice, revoke };
+  return { notice, revoke, revision };
 };
 
 const Settings = () => {
-  const sites = useSites();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { notice, revoke } = useRevoke(headingRef);
+  const { notice, revoke, revision } = useRevoke(headingRef);
+  const sites = useSites(revision);
   return (
     <main className="mx-auto min-h-dvh w-full max-w-[720px] px-4 py-8 text-ink sm:px-6 sm:py-12">
       <Brand />

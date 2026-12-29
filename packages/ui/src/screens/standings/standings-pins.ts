@@ -21,49 +21,25 @@ const hasSamePosition = (a: null | Pin, b: Pin): boolean =>
 
 const siteHeader = (): HTMLElement | null => document.querySelector("[data-site-header]");
 
-const useIsHorizontal = (layout: {
-  readonly minWidth: number;
-  readonly tableRef: StandingsPins["tableRef"];
-  readonly headRef: StandingsPins["headRef"];
-}): boolean => {
-  const { minWidth, tableRef, headRef } = layout;
-  const [isHorizontal, setIsHorizontal] = useState(false);
-  useLayoutEffect(() => {
-    const table = tableRef.current;
-    if (table === null || typeof ResizeObserver !== "function") {
-      return;
-    }
-    const head = headRef.current;
-    const header = siteHeader();
-    const observer = new ResizeObserver(() => {
-      setIsHorizontal(table.clientWidth < minWidth);
-      const main = table.closest("main");
-      if (header !== null) {
-        main?.style.setProperty("--header-h", `${header.offsetHeight}px`);
-      }
-      if (head !== null) {
-        main?.style.setProperty("--thead-h", `${head.offsetHeight}px`);
-      }
-    });
-    observer.observe(table);
-    if (header !== null) {
-      observer.observe(header);
-    }
-    if (head !== null) {
-      observer.observe(head);
-    }
-    return () => {
-      observer.disconnect();
-    };
-  }, [headRef, minWidth, tableRef]);
-  return isHorizontal;
-};
-
 type PinTargets = Pick<StandingsPins, "headRef" | "meRef" | "tableRef">;
 
-const watchHeaders = (head: HTMLElement | null, schedule: () => void): ResizeObserver => {
-  const observer = new ResizeObserver(schedule);
-  for (const element of [siteHeader(), head]) {
+const watchSizes = (
+  table: HTMLElement,
+  head: HTMLElement | null,
+  resize: () => void,
+): ResizeObserver => {
+  const header = siteHeader();
+  const observer = new ResizeObserver(() => {
+    const main = table.closest("main");
+    if (header !== null) {
+      main?.style.setProperty("--header-h", `${header.offsetHeight}px`);
+    }
+    if (head !== null) {
+      main?.style.setProperty("--thead-h", `${head.offsetHeight}px`);
+    }
+    resize();
+  });
+  for (const element of [table, head, header]) {
     if (element !== null) {
       observer.observe(element);
     }
@@ -72,41 +48,49 @@ const watchHeaders = (head: HTMLElement | null, schedule: () => void): ResizeObs
 };
 
 const useFixedCopies = (
-  isHorizontal: boolean,
+  minWidth: number,
+  position: number,
   { headRef, meRef, tableRef }: PinTargets,
-): Pick<StandingsPins, "headPin" | "pin"> => {
+): Pick<StandingsPins, "headPin" | "isHorizontal" | "pin"> => {
+  const [isHorizontal, setIsHorizontal] = useState(false);
   const [headPin, setHeadPin] = useState<null | Pin>(null);
   const [pin, setPin] = useState<null | RowPin>(null);
   useLayoutEffect(() => {
-    if (!isHorizontal) {
+    const element = tableRef.current;
+    if (element === null || typeof ResizeObserver !== "function") {
       return;
     }
     let frame = 0;
     const measure = (): void => {
       frame = 0;
-      const head = headRef.current?.getBoundingClientRect();
-      const me = meRef.current?.getBoundingClientRect();
-      const table = tableRef.current?.getBoundingClientRect();
-      if (head === undefined || table === undefined) {
+      const isNarrow = element.clientWidth < minWidth;
+      setIsHorizontal(isNarrow);
+      if (!isNarrow) {
         return;
       }
+      const head = headRef.current?.getBoundingClientRect();
+      if (head === undefined) {
+        return;
+      }
+      const table = element.getBoundingClientRect();
       const headerHeight = siteHeader()?.getBoundingClientRect().bottom ?? 0;
       const topEdge = headerHeight + head.height;
-      const bounds = { left: table.left, width: table.width };
-      const nextHead = { ...bounds, top: headerHeight };
-      const isHeadStuck = head.top < headerHeight && table.bottom > topEdge;
+      const nextHead = { left: table.left, width: table.width, top: headerHeight };
       setHeadPin((previous) => {
-        if (!isHeadStuck) {
+        if (head.top >= headerHeight || table.bottom <= topEdge) {
           return null;
         }
         return hasSamePosition(previous, nextHead) ? previous : nextHead;
       });
-      const side = rowSide(me, topEdge);
-      const nextRow = { ...bounds, top: topEdge };
+      const side = rowSide(
+        position < 0 ? undefined : meRef.current?.getBoundingClientRect(),
+        topEdge,
+      );
       setPin((previous) => {
         if (side === null) {
           return null;
         }
+        const nextRow = { ...nextHead, top: topEdge };
         return previous?.side === side && hasSamePosition(previous, nextRow)
           ? previous
           : { ...nextRow, side };
@@ -117,7 +101,7 @@ const useFixedCopies = (
         frame = requestAnimationFrame(measure);
       }
     };
-    const observer = watchHeaders(headRef.current, schedule);
+    const observer = watchSizes(element, headRef.current, schedule);
     schedule();
     globalThis.addEventListener("scroll", schedule, { passive: true });
     globalThis.addEventListener("resize", schedule);
@@ -127,8 +111,8 @@ const useFixedCopies = (
       globalThis.removeEventListener("scroll", schedule);
       globalThis.removeEventListener("resize", schedule);
     };
-  }, [headRef, meRef, isHorizontal, tableRef]);
-  return isHorizontal ? { headPin, pin } : { headPin: null, pin: null };
+  }, [headRef, meRef, minWidth, position, tableRef]);
+  return isHorizontal ? { isHorizontal, headPin, pin } : { isHorizontal, headPin: null, pin: null };
 };
 
 function rowSide(row: DOMRect | undefined, top: number): null | RowPin["side"] {
@@ -142,14 +126,21 @@ function rowSide(row: DOMRect | undefined, top: number): null | RowPin["side"] {
 }
 
 /** Prototype scroll behaviour: native sticky on wide displays, fixed synchronized copies on narrow ones. */
-export const useStandingsPins = (minWidth: number): StandingsPins => {
+export const useStandingsPins = (
+  minWidth: number,
+  rows: readonly { readonly isCurrentUser: boolean }[],
+): StandingsPins => {
+  const position = rows.findIndex((row) => row.isCurrentUser);
   const headRef = useRef<HTMLDivElement>(null);
   const headPinRef = useRef<HTMLDivElement>(null);
   const meRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
-  const isScrollX = useIsHorizontal({ minWidth, headRef, tableRef });
-  const { headPin, pin } = useFixedCopies(isScrollX, { headRef, meRef, tableRef });
+  const { headPin, pin, isHorizontal } = useFixedCopies(minWidth, position, {
+    headRef,
+    meRef,
+    tableRef,
+  });
 
   const syncX = useCallback((): void => {
     const left = tableRef.current?.scrollLeft ?? 0;
@@ -181,7 +172,7 @@ export const useStandingsPins = (minWidth: number): StandingsPins => {
     meRef,
     tableRef,
     pinRef,
-    isHorizontal: isScrollX,
+    isHorizontal,
     headPin,
     pin,
     reveal,

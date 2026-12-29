@@ -18,11 +18,12 @@ import {
   type Verdict,
 } from "@better-judge/contract";
 
-import { useContestApp, useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
+import { useContestApp, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
 import { CATALOG_FRESH_MS, catalogSeed } from "./catalog-seed.ts";
 import { refreshProblemResult } from "./refresh-problem-result.ts";
 import { useRunSummaryCache } from "./run-summary-cache.ts";
+import { useSessionQueryContext } from "./session-query-context.ts";
 import { useIsDocumentVisible } from "./use-now.ts";
 import { useIsPollerOwner } from "./use-poller-owner.ts";
 import { isPollableVerdict, nextRunPollDelayMs, type RunPollDelay } from "./verdict-format.ts";
@@ -31,16 +32,6 @@ import { isPollableVerdict, nextRunPollDelayMs, type RunPollDelay } from "./verd
 // invalidations refresh active runs independently.
 const CONTEST_QUERY_STALE_MS = 20_000;
 const META_QUERY_STALE_MS = 60_000;
-
-const useSessionQueryContext = (ref: ContestRef | undefined) => {
-  const app = useContestApp();
-  const safeRef = ref ?? { instance: app.instance, contestId: "" };
-  const read = <T>(
-    task: (session: ContestSession, signal?: AbortSignal) => Promise<T>,
-    signal: AbortSignal,
-  ): Promise<T> => app.runWithSession(safeRef, task, { retryOnSessionExpired: true, signal });
-  return { app, safeRef, read };
-};
 
 export const useContestStatusQuery = (
   ref: ContestRef | undefined,
@@ -128,19 +119,20 @@ export const useRunsQuery = (
 export const useDeadlinesQuery = (
   ref: ContestRef | undefined,
 ): UseQueryResult<readonly DeadlineNote[]> => {
-  const { app, safeRef, read } = useSessionQueryContext(ref);
-  const session = useSession(safeRef);
+  const { app, safeRef, session } = useSessionQueryContext(ref, true);
   const isEnabled = ref !== undefined && session?.deadlines !== undefined;
-  return useQuery({
+  return useQuery<readonly DeadlineNote[]>({
     queryKey: contestQueryKeys.deadlines(safeRef, session?.user.id ?? ""),
     staleTime: CATALOG_FRESH_MS,
     enabled: isEnabled,
+    select: (loaded) => session?.publication?.selectDeadlines(loaded) ?? loaded,
     ...catalogSeed(app, { ref: safeRef, userId: session?.user.id }, (seed) => seed.loadedDeadlines),
     queryFn: async ({ signal }) =>
-      await read(
+      await app.runWithSession(
+        safeRef,
         async (active, sig) =>
           active.deadlines === undefined ? [] : await active.deadlines.load(sig),
-        signal,
+        { retryOnSessionExpired: true, signal, source: "judge" },
       ),
   });
 };
@@ -148,14 +140,17 @@ export const useDeadlinesQuery = (
 export const useVariantQuery = (
   ref: ContestRef | undefined,
 ): UseQueryResult<readonly ProblemId[]> => {
-  const { safeRef, read } = useSessionQueryContext(ref);
-  const session = useSession(safeRef);
+  const { safeRef, read, session, revision } = useSessionQueryContext(ref, true);
   const user = useSessionUser(safeRef);
   const hasVariant = session?.variant !== undefined;
   const status = useContestStatusQuery(hasVariant ? ref : undefined);
   const isEnabled = ref !== undefined && hasVariant && status.data !== undefined;
   return useQuery({
-    queryKey: [...contestQueryKeys.variant(safeRef, user?.id ?? ""), user?.displayName ?? ""],
+    queryKey: [
+      ...contestQueryKeys.variant(safeRef, user?.id ?? ""),
+      user?.displayName ?? "",
+      ...revision,
+    ],
     staleTime: META_QUERY_STALE_MS,
     enabled: isEnabled,
     queryFn: async ({ signal }) =>
@@ -168,13 +163,13 @@ export const useVariantQuery = (
 };
 
 export const useStandingsAvailability = (ref: ContestRef | undefined): UseQueryResult<boolean> => {
-  const { safeRef, read } = useSessionQueryContext(ref);
-  const session = useSession(safeRef);
+  const { safeRef, read, session, tableRevision } = useSessionQueryContext(ref, true);
   const user = useSessionUser(safeRef);
   return useQuery({
     queryKey: [
       ...contestQueryKeys.standingsAvailability(safeRef, user?.id ?? ""),
       user?.displayName ?? "",
+      ...tableRevision,
     ],
     enabled: ref !== undefined && session?.standings?.isAvailable !== undefined,
     staleTime: CONTEST_QUERY_STALE_MS,
@@ -190,16 +185,17 @@ export const useStandingsQuery = (
   ref: ContestRef | undefined,
   knownProblems?: readonly ProblemSummary[],
 ): UseQueryResult<Standings> => {
-  const { safeRef, read } = useSessionQueryContext(ref);
-  const app = useContestApp();
-  const session = useSession(safeRef);
+  const { safeRef, read, session, tableRevision, app } = useSessionQueryContext(ref, true);
   const isEnabled = ref !== undefined && session?.standings !== undefined;
   return useQuery({
-    queryKey: contestQueryKeys.standings(
-      safeRef,
-      session?.user.id ?? "",
-      app.getSessionVersion(safeRef),
-    ),
+    queryKey: [
+      ...contestQueryKeys.standings(
+        safeRef,
+        session?.user.id ?? "",
+        app.getSessionVersion(safeRef),
+      ),
+      ...tableRevision,
+    ],
     staleTime: CONTEST_QUERY_STALE_MS,
     enabled: isEnabled,
     queryFn: async ({ signal }) =>

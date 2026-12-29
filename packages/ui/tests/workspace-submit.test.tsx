@@ -29,6 +29,27 @@ describe("workspace submission", () => {
   beforeEach(prepareDraft);
   afterEach(clearDraft);
 
+  it("uses the course date for a problem deadline next to its statement", async () => {
+    const base = await contestWithDraft(vi.fn(), () => Promise.resolve([]));
+    const { app } = mountWorkspace({
+      ...base,
+      deadlines: {
+        load: () =>
+          Promise.resolve([
+            {
+              at: Date.now() + 2 * 86_400_000,
+              title: "Дедлайн",
+              problemId: problem.id,
+              formatDate: () => "26 дек, 00:30 МСК",
+            },
+          ]),
+      },
+    });
+    await settle();
+    expect(screen.getByText("· 26 дек, 00:30 МСК")).toBeVisible();
+    app.dispose();
+  });
+
   it("explains a passed deadline in the disabled submit action's tooltip", async () => {
     const submit = vi.fn<ContestSession["submit"]>();
     const base = await contestWithDraft(submit, () => Promise.resolve([]));

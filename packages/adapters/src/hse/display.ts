@@ -30,7 +30,7 @@ function assignment(status: ContestStatus): ContestStatus {
 
 export function displaySession(
   session: ContestSession,
-  homework?: Pick<ContestSession, "deadlines" | "standings" | "variant">,
+  homework?: Pick<ContestSession, "deadlines" | "publication" | "standings" | "variant">,
 ): ContestSession {
   // One problem does not show whether another shares its number. Until a status does, the judge's name stays.
   let shown: ReadonlyMap<ProblemId, string> = new Map();
@@ -53,6 +53,7 @@ export function displaySession(
       showScores: false,
     }),
     statement: async (id, signal) => withoutInlineExamples(await session.statement(id, signal)),
+    ...(homework?.publication !== undefined && { publication: homework.publication }),
     ...(homework?.deadlines !== undefined && { deadlines: homework.deadlines }),
     ...(homework?.standings !== undefined && { standings: homework.standings }),
     ...(homework?.variant !== undefined && { variant: homework.variant }),

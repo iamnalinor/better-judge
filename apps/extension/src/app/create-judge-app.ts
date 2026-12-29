@@ -19,9 +19,8 @@ declare const COURSE_TEST_ORIGIN: string | undefined;
 const testOrigin = typeof COURSE_TEST_ORIGIN === "undefined" ? undefined : COURSE_TEST_ORIGIN;
 
 /** What the app itself needs from the course pages; the rest comes through the sessions. */
-export type CoursePages = {
-  readonly loadTitle: (contestId: string, signal: AbortSignal) => Promise<null | string>;
-  readonly refreshGroup: HseAdapter["refreshGroup"];
+export type CoursePages = Pick<HseAdapter, "refreshGroup" | "subscribe"> & {
+  readonly stream: ReturnType<HseAdapter["stream"]> | undefined;
 };
 
 /**
@@ -32,10 +31,34 @@ export const createJudgeApp = (
   instance: InstanceRef,
 ): { readonly app: ContestApp; readonly course: CoursePages; readonly dispose: () => void } => {
   const transport = createExtTransport({ api: extensionApi, extensionOrigin: location.origin });
-  const hse = createHseAdapter(testOrigin === undefined ? {} : { testOrigin });
+  const hse = createHseAdapter({
+    ...(testOrigin !== undefined && { testOrigin }),
+    // installStorage replaces localStorage with the synchronous storage.local mirror before mount.
+    deadlineStorage: {
+      getItem: (key) => localStorage.getItem(key),
+      setItem: (key, value) => {
+        localStorage.setItem(key, value);
+      },
+      removeItem: (key) => {
+        localStorage.removeItem(key);
+      },
+    },
+  });
   const runner = createRunner({ assetsBaseUrl: browser.runtime.getURL("/bj/runner/") });
   const app = createContestApp({
-    provider: withAdapters(createEjudgeProvider({ transport }), [hse]),
+    provider: withAdapters(createEjudgeProvider({ transport }), [
+      {
+        ...hse,
+        catalog: (context) => ({
+          ...hse.catalog(context),
+          // No course matches on failure. The account still has to load its own list.
+          load: async (signal) => {
+            const listing = await hse.stream(context).read(signal);
+            return listing.error === undefined ? (listing.value ?? []) : [];
+          },
+        }),
+      },
+    ]),
     instance,
     runner,
   });
@@ -50,8 +73,8 @@ export const createJudgeApp = (
     void recordSignIn();
   });
   const course: CoursePages = {
-    loadTitle: async (contestId, signal) =>
-      await hse.loadTitle({ instance, contestId }, transport, signal),
+    stream: hse.matches(instance) ? hse.stream({ instance, transport }) : undefined,
+    subscribe: hse.subscribe,
     refreshGroup: hse.refreshGroup,
   };
   return {
