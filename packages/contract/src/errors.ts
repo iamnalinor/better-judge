@@ -250,10 +250,10 @@ export const isSensitiveParamName = (rawName: string): boolean => {
 };
 
 /** Redacts credentials from text presented locally: a hidden one is taken out, ordinary details stay. */
-export const redactDiagnosticSecrets = (text: string): string =>
+export const redactDiagnosticSecrets = (text: string, mask = "[скрыто]"): string =>
   text
     .split("\n")
-    .map((line) => redactCredentials(line, SECRET_VALUE))
+    .map((line) => redactCredentials(line, SECRET_VALUE, mask))
     .map((line) => withoutHiddenCredentials(line))
     .filter((line) => !LINE_OF_HIDDEN_CREDENTIAL.test(line))
     .join("\n");

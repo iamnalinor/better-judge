@@ -7,7 +7,6 @@ import type { InstanceRef } from "@better-judge/contract";
 import { Button } from "@better-judge/ui";
 
 import { hostPattern, judgeHost } from "../domain/judge-address.ts";
-import { useAppMessages } from "../messages.ts";
 import { useBrowserOperation } from "./browser-operations.tsx";
 import { type AccessDecision, requestHostAccess } from "./request-access.ts";
 
@@ -23,14 +22,17 @@ export const AccessButton = ({
   readonly instance: InstanceRef;
   readonly onDecision: (decision: Promise<AccessDecision>) => Promise<void>;
 }) => {
-  const m = useAppMessages();
+  const host = judgeHost(instance);
   const pattern = hostPattern(instance);
   const run = useBrowserOperation();
   return (
     <Button
       onClick={async () => {
         const decision = requestHostAccess(browser, pattern);
-        await run(m.connectFailed(judgeHost(instance)), onDecision(decision));
+        await run(
+          { key: `connect:${host}`, label: (m) => m.connectFailed(host) },
+          onDecision(decision),
+        );
       }}
       variant="primary"
       {...(className !== undefined && { className })}

@@ -1,6 +1,8 @@
+import { detectLocale, isLocale } from "@better-judge/app-shell";
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
 import { hostPattern, isParticipantPath, judgeInstance } from "../domain/judge-address.ts";
+import { LANGUAGE_KEY } from "../domain/locale.ts";
 import { checkInjection, type Injections } from "../injection-result.ts";
 
 type Target = { readonly tabId: number; readonly documentIds?: string[] };
@@ -103,11 +105,39 @@ export const notifyBannerSetting = async (
 };
 
 /** The content script has no access to the profile's storage. */
-export const notifyLanguage = async (api: OpenTabsApi, locale: "en" | "ru"): Promise<void> => {
+const notifyLanguage = async (api: OpenTabsApi, locale: "en" | "ru"): Promise<void> => {
   const tabs = await findJudgeTabs(api);
   await Promise.allSettled(
     tabs.map(({ tabId }) =>
       api.tabs.sendMessage(tabId, { type: "interface-language", locale }, { frameId: 0 }),
     ),
   );
+};
+
+type LanguageWatchApi = OpenTabsApi & {
+  readonly storage: {
+    readonly local: {
+      readonly onChanged: {
+        readonly addListener: (
+          listener: (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => void,
+        ) => void;
+      };
+    };
+  };
+};
+
+/** Broadcasts interface language changes to open judge tabs. */
+export const watchLanguage = (
+  api: LanguageWatchApi,
+  run: (operation: Promise<void>) => Promise<void>,
+): void => {
+  api.storage.local.onChanged.addListener((changes) => {
+    const change = changes[LANGUAGE_KEY];
+    const previous = isLocale(change?.oldValue)
+      ? change.oldValue
+      : detectLocale(navigator.languages);
+    if (isLocale(change?.newValue) && change.newValue !== previous) {
+      void run(notifyLanguage(api, change.newValue));
+    }
+  });
 };

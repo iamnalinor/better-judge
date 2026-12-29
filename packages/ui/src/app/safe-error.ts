@@ -175,7 +175,7 @@ export const projectProviderError = (error: ProviderError): SafeProviderError =>
 export const localizeDiagnostic = (text: string, m: Messages): string =>
   text.replaceAll(ru.redacted, () => m.redacted);
 
-export const formatNotice = (notice: ProviderNotice, m: Messages = ru): string => {
+const noticeText = (notice: ProviderNotice, m: Messages): string => {
   if (notice === "questionServerError") {
     return m.serverError + m.rejectedQuestion;
   }
@@ -195,6 +195,9 @@ export const formatNotice = (notice: ProviderNotice, m: Messages = ru): string =
   const detail = issue.key === "assetMissing" ? m.assetMissing(issue.files) : m[issue.key];
   return `"${file}" — ${detail}`;
 };
+
+export const formatNotice = (notice: ProviderNotice, m: Messages = ru): string =>
+  localizeDiagnostic(noticeText(notice, m), m);
 
 export const loginErrorMessage = (
   error: SafeProviderError | undefined,

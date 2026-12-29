@@ -315,3 +315,36 @@ test("re-sending the same requestId after manual return is ignored as already de
   expect(reply).toHaveBeenLastCalledWith(true);
   expect(document.querySelector("better-judge-app")).toBeNull();
 });
+
+test("live interface-language translates the banner and bfcache restore prefers fresher settings", async () => {
+  const { watchBanner } = await import("../src/page/judge-tab.ts");
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  watchBanner();
+  sendRuntimeMessage.mockImplementation((request) =>
+    Promise.resolve(
+      request === "page-settings"
+        ? { isAutoOpen: false, isBannerHidden: false, locale: "ru" }
+        : true,
+    ),
+  );
+  await offerApp(address);
+  expect(document.querySelector<HTMLElement>("better-judge-banner")?.lang).toBe("ru");
+
+  const reply = vi.fn<(isDone: boolean) => void>();
+  handleTabMessage({ type: "interface-language", locale: "en" }, {}, reply);
+  expect(reply).toHaveBeenCalledWith(true);
+  expect(document.querySelector<HTMLElement>("better-judge-banner")?.lang).toBe("en");
+
+  // Simulate language changing while the tab was in bfcache and missed the broadcast.
+  sendRuntimeMessage.mockImplementation((request) =>
+    Promise.resolve(
+      request === "page-settings"
+        ? { isAutoOpen: false, isBannerHidden: false, locale: "ru" }
+        : true,
+    ),
+  );
+  globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  await vi.waitFor(() => {
+    expect(document.querySelector<HTMLElement>("better-judge-banner")?.lang).toBe("ru");
+  });
+});

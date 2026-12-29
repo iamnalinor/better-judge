@@ -9,12 +9,10 @@ import { inertHtml } from "../client/inert-html.ts";
 import { decode, entryUrl, malformed, numericId } from "../client/validation.ts";
 import { catalogTable } from "../legacy/contest-catalog.ts";
 
-const isInvalidContest = (doc: DocumentFragment): boolean => {
-  const text = doc.querySelector("title")?.textContent ?? doc.textContent;
-  return /invalid contest|неверный (?:номер )?(?:контест|турнир)/iu.test(
-    text.replaceAll(/\s+/gu, " "),
+const isInvalidContest = (doc: DocumentFragment): boolean =>
+  /invalid contest|неверный (?:номер )?(?:контест|турнир)/iu.test(
+    doc.textContent.replaceAll(/\s+/gu, " "),
   );
-};
 
 export async function probe(
   api: Client,
@@ -30,9 +28,6 @@ export async function probe(
       if (catalogTable(doc) !== undefined) {
         return "yes";
       }
-      if (isInvalidContest(doc)) {
-        return "no";
-      }
       const base = entryUrl(instance);
       for (const a of doc.querySelectorAll("a[href]")) {
         const url = URL.parse(a.getAttribute("href") ?? "", base);
@@ -43,7 +38,7 @@ export async function probe(
           return "yes";
         }
       }
-      return "unknown";
+      return isInvalidContest(doc) ? "no" : "unknown";
     },
     signal,
   );

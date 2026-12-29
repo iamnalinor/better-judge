@@ -607,3 +607,21 @@ it.each(["Error: Invalid session", "Ошибка: Неверная сессия"
     }).toThrow(expect.objectContaining({ kind: "sessionExpired" }));
   },
 );
+
+it("detects Russian invalid-contest body text even with a generic title, while preferring contest links", async () => {
+  const send = vi
+    .fn<Transport["send"]>()
+    .mockResolvedValueOnce(
+      new Response("<html><title>eJudge</title><body><p>Ошибка: Неверный турнир</p></body></html>"),
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        '<html><title>Invalid contest</title><body><a href="?contest_id=5">Invalid contest</a></body></html>',
+      ),
+    );
+  const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
+  expect((await provider.probe(instance)).contestList).toBe("no");
+  expect((await provider.probe({ ...instance, entryPath: "/other/new-client" })).contestList).toBe(
+    "yes",
+  );
+});

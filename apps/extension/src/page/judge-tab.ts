@@ -31,7 +31,8 @@ const tab: {
   revision: number;
   banner?: ReturnType<typeof showBanner>;
   locale?: "en" | "ru";
-} = { lifetime: new AbortController(), revision: 0 };
+  localeRevision: number;
+} = { lifetime: new AbortController(), revision: 0, localeRevision: 0 };
 export const beginOpening = (): PageCover => {
   tab.active?.restore();
   tab.revision += 1;
@@ -115,6 +116,7 @@ export const watchBanner = (): void => {
 
 export const offerApp = async (address: JudgeAddress): Promise<void> => {
   const current = tab.revision;
+  const localeRevision = tab.localeRevision;
   const settings = await readPageSettings();
   if (
     settings === undefined ||
@@ -126,11 +128,14 @@ export const offerApp = async (address: JudgeAddress): Promise<void> => {
     return;
   }
 
+  const locale =
+    tab.localeRevision === localeRevision ? settings.locale : (tab.locale ?? settings.locale);
+  tab.locale = locale;
   tab.banner = showBanner(document, tabMemory, {
     onOpen: () => {
       openWithForm(address);
     },
-    locale: tab.locale ?? settings.locale,
+    locale,
   });
   tab.banner?.signal.addEventListener(
     "abort",
@@ -276,6 +281,7 @@ const applyTabUpdate = (
 ): void => {
   if (message["type"] === "interface-language" && isLocale(message["locale"])) {
     tab.locale = message["locale"];
+    tab.localeRevision += 1;
     tab.banner?.translate(tab.locale);
     respond(true);
     return;

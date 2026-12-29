@@ -17,7 +17,7 @@ export type Statement = (
 ) & { readonly samples?: readonly SampleTest[] };
 
 const hasLabel = (label: Element, pattern: RegExp): boolean =>
-  pattern.test(label.textContent.trim());
+  pattern.test(label.textContent.trim().replaceAll(/\s+/gu, " "));
 
 const readInlineSample = (label: HTMLHeadingElement) => {
   const input = label.nextElementSibling;

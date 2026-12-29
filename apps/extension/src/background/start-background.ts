@@ -16,7 +16,13 @@ import {
   reply,
 } from "./background-errors.ts";
 import { type ConnectionApi, createConnections } from "./connections.ts";
-import { hasAccess, isBroadPattern, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
+import {
+  hasAccess,
+  isBroadPattern,
+  revokeTabs,
+  updateOpenTabs,
+  watchLanguage,
+} from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 import {
   applyBackgroundSetting,
@@ -63,7 +69,11 @@ export type BackgroundApi = ConnectionApi &
     readonly storage: {
       readonly local: {
         readonly get: (key: null | string) => Promise<Readonly<Record<string, unknown>>>;
+        readonly onChanged: Event<
+          (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => void
+        >;
         readonly remove: (keys: string | string[]) => Promise<void>;
+        readonly set: (items: Readonly<Record<string, unknown>>) => Promise<void>;
         readonly setAccessLevel?: (options: {
           readonly accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" | "TRUSTED_CONTEXTS";
         }) => Promise<void>;
@@ -140,6 +150,7 @@ const bindEvents = (
     );
   };
   void unattended(lockLocalStorage(api));
+  watchLanguage(api, unattended);
   void unattended(
     enqueue(async () => {
       await syncKnownOrigins(api, knownOrigins);

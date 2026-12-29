@@ -143,7 +143,10 @@ const visibleContestId = (page: Document, url: URL): null | string | undefined =
 const recall = (memory: Memory, entry: string, names: readonly string[]): string | undefined => {
   try {
     const seen = JSON.parse(memory.getItem(MEMORY_KEY) ?? "null") as null | Partial<Seen>;
-    return seen?.entry === entry && typeof seen.name === "string" && names.includes(seen.name)
+    return seen?.entry === entry &&
+      typeof seen.name === "string" &&
+      seen.name !== "" &&
+      names.includes(seen.name)
       ? parseContestId(String(seen.contestId))
       : undefined;
   } catch {
@@ -159,17 +162,17 @@ const remember = (memory: Memory, seen: Seen): void => {
   }
 };
 
-// Titles can be different translations of the same contest. Only the active session
-// on this exact participant endpoint can confirm an otherwise unknown spelling.
-const confirmedContest = (numbers: ReadonlySet<string>): null | string | undefined => {
-  const [only] = numbers;
-  if (only === undefined) {
+// Titles can be different translations of the same contest. Only a single unambiguous
+// contest link under the active session can confirm an otherwise unknown spelling.
+const confirmedContest = (numbers: ReadonlySet<string>): string | undefined => {
+  if (numbers.size !== 1) {
     return undefined;
   }
-  return numbers.size === 1 ? (parseContestId(only) ?? null) : null;
+  const [only = ""] = numbers;
+  return parseContestId(only);
 };
 
-const linkedContest = (page: Document, url: URL, entry: string): null | string | undefined => {
+const linkedContest = (page: Document, url: URL, entry: string): string | undefined => {
   const sid = url.searchParams.get("SID");
   if (sid === null || sid === "") {
     return undefined;
@@ -213,9 +216,7 @@ const pageContestId = (
   if (visible === undefined) {
     const linked = linkedContest(page, url, entry);
     if (linked !== undefined) {
-      if (linked !== null) {
-        remember(memory, { contestId: linked, entry, name });
-      }
+      remember(memory, { contestId: linked, entry, name });
       return linked;
     }
     return recall(memory, entry, [

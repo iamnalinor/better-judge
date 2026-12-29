@@ -10,11 +10,18 @@ import { initializeLocale, LANGUAGE_KEY, readLocale } from "../src/domain/locale
 import { ExtensionLanguage } from "../src/language.tsx";
 import { en } from "../src/messages-en.ts";
 import { ru } from "../src/messages-ru.ts";
+import { AccessButton } from "../src/permissions/access-button.tsx";
+import { BrowserOperations } from "../src/permissions/browser-operations.tsx";
 import { createLocalArea } from "./support/fake-browser.ts";
 
 vi.mock("@wxt-dev/browser", async () => {
   const { createLocalArea: area } = await import("./support/fake-browser.ts");
-  return { browser: { storage: area({ "interface-language": "en" }) } };
+  return {
+    browser: {
+      permissions: { request: vi.fn().mockResolvedValue(true) },
+      storage: area({ "interface-language": "en" }),
+    },
+  };
 });
 afterEach(() => {
   cleanup();
@@ -96,4 +103,42 @@ test("the keyboard menu persists the choice, updates a second surface and preser
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("menu")).toBeNull();
   expect(document.activeElement).toBe(trigger);
+});
+
+test("AccessButton errors re-translate on language switch and clear after retry", async () => {
+  const user = userEvent.setup();
+  await browser.storage.local.set({ [LANGUAGE_KEY]: "en" });
+  const onDecision = vi
+    .fn<() => Promise<void>>()
+    .mockRejectedValueOnce(new Error("token=secret123"))
+    .mockResolvedValueOnce(undefined);
+  render(
+    <ExtensionLanguage>
+      <LanguageSwitcher />
+      <BrowserOperations>
+        <AccessButton
+          instance={{ origin: "https://judge.example", entryPath: "/cgi-bin/new-client" }}
+          onDecision={onDecision}
+        >
+          Connect
+        </AccessButton>
+      </BrowserOperations>
+    </ExtensionLanguage>,
+  );
+
+  await user.click(await screen.findByRole("button", { name: "Connect" }));
+  expect(
+    await screen.findByText(/Couldn't connect to judge\.example:.*\[redacted\]/u),
+  ).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Interface language: English" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Русский Russian" }));
+  expect(
+    await screen.findByText(/Не удалось подключиться к judge\.example:.*\[скрыто\]/u),
+  ).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Connect" }));
+  await vi.waitFor(() => {
+    expect(screen.queryByText(/Не удалось подключиться к judge\.example/u)).toBeNull();
+  });
 });

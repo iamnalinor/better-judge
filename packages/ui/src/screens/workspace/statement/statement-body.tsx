@@ -8,7 +8,7 @@ import {
   type Statement,
 } from "@better-judge/contract";
 
-import { useMessages } from "../../../i18n/messages.ts";
+import { type Messages, useMessages } from "../../../i18n/messages.ts";
 import { getKatexRender, useKatexRender } from "../../../kit/display/katex-loader.ts";
 import { useLatexCopyHandler } from "../../../kit/display/tex.tsx";
 import { CopyIcon } from "../../parts/copy-icon.tsx";
@@ -119,6 +119,8 @@ export const HtmlStatementView = ({
   loadAttachment,
 }: HtmlStatementViewProps): JSX.Element => {
   const m = useMessages();
+  const messagesRef = useRef(m);
+  const updateAttachmentsRef = useRef<((next: Messages) => void) | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   useLatexCopyHandler();
   const katexRender = useKatexRender(html.includes("$"));
@@ -141,15 +143,26 @@ export const HtmlStatementView = ({
     }
     const template = statementTemplate(html);
     mountInlineSamples(template.content, inlineSamples);
-    const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment, { instance, m });
+    const { cleanup, updateMessages } = bindHtmlContainerAttachments(
+      template.content,
+      loadAttachment,
+      { instance, m: messagesRef.current },
+    );
+    updateAttachmentsRef.current = updateMessages;
     container.replaceChildren(template.content);
     renderMathInHtmlContainer(container, getKatexRender());
     renderHtmlEmphasis(container);
     return () => {
+      updateAttachmentsRef.current = undefined;
       cleanup();
       container.replaceChildren();
     };
-  }, [html, inlineSamples, instance, loadAttachment, m]);
+  }, [html, inlineSamples, instance, loadAttachment]);
+
+  useLayoutEffect(() => {
+    messagesRef.current = m;
+    updateAttachmentsRef.current?.(m);
+  }, [m]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;

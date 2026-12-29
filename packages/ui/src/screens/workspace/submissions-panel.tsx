@@ -38,7 +38,7 @@ const SubmissionsListHeader = (): JSX.Element => {
     <div
       className={`${SUBMISSION_COLUMNS} border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] py-2.5 text-footnote font-semibold text-muted`}
     >
-      <span>№</span>
+      <span>{m.numberSign}</span>
       <span>{m.verdict}</span>
       <span className="text-right">{m.sentAt}</span>
     </div>

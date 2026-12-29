@@ -131,7 +131,7 @@ const TableHeader = (): JSX.Element => {
     <div
       className={`${CONTEST_ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
     >
-      <span className="px-3 py-2.5">№</span>
+      <span className="px-3 py-2.5">{m.numberSign}</span>
       <span className="px-3 py-2.5">{m.contest}</span>
       <span className="px-3 py-2.5 md:col-start-3">{m.problems}</span>
       <span className="px-3 py-2.5 text-right md:col-start-4 md:row-start-1">{m.result}</span>

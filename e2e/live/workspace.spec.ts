@@ -124,7 +124,7 @@ async function verdict(page: Page, kind: string) {
 
 async function checkProtocol(page: Page, contest: Contest) {
   const panel = details(page);
-  const heading = panel.getByRole("heading", { name: "Протокол тестирования" });
+  const heading = panel.getByRole("heading", { name: "Протокол проверки" });
   const depth = capabilities(contest, standTag()).protocolDepth;
   if (depth === "verdict") {
     await expect(heading).toHaveCount(0);

@@ -35,8 +35,10 @@ export const LoginHeader = () => (
         </span>
       </span>
       <div className="flex-1" />
-      <LanguageSwitcher />
-      <ThemeToggle />
+      <div className="flex items-center gap-2">
+        <LanguageSwitcher />
+        <ThemeToggle />
+      </div>
     </div>
   </header>
 );

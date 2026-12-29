@@ -47,7 +47,7 @@ export {
   type ReauthPromptState,
   type SessionExpiredContext,
 } from "./app/reauth-coordinator.ts";
-export { type SafeProviderError } from "./app/safe-error.ts";
+export { localizeDiagnostic, type SafeProviderError } from "./app/safe-error.ts";
 export {
   createToastStore,
   type ToastAction,

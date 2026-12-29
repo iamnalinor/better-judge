@@ -10,6 +10,7 @@ import {
 
 import { ContestAppProvider } from "../src/app/contest-app-provider.tsx";
 import { createContestApp } from "../src/app/create-contest-app.ts";
+import { formatNotice } from "../src/app/safe-error.ts";
 import { en } from "../src/english.ts";
 import { type Messages, MessagesContext, ru } from "../src/i18n/messages.ts";
 import { plural } from "../src/i18n/plural.ts";
@@ -22,6 +23,9 @@ import {
 } from "../src/screens/parts/format.ts";
 import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { AskStatus, noticeOf } from "../src/screens/questions/ask-notice.tsx";
+import { formatQuestionFailure } from "../src/screens/questions/question-draft.ts";
+import { UnverifiedQuestion } from "../src/screens/questions/unverified-question.tsx";
+import { ContestNavTabs } from "../src/widgets/contest-nav-tabs.tsx";
 import {
   createMockProvider,
   createMockRouter,
@@ -41,6 +45,10 @@ it("has complete catalogs, including Russian and English plural categories", () 
     "24 дня",
   ]);
   expect([0, 1, 2].map((day) => en.days(day))).toEqual(["0 days", "1 day", "2 days"]);
+  expect([1, 2, 5].map((count) => ru.bytes(count))).toEqual(["1 байт", "2 байта", "5 байт"]);
+  expect([1, 2].map((count) => en.bytes(count))).toEqual(["1 byte", "2 bytes"]);
+  expect([ru.numberSign, en.numberSign]).toEqual(["№", "#"]);
+  expect(ru.report).toBe("Протокол проверки");
   expect(plural(1.5, ["one", "few", "many", "fraction"])).toBe("fraction");
   expect(verdictInfo({ kind: "SV" }, en)).toEqual({ code: "SV", label: "Security violation" });
   expect(verdictInfo({ kind: "ST" }, en)).toEqual({ code: "ST", label: "Coding style violation" });
@@ -92,6 +100,77 @@ it("renders an unresolved question in the current language, including the saved 
   expect(alert).toHaveTextContent(en.serverError + en.unconfirmedQuestion);
   expect(alert).toHaveTextContent("HTTP 502, Rejected password=[redacted]");
   expect(alert).not.toHaveTextContent(/\p{Script=Cyrillic}/u);
+  expect(formatNotice({ key: "allowHost", host: "judge.example (SID=[скрыто])" }, en)).toContain(
+    "[redacted]",
+  );
+  expect(
+    formatQuestionFailure(
+      {
+        hasResponse: true,
+        summary: "HTTP 200, protocol, SID=[скрыто]",
+        diagnosticKey: "invalidQuestionResponse",
+      },
+      en,
+    ),
+  ).toBe(`HTTP 200, protocol, SID=[redacted], ${en.invalidQuestionResponse}`);
+  view.unmount();
+
+  const questionView = render(
+    <MessagesContext value={en}>
+      <UnverifiedQuestion
+        draft={{
+          body: "Question text",
+          subject: "",
+          unresolved: {
+            failure: {
+              hasResponse: true,
+              summary: "HTTP 200, Rejected password=[скрыто]",
+              diagnosticKey: "invalidQuestionResponse",
+            },
+          },
+        }}
+        failure={null}
+        onClear={() => Promise.resolve()}
+        onResume={() => Promise.resolve()}
+        problem={undefined}
+        ready
+      />
+    </MessagesContext>,
+  );
+  expect(questionView.container).toHaveTextContent(
+    `HTTP 200, Rejected password=[redacted], ${en.invalidQuestionResponse}`,
+  );
+  expect(questionView.container).not.toHaveTextContent("[скрыто]");
+});
+
+it("remeasures ContestNavTabs active pill when switching language without a Questions tab", () => {
+  const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
+  app.setSession(createMockSession());
+  const location = {
+    pathname: `/contests/${TEST_CONTEST_REF.contestId}/runs`,
+    search: "",
+    hash: "",
+  };
+  const readLocation = () => location;
+  const router = { ...createMockRouter(), useLocation: readLocation };
+  const tree = (m: Messages) => (
+    <MessagesContext value={m}>
+      <ContestAppProvider app={app} router={router}>
+        <ContestNavTabs contestId={TEST_CONTEST_REF.contestId} />
+      </ContestAppProvider>
+    </MessagesContext>
+  );
+  const view = render(tree(ru));
+  const pill = view.container.querySelector<HTMLSpanElement>(".bj-nav-pill");
+  expect(pill?.style.width).toBe("0px");
+  const link = view.getByRole("link", { name: ru.submissions });
+  Object.defineProperties(link, {
+    offsetLeft: { configurable: true, get: () => 120 },
+    offsetWidth: { configurable: true, get: () => 95 },
+  });
+  view.rerender(tree(en));
+  expect(pill?.style.width).toBe("95px");
+  app.dispose();
 });
 it("translates visible errors and notifications without recreating a contest session", () => {
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });

@@ -293,6 +293,25 @@ describe("asking the jury", () => {
     });
   });
 
+  it("preserves diagnosticKey when an unreadable HTTP 200 submit-clar remains submitOutcomeUnknown", async () => {
+    const { ask, replies } = judge();
+    const list = replies["view-clars"];
+    let reads = 0;
+    replies["submit-clar"] = () => new Response("proxy error\nLocation: /error");
+    replies["view-clars"] = (request) => {
+      reads += 1;
+      if (reads === 1 && list !== undefined) {
+        return list(request);
+      }
+      throw providerError({ kind: "offline", retryable: true }, null);
+    };
+    expect(await outcome(ask())).toMatchObject({
+      kind: "submitOutcomeUnknown",
+      requestDiagnostic: { status: 200 },
+      diagnosticKey: "invalidQuestionResponse",
+    });
+  });
+
   it("accepts a receipt on the entry path or behind a path-stripping proxy", async () => {
     const proxied = {
       origin: "https://judge.invalid",

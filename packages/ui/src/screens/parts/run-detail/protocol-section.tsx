@@ -203,7 +203,7 @@ export const ProtocolSection = ({
           className={`grid items-center gap-2 border-b border-rule bg-wash2 text-caption font-semibold text-faint ${isPage ? "px-3.5 py-2" : "px-3 py-1.5"}`}
           style={columns.style}
         >
-          <span>№</span>
+          <span>{m.numberSign}</span>
           <span>{m.verdict}</span>
           {columns.hasTime && <span className="text-right">{m.time}</span>}
           {columns.hasMemory && <span className="text-right">{m.memory}</span>}

@@ -25,6 +25,7 @@ test("attaches every listener in the first turn, so events can wake the backgrou
     api.runtime.onInstalled,
     api.runtime.onMessage,
     api.runtime.onStartup,
+    api.storage.local.onChanged,
     api.storage.session.onChanged,
   ]) {
     expect(event.listeners).toHaveLength(1);
@@ -410,4 +411,15 @@ test("locks storage.local to trusted contexts, clears saved sessions on revoke, 
   expect(local.has(revokedKey)).toBe(false);
   expect(local.has(keptKey)).toBe(true);
   expect(local.has(legacyKey)).toBe(false);
+});
+
+test("broadcasts interface language changes to open judge tabs", async () => {
+  const { api, sent, tabs } = start([PATTERN]);
+  tabs.push(TAB, { id: 2, url: "https://judge.example/news" });
+  await settle();
+  sent.length = 0;
+
+  await api.storage.local.set({ "interface-language": "ru" });
+  await settle();
+  expect(sent).toEqual([[TAB.id, { type: "interface-language", locale: "ru" }, { frameId: 0 }]]);
 });

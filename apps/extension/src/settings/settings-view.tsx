@@ -155,7 +155,7 @@ const Settings = () => {
   return (
     <main className="mx-auto min-h-dvh w-full max-w-[784px] px-4 py-8 text-ink sm:px-6 sm:py-12">
       <Brand />
-      <div className="mt-8 flex items-center gap-3">
+      <div className="mt-8 flex items-center justify-between gap-3">
         <h1
           className="m-0 text-headline font-bold tracking-[-0.01em] outline-none"
           ref={headingRef}

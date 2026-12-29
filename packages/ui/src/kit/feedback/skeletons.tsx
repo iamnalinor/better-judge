@@ -97,7 +97,7 @@ export const RunsSkeleton = (): JSX.Element => {
     >
       <div className={`mb-6 h-8 w-44 ${BAR}`} />
       <div className="hidden grid-cols-[56px_176px_minmax(0,1fr)_248px_72px_84px] border-b border-rule py-2.5 text-footnote font-semibold text-muted md:grid">
-        <span className="px-3">№</span>
+        <span className="px-3">{m.numberSign}</span>
         <span className="px-3">{m.sentAt}</span>
         <span className="px-3">{m.problem}</span>
         <span className="px-3">{m.verdict}</span>

@@ -279,7 +279,7 @@ export const ContestNavTabs = ({
     pillRef,
     state === null
       ? "empty"
-      : `${state.pathname}:${String(state.hasStandings)}:${state.questions?.label ?? ""}:${String(state.questions?.unreadCount ?? 0)}`,
+      : `${m.locale}:${state.pathname}:${String(state.hasStandings)}:${state.questions?.label ?? ""}:${String(state.questions?.unreadCount ?? 0)}`,
   );
 
   if (state === null) {

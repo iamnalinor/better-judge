@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   formatFailureLine,
   isProviderError,
+  isProviderNotice,
   providerError,
   providerFailureForUi,
   redactDiagnosticSecrets,
@@ -216,4 +217,52 @@ it("carries the server's retry moment into the error shown for recovery", () => 
     retryAfterMs: 30_000,
     retryAt,
   });
+});
+
+it("supports custom English redaction masks across stderr and diagnostics", () => {
+  const stderr =
+    "https://user:pass@judge.test/?token=secret12345678901234\nAuthorization: Bearer topsecret\nSID=abc token=PLUS token=0123456789abcdef";
+  const redactedStderr = redactStderrSecrets(stderr, "[redacted]");
+  expect(redactedStderr).toBe(
+    "https://[redacted]@judge.test/?token=[redacted]\nAuthorization: [redacted]\nSID=[redacted] token=PLUS token=[redacted]",
+  );
+  expect(
+    redactDiagnosticSecrets(
+      "Incorrect username or password: HTTP 403; Cookie: [redacted]; code=[redacted]",
+      "[redacted]",
+    ),
+  ).toBe("Incorrect username or password: HTTP 403");
+  expect(
+    redactDiagnosticSecrets(
+      "offline (Cookie: [redacted] · Authorization: [redacted]) on https://judge.example/",
+      "[redacted]",
+    ),
+  ).toBe("offline (Cookie: [redacted] · Authorization: [redacted]) on https://judge.example/");
+});
+
+it("validates string, host, and asset provider notices", () => {
+  expect(isProviderNotice("loginDenied")).toBe(true);
+  expect(isProviderNotice("notARealNoticeKey")).toBe(false);
+  expect(isProviderNotice({ key: "allowHost", host: "judge.example" })).toBe(true);
+  expect(isProviderNotice({ key: "allowHost", host: 123 })).toBe(false);
+  expect(
+    isProviderNotice({
+      key: "asset",
+      file: "pyodide.wasm",
+      issue: { key: "assetHttp", status: 500 },
+    }),
+  ).toBe(true);
+  expect(
+    isProviderNotice({
+      key: "asset",
+      file: "manifest.json",
+      issue: { key: "assetMissing", files: "a.wasm" },
+    }),
+  ).toBe(true);
+  expect(
+    isProviderNotice({ key: "asset", file: "pyodide.wasm", issue: { key: "assetHttp" } }),
+  ).toBe(false);
+  expect(
+    isProviderNotice({ key: "asset", file: "pyodide.wasm", issue: { key: "unknownAssetIssue" } }),
+  ).toBe(false);
 });

@@ -48,7 +48,7 @@ export const StandingsHeader = ({
   return (
     <>
       <span className="left-0 z-1 flex w-(--place-w) flex-none items-center bg-inherit px-3 py-2.5 sm:sticky">
-        №
+        {m.numberSign}
       </span>
       <span className={`${nameColumnClass(isScrollX)} py-2.5`}>{m.participant}</span>
       <div className="flex flex-none items-stretch px-3">

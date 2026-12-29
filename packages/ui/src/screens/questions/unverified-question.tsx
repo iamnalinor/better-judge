@@ -2,13 +2,12 @@ import { type JSX, useId } from "react";
 
 import type { ProblemSummary } from "@better-judge/contract";
 
-import type { QuestionDraft } from "./question-draft.ts";
-
 import { useMessages } from "../../i18n/messages.ts";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { formatShortDate } from "../parts/format.ts";
 import { QuestionDiagnostic } from "./ask-notice.tsx";
+import { formatQuestionFailure, type QuestionDraft } from "./question-draft.ts";
 import { QuestionProblem } from "./question-thread.tsx";
 
 type UnverifiedQuestionProps = {
@@ -55,8 +54,9 @@ export const UnverifiedQuestion = ({
   const m = useMessages();
   const titleId = useId();
   const sentAt = draft.unresolved?.sentAt;
-  const summary = draft.unresolved?.failure?.summary;
-  const diagnostic = summary === "" ? m.noResponse : summary;
+  const unresolvedFailure = draft.unresolved?.failure;
+  const diagnostic =
+    unresolvedFailure === undefined ? undefined : formatQuestionFailure(unresolvedFailure, m);
   const isLoading = !ready && failure === null;
   return (
     <section

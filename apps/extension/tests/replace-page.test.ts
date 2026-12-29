@@ -418,3 +418,20 @@ test("Back after returning navigates when a history entry belongs to another con
   globalThis.dispatchEvent(new PopStateEvent("popstate"));
   expect(replace).toHaveBeenCalledExactlyOnceWith("/cgi-bin/new-client?contest_id=9");
 });
+
+test("better-judge:look updates only the iframe lang and leaves the host document lang intact", () => {
+  document.documentElement.lang = "ru";
+  const attach = vi.spyOn(Element.prototype, "attachShadow");
+  const { leave, send } = open();
+  const root: unknown = attach.mock.results[0]?.value;
+  expect(root).toBeInstanceOf(ShadowRoot);
+  if (!(root instanceof ShadowRoot)) {
+    throw new TypeError("Missing app shadow root");
+  }
+  send(ready);
+  const frame = root.querySelector("iframe");
+  send({ type: "better-judge:look", title: "App", icon: "data:,", lang: "en" });
+  expect(frame?.getAttribute("lang")).toBe("en");
+  expect(document.documentElement.lang).toBe("ru");
+  leave();
+});

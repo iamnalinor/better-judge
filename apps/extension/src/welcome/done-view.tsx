@@ -83,7 +83,6 @@ const Heading = ({ mode, onBack }: DoneProps) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Brand />
         <div className="ml-auto flex items-center gap-2">
-          <LanguageSwitcher />
           <button
             aria-describedby="current-mode"
             aria-label={m.changeMode}
@@ -110,6 +109,7 @@ const Heading = ({ mode, onBack }: DoneProps) => {
               <path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z" />
             </svg>
           </button>
+          <LanguageSwitcher />
         </div>
       </div>
       <h1

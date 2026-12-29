@@ -297,3 +297,64 @@ test("a route alone cannot turn an unrelated page into a judge or cache its titl
   expect(readJudgePage(page, `${CLIENT}?contest_id=7#/contests/7`, memory)).toBeUndefined();
   expect(memory).toHaveLength(0);
 });
+
+test("multi-contest links under the same SID do not reject the page, while one unambiguous link recovers the contest", () => {
+  const multi = createPage(
+    "student [Contests]: Main",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=4">Contest 4</a>
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=9">Contest 9</a>`,
+  );
+  expect(readJudgePage(multi, `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance },
+    name: "Contests",
+  });
+
+  const single = createPage(
+    "student [Графы]: Статус",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=12">Info</a>`,
+  );
+  expect(readJudgePage(single, `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance, contestId: "12" },
+    name: "Графы",
+  });
+});
+
+test("recognizes Russian invalid-tournament shared links and ignores empty cached contest names", () => {
+  const shared = createPage("Ошибка: Неверный турнир", "<p>Неверный номер турнира</p>");
+  expect(readJudgePage(shared, `${CLIENT}#/contests/15`, memory)).toEqual({
+    address: { instance, contestId: "15" },
+    name: "",
+  });
+
+  memory.setItem(
+    "better-judge:contest",
+    JSON.stringify({ contestId: "99", entry: CLIENT, name: "" }),
+  );
+  expect(readJudgePage(signedIn("Other"), `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance },
+    name: "Other",
+  });
+});
+
+test("translating the banner updates its lang and copy without touching host document lang", () => {
+  const page = signIn("Graphs");
+  page.documentElement.lang = "de";
+  const attach = vi.spyOn(Element.prototype, "attachShadow");
+  const banner = showBanner(page, memory, { onOpen: () => undefined, locale: "ru" });
+  const root: unknown = attach.mock.results.at(-1)?.value;
+  expect(root).toBeInstanceOf(ShadowRoot);
+  if (!(root instanceof ShadowRoot)) {
+    throw new TypeError("Missing banner shadow root");
+  }
+  const host = page.querySelector<HTMLElement>("better-judge-banner");
+  expect(host?.lang).toBe("ru");
+  expect(root.textContent).toContain("Открыть в Better Judge");
+  banner?.translate("en");
+  expect(host?.lang).toBe("en");
+  expect(root.textContent).toContain("Open in Better Judge");
+  expect(page.documentElement.lang).toBe("de");
+  banner?.remove();
+  attach.mockRestore();
+});

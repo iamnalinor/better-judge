@@ -1,9 +1,11 @@
 import { numberFor } from "../number.ts";
+import { plural } from "../plural.ts";
 
 const formatNumber: ReturnType<typeof numberFor> = numberFor("en");
 
 export const core = {
   locale: "en",
+  numberSign: "#",
   number: (value: number, digits?: number): string => formatNumber(value, digits),
   participant: "Participant",
   of: "of",
@@ -108,7 +110,7 @@ export const core = {
   gib: "GB",
   mib: "MB",
   kib: "KB",
-  bytes: (count: number): string => `${count} bytes`,
+  bytes: (count: number): string => `${count} ${plural(count, ["byte", "bytes"])}`,
   assetFetch: "file request failed",
   assetRead: (status: number): string => `failed to read the response (HTTP ${status})`,
   assetHttp: (file: string, status: number): string =>

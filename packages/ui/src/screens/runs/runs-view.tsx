@@ -110,7 +110,7 @@ const RunsContent = ({
       <div
         className={`${RUN_TABLE_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
       >
-        <span className="px-3 py-2.5">№</span>
+        <span className="px-3 py-2.5">{m.numberSign}</span>
         <span className="px-3 py-2.5">{m.sentAt}</span>
         <span className="px-3 py-2.5">{m.problem}</span>
         <span className="px-3 py-2.5">{m.verdict}</span>

@@ -14,7 +14,6 @@ import {
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
-import { localizeDiagnostic } from "../../app/safe-error.ts";
 import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { contestHref } from "../../router/paths.ts";
 import { clarsRetryAt, noteClarsLimit, useClarsLimit } from "../parts/clars-limit.ts";
@@ -30,7 +29,7 @@ import {
   markSending,
   reserveDraft,
 } from "./question-attempt.ts";
-import { questionDraftKey, type QuestionFailure } from "./question-draft.ts";
+import { formatQuestionFailure, questionDraftKey, type QuestionFailure } from "./question-draft.ts";
 import { isActiveOwner, pushSessionToast, type ToastOwner } from "./session-toast.ts";
 
 const attemptLocks = new Map<string, () => void>();
@@ -116,7 +115,7 @@ export const unknownNotice = (failure: QuestionFailure | undefined, m: Messages)
   description: unknownDescription(m, failure),
   kind: "submitOutcomeUnknown",
   ...(failure !== undefined && {
-    summary: failure.summary === "" ? m.noResponse : localizeDiagnostic(failure.summary, m),
+    summary: formatQuestionFailure(failure, m),
     ...(failure.hasResponse && { serverErrorDetail: m.unconfirmedQuestion }),
   }),
 });
@@ -125,12 +124,18 @@ export const unknownNotice = (failure: QuestionFailure | undefined, m: Messages)
 const questionFailure = (error: ProviderError, copy = describeUiError(error)): QuestionFailure => {
   const status = error.requestDiagnostic?.status ?? error.httpStatus;
   const summary = errorPanelSummary(copy);
+  const diagnostic =
+    error.diagnosticKey === undefined ? {} : { diagnosticKey: error.diagnosticKey };
   if (status === undefined) {
-    return { hasResponse: false, summary };
+    return { hasResponse: false, summary, ...diagnostic };
   }
   // The shared diagnostic normally omits successful HTTP statuses, even for an unreadable reply.
   const shouldShowStatus = status < 400 && error.httpStatus === undefined;
-  return { hasResponse: true, summary: shouldShowStatus ? `HTTP ${status}, ${summary}` : summary };
+  return {
+    hasResponse: true,
+    summary: shouldShowStatus ? `HTTP ${status}, ${summary}` : summary,
+    ...diagnostic,
+  };
 };
 
 /** The question has not left this browser. */
