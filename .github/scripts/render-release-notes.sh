@@ -4,21 +4,31 @@ set -euo pipefail
 version="${1:?version required}"
 release_sha="${2:?release SHA required}"
 output_path="${3:?output path required}"
+scripts_dir="$(cd "$(dirname "$0")" && pwd)"
+changelog_path="${4:-$(cd "$scripts_dir/../.." && pwd)/CHANGELOG.md}"
 
 [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid release SHA" >&2; exit 1; }
+[[ -f "$changelog_path" ]] || { echo "Changelog not found: $changelog_path" >&2; exit 1; }
+
+section="$(
+  awk -v heading="## v${version}" '
+    $0 == heading { in_section = 1; next }
+    in_section && /^## / { exit }
+    in_section { print }
+  ' "$changelog_path" | sed -e '/./,$!d' -e ':a' -e '/^\n*$/{$d;N;ba' -e '}'
+)"
+
+if [[ -z "$section" ]]; then
+  echo "Missing changelog section '## v${version}' in $changelog_path" >&2
+  exit 1
+fi
 
 cat > "$output_path" <<EOF
 # Better Judge v${version}
 
 Релиз собран из коммита \`${release_sha}\`.
 
-## Что нового для участника
-
-- **Браузерное расширение для Chrome 137+ и Firefox 140+:** открывает контесты eJudge прямо на странице контеста с условием, редактором, локальным запуском C++/Python и отправкой решений.
-- **Приветственная страница и три режима доступа:** при первой установке можно выбрать ручной режим, кнопку «Открыть в Better Judge» на любом сервере eJudge или автоматическое открытие (скрипты запускаются только на страницах участника eJudge).
-- **Сохранение входа в eJudge:** сессия переживает перезагрузку страницы и перезапуск браузера, синхронизируется между вкладками и стирается по «Выйти» или при отзыве доступа (пароли расширение не сохраняет).
-- **Вопросы жюри и объявления:** отправка вопросов с защитой от дублей и потери черновика, уведомления о новых ответах и объявлениях жюри.
-- **Список контестов и условия:** короткие названия задач без лишних суффиксов, аккуратные плитки задач, дедлайны и штрафы курсов ВШЭ на \`contest.solutions\`.
+${section}
 
 ## Файлы релиза
 

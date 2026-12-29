@@ -5,6 +5,14 @@ import {
   type ProviderError,
 } from "@better-judge/contract";
 
+export const isAbortError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "name" in error &&
+  error.name === "AbortError" &&
+  (error instanceof Error ||
+    (typeof DOMException !== "undefined" && error instanceof DOMException));
+
 export function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted === true) {
     throw new DOMException("Request aborted", "AbortError");
@@ -68,7 +76,7 @@ function transportDiagnostic(error: unknown): string | undefined {
 }
 
 function transportFailure(error: unknown): ProviderError {
-  if (error instanceof Error && error.name === "AbortError") {
+  if (isAbortError(error)) {
     throw new DOMException("Request aborted", "AbortError");
   }
   if (isProviderError(error)) {
@@ -124,6 +132,15 @@ const OPENS_SESSION = new Set(["login-json", "enter-contest-json"]);
 
 const isLost = ({ kind }: ProviderError): boolean => kind === "offline" || kind === "timeout";
 
+const isRedirectOutcome = (error: ProviderError): boolean => {
+  const status = error.requestDiagnostic?.status ?? error.httpStatus;
+  return (
+    error.code === "redirect" ||
+    status === 0 ||
+    (status !== undefined && status >= 300 && status < 400)
+  );
+};
+
 function failedHttpStatus({ httpStatus, requestDiagnostic }: ProviderError): number | undefined {
   const replyStatus = requestDiagnostic?.status;
   return httpStatus ?? (replyStatus !== undefined && replyStatus >= 400 ? replyStatus : undefined);
@@ -135,6 +152,7 @@ function lostReceipt(error: ProviderError): ProviderError {
     { kind: "submitOutcomeUnknown", retryable: false },
     "missing submission receipt",
     {
+      ...(error.code !== undefined && { code: error.code }),
       ...(httpStatus !== undefined && { httpStatus }),
       ...(error.timeoutMs !== undefined && { timeoutMs: error.timeoutMs }),
       ...(error.retryAfterMs !== undefined && { retryAfterMs: error.retryAfterMs }),
@@ -147,14 +165,55 @@ function lostReceipt(error: ProviderError): ProviderError {
   );
 }
 
-function canRetry(action: string, error: ProviderError, shouldRetryRead: boolean): boolean {
-  if (!isSubmission(action)) {
-    return shouldRetryRead && error.retryable && isLost(error) && isReadOnlyAction(action);
+function abortedSubmission(error: unknown): ProviderError {
+  const cause = isAbortError(error) ? error : new DOMException("Request aborted", "AbortError");
+  return providerError({ kind: "submitOutcomeUnknown", retryable: false }, cause, {
+    uiDiagnostic: "Request aborted",
+  });
+}
+
+function isAmbiguousSubmissionError(error: ProviderError): boolean {
+  return (
+    error.code !== "before_send_timeout" &&
+    (isLost(error) || error.cause === "invalid reply" || isRedirectOutcome(error))
+  );
+}
+
+function canRetryRead(action: string, error: ProviderError, shouldRetryRead: boolean): boolean {
+  return shouldRetryRead && error.retryable && isLost(error) && isReadOnlyAction(action);
+}
+
+function handleSubmissionError(error: unknown, signal: AbortSignal | undefined): never {
+  if (isProviderError(error)) {
+    if (isAmbiguousSubmissionError(error)) {
+      throw lostReceipt(error);
+    }
+    throw error;
   }
-  if (error.code !== "before_send_timeout" && (isLost(error) || error.cause === "invalid reply")) {
-    throw lostReceipt(error);
+  if (isAbortError(error) || signal?.aborted === true) {
+    throw abortedSubmission(error);
   }
-  return false;
+  throw error;
+}
+
+function shouldRetryAttempt(
+  attempt: number,
+  error: unknown,
+  {
+    action,
+    shouldRetryRead,
+    signal,
+  }: {
+    readonly action: string;
+    readonly shouldRetryRead: boolean;
+    readonly signal: AbortSignal | undefined;
+  },
+): boolean {
+  if (isSubmission(action)) {
+    handleSubmissionError(error, signal);
+  }
+  checkAborted(signal);
+  return attempt === 0 && isProviderError(error) && canRetryRead(action, error, shouldRetryRead);
 }
 
 export async function execute<T>(
@@ -169,18 +228,18 @@ export async function execute<T>(
   },
   send: () => Promise<T>,
 ): Promise<T> {
+  const shouldKeepSettledResult = OPENS_SESSION.has(action) || isSubmission(action);
   for (let attempt = 0; ; attempt++) {
     checkAborted(signal);
     try {
       const value = await send();
-      // A decoded login owns a server session. Let openSession dispose of it on cancellation.
-      if (!OPENS_SESSION.has(action)) {
+      // A decoded login owns a server session, and a confirmed submission already succeeded.
+      if (!shouldKeepSettledResult) {
         checkAborted(signal);
       }
       return value;
     } catch (error) {
-      checkAborted(signal);
-      if (attempt !== 0 || !isProviderError(error) || !canRetry(action, error, shouldRetryRead)) {
+      if (!shouldRetryAttempt(attempt, error, { action, shouldRetryRead, signal })) {
         throw error;
       }
     }

@@ -133,10 +133,12 @@ const addedQuestions = (
 const resultOf = ({
   added,
   draft,
+  isAttemptLive,
   isFresh,
   texts: { texts },
 }: Pick<Recovery, "draft" | "texts"> & {
   readonly added: readonly ClarificationSummary[];
+  readonly isAttemptLive: boolean;
   readonly isFresh: boolean;
 }): Result | undefined => {
   const { at, before } = draft.unresolved ?? {};
@@ -150,7 +152,7 @@ const resultOf = ({
   if (isFound) {
     return "clear";
   }
-  return isFresh && at !== undefined && added.length === 0 ? "resume" : undefined;
+  return !isAttemptLive && isFresh && at !== undefined && added.length === 0 ? "resume" : undefined;
 };
 
 /** Keeps manual comparison closed while another tab still holds the attempt lock. */
@@ -200,10 +202,9 @@ export const useSettledDraft = (recovery: Recovery): { readonly canCompare: bool
   const isAttemptLive = useIsAttemptLive(draftKey, draft.unresolved, refresh);
   const added = addedQuestions(draft, list);
   // Keep the text in the open form and announce the result once the modal no longer covers it.
+  // Exact delivery confirmation can clear the draft independently of resend lock state.
   const result =
-    isAttemptLive || isSending || isFormOpen
-      ? undefined
-      : resultOf({ added, draft, isFresh, texts });
+    isSending || isFormOpen ? undefined : resultOf({ added, draft, isAttemptLive, isFresh, texts });
   useEffect(() => {
     if (result === undefined) {
       return;

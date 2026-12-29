@@ -2,6 +2,7 @@ import { isProviderError, type RunId, type SubmitInput } from "@better-judge/con
 
 import type { Client } from "../client/ejudge-client.ts";
 
+import { isAbortError } from "../client/retry-policy.ts";
 import { malformed, numericId } from "../client/validation.ts";
 import { decodeRuns } from "../decode/runs.ts";
 import { limited, search } from "./receipt-search.ts";
@@ -101,10 +102,17 @@ async function look(api: Client, lost: LostSubmission, signal: AbortSignal): Pro
 }
 
 /** One look at the run list, returning a settled outcome or a retry instruction. */
-async function attempt(api: Client, lost: LostSubmission, signal: AbortSignal): Promise<Step> {
+async function attempt(
+  api: Client,
+  lost: LostSubmission,
+  { active, caller }: { readonly active: AbortSignal; readonly caller: AbortSignal | undefined },
+): Promise<Step> {
   try {
-    return await look(api, lost, signal);
+    return await look(api, lost, active);
   } catch (error) {
+    if (caller?.aborted === true && isAbortError(error)) {
+      throw error;
+    }
     return isProviderError(error) && error.retryable
       ? { kind: "retry", retryAt: error.retryAt }
       : UNKNOWN;
@@ -128,7 +136,7 @@ export async function recoverSubmission(
   const last = await search<Step>(
     { kind: "retry", retryAt: lost.initialRetryAt },
     {
-      attempt: async (active) => await attempt(reads, lost, active),
+      attempt: async (active) => await attempt(reads, lost, { active, caller: signal }),
       isSettled: (step) => isSettled(step, lost.isRejected),
       nextRead: (step) => (step.kind === "retry" ? step.retryAt : undefined),
     },

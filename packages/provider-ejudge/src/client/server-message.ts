@@ -9,10 +9,19 @@ const gatewayError = messageField.extend({
   error: z.unknown().optional(),
 });
 
+export function safeDiagnosticMessage(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const text = value.trim();
+  return text === "" || /[<>]/u.test(text) ? undefined : text;
+}
+
 const firstMessage = (values: readonly unknown[]): string | undefined => {
   for (const candidate of values) {
-    if (typeof candidate === "string" && candidate.trim() !== "" && !/[<>]/u.test(candidate)) {
-      return candidate.trim();
+    const message = safeDiagnosticMessage(candidate);
+    if (message !== undefined) {
+      return message;
     }
   }
   return undefined;

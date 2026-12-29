@@ -10,6 +10,7 @@ import {
 } from "@better-judge/contract";
 
 import { jsonReply } from "../client/ejudge-client.ts";
+import { isAbortError } from "../client/retry-policy.ts";
 import { withServerMessage } from "../client/server-message.ts";
 import { malformed, numericId } from "../client/validation.ts";
 import { clarReads, type ClarsContext } from "../legacy/clars.ts";
@@ -181,6 +182,9 @@ async function recover(
           const isTooEarly = outcome === "absent" && startedAt - lostAt < ARRIVAL_MS;
           return { outcome: isTooEarly ? "unknown" : outcome, isFinal: outcome === "found" };
         } catch (error) {
+          if (signal?.aborted === true && isAbortError(error)) {
+            throw error;
+          }
           return isProviderError(error)
             ? { outcome: "unknown", isFinal: !error.retryable, failure: error }
             : { outcome: "unknown", isFinal: true };
@@ -201,7 +205,9 @@ async function recover(
 }
 
 const notArrived = (failure: ProviderError): ProviderError => {
-  const hasResponse = (failure.requestDiagnostic?.status ?? failure.httpStatus) !== undefined;
+  const hasResponse =
+    (failure.requestDiagnostic?.status ?? failure.httpStatus) !== undefined ||
+    failure.code === "redirect";
   const error = providerError(
     { kind: hasResponse ? "protocol" : "offline", retryable: true },
     "question not found",
@@ -213,6 +219,25 @@ const notArrived = (failure: ProviderError): ProviderError => {
       : "Связь прервалась, и вопрос не дошёл до жюри. Его можно отправить ещё раз.",
   });
 };
+
+async function settleUnknownSend(
+  context: ClarsContext,
+  lost: Lost & { readonly failure: ProviderError },
+  signal?: AbortSignal,
+): Promise<void> {
+  const { failure } = lost;
+  let outcome: Outcome;
+  try {
+    outcome = await recover(context, lost, signal);
+  } catch (error) {
+    throw isAbortError(error) && !isAbortError(failure.cause)
+      ? Object.assign(failure, { cause: error })
+      : failure;
+  }
+  if (outcome !== "found") {
+    throw outcome === "absent" ? notArrived(failure) : failure;
+  }
+}
 
 /** eJudge stores a repeated question as a new one, so nothing here sends it twice. */
 export function clarsFeature(context: ClarsContext): ClarsFeature {
@@ -243,10 +268,7 @@ export function clarsFeature(context: ClarsContext): ClarsFeature {
         if (!isProviderError(error) || error.kind !== "submitOutcomeUnknown") {
           throw error;
         }
-        const outcome = await recover(context, { question, before, failure: error }, signal);
-        if (outcome !== "found") {
-          throw outcome === "absent" ? notArrived(error) : error;
-        }
+        await settleUnknownSend(context, { question, before, failure: error }, signal);
       }
     },
   };

@@ -128,6 +128,37 @@ const syncKey = (
   onExternalChange?.(name);
 };
 
+const createChangeItem =
+  ({
+    items,
+    refresh,
+    storage,
+    write,
+  }: {
+    readonly items: Map<string, string>;
+    readonly refresh: (key: string) => Promise<void>;
+    readonly storage: Storage;
+    readonly write: Operations["write"];
+  }): AppStorage["changeItem"] =>
+  async (name, value, expected) => {
+    const key = APP_PREFIX + name;
+    try {
+      const isWritten = await write(name, value, expected);
+      if (isWritten) {
+        put(items, key, value);
+      }
+      await refresh(key);
+      return isWritten;
+    } catch (error) {
+      // The write can succeed even when the reply about it is lost.
+      await refresh(key);
+      if (storage.getItem(name) === value) {
+        return true;
+      }
+      throw error;
+    }
+  };
+
 /** Read the current value instead of trusting the order of local and foreign change events.
 A pending or failed write owns the in-memory copy until the latest edit succeeds. */
 export const openAppStorage = async (
@@ -194,25 +225,9 @@ export const openAppStorage = async (
   const storage = createStorage(items, (name, value) => {
     void save(name, value);
   });
-  const changeItem: AppStorage["changeItem"] = async (name, value, expected) => {
-    const key = APP_PREFIX + name;
-    try {
-      const isWritten = await write(name, value, expected);
-      if (isWritten) {
-        put(items, key, value);
-      }
-      await refresh(key);
-      return isWritten;
-    } catch (error) {
-      // The write can succeed even when the reply about it is lost.
-      await refresh(key);
-      if (storage.getItem(name) === value) {
-        return true;
-      }
-      throw error;
-    }
-  };
-  return Object.assign(storage, { changeItem });
+  return Object.assign(storage, {
+    changeItem: createChangeItem({ items, refresh, storage, write }),
+  });
 };
 
 export const readSavedTheme = async ({ storage }: AppStorageApi): Promise<string | undefined> => {

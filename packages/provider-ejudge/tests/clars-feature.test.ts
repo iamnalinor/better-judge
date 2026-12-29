@@ -6,6 +6,7 @@ import {
   type ClarsFeature,
   type HttpRequest,
   problemId,
+  providerError,
   type Transport,
 } from "@better-judge/contract";
 
@@ -621,5 +622,105 @@ describe("asking the jury", () => {
   it("offers no questions after the end, although the menu links to the form", async () => {
     await expect(judge("finished").feature.list()).resolves.toMatchObject({ canAsk: false });
     await expect(judge().feature.list()).resolves.toMatchObject({ canAsk: true });
+  });
+
+  it("strips HTML markup from structured eJudge error messages", async () => {
+    const { ask, replies } = judge();
+    replies["submit-clar"] = () =>
+      Response.json(
+        {
+          ok: false,
+          server_time: 1,
+          error: { num: 85, symbol: "ERR_CLARS_DISABLED", message: "<b>jury paused</b>" },
+        },
+        { status: 403 },
+      );
+    const error = await outcome(ask());
+    expect(error).toMatchObject({ kind: "forbidden", code: "ERR_CLARS_DISABLED" });
+    expect((error as { uiDiagnostic?: string }).uiDiagnostic).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "transport redirect error",
+      () => {
+        throw providerError({ kind: "protocol", retryable: false }, "unexpected redirect", {
+          code: "redirect",
+        });
+      },
+    ],
+    [
+      "opaque redirect status 0",
+      () => {
+        const res = new Response("");
+        Object.defineProperty(res, "status", { value: 0 });
+        return res;
+      },
+    ],
+    ["HTTP 302 redirect", () => new Response("", { status: 302, headers: { location: "/login" } })],
+  ])(
+    "recovers a question saved before a %s instead of allowing a duplicate",
+    async (_label, makeReply) => {
+      const { add, ask, replies, sent, stored } = judge();
+      replies["submit-clar"] = (request) => {
+        add(request);
+        return makeReply();
+      };
+      expect(await outcome(ask())).toBe("sent");
+      expect(sent()).toBe(1);
+      expect(stored).toHaveLength(1);
+    },
+  );
+
+  it("aborts cleanly before POST, converts post-send abort to submitOutcomeUnknown, and preserves confirmed receipts", async () => {
+    // 1. Pre-send abort during view-clars: nothing sent, throws AbortError.
+    const pre = judge();
+    const preController = new AbortController();
+    preController.abort();
+    await expect(pre.feature.ask?.(question, preController.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(pre.sent()).toBe(0);
+
+    // 2. Mid-POST abort: throws submitOutcomeUnknown with AbortError cause.
+    const mid = judge();
+    const midController = new AbortController();
+    mid.replies["submit-clar"] = () => {
+      midController.abort();
+      throw new DOMException("Request aborted", "AbortError");
+    };
+    const midError = await outcome(
+      mid.feature.ask?.(question, midController.signal) ?? Promise.resolve(),
+    );
+    expect(midError).toMatchObject({ kind: "submitOutcomeUnknown" });
+    expect((midError as Error).cause).toMatchObject({ name: "AbortError" });
+    expect(mid.sent()).toBe(1);
+
+    // 3. Abort during receipt search: throws submitOutcomeUnknown with AbortError cause.
+    const duringSearch = judge();
+    const searchController = new AbortController();
+    duringSearch.replies["submit-clar"] = () => {
+      duringSearch.replies["view-clars"] = () => {
+        searchController.abort();
+        throw new DOMException("Request aborted", "AbortError");
+      };
+      return lose();
+    };
+    const searchError = await outcome(
+      duringSearch.feature.ask?.(question, searchController.signal) ?? Promise.resolve(),
+    );
+    expect(searchError).toMatchObject({ kind: "submitOutcomeUnknown" });
+    expect((searchError as Error).cause).toMatchObject({ name: "AbortError" });
+
+    // 4. Late abort after server already confirmed the receipt: resolves as sent.
+    const late = judge();
+    const lateController = new AbortController();
+    late.replies["submit-clar"] = (request) => {
+      late.add(request);
+      lateController.abort();
+      return accepted();
+    };
+    await expect(late.feature.ask?.(question, lateController.signal)).resolves.toBeUndefined();
+    expect(late.sent()).toBe(1);
   });
 });

@@ -104,10 +104,10 @@ export async function search<T>(
       break;
     }
     last = await attempt(active);
-    checkAborted(signal);
     if (isSettled(last)) {
       break;
     }
+    checkAborted(signal);
   }
   return last;
 }

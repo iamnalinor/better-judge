@@ -109,9 +109,28 @@ const hasChangedShared = async (
   }
   // Insecure and some embedded pages have no Web Locks. Tabs of one site still see one value.
   const locks = webLocks();
-  return locks === undefined
-    ? hasChangedHere(key, value, expected)
-    : await locks.request(`${key}:write`, () => hasChangedHere(key, value, expected));
+  if (locks === undefined) {
+    return hasChangedHere(key, value, expected);
+  }
+  type LockedResult =
+    | { readonly error: unknown; readonly ok: false }
+    | { readonly ok: true; readonly value: boolean };
+  let locked: LockedResult;
+  try {
+    locked = await locks.request<LockedResult>(`${key}:write`, () => {
+      try {
+        return { ok: true, value: hasChangedHere(key, value, expected) };
+      } catch (error) {
+        return { ok: false, error };
+      }
+    });
+  } catch {
+    return hasChangedHere(key, value, expected);
+  }
+  if (!locked.ok) {
+    throw locked.error;
+  }
+  return locked.value;
 };
 
 const notify = (key: string): void => {
@@ -178,7 +197,7 @@ export const editDraftItem = (key: string, value: string): void => {
     if (localDrafts.get(key) !== draft) {
       return;
     }
-    setLocalDraft(key, outcome === "refused" ? draft : undefined);
+    setLocalDraft(key, outcome === "saved" ? undefined : draft);
     notify(key);
   };
   // The extension background serializes and coalesces edits. Hand it the entire input
@@ -242,7 +261,7 @@ const hasUpdatedOnce = async (
   if (value === undefined) {
     return false;
   }
-  if (draft !== undefined && draft.base !== shared) {
+  if (draft !== undefined && shared !== null && draft.base !== shared) {
     return hasUpdatedDiverged(key, draft, { value, requiresShared });
   }
   const written = await replaceShared(key, { value: shared }, value);

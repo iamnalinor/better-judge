@@ -2,7 +2,7 @@ import { isProviderError, type ProviderError, providerError } from "@better-judg
 
 import type { Call, Client } from "./ejudge-client.ts";
 
-import { checkAborted, isReadOnlyAction } from "./retry-policy.ts";
+import { checkAborted, isReadOnlyAction, isSubmission } from "./retry-policy.ts";
 
 const LIMIT_WITHOUT_HEADER_MS = 60_000;
 
@@ -57,6 +57,9 @@ export function pausedClient(api: Client): Client {
       try {
         return await runOnce(async () => await send(inner));
       } catch (error) {
+        if (isSubmission(call.action)) {
+          throw error;
+        }
         checkAborted(signal);
         if (attempt !== 0 || !isLostRead(call, error)) {
           throw error;

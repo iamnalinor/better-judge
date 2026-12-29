@@ -4,6 +4,7 @@ import { type ProviderError, providerError } from "@better-judge/contract";
 
 import { inertHtml } from "./inert-html.ts";
 import { type JudgeReason, judgeReasons } from "./judge-reasons.ts";
+import { safeDiagnosticMessage } from "./server-message.ts";
 import { decode, malformed } from "./validation.ts";
 
 const failure = z
@@ -54,7 +55,7 @@ function assertJudgeRejection(error: z.infer<typeof failure>, expectedNum?: numb
 
 // Logout errors can echo earlier credentials. The client scrubs submitted text from diagnostics.
 function judgeDiagnostic(action: string, message: unknown): string | undefined {
-  return typeof message === "string" && action !== "logout" ? message : undefined;
+  return action === "logout" ? undefined : safeDiagnosticMessage(message);
 }
 
 function knownRejection(

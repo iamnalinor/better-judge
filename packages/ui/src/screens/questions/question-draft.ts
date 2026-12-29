@@ -140,7 +140,11 @@ export const didResolveQuestionDraft = async (
   action: "clear" | "resume",
 ): Promise<boolean> => {
   const { unresolved } = expected;
-  if (unresolved?.at === undefined && (await attemptState(key, unresolved?.attempt)) !== "free") {
+  if (
+    action === "resume" &&
+    unresolved?.at === undefined &&
+    (await attemptState(key, unresolved?.attempt)) !== "free"
+  ) {
     return false;
   }
   return await didUpdateQuestionDraft(key, (current) => {

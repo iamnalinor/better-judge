@@ -45,6 +45,8 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - run: bun run lint
       - run: bun run test
+      - name: Run release script tests
+        run: bash .github/scripts/test-release-scripts.sh
       - name: Check that the package build discards stale workspace output
         run: |
           mkdir -p packages/contract/dist
@@ -121,14 +123,11 @@ jobs:
           name: better-judge-firefox
           path: ${{ runner.temp }}/package
       - name: Compare unpacked Chrome and Firefox builds across architectures
-        run: |
-          mkdir "$RUNNER_TEMP/x64" "$RUNNER_TEMP/arm64"
-          for browser in chrome firefox; do
-            echo "Comparing $browser builds"
-            unzip -q "$RUNNER_TEMP/package"/better-judge-*-"$browser".zip -d "$RUNNER_TEMP/x64/$browser"
-            unzip -q "$RUNNER_TEMP/sources/apps/extension/dist"/better-judge-*-"$browser".zip -d "$RUNNER_TEMP/arm64/$browser"
-            diff -r "$RUNNER_TEMP/x64/$browser" "$RUNNER_TEMP/arm64/$browser"
-          done
+        run: >-
+          bash .github/scripts/verify-arm64-builds.sh
+          "$RUNNER_TEMP/package"
+          "$RUNNER_TEMP/sources/apps/extension/dist"
+          chrome firefox
       - uses: actions/upload-artifact@v7
         with:
           name: better-judge-sources

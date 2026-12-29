@@ -5,7 +5,7 @@ import type { ContestRef, ContestSession } from "@better-judge/contract";
 import { useCapabilities, useRouterAdapter, useSession } from "../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../editor/monaco-loader.ts";
 import { contestHref } from "../router/paths.ts";
-import { questionsLabel, useClars } from "../screens/parts/clars-query.ts";
+import { questionsLabel, useClarsQuery } from "../screens/parts/clars-query.ts";
 import { useStandingsAvailability } from "../screens/parts/session-queries.ts";
 import { useContestRoute } from "../screens/parts/use-contest-route.ts";
 
@@ -196,19 +196,23 @@ const ContestNavList = ({
   );
 };
 
-/** The section exists once there is something in it. Asking itself starts from a problem. */
+/** The section exists once there is something in it, or while its first load failed so retry stays reachable. */
 const useQuestionsSection = (
   contestRef: ContestRef | undefined,
   session: ContestSession | undefined,
 ): QuestionsSection | undefined => {
-  const data = useClars(contestRef);
+  const isAvailable = useCapabilities(contestRef)?.clars === true;
+  const { data, error } = useClarsQuery(contestRef);
   const scope = JSON.stringify([contestRef, session?.user.id]);
   const [emptyScope, setEmptyScope] = useState<string>();
   if (emptyScope !== undefined && emptyScope !== scope) {
     setEmptyScope(undefined);
   }
-  if (data === undefined) {
+  if (!isAvailable) {
     return undefined;
+  }
+  if (data === undefined) {
+    return error === null ? undefined : { label: "Вопросы", unreadCount: 0, isAppearing: false };
   }
   if (data.messages.length === 0) {
     if (emptyScope !== scope) {

@@ -106,13 +106,7 @@ jobs:
             should_publish="$INPUT_PUBLISH"
           fi
           bash .github/scripts/check-ci-green.sh "$RELEASE_SHA" "$CI_RUN_ID"
-          bash .github/scripts/release-source.test.sh
-          bash .github/scripts/release-archive.test.sh
-          bash .github/scripts/release-registry.test.sh
-          bash .github/scripts/check-ci-green.test.sh
-          bash .github/scripts/release-sbom.test.sh
-          bash .github/scripts/release-notes.test.sh
-          bash .github/scripts/github-release.test.sh
+          bash .github/scripts/test-release-scripts.sh
           printf 'version=%s\nshould-release=true\nshould-publish=%s\n' "$version" "$should_publish" >> "$GITHUB_OUTPUT"
       - if: steps.release.outputs.should-release == 'true'
         run: bun install --frozen-lockfile --ignore-scripts
@@ -192,37 +186,43 @@ jobs:
         with:
           artifact-ids: ${{ needs.prepare.outputs.x64-artifact-id }}
           path: ${{ runner.temp }}/x64
-      - name: Pack Firefox Add-ons sources and verify ARM64 rebuild against x64 ZIP
+      - name: Pack Firefox Add-ons sources and verify ARM64 rebuild against x64 ZIPs
         id: pack
         env:
+          EXPECTED_CHROME_SHA256: ${{ needs.prepare.outputs.chrome-sha256 }}
           EXPECTED_FIREFOX_SHA256: ${{ needs.prepare.outputs.firefox-sha256 }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          chrome_x64="$RUNNER_TEMP/x64/better-judge-${VERSION}-chrome.zip"
           firefox_x64="$RUNNER_TEMP/x64/better-judge-${VERSION}-firefox.zip"
-          actual_ff="$(sha256sum "$firefox_x64" | cut -d' ' -f1)"
-          [[ "$actual_ff" == "$EXPECTED_FIREFOX_SHA256" ]] ||
+          [[ "$(sha256sum "$chrome_x64" | cut -d' ' -f1)" == "$EXPECTED_CHROME_SHA256" ]] ||
+            { echo "::error::x64 Chrome ZIP SHA-256 mismatch"; exit 1; }
+          [[ "$(sha256sum "$firefox_x64" | cut -d' ' -f1)" == "$EXPECTED_FIREFOX_SHA256" ]] ||
             { echo "::error::x64 Firefox ZIP SHA-256 mismatch"; exit 1; }
 
           out="$RUNNER_TEMP/sources-out"
-          mkdir -p "$out" "$RUNNER_TEMP/rebuild" "$RUNNER_TEMP/tree-x64" "$RUNNER_TEMP/tree-arm64"
+          mkdir -p "$out" "$RUNNER_TEMP/rebuild"
           sources_zip="$out/better-judge-${VERSION}-sources.zip"
 
           bun install --frozen-lockfile --ignore-scripts
           bun run --cwd apps/extension assets
           apps/extension/scripts/pack-sources.sh "$sources_zip"
 
-          cd "$RUNNER_TEMP/rebuild"
-          unzip -q "$sources_zip"
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/runner/bin/copy-assets.ts verify-sdk
-          bun run tsc -b
-          bun run --cwd apps/extension assets
-          unset WXT_E2E
-          bun run --cwd apps/extension zip
+          (
+            cd "$RUNNER_TEMP/rebuild"
+            unzip -q "$sources_zip"
+            bun install --frozen-lockfile --ignore-scripts
+            bun packages/runner/bin/copy-assets.ts verify-sdk
+            bun run tsc -b
+            bun run --cwd apps/extension assets
+            unset WXT_E2E
+            bun run --cwd apps/extension zip
+          )
 
-          unzip -q "$firefox_x64" -d "$RUNNER_TEMP/tree-x64"
-          unzip -q "$RUNNER_TEMP/rebuild/apps/extension/dist/better-judge-${VERSION}-firefox.zip" -d "$RUNNER_TEMP/tree-arm64"
-          diff -r "$RUNNER_TEMP/tree-x64" "$RUNNER_TEMP/tree-arm64"
+          bash .github/scripts/verify-arm64-builds.sh \
+            "$RUNNER_TEMP/x64" \
+            "$RUNNER_TEMP/rebuild/apps/extension/dist" \
+            chrome firefox
 
           printf 'sources-sha256=%s\n' "$(sha256sum "$sources_zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -247,7 +247,10 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.release-sha }}
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.prepare.outputs.x64-artifact-id }}
@@ -314,7 +317,10 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.release-sha }}
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}
@@ -364,7 +370,10 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.release-sha }}
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}
@@ -395,7 +404,10 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.release-sha }}
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}
@@ -449,7 +461,10 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.release-sha }}
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}

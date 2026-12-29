@@ -54,6 +54,7 @@ export type ExtensionMessage =
       readonly type: "question-owner";
       readonly attempt: string;
       readonly operation: "check" | "claim" | "release";
+      readonly writer: string;
     }
   | {
       readonly type: "setting";
@@ -94,9 +95,13 @@ const parsers = {
     (value === null || typeof value === "string")
       ? { type: "account-write", previous, value }
       : undefined,
-  "question-owner": ({ attempt, operation }: Fields) =>
-    typeof attempt === "string" && attempt !== "" && isOwnerOperation(operation)
-      ? { type: "question-owner", attempt, operation }
+  "question-owner": ({ attempt, operation, writer }: Fields) =>
+    typeof attempt === "string" &&
+    attempt !== "" &&
+    typeof writer === "string" &&
+    writer !== "" &&
+    isOwnerOperation(operation)
+      ? { type: "question-owner", attempt, operation, writer }
       : undefined,
   "access-mode": ({ addedOrigins, mode }: Fields) =>
     isAccessMode(mode) &&

@@ -2,6 +2,13 @@
 const lockName = (key: string, attemptId?: string): string =>
   attemptId === undefined ? `${key}:attempt` : `${key}:attempt:${attemptId}`;
 
+const leaseKey = (key: string, attemptId: string): string => `${key}:lease:${attemptId}`;
+
+/** Renewable lease used when Web Locks are missing or denied (e.g. insecure origins or iframes). */
+const LEASE_MS = 10_000;
+const LEASE_RENEW_MS = 3000;
+const DOCUMENT_ID = crypto.getRandomValues(new Uint32Array(2)).join("-");
+
 /** Tracks attempts live in this document even when Web Locks are unavailable. */
 const activeLocal = new Set<string>();
 
@@ -19,6 +26,93 @@ const extensionOwner = (): Owner | undefined => {
   }
 };
 
+type LeaseRecord = {
+  readonly owner: string;
+  readonly expiresAt: number;
+};
+
+const parseLease = (raw: null | string): LeaseRecord | undefined => {
+  if (raw === null) {
+    return undefined;
+  }
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === "object" &&
+      value !== null &&
+      "owner" in value &&
+      typeof value.owner === "string" &&
+      "expiresAt" in value &&
+      typeof value.expiresAt === "number" &&
+      Number.isFinite(value.expiresAt)
+      ? { owner: value.owner, expiresAt: value.expiresAt }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const writeLease = (key: string): void => {
+  try {
+    const record: LeaseRecord = { owner: DOCUMENT_ID, expiresAt: Date.now() + LEASE_MS };
+    localStorage.setItem(key, JSON.stringify(record));
+  } catch {
+    // Storage may be full; Web Lock or local tracking still guards this document.
+  }
+};
+
+const clearOwnLease = (key: string): void => {
+  try {
+    const lease = parseLease(localStorage.getItem(key));
+    if (lease?.owner === DOCUMENT_ID) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Best effort cleanup; expired leases are ignored automatically.
+  }
+};
+
+const startLease = (key: string): (() => void) => {
+  writeLease(key);
+  const timer = setInterval(() => {
+    writeLease(key);
+  }, LEASE_RENEW_MS);
+  let isStopped = false;
+  const stop = (): void => {
+    if (isStopped) {
+      return;
+    }
+    isStopped = true;
+    clearInterval(timer);
+    globalThis.removeEventListener("pagehide", stop);
+    clearOwnLease(key);
+  };
+  globalThis.addEventListener("pagehide", stop, { once: true });
+  return stop;
+};
+
+const leaseState = (key: string, attemptId: string): "free" | "held" | "unknown" => {
+  const storageKey = leaseKey(key, attemptId);
+  let raw: null | string;
+  try {
+    raw = localStorage.getItem(storageKey);
+  } catch {
+    return "unknown";
+  }
+  const lease = parseLease(raw);
+  if (lease === undefined) {
+    return "free";
+  }
+  if (lease.expiresAt > Date.now()) {
+    return "held";
+  }
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    // Expired lease is treated as free even if cleanup fails.
+  }
+  return "free";
+};
+
 const claimExtension = async (hasOwner: Owner, attempt: string): Promise<() => void> => {
   if (!(await hasOwner(attempt, "claim"))) {
     throw new Error("Cannot register question sender");
@@ -27,7 +121,7 @@ const claimExtension = async (hasOwner: Owner, attempt: string): Promise<() => v
     try {
       await hasOwner(attempt, "release");
     } catch {
-      // A failed cleanup stays locked until the tab disappears.
+      // A failed cleanup stays locked until the document stops answering liveness checks.
     }
   };
   const release = (): void => {
@@ -40,7 +134,8 @@ const claimExtension = async (hasOwner: Owner, attempt: string): Promise<() => v
 
 /**
 Holds a lock for the lifetime of a send attempt. When a tab closes or crashes, the browser releases
-its Web Lock so another tab can offer manual comparison once the 45-second minimum passes.
+its Web Lock (or its fallback lease expires) so another tab can offer manual comparison once the
+45-second minimum passes.
 */
 export const acquireAttemptLock = async (key: string, attemptId: string): Promise<() => void> => {
   const name = lockName(key, attemptId);
@@ -49,6 +144,7 @@ export const acquireAttemptLock = async (key: string, attemptId: string): Promis
     return await claimExtension(owner, attemptId);
   }
   activeLocal.add(name);
+  const stopLease = startLease(leaseKey(key, attemptId));
   const done = Promise.withResolvers<undefined>();
   const acquired = Promise.withResolvers<undefined>();
   const locks = webLocks();
@@ -72,6 +168,7 @@ export const acquireAttemptLock = async (key: string, attemptId: string): Promis
       return;
     }
     isReleased = true;
+    stopLease();
     activeLocal.delete(name);
     done.resolve(undefined);
   };
@@ -94,15 +191,20 @@ export const attemptState = async (
     if (owner !== undefined) {
       return (await owner(attemptId, "check")) ? "held" : "free";
     }
-    const locks = webLocks();
-    return locks === undefined
-      ? "unknown"
-      : await locks.request(name, { ifAvailable: true }, (lock) =>
-          lock === null ? "held" : "free",
-        );
   } catch {
     return "unknown";
   }
+  const locks = webLocks();
+  if (locks !== undefined) {
+    try {
+      return await locks.request(name, { ifAvailable: true }, (lock) =>
+        lock === null ? "held" : "free",
+      );
+    } catch {
+      // Fall back to the renewable document lease when Web Locks are denied.
+    }
+  }
+  return leaseState(key, attemptId);
 };
 
 export const waitForAttemptLock = async (

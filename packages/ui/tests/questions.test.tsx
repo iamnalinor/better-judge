@@ -23,6 +23,7 @@ import {
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { ProblemWorkspace, QuestionsView } from "@better-judge/ui/screens";
 
+import { acquireAttemptLock } from "../src/screens/questions/attempt-lock.ts";
 import { editDraftItem } from "../src/screens/questions/draft-store.ts";
 import {
   didResolveQuestionDraft,
@@ -929,6 +930,7 @@ describe("a refused mark and another tab", () => {
     });
     try {
       await mount(jury());
+      localStorage.setItem(draftKey, JSON.stringify({ body: "Старый", subject: "" }));
       const marked = JSON.stringify({
         body: TEXT,
         subject: "",
@@ -941,6 +943,56 @@ describe("a refused mark and another tab", () => {
       holdEdit.resolve(undefined);
       await settle();
       expect(localStorage.getItem(draftKey)).toBe(marked);
+      expect(loadQuestionDraft(draftKey).body).toBe(TEXT);
+      expect(isLeavingGuarded()).toBe(true);
+      // Once Tab A finishes sending and clears shared storage, Tab B restores its unsaved edit.
+      localStorage.removeItem(draftKey);
+      act(() => {
+        globalThis.dispatchEvent(new StorageEvent("storage", { key: draftKey }));
+      });
+      await settle();
+      expect(loadQuestionDraft(draftKey).body).toBe("Правка B");
+      expect(isLeavingGuarded()).toBe(true);
+      // Clear local draft so the test leaves global state clean.
+      editDraftItem(draftKey, JSON.stringify({ body: "Правка B!", subject: "" }));
+      await settle();
+      expect(isLeavingGuarded()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps and restores a conflicted edit across extension background serialization", async () => {
+    const stored = new Map<string, string>();
+    const pending = Promise.withResolvers<boolean>();
+    const changeItem = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(true);
+    vi.stubGlobal("localStorage", {
+      changeItem,
+      getItem: (key: string) => stored.get(key) ?? null,
+      removeItem: (key: string) => {
+        stored.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        stored.set(key, value);
+      },
+    });
+    try {
+      stored.set(draftKey, JSON.stringify({ body: "Старый", subject: "" }));
+      editDraftItem(draftKey, JSON.stringify({ body: "Правка B", subject: "" }));
+      expect(isLeavingGuarded()).toBe(true);
+      const marked = JSON.stringify({ body: "Старый", subject: "", unresolved: { attempt: "a" } });
+      stored.set(draftKey, marked);
+      pending.resolve(false);
+      await settle();
+      expect(loadQuestionDraft(draftKey).body).toBe("Старый");
+      expect(isLeavingGuarded()).toBe(true);
+      // Foreign send succeeds and removes the shared mark -> Tab B's edit comes back.
+      stored.delete(draftKey);
+      expect(loadQuestionDraft(draftKey).body).toBe("Правка B");
+      expect(isLeavingGuarded()).toBe(true);
+      // Saving again clears the local guard.
+      editDraftItem(draftKey, JSON.stringify({ body: "Правка B!", subject: "" }));
+      await settle();
       expect(isLeavingGuarded()).toBe(false);
     } finally {
       vi.unstubAllGlobals();
@@ -1232,34 +1284,73 @@ describe("checking a saved question against the list", () => {
     expect(localStorage.getItem(draftKey)).toBeNull();
   });
 
-  it.each(["missing", "denied"])("requires an owner check without Web Locks (%s)", async (mode) => {
-    const locks =
-      mode === "missing" ? undefined : { request: vi.fn().mockRejectedValue(new Error("denied")) };
-    vi.stubGlobal("navigator", { locks, onLine: true, userAgent: navigator.userAgent });
-    try {
-      save({ attempt: "live", before: [], sentAt: Date.now() - 50_000 });
-      await mount(jury(), { path: "questions" });
-      expect(recovery().queryByText(resumeLabel)).toBeNull();
-      expect(await didResolveQuestionDraft(draftKey, loadQuestionDraft(draftKey), "resume")).toBe(
-        false,
-      );
-      const questionOwner = vi.fn().mockResolvedValue(true);
-      const shared = localStorage;
-      vi.stubGlobal("localStorage", {
-        questionOwner,
-        getItem: shared.getItem.bind(shared),
-        setItem: shared.setItem.bind(shared),
-      });
-      await advance(2100);
-      expect(questionOwner).toHaveBeenCalledWith("live", "check");
-      expect(recovery().queryByText(resumeLabel)).toBeNull();
-      questionOwner.mockResolvedValue(false);
-      await advance(2100);
-      expect(recovery().getByText(resumeLabel)).toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+  it.each(["missing", "denied"])(
+    "uses a renewable lease without Web Locks and recovers after expiry (%s)",
+    async (mode) => {
+      const locks =
+        mode === "missing"
+          ? undefined
+          : { request: vi.fn().mockRejectedValue(new Error("denied")) };
+      vi.stubGlobal("navigator", { locks, onLine: true, userAgent: navigator.userAgent });
+      try {
+        // Simulate another live tab holding a renewable lease past the 45 s window.
+        localStorage.setItem(
+          `${draftKey}:lease:live`,
+          JSON.stringify({ owner: "other-doc", expiresAt: Date.now() + 10_000 }),
+        );
+        save({ attempt: "live", before: [], sentAt: Date.now() - 50_000 });
+        await mount(jury(), { path: "questions" });
+        expect(recovery().queryByText(resumeLabel)).toBeNull();
+        expect(await didResolveQuestionDraft(draftKey, loadQuestionDraft(draftKey), "resume")).toBe(
+          false,
+        );
+        // Once the other tab stops renewing and its lease expires, recovery unblocks.
+        await advance(12_000);
+        await settle();
+        expect(recovery().getByText(resumeLabel)).toBeInTheDocument();
+
+        // Exact delivery confirmation is not blocked even while a foreign lease is live.
+        cleanup();
+        localStorage.setItem(
+          `${draftKey}:lease:delivered`,
+          JSON.stringify({ owner: "other-doc", expiresAt: Date.now() + 60_000 }),
+        );
+        save({ attempt: "delivered", before: [], sentAt: Date.now() - 5000 });
+        const app = await mount(jury([ownQuestion("1")]), { path: "questions" });
+        expect(app.toasts.getSnapshot()).toMatchObject([
+          { title: "Вопрос отправлен", tone: "success" },
+        ]);
+        expect(localStorage.getItem(draftKey)).toBeNull();
+
+        // Extension questionOwner still blocks while live and releases when dead.
+        cleanup();
+        const questionOwner = vi.fn().mockResolvedValue(true);
+        const shared = localStorage;
+        vi.stubGlobal("localStorage", {
+          questionOwner,
+          getItem: shared.getItem.bind(shared),
+          removeItem: shared.removeItem.bind(shared),
+          setItem: shared.setItem.bind(shared),
+        });
+        save({ attempt: "ext-live", before: [], sentAt: Date.now() - 50_000 });
+        await mount(jury(), { path: "questions" });
+        expect(questionOwner).toHaveBeenCalledWith("ext-live", "check");
+        expect(recovery().queryByText(resumeLabel)).toBeNull();
+        questionOwner.mockResolvedValue(false);
+        await advance(2100);
+        expect(recovery().getByText(resumeLabel)).toBeInTheDocument();
+
+        // Acquiring a lock without Web Locks creates and clears a lease on release.
+        vi.stubGlobal("localStorage", shared);
+        const release = await acquireAttemptLock(draftKey, "own-lease");
+        expect(localStorage.getItem(`${draftKey}:lease:own-lease`)).not.toBeNull();
+        release();
+        expect(localStorage.getItem(`${draftKey}:lease:own-lease`)).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it("keeps manual release closed past 45 s while a sender tab still holds its attempt lock", async () => {
     const held = new Map<string, PromiseWithResolvers<undefined>>();
@@ -1594,6 +1685,102 @@ describe("messages from the jury", () => {
     await mount(undefined);
     expect(askButton()).toBeNull();
     expect(tab(/Вопросы|Объявления/u)).toBeNull();
+  });
+
+  it("keeps the Questions tab reachable when the initial list load fails", async () => {
+    const judge = jury();
+    judge.list.mockRejectedValueOnce(
+      providerError({ kind: "forbidden", retryable: false }, null, { httpStatus: 403 }),
+    );
+    await mount(judge);
+    const questionsLink = tab(/Вопросы/u);
+    expect(questionsLink).toBeInTheDocument();
+    if (questionsLink !== null) {
+      fireEvent.click(questionsLink);
+    }
+    await settle();
+    expect(screen.getByRole("button", { name: "Повторить" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    await settle();
+    expect(tab(/Вопросы|Объявления/u)).toBeNull();
+  });
+
+  it("blocks sending a saved draft whose problem is unavailable and excludes hidden variant problems", async () => {
+    const judge = jury();
+    localStorage.setItem(
+      draftKey,
+      JSON.stringify({ body: TEXT, subject: "", problemId: problemId("99") }),
+    );
+    await mount(judge, { path: "questions" });
+    fireEvent.click(screen.getByRole("button", { name: "Задать вопрос" }));
+    await settle();
+    expect(field("Задача")).toHaveValue("99");
+    expect(
+      screen.getByRole("option", { name: "Задача недоступна — выбери другую" }),
+    ).toBeDisabled();
+    expect(dialogButton("Отправить")).toBeDisabled();
+    fireEvent.keyDown(field("Вопрос"), { key: "Enter", ctrlKey: true });
+    await settle();
+    expect(judge.ask).not.toHaveBeenCalled();
+
+    fireEvent.change(field("Задача"), { target: { value: "" } });
+    expect(dialogButton("Отправить")).toBeEnabled();
+    await sendForm();
+    expect(judge.ask).toHaveBeenCalledWith({ body: TEXT, subject: "", problemId: undefined });
+  });
+
+  it("filters ask-form problem choices by assigned variant while keeping the open problem", async () => {
+    const base = await contestWithDraft(
+      () => Promise.reject(new Error("No submissions here")),
+      () => Promise.resolve([]),
+    );
+    const judge = jury();
+    const baseStatus = await base.status();
+    const session: ContestSession = {
+      ...base,
+      status: () =>
+        Promise.resolve({
+          ...baseStatus,
+          problems: [
+            ...baseStatus.problems,
+            { id: problemId("3"), shortName: "C", title: "Hidden Variant" },
+          ],
+        }),
+      variant: {
+        load: () => Promise.resolve([problemId("1")]),
+      },
+      clars: {
+        ask: async (question, _signal, beforeSend) => {
+          await beforeSend?.([]);
+          await judge.ask(question);
+        },
+        hasSubject: true,
+        list: judge.list,
+        read: judge.read,
+      },
+    };
+    const app = createContestApp({
+      provider: createMockProvider({ login: () => Promise.resolve({ ...session }) }),
+      instance: TEST_INSTANCE,
+    });
+    app.setSession(session);
+    render(
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/2"]}>
+          <Routes>
+            <Route
+              element={<ProblemWorkspace />}
+              path="/ejudge/contests/:contestId/problem/:problemId?"
+            />
+          </Routes>
+        </MemoryRouter>
+      </ContestAppProvider>,
+    );
+    await settle();
+    openForm();
+    // Problem 1 is in the assigned variant, problem 2 is kept because it is currently open.
+    const options = within(field("Задача")).getAllByRole("option");
+    expect(options.map((option) => option.getAttribute("value"))).toEqual(["", "1", "2"]);
   });
 
   it("keeps the problem of an announcement that has been read", async () => {

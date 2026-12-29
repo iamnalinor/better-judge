@@ -65,21 +65,48 @@ const warnBeforeLeaving = (event: BeforeUnloadEvent): void => {
   event.preventDefault();
 };
 
+const liveAttempts = new Set<string>();
+
+const hasQuestionOwner = async (
+  attempt: string,
+  operation: "check" | "claim" | "release",
+): Promise<boolean> => {
+  if (operation === "claim") {
+    liveAttempts.add(attempt);
+  }
+  try {
+    const isConfirmed = await hasConfirmed({ type: "question-owner", attempt, operation, writer });
+    if (operation === "claim" && !isConfirmed) {
+      liveAttempts.delete(attempt);
+    }
+    return isConfirmed;
+  } catch (error) {
+    if (operation === "claim") {
+      liveAttempts.delete(attempt);
+    }
+    throw error;
+  } finally {
+    if (operation === "release") {
+      liveAttempts.delete(attempt);
+    }
+  }
+};
+
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
-  // Before the first read: the popup may ask at once, and silence would look like a dead frame.
-  if (isEmbedded) {
-    browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
-      if (
-        sender.id === browser.runtime.id &&
-        isRecord(message) &&
-        message["type"] === "is-saved" &&
-        message["writer"] === writer
-      ) {
-        respond(isAllSaved());
-      }
-    });
-  }
+  // Before the first read: the popup or background may ask at once, and silence looks like a dead document.
+  browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+    if (sender.id !== browser.runtime.id || !isRecord(message) || message["writer"] !== writer) {
+      return;
+    }
+    if (isEmbedded && message["type"] === "is-saved") {
+      respond(isAllSaved());
+      return;
+    }
+    if (message["type"] === "is-attempt-live" && typeof message["attempt"] === "string") {
+      respond(liveAttempts.has(message["attempt"]));
+    }
+  });
   const local = await openAppStorage(browser, {
     onChange: (key) => {
       if (key.startsWith("bj:question:")) {
@@ -105,10 +132,7 @@ const installStorage = async (): Promise<void> => {
         ...(expected !== undefined && { expected }),
       }),
   });
-  Object.assign(local, {
-    questionOwner: async (attempt: string, operation: "check" | "claim" | "release") =>
-      await hasConfirmed({ type: "question-owner", attempt, operation }),
-  });
+  Object.assign(local, { questionOwner: hasQuestionOwner });
   if (parsed.kind === "ok") {
     await installAccountMirror(local, accountStorageKey(parsed.address.instance), (error) => {
       reportAppFailure("account", error);

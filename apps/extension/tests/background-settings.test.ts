@@ -281,10 +281,10 @@ test.each([true, false])(
 test("question claims and conditional writes are restricted to the app and cannot change accounts", async () => {
   const { api, local, session } = start([PATTERN]);
   const app = { url: api.runtime.getURL("/app.html"), tab: TAB };
-  const claim = { type: "question-owner", operation: "claim", attempt: "random" };
+  const claim = { type: "question-owner", operation: "claim", attempt: "random", writer: "a" };
   expect(await send(api, claim, { url: TAB.url, tab: TAB })).toBe("ignored");
   expect(await send(api, claim, app)).toEqual([[true]]);
-  expect(session.get("question-owner:random")).toBe(TAB.id);
+  expect(session.get("question-owner:random")).toEqual({ tabId: TAB.id, writer: "a" });
   const write = {
     type: "app-write",
     name: "bj:question:1",
