@@ -124,7 +124,7 @@ const LangTrigger = ({
       aria-expanded={isOpen}
       aria-haspopup="listbox"
       aria-label={m.languageLabel(display.label)}
-      className={`bj-press hit-44 relative -ml-2 flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border-0 px-2 text-footnote not-disabled:hover:bg-wash disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
+      className={`bj-press hit-44 relative flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border-0 px-2 text-footnote not-disabled:hover:bg-wash disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
       disabled={isUnavailable}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -172,7 +172,7 @@ export const LangPicker = ({
 
   return (
     <div
-      className="relative min-w-0"
+      className="relative -ml-2 min-w-0"
       onBlur={dismissOnBlur}
       onKeyDown={dismissWithKeyboard}
       ref={boxRef}
