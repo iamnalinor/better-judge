@@ -56,7 +56,6 @@ export function confirmGroup(
     return confirmed;
   });
   const isPartial =
-    [...old.values()].some((entry) => entry.variantConfirmedAt !== undefined) ||
     page.partial === true ||
     page.homeworks.some((entry) => !hasPublishedDeadline(entry) || entry.problemNumbers === null);
   for (const entry of old.values()) {

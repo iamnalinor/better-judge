@@ -40,7 +40,7 @@ export const UnknownPage = ({ initialAddress = "" }: { readonly initialAddress?:
       setFailure(page);
       return;
     }
-    await run("tabs.create", openPage(page.url));
+    await run(`tabs.create (${new URL(page.url).host})`, openPage(page.url));
   };
   return (
     <>
@@ -104,7 +104,7 @@ const PageButton = ({ url, label }: { readonly url: string; readonly label: stri
     <Button
       className="w-full"
       onClick={async () => {
-        await run("tabs.create", openPage(url));
+        await run(`tabs.create (${new URL(url).host})`, openPage(url));
       }}
       variant="primary"
     >

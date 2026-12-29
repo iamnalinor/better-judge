@@ -10,6 +10,9 @@ const titleOf = (
   listing: ReturnType<NonNullable<CoursePages["stream"]>["snapshot"]> | undefined,
   contestId: string | undefined,
 ) => {
+  if (listing?.error !== undefined) {
+    return;
+  }
   const title = listing?.value?.find(({ ref }) => ref.contestId === contestId)?.title;
   return title === "" ? undefined : title;
 };

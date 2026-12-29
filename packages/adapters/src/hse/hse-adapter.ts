@@ -14,7 +14,11 @@ import type { DeadlineStorage } from "./deadline-storage.ts";
 import { displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import { decorateHomework } from "./homework-session.ts";
-import { loadSessionGroup, type SessionGroup } from "./load-session-group.ts";
+import {
+  type CandidateBackoff,
+  loadSessionGroup,
+  type SessionGroup,
+} from "./load-session-group.ts";
 import {
   type AdapterLogger,
   type DescribeError,
@@ -76,6 +80,7 @@ const createGroupCache = (
   storage: DeadlineStorage | undefined,
 ) => {
   const groups = new Map<string, SessionGroup>();
+  const backoff: CandidateBackoff = new Map();
   return {
     snapshot: (instance: InstanceRef, user: UserIdentity) =>
       groups.get(groupKey(instance.origin, user))?.snapshot(),
@@ -92,6 +97,7 @@ const createGroupCache = (
       }
       const group = loadSessionGroup(
         {
+          backoff,
           context: { ...context, user },
           candidates,
           // Without a name the page can only match a login. A miss must not erase dates confirmed by name.

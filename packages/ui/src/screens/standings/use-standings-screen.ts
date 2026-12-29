@@ -58,6 +58,9 @@ type FailedQuery = {
   readonly refetch: () => Promise<unknown>;
 };
 
+const isPublicationFailure = (error: unknown): boolean =>
+  isProviderError(error) && error.requestDiagnostic?.source === "publication";
+
 const toFailedQuery = (
   failure: undefined | { readonly error: unknown },
   query: { readonly isFetching: boolean; readonly refetch: () => Promise<unknown> },
@@ -69,15 +72,21 @@ const toFailedQuery = (
         error: failure.error,
         isRetrying: query.isFetching,
         refetch: async () => {
-          if (
-            isProviderError(failure.error) &&
-            failure.error.requestDiagnostic?.source === "publication"
-          ) {
-            await retry?.();
+          if (retry !== undefined && isPublicationFailure(failure.error)) {
+            await retry();
+            return;
           }
           await query.refetch();
         },
       };
+
+const latestFailure = (
+  retained: undefined | { readonly error: unknown },
+  publication: undefined | { readonly error: unknown },
+): undefined | { readonly error: unknown } =>
+  publication !== undefined && retained !== undefined && isPublicationFailure(retained.error)
+    ? publication
+    : retained;
 
 type StandingsScreen = {
   readonly hasSession: boolean;
@@ -96,11 +105,16 @@ export const useStandingsScreen = (contestRef: ContestRef): StandingsScreen => {
   const standings = useStandingsQuery(tableRef, status.data?.problems);
   const variant = useVariantQuery(tableRef);
   const retry = prerequisites.publication.retry;
+  const publicationError = prerequisites.publication.failure;
   const failedQuery = [
-    toFailedQuery(useRetainedFailure(availability), availability, retry),
     toFailedQuery(useRetainedFailure(status), status),
-    toFailedQuery(useRetainedFailure(standings), standings, retry),
-    toFailedQuery(prerequisites.publication.failure, standings, retry),
+    toFailedQuery(
+      latestFailure(useRetainedFailure(availability), publicationError),
+      availability,
+      retry,
+    ),
+    toFailedQuery(latestFailure(useRetainedFailure(standings), publicationError), standings, retry),
+    toFailedQuery(publicationError, standings, retry),
   ].find((query) => query !== undefined);
   const isLoading = !hasSession || isPending || isWaiting(standings, canLoadTable);
   return {

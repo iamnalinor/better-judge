@@ -29,29 +29,55 @@ const groupRequest = (url: string): PageRequest => ({
   url,
 });
 
+export type CandidateBackoff = Map<string, { readonly error: unknown; readonly retryAt: number }>;
+
+const recordBackoff = (
+  backoff: CandidateBackoff | undefined,
+  url: string,
+  failure: unknown,
+): void => {
+  const now = Date.now();
+  const retryAt = serverLimit(failure, now);
+  if (retryAt > now) {
+    backoff?.set(url, { error: failure, retryAt });
+  }
+};
+
 const readCandidatePage = async ({
+  backoff,
   canIgnoreNotFound,
   context,
   describeError,
   group,
 }: {
+  readonly backoff?: CandidateBackoff;
   readonly canIgnoreNotFound: boolean;
   readonly context: AdapterContext;
   readonly describeError: DescribeError;
   readonly group: string;
 }): Promise<null | Page> => {
   const path = `/hse/${group}/`;
+  const url = new URL(path, context.instance.origin).href;
+  const limited = backoff?.get(url);
+  if (limited !== undefined && Date.now() < limited.retryAt) {
+    throw limited.error;
+  }
   try {
-    return await readPage(context, path);
+    const page = await readPage(context, path);
+    backoff?.delete(url);
+    return page;
   } catch (error) {
     if (canIgnoreNotFound && error instanceof HsePageHttpError && error.status === 404) {
+      backoff?.delete(url);
       return null;
     }
-    throw hsePageFailure(
+    const failure = hsePageFailure(
       { kind: hsePageErrorKind(error), retryable: isRetryablePageError(error) },
-      groupRequest(new URL(path, context.instance.origin).href),
+      groupRequest(url),
       { describeError, error },
     );
+    recordBackoff(backoff, url, failure);
+    throw failure;
   }
 };
 
@@ -76,6 +102,7 @@ function selectConfirmedGroup(
 }
 
 async function resolveGroup({
+  backoff,
   context,
   candidates,
   describeError,
@@ -85,6 +112,7 @@ async function resolveGroup({
     candidates.map(
       async (group) =>
         await readCandidatePage({
+          ...(backoff !== undefined && { backoff }),
           canIgnoreNotFound: candidates.length > 1,
           context,
           describeError,
@@ -116,6 +144,7 @@ async function resolveGroup({
 }
 
 type GroupLookup = {
+  readonly backoff?: CandidateBackoff;
   readonly context: AdapterContext;
   readonly candidates: readonly string[];
   readonly storage: DeadlineStorage | undefined;

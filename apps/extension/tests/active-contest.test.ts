@@ -84,12 +84,27 @@ test("stops waiting at once when the popup check is cancelled", async () => {
 
 test("keeps password and token parameters out of the suggested address", async () => {
   const url =
-    "https://judge.example/page?oldpasswd=a&newpasswd1=b&new_passwd2=c&passwd1=d&api_token=e&contest_id=7";
+    "https://judge.example/page?oldpasswd=a&newpasswd1=b&new_passwd2=c&passwd1=d&api_token=e&hsechatSessionToken=f&user_password=g&contest_id=7";
   const page = await findActivePage({
     scripting: { executeScript: vi.fn().mockResolvedValue([{ result: null }]) },
     tabs: { query: vi.fn().mockResolvedValue([{ id: 1, url }]) },
   });
   expect(page).toEqual({ kind: "unknown", url: "https://judge.example/page?contest_id=7" });
+});
+
+test("aborts even when the first tabs.query call stalls", async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const page = findActivePage(
+    {
+      scripting: { executeScript: vi.fn() },
+      tabs: { query: vi.fn().mockReturnValue(new Promise(() => undefined)) },
+    },
+    controller.signal,
+  );
+  controller.abort(new Error("popup closed"));
+  await expect(page).rejects.toThrow("popup closed");
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 test.each([{ id: 2 }, { url: "chrome://settings/" }])(

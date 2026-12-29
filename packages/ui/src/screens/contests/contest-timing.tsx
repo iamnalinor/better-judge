@@ -21,7 +21,7 @@ type ContestTimeProps = {
   readonly now: number;
 };
 
-const isCountingDown = (at: number | undefined, now: number) =>
+export const isCountingDown = (at: number | undefined, now: number): boolean =>
   at !== undefined && at > now && at - now < ONE_DAY_MS;
 
 const contestEndLabel = ({ deadline, endsAt, now, publication }: ContestTimeProps) => {

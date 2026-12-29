@@ -119,7 +119,7 @@ export const useRunsQuery = (
 export const useDeadlinesQuery = (
   ref: ContestRef | undefined,
 ): UseQueryResult<readonly DeadlineNote[]> => {
-  const { app, safeRef, read, session } = useSessionQueryContext(ref, true);
+  const { app, safeRef, session } = useSessionQueryContext(ref, true);
   const isEnabled = ref !== undefined && session?.deadlines !== undefined;
   return useQuery<readonly DeadlineNote[]>({
     queryKey: contestQueryKeys.deadlines(safeRef, session?.user.id ?? ""),
@@ -128,10 +128,11 @@ export const useDeadlinesQuery = (
     select: (loaded) => session?.publication?.selectDeadlines(loaded) ?? loaded,
     ...catalogSeed(app, { ref: safeRef, userId: session?.user.id }, (seed) => seed.loadedDeadlines),
     queryFn: async ({ signal }) =>
-      await read(
+      await app.runWithSession(
+        safeRef,
         async (active, sig) =>
           active.deadlines === undefined ? [] : await active.deadlines.load(sig),
-        signal,
+        { retryOnSessionExpired: true, signal, source: "judge" },
       ),
   });
 };

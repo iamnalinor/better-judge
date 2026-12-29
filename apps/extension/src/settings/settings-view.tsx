@@ -16,7 +16,6 @@ const SiteRow = ({
   readonly onRevoke: () => Promise<void>;
   readonly site: Site;
 }) => {
-  const run = useBrowserOperation();
   const [busy, setBusy] = useState(false);
   const name = siteName(pattern);
   return (
@@ -33,7 +32,7 @@ const SiteRow = ({
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            await run(`permissions.remove(${name})`, onRevoke());
+            await onRevoke();
             setBusy(false);
           }}
         >
@@ -64,20 +63,55 @@ const SiteRow = ({
   );
 };
 
+type StepResult<T> = { readonly ok: false } | { readonly ok: true; readonly value: T };
+
+const runResult = async <T,>(
+  run: ReturnType<typeof useBrowserOperation>,
+  operation: string,
+  task: () => Promise<T>,
+): Promise<StepResult<T>> => {
+  let result: StepResult<T> = { ok: false };
+  await run(
+    operation,
+    (async () => {
+      result = { ok: true, value: await task() };
+    })(),
+  );
+  return result;
+};
+
 const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
+  const run = useBrowserOperation();
+  const isAlreadyRevoked = async (pattern: string, name: string): Promise<boolean> => {
+    const checked = await runResult(
+      run,
+      `permissions.contains(${name})`,
+      async () => await browser.permissions.contains({ origins: [pattern] }),
+    );
+    if (!checked.ok) {
+      return false;
+    }
+    if (checked.value) {
+      setNotice(`Браузер не дал отозвать доступ к ${name}`);
+      await run(`permissions.remove(${name})`, Promise.reject(new Error("false")));
+      return false;
+    }
+    // Another window removed the grant before this request.
+    setRevision((value) => value + 1);
+    return true;
+  };
   const revoke = async (pattern: string): Promise<void> => {
     setNotice("");
-    const isRemoved = await browser.permissions.remove({ origins: [pattern] });
     const name = siteName(pattern);
-    if (!isRemoved) {
-      if (await browser.permissions.contains({ origins: [pattern] })) {
-        setNotice(`Браузер не дал отозвать доступ к ${name}`);
-        throw new Error("false");
-      }
-      // Another window removed the grant before this request.
-      setRevision((value) => value + 1);
+    const removed = await runResult(
+      run,
+      `permissions.remove(${name})`,
+      async () => await browser.permissions.remove({ origins: [pattern] }),
+    );
+    if (!removed.ok || (!removed.value && !(await isAlreadyRevoked(pattern, name)))) {
+      return;
     }
     headingRef.current?.focus();
     setNotice(`Доступ к ${name} отозван`);

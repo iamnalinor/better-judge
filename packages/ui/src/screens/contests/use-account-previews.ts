@@ -255,9 +255,8 @@ export const useAccountPreviews = (
         ],
         enabled:
           user !== undefined &&
-          hasName(name) &&
           data !== undefined &&
-          (data.requiresName || revision !== undefined),
+          ((data.requiresName && hasName(name)) || revision !== undefined),
         staleTime: CATALOG_FRESH_MS,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const variant = await app.runWithSession(

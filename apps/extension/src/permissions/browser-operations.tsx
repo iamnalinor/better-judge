@@ -8,22 +8,32 @@ const OperationsContext = createContext<Run | undefined>(undefined);
 
 /** Keep the diagnostic on the trusted page, even if a permission change removes the clicked button. */
 export const BrowserOperations = ({ children }: { readonly children: ReactNode }) => {
-  const [failure, setFailure] = useState<{ operation: string; text: string }>();
+  const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
   const run = useCallback<Run>(async (operation, work, isCurrent = () => true) => {
     try {
       await work;
       if (isCurrent()) {
-        setFailure((previous) => (previous?.operation === operation ? undefined : previous));
+        setFailures((previous) => {
+          if (!Object.hasOwn(previous, operation)) {
+            return previous;
+          }
+          const { [operation]: _cleared, ...rest } = previous;
+          return rest;
+        });
       }
     } catch (error) {
       if (isCurrent()) {
-        setFailure({ operation, text: `${operation}: ${safeDiagnostic(error)}` });
+        setFailures((previous) => ({
+          ...previous,
+          [operation]: `${operation}: ${safeDiagnostic(error)}`,
+        }));
       }
     }
   }, []);
+  const summary = Object.values(failures).join("\n");
   return (
     <OperationsContext value={run}>
-      {failure !== undefined && <ErrorPanel compact summary={failure.text} title="Better Judge" />}
+      {summary !== "" && <ErrorPanel compact summary={summary} title="Better Judge" />}
       {children}
     </OperationsContext>
   );

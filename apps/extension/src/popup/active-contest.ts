@@ -1,3 +1,5 @@
+import { isSensitiveParamName } from "@better-judge/contract";
+
 import type { JudgeAddress } from "../domain/judge-address.ts";
 import type { ActivePage } from "../domain/page-report.ts";
 
@@ -26,15 +28,7 @@ export type PopupPage =
 
 const isPrivate = (pair: string): boolean => {
   const separator = pair.indexOf("=");
-  if (separator === -1) {
-    return false;
-  }
-  const name = pair.slice(0, separator).toLowerCase().replaceAll(/[-_]/gu, "");
-  return (
-    /^(?:ejsid|sid|session|sessionid|phpsessid|jsessionid|password|(?:old|new)?passwd[12]?|secret|auth|cookie|hseallowance)$/u.test(
-      name,
-    ) || /^(?:session|access|refresh|api|id|auth|csrf)?token$/u.test(name)
-  );
+  return separator !== -1 && isSensitiveParamName(pair.slice(0, separator));
 };
 
 // Inspect decoded names and embedded redirects, but preserve the spelling of unrelated parameters.
@@ -110,13 +104,21 @@ const queryTab = async (api: ActiveTabApi, signal?: AbortSignal) => {
 };
 
 const activeTab = async (api: ActiveTabApi, signal?: AbortSignal) => {
-  const initial = await queryTab(api, signal);
-  const id = initial?.id;
-  if (id === undefined || initial?.status !== "loading") {
-    return initial;
+  const limit = loadLimit(signal);
+  try {
+    const initial = await Promise.race([queryTab(api, signal), limit.promise]);
+    if (initial === null) {
+      return;
+    }
+    const id = initial?.id;
+    if (id === undefined || initial?.status !== "loading") {
+      return initial;
+    }
+    const loaded = await waitForLoad({ api, id, limit, signal });
+    return loaded === null ? initial : loaded;
+  } finally {
+    limit.clear();
   }
-  const loaded = await waitForLoad(api, id, signal);
-  return loaded === null ? initial : loaded;
 };
 
 /** Resolves to null after the time limit and rejects as soon as the signal aborts. */
@@ -136,8 +138,17 @@ const loadLimit = (signal?: AbortSignal) => {
   return { promise, clear };
 };
 
-const waitForLoad = async (api: ActiveTabApi, id: number, signal?: AbortSignal) => {
-  const limit = loadLimit(signal);
+const waitForLoad = async ({
+  api,
+  id,
+  limit,
+  signal,
+}: {
+  readonly api: ActiveTabApi;
+  readonly id: number;
+  readonly limit: ReturnType<typeof loadLimit>;
+  readonly signal: AbortSignal | undefined;
+}) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const poll = async () => {
     await new Promise<void>((resolve) => {
@@ -159,7 +170,6 @@ const waitForLoad = async (api: ActiveTabApi, id: number, signal?: AbortSignal) 
       }
     }
   } finally {
-    limit.clear();
     clearTimeout(timer);
   }
 };

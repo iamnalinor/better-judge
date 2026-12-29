@@ -153,7 +153,7 @@ test("clears an explicitly removed deadline and forgets a lost membership", asyn
 });
 
 test("a missing link cannot erase a previous assignment or spoil a confirmed neighbor", async () => {
-  const { page, session, variant } = setup();
+  const { adapter, page, session, variant } = setup();
   await variant();
   vi.setSystemTime(3_600_000);
   page.html = tab("2", "7", "13");
@@ -166,7 +166,37 @@ test("a missing link cannot erase a previous assignment or spoil a confirmed nei
     stale: false,
   });
   expect(await session("2").standings?.isAvailable?.()).toBe(true);
+  expect(await session("1").standings?.isAvailable?.()).toBe(false);
+  expect(adapter.groupSnapshot(instance, user)?.error).toBeUndefined();
+});
+
+test("a broken tab still marks the group partial and rejects missing standings", async () => {
+  const { adapter, page, session, variant } = setup();
+  await variant();
+  vi.setSystemTime(3_600_000);
+  page.html = `${tab("2", "7", "13")}<a href="#hw1">ДЗ</a><div id="block_hw1"><div class="main"><h1>ДЗ</h1></div></div>`;
+  expect(await variant()).toEqual(["7"]);
+  expect(await session("2").standings?.isAvailable?.()).toBe(true);
   await expect(session("1").standings?.isAvailable?.()).rejects.toMatchObject({ kind: "protocol" });
+  expect(adapter.groupSnapshot(instance, user)?.error).toBeDefined();
+});
+
+test("appearing displayName still respects server Retry-After for the same group URL", async () => {
+  const { send, session } = setup();
+  const failure = {
+    status: 503,
+    url: instance.origin,
+    headers: new Headers({ "Retry-After": "600" }),
+    text: vi.fn<() => Promise<string>>(),
+    bytes: vi.fn<() => Promise<Uint8Array>>(),
+  };
+  send.mockResolvedValue(failure);
+  const nameless = session("1", { ...user, displayName: "" });
+  await nameless.variant?.load(undefined, problems);
+  expect(send).toHaveBeenCalledTimes(1);
+  const named = session("1", user);
+  await named.variant?.load(undefined, problems);
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 test("waits for the longest Retry-After across ambiguous group addresses", async () => {
