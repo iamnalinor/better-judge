@@ -1,15 +1,15 @@
 import type { ContestApp } from "@better-judge/ui";
 
-/** Calls once, when somebody has signed in on this page. The app restores no sessions of its own. */
-export const onFirstSignIn = (
+/** Calls once when any authenticated user session becomes active on this page. */
+export const onFirstAuthenticatedUser = (
   app: Pick<ContestApp, "getActiveUser" | "subscribeSessions">,
-  onSignIn: () => void,
+  onAuthenticated: () => void,
 ): void => {
   const unsubscribe = app.subscribeSessions(() => {
     if (app.getActiveUser() === undefined) {
       return;
     }
     unsubscribe();
-    onSignIn();
+    onAuthenticated();
   });
 };

@@ -21,6 +21,8 @@ import {
 } from "@better-judge/ui";
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
+import type { SiteParticipant } from "../domain/filled-login.ts";
+
 import { parseContestId, routeContestId } from "../domain/app-route.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { reportStartupError } from "../startup-error.ts";
@@ -28,7 +30,7 @@ import { createOnce } from "../storage/once.ts";
 import { CourseContext, useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { followPage, isEmbedded, notifyPage } from "./embedding.ts";
-import { onFirstSignIn } from "./first-sign-in.ts";
+import { onFirstAuthenticatedUser } from "./first-sign-in.ts";
 import { type AccountRestore, RestoreGate, useAccountRestoration } from "./restore-gate.tsx";
 import { SiteLink } from "./site-link.tsx";
 
@@ -183,11 +185,11 @@ const createRouter = ({ contestId }: JudgeAddress) => {
 
 export const JudgeScreens = ({
   address,
-  siteUser,
+  siteParticipant,
   takeLogin,
 }: {
   readonly address: JudgeAddress;
-  readonly siteUser?: string;
+  readonly siteParticipant?: SiteParticipant;
   readonly takeLogin?: () => Credentials | undefined;
 }) => {
   const [screens, setScreens] = useState<{
@@ -198,9 +200,12 @@ export const JudgeScreens = ({
     readonly router: ReturnType<typeof createRouter>;
   }>();
   useEffect(() => {
-    const { accountRestore, app, course, dispose } = createJudgeApp(address.instance, siteUser);
+    const { accountRestore, app, course, dispose } = createJudgeApp(
+      address.instance,
+      siteParticipant,
+    );
     if (takeLogin !== undefined) {
-      onFirstSignIn(app, takeLogin);
+      onFirstAuthenticatedUser(app, takeLogin);
     }
     const router = createRouter(address);
     if (takeLogin !== undefined && !isLoginTarget(address, location.hash)) {
@@ -212,7 +217,7 @@ export const JudgeScreens = ({
       router.dispose();
       dispose();
     };
-  }, [address, siteUser, takeLogin]);
+  }, [address, siteParticipant, takeLogin]);
   useEffect(installClassicScrollbarFade, []);
   useEffect(() => {
     if (!isEmbedded || screens === undefined) {

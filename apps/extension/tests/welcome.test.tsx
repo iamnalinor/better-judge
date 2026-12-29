@@ -175,6 +175,26 @@ describe("welcome screen", () => {
     expect(screen.getByRole("button", { name: "Как было раньше" })).toBeTruthy();
   });
 
+  test("blocks Continue while permissions load and explains when revoking broad access fails", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<{ origins: string[] }>();
+    getAll.mockReturnValueOnce(pending.promise);
+    render(<WelcomeView />);
+    const button = screen.getByRole("button", { name: "Продолжить" });
+    expect(button).toHaveProperty("disabled", true);
+    pending.resolve({ origins: ["https://contest.solutions/*", "https://*/*"] });
+    await vi.waitFor(() => {
+      expect(button).toHaveProperty("disabled", false);
+    });
+    contains.mockResolvedValue(true);
+    remove.mockResolvedValue(false);
+    await user.click(screen.getByRole("radio", { name: /Вручную/u }));
+    await user.click(button);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Браузер не дал отозвать доступ ко всем сайтам.",
+    );
+  });
+
   test("switching back to manual revokes only all-sites origins and keeps individually granted sites", async () => {
     const user = userEvent.setup();
     contains.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
@@ -237,7 +257,7 @@ describe("background install, script matching, and mode priority", () => {
     expect(scripts.get(PAGE_SCRIPT_ID)?.matches).toEqual(["https://contest.solutions/*"]);
   });
 
-  test("per-site settings override global auto mode and contest.solutions stays unchanged", async () => {
+  test("global auto opens contest.solutions immediately unless explicitly disabled", async () => {
     vi.useFakeTimers();
     const { api, local, origins } = start(["https://contest.solutions/*", ALL_SITES_PATTERN]);
     await send(
@@ -250,6 +270,10 @@ describe("background install, script matching, and mode priority", () => {
     expect(await send(api, "page-settings", { url: other, frameId: 0 })).toEqual([
       [{ isAutoOpen: true, isBannerHidden: false }],
     ]);
+    expect(await send(api, "page-settings", { url: builtIn, frameId: 0 })).toEqual([
+      [{ isAutoOpen: true, isBannerHidden: false }],
+    ]);
+    await setAutoOpen(api, "https://contest.solutions/*", false);
     expect(await send(api, "page-settings", { url: builtIn, frameId: 0 })).toEqual([
       [{ isAutoOpen: false, isBannerHidden: false }],
     ]);

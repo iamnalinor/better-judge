@@ -1,7 +1,7 @@
 import type { ExtensionApi } from "@better-judge/transport-ext";
 
-import { forgetAutoOpen, setAutoOpen } from "../domain/auto-open.ts";
-import { forgetHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
+import { forgetAutoOpen } from "../domain/auto-open.ts";
+import { forgetHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
 import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
 import { forgetSavedAccounts } from "../domain/saved-accounts.ts";
@@ -9,23 +9,24 @@ import { cancelIntents, hasNewIntent, readIntents } from "../storage/connection-
 import { accountRequest } from "./account-vault.ts";
 import { createAnswer } from "./answer.ts";
 import { createAppWrites } from "./app-writes.ts";
-import { type BackgroundErrors, createBackgroundErrors } from "./background-errors.ts";
-import { type ConnectionApi, createConnections } from "./connections.ts";
-import { hasRecordedFailure, reply } from "./errors.ts";
 import {
-  hasAccess,
-  isBroadPattern,
-  notifyBannerSetting,
-  revokeTabs,
-  updateOpenTabs,
-} from "./open-tabs.ts";
+  type BackgroundErrors,
+  createBackgroundErrors,
+  hasRecordedFailure,
+  reply,
+} from "./background-errors.ts";
+import { type ConnectionApi, createConnections } from "./connections.ts";
+import { hasAccess, isBroadPattern, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 import {
-  applyAccessMode,
+  applyBackgroundSetting,
+  doesGrantCover,
   lockLocalStorage,
+  openWelcomeOnInstall,
   readPageSettings,
-  recordFirstSignIn,
+  recordBroadGrant,
   syncAccessMode,
+  syncKnownOrigins,
 } from "./page-settings.ts";
 import { hasRelayedPassword } from "./password-offer.ts";
 
@@ -90,6 +91,19 @@ const createQueue = () => {
 
 type Enqueue = ReturnType<typeof createQueue>;
 
+const resumeApprovedIntents = async (
+  api: BackgroundApi,
+  finish: ReturnType<typeof createConnections>,
+  unattended: (operation: Promise<void>) => Promise<void>,
+): Promise<void> => {
+  const { waiting, approved } = await readIntents(api);
+  for (const { key } of waiting) {
+    if (approved.has(key)) {
+      void unattended(finish(key));
+    }
+  }
+};
+
 const bindEvents = (
   api: BackgroundApi,
   enqueue: Enqueue,
@@ -98,6 +112,7 @@ const bindEvents = (
     report,
   }: { finish: ReturnType<typeof createConnections>; report: (error: unknown) => void },
 ): void => {
+  const knownOrigins = new Set<string>();
   const unattended = async (operation: Promise<void>): Promise<void> => {
     try {
       await operation;
@@ -105,13 +120,17 @@ const bindEvents = (
       report(error);
     }
   };
-  const sync = (shouldInject = true): void => {
+  const sync = (shouldInject = true, addedOrigins?: readonly string[]): void => {
     void unattended(
       enqueue(async () => {
+        if (addedOrigins !== undefined && addedOrigins.length > 0) {
+          await recordBroadGrant(api, addedOrigins, knownOrigins);
+        }
         const isAllowed = async (pattern: string) => await hasAccess(api, pattern);
         await unattended(forgetSavedAccounts(api, isAllowed));
         await syncAccessMode(api);
         await syncPageScript(api);
+        await syncKnownOrigins(api, knownOrigins);
         if (shouldInject) {
           void unattended(updateOpenTabs(api));
         }
@@ -121,32 +140,23 @@ const bindEvents = (
     );
   };
   void unattended(lockLocalStorage(api));
-  const resume = async (): Promise<void> => {
-    const { waiting, approved } = await readIntents(api);
-    for (const { key } of waiting) {
-      if (approved.has(key)) {
-        void unattended(finish(key));
-      }
-    }
-  };
-  void unattended(resume());
+  void unattended(
+    enqueue(async () => {
+      await syncKnownOrigins(api, knownOrigins);
+    }),
+  );
+  void unattended(resumeApprovedIntents(api, finish, unattended));
   api.runtime.onInstalled.addListener((details) => {
-    if (details?.reason === "install" && api.tabs.create !== undefined) {
-      void unattended(
-        (async () => {
-          await api.tabs.create?.({ url: api.runtime.getURL("/welcome.html") });
-        })(),
-      );
-    }
+    openWelcomeOnInstall(api, details, unattended);
     sync();
   });
   api.runtime.onStartup.addListener(() => {
     sync();
   });
   api.permissions.onAdded.addListener((added) => {
-    sync();
+    sync(true, added.origins);
     void unattended(
-      finish(({ address }) => added.origins?.includes(hostPattern(address.instance)) === true),
+      finish(({ address }) => doesGrantCover(added.origins, hostPattern(address.instance))),
     );
   });
   api.storage.session.onChanged.addListener((changes) => {
@@ -162,7 +172,6 @@ const bindEvents = (
         return origins.includes(pattern) || (hasBroad && !(await hasAccess(api, pattern)));
       }),
     );
-    // Never block removal on tab loads, settings or a connection in progress.
     if (origins.length > 0) {
       void unattended(revokeTabs(api));
     }
@@ -274,33 +283,7 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
     },
     changeSetting: async (change) => {
       await enqueue(async () => {
-        if (change.type === "access-mode") {
-          await applyAccessMode(api, change.mode, change.addedOrigins);
-          await syncPageScript(api);
-          if (change.mode !== "manual") {
-            const refresh = async (): Promise<void> => {
-              try {
-                await updateOpenTabs(api);
-              } catch (error) {
-                report(error);
-              }
-            };
-            void refresh();
-          }
-          return;
-        }
-        const { pattern } = change;
-        if (!(await hasAccess(api, pattern))) {
-          throw new Error(`permissions.contains(${pattern}): false`);
-        }
-        if (change.type === "first-sign-in") {
-          await recordFirstSignIn(api, pattern);
-        } else if (change.key === "banner") {
-          await setBannerHidden(api, pattern, !change.isOn);
-          void notifyBannerSetting(api, pattern, !change.isOn);
-        } else {
-          await setAutoOpen(api, pattern, change.isOn);
-        }
+        await applyBackgroundSetting(api, change, report);
       });
     },
   });

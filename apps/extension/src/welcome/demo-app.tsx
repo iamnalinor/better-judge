@@ -46,17 +46,14 @@ const Editor = () => (
   </div>
 );
 
-/** A picture of the problem page of Better Judge. Only the way back to the judge is a real button. */
-export const DemoApp = ({ onBack }: { readonly onBack: () => void }) => (
+/** A picture of the problem page of Better Judge. */
+export const DemoApp = () => (
   <>
     <div className="wd-bar">
       <span aria-hidden="true" className="wd-bar-title">
         <DemoMark size={22} />
         <b>Основы программирования</b>
       </span>
-      <button className="wd-back" onClick={onBack} type="button">
-        ‹ eJudge
-      </button>
     </div>
     <div aria-hidden="true" className="wd-body">
       <div className="wd-card wd-rail">

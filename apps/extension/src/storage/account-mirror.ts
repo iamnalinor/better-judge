@@ -15,6 +15,42 @@ export const refreshAccount = async (local: Storage): Promise<void> => {
 };
 export const accountMirror = (local: Storage): Storage => mirrors.get(local) ?? local;
 
+const applyExternalValue = (items: Map<string, string>, name: string, value: unknown): void => {
+  const previous = items.get(name);
+  if (typeof value === "string") {
+    items.set(name, value);
+  } else {
+    items.delete(name);
+  }
+  if (items.get(name) !== previous) {
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: name }));
+  }
+};
+
+const handleWriteReply = (
+  result: unknown,
+  {
+    items,
+    name,
+    report,
+  }: {
+    readonly items: Map<string, string>;
+    readonly name: string;
+    readonly report: (error?: string) => void;
+  },
+): void => {
+  if (isRecord(result) && result["ok"] === false) {
+    if (result["reason"] === "conflict") {
+      report();
+      applyExternalValue(items, name, result["account"]);
+    } else {
+      report("Не удалось сохранить сессию eJudge");
+    }
+    return;
+  }
+  report();
+};
+
 /** Plaintext lives in this document's private mirror, never on window.localStorage.
 The background compares the previous snapshot inside its revocation queue. */
 export const installAccountMirror = async (
@@ -25,22 +61,14 @@ export const installAccountMirror = async (
   const items = new Map<string, string>();
   let revision = 0;
   let pending = 0;
+  let hasExternalDuringWrite = false;
   const read = async (): Promise<void> => {
     const started = ++revision;
     const result = await request({ type: "account-read" });
     if (started !== revision || pending > 0) {
       return;
     }
-    const value = isRecord(result) ? result["account"] : null;
-    const previous = items.get(name);
-    if (typeof value === "string") {
-      items.set(name, value);
-    } else {
-      items.delete(name);
-    }
-    if (items.get(name) !== previous) {
-      globalThis.dispatchEvent(new StorageEvent("storage", { key: name }));
-    }
+    applyExternalValue(items, name, isRecord(result) ? result["account"] : null);
   };
   const refresh = async (): Promise<void> => {
     try {
@@ -53,13 +81,15 @@ export const installAccountMirror = async (
     pending += 1;
     revision += 1;
     try {
-      await request({ type: "account-write", value, previous });
-      report();
+      const result = await request({ type: "account-write", value, previous });
+      handleWriteReply(result, { items, name, report });
     } catch {
+      // Keep the accepted in-memory session; never treat a storage failure as external logout.
       report("Не удалось сохранить сессию eJudge");
     } finally {
       pending -= 1;
-      if (pending === 0) {
+      if (pending === 0 && hasExternalDuringWrite) {
+        hasExternalDuringWrite = false;
         await refresh();
       }
     }
@@ -73,7 +103,12 @@ export const installAccountMirror = async (
   );
   const key = APP_PREFIX + name;
   browser.storage.local.onChanged.addListener((changes) => {
-    if (pending === 0 && Object.hasOwn(changes, key)) {
+    if (!Object.hasOwn(changes, key)) {
+      return;
+    }
+    if (pending > 0) {
+      hasExternalDuringWrite = true;
+    } else {
       void refresh();
     }
   });

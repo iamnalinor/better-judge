@@ -3,7 +3,7 @@ import type { SettingsStorage } from "../domain/settings-storage.ts";
 import { parseAppAddress } from "../domain/app-address.ts";
 import { accountStorageKey, APP_PREFIX } from "../domain/app-keys.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
-import { isRecord, type ParsedMessage } from "../domain/messages.ts";
+import { type AccountWriteResult, isRecord, type ParsedMessage } from "../domain/messages.ts";
 import { hasAccess, type OpenTabsApi } from "./open-tabs.ts";
 
 type BackgroundApi = SettingsStorage &
@@ -92,15 +92,21 @@ const unseal = async (name: string, value: unknown): Promise<null | string> => {
 };
 
 type Request = Extract<ParsedMessage, { type: "account-read" | "account-write" }>;
-export const accountRequest = async (api: BackgroundApi, message: Request, url = "") => {
+export const accountRequest = async (
+  api: BackgroundApi,
+  message: Request,
+  url = "",
+): Promise<AccountWriteResult | false | { readonly account: null | string }> => {
+  const denied = (): AccountWriteResult | false =>
+    message.type === "account-write" ? { ok: false, reason: "denied" } : false;
   const parsed = parseAppAddress(new URL(url).search);
   if (parsed.kind !== "ok" || !isJudgeServer(new URL(parsed.address.instance.origin))) {
-    return false;
+    return denied();
   }
   const { instance } = parsed.address;
   const name = APP_PREFIX + accountStorageKey(instance);
   if (!(await hasAccess(api, hostPattern(instance)))) {
-    return false;
+    return denied();
   }
   const stored = await api.storage.local.get(name);
   const current = await unseal(name, stored[name]);
@@ -108,9 +114,11 @@ export const accountRequest = async (api: BackgroundApi, message: Request, url =
     return { account: current };
   }
   if (current !== message.previous) {
-    return false;
+    return { ok: false, reason: "conflict", account: current };
   }
-  return await hasStoredAccount(api, instance, message.value);
+  return (await hasStoredAccount(api, instance, message.value))
+    ? { ok: true }
+    : { ok: false, reason: "denied" };
 };
 
 const hasStoredAccount = async (

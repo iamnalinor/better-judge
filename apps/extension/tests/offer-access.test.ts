@@ -1,6 +1,17 @@
 import { expect, test, vi } from "vitest";
 
-import { offerAccess, type OfferApi } from "../src/background/offer-access.ts";
+import {
+  OFFER_PARTICIPANT_PATTERN,
+  offerAccess,
+  type OfferApi,
+} from "../src/background/offer-access.ts";
+
+const isOfferedUrl = (url: string): boolean => {
+  const parsed = URL.parse(url);
+  return (
+    parsed?.protocol === "https:" && `${parsed.pathname}${parsed.search}`.includes("new-client")
+  );
+};
 
 test("asks the browser to offer access on participant pages once a tab has loaded", async () => {
   const addListener = vi.fn<OfferApi["tabs"]["onUpdated"]["addListener"]>();
@@ -16,10 +27,19 @@ test("asks the browser to offer access on participant pages once a tab has loade
   listen?.(7, { status: "complete" });
   await vi.waitFor(() => {
     expect(addHostAccessRequest).toHaveBeenCalledExactlyOnceWith({
-      pattern: "https://*/*/new-client*",
+      pattern: OFFER_PARTICIPANT_PATTERN,
       tabId: 7,
     });
   });
+  for (const url of [
+    "https://judge.example/new-client",
+    "https://judge.example/new-client?contest_id=1",
+    "https://judge.example/new-client.cgi?contest_id=1",
+    "https://judge.example/cgi-bin/new-client?contest_id=1",
+  ]) {
+    expect(isOfferedUrl(url)).toBe(true);
+  }
+  expect(isOfferedUrl("https://judge.example/news")).toBe(false);
 });
 
 test("skips host access requests when all-sites access is already granted", async () => {

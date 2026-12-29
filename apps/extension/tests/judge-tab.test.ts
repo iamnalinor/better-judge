@@ -174,7 +174,9 @@ test("only the inserted frame can renew its login handshake after ready", () => 
   expect(focus).toHaveBeenCalledOnce();
   expect(rejected).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(first).toHaveBeenCalledExactlyOnceWith(login);
-  expect(reload).toHaveBeenCalledExactlyOnceWith({ siteUser: login.login });
+  expect(reload).toHaveBeenCalledExactlyOnceWith({
+    participant: { kind: "login", value: login.login },
+  });
   expect(denied).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(askForLogin("reload")).not.toHaveBeenCalled();
 });

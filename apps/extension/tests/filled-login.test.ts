@@ -72,7 +72,9 @@ test.each([true, false])(
     }
     handover.identify(reload.nonce);
     expect(handover.answer(first)).toBeUndefined();
-    expect(handover.answer(reload)).toEqual({ siteUser: LOGIN.login });
+    expect(handover.answer(reload)).toEqual({
+      participant: { kind: "login", value: LOGIN.login },
+    });
     expect(handover.answer(reload)).toBeUndefined();
   },
 );
@@ -111,7 +113,7 @@ test("roles and the exact participant path are checked before embedding", async 
 
 test("a confirmed reload still receives the participant after readiness discards the form", () => {
   const search = appSearch(address);
-  const participant = { siteUser: "Bob" };
+  const participant = { participant: { kind: "display-name" as const, value: "Bob" } };
   const handover = createHandover(search, participant);
   for (const nonce of ["first", "reload"]) {
     handover.identify(nonce);

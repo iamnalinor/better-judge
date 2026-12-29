@@ -1,4 +1,4 @@
-import type { PageSettings } from "../domain/messages.ts";
+import type { PageSettings, ParsedMessage } from "../domain/messages.ts";
 import type { SettingsStorage } from "../domain/settings-storage.ts";
 
 import {
@@ -8,15 +8,15 @@ import {
   hasAllSitesAccess,
   readAllSitesOrigins,
   readStoredAccessMode,
-  saveAccessMode,
+  saveAccessModeState,
   saveAllSitesOrigins,
 } from "../domain/access-mode.ts";
-import { isAutoOpenEnabled, readChoices, startAutoOpen } from "../domain/auto-open.ts";
-import { readHiddenBanners } from "../domain/hidden-banners.ts";
-import { CONTEST_SOLUTIONS, hostPattern, isJudgeServer } from "../domain/judge-address.ts";
-import { hasAccess } from "./open-tabs.ts";
-
-const BUILT_IN = hostPattern(CONTEST_SOLUTIONS);
+import { isAutoOpenEnabled, readChoices, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
+import { readHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
+import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
+import { webPatterns } from "../domain/sites.ts";
+import { hasAccess, notifyBannerSetting, type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
+import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 
 type AccessLevelApi = {
   readonly setAccessLevel?: (options: {
@@ -47,6 +47,57 @@ const grantedOrigins = async (api: PageSettingsApi, origins: readonly string[]) 
   return grants.flat();
 };
 
+export const syncKnownOrigins = async (
+  api: {
+    readonly permissions: { readonly getAll: () => Promise<{ origins?: string[] | undefined }> };
+  },
+  known: Set<string>,
+): Promise<void> => {
+  const { origins = [] } = await api.permissions.getAll();
+  known.clear();
+  for (const origin of origins) {
+    known.add(origin);
+  }
+};
+
+export const openWelcomeOnInstall = (
+  api: {
+    readonly runtime: { readonly getURL: (path: string) => string };
+    readonly tabs: { readonly create?: (options: { readonly url: string }) => Promise<unknown> };
+  },
+  details: undefined | { readonly reason?: string },
+  unattended: (operation: Promise<void>) => Promise<void>,
+): void => {
+  if (details?.reason !== "install" || api.tabs.create === undefined) {
+    return;
+  }
+  void unattended(
+    (async () => {
+      await api.tabs.create?.({ url: api.runtime.getURL("/welcome.html") });
+    })(),
+  );
+};
+
+export const doesGrantCover = (origins: readonly string[] | undefined, pattern: string): boolean =>
+  origins !== undefined &&
+  (origins.includes(pattern) ||
+    origins.includes("<all_urls>") ||
+    (pattern.startsWith("https://") && origins.includes("https://*/*")));
+
+/** Records optional origins co-granted with broad access before script registration runs. */
+export const recordBroadGrant = async (
+  api: SettingsStorage,
+  addedOrigins: readonly string[],
+  knownOrigins: ReadonlySet<string>,
+): Promise<void> => {
+  if (!addedOrigins.includes(ALL_SITES_PATTERN)) {
+    return;
+  }
+  const previous = await readAllSitesOrigins(api);
+  const newlyAdded = addedOrigins.filter((origin) => !knownOrigins.has(origin));
+  await saveAllSitesOrigins(api, webPatterns([ALL_SITES_PATTERN, ...previous, ...newlyAdded]));
+};
+
 /** Resets stored all-sites mode when the browser permission was revoked externally. */
 export const syncAccessMode = async (api: PageSettingsApi): Promise<void> => {
   if (await hasAllSitesAccess(api)) {
@@ -56,17 +107,17 @@ export const syncAccessMode = async (api: PageSettingsApi): Promise<void> => {
     readStoredAccessMode(api),
     readAllSitesOrigins(api),
   ]);
-  if (storedMode !== undefined && storedMode !== "manual") {
-    await saveAccessMode(api, "manual");
+  let remaining: string[] = [];
+  if (addedOrigins.length > 0) {
+    const granted = await grantedOrigins(api, addedOrigins);
+    if (granted.length > 0) {
+      await api.permissions.remove({ origins: granted });
+    }
+    remaining = await grantedOrigins(api, granted);
   }
-  if (addedOrigins.length === 0) {
-    return;
+  if ((storedMode !== undefined && storedMode !== "manual") || addedOrigins.length > 0) {
+    await saveAccessModeState(api, { mode: "manual", origins: remaining });
   }
-  const remaining = await grantedOrigins(api, addedOrigins);
-  if (remaining.length > 0) {
-    await api.permissions.remove({ origins: remaining });
-  }
-  await saveAllSitesOrigins(api, await grantedOrigins(api, remaining));
 };
 
 /** Applies the chosen global access mode after verifying the required host permission. */
@@ -78,22 +129,63 @@ export const applyAccessMode = async (
   if (mode !== "manual" && !(await hasAllSitesAccess(api))) {
     throw new Error(`permissions.contains(${ALL_SITES_PATTERN}): false`);
   }
-  await saveAccessMode(api, mode);
   if (mode === "manual") {
+    await saveAccessModeState(api, { mode: "manual" });
     await syncAccessMode(api);
     const left = await readAllSitesOrigins(api);
     if (left.length > 0 || (await hasAllSitesAccess(api))) {
       throw new Error("Missing confirmation of permission removal");
     }
-  } else if (addedOrigins !== undefined) {
-    await saveAllSitesOrigins(api, addedOrigins);
+    return;
+  }
+  const previous = await readAllSitesOrigins(api);
+  const origins =
+    addedOrigins === undefined
+      ? undefined
+      : webPatterns([ALL_SITES_PATTERN, ...previous, ...addedOrigins]);
+  await saveAccessModeState(api, { mode, ...(origins !== undefined && { origins }) });
+};
+
+/** Records automatic opening on first authenticated session in manual and offer modes. */
+export const recordFirstSignIn = async (api: PageSettingsApi, pattern: string): Promise<void> => {
+  if ((await effectiveAccessMode(api)) !== "auto") {
+    await startAutoOpen(api, pattern);
   }
 };
 
-/** Records automatic opening on first sign-in for built-in or individually managed sites. */
-export const recordFirstSignIn = async (api: PageSettingsApi, pattern: string): Promise<void> => {
-  if (pattern === BUILT_IN || (await effectiveAccessMode(api)) === "manual") {
-    await startAutoOpen(api, pattern);
+type SettingChange = Extract<ParsedMessage, { type: "access-mode" | "first-sign-in" | "setting" }>;
+
+/** Applies one queued setting or global access-mode change from popup, options, welcome, or app. */
+export const applyBackgroundSetting = async (
+  api: OpenTabsApi & PageSettingsApi & RegistrationApi,
+  change: SettingChange,
+  report: (error: unknown) => void,
+): Promise<void> => {
+  if (change.type === "access-mode") {
+    await applyAccessMode(api, change.mode, change.addedOrigins);
+    await syncPageScript(api);
+    if (change.mode !== "manual") {
+      void (async () => {
+        try {
+          await updateOpenTabs(api);
+        } catch (error) {
+          report(error);
+        }
+      })();
+    }
+    return;
+  }
+  const { pattern } = change;
+  if (!(await hasAccess(api, pattern))) {
+    throw new Error(`permissions.contains(${pattern}): false`);
+  }
+  if (change.type === "first-sign-in") {
+    await recordFirstSignIn(api, pattern);
+  } else if (change.key === "banner") {
+    await setBannerHidden(api, pattern, !change.isOn);
+    void notifyBannerSetting(api, pattern, !change.isOn);
+  } else {
+    await setAutoOpen(api, pattern, change.isOn);
   }
 };
 
@@ -116,7 +208,7 @@ export const readPageSettings = async (
     effectiveAccessMode(api),
   ]);
   const explicit = new Map(choices).get(pattern);
-  const isAutoOpen = isAutoOpenEnabled(pattern, mode, explicit);
+  const isAutoOpen = isAutoOpenEnabled(mode, explicit);
   return {
     isAutoOpen,
     isBannerHidden: hiddenBanners.includes(pattern),

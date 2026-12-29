@@ -25,6 +25,8 @@ const storedAccountSchema = z.object({
 export type WebStorageAccountStore = EjudgeAccountSnapshots & {
   /** Commits the staged snapshot for an accepted user identity into storage. */
   readonly accept: (user: UserIdentity) => void;
+  /** Monotonic counter incremented on every external storage change for this key. */
+  readonly captureVersion: () => number;
   /** Clears any stored account snapshot unconditionally (for example when switching accounts). */
   readonly clear: () => void;
   /** Subscribes to cross-tab storage changes for this key; returns an unsubscribe callback. */
@@ -103,6 +105,22 @@ const isSamePair = (
   right: EjudgeAccountSnapshot["pair"],
 ): boolean => left.SID === right.SID && left.EJSID === right.EJSID;
 
+const subscribeKeyChanges = (storageKey: string, onExternal: () => void): (() => void) => {
+  if (typeof globalThis.addEventListener !== "function") {
+    return () => undefined;
+  }
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key !== null && event.key !== storageKey) {
+      return;
+    }
+    onExternal();
+  };
+  globalThis.addEventListener("storage", onStorage);
+  return () => {
+    globalThis.removeEventListener("storage", onStorage);
+  };
+};
+
 /**
 Persists one eJudge account session in Web Storage (default `localStorage`), validates
 hex `SID`/`EJSID` pairs on read, stages snapshots until the app accepts them, and notifies
@@ -112,15 +130,20 @@ export const createWebStorageAccountStore = ({
   storageKey,
   storage = defaultStorage(),
 }: WebStorageAccountStoreOptions): WebStorageAccountStore => {
-  const staged = new WeakMap<UserIdentity, EjudgeAccountSnapshot>();
+  const staged = new WeakMap<
+    UserIdentity,
+    { readonly snapshot: EjudgeAccountSnapshot; readonly version: number | undefined }
+  >();
+  let externalVersion = 0;
 
   return {
+    captureVersion: () => externalVersion,
     load: (instance) => {
       const saved = readStored(storage, storageKey);
       return saved !== undefined && isSameInstance(saved.instance, instance) ? saved : undefined;
     },
-    stage: (snapshot) => {
-      staged.set(snapshot.user, snapshot);
+    stage: (snapshot, version) => {
+      staged.set(snapshot.user, { snapshot, version });
     },
     accept: (user) => {
       const pending = staged.get(user);
@@ -128,9 +151,12 @@ export const createWebStorageAccountStore = ({
         return;
       }
       staged.delete(user);
+      if (pending.version !== undefined && pending.version !== externalVersion) {
+        return;
+      }
       const current = readStored(storage, storageKey);
-      if (current === undefined || !isSamePair(current.pair, pending.pair)) {
-        writeStored(storage, storageKey, pending);
+      if (current === undefined || !isSamePair(current.pair, pending.snapshot.pair)) {
+        writeStored(storage, storageKey, pending.snapshot);
       }
     },
     forget: (snapshot) => {
@@ -148,19 +174,10 @@ export const createWebStorageAccountStore = ({
     clear: () => {
       removeStored(storage, storageKey);
     },
-    subscribeExternalChange: (listener) => {
-      if (typeof globalThis.addEventListener !== "function") {
-        return () => undefined;
-      }
-      const onStorage = (event: StorageEvent): void => {
-        if (event.key === null || event.key === storageKey) {
-          listener();
-        }
-      };
-      globalThis.addEventListener("storage", onStorage);
-      return () => {
-        globalThis.removeEventListener("storage", onStorage);
-      };
-    },
+    subscribeExternalChange: (listener) =>
+      subscribeKeyChanges(storageKey, () => {
+        externalVersion += 1;
+        listener();
+      }),
   };
 };

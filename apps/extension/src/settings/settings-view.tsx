@@ -5,6 +5,7 @@ import { Button, Empty } from "@better-judge/ui";
 
 import { Brand } from "../brand.tsx";
 import { siteName } from "../domain/sites.ts";
+import { PageFooter } from "../page-footer.tsx";
 import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { AccessModeSection } from "./access-mode-section.tsx";
 import { SiteCheckbox } from "./site-checkbox.tsx";
@@ -88,6 +89,15 @@ const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
   const run = useBrowserOperation();
+  const reportRemaining = async (name: string, isRemoved: boolean): Promise<void> => {
+    if (isRemoved) {
+      setNotice("Доступ сохраняется. Проверь общие разрешения в настройках браузера.");
+      setRevision((value) => value + 1);
+      return;
+    }
+    setNotice(`Браузер не дал отозвать доступ к ${name}`);
+    await run(`permissions.remove(${name})`, Promise.reject(new Error("false")));
+  };
   const revoke = async (pattern: string): Promise<void> => {
     setNotice("");
     const name = siteName(pattern);
@@ -108,13 +118,7 @@ const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
       return;
     }
     if (checked.value) {
-      if (removed.value) {
-        setNotice("Доступ сохраняется. Проверь общие разрешения в настройках браузера.");
-        setRevision((value) => value + 1);
-        return;
-      }
-      setNotice(`Браузер не дал отозвать доступ к ${name}`);
-      await run(`permissions.remove(${name})`, Promise.reject(new Error("false")));
+      await reportRemaining(name, removed.value);
       return;
     }
     if (!removed.value) {
@@ -131,7 +135,8 @@ const Settings = () => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sitesHeadingId = useId();
   const { notice, revoke, revision } = useRevoke(headingRef);
-  const snapshot = useSettingsSnapshot(revision);
+  const [changingMode, setChangingMode] = useState(false);
+  const snapshot = useSettingsSnapshot(revision, changingMode);
   const sites = snapshot?.sites;
   const accessState = snapshot?.access ?? defaultAccessModeState();
   return (
@@ -144,7 +149,7 @@ const Settings = () => {
       >
         Настройки
       </h1>
-      <AccessModeSection accessState={accessState} />
+      <AccessModeSection accessState={accessState} onBusyChange={setChangingMode} />
       <section aria-labelledby={sitesHeadingId} className="mt-10">
         <h2 className="m-0 text-title2 font-semibold text-ink" id={sitesHeadingId}>
           Сайты с доступом
@@ -171,6 +176,7 @@ const Settings = () => {
           {notice}
         </p>
       </section>
+      <PageFooter showWelcome />
     </main>
   );
 };

@@ -140,11 +140,18 @@ export const openAppStorage = async (
   await loadItems(local, items, (key) => {
     void refresh(key, true);
   });
-  const save = async (name: string, value: null | string): Promise<void> => {
+  const beginSave = (name: string): { readonly key: string; readonly revision: symbol } => {
     const revision = Symbol();
     const key = APP_PREFIX + name;
     reading.delete(key);
     pending.set(key, revision);
+    if (key.startsWith(`${APP_PREFIX}bj:draft:`)) {
+      writeStatus(key, "unsaved");
+    }
+    return { key, revision };
+  };
+  const save = async (name: string, value: null | string): Promise<void> => {
+    const { key, revision } = beginSave(name);
     try {
       await write(name, value);
     } catch (error) {

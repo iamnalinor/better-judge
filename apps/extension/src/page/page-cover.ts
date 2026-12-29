@@ -57,9 +57,7 @@ const clearLegacyCover = (): void => {
   const { style } = document.documentElement;
   for (const name of ["visibility", "overflow"]) {
     if (
-      (name === "background-color"
-        ? ["rgb(20, 20, 20)", "rgb(250, 250, 248)"].includes(style.backgroundColor)
-        : style.getPropertyValue(name) === "hidden") &&
+      style.getPropertyValue(name) === "hidden" &&
       style.getPropertyPriority(name) === "important"
     ) {
       style.removeProperty(name);

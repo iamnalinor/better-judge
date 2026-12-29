@@ -6,6 +6,7 @@ import { isInsecureUrl } from "@better-judge/transport-ext";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "@better-judge/ui";
 
 import type { ParsedAppAddress } from "../domain/app-address.ts";
+import type { SiteParticipant } from "../domain/filled-login.ts";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { HttpsRequired } from "../permissions/https-required.tsx";
@@ -59,11 +60,11 @@ const noLogin = () => undefined;
 
 export const AppRoot = ({
   parsed,
-  siteUser,
+  siteParticipant,
   takeLogin = noLogin,
 }: {
   readonly parsed: ParsedAppAddress;
-  readonly siteUser?: string;
+  readonly siteParticipant?: SiteParticipant;
   readonly takeLogin?: () => Credentials | undefined;
 }) => {
   if (parsed.kind === "ok") {
@@ -78,7 +79,7 @@ export const AppRoot = ({
       <JudgeScreens
         address={parsed.address}
         takeLogin={takeLogin}
-        {...(siteUser !== undefined && { siteUser })}
+        {...(siteParticipant !== undefined && { siteParticipant })}
       />
     ) : (
       <ConnectedJudge address={parsed.address} />

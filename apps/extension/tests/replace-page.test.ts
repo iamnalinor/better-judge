@@ -310,13 +310,24 @@ test("Back with text that is not saved returns to the app", () => {
   leave();
 });
 
-test("Back uncovers the site when the app does not answer", () => {
-  const { send, onReturn } = open();
+test("Back keeps a live frame open when it does not answer in time, and exits if the frame is gone", () => {
+  const { send, onReturn, leave } = open();
+  const forward = vi.spyOn(history, "forward").mockImplementation(() => undefined);
   send(ready);
   history.replaceState(null, "", "/new-client?contest_id=9");
   globalThis.dispatchEvent(new PopStateEvent("popstate"));
   vi.advanceTimersByTime(1000);
-  expect(onReturn).toHaveBeenCalledOnce();
+  expect(onReturn).not.toHaveBeenCalled();
+  expect(forward).toHaveBeenCalledOnce();
+  leave();
+
+  const second = open();
+  second.send(ready);
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(null);
+  history.replaceState(null, "", "/new-client?contest_id=9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  vi.advanceTimersByTime(1000);
+  expect(second.onReturn).toHaveBeenCalledOnce();
 });
 
 test("navigation during startup wins over the first router write", () => {

@@ -68,9 +68,14 @@ test("the app guards refused content without a panel and copies unrelated failur
     expect(connected).toHaveBeenCalledOnce();
   });
   const draft = "bj:draft:1";
-  sendMessage.mockResolvedValueOnce({ error: "Error: refused" });
+  const slowWrite = Promise.withResolvers<unknown>();
+  sendMessage.mockReturnValueOnce(slowWrite.promise);
   localStorage.setItem(draft, "uploaded");
-  expect(isGuarded()).toBe(false);
+  // User text is guarded immediately while its write is still in flight.
+  expect(isGuarded()).toBe(true);
+  check();
+  expect(respond).toHaveBeenLastCalledWith(false);
+  slowWrite.resolve({ error: "Error: refused" });
   await vi.waitFor(() => {
     expect(isGuarded()).toBe(true);
   });

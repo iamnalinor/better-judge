@@ -167,20 +167,41 @@ test("preserves saved session on network failure, retries, and allows signing in
   });
 });
 
-test("skips restoring saved session when another participant is signed in on the eJudge page", async () => {
+test("skips restoring saved session when another participant or unknown session is on the eJudge page", async () => {
   await installFakeStorage({ [fullKey]: savedSnapshot("alice", "Alice Smith") });
   document.title = "Bob Jones [Contest 7]: Contest status";
   document.body.innerHTML =
     '<link href="/unpriv3.css"><a href="/cgi-bin/new-client?SID=0123456789abcdef&action=2">Status</a>';
-  const siteUser = pageParticipant(document, new URL("https://judge.example/cgi-bin/new-client"));
-  expect(siteUser).toBe("Bob Jones");
+  const siteParticipant = pageParticipant(
+    document,
+    new URL("https://judge.example/cgi-bin/new-client"),
+  );
+  expect(siteParticipant).toEqual({ kind: "display-name", value: "Bob Jones" });
 
-  const { accountRestore, dispose } = createJudgeApp(instance, siteUser);
+  const { accountRestore, dispose } = createJudgeApp(instance, siteParticipant);
   expect(accountRestore.shouldRestore).toBe(false);
   expect(sendRequest).not.toHaveBeenCalled();
   dispose();
 
-  const matching = createJudgeApp(instance, "Alice Smith");
+  // Authenticated page without readable participant header must not restore an arbitrary account.
+  document.title = "Custom Contest Status";
+  const unknownParticipant = pageParticipant(
+    document,
+    new URL("https://judge.example/cgi-bin/new-client"),
+  );
+  expect(unknownParticipant).toEqual({ kind: "authenticated-unknown" });
+  const unknownRestore = createJudgeApp(instance, unknownParticipant);
+  expect(unknownRestore.accountRestore.shouldRestore).toBe(false);
+  unknownRestore.dispose();
+
+  // Explicit login from a sign-in form matches only saved login, never another user's displayName.
+  await installFakeStorage({ [fullKey]: savedSnapshot("bob", "alice") });
+  const loginMismatch = createJudgeApp(instance, { kind: "login", value: "alice" });
+  expect(loginMismatch.accountRestore.shouldRestore).toBe(false);
+  loginMismatch.dispose();
+
+  await installFakeStorage({ [fullKey]: savedSnapshot("alice", "Alice Smith") });
+  const matching = createJudgeApp(instance, { kind: "display-name", value: "Alice Smith" });
   expect(matching.accountRestore.shouldRestore).toBe(true);
   matching.dispose();
 });
@@ -215,7 +236,12 @@ test.each(["Повторить", "Войти заново"])(
   async (button) => {
     const { area, mirror } = await installFakeStorage({ [fullKey]: savedSnapshot() });
     sendRequest.mockRejectedValue(providerError({ kind: "offline", retryable: true }, "offline"));
-    render(<JudgeScreens address={{ instance }} siteUser="Alice Smith" />);
+    render(
+      <JudgeScreens
+        address={{ instance }}
+        siteParticipant={{ kind: "display-name", value: "Alice Smith" }}
+      />,
+    );
     const action = await screen.findByRole("button", { name: button });
     const replacement = savedSnapshot("bob", "Bob Jones");
     await area.local.set({ [fullKey]: replacement });
@@ -253,7 +279,10 @@ test("logout invalidates an outstanding catalog before it can restore a user or 
 test.each(["alice", "bob"])("a newer pair for %s wins over the previous session", async (login) => {
   const { area, mirror } = await installFakeStorage({ [fullKey]: savedSnapshot() });
   sendRequest.mockResolvedValue(jsonResponse({ ok: true, result: { contests: [] } }));
-  const { app, accountRestore, dispose } = createJudgeApp(instance, "alice");
+  const { app, accountRestore, dispose } = createJudgeApp(instance, {
+    kind: "login",
+    value: "alice",
+  });
   await accountRestore.restore(new AbortController().signal);
   const user = app.account?.getUser();
   const next = savedSnapshot(login, login).replace(pair.SID, "aaaaaaaaaaaaaaaa");
@@ -266,5 +295,39 @@ test.each(["alice", "bob"])("a newer pair for %s wins over the previous session"
     expect(app.account?.getUser() === user).toBe(login === "bob");
   });
   expect(area.saved.get(fullKey)).toBe(next);
+  dispose();
+});
+
+test("delayed manual login does not overwrite a newer session written by another tab", async () => {
+  const { area, mirror } = await installFakeStorage();
+  const loginReply = Promise.withResolvers<HttpResponse>();
+  sendRequest.mockImplementation(({ body }) => {
+    const action = body instanceof URLSearchParams ? body.get("action") : "";
+    return action === "login-json"
+      ? loginReply.promise
+      : Promise.resolve(jsonResponse({ ok: true, result: { contests: [] } }));
+  });
+  const { app, dispose } = createJudgeApp(instance, { kind: "login", value: "alice" });
+  const signingIn = app.account?.login({ login: "alice", password: "pw" });
+  const carol = savedSnapshot("carol", "Carol");
+  await area.local.set({ [fullKey]: carol });
+  await waitFor(() => {
+    expect(mirror.getItem(storageKey)).toBe(carol);
+  });
+  loginReply.resolve(
+    jsonResponse({
+      ok: true,
+      result: {
+        user_id: 1,
+        user_login: "alice",
+        user_name: "Alice",
+        SID: pair.SID,
+        EJSID: pair.EJSID,
+      },
+    }),
+  );
+  await expect(signingIn).rejects.toThrow(/superseded/u);
+  expect(area.saved.get(fullKey)).toBe(carol);
+  expect(app.account?.getUser()).toBeUndefined();
   dispose();
 });

@@ -61,17 +61,23 @@ export const useAccessModeActions = (
   accessState: AccessModeState,
   {
     onOutcome,
+    onBusyChange,
     shouldResetOnDeny = false,
   }: {
+    readonly onBusyChange?: (isBusy: boolean) => void;
     readonly onOutcome: (outcome: AccessModeOutcome) => void;
     readonly shouldResetOnDeny?: boolean;
   },
 ) => {
   const run = useBrowserOperation();
   const [busy, setBusy] = useState(false);
+  const updateBusy = (isBusy: boolean) => {
+    setBusy(isBusy);
+    onBusyChange?.(isBusy);
+  };
 
   const applyManual = async (operation: string): Promise<void> => {
-    setBusy(true);
+    updateBusy(true);
     try {
       await run(
         operation,
@@ -81,7 +87,7 @@ export const useAccessModeActions = (
         })(),
       );
     } finally {
-      setBusy(false);
+      updateBusy(false);
     }
   };
 
@@ -89,7 +95,7 @@ export const useAccessModeActions = (
     mode: Exclude<AccessMode, "manual">,
     pending: Promise<AccessDecision>,
   ): Promise<void> => {
-    setBusy(true);
+    updateBusy(true);
     try {
       await run(
         "permissions.request",
@@ -107,7 +113,7 @@ export const useAccessModeActions = (
         })(),
       );
     } finally {
-      setBusy(false);
+      updateBusy(false);
     }
   };
 

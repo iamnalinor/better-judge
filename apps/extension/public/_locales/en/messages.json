@@ -1,6 +1,6 @@
 {
   "extensionDescription": {
-    "message": "Solve problems in modern interface with in-browser compiler",
+    "message": "Solve eJudge problems in a modern interface with an in-browser compiler.",
     "description": "Short description shown in the browser and extension stores."
   }
 }

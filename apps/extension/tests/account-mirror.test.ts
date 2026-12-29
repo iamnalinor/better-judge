@@ -53,3 +53,29 @@ test.each([true, false])(
     globalThis.removeEventListener("storage", event);
   },
 );
+
+test("a pure write failure keeps the accepted session in memory while a conflict syncs to disk", async () => {
+  const local = createMemoryStorage();
+  const report = vi.fn();
+  const name = "bj:account:test";
+  await installAccountMirror(local, name, report);
+  const storage = accountMirror(local);
+  const event = vi.fn();
+  globalThis.addEventListener("storage", event);
+
+  send.mockRejectedValueOnce(new Error("quota"));
+  storage.setItem(name, "alice-session");
+  await vi.waitFor(() => {
+    expect(report).toHaveBeenCalledWith("Не удалось сохранить сессию eJudge");
+  });
+  expect(storage.getItem(name)).toBe("alice-session");
+  expect(event).not.toHaveBeenCalled();
+
+  send.mockResolvedValueOnce({ ok: false, reason: "conflict", account: "carol-session" });
+  storage.setItem(name, "alice-retry");
+  await vi.waitFor(() => {
+    expect(event).toHaveBeenCalledOnce();
+  });
+  expect(storage.getItem(name)).toBe("carol-session");
+  globalThis.removeEventListener("storage", event);
+});

@@ -1,5 +1,7 @@
 import { redactDiagnosticSecrets } from "@better-judge/contract";
 
+import type { SiteParticipant } from "../domain/filled-login.ts";
+
 import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import {
   CONTEST_SOLUTIONS,
@@ -108,19 +110,21 @@ const participantFromHeader = (text: string, contest: string): string | undefine
   return name === "" ? undefined : name;
 };
 
-/** Participant name or login shown on an already signed-in eJudge page. */
+/** Participant identity shown on an already signed-in eJudge page, or authenticated-unknown if unreadable. */
 export const pageParticipant = (
   page: Document,
   url = new URL(location.href),
-): string | undefined => {
+): SiteParticipant | undefined => {
   if (hasLoginForm(page, 'input[type="hidden"][name="contest_id"]') || !hasJudgeMarkup(page, url)) {
     return undefined;
   }
   const contest = contestName(page);
   const phrase = page.querySelector(".main_phrase")?.textContent ?? "";
-  return (
-    participantFromHeader(phrase, contest) ?? participantFromHeader(originalTitle(page), contest)
-  );
+  const name =
+    participantFromHeader(phrase, contest) ?? participantFromHeader(originalTitle(page), contest);
+  return name === undefined
+    ? { kind: "authenticated-unknown" }
+    : { kind: "display-name", value: name };
 };
 
 /** Null means malformed or contradictory evidence, undefined means no number is visible. */

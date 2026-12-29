@@ -7,7 +7,7 @@ export const AutoOpenToggle = ({ pattern }: { readonly pattern: string }) => {
   const snapshot = useSettingsSnapshot();
   const found = snapshot?.sites.find((site) => site.pattern === pattern);
   const fallback =
-    snapshot === undefined ? undefined : isAutoOpenEnabled(pattern, snapshot.access.effectiveMode);
+    snapshot === undefined ? undefined : isAutoOpenEnabled(snapshot.access.effectiveMode);
   const isOn = found === undefined ? fallback : found.isAutoOpen;
   return (
     <label className="-my-2 flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">

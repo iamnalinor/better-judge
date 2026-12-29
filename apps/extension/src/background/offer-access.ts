@@ -1,7 +1,7 @@
 import { ALL_SITES_PATTERN } from "../domain/access-mode.ts";
 
-/** A participant page of eJudge on any server. */
-const PARTICIPANT_PAGES = "https://*/*/new-client*";
+/** A participant page of eJudge on any server (including root /new-client and /cgi-bin/new-client). */
+export const OFFER_PARTICIPANT_PATTERN = "https://*/*new-client*";
 
 export type OfferApi = {
   readonly permissions: {
@@ -36,7 +36,7 @@ export const offerAccess = ({ permissions, tabs }: OfferApi): void => {
         if ((await permissions.contains?.({ origins: [ALL_SITES_PATTERN] })) === true) {
           return;
         }
-        await permissions.addHostAccessRequest?.({ pattern: PARTICIPANT_PAGES, tabId });
+        await permissions.addHostAccessRequest?.({ pattern: OFFER_PARTICIPANT_PATTERN, tabId });
       } catch {
         // Usual for a site that already has access, for a tab that has closed and for quick reloads.
       }

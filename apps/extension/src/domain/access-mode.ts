@@ -38,13 +38,6 @@ export const readStoredAccessMode = async ({
 export const readAccessMode = async (api: SettingsStorage): Promise<AccessMode> =>
   (await readStoredAccessMode(api)) ?? "manual";
 
-export const saveAccessMode = async (
-  { storage }: SettingsStorage,
-  mode: AccessMode,
-): Promise<void> => {
-  await storage.local.set({ [ACCESS_MODE_KEY]: mode });
-};
-
 export const readAllSitesOrigins = async ({ storage }: SettingsStorage): Promise<string[]> => {
   const items = await storage.local.get(ALL_SITES_ORIGINS_KEY);
   const stored = items[ALL_SITES_ORIGINS_KEY];
@@ -56,6 +49,17 @@ export const saveAllSitesOrigins = async (
   origins: readonly string[],
 ): Promise<void> => {
   await storage.local.set({ [ALL_SITES_ORIGINS_KEY]: webPatterns(origins) });
+};
+
+/** Writes the global mode and its companion origins together so they cannot diverge on failure. */
+export const saveAccessModeState = async (
+  { storage }: SettingsStorage,
+  { mode, origins }: { readonly mode: AccessMode; readonly origins?: readonly string[] },
+): Promise<void> => {
+  await storage.local.set({
+    [ACCESS_MODE_KEY]: mode,
+    ...(origins !== undefined && { [ALL_SITES_ORIGINS_KEY]: webPatterns(origins) }),
+  });
 };
 
 type PermissionsContainsApi = {

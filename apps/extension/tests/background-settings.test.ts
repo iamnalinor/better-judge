@@ -209,13 +209,56 @@ test("failed registration cannot block revocation and neither write channel can 
     url: api.runtime.getURL("/app.html?server=https://judge.example/cgi-bin/new-client"),
   };
   expect(await send(api, { type: "account-write", previous: null, value: "private" }, app)).toEqual(
-    [[false]],
+    [[{ ok: false, reason: "denied" }]],
   );
   expect(await send(api, { type: "account-read" }, { url: TAB.url })).toBe("ignored");
   expect(await send(api, { type: "app-write", writer: "a", name, value: "private" }, app)).toEqual([
     [{ error: expect.any(String) as unknown }],
   ]);
   expect(local.has(`app:${name}`)).toBe(false);
+});
+
+test("malformed account keys are pruned without blocking revocation of valid server sessions", async () => {
+  const { api, origins, local } = start([PATTERN]);
+  const brokenKey = 'app:bj:account:["file:///tmp","/new-client"]';
+  const revokedKey = 'app:bj:account:["https://judge.example","/cgi-bin/new-client"]';
+  local.set(brokenKey, { iv: [], data: [] });
+  local.set(revokedKey, { iv: [], data: [] });
+  origins.clear();
+  api.permissions.onRemoved.emit({ origins: [PATTERN] });
+  await settle();
+  expect(local.has(brokenKey)).toBe(false);
+  expect(local.has(revokedKey)).toBe(false);
+});
+
+test("broad permission grant records co-granted localhost immediately and completes pending HTTPS intents", async () => {
+  const host = "http://localhost/*";
+  const { api, injected, local, origins, scripts, tabs } = start([]);
+  tabs.push(TAB);
+  await settle();
+  await saveIntent(api, intent);
+  origins.add("https://*/*");
+  origins.add(host);
+  api.permissions.onAdded.emit({ origins: ["https://*/*", host] });
+  await settle();
+  expect(local.get("all-sites-origins")).toEqual([host, "https://*/*"]);
+  const matches = [...scripts.values()].flatMap((script) => script.matches);
+  expect(matches).not.toContain(host);
+  expect(matches).toContain("http://localhost/new-client");
+  expect(injected.some(({ script }) => script === "replace")).toBe(true);
+});
+
+test("first sign-in enables site auto-open in offer mode too unless explicitly disabled", async () => {
+  const { api, local } = start(["https://*/*"]);
+  vi.spyOn(api.permissions, "contains").mockResolvedValue(true);
+  await send(
+    api,
+    { type: "access-mode", mode: "offer", addedOrigins: ["https://*/*"] },
+    { url: api.runtime.getURL("/welcome.html") },
+  );
+  const app = { url: api.runtime.getURL("/app.html") };
+  expect(await send(api, { type: "first-sign-in", pattern: PATTERN }, app)).toEqual([[true]]);
+  expect(local.get("auto-open")).toEqual({ [PATTERN]: true });
 });
 
 test.each([true, false])(

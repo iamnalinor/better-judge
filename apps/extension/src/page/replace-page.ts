@@ -192,9 +192,12 @@ export const replacePage = ({
   onReady,
 }: Options): (() => void) => {
   document.querySelector(BANNER_TAG)?.remove();
-  const routes = startHistory(src, cover, lifetime);
-  let isExplicit = false;
   const { frame, host } = createFrame(src);
+  const routes = startHistory(src, cover, {
+    isFrameAlive: () => host.isConnected && frame.isConnected && frame.contentWindow !== null,
+    ...(lifetime !== undefined && { lifetime }),
+  });
+  let isExplicit = false;
   const leave = (): void => {
     if (cover.signal.aborted) {
       return;

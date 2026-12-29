@@ -11,9 +11,24 @@ type Props = {
   readonly state: DemoState;
 };
 
-/** The icon of the extension in the toolbar of the browser. It is a button only in the manual mode. */
+/** The icon of the extension in the toolbar of the browser. Opens the popup in manual mode or returns to eJudge when open. */
 const ToolbarIcon = ({ mode, onState, state }: Props) => {
-  if (mode !== "manual" || state === "open") {
+  if (state === "open") {
+    return (
+      <button
+        aria-label="Вернуться на сайт через значок Better Judge"
+        className="wd-ext"
+        onClick={() => {
+          onState("rest");
+        }}
+        title="Вернуться на сайт через значок расширения"
+        type="button"
+      >
+        <DemoMark size={20} />
+      </button>
+    );
+  }
+  if (mode !== "manual") {
     return (
       <span aria-hidden="true" className="wd-ext">
         <DemoMark size={20} />
@@ -122,11 +137,7 @@ export const DemoWindow = ({ mode, onState, state }: Props) => (
       )}
       <DemoJudge />
       <div className="wd-new" inert={state !== "open"}>
-        <DemoApp
-          onBack={() => {
-            onState("rest");
-          }}
-        />
+        <DemoApp />
       </div>
       <i aria-hidden="true" className="wd-ring" />
     </div>

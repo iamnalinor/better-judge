@@ -69,7 +69,7 @@ type AppFrame = {
 };
 
 /** Text that is not saved keeps the app open, as the browser's own question would. */
-const createExit = (onExit: () => void, signal: AbortSignal) => {
+const createExit = (onExit: () => void, signal: AbortSignal, isFrameAlive: () => boolean) => {
   let deadline: ReturnType<typeof setTimeout> | undefined;
   const stay = (): void => {
     clearTimeout(deadline);
@@ -83,7 +83,15 @@ const createExit = (onExit: () => void, signal: AbortSignal) => {
         onExit();
         return;
       }
-      deadline ??= setTimeout(onExit, ANSWER_MS);
+      deadline ??= setTimeout(() => {
+        deadline = undefined;
+        // Keep the editor open while its frame is still alive; only exit if the frame is gone.
+        if (isFrameAlive()) {
+          history.forward();
+        } else {
+          onExit();
+        }
+      }, ANSWER_MS);
       app.askToLeave();
     },
     answer: (isSaved: boolean): void => {
@@ -103,7 +111,10 @@ const createExit = (onExit: () => void, signal: AbortSignal) => {
 export const startHistory = (
   src: string,
   { signal, restore: onExit }: PageCover,
-  lifetime?: AbortSignal,
+  {
+    isFrameAlive,
+    lifetime,
+  }: { readonly isFrameAlive: () => boolean; readonly lifetime?: AbortSignal },
 ) => {
   const opening = crypto.randomUUID();
   const path = location.pathname.replace(/\/new-register(\.cgi)?$/u, "/new-client$1");
@@ -111,7 +122,7 @@ export const startHistory = (
   let last = initialRoute(new URL(src));
   let pending: string | undefined;
   let app: AppFrame | undefined;
-  const exit = createExit(onExit, signal);
+  const exit = createExit(onExit, signal, isFrameAlive);
   writeRoute(history, path + last, { opening, isInitial: true });
   let length = history.length;
   const isOwned = (): boolean => {

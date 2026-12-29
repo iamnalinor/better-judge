@@ -197,7 +197,7 @@ test("global auto applies to individual and banner-only hosts and explains cover
   for (const host of ["judge.example", "other.example", "off.example", "contest.solutions"]) {
     expect(
       await screen.findByRole("checkbox", { name: `Открывать автоматически контесты на ${host}` }),
-    ).toHaveProperty("checked", ["judge.example", "other.example"].includes(host));
+    ).toHaveProperty("checked", host !== "off.example");
   }
   expect(screen.queryByRole("button", { name: /Отозвать/u })).toBeNull();
   expect(screen.getAllByText(/Действует общий доступ/u)).toHaveLength(4);
@@ -265,4 +265,64 @@ test("switching to manual revokes broad access without a success notice and repo
   await user.click(manual);
   expect(sendMessage).toHaveBeenCalledWith({ type: "access-mode", mode: "manual" });
   expect(screen.queryByText(/отозван|сохранён/u)).toBeNull();
+});
+
+test("settings footer groups privacy and welcome links below the sites", () => {
+  render(<SettingsView />);
+  const footer = document.querySelector("footer");
+  expect(screen.getByRole("link", { name: "Политика конфиденциальности" }).closest("footer")).toBe(
+    footer,
+  );
+  expect(
+    screen.getByRole("link", { name: "Открыть приветственную страницу" }).closest("footer"),
+  ).toBe(footer);
+  expect(footer).toBeTruthy();
+});
+
+test("temporary localhost grants never appear while a mode change is being saved", async () => {
+  const user = userEvent.setup();
+  const saved = Promise.withResolvers<boolean>();
+  sendMessage.mockReturnValueOnce(saved.promise);
+  render(<SettingsView />);
+  await screen.findByText("judge.example");
+  await user.click(screen.getByRole("radio", { name: /Открывать на любом eJudge/u }));
+  contains.mockResolvedValue(true);
+  getAll.mockResolvedValue({
+    origins: ["https://judge.example/*", "http://localhost/*", "https://*/*"],
+  });
+  await act(async () => {
+    addListener.mock.calls[0]?.[0]?.({ "access-mode": {} });
+    await Promise.resolve();
+  });
+  expect(screen.queryByText("http://localhost")).toBeNull();
+  get.mockResolvedValue({ "access-mode": "auto", "all-sites-origins": ["http://localhost/*"] });
+  await act(async () => {
+    saved.resolve(true);
+    await saved.promise;
+  });
+  expect(screen.queryByText("http://localhost")).toBeNull();
+  expect(screen.getByRole("checkbox", { name: /Открывать автоматически/u })).toHaveProperty(
+    "checked",
+    true,
+  );
+});
+
+test("desynced broad permission in manual mode offers an actionable revoke button", async () => {
+  const user = userEvent.setup();
+  let isBroad = true;
+  contains.mockImplementation(({ origins }: { origins: string[] }) =>
+    Promise.resolve(origins.includes("https://*/*") ? isBroad : true),
+  );
+  getAll.mockResolvedValue({ origins: ["https://*/*", "https://judge.example/*"] });
+  get.mockResolvedValue({ "access-mode": "manual" });
+  remove.mockImplementation(() => {
+    isBroad = false;
+    return Promise.resolve(true);
+  });
+  sendMessage.mockResolvedValue(true);
+  render(<SettingsView />);
+  const revokeAll = await screen.findByRole("button", { name: "Отозвать общий доступ" });
+  await user.click(revokeAll);
+  expect(remove).toHaveBeenCalledWith({ origins: ["https://*/*"] });
+  expect(sendMessage).toHaveBeenCalledWith({ type: "access-mode", mode: "manual" });
 });

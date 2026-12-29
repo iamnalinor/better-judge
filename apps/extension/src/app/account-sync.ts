@@ -2,6 +2,7 @@ import type { InstanceRef, UserIdentity } from "@better-judge/contract";
 import type { WebStorageAccountStore } from "@better-judge/provider-ejudge";
 import type { ContestApp } from "@better-judge/ui";
 
+import type { SiteParticipant } from "../domain/filled-login.ts";
 import type { AccountRestore } from "./restore-gate.tsx";
 
 const normalizeName = (value: string): string =>
@@ -9,17 +10,22 @@ const normalizeName = (value: string): string =>
 
 const isSameParticipant = (
   user: Pick<UserIdentity, "displayName" | "login">,
-  siteUser: string | undefined,
+  siteParticipant: SiteParticipant | undefined,
 ): boolean => {
-  if (siteUser === undefined) {
+  if (siteParticipant === undefined) {
     return true;
   }
-  const expected = normalizeName(siteUser);
-  return (
-    expected === "" ||
-    normalizeName(user.login) === expected ||
-    normalizeName(user.displayName) === expected
-  );
+  if (siteParticipant.kind === "authenticated-unknown") {
+    return false;
+  }
+  const expected = normalizeName(siteParticipant.value);
+  if (expected === "") {
+    return false;
+  }
+  if (siteParticipant.kind === "login") {
+    return normalizeName(user.login) === expected;
+  }
+  return normalizeName(user.login) === expected || normalizeName(user.displayName) === expected;
 };
 
 const ignoreSyncRejection = async (task: Promise<unknown> | undefined): Promise<void> => {
@@ -34,16 +40,16 @@ export const bindAccountStorage = ({
   app,
   instance,
   saved,
-  siteUser,
+  siteParticipant,
 }: {
   readonly app: ContestApp;
   readonly instance: InstanceRef;
   readonly saved: WebStorageAccountStore;
-  readonly siteUser: string | undefined;
+  readonly siteParticipant: SiteParticipant | undefined;
 }) => {
   const eligible = () => {
     const snapshot = saved.load(instance);
-    return snapshot !== undefined && isSameParticipant(snapshot.user, siteUser)
+    return snapshot !== undefined && isSameParticipant(snapshot.user, siteParticipant)
       ? snapshot
       : undefined;
   };

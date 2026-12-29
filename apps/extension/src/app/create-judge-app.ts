@@ -7,6 +7,7 @@ import { createRunner } from "@better-judge/runner";
 import { createExtTransport } from "@better-judge/transport-ext";
 import { type ContestApp, createContestApp } from "@better-judge/ui";
 
+import type { SiteParticipant } from "../domain/filled-login.ts";
 import type { AccountRestore } from "./restore-gate.tsx";
 
 import { accountStorageKey } from "../domain/app-keys.ts";
@@ -17,7 +18,7 @@ import { accountMirror, refreshAccount } from "../storage/account-mirror.ts";
 import { bindAccountStorage } from "./account-sync.ts";
 import { reportAppFailure } from "./diagnostics.tsx";
 import { extensionApi, isEmbedded } from "./embedding.ts";
-import { onFirstSignIn } from "./first-sign-in.ts";
+import { onFirstAuthenticatedUser } from "./first-sign-in.ts";
 import { passwordOffers } from "./password-offer.ts";
 
 /** Set by `wxt.config.ts`, and only in the test build. */
@@ -39,14 +40,32 @@ const checkedSnapshots = (
     await refreshAccount(localStorage);
     return JSON.stringify(snapshot) === JSON.stringify(saved.load(instance));
   },
+  isVersionCurrent: async (version: number) => {
+    await refreshAccount(localStorage);
+    return saved.captureVersion() === version;
+  },
 });
+
+const recordSignInFor = (instance: InstanceRef): (() => void) => {
+  const send = async (): Promise<void> => {
+    try {
+      await askBackground({ type: "first-sign-in", pattern: hostPattern(instance) });
+      reportAppFailure("first-sign-in");
+    } catch (error) {
+      reportAppFailure("first-sign-in", diagnostic("first-sign-in", error));
+    }
+  };
+  return () => {
+    void send();
+  };
+};
 
 /**
 The background persists encrypted sessions. Only this app document holds its private mirror.
 */
 export const createJudgeApp = (
   instance: InstanceRef,
-  siteUser?: string,
+  siteParticipant?: SiteParticipant,
 ): {
   readonly accountRestore: AccountRestore;
   readonly app: ContestApp;
@@ -95,18 +114,13 @@ export const createJudgeApp = (
     instance,
     runner,
   });
-  const { accountRestore, unbindStorage } = bindAccountStorage({ app, instance, saved, siteUser });
-  const recordSignIn = async (): Promise<void> => {
-    try {
-      await askBackground({ type: "first-sign-in", pattern: hostPattern(instance) });
-      reportAppFailure("first-sign-in");
-    } catch (error) {
-      reportAppFailure("first-sign-in", diagnostic("first-sign-in", error));
-    }
-  };
-  onFirstSignIn(app, () => {
-    void recordSignIn();
+  const { accountRestore, unbindStorage } = bindAccountStorage({
+    app,
+    instance,
+    saved,
+    siteParticipant,
   });
+  onFirstAuthenticatedUser(app, recordSignInFor(instance));
   const course: CoursePages = {
     stream: hse.matches(instance) ? hse.stream({ instance, transport }) : undefined,
     subscribe: hse.subscribe,

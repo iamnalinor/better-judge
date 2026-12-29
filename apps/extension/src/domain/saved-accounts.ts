@@ -1,5 +1,5 @@
 import { ACCOUNT_KEY_PREFIX, APP_PREFIX } from "./app-keys.ts";
-import { hostPattern } from "./judge-address.ts";
+import { hostPattern, isJudgeServer } from "./judge-address.ts";
 
 const FULL_PREFIX = APP_PREFIX + ACCOUNT_KEY_PREFIX;
 
@@ -12,12 +12,19 @@ type AccountStorage = {
   };
 };
 
-const originOfKey = (key: string): string | undefined => {
+const patternOfKey = (key: string): string | undefined => {
   try {
     const parsed: unknown = JSON.parse(key.slice(FULL_PREFIX.length));
-    if (Array.isArray(parsed) && typeof parsed[0] === "string") {
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 2 &&
+      typeof parsed[0] === "string" &&
+      typeof parsed[1] === "string"
+    ) {
       const url = URL.parse(parsed[0]);
-      return url?.origin;
+      if (url !== null && isJudgeServer(url)) {
+        return hostPattern({ origin: url.origin });
+      }
     }
   } catch {
     // Malformed key: drop it when pruning revoked origins.
@@ -32,17 +39,18 @@ export const forgetSavedAccounts = async (
 ): Promise<void> => {
   const all = await storage.local.get(null);
   const accountKeys = Object.keys(all).filter((key) => key.startsWith(FULL_PREFIX));
-  const checks = await Promise.all(
+  const checks = await Promise.allSettled(
     accountKeys.map(async (key) => {
-      const origin = originOfKey(key);
-      const isKept =
-        typeof all[key] !== "string" &&
-        origin !== undefined &&
-        (await isAllowed(hostPattern({ origin })));
-      return isKept ? undefined : key;
+      const pattern = patternOfKey(key);
+      if (pattern === undefined || typeof all[key] === "string") {
+        return key;
+      }
+      return (await isAllowed(pattern)) ? undefined : key;
     }),
   );
-  const removable = checks.filter((key): key is string => key !== undefined);
+  const removable = checks.flatMap((result) =>
+    result.status === "fulfilled" && result.value !== undefined ? result.value : [],
+  );
   if (removable.length > 0) {
     await storage.local.remove(removable);
   }

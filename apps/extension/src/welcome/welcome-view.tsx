@@ -7,13 +7,12 @@ import type { AccessMode } from "../domain/access-mode.ts";
 import type { AccessModeState } from "../settings/use-sites.ts";
 
 import { Brand } from "../brand.tsx";
+import { PageFooter } from "../page-footer.tsx";
 import { BrowserOperations } from "../permissions/browser-operations.tsx";
 import { requestHostAccess } from "../permissions/request-access.ts";
 import { DoneView } from "./done-view.tsx";
 import { ModeCards } from "./mode-cards.tsx";
 import { useAccessModeActions, useAccessModeState } from "./use-access-mode.ts";
-
-const PRIVACY_URL = "https://github.com/iamnalinor/better-judge/blob/main/docs/privacy.md";
 
 const BROAD_ACCESS_HINT =
   "Браузер запросит доступ ко всем сайтам, чтобы расширение могло определять страницы eJudge автоматически.";
@@ -26,6 +25,7 @@ const MODE_HINT: Record<AccessMode, string> = {
 
 const DENIED_NOTE =
   "Браузер не выдал доступ ко всем сайтам — сейчас действует режим «Вручную». Можно повторить или поменять выбор в настройках.";
+const REMOVE_FAILED_NOTE = "Браузер не дал отозвать доступ ко всем сайтам.";
 
 const WelcomeHeader = () => (
   <>
@@ -40,19 +40,6 @@ const WelcomeHeader = () => (
   </>
 );
 
-const WelcomeFooter = () => (
-  <footer className="mt-10 text-center text-caption text-muted">
-    <a
-      className="underline decoration-rule2 underline-offset-4 hover:text-ink focus-visible:text-ink"
-      href={PRIVACY_URL}
-      rel="noopener noreferrer"
-      target="_blank"
-    >
-      Политика конфиденциальности
-    </a>
-  </footer>
-);
-
 const ContinueButton = ({
   accessState,
   actions: { applyBroad, applyManual, busy },
@@ -61,11 +48,12 @@ const ContinueButton = ({
   readonly accessState: AccessModeState;
   readonly actions: ReturnType<typeof useAccessModeActions>;
   readonly selected: AccessMode;
-}) =>
-  selected === "manual" ? (
+}) => {
+  const isDisabled = busy || !accessState.isLoaded;
+  return selected === "manual" ? (
     <Button
       className="h-[46px] flex-none rounded-lg px-5 text-body"
-      disabled={busy}
+      disabled={isDisabled}
       onClick={async () => {
         await applyManual("storage.local.set access-mode");
       }}
@@ -76,7 +64,7 @@ const ContinueButton = ({
   ) : (
     <Button
       className="h-[46px] flex-none rounded-lg px-5 text-body"
-      disabled={busy}
+      disabled={isDisabled}
       onClick={async () => {
         const decision = requestHostAccess(browser, accessState.allSiteOrigins);
         await applyBroad(selected, decision);
@@ -86,16 +74,29 @@ const ContinueButton = ({
       Продолжить
     </Button>
   );
+};
+
+type WelcomeStatus =
+  | { readonly kind: "denied" }
+  | { readonly kind: "done"; readonly mode: AccessMode }
+  | { readonly kind: "idle" }
+  | { readonly kind: "remove-failed" };
+
+const welcomeStatusText = (status: WelcomeStatus, selected: AccessMode): string => {
+  if (status.kind === "denied") {
+    return DENIED_NOTE;
+  }
+  if (status.kind === "remove-failed") {
+    return REMOVE_FAILED_NOTE;
+  }
+  return MODE_HINT[selected];
+};
 
 const WelcomeContent = () => {
   const headingId = useId();
   const accessState = useAccessModeState();
   const [choice, setChoice] = useState<AccessMode>();
-  const [status, setStatus] = useState<
-    | { readonly kind: "denied" }
-    | { readonly kind: "done"; readonly mode: AccessMode }
-    | { readonly kind: "idle" }
-  >({ kind: "idle" });
+  const [status, setStatus] = useState<WelcomeStatus>({ kind: "idle" });
 
   const selected: AccessMode =
     choice ?? (accessState.hasStoredChoice ? accessState.effectiveMode : "offer");
@@ -109,6 +110,8 @@ const WelcomeContent = () => {
         setStatus({ kind: "denied" });
       } else if (outcome.isRemoved) {
         setStatus({ kind: "done", mode: "manual" });
+      } else {
+        setStatus({ kind: "remove-failed" });
       }
     },
   });
@@ -124,6 +127,8 @@ const WelcomeContent = () => {
     );
   }
 
+  const statusText = welcomeStatusText(status, selected);
+
   return (
     <div className="min-h-dvh bg-paper text-ink">
       <main className="@container mx-auto w-full max-w-[960px] px-5 py-8 min-[600px]:px-8 min-[600px]:pt-12 min-[600px]:pb-10">
@@ -135,7 +140,7 @@ const WelcomeContent = () => {
           Как открывать контесты?
         </h2>
         <ModeCards
-          disabled={busy}
+          disabled={busy || !accessState.isLoaded}
           labelledBy={headingId}
           name="welcome-access-mode"
           onChange={(mode) => {
@@ -151,10 +156,10 @@ const WelcomeContent = () => {
             selected={selected}
           />
           <p className="m-0 max-w-[600px] text-footnote text-pretty text-muted" role="status">
-            {status.kind === "denied" ? DENIED_NOTE : MODE_HINT[selected]}
+            {statusText}
           </p>
         </div>
-        <WelcomeFooter />
+        <PageFooter />
       </main>
     </div>
   );

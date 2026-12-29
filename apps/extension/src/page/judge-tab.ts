@@ -174,8 +174,8 @@ const currentHandover = (filled?: LoginHandover): LoginHandover | undefined => {
   if (filled !== undefined) {
     return filled;
   }
-  const siteUser = pageParticipant(document, new URL(location.href));
-  return siteUser === undefined ? undefined : { siteUser };
+  const participant = pageParticipant(document, new URL(location.href));
+  return participant === undefined ? undefined : { participant };
 };
 
 export const replaceWithApp = (

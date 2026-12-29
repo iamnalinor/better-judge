@@ -7,6 +7,8 @@ import { createRoot } from "react-dom/client";
 
 import type { Credentials } from "@better-judge/contract";
 
+import type { SiteParticipant } from "../../domain/filled-login.ts";
+
 import { AppRoot, ForeignPage } from "../../app/app-root.tsx";
 import { reportAppFailure } from "../../app/diagnostics.tsx";
 import {
@@ -109,7 +111,11 @@ const installStorage = async (): Promise<void> => {
 };
 
 const readEmbeddedHandover = async (): Promise<
-  false | { readonly siteUser?: string; readonly takeLogin: () => Credentials | undefined }
+  | false
+  | {
+      readonly siteParticipant?: SiteParticipant;
+      readonly takeLogin: () => Credentials | undefined;
+    }
 > => {
   if (!isEmbedded) {
     return { takeLogin: createOnce<Credentials>() };
@@ -124,9 +130,15 @@ const readEmbeddedHandover = async (): Promise<
   if (handover === true) {
     return { takeLogin: createOnce<Credentials>() };
   }
-  return "password" in handover
-    ? { siteUser: handover.login, takeLogin: createOnce(handover) }
-    : { siteUser: handover.siteUser, takeLogin: createOnce<Credentials>() };
+  if ("password" in handover) {
+    return {
+      ...(handover.login.trim() !== "" && {
+        siteParticipant: { kind: "login", value: handover.login },
+      }),
+      takeLogin: createOnce(handover),
+    };
+  }
+  return { siteParticipant: handover.participant, takeLogin: createOnce<Credentials>() };
 };
 
 const start = async (): Promise<void> => {
@@ -151,7 +163,9 @@ const start = async (): Promise<void> => {
       <AppRoot
         parsed={parsed}
         takeLogin={handover.takeLogin}
-        {...(handover.siteUser !== undefined && { siteUser: handover.siteUser })}
+        {...(handover.siteParticipant !== undefined && {
+          siteParticipant: handover.siteParticipant,
+        })}
       />
     </StrictMode>,
   );

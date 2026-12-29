@@ -93,8 +93,8 @@ test.each([true, false])(
     expect(saved.get(`app:${key}`)).toBe("other B");
     expect(otherReport).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
-    expect(otherGuard).not.toHaveBeenCalled();
-    expect(onUnsaved.mock.calls).toEqual(accepted ? [] : [[true]]);
+    expect(otherGuard.mock.calls).toEqual([[true], [false]]);
+    expect(onUnsaved.mock.calls).toEqual(accepted ? [[true], [false]] : [[true]]);
     expect(first.getItem(key)).toBe(accepted ? "other B" : "upload A");
   },
 );
@@ -256,14 +256,14 @@ test("groups one cause across operations without hiding read failures", async ()
   );
 });
 
-test("only refused edits guard the document until every draft and test is saved", async () => {
+test("in-flight and refused edits guard the document until every draft and test is saved", async () => {
   const { open, report, onUnsaved, writes } = createLocal();
   const storage = await open();
   const draft = "bj:draft:1";
   const tests = `${draft}:tests`;
   storage.setItem(draft, "a");
   storage.setItem(tests, "b");
-  expect(onUnsaved).not.toHaveBeenCalled();
+  expect(onUnsaved.mock.calls).toEqual([[true]]);
   writes[0]?.reject(new Error("quota"));
   writes[1]?.reject(new Error("quota"));
   await settle();

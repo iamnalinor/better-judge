@@ -1,12 +1,13 @@
-import "./done.css";
-
 import { useEffect, useRef, useState } from "react";
+
+import "./done.css";
 
 import { Button } from "@better-judge/ui";
 
 import type { AccessMode } from "../domain/access-mode.ts";
 
 import { Brand } from "../brand.tsx";
+import { PageFooter } from "../page-footer.tsx";
 import { DemoWindow } from "./demo-window.tsx";
 import { type DemoState, DONE_TEXT } from "./done-text.ts";
 
@@ -142,6 +143,7 @@ export const DoneView = ({ mode, onBack }: DoneProps) => {
         <div className="mt-3 flex items-center justify-end empty:hidden">
           <Actions mode={mode} onState={act} state={state} />
         </div>
+        <PageFooter />
       </main>
     </div>
   );
