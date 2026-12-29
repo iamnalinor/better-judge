@@ -28,6 +28,7 @@
     "packages/ui": {
       "entry": [
         "src/index.ts",
+        "src/english.ts",
         "src/brand.ts",
         "src/brand-mark.ts",
         "src/not-found.ts",

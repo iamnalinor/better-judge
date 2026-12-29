@@ -1,4 +1,11 @@
-import type { LocalTest, LocalTestResult, RunJob, Runner, RunReport } from "@better-judge/contract";
+import {
+  type LocalTest,
+  type LocalTestResult,
+  providerError,
+  type RunJob,
+  type Runner,
+  type RunReport,
+} from "@better-judge/contract";
 
 import { type DevLocalRunMode, type DevTweaksStore, sleepAbortable } from "./dev-tweaks.ts";
 
@@ -94,7 +101,9 @@ export const createDevRunner = (store: DevTweaksStore): Runner => ({
       throw new Error("GET /bj/runner/clang.wasm — net::ERR_CONNECTION_TIMED_OUT");
     }
     if (mode === "off") {
-      throw new Error("Локальный раннер отключён");
+      throw providerError({ kind: "protocol", retryable: true }, undefined, {
+        notice: "runnerDisabled",
+      });
     }
     const compileOptions = buildCompileOptionsEcho(job);
     if (mode === "ce") {

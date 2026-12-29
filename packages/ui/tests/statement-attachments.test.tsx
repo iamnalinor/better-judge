@@ -176,12 +176,15 @@ describe("statement attachments", () => {
   });
 });
 
-it("renders inline and separate samples as copyable cards without duplicates", () => {
+it.each([
+  ["Input", "Output"],
+  ["Входные данные", "Результат работы"],
+])("renders %s and separate samples as copyable cards without duplicates", (input, output) => {
   render(
     <StatementBody
       statement={{
         format: "html",
-        body: ("<h4>Input</h4><pre>1 2</pre><h4>Output</h4><pre>3</pre>" +
+        body: (`<h4>${input}</h4><pre>1 2</pre><h4>${output}</h4><pre>3</pre>` +
           "<p>Пояснение к примеру.</p><pre>Обычный блок кода</pre>") as SanitizedHtml,
         samples: [
           { input: "1 2", expected: "3" },
@@ -215,7 +218,7 @@ describe("statement rendering", () => {
     );
     const load = vi.fn((file: string) => Promise.resolve(new Blob([file])));
     const urls = stubObjectUrls();
-    const cleanup = bindHtmlContainerAttachments(container, load, TEST_INSTANCE);
+    const cleanup = bindHtmlContainerAttachments(container, load, { instance: TEST_INSTANCE });
     try {
       expect(load.mock.calls.map(([file]) => file)).toEqual(["plot 1.png", "test.zip"]);
       await vi.waitFor(() => {

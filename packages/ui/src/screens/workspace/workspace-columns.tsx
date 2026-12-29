@@ -12,6 +12,7 @@ import type { LangCompileOptionsConfig } from "./lang-picker.tsx";
 import type { WorkspaceModel } from "./use-workspace-state.ts";
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { isLanguageLocallyRunnable } from "../../local-run/local-run-model.ts";
 import {
   buildCompileSettingsKey,
@@ -59,10 +60,14 @@ const EditorCard = ({
   readonly onStop: () => void;
   readonly onAddTest: (() => void) | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   const { adjustedNow, availableLanguages, draft, draftKey, hasDeadlines, selectedLangId } = model;
   const isSubmittable = model.problemQuery.data?.submittable ?? false;
   const blockingNotice = hasDeadlines
-    ? formatBlockingDeadlineNotice(model.deadlinesQuery.data ?? [], activeProblemId, adjustedNow)
+    ? formatBlockingDeadlineNotice(model.deadlinesQuery.data ?? [], activeProblemId, {
+        nowMs: adjustedNow,
+        m,
+      })
     : null;
   const canSubmit =
     selectedLangId !== undefined &&
@@ -246,7 +251,7 @@ export const useWorkspaceEditorColumn = (
       const wasStopped = isChanged && controlsRef.current?.stop() === true;
       setOverride(langId, next);
       if (wasStopped) {
-        toasts.push({ title: "Запуск остановлен" });
+        toasts.push({ title: (m) => m.stopped });
       }
     },
     loadPublished: loadPublishedByLang,

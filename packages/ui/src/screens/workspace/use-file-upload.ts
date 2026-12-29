@@ -7,9 +7,11 @@ import {
   redactDiagnosticSecrets,
 } from "@better-judge/contract";
 
+import type { Messages } from "../../i18n/messages.ts";
 import type { ProblemDraft } from "./drafts.ts";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
+import { localizeDiagnostic } from "../../app/safe-error.ts";
 import { formatLangDisplay } from "./compiler-settings.ts";
 import {
   detectLanguageFamily,
@@ -32,18 +34,24 @@ const useUploadNotes = (): UploadNotes => {
   const { toasts } = useContestApp();
   return {
     noteSwitch: (language, wasStopped) => {
-      const suffix = wasStopped ? ". Запуск остановлен" : "";
       toasts.push({
         shouldWrapTitle: true,
-        title: `Язык переключён на ${formatLangDisplay(language).label}${suffix}`,
+        title: (m) =>
+          m.switchedLanguage(
+            formatLangDisplay(language).label,
+            wasStopped ? m.runStoppedSuffix : "",
+          ),
       });
     },
     noteUnavailable: (family, selected) => {
-      const current = selected === undefined ? "" : `. Выбран ${formatLangDisplay(selected).label}`;
       toasts.push({
         shouldWrapTitle: true,
         tone: "warning",
-        title: `${FAMILY_LABELS[family]} недоступен в этой задаче${current}`,
+        title: (m) =>
+          m.unavailableLanguage(
+            FAMILY_LABELS[family],
+            selected === undefined ? "" : m.selectedSuffix(formatLangDisplay(selected).label),
+          ),
       });
     },
   };
@@ -95,11 +103,11 @@ const fileReadReason = (error: unknown): string => {
   return typeof error === "string" ? error : "";
 };
 
-const readFailureTitle = (fileName: string, error: unknown): string => {
+const readFailureTitle = (m: Messages, fileName: string, error: unknown): string => {
   const name = redactDiagnosticSecrets(fileName);
   const reason = redactDiagnosticSecrets(fileReadReason(error));
-  const detail = reason.trim() === "" ? "Браузер не сообщил причину" : reason;
-  return `Не удалось прочитать файл ${name}. ${detail}`;
+  const detail = reason.trim() === "" ? m.noReason : reason;
+  return localizeDiagnostic(m.unreadableFile(name, detail), m);
 };
 
 type ActiveRead = {
@@ -229,7 +237,7 @@ export const useFileUpload = ({
       toasts.push({
         shouldWrapTitle: true,
         durationMs: 0,
-        title: readFailureTitle(file.name, result.error),
+        title: (m) => readFailureTitle(m, file.name, result.error),
       });
       return;
     }
@@ -244,7 +252,7 @@ export const useFileUpload = ({
       }
       activeReadRef.current = null;
       setIsReading(false);
-      toasts.push({ shouldWrapTitle: true, title: "Файл не вставлен: вы начали менять код" });
+      toasts.push({ shouldWrapTitle: true, title: (m) => m.uploadCanceled });
     },
     markManualLanguage: () => {
       const active = activeReadRef.current;

@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { RotateCw, Spinner } from "./icons.tsx";
 
 export type ButtonVariant = "danger" | "ghost" | "primary" | "secondary";
@@ -136,6 +137,7 @@ export const RetryButton = ({
   size,
   variant = "primary",
 }: RetryButtonProps): JSX.Element => {
+  const m = useMessages();
   const seconds = useRetryCountdown(retryAt);
   const [isRunning, setIsRunning] = useState(false);
   const isBusy = isPending || isRunning;
@@ -165,7 +167,7 @@ export const RetryButton = ({
     >
       {/* .bj-spin slows down under prefers-reduced-motion. */}
       <RotateCw className={isBusy ? "bj-spin shrink-0" : "shrink-0"} />
-      {seconds > 0 ? `Повторить через ${String(seconds)} с` : "Повторить"}
+      {seconds > 0 ? m.retryIn(seconds) : m.retry}
     </Button>
   );
 };

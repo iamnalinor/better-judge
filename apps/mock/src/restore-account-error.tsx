@@ -6,6 +6,7 @@ import {
   buttonClassName,
   contestHref,
   ContestsSkeleton,
+  describeUiError,
   ERROR_PAGE_LAYOUT,
   type ErrorCopy,
   ErrorPanel,
@@ -16,15 +17,19 @@ import {
   sanitizeNextPath,
   StandingsSkeleton,
   StatementSkeleton,
+  useMessages,
   useRouterAdapter,
 } from "@better-judge/ui";
 
-export const useAccountRestore = (restore?: () => Promise<ErrorCopy | null>) => {
-  const initial = useLoaderData<ErrorCopy | null>();
+import { useAppMessages } from "./messages.ts";
+
+export const useAccountRestore = (restore?: () => Promise<Error | null>) => {
+  const messages = useMessages();
+  const initial = useLoaderData<Error | null>();
   const [error, setError] = useState(initial ?? null);
   const [isPending, setIsPending] = useState(false);
   return {
-    error,
+    error: error === null ? null : describeUiError(error, messages),
     isPending,
     dismiss: () => {
       setError(null);
@@ -44,8 +49,6 @@ export const useAccountRestore = (restore?: () => Promise<ErrorCopy | null>) => 
   };
 };
 
-const RESTORE_OPERATION = "Не удалось восстановить вход в eJudge";
-
 const RestoreAccountError = ({
   contestId,
   error,
@@ -57,6 +60,7 @@ const RestoreAccountError = ({
   readonly onRetry: () => Promise<void>;
   readonly onSignIn: () => void;
 }) => {
+  const m = useAppMessages();
   const router = useRouterAdapter();
   const { pathname, search, hash } = router.useLocation();
   const Link = router.Link;
@@ -85,13 +89,13 @@ const RestoreAccountError = ({
               onClick={onSignIn}
               to={buildQueryHref(contestHref.login(router.basePath), params)}
             >
-              Войти заново
+              {m.signInAgain}
             </Link>
           </>
         }
         description={error.description}
         summary={errorPanelSummary(error)}
-        title={error.kind === "timeout" ? error.title : RESTORE_OPERATION}
+        title={error.kind === "timeout" ? error.title : m.restoreError}
       />
     </main>
   );

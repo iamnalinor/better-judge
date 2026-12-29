@@ -5,6 +5,7 @@ import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 import type { ProblemResult } from "../parts/problem-results.ts";
 import type { SidebarResults } from "./use-sidebar-results.ts";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { RetryButton } from "../../kit/primitives/button.tsx";
 import { PanelClose, PanelOpen } from "../../kit/primitives/icons.tsx";
 import { CopyIcon } from "../parts/copy-icon.tsx";
@@ -86,6 +87,7 @@ export const WorkspaceSidebar = ({
   problems,
   width,
 }: WorkspaceSidebarProps): JSX.Element => {
+  const m = useMessages();
   const activeIndex = problems.findIndex(({ id }) => id === activeProblemId);
   const listRef = useKeepProblemVisible(activeProblemId, false, {
     activeIndex,
@@ -94,7 +96,7 @@ export const WorkspaceSidebar = ({
   useProblemListGutter(listRef, { problems, active: activeProblemId, isOpen });
   return (
     <aside
-      aria-label="Задачи"
+      aria-label={m.problems}
       className="list-pane relative flex min-h-0 flex-none flex-col overflow-hidden rounded-lg border border-rule bg-card"
       data-bj-problem-list="pane"
       data-open={isOpen}
@@ -109,7 +111,7 @@ export const WorkspaceSidebar = ({
         style={{ width: width - 2 }}
       >
         <div className="flex h-11 flex-none items-center border-b border-rule pr-2 pl-5">
-          <span className="flex-1 text-footnote font-semibold text-muted">Задачи</span>
+          <span className="flex-1 text-footnote font-semibold text-muted">{m.problems}</span>
           <SidebarToggle isOpen onToggle={onToggleOpen} />
         </div>
         <section
@@ -150,17 +152,20 @@ const SidebarToggle = ({
 }: {
   readonly isOpen: boolean;
   readonly onToggle: () => void;
-}): JSX.Element => (
-  <button
-    aria-label={isOpen ? "Свернуть список задач" : "Развернуть список задач"}
-    className="hov bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
-    data-bj-control="list-toggle"
-    onClick={onToggle}
-    type="button"
-  >
-    {isOpen ? <PanelClose size={18} /> : <PanelOpen size={18} />}
-  </button>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <button
+      aria-label={isOpen ? m.collapse : m.expand}
+      className="hov bj-press flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash"
+      data-bj-control="list-toggle"
+      onClick={onToggle}
+      type="button"
+    >
+      {isOpen ? <PanelClose size={18} /> : <PanelOpen size={18} />}
+    </button>
+  );
+};
 
 const ProblemEntries = ({
   activeProblemId,
@@ -203,6 +208,7 @@ const SidebarDiagnostics = ({
 }: {
   readonly failure: NonNullable<SidebarResults["failure"]>;
 }): JSX.Element => {
+  const m = useMessages();
   const diagnosticRef = useRef<HTMLElement>(null);
   return (
     <div className="space-y-2 px-3 py-2 text-caption" role="alert">
@@ -218,7 +224,7 @@ const SidebarDiagnostics = ({
           compact
           copySource={diagnosticRef}
           text={failure.diagnostic}
-          title="Скопировать ошибку"
+          title={m.copyError}
         />
       </div>
       <RetryButton
@@ -242,10 +248,11 @@ export const MobileProblemStrip = ({
   readonly results: ReadonlyMap<ProblemId, null | ProblemResult>;
   readonly onPick: (id: ProblemId) => void;
 }): JSX.Element => {
+  const m = useMessages();
   const listRef = useKeepProblemVisible(activeProblemId, true);
   return (
     <nav
-      aria-label="Задачи"
+      aria-label={m.problems}
       className="flex min-h-[58px] scrollbar-none items-center gap-1 overflow-x-auto overflow-y-hidden rounded-lg border border-rule bg-card px-3 py-1.5"
       data-toasts-below=""
       ref={listRef}

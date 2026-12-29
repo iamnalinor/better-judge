@@ -6,6 +6,8 @@ import type {
   SampleTest,
 } from "@better-judge/contract";
 
+import { type Messages, ru } from "../i18n/messages.ts";
+
 /**
 Conservative built-in fallback limits used only when neither problem limits nor the contest
 default profile specify a field (1 s CPU time, 64 MiB memory).
@@ -14,12 +16,6 @@ export const DEFAULT_LOCAL_LIMITS: Required<ResourceLimits> = {
   timeMs: 1000,
   memoryBytes: 64 * 1024 * 1024,
 };
-
-export const LOCAL_RUN_APPROXIMATION_NOTE =
-  "Локальная проверка приблизительна: в WASM32 sizeof(long) = 4 (на сервере Linux x86-64 — 8), код выполняется медленнее, а таймеры грубее. Окончательный вердикт даёт проверяющая система.";
-
-export const LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE =
-  "Профиль по умолчанию: компилятор контеста не распознан";
 
 /** True when a runner exists and supports the selected contest language's toolchain family. */
 export const isLanguageLocallyRunnable = (
@@ -61,7 +57,7 @@ export const buildCustomTest = (input: string, expected: string | undefined): Lo
   ...(expected !== undefined && { expected }),
 });
 
-export const formatTestLabel = (index: number): string => `Тест ${index + 1}`;
+export const formatTestLabel = (index: number, m: Messages = ru): string => m.test(index + 1);
 
 export const isAbortError = (error: unknown): boolean =>
   (error instanceof DOMException && error.name === "AbortError") ||

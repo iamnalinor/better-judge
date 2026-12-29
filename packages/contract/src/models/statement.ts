@@ -15,3 +15,39 @@ export type Statement = (
   | { readonly format: "markdown"; readonly body: string }
   | { readonly format: "text"; readonly body: string }
 ) & { readonly samples?: readonly SampleTest[] };
+
+const hasLabel = (label: Element, pattern: RegExp): boolean =>
+  pattern.test(label.textContent.trim());
+
+const readInlineSample = (label: HTMLHeadingElement) => {
+  const input = label.nextElementSibling;
+  if (input?.localName !== "pre" || !hasLabel(label, /^(?:input|входные данные)$/iu)) {
+    return;
+  }
+  const outputLabel = input.nextElementSibling;
+  const output = outputLabel?.nextElementSibling;
+  if (
+    outputLabel === null ||
+    output?.localName !== "pre" ||
+    !hasLabel(outputLabel, /^(?:output|выходные данные|результат работы)$/iu)
+  ) {
+    return;
+  }
+  return {
+    label,
+    blocks: [input, outputLabel, output],
+    value: { input: input.textContent, expected: output.textContent },
+  };
+};
+
+/** eJudge generates these headings in the session language, independently of the UI. */
+export const findInlineSamples = (
+  content: DocumentFragment,
+): readonly {
+  readonly label: HTMLHeadingElement;
+  readonly blocks: readonly Element[];
+  readonly value: SampleTest;
+}[] =>
+  [...content.querySelectorAll("h4")]
+    .map((label) => readInlineSample(label))
+    .filter((sample) => sample !== undefined);

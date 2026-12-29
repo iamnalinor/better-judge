@@ -1,7 +1,7 @@
 import { type ReactNode, useRef } from "react";
 import { useLocation } from "react-router";
 
-import { contestHref } from "@better-judge/ui";
+import { contestHref, useMessages } from "@better-judge/ui";
 
 import { HeaderBar, LoginHeader } from "./app-header.tsx";
 import { useRouteScrollAndFocus } from "./route-focus.ts";
@@ -20,6 +20,7 @@ export type AppFrameProps = {
 
 /** Page frame of a standalone host: skip link, header and focus handling around the routes. */
 export const AppFrame = ({ after, children, contestId, contestTitle, siteLink }: AppFrameProps) => {
+  const m = useMessages();
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLDivElement | null>(null);
   useRouteScrollAndFocus(pathname, mainRef);
@@ -34,7 +35,7 @@ export const AppFrame = ({ after, children, contestId, contestTitle, siteLink }:
           mainRef.current?.focus();
         }}
       >
-        Перейти к содержимому
+        {m.skip}
       </a>
       {pathname === contestHref.login() ? (
         <LoginHeader />

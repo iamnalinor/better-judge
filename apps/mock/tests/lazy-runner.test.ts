@@ -46,9 +46,7 @@ it("reports a load failure safely and tries again on the next run", async () => 
     .mockResolvedValueOnce({ families: ["python"], run } satisfies Runner);
   const runner = createLazyLiveRunner(load);
 
-  await expect(runner.run(job)).rejects.toThrow(
-    /^Не удалось загрузить локальный раннер\. Обнови страницу и повтори запуск\.$/u,
-  );
+  await expect(runner.run(job)).rejects.toMatchObject({ notice: "runnerFailed" });
   expect(run).not.toHaveBeenCalled();
   await expect(runner.run(job)).resolves.toEqual(report);
   expect(load).toHaveBeenCalledTimes(2);

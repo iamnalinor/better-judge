@@ -14,6 +14,8 @@ import {
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { localizeDiagnostic } from "../../app/safe-error.ts";
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { contestHref } from "../../router/paths.ts";
 import { clarsRetryAt, noteClarsLimit, useClarsLimit } from "../parts/clars-limit.ts";
 import { describeUiError, type ErrorCopy, errorPanelSummary } from "../parts/error-view.ts";
@@ -99,29 +101,32 @@ type AskQuestion = {
   readonly openQuestions: () => void;
 };
 
-const CHECK_QUESTIONS = "Текст сохранён. Загляни в «Вопросы», чтобы жюри не получило его дважды.";
-
-const unknownDescription = (failure?: QuestionFailure): string => {
+const unknownDescription = (m: Messages, failure?: QuestionFailure): string => {
   if (failure === undefined) {
-    return CHECK_QUESTIONS;
+    return m.checkQuestions;
   }
   return failure.hasResponse
-    ? "Сервер вернул ошибку — загляни в «Вопросы», может, вопрос уже отправился. Текст сохранится."
-    : `Связь прервалась до ответа сервера. ${CHECK_QUESTIONS}`;
+    ? m.serverError + m.unconfirmedQuestion
+    : m.questionLost(m.checkQuestions);
 };
 
-export const unknownNotice = (failure?: QuestionFailure): ErrorCopy => ({
-  title: "Непонятно, дошёл ли вопрос",
-  description: unknownDescription(failure),
+export const unknownNotice = (failure: QuestionFailure | undefined, m: Messages): ErrorCopy => ({
+  title: m.unconfirmed,
+  mask: m.redacted,
+  description: unknownDescription(m, failure),
   kind: "submitOutcomeUnknown",
-  ...(failure !== undefined && { summary: failure.summary }),
+  ...(failure !== undefined && {
+    summary: failure.summary === "" ? m.noResponse : localizeDiagnostic(failure.summary, m),
+    ...(failure.hasResponse && { serverErrorDetail: m.unconfirmedQuestion }),
+  }),
 });
 
+/** Store the redacted technical summary independently of the language of the open form. */
 const questionFailure = (error: ProviderError, copy = describeUiError(error)): QuestionFailure => {
   const status = error.requestDiagnostic?.status ?? error.httpStatus;
   const summary = errorPanelSummary(copy);
   if (status === undefined) {
-    return { hasResponse: false, summary: summary === "" ? "Нет ответа сервера" : summary };
+    return { hasResponse: false, summary };
   }
   // The shared diagnostic normally omits successful HTTP statuses, even for an unreadable reply.
   const shouldShowStatus = status < 400 && error.httpStatus === undefined;
@@ -129,70 +134,78 @@ const questionFailure = (error: ProviderError, copy = describeUiError(error)): Q
 };
 
 /** The question has not left this browser. */
-const describeUnsent = (error: unknown): ErrorCopy | undefined => {
+const describeUnsent = (m: Messages, error: unknown): ErrorCopy | undefined => {
   if (error instanceof DraftTakenError) {
     return {
-      title: "Вопрос не отправлен",
-      description: "Черновик изменился или уже отправляется в другой вкладке",
+      title: m.notSent,
+      description: m.draftTaken,
     };
   }
   if (error instanceof DraftRefusedError) {
-    const { summary = "" } = describeUiError(error.cause);
+    const { summary = "" } = describeUiError(error.cause, m);
     return {
-      title: "Вопрос не отправлен",
-      description: "Браузер не дал сохранить черновик. Текст остаётся в форме.",
+      title: m.notSent,
+      description: m.draftRefused,
+      mask: m.redacted,
       summary,
     };
   }
   if (error instanceof OwnerChangedError) {
     return {
-      title: "Вопрос не отправлен",
-      description: "Во время отправки сменился участник. Текст сохранён.",
+      title: m.notSent,
+      description: m.ownerChanged,
     };
   }
   return undefined;
 };
 
-const describeAskError = (error: unknown): ErrorCopy => {
-  const unsent = describeUnsent(error);
+const describeAskError = (m: Messages, error: unknown): ErrorCopy => {
+  const unsent = describeUnsent(m, error);
   if (unsent !== undefined) {
     return unsent;
   }
-  const copy = describeUiError(error);
+  const copy = describeUiError(error, m);
   if (isProviderError(error) && error.kind === "submitOutcomeUnknown") {
-    return unknownNotice(questionFailure(error, copy));
+    return unknownNotice(questionFailure(error), m);
   }
   if (copy.kind === "sessionExpired") {
     return {
       ...copy,
-      title: "Вопрос не отправлен",
-      description: "Во время отправки истекла сессия. Нажми «Отправить» ещё раз.",
+      title: m.notSent,
+      description: m.questionExpired,
     };
   }
   return {
     ...copy,
-    title: "Вопрос не отправлен",
+    title: m.notSent,
     description: copy.description === "" ? copy.title : copy.description,
     ...(isProviderError(error) &&
       error.kind === "protocol" &&
       error.retryable && {
-        summary: questionFailure(error, copy).summary,
+        summary: [
+          questionFailure(error, copy).summary,
+          error.diagnosticKey === undefined ? undefined : m[error.diagnosticKey],
+        ]
+          .filter(Boolean)
+          .join(", "),
       }),
   };
 };
 
 /** A reopened form has no error of its own, but the judge's pause still applies to it. */
 const askError = (
+  m: Messages,
   error: Error | null,
   limit: ReturnType<typeof useClarsLimit>,
 ): ErrorCopy | undefined => {
   const { retryAt } = limit;
   if (error !== null) {
-    const copy = describeAskError(error);
+    const copy = describeAskError(m, error);
     return retryAt > (copy.retryAt ?? 0) ? { ...copy, retryAt } : copy;
   }
   return retryAt > Date.now()
     ? describeAskError(
+        m,
         Object.assign(
           providerError(
             { kind: "rateLimited", retryable: true },
@@ -209,6 +222,7 @@ const keyOfList = ({ ref, userId }: ToastOwner): readonly string[] =>
   contestQueryKeys.clars(ref, userId);
 
 export const useAskQuestion = (ref: ContestRef, userId: string): AskQuestion => {
+  const m = useMessages();
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
@@ -241,8 +255,8 @@ export const useAskQuestion = (ref: ContestRef, userId: string): AskQuestion => 
       }
       refreshList(keyOfList(owner));
       pushSessionToast(app, owner, {
-        title: "Вопрос отправлен",
-        detail: "Сообщим, когда жюри ответит",
+        title: (m) => m.sent,
+        detail: (m) => m.notifyReply,
         tone: "success",
         ...(pathname !== href && { onOpen: openQuestions }),
       });
@@ -263,7 +277,7 @@ export const useAskQuestion = (ref: ContestRef, userId: string): AskQuestion => 
 
   return {
     isPending,
-    error: askError(error, limit),
+    error: askError(m, error, limit),
     openQuestions,
     send: (question, onSent) => {
       const isLimited = clarsRetryAt({ client: app.queryClient, key: clarsKey }) > Date.now();

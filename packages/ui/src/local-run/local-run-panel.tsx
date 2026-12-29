@@ -11,6 +11,7 @@ import type {
 } from "@better-judge/contract";
 
 import { useContestApp } from "../app/contest-app-provider.tsx";
+import { useMessages } from "../i18n/messages.ts";
 import {
   CustomInputForm,
   type LocalRunMode,
@@ -21,7 +22,6 @@ import {
   buildCustomTest,
   buildSampleTests,
   isLanguageLocallyRunnable,
-  LOCAL_RUN_APPROXIMATION_NOTE,
   resolveLimits,
 } from "./local-run-model.ts";
 import { LocalRunStatus, WorkspaceRunResult } from "./local-run-status.tsx";
@@ -82,11 +82,10 @@ const LocalRunFooterNote = ({
   readonly canRun: boolean;
   readonly hasRunner: boolean;
 }): JSX.Element => {
-  let text = LOCAL_RUN_APPROXIMATION_NOTE;
+  const m = useMessages();
+  let text = m.approximation;
   if (!canRun) {
-    text = hasRunner
-      ? "Локальный запуск недоступен для выбранного языка."
-      : "Локальный раннер недоступен.";
+    text = hasRunner ? m.unsupportedLanguage : m.runnerUnavailable;
   }
   return <p className="m-0 border-t border-rule pt-3 text-caption text-faint">{text}</p>;
 };
@@ -156,6 +155,7 @@ const StandaloneLocalRun = ({
   readonly samples: readonly SampleTest[];
   readonly startTests: (tests: readonly LocalTest[]) => void;
 }): JSX.Element => {
+  const m = useMessages();
   const hasSamples = samples.length > 0;
   const [mode, setMode] = useState<RunMode>();
   const [sampleIndex, setSampleIndex] = useState(0);
@@ -168,7 +168,7 @@ const StandaloneLocalRun = ({
   };
 
   return (
-    <section aria-label="Локальный запуск" className={containerClass}>
+    <section aria-label={m.localRun} className={containerClass}>
       <LocalRunToolbar
         canRun={canRun}
         effectiveMode={effectiveMode}
@@ -214,6 +214,7 @@ const ActiveLocalRunPanel = ({
   readonly canRun: boolean;
   readonly runner: Runner | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   const execution = useLocalRunExecution(
     runner,
     JSON.stringify([language?.id ?? "", manualCompilerOptions ?? null]),
@@ -254,7 +255,7 @@ const ActiveLocalRunPanel = ({
       startTests={startTests}
     />
   ) : (
-    <section aria-label="Локальный запуск" className={containerClass}>
+    <section aria-label={m.localRun} className={containerClass}>
       <WorkspaceRunTabs
         canRun={canRun}
         controls={workspaceControls}
@@ -286,6 +287,7 @@ const problemScopeKey = (
 
 /** Local browser execution panel wired to ContestApp.runner with samples, custom input, and cancellation. */
 export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => {
+  const m = useMessages();
   const app = useContestApp();
   const { runner } = app;
   const { className = "", language, showWithoutRunner = false } = props;
@@ -297,10 +299,10 @@ export const LocalRunPanel = (props: LocalRunPanelProps): JSX.Element | null => 
     if (!canRun) {
       return (
         <section
-          aria-label="Локальный запуск"
+          aria-label={m.localRun}
           className={`rounded-lg border border-rule bg-card px-4 py-3 text-footnote text-muted ${className}`.trim()}
         >
-          Локальный запуск недоступен для выбранного языка.
+          {m.unsupportedLanguage}
         </section>
       );
     }

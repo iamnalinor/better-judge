@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, VerdictChip } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
@@ -21,16 +22,14 @@ export type ProblemItemProps = {
 const problemDisplayTitle = (problem: ProblemSummary): string =>
   problem.title !== undefined && problem.title.length > 0 ? problem.title : problem.shortName;
 
-const ResultUnavailable = (): JSX.Element => (
-  <span
-    aria-label="Результат недоступен"
-    className="shrink-0 text-muted"
-    role="img"
-    title="Результат недоступен"
-  >
-    —
-  </span>
-);
+const ResultUnavailable = (): JSX.Element => {
+  const m = useMessages();
+  return (
+    <span aria-label={m.noResult} className="shrink-0 text-muted" role="img" title={m.noResult}>
+      —
+    </span>
+  );
+};
 
 const ProblemRowPlaceholder = (): JSX.Element => (
   <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-3">
@@ -45,6 +44,7 @@ const RowVerdictBadge = ({
 }: {
   readonly result?: null | ProblemResult;
 }): JSX.Element | null => {
+  const m = useMessages();
   if (result === null) {
     return (
       <span
@@ -60,17 +60,17 @@ const RowVerdictBadge = ({
     return (
       <span className="flex h-6 min-w-8 items-center justify-center text-muted">
         <Spinner size={14} />
-        <span className="sr-only">проверяется</span>
+        <span className="sr-only">{m.judging}</span>
       </span>
     );
   }
   return (
     <VerdictChip
-      title={resultTooltip(result)}
+      title={resultTooltip(result, m)}
       tone={result.verdict.kind === "PT" ? "partial" : result.verdict.kind}
       verdict={result.verdict}
     >
-      {resultLabel(result)}
+      {resultLabel(result, m)}
     </VerdictChip>
   );
 };
@@ -178,17 +178,20 @@ const RailGlyph = ({
   );
 };
 
-const railStateText = ({ isPlaceholder, isResultUnavailable, result }: RailItemProps): string => {
+const railStateText = (
+  m: Messages,
+  { isPlaceholder, isResultUnavailable, result }: RailItemProps,
+): string => {
   if (isResultUnavailable === true && isPlaceholder !== true) {
-    return "Результат недоступен";
+    return m.noResult;
   }
   if (isPlaceholder === true || result === null) {
-    return "Загрузка";
+    return m.loading;
   }
   if (result === undefined) {
-    return "не отправлена";
+    return m.notSubmitted;
   }
-  return isTransitionalVerdict(result.verdict) ? "проверяется" : resultTooltip(result);
+  return isTransitionalVerdict(result.verdict) ? m.judging : resultTooltip(result, m);
 };
 
 export type RailItemProps = {
@@ -228,6 +231,7 @@ const RailItemGlyph = ({
 };
 
 export const RailItem = (props: RailItemProps): JSX.Element => {
+  const m = useMessages();
   const {
     horizontal = false,
     isCurrent,
@@ -238,7 +242,7 @@ export const RailItem = (props: RailItemProps): JSX.Element => {
     problem,
   } = props;
   const titleText = problemDisplayTitle(problem);
-  const state = railStateText(props);
+  const state = railStateText(m, props);
   return (
     <button
       aria-busy={isPlaceholder || undefined}

@@ -1,4 +1,4 @@
-import type { Runner } from "@better-judge/contract";
+import { providerError, type Runner } from "@better-judge/contract";
 
 export const createLazyLiveRunner = (load: () => Promise<Runner>): Runner => {
   let pending: Promise<Runner> | undefined;
@@ -16,7 +16,9 @@ export const createLazyLiveRunner = (load: () => Promise<Runner>): Runner => {
         if (pending === loading) {
           pending = undefined;
         }
-        throw new Error("Не удалось загрузить локальный раннер. Обнови страницу и повтори запуск.");
+        throw providerError({ kind: "protocol", retryable: true }, undefined, {
+          notice: "runnerFailed",
+        });
       }
       signal?.throwIfAborted();
       return await runner.run(job, signal);

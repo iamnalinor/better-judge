@@ -1253,14 +1253,18 @@ it("updates capability subscribers without replacing the session or churning sna
 });
 
 it.each([
-  ["forbidden", "PASSWORD_CHANGE_REQUIRED", "Смените пароль на сайте eJudge."],
+  [
+    "forbidden",
+    "PASSWORD_CHANGE_REQUIRED",
+    "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
+  ],
   ["invalidCredentials", "ERR_PERMISSION_DENIED", "Сервер не принял логин или пароль"],
 ] as const)(
   "displays provider instructions for %s on reauthentication",
   async (kind, reason, userMessage) => {
     const failure = providerError({ kind, retryable: false }, "sensitive", {
       reason,
-      userMessage,
+      notice: kind === "forbidden" ? "changePassword" : "loginDenied",
     });
     const app = createContestApp({
       provider: createMockProvider({ login: () => Promise.reject(failure) }),
@@ -1284,7 +1288,7 @@ it.each([
       await app.reauth.submit({ login: "student", password: "example" });
     });
     expect(app.reauth.getPrompt()?.error).toMatchObject({
-      userMessage,
+      notice: kind === "forbidden" ? "changePassword" : "loginDenied",
       detail: reason,
     });
     expect(screen.getByRole("alert")).toHaveTextContent(userMessage);

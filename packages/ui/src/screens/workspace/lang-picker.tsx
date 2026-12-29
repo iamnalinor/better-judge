@@ -11,6 +11,7 @@ import {
 
 import type { Language, LanguageId } from "@better-judge/contract";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { ChevronDown } from "../../kit/primitives/icons.tsx";
 import { CompilerArgsModal, type LangCompileOptionsConfig } from "./compiler-args-modal.tsx";
 import { formatLangDisplay } from "./compiler-settings.ts";
@@ -115,13 +116,14 @@ const LangTrigger = ({
   readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
 }): JSX.Element => {
+  const m = useMessages();
   const display = formatLangDisplay(current);
   return (
     <button
       aria-controls={isOpen ? listId : undefined}
       aria-expanded={isOpen}
       aria-haspopup="listbox"
-      aria-label={`Язык: ${display.label}`}
+      aria-label={m.languageLabel(display.label)}
       className={`bj-press hit-44 relative -ml-2 flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border-0 px-2 text-footnote not-disabled:hover:bg-wash disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
       disabled={isUnavailable}
       onClick={onClick}

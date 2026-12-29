@@ -1,71 +1,28 @@
 import {
+  type DateStyle,
   type DeadlineNote,
+  formatDateTime,
   formatMoscowDeadline,
   type Language,
   type ProblemSummary,
   type RunSummary,
 } from "@better-judge/contract";
 
-const MONTHS_SHORT = [
-  "янв",
-  "фев",
-  "мар",
-  "апр",
-  "мая",
-  "июн",
-  "июл",
-  "авг",
-  "сен",
-  "окт",
-  "ноя",
-  "дек",
-] as const;
-
-const MONTHS_FULL = [
-  "января",
-  "февраля",
-  "марта",
-  "апреля",
-  "мая",
-  "июня",
-  "июля",
-  "августа",
-  "сентября",
-  "октября",
-  "ноября",
-  "декабря",
-] as const;
+import { type Messages, ru } from "../../i18n/messages.ts";
 
 const pad2 = (value: number): string => String(value).padStart(2, "0");
+export const formatShortDate = (ms: number, m: Messages = ru): string =>
+  formatDateTime(ms, "short", m.locale);
+export const formatFullDate = (ms: number, m: Messages = ru): string =>
+  formatDateTime(ms, "full", m.locale);
+export const formatDeadlineDate = (
+  note: DeadlineNote,
+  style: DateStyle,
+  m: Messages = ru,
+): string => formatMoscowDeadline(note.at, style, m.locale);
 
-/** Russian plural form selector (1 тест, 2 теста, 5 тестов). */
-export const plural = (count: number, forms: readonly [string, string, string]): string => {
-  const abs = Math.abs(Math.trunc(count));
-  const mod10 = abs % 10;
-  const mod100 = abs % 100;
-  if (mod10 === 1 && mod100 !== 11) {
-    return forms[0];
-  }
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-    return forms[1];
-  }
-  return forms[2];
-};
-
-export const formatShortDate = (ms: number): string => {
-  const date = new Date(ms);
-  const month = MONTHS_SHORT[date.getMonth()] ?? "";
-  return `${date.getDate()} ${month}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-};
-
-export const formatFullDate = (ms: number): string => {
-  const date = new Date(ms);
-  const month = MONTHS_FULL[date.getMonth()] ?? "";
-  return `${date.getDate()} ${month} ${date.getFullYear()}, ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
-};
-
-export const formatDeadlineDate = (note: DeadlineNote, style: "full" | "long" | "short"): string =>
-  note.formatDate?.(style) ?? formatMoscowDeadline(note.at, style);
+export const formatDeadlineNote = (note: DeadlineNote, m: Messages): string | undefined =>
+  note.note ?? (note.blocksSubmission === true ? m.submissionsClose : undefined);
 
 export const formatHms = (seconds: number): string => {
   const clamped = Math.max(0, Math.floor(seconds));
@@ -80,56 +37,38 @@ export const formatMmSs = (seconds: number): string => {
   return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
 };
 
-/** Formats an elapsed duration in Russian (e.g. "5 минут назад", "2 часа назад", "3 дня назад"). */
-export const formatElapsedAgo = (targetMs: number, nowMs: number): string => {
-  const diffMin = Math.max(0, Math.floor((nowMs - targetMs) / 60_000));
-  if (diffMin < 60) {
-    return `${diffMin} ${plural(diffMin, ["минуту", "минуты", "минут"])} назад`;
+export const formatElapsedAgo = (targetMs: number, nowMs: number, m: Messages = ru): string => {
+  const minutes = Math.max(0, Math.floor((nowMs - targetMs) / 60_000));
+  if (minutes < 60) {
+    return m.ago(m.minutes(minutes));
   }
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) {
-    const remMin = diffMin % 60;
-    const hoursPart = `${diffHours} ${plural(diffHours, ["час", "часа", "часов"])}`;
-    return remMin > 0
-      ? `${hoursPart} ${remMin} ${plural(remMin, ["минуту", "минуты", "минут"])} назад`
-      : `${hoursPart} назад`;
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) {
+    return m.ago(m.days(Math.floor(hours / 24)));
   }
-  const diffDays = Math.floor(diffHours / 24);
-  return `${diffDays} ${plural(diffDays, ["день", "дня", "дней"])} назад`;
+  const rest = minutes % 60;
+  return m.ago(rest === 0 ? m.hours(hours) : `${m.hours(hours)} ${m.minutes(rest)}`);
 };
-
-/** Formats a future time remaining in Russian. */
-export const formatTimeLeft = (targetMs: number, nowMs: number): string => {
-  const diffSec = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
-  if (diffSec < 24 * 3600) {
-    return `осталось ${formatHms(diffSec)}`;
-  }
-  const diffDays = Math.floor(diffSec / (24 * 3600));
-  return `через ${diffDays} ${plural(diffDays, ["день", "дня", "дней"])}`;
+export const formatTimeLeft = (targetMs: number, nowMs: number, m: Messages = ru): string => {
+  const seconds = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
+  return seconds < 86_400
+    ? m.timeLeft(formatHms(seconds))
+    : m.inDays(m.days(Math.floor(seconds / 86_400)));
 };
-
-export const formatTimeMs = (timeMs: number | undefined): string => {
+export const formatTimeMs = (timeMs: number | undefined, m: Messages = ru): string => {
   if (timeMs === undefined) {
     return "—";
   }
-  if (timeMs < 1000) {
-    return `${Math.round(timeMs)} мс`;
-  }
-  const seconds = timeMs / 1000;
-  return Number.isSafeInteger(seconds) ? `${seconds} с` : `${seconds.toFixed(2)} с`;
+  return timeMs < 1000 ? m.milliseconds(Math.round(timeMs)) : m.seconds(m.number(timeMs / 1000, 2));
 };
-
-export const formatMemoryBytes = (bytes: number | undefined): string => {
+export const formatMemoryBytes = (bytes: number | undefined, m: Messages = ru): string => {
   if (bytes === undefined) {
     return "—";
   }
-  const mib = 1024 * 1024;
-  if (bytes >= mib) {
-    const value = bytes / mib;
-    return Number.isSafeInteger(value) ? `${value} МБ` : `${value.toFixed(1)} МБ`;
+  if (bytes >= 1024 ** 2) {
+    return m.megabytes(m.number(bytes / 1024 ** 2, 1));
   }
-  const kib = bytes / 1024;
-  return kib >= 1 ? `${Math.round(kib)} КБ` : `${bytes} Б`;
+  return bytes >= 1024 ? m.kilobytes(m.number(bytes / 1024, 1)) : m.byteCount(bytes);
 };
 
 /** Keeps a hyphenated word on a single line. */
@@ -146,19 +85,19 @@ export const formatProblemLabel = (
     ? problem.shortName
     : `${problem.shortName}. ${problem.title}`;
 };
-export const formatRunTime = (run: RunSummary): null | string => {
+export const formatRunTime = (run: RunSummary, m: Messages = ru): null | string => {
   if (run.timeMs === undefined) {
     return null;
   }
-  const formatted = formatTimeMs(run.timeMs);
+  const formatted = formatTimeMs(run.timeMs, m);
   return run.verdict.kind === "TL" || run.verdict.kind === "WT" ? `> ${formatted}` : formatted;
 };
 
-export const formatRunMemory = (run: RunSummary): null | string => {
+export const formatRunMemory = (run: RunSummary, m: Messages = ru): null | string => {
   if (run.memoryBytes === undefined) {
     return null;
   }
-  const formatted = formatMemoryBytes(run.memoryBytes);
+  const formatted = formatMemoryBytes(run.memoryBytes, m);
   return run.verdict.kind === "ML" ? `> ${formatted}` : formatted;
 };
 

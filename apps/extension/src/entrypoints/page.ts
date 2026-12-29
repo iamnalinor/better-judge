@@ -10,7 +10,6 @@ import { isReplaced } from "../page/document-state.ts";
 import { hasJudgeMarkup, readAppPage, readJudgePage } from "../page/judge-page.ts";
 import {
   beginOpening,
-  createReturnUrl,
   handleTabMessage,
   offerAfterTimeout,
   offerApp,
@@ -19,6 +18,7 @@ import {
 } from "../page/judge-tab.ts";
 import { APP_TAG, type PageCover, uncoverPage } from "../page/page-cover.ts";
 import { readPageSettings } from "../page/page-settings.ts";
+import { createReturnUrl } from "../page/tab-address.ts";
 import { tabMemory } from "../page/tab-memory.ts";
 import { chooseView, clearReturnMark, noteSiteVisit, type View } from "../page/view.ts";
 import { reportStartupError } from "../startup-error.ts";

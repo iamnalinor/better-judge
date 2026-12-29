@@ -18,20 +18,23 @@ function trapMessage(message: string): string {
   return reasons.get(reason) ?? reason;
 }
 
-export function trapDiagnostic(error: unknown, result: Execution): string {
+export function trapDiagnostic(
+  error: unknown,
+  result: Execution,
+): Pick<Execution, "stackOverflow" | "trap"> {
   if (result.status !== "RT" || result.overflow !== undefined || result.stderr !== "") {
-    return result.stderr;
+    return {};
   }
   // V8 and JavaScriptCore throw a `RangeError` here, SpiderMonkey an `InternalError`.
   if (error instanceof Error && /call stack|too much recursion/iu.test(error.message)) {
-    return "WebAssembly: переполнение стека";
+    return { stackOverflow: true };
   }
   if (!(error instanceof Error)) {
-    return "";
+    return {};
   }
   const message =
     error instanceof WebAssembly.RuntimeError
       ? `WebAssembly: ${trapMessage(error.message)}`
       : error.message;
-  return message.slice(0, MAX_OUTPUT);
+  return { trap: message.slice(0, MAX_OUTPUT) };
 }

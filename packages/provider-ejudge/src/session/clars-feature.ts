@@ -40,7 +40,6 @@ const subjectOf = ({ body, subject = "" }: ClarificationQuestion): string => {
 };
 
 const VIEW_CLARS = "142";
-const UNREADABLE_RECEIPT = "Не удалось распознать ответ на отправку вопроса";
 
 const isAllowedListPath = (pathname: string, entryPath: string): boolean => {
   if (pathname === "/" || pathname === entryPath) {
@@ -106,7 +105,7 @@ async function readReceipt(response: HttpResponse, sessionId: string, base: URL)
     throw malformed();
   } catch (error) {
     throw isProviderError(error)
-      ? withServerMessage(error, { text, response, unreadableReason: UNREADABLE_RECEIPT })
+      ? withServerMessage(error, { text, response, unreadableReason: "invalidQuestionResponse" })
       : error;
   }
 }
@@ -214,9 +213,7 @@ const notArrived = (failure: ProviderError): ProviderError => {
     failure,
   );
   return Object.assign(error, {
-    userMessage: hasResponse
-      ? "Сервер вернул ошибку — вопрос не был отправлен. Попробуй ещё раз."
-      : "Связь прервалась, и вопрос не дошёл до жюри. Его можно отправить ещё раз.",
+    notice: hasResponse ? ("questionServerError" as const) : ("questionDisconnected" as const),
   });
 };
 
@@ -257,7 +254,7 @@ export function clarsFeature(context: ClarsContext): ClarsFeature {
       if (!canAsk) {
         throw Object.assign(
           providerError({ kind: "forbidden", retryable: false }, "questions are closed"),
-          { userMessage: "Жюри сейчас не принимает вопросы" },
+          { notice: "questionsClosed" },
         );
       }
       const before = new Set(messages.map(({ id }) => id));

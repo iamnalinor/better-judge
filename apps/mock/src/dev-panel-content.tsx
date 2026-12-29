@@ -8,6 +8,8 @@ import type {
   DevVerdictOverride,
 } from "./dev-tweaks.ts";
 
+import { type AppMessages, useAppMessages } from "./messages.ts";
+
 type PillOption<T extends string> = {
   readonly value: T;
   readonly label: string;
@@ -66,48 +68,48 @@ const ToggleRow = ({ isChecked, label, onToggle }: ToggleRowProps) => (
   </label>
 );
 
-const LATENCY_OPTIONS: readonly PillOption<`${DevTweaks["latencyMs"]}`>[] = [
-  { value: "0", label: "0 мс" },
-  { value: "600", label: "600 мс" },
-  { value: "1500", label: "1.5 с" },
+const latencyOptions = (m: AppMessages): readonly PillOption<`${DevTweaks["latencyMs"]}`>[] => [
+  { value: "0", label: m.noDelay },
+  { value: "600", label: m.mediumDelay },
+  { value: "1500", label: m.longDelay },
 ];
 
-const AUTH_FAULT_OPTIONS: readonly PillOption<DevAuthFault>[] = [
-  { value: "none", label: "Нет" },
-  { value: "rateLimited", label: "429 лимит" },
-  { value: "captcha", label: "Капча" },
+const authFaultOptions = (m: AppMessages): readonly PillOption<DevAuthFault>[] => [
+  { value: "none", label: m.none },
+  { value: "rateLimited", label: m.rateLimit },
+  { value: "captcha", label: m.captchaLabel },
 ];
 
-const DEADLINE_OPTIONS: readonly PillOption<DevDeadlineMode>[] = [
-  { value: "open", label: "Идёт" },
-  { value: "day", label: "< суток" },
-  { value: "hour", label: "< часа" },
-  { value: "closed", label: "Истёк" },
-  { value: "off", label: "Выкл" },
+const deadlineOptions = (m: AppMessages): readonly PillOption<DevDeadlineMode>[] => [
+  { value: "open", label: m.active },
+  { value: "day", label: m.dayLeft },
+  { value: "hour", label: m.hourLeft },
+  { value: "closed", label: m.expired },
+  { value: "off", label: m.off },
 ];
 
-const DEPTH_OPTIONS: readonly PillOption<DevDepthOverride>[] = [
-  { value: "server", label: "Сервер" },
-  { value: "testData", label: "Полный" },
-  { value: "tests", label: "Сокращённый" },
-  { value: "verdict", label: "Закрытый" },
+const depthOptions = (m: AppMessages): readonly PillOption<DevDepthOverride>[] => [
+  { value: "server", label: m.server },
+  { value: "testData", label: m.full },
+  { value: "tests", label: m.reduced },
+  { value: "verdict", label: m.hidden },
 ];
 
-const VERDICT_OPTIONS: readonly PillOption<DevVerdictOverride>[] = [
-  { value: "server", label: "Сервер" },
+const verdictOptions = (m: AppMessages): readonly PillOption<DevVerdictOverride>[] => [
+  { value: "server", label: m.server },
   { value: "PR", label: "PR" },
   { value: "PENDING", label: "PENDING" },
   { value: "SV", label: "SV" },
   { value: "DQ", label: "DQ" },
 ];
 
-const LOCAL_RUN_OPTIONS: readonly PillOption<DevLocalRunMode>[] = [
-  { value: "auto", label: "По коду" },
+const localRunOptions = (m: AppMessages): readonly PillOption<DevLocalRunMode>[] => [
+  { value: "auto", label: m.byCode },
   { value: "ce", label: "CE" },
   { value: "tl", label: "TL" },
   { value: "rt", label: "RT" },
-  { value: "error", label: "Сбой" },
-  { value: "off", label: "Нет раннера" },
+  { value: "error", label: m.failure },
+  { value: "off", label: m.noRunner },
 ];
 
 const LATENCY_MAP: Record<string, DevTweaks["latencyMs"]> = {
@@ -122,50 +124,53 @@ const NetworkSection = ({
 }: {
   readonly store: DevTweaksStore;
   readonly tweaks: DevTweaks;
-}) => (
-  <section className="flex flex-col gap-3">
-    <ToggleRow
-      isChecked={tweaks.offline}
-      label="Нет сети"
-      onToggle={() => {
-        store.set({ offline: !tweaks.offline });
-      }}
-    />
-    <ToggleRow
-      isChecked={tweaks.submitOutcomeUnknown}
-      label="Неизвестный исход отправки"
-      onToggle={() => {
-        store.set({ submitOutcomeUnknown: !tweaks.submitOutcomeUnknown });
-      }}
-    />
-    <ToggleRow
-      isChecked={tweaks.expireSession}
-      label="Сессия истекла (войти при следующей отправке)"
-      onToggle={() => {
-        store.set({ expireSession: !tweaks.expireSession });
-      }}
-    />
-    <PillGroup
-      label="Задержка ответов"
-      onChange={(raw) => {
-        const latencyMs = LATENCY_MAP[raw];
-        if (latencyMs !== undefined) {
-          store.set({ latencyMs });
-        }
-      }}
-      options={LATENCY_OPTIONS}
-      value={`${tweaks.latencyMs}`}
-    />
-    <PillGroup
-      label="Ошибка входа"
-      onChange={(authFault) => {
-        store.set({ authFault });
-      }}
-      options={AUTH_FAULT_OPTIONS}
-      value={tweaks.authFault}
-    />
-  </section>
-);
+}) => {
+  const m = useAppMessages();
+  return (
+    <section className="flex flex-col gap-3">
+      <ToggleRow
+        isChecked={tweaks.offline}
+        label={m.offline}
+        onToggle={() => {
+          store.set({ offline: !tweaks.offline });
+        }}
+      />
+      <ToggleRow
+        isChecked={tweaks.submitOutcomeUnknown}
+        label={m.unknownSubmission}
+        onToggle={() => {
+          store.set({ submitOutcomeUnknown: !tweaks.submitOutcomeUnknown });
+        }}
+      />
+      <ToggleRow
+        isChecked={tweaks.expireSession}
+        label={m.expiredSession}
+        onToggle={() => {
+          store.set({ expireSession: !tweaks.expireSession });
+        }}
+      />
+      <PillGroup
+        label={m.delay}
+        onChange={(raw) => {
+          const latencyMs = LATENCY_MAP[raw];
+          if (latencyMs !== undefined) {
+            store.set({ latencyMs });
+          }
+        }}
+        options={latencyOptions(m)}
+        value={`${tweaks.latencyMs}`}
+      />
+      <PillGroup
+        label={m.loginError}
+        onChange={(authFault) => {
+          store.set({ authFault });
+        }}
+        options={authFaultOptions(m)}
+        value={tweaks.authFault}
+      />
+    </section>
+  );
+};
 
 const FeaturesSection = ({
   store,
@@ -173,39 +178,42 @@ const FeaturesSection = ({
 }: {
   readonly store: DevTweaksStore;
   readonly tweaks: DevTweaks;
-}) => (
-  <section className="flex flex-col gap-3">
-    <ToggleRow
-      isChecked={tweaks.features.catalog}
-      label="Каталог контестов"
-      onToggle={() => {
-        store.setFeatures({ catalog: !tweaks.features.catalog });
-      }}
-    />
-    <ToggleRow
-      isChecked={tweaks.features.demoStandings}
-      label="Демонстрационная таблица результатов"
-      onToggle={() => {
-        store.setFeatures({ demoStandings: !tweaks.features.demoStandings });
-      }}
-    />
-    <ToggleRow
-      isChecked={tweaks.features.variant}
-      label="Вариант (сужение задач)"
-      onToggle={() => {
-        store.setFeatures({ variant: !tweaks.features.variant });
-      }}
-    />
-    <PillGroup
-      label="Дедлайн контеста"
-      onChange={(deadlines) => {
-        store.setFeatures({ deadlines });
-      }}
-      options={DEADLINE_OPTIONS}
-      value={tweaks.features.deadlines}
-    />
-  </section>
-);
+}) => {
+  const m = useAppMessages();
+  return (
+    <section className="flex flex-col gap-3">
+      <ToggleRow
+        isChecked={tweaks.features.catalog}
+        label={m.catalog}
+        onToggle={() => {
+          store.setFeatures({ catalog: !tweaks.features.catalog });
+        }}
+      />
+      <ToggleRow
+        isChecked={tweaks.features.demoStandings}
+        label={m.demoStandings}
+        onToggle={() => {
+          store.setFeatures({ demoStandings: !tweaks.features.demoStandings });
+        }}
+      />
+      <ToggleRow
+        isChecked={tweaks.features.variant}
+        label={m.variant}
+        onToggle={() => {
+          store.setFeatures({ variant: !tweaks.features.variant });
+        }}
+      />
+      <PillGroup
+        label={m.contestDeadline}
+        onChange={(deadlines) => {
+          store.setFeatures({ deadlines });
+        }}
+        options={deadlineOptions(m)}
+        value={tweaks.features.deadlines}
+      />
+    </section>
+  );
+};
 
 const RunnerSection = ({
   store,
@@ -213,34 +221,37 @@ const RunnerSection = ({
 }: {
   readonly store: DevTweaksStore;
   readonly tweaks: DevTweaks;
-}) => (
-  <section className="flex flex-col gap-3">
-    <PillGroup
-      label="Протокол тестирования"
-      onChange={(protocolDepthOverride) => {
-        store.set({ protocolDepthOverride });
-      }}
-      options={DEPTH_OPTIONS}
-      value={tweaks.protocolDepthOverride}
-    />
-    <PillGroup
-      label="Редкий вердикт"
-      onChange={(verdictOverride) => {
-        store.set({ verdictOverride });
-      }}
-      options={VERDICT_OPTIONS}
-      value={tweaks.verdictOverride}
-    />
-    <PillGroup
-      label="Локальный запуск"
-      onChange={(localRunMode) => {
-        store.set({ localRunMode });
-      }}
-      options={LOCAL_RUN_OPTIONS}
-      value={tweaks.localRunMode}
-    />
-  </section>
-);
+}) => {
+  const m = useAppMessages();
+  return (
+    <section className="flex flex-col gap-3">
+      <PillGroup
+        label={m.report}
+        onChange={(protocolDepthOverride) => {
+          store.set({ protocolDepthOverride });
+        }}
+        options={depthOptions(m)}
+        value={tweaks.protocolDepthOverride}
+      />
+      <PillGroup
+        label={m.rareVerdict}
+        onChange={(verdictOverride) => {
+          store.set({ verdictOverride });
+        }}
+        options={verdictOptions(m)}
+        value={tweaks.verdictOverride}
+      />
+      <PillGroup
+        label={m.localRun}
+        onChange={(localRunMode) => {
+          store.set({ localRunMode });
+        }}
+        options={localRunOptions(m)}
+        value={tweaks.localRunMode}
+      />
+    </section>
+  );
+};
 
 /** Controls for the states supported by the live eJudge decorators. */
 export const DevPanelContent = ({
@@ -249,17 +260,20 @@ export const DevPanelContent = ({
 }: {
   readonly store: DevTweaksStore;
   readonly tweaks: DevTweaks;
-}) => (
-  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3.5">
-    <RunnerSection store={store} tweaks={tweaks} />
-    <FeaturesSection store={store} tweaks={tweaks} />
-    <NetworkSection store={store} tweaks={tweaks} />
-    <button
-      className="bj-press h-7 self-start rounded-md border border-rule px-2 text-caption hover:bg-wash"
-      onClick={store.reset}
-      type="button"
-    >
-      Сбросить
-    </button>
-  </div>
-);
+}) => {
+  const m = useAppMessages();
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3.5">
+      <RunnerSection store={store} tweaks={tweaks} />
+      <FeaturesSection store={store} tweaks={tweaks} />
+      <NetworkSection store={store} tweaks={tweaks} />
+      <button
+        className="bj-press h-7 self-start rounded-md border border-rule px-2 text-caption hover:bg-wash"
+        onClick={store.reset}
+        type="button"
+      >
+        {m.reset}
+      </button>
+    </div>
+  );
+};

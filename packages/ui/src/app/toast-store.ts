@@ -1,3 +1,6 @@
+import type { Messages } from "../i18n/messages.ts";
+
+type ToastText = ((messages: Messages) => string) | string;
 export type ToastTone = "error" | "info" | "success" | "warning";
 
 export type ToastAction = {
@@ -8,9 +11,9 @@ export type ToastAction = {
 
 export type ToastItem = {
   readonly id: string;
-  readonly title: string;
+  readonly title: ToastText;
   readonly shouldWrapTitle?: boolean;
-  readonly detail?: string;
+  readonly detail?: ToastText;
   readonly shouldWrapDetail?: boolean;
   readonly tone: ToastTone;
   readonly durationMs?: number;
@@ -20,9 +23,9 @@ export type ToastItem = {
 };
 
 export type ToastInput = {
-  readonly title: string;
+  readonly title: ToastText;
   readonly shouldWrapTitle?: boolean;
-  readonly detail?: string;
+  readonly detail?: ToastText;
   readonly shouldWrapDetail?: boolean;
   readonly tone?: ToastTone;
   readonly durationMs?: number;
@@ -38,6 +41,17 @@ export type ToastStore = {
   readonly subscribe: (listener: () => void) => () => void;
 };
 
+export const resolveToast = (
+  item: ToastItem,
+  m: Messages,
+): Omit<ToastItem, "detail" | "title"> & {
+  readonly title: string;
+  readonly detail: string | undefined;
+} => ({
+  ...item,
+  title: typeof item.title === "function" ? item.title(m) : item.title,
+  detail: typeof item.detail === "function" ? item.detail(m) : item.detail,
+});
 const DEFAULT_TOAST_DURATION_MS = 4500;
 
 export const createToastStore = (): ToastStore => {

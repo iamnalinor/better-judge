@@ -14,6 +14,7 @@ import {
 import { isAutoOpenEnabled, readChoices, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { readHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
+import { readLocale } from "../domain/locale.ts";
 import { webPatterns } from "../domain/sites.ts";
 import { hasAccess, notifyBannerSetting, type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
@@ -189,7 +190,7 @@ export const applyBackgroundSetting = async (
   }
 };
 
-/** Returns only the two page-level flags for a permitted judge host; never exposes app data or sessions. */
+/** Returns only presentation settings for a permitted judge host; never exposes app data or sessions. */
 export const readPageSettings = async (
   api: PageSettingsApi,
   url = "",
@@ -202,15 +203,17 @@ export const readPageSettings = async (
   if (!(await hasAccess(api, pattern))) {
     return false;
   }
-  const [choices, hiddenBanners, mode] = await Promise.all([
+  const [choices, hiddenBanners, mode, locale] = await Promise.all([
     readChoices(api),
     readHiddenBanners(api),
     effectiveAccessMode(api),
+    readLocale(api),
   ]);
   const explicit = new Map(choices).get(pattern);
   const isAutoOpen = isAutoOpenEnabled(mode, explicit);
   return {
     isAutoOpen,
+    locale,
     isBannerHidden: hiddenBanners.includes(pattern),
   };
 };

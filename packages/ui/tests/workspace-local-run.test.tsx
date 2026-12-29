@@ -10,6 +10,8 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { ProblemWorkspace } from "@better-judge/ui/screens";
 
+import { en } from "../src/english.ts";
+import { type Messages, MessagesContext, ru } from "../src/i18n/messages.ts";
 import { useIsWideViewport } from "../src/screens/workspace/use-workspace-state.ts";
 import { WorkspacePanes } from "../src/screens/workspace/workspace-layout.tsx";
 import {
@@ -18,6 +20,7 @@ import {
   TEST_CONTEST_REF,
   TEST_INSTANCE,
 } from "./support/mock-provider.ts";
+import { renderedToasts } from "./support/toasts.ts";
 
 const adapter = reactRouterAdapter("/ejudge");
 
@@ -63,15 +66,22 @@ const mountWorkspace = async (runner?: Runner, sampleCount = 1) => {
       }),
   });
 
-  render(
-    <ContestAppProvider app={app} router={adapter}>
-      <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
-        <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
-      </MemoryRouter>
-    </ContestAppProvider>,
+  const tree = (messages: Messages) => (
+    <MessagesContext value={messages}>
+      <ContestAppProvider app={app} router={adapter}>
+        <MemoryRouter initialEntries={["/ejudge/contests/2401/problem/1"]}>
+          <ProblemWorkspace contestId={TEST_CONTEST_REF.contestId} problemId="1" />
+        </MemoryRouter>
+      </ContestAppProvider>
+    </MessagesContext>
   );
-
-  return { app };
+  const view = render(tree(ru));
+  return {
+    app,
+    switchTo: (messages: Messages) => {
+      view.rerender(tree(messages));
+    },
+  };
 };
 
 describe("workspace shared LocalRunPanel integration", () => {
@@ -456,7 +466,7 @@ describe("workspace shared LocalRunPanel integration", () => {
       await user.type(field, "-O2");
       await user.click(screen.getByRole("button", { name: "Сохранить" }));
     };
-    const notes = () => app.toasts.getSnapshot().map(({ title }) => title);
+    const notes = () => renderedToasts(app.toasts).map(({ title }) => title);
     await user.click(await screen.findByRole("button", { name: "Запустить" }));
     await saveArguments();
     expect(run.mock.calls[0]?.[1]?.aborted).toBe(true);
@@ -866,4 +876,23 @@ it("transfers the visible paragraph between scrollers unless the editor has focu
     viewport.restore();
     vi.restoreAllMocks();
   }
+});
+
+it("keeps the workspace editor, unsent code, and contest identity while translating the controls", async () => {
+  localStorage.clear();
+  const { app, switchTo } = await mountWorkspace();
+  const session = app.getSession(TEST_CONTEST_REF);
+  const editor = await screen.findByRole("textbox", { name: "Редактор кода" });
+  fireEvent.change(editor, { target: { value: "int answer = 42; // ответ" } });
+  switchTo(en);
+  expect(screen.getByRole("textbox", { name: "Code editor" })).toBe(editor);
+  expect(editor).toHaveValue("int answer = 42; // ответ");
+  expect(screen.getByRole("button", { name: "Submit" })).toBeVisible();
+  expect(screen.getByText("Sum two numbers")).toBeInTheDocument();
+  expect(app.getSession(TEST_CONTEST_REF)).toBe(session);
+  switchTo(ru);
+  expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(
+    "int answer = 42; // ответ",
+  );
+  app.dispose();
 });

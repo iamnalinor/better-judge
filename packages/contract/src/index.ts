@@ -15,6 +15,7 @@ export type * from "./models/standings.ts";
 export * from "./models/statement.ts";
 export type * from "./models/submission.ts";
 export type * from "./models/verdict.ts";
+export * from "./notice.ts";
 export type * from "./provider.ts";
 export * from "./refs.ts";
 export * from "./runner.ts";

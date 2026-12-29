@@ -1,4 +1,5 @@
 import {
+  type AssetIssue,
   diagnosticErrorText,
   isProviderError,
   providerError,
@@ -49,24 +50,27 @@ function transportFailure(
   signal.throwIfAborted();
   const reason =
     error instanceof Error && error.message !== "" ? error.message : diagnosticErrorText(error);
-  const diagnostic = reason === undefined ? "" : ` (${redactDiagnosticSecrets(reason)})`;
-  const detail =
-    status === undefined ? "сбой запроса файла" : `сбой чтения ответа (HTTP ${String(status)})`;
+
   return providerError({ kind: "offline", retryable: true }, error, {
     code: "runner-asset",
     reason: "runner-asset-transport",
-    userMessage: `"${file}" — ${detail}${diagnostic}`,
+    notice: {
+      key: "asset",
+      file,
+      issue: status === undefined ? { key: "assetFetch" } : { key: "assetRead", status },
+    },
+    ...(reason !== undefined && { uiDiagnostic: redactDiagnosticSecrets(reason) }),
   });
 }
 function invalidAsset(
   reason: string,
-  { file, detail }: { file: string; detail: string },
+  { file, issue }: { file: string; issue: AssetIssue },
   cause: unknown = file,
 ) {
   return providerError({ kind: "protocol", retryable: false }, cause, {
     code: "runner-asset",
     reason,
-    userMessage: `"${file}" — ${detail}`,
+    notice: { key: "asset", file, issue },
   });
 }
 /** Receives the size of each chunk of a toolchain part as it arrives. */
@@ -112,7 +116,7 @@ async function download(source: Source, file: string, limit: number): Promise<Ar
     throw providerError(httpFailure(response.status), file, {
       code: "runner-asset",
       httpStatus: response.status,
-      userMessage: `"${file}" — запрос файла завершился с HTTP ${String(response.status)}`,
+      notice: { key: "asset", file, issue: { key: "assetHttp", status: response.status } },
     });
   }
   try {
@@ -121,7 +125,7 @@ async function download(source: Source, file: string, limit: number): Promise<Ar
       limit,
       invalidAsset("runner-asset-size", {
         file,
-        detail: `при чтении превышен допустимый размер файла (HTTP ${String(response.status)})`,
+        issue: { key: "assetSize", status: response.status },
       }),
     );
   } catch (error) {
@@ -156,7 +160,7 @@ async function downloadParts(parts: string[], source: Source, limit: number) {
     if (!file.endsWith(`.${hash}.gz`)) {
       throw invalidAsset("runner-asset-checksum", {
         file,
-        detail: "контрольная сумма SHA-256 не совпала",
+        issue: { key: "assetChecksum" },
       });
     }
     chunks.push(chunk);
@@ -175,7 +179,7 @@ async function unpack(
       Math.min(MAX_EXPANDED_ASSET, limit),
       invalidAsset("runner-asset-size", {
         file,
-        detail: "при распаковке превышен допустимый размер",
+        issue: { key: "assetUnpackSize" },
       }),
     );
   } catch (error) {
@@ -183,7 +187,7 @@ async function unpack(
     if (isProviderError(error)) {
       throw error;
     }
-    throw invalidAsset("runner-asset-gzip", { file, detail: "не удалось распаковать gzip" }, error);
+    throw invalidAsset("runner-asset-gzip", { file, issue: { key: "assetGzip" } }, error);
   }
 }
 function parseManifest(data: ArrayBuffer, group: keyof typeof requiredAssets) {
@@ -192,17 +196,13 @@ function parseManifest(data: ArrayBuffer, group: keyof typeof requiredAssets) {
   try {
     decoded = JSON.parse(new TextDecoder().decode(data));
   } catch (error) {
-    throw invalidAsset(
-      "runner-asset-manifest",
-      { file, detail: "некорректный JSON при чтении списка файлов" },
-      error,
-    );
+    throw invalidAsset("runner-asset-manifest", { file, issue: { key: "assetJson" } }, error);
   }
   const parsed = manifest.safeParse(decoded);
   if (!parsed.success) {
     throw invalidAsset(
       "runner-asset-manifest",
-      { file, detail: "некорректный формат списка файлов" },
+      { file, issue: { key: "assetFormat" } },
       parsed.error,
     );
   }
@@ -210,7 +210,7 @@ function parseManifest(data: ArrayBuffer, group: keyof typeof requiredAssets) {
   if (missing.length > 0) {
     throw invalidAsset("runner-asset-manifest", {
       file,
-      detail: `в списке отсутствуют обязательные файлы (${missing.join(", ")})`,
+      issue: { key: "assetMissing", files: missing.join(", ") },
     });
   }
   return parsed.data;

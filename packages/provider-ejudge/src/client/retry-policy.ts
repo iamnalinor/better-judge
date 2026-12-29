@@ -54,7 +54,7 @@ function transportProviderFailure(error: ProviderError): ProviderError {
     ...(timeoutMs !== undefined && { timeoutMs }),
     ...(error.retryAfterMs !== undefined && { retryAfterMs: error.retryAfterMs }),
     ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
-    ...(error.userMessage !== undefined && { userMessage: error.userMessage }),
+    ...(error.notice !== undefined && { notice: error.notice }),
   };
   return providerError(
     error.kind === "submitOutcomeUnknown"
@@ -153,6 +153,7 @@ function lostReceipt(error: ProviderError): ProviderError {
     "missing submission receipt",
     {
       ...(error.code !== undefined && { code: error.code }),
+      ...(error.diagnosticKey !== undefined && { diagnosticKey: error.diagnosticKey }),
       ...(httpStatus !== undefined && { httpStatus }),
       ...(error.timeoutMs !== undefined && { timeoutMs: error.timeoutMs }),
       ...(error.retryAfterMs !== undefined && { retryAfterMs: error.retryAfterMs }),

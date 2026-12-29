@@ -12,6 +12,7 @@ import type {
 import type { ErrorCopy } from "../parts/error-view.ts";
 
 import { CodeEditor } from "../../editor/code-editor.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { Play, Spinner, Stop } from "../../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
 import { EditorFileUpload } from "./editor-file-upload.tsx";
@@ -58,19 +59,22 @@ const DefaultWorkspaceEditor = ({
   readonly embedded: boolean;
   readonly language?: Language | undefined;
   readonly onCodeChange: (value: string) => void;
-}): JSX.Element => (
-  <div className="flex min-h-0 flex-1 flex-col">
-    <CodeEditor
-      ariaLabel="Редактор кода"
-      className={embedded ? "min-h-[260px]" : "min-h-0"}
-      draftKey={draftKey}
-      embedded={embedded}
-      language={resolveEditorLanguage(language)}
-      onChange={onCodeChange}
-      value={code}
-    />
-  </div>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <CodeEditor
+        ariaLabel={m.codeEditor}
+        className={embedded ? "min-h-[260px]" : "min-h-0"}
+        draftKey={draftKey}
+        embedded={embedded}
+        language={resolveEditorLanguage(language)}
+        onChange={onCodeChange}
+        value={code}
+      />
+    </div>
+  );
+};
 
 export type WorkspaceEditorCardProps = {
   readonly languages: readonly Language[];
@@ -108,8 +112,9 @@ const LocalRunButton = ({
   readonly embedded: boolean;
   readonly onRun: () => void;
 }): JSX.Element => {
+  const m = useMessages();
   const isStop = running && onStop !== undefined;
-  const label = isStop ? "Остановить" : "Запустить";
+  const label = isStop ? m.stop : m.run;
   const Icon = isStop ? Stop : Play;
   const isWaiting = running && !isStop;
   return (

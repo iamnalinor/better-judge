@@ -2,6 +2,7 @@ import type { Token, Tokens } from "marked";
 
 import { Fragment, type JSX, type ReactNode } from "react";
 
+import { useMessages } from "../../../i18n/messages.ts";
 import { Tex } from "../../../kit/display/tex.tsx";
 import {
   type AttachmentLoader,
@@ -21,13 +22,14 @@ type AttachmentProps = ({ readonly alt: string } | { readonly children: ReactNod
 };
 
 const Attachment = (props: AttachmentProps): JSX.Element => {
+  const m = useMessages();
   const { file, loadAttachment, title } = props;
   const { failure, url } = useAttachmentBlobUrl(file, loadAttachment);
   if (failure !== null) {
     return (
       <span className="text-muted">
         <span>{"alt" in props ? props.alt : props.children}</span>{" "}
-        <span className="text-bad">{`Не удалось загрузить ${file}: ${failure}`}</span>
+        <span className="text-bad">{m.fileFailed(file, failure)}</span>
       </span>
     );
   }

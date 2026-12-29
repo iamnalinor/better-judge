@@ -19,6 +19,7 @@ import type { LoginAction } from "./use-login-action.ts";
 
 import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { loginErrorMessage, projectProviderError } from "../../app/safe-error.ts";
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { formatInlineError } from "../parts/error-view.ts";
 
 type LoginFields = {
@@ -75,9 +76,9 @@ const useAutofillSync = (fields: LoginFields): (() => void) => {
   return syncFields;
 };
 
-const describeSubmitError = (error: unknown): string => {
+const describeSubmitError = (m: Messages, error: unknown): string => {
   const safe = isProviderError(error) ? projectProviderError(error) : undefined;
-  return formatInlineError(error, loginErrorMessage(safe));
+  return formatInlineError(error, { title: loginErrorMessage(safe, m), m });
 };
 
 type LoginSubmitInput = {
@@ -86,16 +87,18 @@ type LoginSubmitInput = {
 };
 
 const useLoginSubmit = ({ action, fields }: LoginSubmitInput) => {
+  const m = useMessages();
   const { mutation, submit } = action;
   const { loginRef, passwordRef, setHasLogin } = fields;
-  const [validationError, setValidationError] = useState<null | string>(null);
+  const [invalid, setInvalid] = useState(false);
+  const validationError = invalid ? m.enterCredentials : null;
   const wasCancelled =
     mutation.error instanceof DOMException && mutation.error.name === "AbortError";
 
   const submitError = !wasCancelled && mutation.isError ? mutation.error : undefined;
 
   const resetErrors = (): void => {
-    setValidationError(null);
+    setInvalid(false);
     if (mutation.isError) {
       mutation.reset();
     }
@@ -112,7 +115,7 @@ const useLoginSubmit = ({ action, fields }: LoginSubmitInput) => {
       password: passwordRef.current?.value ?? "",
     };
     if (credentials.login.length === 0 || credentials.password.length === 0) {
-      setValidationError("Введи логин и пароль");
+      setInvalid(true);
       return;
     }
     if (loginRef.current !== null) {
@@ -125,7 +128,8 @@ const useLoginSubmit = ({ action, fields }: LoginSubmitInput) => {
   return {
     canCopyError: validationError === null && submitError !== undefined,
     errorText:
-      validationError ?? (submitError === undefined ? undefined : describeSubmitError(submitError)),
+      validationError ??
+      (submitError === undefined ? undefined : describeSubmitError(m, submitError)),
     handleSubmit,
     // The server's wait before the form may ask again. It is counted down by the button, not spelled out in the line.
     retryAt: isProviderError(submitError) ? submitError.retryAt : undefined,

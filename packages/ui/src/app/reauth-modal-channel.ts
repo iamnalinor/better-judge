@@ -115,7 +115,7 @@ const handleLoginFailure = (
   const failure = providerFailureForUi(error, password);
   if (
     failure.kind === "invalidCredentials" ||
-    (failure.kind === "forbidden" && (failure.userMessage?.trim() ?? "") !== "")
+    (failure.kind === "forbidden" && failure.notice !== undefined)
   ) {
     store.setPrompt({
       ...attempt.prompt,

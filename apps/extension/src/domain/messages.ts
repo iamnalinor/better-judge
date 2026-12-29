@@ -4,7 +4,11 @@ import { type AccessMode, isAccessMode } from "./access-mode.ts";
 import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
-export type PageSettings = { readonly isAutoOpen: boolean; readonly isBannerHidden: boolean };
+export type PageSettings = {
+  readonly locale: "en" | "ru";
+  readonly isAutoOpen: boolean;
+  readonly isBannerHidden: boolean;
+};
 
 export type AccountWriteResult =
   | { readonly account: null | string; readonly ok: false; readonly reason: "conflict" }

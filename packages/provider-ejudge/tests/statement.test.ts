@@ -46,3 +46,21 @@ it.each([
 ])("preserves the literal body for %s", (type, format) => {
   expect(decodeStatement("<p>literal</p>", type, base)).toEqual({ format, body: "<p>literal</p>" });
 });
+
+it.each([
+  ["Задача", "Входные данные", "Результат работы"],
+  ["Problem", "Input", "Output"],
+  ["Задача", "Входные данные", "Выходные данные"],
+])(
+  "extracts localized %s samples, leaving the problem's language and sample bytes intact",
+  (label, input, output) => {
+    const body = `<h2>${label} A: Графы</h2><p>Find путь</p><h4>${input}</h4><pre>  1 2\n</pre><h4>${output}</h4><pre> 3\n</pre>`;
+    const parsed = decodeStatement(body, "text/html", {
+      base,
+      problem: { shortName: "A", title: "Графы" },
+    });
+    expect(parsed.samples).toEqual([{ input: "  1 2\n", expected: " 3\n" }]);
+    expect(parsed.body).toContain("<p>Find путь</p>");
+    expect(parsed.body).not.toContain("<h2>");
+  },
+);

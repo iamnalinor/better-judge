@@ -1,6 +1,7 @@
 import type { AccessMode } from "../domain/access-mode.ts";
 import type { DemoState } from "./done-text.ts";
 
+import { useAppMessages } from "../messages.ts";
 import { DemoApp } from "./demo-app.tsx";
 import { DemoJudge } from "./demo-judge.tsx";
 import { CrossIcon, DemoMark } from "./demo-mark.tsx";
@@ -13,15 +14,16 @@ type Props = {
 
 /** The icon of the extension in the toolbar of the browser. Opens the popup in manual mode or returns to eJudge when open. */
 const ToolbarIcon = ({ mode, onState, state }: Props) => {
+  const m = useAppMessages();
   if (state === "open") {
     return (
       <button
-        aria-label="Вернуться на сайт через значок Better Judge"
+        aria-label={m.backViaIcon}
         className="wd-ext"
         onClick={() => {
           onState("rest");
         }}
-        title="Вернуться на сайт через значок расширения"
+        title={m.backViaExtension}
         type="button"
       >
         <DemoMark size={20} />
@@ -38,7 +40,7 @@ const ToolbarIcon = ({ mode, onState, state }: Props) => {
   return (
     <button
       aria-expanded={state === "popup"}
-      aria-label="Значок Better Judge"
+      aria-label={m.icon}
       className="wd-ext"
       data-focus="rest"
       data-pulse={state === "rest"}
@@ -53,93 +55,102 @@ const ToolbarIcon = ({ mode, onState, state }: Props) => {
 };
 
 /** The popup of the extension on a judge it has no access to yet. */
-const Popup = ({ onState }: Pick<Props, "onState">) => (
-  <>
-    <button
-      aria-hidden="true"
-      className="wd-backdrop"
-      onClick={() => {
-        onState("rest");
-      }}
-      tabIndex={-1}
-      type="button"
-    />
-    <div aria-label="Окно расширения" className="wd-popup" role="group">
-      <div className="wd-popup-top">
-        <DemoMark size={20} />
-        <b>better judge</b>
+const Popup = ({ onState }: Pick<Props, "onState">) => {
+  const m = useAppMessages();
+  return (
+    <>
+      <button
+        aria-hidden="true"
+        className="wd-backdrop"
+        onClick={() => {
+          onState("rest");
+        }}
+        tabIndex={-1}
+        type="button"
+      />
+      <div aria-label={m.popup} className="wd-popup" role="group">
+        <div className="wd-popup-top">
+          <DemoMark size={20} />
+          <b>better judge</b>
+          <button
+            aria-label={m.close}
+            className="wd-popup-x"
+            onClick={() => {
+              onState("rest");
+            }}
+            type="button"
+          >
+            <CrossIcon />
+          </button>
+        </div>
+        <b>{m.demoCourse}</b>
+        <span>{m.allowAccess}</span>
         <button
-          aria-label="Закрыть"
-          className="wd-popup-x"
+          className="wd-popup-go"
+          data-focus="popup"
           onClick={() => {
-            onState("rest");
+            onState("open");
           }}
           type="button"
         >
-          <CrossIcon />
+          {m.allowAndOpen}
         </button>
       </div>
-      <b>Основы программирования</b>
-      <span>Разреши доступ к сайту, чтобы открыть контест</span>
+    </>
+  );
+};
+
+/** The button that the extension puts on a judge page. */
+const Banner = ({ onState, state }: Omit<Props, "mode">) => {
+  const m = useAppMessages();
+  return (
+    <div className="wd-banner" inert={state === "open"}>
       <button
-        className="wd-popup-go"
-        data-focus="popup"
+        data-focus="rest"
         onClick={() => {
           onState("open");
         }}
         type="button"
       >
-        Разрешить и открыть
+        <DemoMark size={26} />
+        {m.openInJudge}
       </button>
-    </div>
-  </>
-);
-
-/** The button that the extension puts on a judge page. */
-const Banner = ({ onState, state }: Omit<Props, "mode">) => (
-  <div className="wd-banner" inert={state === "open"}>
-    <button
-      data-focus="rest"
-      onClick={() => {
-        onState("open");
-      }}
-      type="button"
-    >
-      <DemoMark size={26} />
-      Открыть в Better Judge
-    </button>
-    <span aria-hidden="true">
-      <CrossIcon />
-    </span>
-  </div>
-);
-
-export const DemoWindow = ({ mode, onState, state }: Props) => (
-  <div className="wd-win">
-    <div className="wd-tool">
-      <span aria-hidden="true" className="wd-dots">
-        <i />
-        <i />
-        <i />
+      <span aria-hidden="true">
+        <CrossIcon />
       </span>
-      <span aria-hidden="true" className="wd-addr">
-        ejudge.example.org/cgi-bin/new-client
-      </span>
-      <ToolbarIcon mode={mode} onState={onState} state={state} />
     </div>
-    <div className="wd-stage">
-      {mode === "offer" && <Banner onState={onState} state={state} />}
-      {state === "popup" && <Popup onState={onState} />}
-      {mode === "manual" && state === "rest" && (
-        <span aria-hidden="true" className="wd-callout">
-          Значок Better Judge — нажми
+  );
+};
+
+export const DemoWindow = ({ mode, onState, state }: Props) => {
+  const m = useAppMessages();
+  return (
+    <div className="wd-win">
+      <div className="wd-tool">
+        <span aria-hidden="true" className="wd-dots">
+          <i />
+          <i />
+          <i />
         </span>
-      )}
-      <DemoJudge />
-      <div className="wd-new" inert={state !== "open"}>
-        <DemoApp />
+        <span aria-hidden="true" className="wd-addr">
+          ejudge.example.org/cgi-bin/new-client
+        </span>
+        <ToolbarIcon mode={mode} onState={onState} state={state} />
       </div>
-      <i aria-hidden="true" className="wd-ring" />
+      <div className="wd-stage">
+        {mode === "offer" && <Banner onState={onState} state={state} />}
+        {state === "popup" && <Popup onState={onState} />}
+        {mode === "manual" && state === "rest" && (
+          <span aria-hidden="true" className="wd-callout">
+            {m.clickIcon}
+          </span>
+        )}
+        <DemoJudge />
+        <div className="wd-new" inert={state !== "open"}>
+          <DemoApp />
+        </div>
+        <i aria-hidden="true" className="wd-ring" />
+      </div>
     </div>
-  </div>
-);
+  );
+};

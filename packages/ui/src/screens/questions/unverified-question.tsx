@@ -4,6 +4,7 @@ import type { ProblemSummary } from "@better-judge/contract";
 
 import type { QuestionDraft } from "./question-draft.ts";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
 import { formatShortDate } from "../parts/format.ts";
@@ -25,20 +26,23 @@ const ComparisonStatus = ({
 }: {
   readonly isLoading: boolean;
   readonly ready: boolean;
-}): JSX.Element => (
-  <div
-    className={`text-footnote text-muted ${isLoading ? "order-last mt-4 flex min-h-10 items-center gap-2 md:col-start-2" : "col-span-full"}`}
-    role="status"
-  >
-    {isLoading && (
-      <>
-        <Spinner size={14} />
-        Обновляем список
-      </>
-    )}
-    {ready && <p className="m-0 mt-0.5">Сравни его со списком ниже</p>}
-  </div>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div
+      className={`text-footnote text-muted ${isLoading ? "order-last mt-4 flex min-h-10 items-center gap-2 md:col-start-2" : "col-span-full"}`}
+      role="status"
+    >
+      {isLoading && (
+        <>
+          <Spinner size={14} />
+          {m.updating}
+        </>
+      )}
+      {ready && <p className="m-0 mt-0.5">{m.checkList}</p>}
+    </div>
+  );
+};
 
 export const UnverifiedQuestion = ({
   draft,
@@ -48,9 +52,11 @@ export const UnverifiedQuestion = ({
   problem,
   ready,
 }: UnverifiedQuestionProps): JSX.Element => {
+  const m = useMessages();
   const titleId = useId();
   const sentAt = draft.unresolved?.sentAt;
-  const diagnostic = draft.unresolved?.failure?.summary;
+  const summary = draft.unresolved?.failure?.summary;
+  const diagnostic = summary === "" ? m.noResponse : summary;
   const isLoading = !ready && failure === null;
   return (
     <section
@@ -58,7 +64,7 @@ export const UnverifiedQuestion = ({
       className="mb-4 rounded-lg bg-warn-bg p-3.5 text-ink sm:-mx-4 sm:mb-6 sm:p-4"
     >
       <h2 className="m-0 text-subhead font-semibold" id={titleId}>
-        Непонятно, дошёл ли вопрос
+        {m.unconfirmed}
       </h2>
       <div className="grid grid-cols-1 gap-x-8 md:grid-cols-[15rem_minmax(0,1fr)]">
         <ComparisonStatus isLoading={isLoading} ready={ready} />
@@ -71,7 +77,7 @@ export const UnverifiedQuestion = ({
               className="flex-none text-footnote/6 text-muted"
               dateTime={new Date(sentAt).toISOString()}
             >
-              {formatShortDate(sentAt)}
+              {formatShortDate(sentAt, m)}
             </time>
           )}
         </header>
@@ -80,9 +86,7 @@ export const UnverifiedQuestion = ({
             <p className="m-0 font-semibold wrap-anywhere whitespace-pre-wrap">{draft.subject}</p>
           )}
           <p className="m-0 wrap-anywhere whitespace-pre-wrap">{draft.body}</p>
-          {diagnostic !== undefined && diagnostic !== "" && (
-            <QuestionDiagnostic text={diagnostic} />
-          )}
+          {diagnostic !== undefined && <QuestionDiagnostic text={diagnostic} />}
           {failure}
           {ready && (
             <div className="mt-1 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -94,7 +98,7 @@ export const UnverifiedQuestion = ({
                 size="md"
                 variant="secondary"
               >
-                Вопроса нет — вернуться к черновику
+                {m.notListed}
               </Button>
               <Button
                 onClick={() => {
@@ -103,7 +107,7 @@ export const UnverifiedQuestion = ({
                 size="md"
                 variant="secondary"
               >
-                Вопрос есть
+                {m.listed}
               </Button>
             </div>
           )}

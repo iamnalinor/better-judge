@@ -7,6 +7,12 @@ const createEvent = <Arguments extends unknown[], Result = void>() => {
     addListener: (listener: (...args: Arguments) => Result) => {
       listeners.push(listener);
     },
+    removeListener: (listener: (...args: Arguments) => Result) => {
+      const index = listeners.indexOf(listener);
+      if (index !== -1) {
+        listeners.splice(index, 1);
+      }
+    },
     emit: (...args: Arguments): Result[] => listeners.map((listener) => listener(...args)),
     listeners,
   };

@@ -2,49 +2,19 @@ import type { CSSProperties, JSX, ReactNode } from "react";
 
 import type { Verdict } from "@better-judge/contract";
 
+import { type Messages, ru, useMessages } from "../../i18n/messages.ts";
+
 export type VerdictMeta = {
   readonly code: string;
-  readonly ru: string;
-  readonly en: string;
+  readonly label: string;
 };
 
-type KnownVerdictKind = Exclude<Verdict["kind"], "unknown">;
-
-const KNOWN_VERDICTS: Readonly<Record<KnownVerdictKind, Omit<VerdictMeta, "code">>> = {
-  OK: { ru: "Полное решение", en: "OK" },
-  AC: { ru: "Принято на проверку", en: "Accepted for testing" },
-  WA: { ru: "Неправильный ответ", en: "Wrong answer" },
-  CE: { ru: "Ошибка компиляции", en: "Compilation error" },
-  TL: { ru: "Превышено время", en: "Time-limit exceeded" },
-  WT: { ru: "Превышено реальное время", en: "Wall time-limit exceeded" },
-  ML: { ru: "Превышена память", en: "Memory limit exceeded" },
-  RT: { ru: "Ошибка выполнения", en: "Runtime error" },
-  PE: { ru: "Неправильный формат вывода", en: "Presentation error" },
-  PT: { ru: "Частичное решение", en: "Partial solution" },
-  RJ: { ru: "Отклонено", en: "Rejected" },
-  DQ: { ru: "Дисквалифицировано", en: "Disqualified" },
-  SV: { ru: "Нарушение безопасности", en: "Security violation" },
-  ST: { ru: "Нарушение стиля", en: "Coding style violation" },
-  CF: { ru: "Ошибка проверки", en: "Check failed" },
-  SY: { ru: "Ошибка синхронизации", en: "Synchronization error" },
-  IG: { ru: "Игнорировано", en: "Ignored" },
-  SK: { ru: "Пропущено", en: "Skipped" },
-  SM: { ru: "На собеседование", en: "Summoned" },
-  PR: { ru: "Ожидает проверки", en: "Pending review" },
-  PENDING: { ru: "Ожидает решения", en: "Pending" },
-  Q: { ru: "В очереди", en: "In queue" },
-  COMPILING: { ru: "Компилируется", en: "Compiling" },
-  COMPILED: { ru: "Скомпилировано", en: "Compiled" },
-  RUN: { ru: "Тестируется", en: "Running" },
-};
-
-export const verdictInfo = (verdict: Verdict): VerdictMeta => {
+export const verdictInfo = (verdict: Verdict, m: Messages = ru): VerdictMeta => {
   if (verdict.kind === "unknown") {
     const code = `#${verdict.code}`;
-    return { code, ru: `Вердикт ${code}`, en: code };
+    return { code, label: `${m.verdict} ${code}` };
   }
-  const entry = KNOWN_VERDICTS[verdict.kind];
-  return { code: verdict.kind, ru: entry.ru, en: entry.en };
+  return { code: verdict.kind, label: m[`verdict${verdict.kind}`] };
 };
 
 export const isAcceptedVerdict = (verdict: Verdict): boolean =>
@@ -76,12 +46,13 @@ export type VerdictChipProps = {
 };
 
 const resolveChipData = (
+  m: Messages,
   props: Pick<VerdictChipProps, "children" | "title" | "tone" | "verdict">,
 ) => {
-  const meta = props.verdict === undefined ? undefined : verdictInfo(props.verdict);
+  const meta = props.verdict === undefined ? undefined : verdictInfo(props.verdict, m);
   return {
     dataTone: props.tone ?? props.verdict?.kind ?? "none",
-    resolvedTitle: props.title ?? meta?.ru,
+    resolvedTitle: props.title ?? meta?.label,
     content: props.children ?? meta?.code ?? "",
   };
 };
@@ -94,7 +65,8 @@ export const VerdictChip = ({
   tone,
   verdict,
 }: VerdictChipProps): JSX.Element => {
-  const { content, dataTone, resolvedTitle } = resolveChipData({
+  const m = useMessages();
+  const { content, dataTone, resolvedTitle } = resolveChipData(m, {
     children,
     ...(title !== undefined && { title }),
     ...(tone !== undefined && { tone }),

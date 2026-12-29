@@ -1,14 +1,19 @@
 import { Button, ErrorPanel, Spinner } from "@better-judge/ui";
 
-export const Checking = () => (
-  <p
-    className="m-0 flex flex-1 animate-[bj-fade-in_200ms_250ms_both] items-center justify-center gap-2 text-footnote text-muted"
-    role="status"
-  >
-    <Spinner size={16} />
-    Проверяю страницу
-  </p>
-);
+import { useAppMessages } from "../messages.ts";
+
+export const Checking = () => {
+  const m = useAppMessages();
+  return (
+    <p
+      className="m-0 flex flex-1 animate-[bj-fade-in_200ms_250ms_both] items-center justify-center gap-2 text-footnote text-muted"
+      role="status"
+    >
+      <Spinner size={16} />
+      {m.checking}
+    </p>
+  );
+};
 
 export const CheckFailure = ({
   reason,
@@ -18,11 +23,14 @@ export const CheckFailure = ({
   readonly reason: string;
   readonly title: string;
   readonly retry: () => void;
-}) => (
-  <>
-    <ErrorPanel compact summary={reason} title={title} />
-    <Button className="w-full" data-primary="" onClick={retry} variant="primary">
-      Повторить
-    </Button>
-  </>
-);
+}) => {
+  const m = useAppMessages();
+  return (
+    <>
+      <ErrorPanel compact summary={reason} title={title} />
+      <Button className="w-full" data-primary="" onClick={retry} variant="primary">
+        {m.retry}
+      </Button>
+    </>
+  );
+};

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { X } from "../primitives/icons.tsx";
 
 export type ModalSize = "lg" | "md" | "sm";
@@ -164,6 +165,7 @@ export const Modal = ({
   size = "md",
   title,
 }: ModalProps): JSX.Element | null => {
+  const m = useMessages();
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -209,7 +211,7 @@ export const Modal = ({
       <div className="bj-modal-slot" data-size={size}>
         <div className="bj-modal-card" ref={cardRef} tabIndex={-1}>
           <button
-            aria-label="Закрыть"
+            aria-label={m.close}
             className="bj-press hit-44 absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-md border-0 bg-transparent text-muted not-disabled:hover:bg-wash not-disabled:hover:text-ink"
             data-modal-close=""
             disabled={!dismissible}

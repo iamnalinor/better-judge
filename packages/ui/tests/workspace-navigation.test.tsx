@@ -186,7 +186,7 @@ describe("submission navigation in the workspace", () => {
     // Back on the list there is no open submission to move from.
     await user.click(screen.getByRole("button", { name: "Посылки" }));
     showsPage("/ejudge/contests/2401/problem/1?tab=runs");
-    expect(screen.getAllByRole("button", { name: /^[123]OK/u })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /^[123]Полное решение/u })).toHaveLength(3);
     await user.keyboard("{ArrowRight}{ArrowLeft}");
     showsPage("/ejudge/contests/2401/problem/1?tab=runs");
     app.dispose();

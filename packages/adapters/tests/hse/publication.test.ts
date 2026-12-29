@@ -239,26 +239,25 @@ test("keeps the original confirmation time of a variant through partial and fail
   expect(freshness()).toEqual({ confirmedAt: 3_660_000, stale: false });
 });
 
-test.each([
-  ["Europe/Moscow", ""],
-  ["Europe/Berlin", " МСК"],
-])("shows the Moscow date across midnight in %s", async (zone, suffix) => {
-  vi.stubEnv("TZ", zone);
-  try {
-    expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
-    const { session, page } = setup();
-    page.html = tab("1", "7", "26").replace("10:00 MSK", "00:30 MSK");
-    const [note] = (await session("1").deadlines?.load()) ?? [];
-    expect(note?.at).toBe(Date.UTC(2026, 11, 25, 21, 30));
-    expect(note?.formatHeaderLabel?.(Date.UTC(2026, 11, 26))).toBe(
-      `До 2 января, 00:30${suffix} со штрафом ×0,75`,
-    );
-    expect(note?.formatDate?.("short")).toBe(`26 дек, 00:30${suffix}`);
-    expect(note?.formatDate?.("long")).toBe(`26 декабря, 00:30${suffix}`);
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
+test.each(["Europe/Moscow", "Europe/Berlin"])(
+  "parses Moscow midnight independently of %s",
+  async (zone) => {
+    vi.stubEnv("TZ", zone);
+    try {
+      expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+      const { session, page } = setup();
+      page.html = tab("1", "7", "26").replace("10:00 MSK", "00:30 MSK");
+      const [note] = (await session("1").deadlines?.load()) ?? [];
+      expect(note?.at).toBe(Date.UTC(2026, 11, 25, 21, 30));
+      expect(note?.lateSubmission?.(Date.UTC(2026, 11, 26))).toEqual({
+        factor: 0.75,
+        until: Date.UTC(2027, 0, 1, 21, 30),
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
 
 const withoutDeadline = tab("2", "8").replace("12 декабря 2026 10:00 MSK", "Без срока");
 

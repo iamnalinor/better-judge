@@ -1,7 +1,14 @@
 import type { MonacoApi } from "./monaco-loader.ts";
 
-type FunctionSpec = readonly [name: string, signature: string, doc: string];
-type SnippetSpec = readonly [label: string, body: string, doc: string];
+import { type Messages, ru } from "../i18n/messages.ts";
+
+type DocKey = { [K in keyof Messages]: Messages[K] extends string ? K : never }[keyof Messages];
+const modelMessages = new WeakMap<object, Messages>();
+export const setModelMessages = (model: object, messages: Messages): void => {
+  modelMessages.set(model, messages);
+};
+type FunctionSpec = readonly [name: string, signature: string, doc: DocKey];
+type SnippetSpec = readonly [label: string, body: string, doc: DocKey];
 
 type LanguageCompletions = {
   readonly language: "c" | "cpp" | "python";
@@ -26,14 +33,14 @@ const CPP_KEYWORDS = [
 ];
 
 const C_FUNCTIONS: readonly FunctionSpec[] = [
-  ["printf", "int printf(const char *fmt, ...)", "Печатает по формату в stdout."],
-  ["scanf", "int scanf(const char *fmt, ...)", "Читает по формату из stdin."],
-  ["puts", "int puts(const char *s)", "Печатает строку и перевод строки."],
-  ["fgets", "char *fgets(char *s, int n, FILE *stream)", "Читает строку с '\\n'."],
-  ["malloc", "void *malloc(size_t size)", "Выделяет size байт в куче."],
-  ["calloc", "void *calloc(size_t n, size_t size)", "Выделяет и обнуляет массив."],
-  ["free", "void free(void *p)", "Освобождает память."],
-  ["qsort", "void qsort(void *base, size_t n, size_t size, ...)", "Сортирует массив."],
+  ["printf", "int printf(const char *fmt, ...)", "printf"],
+  ["scanf", "int scanf(const char *fmt, ...)", "scanf"],
+  ["puts", "int puts(const char *s)", "puts"],
+  ["fgets", "char *fgets(char *s, int n, FILE *stream)", "fgets"],
+  ["malloc", "void *malloc(size_t size)", "malloc"],
+  ["calloc", "void *calloc(size_t n, size_t size)", "calloc"],
+  ["free", "void free(void *p)", "free"],
+  ["qsort", "void qsort(void *base, size_t n, size_t size, ...)", "qsort"],
 ];
 
 const C_TYPES = "size_t FILE int64_t uint64_t int32_t uint32_t".split(" ");
@@ -50,32 +57,32 @@ const PY_KEYWORDS =
   );
 
 const PY_FUNCTIONS: readonly FunctionSpec[] = [
-  ["input", "input() -> str", "Читает строку из stdin без '\\n'."],
-  ["print", "print(*values, sep=' ', end='\\n')", "Печатает значения в stdout."],
-  ["int", "int(x) -> int", "Целое из строки или числа."],
-  ["len", "len(s) -> int", "Длина последовательности."],
-  ["range", "range(start, stop, step)", "Последовательность целых."],
-  ["map", "map(func, iterable)", "Применяет func к каждому элементу."],
-  ["sorted", "sorted(iterable, key=None, reverse=False)", "Сортированный список."],
+  ["input", "input() -> str", "pythonInput"],
+  ["print", "print(*values, sep=' ', end='\\n')", "print"],
+  ["int", "int(x) -> int", "int"],
+  ["len", "len(s) -> int", "len"],
+  ["range", "range(start, stop, step)", "range"],
+  ["map", "map(func, iterable)", "map"],
+  ["sorted", "sorted(iterable, key=None, reverse=False)", "sorted"],
 ];
 
 const C_SNIPPETS: readonly SnippetSpec[] = [
-  ["main", "#include <stdio.h>\n\nint main(void) {\n\t${0}\n\treturn 0;\n}", "Заготовка программы"],
-  ["for", "for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n\t${0}\n}", "Цикл по счётчику"],
+  ["main", "#include <stdio.h>\n\nint main(void) {\n\t${0}\n\treturn 0;\n}", "starter"],
+  ["for", "for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n\t${0}\n}", "forLoop"],
 ];
 
 const CPP_SNIPPETS: readonly SnippetSpec[] = [
   [
     "main",
     "#include <iostream>\nusing namespace std;\n\nint main() {\n\tios::sync_with_stdio(false);\n\tcin.tie(nullptr);\n\t${0}\n\treturn 0;\n}",
-    "Заготовка программы",
+    "starter",
   ],
-  ["for", "for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n\t${0}\n}", "Цикл по счётчику"],
+  ["for", "for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n\t${0}\n}", "forLoop"],
 ];
 
 const PY_SNIPPETS: readonly SnippetSpec[] = [
-  ["main", "def main():\n\t${0:pass}\n\n\nmain()", "Заготовка программы"],
-  ["readints", "${1:a} = list(map(int, input().split()))", "Прочитать числа из строки"],
+  ["main", "def main():\n\t${0:pass}\n\n\nmain()", "starter"],
+  ["readints", "${1:a} = list(map(int, input().split()))", "readNumbers"],
 ];
 
 const LANGUAGE_SPECS: readonly LanguageCompletions[] = [
@@ -123,7 +130,7 @@ const registeredApis = new WeakSet<MonacoApi>();
 
 const buildSuggestions = (
   monaco: MonacoApi,
-  spec: LanguageCompletions,
+  { spec, messages }: { readonly spec: LanguageCompletions; readonly messages: Messages },
   range: {
     readonly startLineNumber: number;
     readonly endLineNumber: number;
@@ -139,7 +146,7 @@ const buildSuggestions = (
       kind: kinds.Snippet,
       insertText: body,
       insertTextRules: snippetRule,
-      detail: doc,
+      detail: messages[doc],
       range,
       sortText: `0${label}`,
     })),
@@ -149,7 +156,7 @@ const buildSuggestions = (
       insertText: `${label}(\${1})`,
       insertTextRules: snippetRule,
       detail: signature,
-      documentation: doc,
+      documentation: messages[doc],
       range,
       sortText: `1${label}`,
     })),
@@ -217,7 +224,13 @@ export const registerEditorCompletions = (monaco: MonacoApi): void => {
         }
         return TRIGGER_TAIL_RE.test(before)
           ? { suggestions: [] }
-          : { suggestions: buildSuggestions(monaco, spec, range) };
+          : {
+              suggestions: buildSuggestions(
+                monaco,
+                { spec, messages: modelMessages.get(model) ?? ru },
+                range,
+              ),
+            };
       },
     });
   }

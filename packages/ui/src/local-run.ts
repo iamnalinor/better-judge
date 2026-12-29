@@ -13,8 +13,6 @@ export {
   buildSampleTests,
   DEFAULT_LOCAL_LIMITS,
   isLanguageLocallyRunnable,
-  LOCAL_RUN_APPROXIMATION_NOTE,
-  LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE,
 } from "./local-run/local-run-model.ts";
 export { LocalRunPanel, type LocalRunPanelProps } from "./local-run/local-run-panel.tsx";
 export { LocalRunResult, type LocalRunResultProps } from "./local-run/local-run-result.tsx";

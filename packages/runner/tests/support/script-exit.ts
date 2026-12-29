@@ -25,15 +25,15 @@ int main(void) {
     tests: ["a", "b", "c", "d", "e", "f", "g"].map((input) => ({ id: input, input })),
   });
   assert.deepEqual(
-    tests.map(({ verdict, stderr }) => [verdict, stderr]),
+    tests.map(({ verdict, stderr, diagnostic }) => [verdict, stderr, diagnostic]),
     [
-      ["RT", "WebAssembly: unreachable"],
-      ["RT", "my diagnostic"],
-      ["RT", "WebAssembly: memory access out of bounds"],
-      ["RT", "WebAssembly: divide by zero"],
-      ["RT", "Программа завершилась с кодом 255"],
-      ["unchecked", ""],
-      ["RT", "WebAssembly: переполнение стека"],
+      ["RT", "", { kind: "trap", message: "WebAssembly: unreachable" }],
+      ["RT", "my diagnostic", undefined],
+      ["RT", "", { kind: "trap", message: "WebAssembly: memory access out of bounds" }],
+      ["RT", "", { kind: "trap", message: "WebAssembly: divide by zero" }],
+      ["RT", "", { kind: "exit", code: 255 }],
+      ["unchecked", "", undefined],
+      ["RT", "", { kind: "stackOverflow" }],
     ],
   );
 }
@@ -56,9 +56,11 @@ async function checkCrashOutput(run: Run): Promise<void> {
   assert.equal(mismatch.stdout, "before\n");
   assert.ok("expectCrash" in mismatch && mismatch.crashed === true);
   assert.equal(expectedExit?.verdict, "OK");
-  assert.equal(expectedExit.stderr, "Программа завершилась с кодом 42");
+  assert.equal(expectedExit.stderr, "");
+  assert.deepEqual(expectedExit.diagnostic, { kind: "exit", code: 42 });
   assert.equal(exit?.stdout, "before\n");
-  assert.equal(exit.stderr, "Программа завершилась с кодом 42");
+  assert.equal(exit.stderr, "");
+  assert.deepEqual(exit.diagnostic, { kind: "exit", code: 42 });
 }
 
 export async function checkCustomFailures(run: Run): Promise<void> {
@@ -81,7 +83,12 @@ export async function checkCustomFailures(run: Run): Promise<void> {
     tests: [{ id: "crash", input: "", expectCrash: true }],
   });
   assert.equal(allocation?.verdict, "ML");
-  assert.equal(allocation.stderr, "Запрошено 42 МБ при лимите в 41 МБ");
+  assert.equal(allocation.stderr, "");
+  assert.deepEqual(allocation.diagnostic, {
+    kind: "memory",
+    limit: 41 * 1024 ** 2,
+    requested: 42 * 1024 ** 2,
+  });
   const [small] = await executed(run, {
     family: "c",
     source: "#include <stdlib.h>\nint main(void){for(;;){void *volatile p = malloc(1024*1024);}}",
@@ -89,7 +96,12 @@ export async function checkCustomFailures(run: Run): Promise<void> {
     tests,
   });
   assert.equal(small?.verdict, "ML");
-  assert.equal(small.stderr, "Не удалось выделить ещё 1 МБ при лимите в 8 МБ");
+  assert.equal(small.stderr, "");
+  assert.deepEqual(small.diagnostic, {
+    kind: "memory",
+    limit: 8 * 1024 ** 2,
+    requested: 1024 ** 2,
+  });
   const [normal] = await executed(run, {
     family: "python",
     source: "print(42)",
@@ -99,7 +111,8 @@ export async function checkCustomFailures(run: Run): Promise<void> {
   assert.equal(normal.stdout, "42\n");
   const [python] = await executed(run, { family: "python", source: "raise MemoryError", tests });
   assert.equal(python?.verdict, "ML");
-  assert.equal(python.stderr, "Превышен лимит памяти в 64 МБ");
+  assert.equal(python.stderr, "");
+  assert.deepEqual(python.diagnostic, { kind: "memory", limit: 64 * 1024 ** 2 });
 }
 
 export async function checkPythonShutdown(run: Run): Promise<void> {
@@ -118,12 +131,13 @@ if choice != "return":
       expected: "second\nfirst\n",
     })),
   });
+  assert.deepEqual(results[2]?.diagnostic, { kind: "exit", code: 2 });
   assert.deepEqual(
     results.map(({ verdict, stdout, stderr }) => [verdict, stdout, stderr]),
     [
       ["OK", "second\nfirst\n", ""],
       ["OK", "second\nfirst\n", ""],
-      ["RT", "second\nfirst\n", "Программа завершилась с кодом 2"],
+      ["RT", "second\nfirst\n", ""],
       ["RT", "second\nfirst\n", "0.0\n"],
       ["OK", "second\nfirst\n", ""],
       ["OK", "second\nfirst\n", ""],

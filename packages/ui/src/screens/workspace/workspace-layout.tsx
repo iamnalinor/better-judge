@@ -4,6 +4,7 @@ import type { ProblemId, ProblemSummary } from "@better-judge/contract";
 
 import type { SidebarResults } from "./use-sidebar-results.ts";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { Splitter } from "../../kit/display/splitter.tsx";
 import {
   clampSplitSize,
@@ -107,6 +108,7 @@ const ResizableSidebar = ({
   readonly onToggle: () => void;
   readonly width: number;
 }): JSX.Element => {
+  const m = useMessages();
   const [isResizing, setIsResizing] = useState(false);
   return (
     <>
@@ -122,7 +124,7 @@ const ResizableSidebar = ({
       />
       {isListOpen ? (
         <BoundSplitter
-          ariaLabel="Изменить ширину списка задач"
+          ariaLabel={m.resizeProblems}
           maxSize={maxWidth}
           onChange={onChange}
           onCommit={onCommit}
@@ -157,30 +159,33 @@ const ResizableEditor = ({
   readonly onChange: (height: number) => void;
   readonly onCommit: (height: number) => void;
   readonly onReset: () => void;
-}): JSX.Element => (
-  <section className={isWide ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"}>
-    {editorCard}
-    {isWide && (
-      <BoundSplitter
-        ariaLabel="Изменить высоту панели тестов"
-        invert
-        maxSize={maxHeight}
-        onChange={onChange}
-        onCommit={onCommit}
-        onReset={onReset}
-        orientation="horizontal"
-        pane="bottomH"
-        value={height}
-      />
-    )}
-    <div
-      className={isWide ? "flex flex-none flex-col" : "flex min-h-[300px] scroll-mb-24 flex-col"}
-      style={isWide ? { height } : undefined}
-    >
-      {bottomCard}
-    </div>
-  </section>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <section className={isWide ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"}>
+      {editorCard}
+      {isWide && (
+        <BoundSplitter
+          ariaLabel={m.resizeTests}
+          invert
+          maxSize={maxHeight}
+          onChange={onChange}
+          onCommit={onCommit}
+          onReset={onReset}
+          orientation="horizontal"
+          pane="bottomH"
+          value={height}
+        />
+      )}
+      <div
+        className={isWide ? "flex flex-none flex-col" : "flex min-h-[300px] scroll-mb-24 flex-col"}
+        style={isWide ? { height } : undefined}
+      >
+        {bottomCard}
+      </div>
+    </section>
+  );
+};
 
 const useSplitSizes = () => {
   const [split, setSplit] = useState<SplitSizes>(loadSplitSizes);
@@ -216,6 +221,7 @@ export const WorkspacePanes = ({
   problems,
   renderStatement,
 }: WorkspacePanesProps): JSX.Element => {
+  const m = useMessages();
   const { dimensions, mainRef } = useWorkspaceHeight(isWide);
   const [listChoice, setListChoice] = useState<boolean>();
   const isDefaultOpen = useIsMediaMatch("(min-width: 1280px)", false);
@@ -255,7 +261,7 @@ export const WorkspacePanes = ({
       {renderStatement(isWide ? statementWidth : undefined)}
       {isWide && (
         <BoundSplitter
-          ariaLabel="Изменить ширину условия"
+          ariaLabel={m.resizeStatement}
           maxSize={maxStatement}
           {...controls("stmtW")}
           orientation="vertical"

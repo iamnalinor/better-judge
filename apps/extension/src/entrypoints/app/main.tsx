@@ -1,6 +1,5 @@
 import "../../zod-config.ts";
 import "../../styles.css";
-
 import { browser } from "@wxt-dev/browser";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,6 +25,7 @@ import { publicRoute } from "../../domain/app-route.ts";
 import { hasConfirmed } from "../../domain/ask-background.ts";
 import { diagnostic } from "../../domain/diagnostic.ts";
 import { isRecord } from "../../domain/messages.ts";
+import { ExtensionLanguage } from "../../language.tsx";
 import { reportStartupError } from "../../startup-error.ts";
 import { installAccountMirror } from "../../storage/account-mirror.ts";
 import { openAppStorage } from "../../storage/app-storage.ts";
@@ -135,7 +135,7 @@ const installStorage = async (): Promise<void> => {
   Object.assign(local, { questionOwner: hasQuestionOwner });
   if (parsed.kind === "ok") {
     await installAccountMirror(local, accountStorageKey(parsed.address.instance), (error) => {
-      reportAppFailure("account", error);
+      reportAppFailure("account", error === undefined ? undefined : (m) => m[error]);
     });
   }
   Object.defineProperties(globalThis, {
@@ -184,7 +184,11 @@ const start = async (): Promise<void> => {
   if (handover === false) {
     // Any page can insert the app. That is not a failure of the extension to report.
     fail();
-    root.render(<ForeignPage />);
+    root.render(
+      <ExtensionLanguage>
+        <ForeignPage />
+      </ExtensionLanguage>,
+    );
     return;
   }
   try {
@@ -198,13 +202,15 @@ const start = async (): Promise<void> => {
   }
   root.render(
     <StrictMode>
-      <AppRoot
-        parsed={parsed}
-        takeLogin={handover.takeLogin}
-        {...(handover.siteParticipant !== undefined && {
-          siteParticipant: handover.siteParticipant,
-        })}
-      />
+      <ExtensionLanguage>
+        <AppRoot
+          parsed={parsed}
+          takeLogin={handover.takeLogin}
+          {...(handover.siteParticipant !== undefined && {
+            siteParticipant: handover.siteParticipant,
+          })}
+        />
+      </ExtensionLanguage>
     </StrictMode>,
   );
 };

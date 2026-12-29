@@ -157,8 +157,8 @@ describe("banner", () => {
   test("keeps its content in a closed shadow root and appears once", () => {
     const page = signIn("Graphs");
     const onOpen = vi.fn<() => void>();
-    showBanner(page, memory, onOpen);
-    showBanner(page, memory, onOpen);
+    showBanner(page, memory, { onOpen, locale: "ru" });
+    showBanner(page, memory, { onOpen, locale: "ru" });
     const banners = page.querySelectorAll("better-judge-banner");
     expect(banners).toHaveLength(1);
     expect(banners[0]?.shadowRoot).toBeNull();
@@ -176,7 +176,7 @@ describe("banner", () => {
         .mockReturnValueOnce(at(16, 720))
         .mockReturnValue(at(200, 16)),
     ];
-    showBanner(page, memory, () => undefined);
+    showBanner(page, memory, { onOpen: () => undefined, locale: "ru" });
     const style = page.querySelector<HTMLElement>("better-judge-banner")?.style;
     expect([style?.position, style?.top, style?.right]).toEqual(["fixed", "16px", "16px"]);
     for (const spy of spies) {
@@ -187,7 +187,7 @@ describe("banner", () => {
   test("stays hidden after it was closed in this tab", () => {
     const page = signIn("Graphs");
     memory.setItem("better-judge:banner-closed", "1");
-    showBanner(page, memory, () => undefined);
+    showBanner(page, memory, { onOpen: () => undefined, locale: "ru" });
     expect(page.querySelector("better-judge-banner")).toBeNull();
   });
 });
@@ -198,7 +198,7 @@ test("scroll and late layout remeasure only the live banner", async () => {
   form.innerHTML = '<input type="password">';
   document.body.append(form);
   const measure = vi.spyOn(form, "getBoundingClientRect").mockReturnValue(at(150, 700));
-  const banner = showBanner(document, memory, () => undefined);
+  const banner = showBanner(document, memory, { onOpen: () => undefined, locale: "ru" });
   try {
     await Promise.resolve();
     const host = document.querySelector<HTMLElement>("better-judge-banner");

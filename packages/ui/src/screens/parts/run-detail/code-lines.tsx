@@ -1,5 +1,6 @@
 import { type JSX, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
+import { useMessages } from "../../../i18n/messages.ts";
 import { type DiffRow, type DiffRowKind, withoutFinalNewline } from "../../../local-run/diff.ts";
 import { tokenize } from "./highlight.ts";
 
@@ -65,30 +66,33 @@ const ChunkFooter = ({
   readonly sentinelRef: RefObject<HTMLDivElement | null>;
   readonly onShowMore: () => void;
   readonly onShowAll: () => void;
-}): JSX.Element => (
-  <div
-    className="mt-2 flex items-center gap-3 px-4 pt-2 font-sans text-caption text-muted"
-    ref={sentinelRef}
-  >
-    <span>
-      Показано {shown} из {total} строк
-    </span>
-    <button
-      className="bj-press rounded-md border border-rule bg-card px-2.5 py-1 text-caption font-semibold text-ink not-disabled:hover:bg-wash"
-      onClick={onShowMore}
-      type="button"
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div
+      className="mt-2 flex items-center gap-3 px-4 pt-2 font-sans text-caption text-muted"
+      ref={sentinelRef}
     >
-      Показать ещё
-    </button>
-    <button
-      className="border-0 bg-transparent p-0 text-caption text-def hover:text-ink"
-      onClick={onShowAll}
-      type="button"
-    >
-      Показать всё
-    </button>
-  </div>
-);
+      <span>
+        {m.showing} {shown} {m.of} {total} {m.lines}
+      </span>
+      <button
+        className="bj-press rounded-md border border-rule bg-card px-2.5 py-1 text-caption font-semibold text-ink not-disabled:hover:bg-wash"
+        onClick={onShowMore}
+        type="button"
+      >
+        {m.showMore}
+      </button>
+      <button
+        className="border-0 bg-transparent p-0 text-caption text-def hover:text-ink"
+        onClick={onShowAll}
+        type="button"
+      >
+        {m.showAll}
+      </button>
+    </div>
+  );
+};
 
 export const CodeBody = ({
   code,

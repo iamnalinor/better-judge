@@ -300,9 +300,12 @@ test("revoking access cancels an in-flight connection even if access is regrante
   tabs.push(TAB);
   const requestId = await saveIntent(api, intent);
   const detect = Promise.withResolvers<[{ documentId: string; result: unknown }]>();
-  const baseExecute = api.scripting.executeScript;
-  vi.spyOn(api.scripting, "executeScript").mockImplementation(async (injection) =>
-    injection.files?.[0] === "/detect.js" ? await detect.promise : await baseExecute(injection),
+  const execute = vi.mocked(api.scripting.executeScript);
+  const baseExecute = execute.getMockImplementation();
+  execute.mockImplementation(async (injection) =>
+    injection.files?.[0] === "/detect.js"
+      ? await detect.promise
+      : ((await baseExecute?.(injection)) ?? []),
   );
   origins.add(PATTERN);
   api.permissions.onAdded.emit({ origins: [PATTERN] });
@@ -390,7 +393,7 @@ test("locks storage.local to trusted contexts, clears saved sessions on revoke, 
   tabs.push(TAB);
 
   const pageReply = await send(api, "page-settings", { url: TAB.url, frameId: 0 });
-  expect(pageReply).toEqual([[{ isAutoOpen: false, isBannerHidden: false }]]);
+  expect(pageReply).toEqual([[{ isAutoOpen: false, isBannerHidden: false, locale: "en" }]]);
   expect(JSON.stringify(pageReply)).not.toContain("0123456789abcdef");
 
   expect(await send(api, "page-settings", { url: TAB.url, frameId: 1 })).toBe("ignored");

@@ -9,6 +9,13 @@ import { inertHtml } from "../client/inert-html.ts";
 import { decode, entryUrl, malformed, numericId } from "../client/validation.ts";
 import { catalogTable } from "../legacy/contest-catalog.ts";
 
+const isInvalidContest = (doc: DocumentFragment): boolean => {
+  const text = doc.querySelector("title")?.textContent ?? doc.textContent;
+  return /invalid contest|неверный (?:номер )?(?:контест|турнир)/iu.test(
+    text.replaceAll(/\s+/gu, " "),
+  );
+};
+
 export async function probe(
   api: Client,
   instance: InstanceProfile["instance"],
@@ -23,7 +30,7 @@ export async function probe(
       if (catalogTable(doc) !== undefined) {
         return "yes";
       }
-      if (/invalid contest/iu.test(doc.textContent)) {
+      if (isInvalidContest(doc)) {
         return "no";
       }
       const base = entryUrl(instance);

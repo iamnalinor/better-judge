@@ -49,13 +49,16 @@ type Result = "clear" | "resume";
 
 const resultToast = ({ unresolved }: QuestionDraft, result: Result): ToastInput => {
   if (result === "clear") {
-    return { title: "Вопрос отправлен", tone: "success" };
+    return { title: (m) => m.sent, tone: "success" };
   }
-  const summary = unresolved?.failure?.summary ?? "";
+  const summary = unresolved?.failure?.summary;
   return {
-    title: "Вопрос не отправлен",
+    title: (m) => m.notSent,
     tone: "error",
-    ...(summary !== "" && { detail: summary, shouldWrapDetail: true }),
+    ...(summary !== undefined && {
+      detail: (m) => (summary === "" ? m.noResponse : summary),
+      shouldWrapDetail: true,
+    }),
   };
 };
 
@@ -76,11 +79,10 @@ export const didResolve = async (
   try {
     return await didResolveQuestionDraft(draftKey, draft, result);
   } catch (error) {
-    const { summary = "" } = describeUiError(error);
     pushSessionToast(app, owner, {
-      title: "Браузер не дал обновить черновик",
+      title: (m) => m.draftUpdateFailed,
       tone: "error",
-      detail: summary,
+      detail: (m) => describeUiError(error, m).summary ?? "",
       shouldWrapDetail: true,
     });
     return false;

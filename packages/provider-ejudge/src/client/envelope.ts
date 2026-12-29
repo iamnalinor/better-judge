@@ -59,7 +59,7 @@ function judgeDiagnostic(action: string, message: unknown): string | undefined {
 }
 
 function knownRejection(
-  [, code, kind, userMessage]: JudgeReason,
+  [, code, kind, notice]: JudgeReason,
   action: string,
   diagnostic: string | undefined,
 ): ProviderError {
@@ -70,8 +70,8 @@ function knownRejection(
     {
       reason: code,
       code,
-      ...(userMessage !== undefined && {
-        userMessage: isDeniedLogin ? "Сервер не принял логин или пароль" : userMessage,
+      ...(notice !== undefined && {
+        notice: isDeniedLogin ? "loginDenied" : notice,
       }),
       ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
     },
@@ -121,7 +121,8 @@ export type Reply = {
   readonly action?: string | undefined;
   readonly server_time?: number | undefined;
 };
-const LEGACY_INVALID_SESSION = /<title>[^<]*Error: Invalid session\s*<\/title>/iu;
+const LEGACY_INVALID_SESSION =
+  /<title\b[^>]*>[^<]*(?:error|ошибка)\s*:\s*(?:invalid session|неверная сессия|неверный сеанс|недействительная сессия|недействительный сеанс|сессия недействительна)\s*<\/title>/iu;
 
 function hasPasswordChangeForm(text: string): boolean {
   return [...inertHtml(text).querySelectorAll("form")].some((form) =>
@@ -137,13 +138,13 @@ export function checkPasswordChangePage(text: string): void {
   if (text.includes("newpasswd1") && /<form\b/iu.test(text) && hasPasswordChangeForm(text)) {
     throw providerError({ kind: "forbidden", retryable: false }, "password change required", {
       reason: "PASSWORD_CHANGE_REQUIRED",
-      userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
+      notice: "changePassword",
     });
   }
 }
 
 export function checkLoginPage(text: string, isBareFile = false): void {
-  if (LEGACY_INVALID_SESSION.test(text)) {
+  if (LEGACY_INVALID_SESSION.test(text.replaceAll(/\s+/gu, " "))) {
     throw providerError({ kind: "sessionExpired", retryable: false }, "invalid session");
   }
   checkPasswordChangePage(text);

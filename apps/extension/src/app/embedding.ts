@@ -104,9 +104,16 @@ export const connectToPage = (address: JudgeAddress): void => {
   history.replaceState = write(false);
   let icon = "";
   const sendLook = (): void => {
-    send({ type: "better-judge:look", icon, title: document.title });
+    send({
+      type: "better-judge:look",
+      icon,
+      title: document.title,
+      lang: document.documentElement.lang === "ru" ? "ru" : "en",
+    });
   };
-  new MutationObserver(sendLook).observe(document.head, {
+  const look = new MutationObserver(sendLook);
+  look.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+  look.observe(document.head, {
     characterData: true,
     childList: true,
     subtree: true,

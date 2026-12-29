@@ -1,6 +1,6 @@
-import { type CSSProperties, type JSX, type ReactNode, type Ref, useMemo } from "react";
+import { type CSSProperties, type JSX, type ReactNode, useMemo } from "react";
 
-import type { ContestRef, ProblemId, StandingRow, Standings } from "@better-judge/contract";
+import type { ContestRef, ProblemId, Standings } from "@better-judge/contract";
 
 import {
   useAccountUser,
@@ -9,6 +9,7 @@ import {
   useRouterAdapter,
   useSessionUser,
 } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { StandingsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
@@ -16,13 +17,10 @@ import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { PageQueryError } from "../parts/page-query-error.tsx";
 import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestRoute } from "../parts/use-contest-route.ts";
+import { HEAD_BORDER, PinnedCopies } from "./pinned-copies.tsx";
+import { standingsLayout } from "./standings-layout.ts";
 import { useStandingsPins } from "./standings-pins.ts";
-import {
-  StandingsHeader,
-  standingsLayout,
-  StandingsRowView,
-  type StandingsRowViewProps,
-} from "./standings-row.tsx";
+import { StandingsHeader, StandingsRowView } from "./standings-row.tsx";
 import { useStandingsLoading } from "./use-standings-loading.ts";
 import { useStandingsScreen } from "./use-standings-screen.ts";
 
@@ -31,76 +29,6 @@ export type StandingsViewProps = {
   /** A host may retain the source screen during the first 200 ms of a navigation. */
   readonly previousScreen?: ReactNode;
 };
-
-type StandingsPinState = ReturnType<typeof useStandingsPins>;
-
-const HEAD_BORDER = "border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)]";
-
-type PinnedCopiesProps = Pick<StandingsPinState, "headPin" | "pin"> & {
-  readonly headCells: ReactNode;
-  readonly headPinRef: Ref<HTMLDivElement>;
-  readonly pinRef: Ref<HTMLDivElement>;
-  readonly ownRow: StandingRow | undefined;
-  readonly reveal: () => void;
-  readonly rowColumns: Omit<StandingsRowViewProps, "row">;
-};
-
-/** Narrow screens fall back to fixed copies of the header and of the own row. */
-const PinnedCopies = ({
-  headCells,
-  headPin,
-  headPinRef,
-  ownRow,
-  pin,
-  pinRef,
-  reveal,
-  rowColumns,
-}: PinnedCopiesProps): JSX.Element => (
-  <>
-    {headPin !== null && (
-      <div
-        aria-hidden="true"
-        className="fixed z-20 overflow-hidden bg-paper"
-        ref={headPinRef}
-        style={headPin}
-      >
-        <div className="w-max min-w-full">
-          <div
-            className={`flex items-stretch ${HEAD_BORDER} bg-paper text-footnote font-semibold text-muted`}
-          >
-            {headCells}
-          </div>
-        </div>
-      </div>
-    )}
-    {pin !== null && ownRow !== undefined && (
-      <div
-        className={`fixed z-20 overflow-hidden border-rule ${pin.side === "top" ? "border-b" : "border-t"}`}
-        ref={pinRef}
-        style={{
-          left: pin.left,
-          width: pin.width,
-          ...(pin.side === "top"
-            ? { top: pin.top }
-            : {
-                bottom: 0,
-                paddingBottom: "env(safe-area-inset-bottom)",
-                background: "var(--paper)",
-              }),
-        }}
-      >
-        <div className="w-max min-w-full [&>div]:border-b-0">
-          <StandingsRowView
-            {...rowColumns}
-            onClick={reveal}
-            row={ownRow}
-            title="Показать в таблице"
-          />
-        </div>
-      </div>
-    )}
-  </>
-);
 
 const StandingsTable = ({
   layout,
@@ -111,6 +39,7 @@ const StandingsTable = ({
   readonly standings: Standings;
   readonly variantSet: ReadonlySet<ProblemId>;
 }): JSX.Element => {
+  const m = useMessages();
   const {
     headPin,
     headPinRef,
@@ -161,7 +90,7 @@ const StandingsTable = ({
                 {...columns}
                 isStuck={isOwn && !isScrollX}
                 row={row}
-                {...(isOwn && !isScrollX && { onClick: reveal, title: "Показать в таблице" })}
+                {...(isOwn && !isScrollX && { onClick: reveal, title: m.showInStandings })}
                 {...(isOwn && { ref: meRef })}
               />
             );
@@ -191,6 +120,7 @@ const StandingsBody = ({
   readonly standings: Standings;
   readonly variant: readonly ProblemId[] | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   const variantSet = useMemo<ReadonlySet<ProblemId>>(() => new Set(variant), [variant]);
   const layout = standingsLayout(standings);
   return (
@@ -205,21 +135,19 @@ const StandingsBody = ({
       }
     >
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink">Результаты</h1>
+        <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink">{m.standings}</h1>
         {(standings.frozen || standings.virtual) && (
           <div className="flex flex-wrap gap-2 text-caption text-muted">
-            {standings.frozen && (
-              <span className="rounded-md bg-wash px-2.5 py-1">Таблица заморожена</span>
-            )}
+            {standings.frozen && <span className="rounded-md bg-wash px-2.5 py-1">{m.frozen}</span>}
             {standings.virtual && (
-              <span className="rounded-md bg-wash px-2.5 py-1">Виртуальное участие</span>
+              <span className="rounded-md bg-wash px-2.5 py-1">{m.virtual}</span>
             )}
           </div>
         )}
       </div>
       {error}
       {standings.rows.length === 0 ? (
-        <Empty title="Результатов пока нет" />
+        <Empty title={m.noStandings} />
       ) : (
         <StandingsTable layout={layout} standings={standings} variantSet={variantSet} />
       )}
@@ -238,6 +166,7 @@ const StandingsContent = ({
   readonly runsHref: string;
   readonly screen: ReturnType<typeof useStandingsScreen>;
 }): JSX.Element => {
+  const m = useMessages();
   const { failedQuery, isUnavailable, table, variant } = screen;
   const error =
     failedQuery === undefined ? undefined : (
@@ -256,10 +185,10 @@ const StandingsContent = ({
   }
   return isUnavailable && !holdSkeleton ? (
     <NotFoundView
-      actionLabel="К посылкам"
+      actionLabel={m.toSubmissions}
       actionTo={runsHref}
-      note="В этом контесте таблица результатов недоступна."
-      title="Результаты недоступны"
+      note={m.standingsUnavailable}
+      title={m.noTable}
     />
   ) : (
     <>{fallback}</>
@@ -273,6 +202,7 @@ const StandingsPage = ({
   readonly contestRef: ContestRef;
   readonly previousScreen: ReactNode;
 }): JSX.Element => {
+  const m = useMessages();
   const { basePath } = useRouterAdapter();
   const screen = useStandingsScreen(contestRef);
   const { hasSession, isPending, isUnavailable } = screen;
@@ -281,7 +211,7 @@ const StandingsPage = ({
     previousScreen !== undefined,
   );
   const fallback = keepPreviousScreen ? previousScreen : <StandingsSkeleton />;
-  const readyTitle = isUnavailable ? "Страница не найдена" : "Результаты";
+  const readyTitle = isUnavailable ? m.notFound : m.standings;
   useDocumentTitle(hasSession && !keepPreviousScreen ? readyTitle : undefined);
   return (
     <ContestSessionGate contestRef={contestRef} fallback={fallback}>
@@ -300,12 +230,13 @@ export const StandingsView = ({
   contestId: contestIdProp,
   previousScreen,
 }: StandingsViewProps): JSX.Element => {
+  const m = useMessages();
   const { contestId, contestRef } = useContestRoute(contestIdProp);
   const { instance } = useContestApp();
   const sessionUser = useSessionUser(contestRef ?? { instance, contestId: "" });
   const accountUser = useAccountUser();
   if (contestId === undefined || contestRef === undefined) {
-    return <NotFoundView title="Контест не найден" />;
+    return <NotFoundView title={m.noContest} />;
   }
   return (
     <StandingsPage

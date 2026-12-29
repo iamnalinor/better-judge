@@ -4,6 +4,7 @@ import { type ClarificationList, type ContestRef, isProviderError } from "@bette
 
 import { useCapabilities, useContestApp, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { type Messages, ru } from "../../i18n/messages.ts";
 import { readAfterLimit } from "./clars-limit.ts";
 import { useIsClarsPoller } from "./use-clars-poller.ts";
 
@@ -105,8 +106,11 @@ export const useClarsQuery = (
 };
 
 /** Without own questions and the right to ask, only the jury writes there. */
-export const questionsLabel = ({ canAsk, messages }: ClarificationList): string =>
-  canAsk || messages.some(({ kind }) => kind === "question") ? "Вопросы" : "Объявления";
+export const questionsLabel = (
+  { canAsk, messages }: ClarificationList,
+  m: Messages = ru,
+): string =>
+  canAsk || messages.some(({ kind }) => kind === "question") ? m.questions : m.announcements;
 
 /** The last known list while the contest has the feature. */
 export const useClars = (ref: ContestRef | undefined): ClarificationList | undefined => {

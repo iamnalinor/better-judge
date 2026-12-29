@@ -2,13 +2,22 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { ErrorPanel } from "@better-judge/ui";
 
+import { ExtensionLanguage } from "../language.tsx";
+import { type AppMessages, useAppMessages } from "../messages.ts";
+
 const diagnostics: { root?: Root } = {};
-const failures = new Map<string, string>();
+type Failure = ((m: AppMessages) => string) | string;
+const failures = new Map<string, Failure>();
+const Diagnostics = ({ items }: { readonly items: readonly Failure[] }) => {
+  const m = useAppMessages();
+  const summary = items.map((item) => (typeof item === "string" ? item : item(m))).join("\n");
+  return <ErrorPanel compact summary={summary} title="Better Judge" />;
+};
 
 /** One outlet per app document. A successful save must not clear an unrelated setting failure. */
 export const reportAppFailure = (
   source: "account" | "app" | "first-sign-in" | "storage",
-  failure?: string,
+  failure?: Failure,
 ): void => {
   if (failure !== undefined) {
     failures.set(source, failure);
@@ -22,7 +31,9 @@ export const reportAppFailure = (
   }
   diagnostics.root.render(
     failures.size === 0 ? null : (
-      <ErrorPanel compact summary={[...failures.values()].join("\n")} title="Better Judge" />
+      <ExtensionLanguage>
+        <Diagnostics items={[...failures.values()]} />
+      </ExtensionLanguage>
     ),
   );
 };

@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import type { ProviderError } from "@better-judge/contract";
 
+import { useMessages } from "../../../i18n/messages.ts";
 import { ErrorPanel } from "../../../kit/feedback/error-panel.tsx";
 import { RetryButton } from "../../../kit/primitives/button.tsx";
 import { describeUiError, errorPanelSummary, withCopyableMessage } from "../error-view.ts";
@@ -15,7 +16,8 @@ export const RunSourceError = ({
   readonly isRetrying?: boolean;
   readonly onRetry: () => unknown;
 }): JSX.Element => {
-  const copy = withCopyableMessage(describeUiError(error));
+  const m = useMessages();
+  const copy = withCopyableMessage(describeUiError(error, m));
   return (
     <ErrorPanel
       actions={
@@ -29,7 +31,7 @@ export const RunSourceError = ({
       compact
       description={copy.description}
       summary={errorPanelSummary(copy)}
-      title="Не удалось загрузить исходный код"
+      title={m.sourceFailed}
     />
   );
 };

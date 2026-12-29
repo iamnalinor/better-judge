@@ -44,7 +44,7 @@ const catalog = z.object({ contests: entries });
 const unavailable = () =>
   providerError({ kind: "accountUnavailable", retryable: false }, "registration API unavailable", {
     reason: "REGISTRATION_API_UNAVAILABLE",
-    userMessage: "На этом сервере недоступен API общего входа eJudge.",
+    notice: "accountApi",
   });
 
 const siblingPath = (instance: InstanceRef): string | undefined => {
@@ -82,7 +82,7 @@ const registrationCall = async <T>(run: () => Promise<T>): Promise<T> => {
     if (isProviderError(error) && error.cause === "invalid reply") {
       throw providerError({ kind: "protocol", retryable: false }, "invalid registration reply", {
         reason: "INVALID_REGISTRATION_REPLY",
-        userMessage: "eJudge вернул некорректный ответ API общего входа.",
+        notice: "accountInvalid",
       });
     }
     throw error;

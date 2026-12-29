@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { Eye } from "./icons.tsx";
 
 export type FieldProps = {
@@ -74,7 +75,8 @@ const PasswordToggle = ({
   readonly isShown: boolean;
   readonly onToggle: () => void;
 }): JSX.Element => {
-  const label = isShown ? "Скрыть пароль" : "Показать пароль";
+  const m = useMessages();
+  const label = isShown ? m.hidePassword : m.showPassword;
   return (
     <button
       aria-label={label}

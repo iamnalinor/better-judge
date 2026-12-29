@@ -39,13 +39,9 @@ export const DEADLINES = {
 export const DEADLINE_STATES = Object.keys(DEADLINES) as (keyof typeof DEADLINES)[];
 
 /** The expected day and time come from the fixture, independent of the test runner's zone. */
-export const deadlineLabel = (
-  name: keyof typeof DEADLINES,
-  zone: string,
-): RegExp | string | undefined => {
+export const deadlineLabel = (name: keyof typeof DEADLINES): RegExp | string | undefined => {
   const date = new Date(labelDay);
-  const suffix = zone === "Europe/Moscow" ? "" : " МСК";
-  const label = `До ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""}, 00:30${suffix}`;
+  const label = `До ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""}, 00:30 МСК`;
   const labels = {
     "more-than-a-day": label,
     "less-than-a-day": /^Осталось (?:6:5[89]|7:0[01]):\d\d$/u,

@@ -1,15 +1,18 @@
 import "./styles.css";
 
-import { StrictMode, useEffect, useMemo, useSyncExternalStore } from "react";
+import { StrictMode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import type { EjudgeAccountSnapshot, EjudgeSessionSnapshot } from "@better-judge/provider-ejudge";
 
+import { isLocale, LanguageProvider } from "@better-judge/app-shell";
 import { passwordCredentialStore } from "@better-judge/auth";
 import {
   isProviderError,
+  type Locale,
   providerError,
+  providerFailureForUi,
   type UserIdentity,
   withAdapters,
 } from "@better-judge/contract";
@@ -18,8 +21,6 @@ import {
   contestQueryKeys,
   createContestApp,
   createDefaultQueryClient,
-  describeUiError,
-  type ErrorCopy,
   installClassicScrollbarFade,
 } from "@better-judge/ui";
 import { createContestRoutes } from "@better-judge/ui/react-router";
@@ -201,6 +202,33 @@ const Workbench = () => {
   );
 };
 
+const MockLanguage = () => {
+  const [locale, setLocale] = useState<Locale>(() =>
+    localStorage.getItem("mock-locale") === "en" ? "en" : "ru",
+  );
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === "mock-locale" && isLocale(event.newValue)) {
+        setLocale(event.newValue);
+      }
+    };
+    globalThis.addEventListener("storage", sync);
+    return () => {
+      globalThis.removeEventListener("storage", sync);
+    };
+  }, []);
+  return (
+    <LanguageProvider
+      locale={locale}
+      onChange={(value) => {
+        setLocale(value);
+        localStorage.setItem("mock-locale", value);
+      }}
+    >
+      <MockAppRoot />
+    </LanguageProvider>
+  );
+};
 const MockAppRoot = () => {
   useEffect(installClassicScrollbarFade, []);
   return liveTarget === undefined ? (
@@ -220,12 +248,12 @@ if (rootEl === null) {
 const restoreAccount = async (
   account: NonNullable<typeof baseApp.account>,
   signal: AbortSignal,
-): Promise<ErrorCopy | null> => {
+): Promise<Error | null> => {
   try {
     await account.restore(signal);
   } catch (error) {
     baseApp.connection.reportNetworkError(error);
-    return describeUiError(error);
+    return providerFailureForUi(error);
   }
   if (account.getUser() === undefined) {
     savedSessions.clear();
@@ -247,7 +275,7 @@ const restoreChild = async (snapshot: EjudgeSessionSnapshot, signal: AbortSignal
 };
 
 const hasSavedAccount = baseApp.account !== undefined && savedAccount.load() !== undefined;
-const restoreSavedSessions = async (): Promise<ErrorCopy | null> => {
+const restoreSavedSessions = async (): Promise<Error | null> => {
   const signal = AbortSignal.timeout(6000);
   if (baseApp.account !== undefined) {
     // Account routes reuse the child prepared during restore and open other contests on demand.
@@ -277,7 +305,7 @@ const root = createRoot(rootEl);
 const render = () => {
   root.render(
     <StrictMode>
-      <MockAppRoot />
+      <MockLanguage />
     </StrictMode>,
   );
 };

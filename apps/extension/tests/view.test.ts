@@ -124,7 +124,7 @@ describe("messages between the page and the frame", () => {
   test.each([
     { type: "better-judge:ready" },
     { type: "better-judge:failed" },
-    { type: "better-judge:look", icon: "data:,", title: "A" },
+    { type: "better-judge:look", lang: "en", icon: "data:,", title: "A" },
     { type: "better-judge:route", isNew: true, route: "#/contests/7" },
   ])("accepts $type", (message) => {
     expect(parseAppMessage(message)).toEqual(message);
@@ -135,7 +135,7 @@ describe("messages between the page and the frame", () => {
     "better-judge:ready",
     { type: "other" },
     { type: "better-judge:return" },
-    { type: "better-judge:look", title: "A" },
+    { type: "better-judge:look", lang: "en", title: "A" },
     { type: "better-judge:route", route: "https://evil.example/" },
     { type: "better-judge:route", route: "#//evil.example" },
     { type: "better-judge:go", route: "/contests/7" },

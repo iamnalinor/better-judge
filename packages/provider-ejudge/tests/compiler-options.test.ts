@@ -105,7 +105,7 @@ describe("published participant compiler options", () => {
     );
     await expect(feature.load()).rejects.toMatchObject({
       kind: "forbidden",
-      userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
+      notice: "changePassword",
     });
   });
 

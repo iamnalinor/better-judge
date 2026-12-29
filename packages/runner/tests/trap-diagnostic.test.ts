@@ -15,16 +15,14 @@ test.each([
   ["index out of bounds", "memory access out of bounds"],
   ["remainder by zero", "remainder by zero"],
 ])("normalizes the trap %s", (message, reason) => {
-  expect(trapDiagnostic(new WebAssembly.RuntimeError(message), result)).toBe(
-    `WebAssembly: ${reason}`,
-  );
+  expect(trapDiagnostic(new WebAssembly.RuntimeError(message), result)).toEqual({
+    trap: `WebAssembly: ${reason}`,
+  });
 });
 
 test("keeps the original diagnostic unless the program already wrote one", () => {
-  expect(trapDiagnostic(new Error("too much recursion"), result)).toBe(
-    "WebAssembly: переполнение стека",
-  );
-  expect(trapDiagnostic(new Error("failed"), result)).toBe("failed");
-  expect(trapDiagnostic(new Error("failed"), { ...result, stderr: "program" })).toBe("program");
-  expect(trapDiagnostic(new Error("failed"), { ...result, status: "ML" })).toBe("");
+  expect(trapDiagnostic(new Error("too much recursion"), result)).toEqual({ stackOverflow: true });
+  expect(trapDiagnostic(new Error("failed"), result)).toEqual({ trap: "failed" });
+  expect(trapDiagnostic(new Error("failed"), { ...result, stderr: "program" })).toEqual({});
+  expect(trapDiagnostic(new Error("failed"), { ...result, status: "ML" })).toEqual({});
 });

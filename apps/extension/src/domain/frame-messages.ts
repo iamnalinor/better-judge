@@ -9,7 +9,12 @@ export type AppMessage =
   | { readonly type: "better-judge:failed" }
   /** Answers `may-leave`. */
   | { readonly type: "better-judge:leave"; readonly isSaved: boolean }
-  | { readonly type: "better-judge:look"; readonly icon: string; readonly title: string }
+  | {
+      readonly type: "better-judge:look";
+      readonly icon: string;
+      readonly title: string;
+      readonly lang: "en" | "ru";
+    }
   | { readonly type: "better-judge:ready" }
   | { readonly type: "better-judge:route"; readonly isNew: boolean; readonly route: string };
 
@@ -18,6 +23,7 @@ export type PageMessage =
   | { readonly type: "better-judge:go"; readonly route: string }
   | { readonly type: "better-judge:may-leave" };
 
+const frameLanguage = (value: unknown) => (value === "ru" ? "ru" : "en");
 const cleanRoute = (route: unknown): string | undefined =>
   typeof route === "string" ? publicRoute(route) : undefined;
 
@@ -36,7 +42,7 @@ export const parseAppMessage = (message: unknown): AppMessage | undefined => {
     }
     case "better-judge:look": {
       return typeof icon === "string" && typeof title === "string"
-        ? { type, icon, title }
+        ? { type, icon, title, lang: frameLanguage(message["lang"]) }
         : undefined;
     }
     case "better-judge:route": {

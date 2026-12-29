@@ -4,6 +4,7 @@ import type { Verdict } from "@better-judge/contract";
 
 import type { WorkspaceModel } from "./use-workspace-state.ts";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, VerdictChip, verdictInfo } from "../../kit/display/verdict.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
@@ -26,17 +27,17 @@ export const MobileEditorDock = ({
   </div>
 );
 
-const DOCK_STAGE: Partial<Record<Verdict["kind"], string>> = {
-  Q: "В очереди",
-  COMPILING: "Компиляция",
-  COMPILED: "Компиляция",
-  RUN: "Тестирование",
-};
+const dockStage = (m: Messages): Partial<Record<Verdict["kind"], string>> => ({
+  Q: m.verdictQ,
+  COMPILING: m.compiling,
+  COMPILED: m.compiling,
+  RUN: m.testing,
+});
 
-const formatDockProgress = ({ verdict, passedTests }: ProblemResult): string => {
-  const stage = DOCK_STAGE[verdict.kind] ?? verdictInfo(verdict).ru;
+const formatDockProgress = (m: Messages, { verdict, passedTests }: ProblemResult): string => {
+  const stage = dockStage(m)[verdict.kind] ?? verdictInfo(verdict, m).label;
   return passedTests !== undefined && verdict.kind === "RUN"
-    ? `${stage} · тест ${passedTests + 1}`
+    ? m.testStage(stage, passedTests + 1)
     : stage;
 };
 
@@ -47,11 +48,12 @@ const DockVerdict = ({
   readonly run: ProblemResult | undefined;
   readonly sending: boolean;
 }): JSX.Element => {
+  const m = useMessages();
   if (sending || run === undefined) {
     return (
       <>
         <Spinner size={14} />
-        <FadingText className="min-w-0">Отправляем</FadingText>
+        <FadingText className="min-w-0">{m.submitting}</FadingText>
       </>
     );
   }
@@ -60,16 +62,16 @@ const DockVerdict = ({
     return (
       <>
         <Spinner size={14} />
-        <FadingText className="min-w-0">{formatDockProgress(run)}</FadingText>
+        <FadingText className="min-w-0">{formatDockProgress(m, run)}</FadingText>
       </>
     );
   }
-  const label = resultLabel(run);
+  const label = resultLabel(run, m);
   return (
     <VerdictChip
       className="arrive"
       key={run.id}
-      title={resultTooltip(run)}
+      title={resultTooltip(run, m)}
       tone={verdict.kind === "PT" ? "partial" : verdict.kind}
       verdict={verdict}
     >

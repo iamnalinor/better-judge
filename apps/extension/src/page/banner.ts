@@ -88,14 +88,15 @@ const createButton = (page: Document, css: string, onClick: () => void): HTMLBut
   return button;
 };
 
-const createCard = (page: Document, onOpen: () => void, onClose: () => void): HTMLElement => {
+const createCard = (page: Document, onOpen: () => void, onClose: () => void) => {
   const card = createStyled(page, "div", CARD);
   const open = createButton(
     page,
     "gap:8px;padding:0 13px 0 11px;border-radius:12px 0 0 12px;white-space:nowrap",
     onOpen,
   );
-  open.append(createIcon(page, LOGO), "Открыть в Better Judge");
+  const label = page.createTextNode("");
+  open.append(createIcon(page, LOGO), label);
   const divider = createStyled(
     page,
     "span",
@@ -103,11 +104,15 @@ const createCard = (page: Document, onOpen: () => void, onClose: () => void): HT
   );
   const close = createButton(page, "padding:0 14px;border-radius:0 12px 12px 0", onClose);
   close.append(createIcon(page, CROSS));
-  close.ariaLabel = "Скрыть";
+
   card.role = "region";
   card.ariaLabel = "Better Judge";
   card.append(open, divider, close);
-  return card;
+  const translate = (locale: "en" | "ru") => {
+    label.data = locale === "en" ? "Open in Better Judge" : "Открыть в Better Judge";
+    close.ariaLabel = locale === "en" ? "Dismiss" : "Скрыть";
+  };
+  return { card, translate };
 };
 
 const MARGIN = 16;
@@ -187,6 +192,12 @@ const followLayout = (page: Document, host: HTMLElement): AbortController => {
   return lifetime;
 };
 
+const createHost = (page: Document) => {
+  loadBannerFont(page);
+  const host = page.createElement(BANNER_TAG);
+  host.style.cssText = "all:initial;z-index:2147483647;color-scheme:light";
+  return host;
+};
 /**
 Shows the banner. Closing it hides the banner until the tab is closed. A second call replaces the
 banner: after an update of the extension the old one can no longer open anything.
@@ -194,15 +205,19 @@ banner: after an update of the extension the old one can no longer open anything
 export const showBanner = (
   page: Document,
   memory: Pick<Storage, "getItem" | "setItem">,
-  onOpen: () => void,
-): undefined | { readonly remove: () => void; readonly signal: AbortSignal } => {
+  { onOpen, locale }: { readonly onOpen: () => void; readonly locale: "en" | "ru" },
+):
+  | undefined
+  | {
+      readonly translate: (locale: "en" | "ru") => void;
+      readonly remove: () => void;
+      readonly signal: AbortSignal;
+    } => {
   page.querySelector(BANNER_TAG)?.remove();
   if (isDismissed(memory)) {
     return undefined;
   }
-  loadBannerFont(page);
-  const host = page.createElement(BANNER_TAG);
-  host.style.cssText = "all:initial;z-index:2147483647;color-scheme:light";
+  const host = createHost(page);
   const lifetime = followLayout(page, host);
   const remove = (): void => {
     lifetime.abort();
@@ -216,8 +231,17 @@ export const showBanner = (
       // The banner returns on the next page when the judge has no storage.
     }
   };
-  host.attachShadow({ mode: "closed" }).append(createCard(page, onOpen, close));
+  const content = createCard(page, onOpen, close);
+  const translate = (value: "en" | "ru") => {
+    host.lang = value;
+    content.translate(value);
+    if (host.isConnected) {
+      placeBanner(page, host);
+    }
+  };
+  translate(locale);
+  host.attachShadow({ mode: "closed" }).append(content.card);
   page.documentElement.append(host);
   placeBanner(page, host);
-  return { remove, signal: lifetime.signal };
+  return { translate, remove, signal: lifetime.signal };
 };

@@ -1,5 +1,6 @@
 import { type JSX, type ReactNode, useRef, useState } from "react";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { LAYOUT_PAGE } from "../primitives/brand.tsx";
 import { CopyIcon } from "../primitives/copy-icon.tsx";
 import { ChevronDown } from "../primitives/icons.tsx";
@@ -20,6 +21,7 @@ export type ErrorPanelProps = {
 };
 
 const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element => {
+  const m = useMessages();
   const [open, setOpen] = useState(false);
   return (
     <div className="border-t border-rule">
@@ -31,7 +33,7 @@ const ErrorDetailFold = ({ detail }: { readonly detail: string }): JSX.Element =
         }}
         type="button"
       >
-        <span>Подробности</span>
+        <span>{m.details}</span>
         <span className={`flex transition-transform duration-200 ${open ? "rotate-180" : ""}`}>
           <ChevronDown size={14} />
         </span>
@@ -56,6 +58,7 @@ const ErrorSummaryBox = ({
   readonly detail?: string;
   readonly summary?: string;
 }): JSX.Element => {
+  const m = useMessages();
   const summaryRef = useRef<HTMLElement>(null);
   const base = copyText ?? summary ?? "";
   const text = detail === undefined ? base : `${base}\n\n${detail}`;
@@ -70,12 +73,7 @@ const ErrorSummaryBox = ({
           >
             {summary}
           </code>
-          <CopyIcon
-            copySource={summaryRef}
-            text={text}
-            title="Скопировать ошибку"
-            variant="error-panel"
-          />
+          <CopyIcon copySource={summaryRef} text={text} title={m.copyError} variant="error-panel" />
         </div>
       )}
       {detail !== undefined && detail.length > 0 && <ErrorDetailFold detail={detail} />}

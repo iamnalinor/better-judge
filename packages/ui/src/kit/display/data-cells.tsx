@@ -1,5 +1,7 @@
 import { type JSX, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
+
 export type TestDataCellInput = {
   readonly input: string;
   readonly expected?: string;
@@ -49,44 +51,48 @@ const makeCell = (
   };
 };
 
-const emptyCell = (title: string, whole: Tone = ""): DataCell => ({
+const emptyCell = (m: Messages, title: string, whole: Tone = ""): DataCell => ({
   title,
   lines: [],
   whole,
-  note: "<пусто>",
+  note: m.empty,
   isPlaceholder: true,
 });
 
-const buildReceivedCell = (data: TestDataCellInput, other: null | readonly string[]): DataCell => {
+const buildReceivedCell = (
+  m: Messages,
+  data: TestDataCellInput,
+  other: null | readonly string[],
+): DataCell => {
   if (data.got === null) {
     const isUnavailable = data.isComparisonIncomplete === true && data.signal === undefined;
     return {
-      title: "Получено",
+      title: m.actual,
       lines: [],
       whole: isUnavailable ? "" : "bad",
-      note: isUnavailable ? "Вывод не загружен" : (data.signal ?? "Ошибка выполнения"),
+      note: isUnavailable ? m.outputMissing : (data.signal ?? m.runtimeError),
     };
   }
   if (data.got.length === 0) {
     const hasExpectedOutput = other?.some((line) => line.trimEnd().length > 0) === true;
-    return emptyCell("Получено", hasExpectedOutput ? "bad" : "");
+    return emptyCell(m, m.actual, hasExpectedOutput ? "bad" : "");
   }
-  return makeCell("Получено", data.got.split("\n"), { other, tone: "bad" });
+  return makeCell(m.actual, data.got.split("\n"), { other, tone: "bad" });
 };
 
-const buildCells = (data: TestDataCellInput): readonly DataCell[] => {
+const buildCells = (m: Messages, data: TestDataCellInput): readonly DataCell[] => {
   const expectedLines = data.expected?.split("\n");
   const input: DataCell =
     data.input.length === 0
-      ? emptyCell("Ввод")
-      : makeCell("Ввод", data.input.split("\n"), { other: null, tone: "" });
+      ? emptyCell(m, m.input)
+      : makeCell(m.input, data.input.split("\n"), { other: null, tone: "" });
   const canCompare = data.isComparisonIncomplete !== true;
-  const received = buildReceivedCell(data, canCompare ? (expectedLines ?? null) : null);
+  const received = buildReceivedCell(m, data, canCompare ? (expectedLines ?? null) : null);
 
   if (expectedLines === undefined) {
     return [input, received];
   }
-  const expected = makeCell("Ожидается", expectedLines, {
+  const expected = makeCell(m.expected, expectedLines, {
     other: canCompare ? (data.got?.split("\n") ?? null) : null,
     tone: "ok",
   });
@@ -241,7 +247,8 @@ const DataCellBox = ({
 
 /** Input / expected / received data boxes with line-level diff tinting: side by side when they fit. */
 export const DataCells = ({ data, layout = "row", size = "sm" }: DataCellsProps): JSX.Element => {
-  const cells = buildCells(data);
+  const m = useMessages();
+  const cells = buildCells(m, data);
   const gridRef = useRef<HTMLDivElement>(null);
   const columns = useRowColumns(
     gridRef,

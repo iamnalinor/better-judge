@@ -46,6 +46,7 @@ import {
   prepareDraft,
   settle,
 } from "./support/submission-workspace.tsx";
+import { renderedToasts } from "./support/toasts.ts";
 
 vi.mock("../src/editor/monaco-loader.ts", () => ({
   loadMonaco: () => Promise.withResolvers<never>().promise,
@@ -248,7 +249,7 @@ describe("asking the jury from a problem", () => {
     judge.ask.mockRejectedValueOnce(
       providerError({ kind: "forbidden", retryable: false }, null, {
         reason: "ERR_CLAR_QUOTA_EXCEEDED",
-        userMessage: "Вопрос слишком длинный.",
+        notice: "questionLimit",
       }),
     );
     await mount(judge);
@@ -406,7 +407,7 @@ describe("a question with an unknown outcome", () => {
             status,
           },
           uiDiagnostic,
-          userMessage: "Сервер вернул ошибку — вопрос не был отправлен. Попробуй ещё раз.",
+          notice: "questionServerError",
         }),
       );
       await mount(judge);
@@ -810,10 +811,10 @@ describe("a refused mark and another tab", () => {
     });
     fireEvent.click(recovery().getByRole("button", { name: "Вопрос есть" }));
     await settle();
-    expect(app.toasts.getSnapshot()).toMatchObject([
+    expect(renderedToasts(app.toasts)).toMatchObject([
       { title: "Браузер не дал обновить черновик", tone: "error" },
     ]);
-    expect(app.toasts.getSnapshot()[0]?.detail).toContain("locked");
+    expect(renderedToasts(app.toasts)[0]?.detail).toContain("locked");
   });
 
   it("keeps the refused text while another tab is sending and shows it again later", async () => {
@@ -1216,10 +1217,10 @@ describe("checking a saved question against the list", () => {
     await sendForm();
     await settle();
     expect(field("Вопрос")).toHaveValue(TEXT);
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
     fireEvent.click(dialogButton("Перейти в вопросы"));
     await advance(200);
-    expect(app.toasts.getSnapshot()).toMatchObject([
+    expect(renderedToasts(app.toasts)).toMatchObject([
       { title: "Вопрос отправлен", tone: "success" },
     ]);
     expect(localStorage.getItem(draftKey)).toBeNull();
@@ -1229,10 +1230,10 @@ describe("checking a saved question against the list", () => {
   it("announces automatic unlock once for legacy drafts with no error", async () => {
     save({ at: Date.now(), before: [] });
     const app = await mount(jury(), { path: "questions" });
-    expect(app.toasts.getSnapshot()).toMatchObject([
+    expect(renderedToasts(app.toasts)).toMatchObject([
       { title: "Вопрос не отправлен", tone: "error" },
     ]);
-    expect(app.toasts.getSnapshot()[0]?.detail).toBeUndefined();
+    expect(renderedToasts(app.toasts)[0]?.detail).toBeUndefined();
     expect(askButton()).toBeInTheDocument();
     expect(loadQuestionDraft(draftKey).unresolved).toBeUndefined();
   });
@@ -1247,11 +1248,11 @@ describe("checking a saved question against the list", () => {
   it("removes the result of the check on sign-out", async () => {
     save({ at: Date.now(), before: [], failure: { hasResponse: true, summary: "HTTP 502" } });
     const app = await mount(jury(), { path: "questions" });
-    expect(app.toasts.getSnapshot()).toHaveLength(1);
+    expect(renderedToasts(app.toasts)).toHaveLength(1);
     await act(async () => {
       await app.logout(TEST_CONTEST_REF);
     });
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
   });
 
   it("waits 10 seconds after an incomplete lookup following a long POST and accepts a 9 s arrival", async () => {
@@ -1270,7 +1271,7 @@ describe("checking a saved question against the list", () => {
     await advance(200);
     // An empty list right after the loss must NOT unlock the draft yet.
     expect(recovery().getByRole("status")).toHaveTextContent("Обновляем список");
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
     // Question arrives 9 s after loss: exact match settles immediately.
     judge.entries.push(ownQuestion("7", { problemId: problemId("1") }));
     await advance(8800);
@@ -1278,7 +1279,7 @@ describe("checking a saved question against the list", () => {
       await app.queryClient.invalidateQueries();
     });
     await settle();
-    expect(app.toasts.getSnapshot()).toMatchObject([
+    expect(renderedToasts(app.toasts)).toMatchObject([
       { title: "Вопрос отправлен", tone: "success" },
     ]);
     expect(localStorage.getItem(draftKey)).toBeNull();
@@ -1317,7 +1318,7 @@ describe("checking a saved question against the list", () => {
         );
         save({ attempt: "delivered", before: [], sentAt: Date.now() - 5000 });
         const app = await mount(jury([ownQuestion("1")]), { path: "questions" });
-        expect(app.toasts.getSnapshot()).toMatchObject([
+        expect(renderedToasts(app.toasts)).toMatchObject([
           { title: "Вопрос отправлен", tone: "success" },
         ]);
         expect(localStorage.getItem(draftKey)).toBeNull();
@@ -1429,20 +1430,20 @@ describe("results of another contest", () => {
     act(() => {
       pushSessionToast(app, owner, { title: "Вопрос не отправлен" });
     });
-    expect(app.toasts.getSnapshot()).toHaveLength(1);
+    expect(renderedToasts(app.toasts)).toHaveLength(1);
     mounted.rerender(noticesOf(app, other.ref));
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
     act(() => {
       pushSessionToast(app, owner, { title: "Вопрос отправлен" });
     });
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
     // While in the catalog (no active contest scope), a late result does not linger onto another contest.
     mounted.unmount();
     await settle();
     act(() => {
       pushSessionToast(app, owner, { title: "Вопрос отправлен" });
     });
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
     await settle();
   });
 });
@@ -1459,7 +1460,7 @@ describe("messages from the jury", () => {
     firstJudge.entries.push(announcement);
     await advance(61_000);
     await settle();
-    expect(app.toasts.getSnapshot().map((toast) => toast.detail)).toEqual(["Продление"]);
+    expect(renderedToasts(app.toasts).map((toast) => toast.detail)).toEqual(["Продление"]);
     const second = {
       ...first.ref,
       instance: { ...TEST_INSTANCE, origin: "https://second.invalid" },
@@ -1475,11 +1476,11 @@ describe("messages from the jury", () => {
       });
       mounted.rerender(notice(ref));
       await settle();
-      expect(app.toasts.getSnapshot()).toHaveLength(0);
+      expect(renderedToasts(app.toasts)).toHaveLength(0);
       judge.entries.push({ ...announcement, subject });
       await advance(61_000);
       await settle();
-      expect(app.toasts.getSnapshot().map((toast) => toast.detail)).toEqual([subject]);
+      expect(renderedToasts(app.toasts).map((toast) => toast.detail)).toEqual([subject]);
     }
   });
 
@@ -1510,7 +1511,7 @@ describe("messages from the jury", () => {
     judge.entries.push(announcement);
     await advance(61_000);
     await settle();
-    expect(app.toasts.getSnapshot()).toHaveLength(1);
+    expect(renderedToasts(app.toasts)).toHaveLength(1);
     await act(async () => {
       if (action === "logout") {
         await app.logout(TEST_CONTEST_REF);
@@ -1518,18 +1519,20 @@ describe("messages from the jury", () => {
         await app.logoutAll();
       }
     });
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
   });
 
   it("stays silent about messages that were unread before the page opened", async () => {
     const judge = jury([announcement, { ...announcement, id: "8" }]);
     const app = await mount(judge);
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
     expect(screen.getByRole("img", { name: "Непрочитанных: 2" })).toBeInTheDocument();
     judge.entries.unshift({ ...announcement, id: "10", subject: "Новое" });
     await advance(61_000);
     await settle();
-    expect(app.toasts.getSnapshot()).toMatchObject([{ title: "Объявление жюри", detail: "Новое" }]);
+    expect(renderedToasts(app.toasts)).toMatchObject([
+      { title: "Объявление жюри", detail: "Новое" },
+    ]);
   });
 
   it("says once that the first list has not loaded and leads to the reason", async () => {
@@ -1542,7 +1545,7 @@ describe("messages from the jury", () => {
     );
     const app = await mount(judge);
     await advance(120_000);
-    expect(app.toasts.getSnapshot()).toHaveLength(1);
+    expect(renderedToasts(app.toasts)).toHaveLength(1);
     expect(judge.list).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: /^Сообщения жюри не загрузились/u }));
     await settle();
@@ -1870,11 +1873,11 @@ describe("messages from the jury", () => {
     render(noticesOf(app, base.ref));
     await settle();
     // Old announcement stays silent even without contest status.
-    expect(app.toasts.getSnapshot()).toHaveLength(0);
+    expect(renderedToasts(app.toasts)).toHaveLength(0);
     judge.entries.unshift({ ...announcement, id: "10", subject: "Срочное" });
     await advance(61_000);
     await settle();
-    expect(app.toasts.getSnapshot()).toMatchObject([
+    expect(renderedToasts(app.toasts)).toMatchObject([
       { title: "Объявление жюри", detail: "Срочное" },
     ]);
   });

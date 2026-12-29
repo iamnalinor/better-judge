@@ -183,7 +183,7 @@ describe("the password never reaches a log line or an error", () => {
         new Error("transport", {
           cause: PASSWORD,
         }),
-        { reason: PASSWORD, userMessage: PASSWORD },
+        { reason: PASSWORD, notice: { key: "allowHost", host: PASSWORD } },
       );
       harness.provider.login.mockRejectedValue(failure);
 

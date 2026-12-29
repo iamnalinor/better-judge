@@ -25,15 +25,17 @@ export async function participantName(
     );
     return displayName === "" || displayName === user.login ? user : { ...user, displayName };
   } catch (error) {
-    if (isProviderError(error) && error.message === "protocol (HTTP 401)") {
+    if (!isProviderError(error)) {
+      throw error;
+    }
+    if (error.kind === "protocol" && error.httpStatus === 401) {
       throw providerError({ kind: "sessionExpired", retryable: false }, error, { httpStatus: 401 });
     }
     // The name is optional, but a rejected session or required password change still matters.
     if (
-      !isProviderError(error) ||
       error.kind === "sessionExpired" ||
       error.kind === "invalidCredentials" ||
-      error.cause === "password change required"
+      error.notice === "changePassword"
     ) {
       throw error;
     }

@@ -14,6 +14,7 @@ import type { LocalTest, SampleTest } from "@better-judge/contract";
 
 import type { TestTone } from "./local-run-tones.ts";
 
+import { useMessages } from "../i18n/messages.ts";
 import { Plus, X } from "../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../kit/primitives/kbd.tsx";
 import { Tabs } from "../kit/primitives/tabs.tsx";
@@ -53,57 +54,60 @@ const TestPicker = ({
   readonly onPick: (id: string) => void;
   readonly onAdd: () => void;
   readonly onDelete: (id: string) => void;
-}): JSX.Element => (
-  <div className="flex flex-wrap items-center gap-1.5">
-    {tests.map((test, index) => {
-      const isSample = index < sampleCount;
-      const label = formatTestLabel(index);
-      const isSelected = selectedId === test.id;
-      return (
-        <div
-          className={[
-            "bj-press flex h-8 items-center rounded-md border px-2 text-footnote",
-            TONE_CLASS[tones.get(test.id) ?? "none"],
-            isSelected ? "border-current" : "border-transparent",
-          ].join(" ")}
-          key={test.id}
-        >
-          <button
-            aria-pressed={isSelected}
-            className="h-8 border-0 bg-transparent px-0.5 text-inherit"
-            onClick={() => {
-              onPick(test.id);
-            }}
-            type="button"
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {tests.map((test, index) => {
+        const isSample = index < sampleCount;
+        const label = formatTestLabel(index, m);
+        const isSelected = selectedId === test.id;
+        return (
+          <div
+            className={[
+              "bj-press flex h-8 items-center rounded-md border px-2 text-footnote",
+              TONE_CLASS[tones.get(test.id) ?? "none"],
+              isSelected ? "border-current" : "border-transparent",
+            ].join(" ")}
+            key={test.id}
           >
-            {label}
-          </button>
-          {!isSample && (
             <button
-              aria-label={`Удалить ${label}`}
-              className="flex h-8 items-center border-0 bg-transparent pr-0.5 pl-1 text-inherit opacity-70"
+              aria-pressed={isSelected}
+              className="h-8 border-0 bg-transparent px-0.5 text-inherit"
               onClick={() => {
-                onDelete(test.id);
+                onPick(test.id);
               }}
               type="button"
             >
-              <X size={12} />
+              {label}
             </button>
-          )}
-        </div>
-      );
-    })}
-    <button
-      aria-label="Добавить тест"
-      className="bj-press flex size-8 items-center justify-center rounded-md text-muted hover:bg-wash"
-      onClick={onAdd}
-      title={`Новый тест · ${keysText(SHORTCUTS.addTest)}`}
-      type="button"
-    >
-      <Plus size={15} />
-    </button>
-  </div>
-);
+            {!isSample && (
+              <button
+                aria-label={m.deleteTest(label)}
+                className="flex h-8 items-center border-0 bg-transparent pr-0.5 pl-1 text-inherit opacity-70"
+                onClick={() => {
+                  onDelete(test.id);
+                }}
+                type="button"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <button
+        aria-label={m.addTest}
+        className="bj-press flex size-8 items-center justify-center rounded-md text-muted hover:bg-wash"
+        onClick={onAdd}
+        title={m.newTestShortcut(keysText(SHORTCUTS.addTest))}
+        type="button"
+      >
+        <Plus size={15} />
+      </button>
+    </div>
+  );
+};
 
 type WorkspaceRunTabsProps = {
   readonly canRun: boolean;
@@ -194,24 +198,27 @@ const RunTabs = ({
   readonly id: string;
   readonly setTab: (tab: RunTab) => void;
   readonly tab: RunTab;
-}): JSX.Element => (
-  <Tabs
-    idPrefix={id}
-    onChange={setTab}
-    tabs={[
-      {
-        id: "tests",
-        label: (
-          <>
-            Тесты <span className="ml-1 font-normal text-faint">{count}</span>
-          </>
-        ),
-      },
-      { id: "result", label: "Вывод запуска" },
-    ]}
-    value={tab}
-  />
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <Tabs
+      idPrefix={id}
+      onChange={setTab}
+      tabs={[
+        {
+          id: "tests",
+          label: (
+            <>
+              {m.tests} <span className="ml-1 font-normal text-faint">{count}</span>
+            </>
+          ),
+        },
+        { id: "result", label: m.runOutput },
+      ]}
+      value={tab}
+    />
+  );
+};
 
 const useRunSelection = (
   tests: ReturnType<typeof useWorkspaceTests>,

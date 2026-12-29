@@ -5,6 +5,7 @@ import {
   type ProviderError,
   providerError,
   redactDiagnosticSecrets,
+  redactNotice,
 } from "@better-judge/contract";
 
 export type ErrorDescription = {
@@ -95,13 +96,13 @@ const sourceDetail = (error: unknown): FailureDetail => {
   if (!isProviderError(error)) {
     return {};
   }
-  const { httpStatus, retryAfterMs, retryAt, timeoutMs, userMessage } = error;
+  const { httpStatus, retryAfterMs, retryAt, timeoutMs, notice } = error;
   return {
     ...(isAmount(httpStatus) && { httpStatus }),
     ...(isAmount(timeoutMs) && { timeoutMs }),
     ...(isAmount(retryAfterMs) && { retryAfterMs }),
     ...(isAmount(retryAt) && { retryAt }),
-    ...(userMessage !== undefined && { userMessage: redactDiagnosticSecrets(userMessage) }),
+    ...(notice !== undefined && { notice: redactNotice(notice, redactDiagnosticSecrets) }),
   };
 };
 

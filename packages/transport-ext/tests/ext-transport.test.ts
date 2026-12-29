@@ -184,8 +184,7 @@ describe("host permission", () => {
     api.permissions.contains.mockResolvedValue(false);
     const error = await failureOf(transport().send(submission()));
     expect(error).toMatchObject({ kind: "forbidden", retryable: false, code: "host_permission" });
-    expect(error.userMessage).toContain("Разреши расширению доступ");
-    expect(error.userMessage).toContain("judge.example");
+    expect(error.notice).toEqual({ key: "allowHost", host: "judge.example" });
     expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -198,9 +197,7 @@ describe("host permission", () => {
       retryable: false,
       code: "host_permission_check_failed",
     });
-    expect(error.userMessage).toContain("Не удалось проверить доступ");
-    expect(error.userMessage).toContain("Запрос не отправлен");
-    expect(error.userMessage).not.toContain("Разреши расширению доступ");
+    expect(error.notice).toEqual({ key: "checkHost", host: "judge.example" });
     expect(error.uiDiagnostic).toContain("Extension context invalidated.");
     expect(api.declarativeNetRequest.updateSessionRules).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -360,7 +357,7 @@ describe("connection rule", () => {
     api.declarativeNetRequest.updateSessionRules.mockRejectedValue(new Error("Rule limit"));
     const error = await failureOf(transport().send(request));
     expect(error).toMatchObject({ kind: "protocol", retryable: true, code: "connection_rule" });
-    expect(error.userMessage).toContain("Запрос не отправлен");
+    expect(error.notice).toEqual({ key: "secureHost", host: "judge.example" });
     expect(error.uiDiagnostic).toContain("Rule limit");
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -429,7 +426,7 @@ describe("cancellation and timeout before sending", () => {
       code: "before_send_timeout",
       timeoutMs: 20,
     });
-    expect(error.userMessage).toContain("Запрос не отправлен");
+    expect(error.notice).toEqual({ key: "prepareHost", host: "judge.example" });
     expect(error.uiDiagnostic).toContain("before sending the request");
     pending.resolve(true);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -453,7 +450,7 @@ describe("cancellation and timeout before sending", () => {
       code: "before_send_timeout",
       timeoutMs: 20,
     });
-    expect(error.userMessage).toContain("Запрос не отправлен");
+    expect(error.notice).toEqual({ key: "prepareHost", host: "judge.example" });
     expect(error.uiDiagnostic).toContain("before sending the request");
     pending.resolve(undefined);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -521,7 +518,7 @@ describe("failures", () => {
       transport().send(submission({ url: `${JUDGE}/cgi-bin/new-client?SID=${SID}` })),
     );
     expect(error).toMatchObject({ kind: "protocol", retryable: false, code: "redirect" });
-    expect(error.userMessage).toContain("перенаправил");
+    expect(error.notice).toEqual({ key: "redirectHost", host: "judge.example" });
     expect(error.uiDiagnostic).toContain(`${JUDGE}/cgi-bin/new-client;`);
     expect(everythingIn(error)).not.toContain(SID);
   });

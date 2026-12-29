@@ -10,7 +10,10 @@ import {
 
 import { diagnosticErrorText, redactDiagnosticSecrets } from "@better-judge/contract";
 
+import { localizeDiagnostic } from "../app/safe-error.ts";
+import { useMessages } from "../i18n/messages.ts";
 import { CopyIcon } from "../kit/primitives/copy-icon.tsx";
+import { setModelMessages } from "./monaco-completions.ts";
 import {
   applyEditorHandoff,
   captureTextareaHandoff,
@@ -39,10 +42,12 @@ const formatLoadError = (error: unknown): string => {
   const reason = redactDiagnosticSecrets(diagnosticErrorText(error) ?? "")
     .replaceAll(/\s+/gu, " ")
     .trim();
-  return `Редактор работает в базовом режиме: ${reason === "" ? "Браузер не сообщил причину" : reason}`;
+  return reason;
 };
 
-const LoadFailure = ({ line }: { readonly line: string }): JSX.Element => {
+const LoadFailure = ({ reason }: { readonly reason: string }): JSX.Element => {
+  const m = useMessages();
+  const line = m.basicEditor(reason === "" ? m.noReason : localizeDiagnostic(reason, m));
   const sourceRef = useRef<HTMLSpanElement>(null);
   return (
     <div
@@ -52,7 +57,7 @@ const LoadFailure = ({ line }: { readonly line: string }): JSX.Element => {
       <span className="min-w-0 wrap-break-word" ref={sourceRef}>
         {line}
       </span>
-      <CopyIcon compact copySource={sourceRef} text={line} title="Скопировать ошибку" />
+      <CopyIcon compact copySource={sourceRef} text={line} title={m.copyError} />
     </div>
   );
 };
@@ -61,14 +66,18 @@ const useSyncEditorOptions = (
   mountedRef: RefObject<MountedMonaco | null>,
   params: { readonly isReady: boolean; readonly props: LatestEditorProps },
 ): void => {
+  const m = useMessages();
   const { isReady, props } = params;
 
   useEffect(() => {
+    if (mountedRef.current !== null) {
+      setModelMessages(mountedRef.current.model, m);
+    }
     mountedRef.current?.editor.updateOptions({
       readOnly: props.readOnly,
       ariaLabel: props.ariaLabel,
     });
-  }, [isReady, mountedRef, props.ariaLabel, props.readOnly]);
+  }, [isReady, mountedRef, props.ariaLabel, props.readOnly, props.draftKey, m]);
 };
 
 const useEmbeddedTouchScroll = (
@@ -262,7 +271,7 @@ export const CodeEditor = ({
           value={value}
         />
       )}
-      {loadError !== null && <LoadFailure line={loadError} />}
+      {loadError !== null && <LoadFailure reason={loadError} />}
     </div>
   );
 };

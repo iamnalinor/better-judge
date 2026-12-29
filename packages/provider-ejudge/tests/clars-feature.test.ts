@@ -221,7 +221,7 @@ describe("asking the jury", () => {
     expect(await outcome(ask())).toMatchObject({
       kind: "protocol",
       httpStatus: 502,
-      userMessage: "Сервер вернул ошибку — вопрос не был отправлен. Попробуй ещё раз.",
+      notice: "questionServerError",
     });
   });
 
@@ -288,7 +288,8 @@ describe("asking the jury", () => {
     expect(await outcome(ask())).toMatchObject({
       kind: "protocol",
       requestDiagnostic: { status: 200 },
-      uiDiagnostic: "Не удалось распознать ответ на отправку вопроса",
+      notice: "questionServerError",
+      diagnosticKey: "invalidQuestionResponse",
     });
   });
 
@@ -333,7 +334,7 @@ describe("asking the jury", () => {
     expect(await outcome(ask())).toMatchObject({
       kind: "offline",
       uiDiagnostic: "TypeError: Failed to fetch",
-      userMessage: "Связь прервалась, и вопрос не дошёл до жюри. Его можно отправить ещё раз.",
+      notice: "questionDisconnected",
     });
     expect(sent()).toBe(2);
   });

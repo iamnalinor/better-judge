@@ -10,10 +10,10 @@ import {
 } from "@better-judge/contract";
 
 import { useDocumentTitle, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { verdictInfo } from "../../kit/display/verdict.tsx";
 import { RunPageSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
-import { ChevronLeft } from "../../kit/primitives/icons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
 import { PageQueryError } from "../parts/page-query-error.tsx";
@@ -28,6 +28,7 @@ import { ContestSessionGate } from "../parts/session-guard.tsx";
 import { useContestStatusQuery, useRunQuery, useRunsQuery } from "../parts/session-queries.ts";
 import { useContestRoute } from "../parts/use-contest-route.ts";
 import { useRetainedFailure } from "../parts/use-retained-failure.ts";
+import { RunBreadcrumbs } from "./run-breadcrumbs.tsx";
 import { findAdjacentRuns, RunNavigationFooter } from "./run-navigation.tsx";
 
 export type RunDetailViewProps = {
@@ -50,13 +51,14 @@ const RunErrorState = ({
   readonly isRetrying: boolean;
   readonly onRetry: () => unknown;
 }): JSX.Element => {
+  const m = useMessages();
   if (isProviderError(error) && error.kind === "notFound") {
     return (
       <NotFoundView
-        actionLabel="Все посылки"
+        actionLabel={m.allSubmissions}
         actionTo={contestHref.runs(basePath, contestId)}
-        note={`Посылки №${rawRunId} в контесте ${contestId} нет.`}
-        title="Посылка не найдена"
+        note={m.missingRun(rawRunId, contestId)}
+        title={m.runNotFound}
       />
     );
   }
@@ -64,8 +66,9 @@ const RunErrorState = ({
 };
 
 const useRunDocument = (run: RunDetails | undefined) => {
+  const m = useMessages();
   const runCodeRef = useHighlightedRunCode(run);
-  useDocumentTitle(run === undefined ? "Посылка" : `Посылка ${run.id}`);
+  useDocumentTitle(run === undefined ? m.submission : m.submissionId(run.id));
   return runCodeRef;
 };
 
@@ -84,6 +87,7 @@ const RunSourceBlock = ({
   readonly runs: readonly RunSummary[];
   readonly runCodeRef: ReturnType<typeof useRunDocument>;
 }): JSX.Element | null => {
+  const m = useMessages();
   const previous =
     run.source === undefined
       ? undefined
@@ -101,7 +105,7 @@ const RunSourceBlock = ({
           ref={runCodeRef}
           size="page"
           {...(previousSource !== undefined && {
-            against: { code: previousSource, label: "предыдущей посылкой", older: true },
+            against: { code: previousSource, label: m.previousSubmission, older: true },
           })}
         />
       </div>
@@ -111,35 +115,6 @@ const RunSourceBlock = ({
     <div className="mt-10">
       <RunSourceError error={run.sourceError} isRetrying={isRetrying} onRetry={onRetry} />
     </div>
-  );
-};
-
-const RunBreadcrumbs = ({
-  contestId,
-  runId,
-}: {
-  readonly contestId: string;
-  readonly runId: RunId;
-}): JSX.Element => {
-  const router = useRouterAdapter();
-  const Link = router.Link;
-  return (
-    <nav
-      aria-label="Навигация"
-      className="flex min-h-10 items-center gap-1.5 text-footnote text-muted"
-    >
-      <Link
-        className="quiet flex items-center gap-1 text-inherit not-disabled:hover:text-ink"
-        to={contestHref.runs(router.basePath, contestId)}
-      >
-        <ChevronLeft size={14} />
-        Мои посылки
-      </Link>
-      <span aria-hidden="true" className="text-faint">
-        /
-      </span>
-      <span className="text-ink">{runId}</span>
-    </nav>
   );
 };
 
@@ -169,6 +144,7 @@ const RunDetailContent = ({
   readonly runCodeRef: ReturnType<typeof useRunDocument>;
   readonly status: ReturnType<typeof useContestStatusQuery>["data"];
 }): JSX.Element => {
+  const m = useMessages();
   const problem = status?.problems.find((item) => item.id === run.problemId);
   const language = status?.languages.find((item) => item.id === run.languageId);
 
@@ -176,7 +152,9 @@ const RunDetailContent = ({
     <main className={`${LAYOUT_PAGE} pt-4 pb-24 sm:pt-8`}>
       <RunBreadcrumbs contestId={contestId} runId={run.id} />
       <h1 className="m-0 mt-2 mb-6 sm:mt-3">
-        <span className="sr-only">Посылка {run.id}: </span>
+        <span className="sr-only">
+          {m.submission} {run.id}:{" "}
+        </span>
         <RunVerdict
           key={run.id}
           run={run}
@@ -214,7 +192,7 @@ const RunDetailContent = ({
         {...(neighbours.nextRun !== undefined && { nextRun: neighbours.nextRun })}
         {...(neighbours.prevRun !== undefined && { prevRun: neighbours.prevRun })}
       />
-      <p className="sr-only">{verdictInfo(run.verdict).ru}</p>
+      <p className="sr-only">{verdictInfo(run.verdict, m).label}</p>
     </main>
   );
 };
@@ -292,11 +270,12 @@ export const RunDetailView = ({
   contestId: contestIdProp,
   runId: runIdProp,
 }: RunDetailViewProps): JSX.Element => {
+  const m = useMessages();
   const { parsedRoute, contestId, contestRef } = useContestRoute(contestIdProp);
   const rawRunId = runIdProp ?? parsedRoute.runId;
 
   if (contestId === undefined || contestRef === undefined || rawRunId === undefined) {
-    return <NotFoundView title="Посылка не найдена" />;
+    return <NotFoundView title={m.runNotFound} />;
   }
   return (
     <ContestSessionGate contestRef={contestRef} fallback={<RunPageSkeleton />}>

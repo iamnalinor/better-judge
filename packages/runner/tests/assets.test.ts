@@ -54,7 +54,11 @@ describe("runner asset downloads", () => {
       kind: "protocol",
       retryable: false,
       message: "protocol (runner-asset-size)",
-      userMessage: `"native.engine.js.1234.gz" — при чтении превышен допустимый размер файла (HTTP 200)`,
+      notice: {
+        key: "asset",
+        file: "native.engine.js.1234.gz",
+        issue: { key: "assetSize", status: 200 },
+      },
     });
     expect(reads).toBe(hasLength ? 0 : 26);
     expect(cancel).toHaveBeenCalledOnce();
@@ -146,7 +150,11 @@ describe("runner asset downloads", () => {
       kind: "protocol",
       retryable: false,
       message: "protocol (runner-asset-manifest)",
-      userMessage: `"native.json" — в списке отсутствуют обязательные файлы (${requiredAssets.native.join(", ")})`,
+      notice: {
+        key: "asset",
+        file: "native.json",
+        issue: { key: "assetMissing", files: requiredAssets.native.join(", ") },
+      },
     });
   });
 
@@ -166,18 +174,19 @@ describe("runner asset downloads", () => {
       kind: "offline",
       retryable: true,
       message: "offline (runner-asset-transport)",
-      userMessage: `"native.json" — сбой чтения ответа (HTTP 200) (Connection interrupted)`,
+      notice: { key: "asset", file: "native.json", issue: { key: "assetRead", status: 200 } },
+      uiDiagnostic: "Connection interrupted",
     });
   });
 
   it.each([
-    ["Failed to fetch", `"native.json" — сбой запроса файла (Failed to fetch)`],
-    ["unexpected redirect", `"native.json" — сбой запроса файла (unexpected redirect)`],
+    ["Failed to fetch", "Failed to fetch"],
+    ["unexpected redirect", "unexpected redirect"],
     [
       "Failed to fetch https://host/native.json?secret=hidden",
-      `"native.json" — сбой запроса файла (Failed to fetch https://host/native.json?secret=[скрыто])`,
+      "Failed to fetch https://host/native.json?secret=[скрыто]",
     ],
-  ])("keeps and redacts the reported fetch diagnostic for %s", async (message, userMessage) => {
+  ])("keeps and redacts the reported fetch diagnostic for %s", async (message, uiDiagnostic) => {
     const fetch = vi.fn().mockRejectedValue(new TypeError(message));
     vi.stubGlobal("fetch", fetch);
     await expect(
@@ -185,7 +194,11 @@ describe("runner asset downloads", () => {
         base: new URL("https://assets.example/"),
         signal: new AbortController().signal,
       }),
-    ).rejects.toMatchObject({ kind: "offline", userMessage });
+    ).rejects.toMatchObject({
+      kind: "offline",
+      notice: { key: "asset", file: "native.json", issue: { key: "assetFetch" } },
+      uiDiagnostic,
+    });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       new URL("https://assets.example/native.json"),
       expect.objectContaining({ redirect: "error", credentials: "omit" }),
@@ -199,7 +212,7 @@ describe("runner asset downloads", () => {
     ).rejects.toMatchObject({
       kind: "forbidden",
       message: "forbidden (HTTP 403)",
-      userMessage: `"sandbox.html" — запрос файла завершился с HTTP 403`,
+      notice: { key: "asset", file: "sandbox.html", issue: { key: "assetHttp", status: 403 } },
     });
   });
 
@@ -212,7 +225,7 @@ describe("runner asset downloads", () => {
       }),
     ).rejects.toMatchObject({
       kind: "protocol",
-      userMessage: `"native.json" — некорректный JSON при чтении списка файлов`,
+      notice: { key: "asset", file: "native.json", issue: { key: "assetJson" } },
     });
   });
 });

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 
-import "./done.css";
-
+import { LanguageSwitcher } from "@better-judge/app-shell";
 import { Button } from "@better-judge/ui";
+
+import "./done.css";
 
 import type { AccessMode } from "../domain/access-mode.ts";
 
 import { Brand } from "../brand.tsx";
+import { useAppMessages } from "../messages.ts";
 import { PageFooter } from "../page-footer.tsx";
 import { DemoWindow } from "./demo-window.tsx";
-import { type DemoState, DONE_TEXT } from "./done-text.ts";
+import { type DemoState, doneText } from "./done-text.ts";
 
 /** A control that disappears after a click must not take the keyboard focus with it. */
 const useDemoState = (mode: AccessMode) => {
@@ -39,6 +41,7 @@ const Actions = ({
   readonly onState: (state: DemoState) => void;
   readonly state: DemoState;
 }) => {
+  const m = useAppMessages();
   if (mode === "auto") {
     const isOpen = state === "open";
     return (
@@ -50,7 +53,7 @@ const Actions = ({
         size="sm"
         variant={isOpen ? "secondary" : "primary"}
       >
-        {isOpen ? "Как было раньше" : "Вернуться"}
+        {isOpen ? m.before : m.return}
       </Button>
     );
   }
@@ -62,7 +65,7 @@ const Actions = ({
       }}
       size="sm"
     >
-      Показать ещё раз
+      {m.replay}
     </Button>
   ) : null;
 };
@@ -70,47 +73,51 @@ const Actions = ({
 type DoneProps = { readonly mode: AccessMode; readonly onBack: () => void };
 
 const Heading = ({ mode, onBack }: DoneProps) => {
+  const m = useAppMessages();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Brand />
-        <button
-          aria-describedby="current-mode"
-          aria-label="Изменить режим"
-          className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-wash px-3 text-caption whitespace-nowrap text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-def"
-          onClick={onBack}
-          title="Изменить режим"
-          type="button"
-        >
-          <span id="current-mode">
-            <span className="max-[359px]:sr-only">Режим: </span>
-            <b className="font-semibold text-ink">{DONE_TEXT[mode].modeName}</b>
-          </span>
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="14"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.8"
-            viewBox="0 0 24 24"
-            width="14"
+        <div className="ml-auto flex items-center gap-2">
+          <LanguageSwitcher />
+          <button
+            aria-describedby="current-mode"
+            aria-label={m.changeMode}
+            className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-wash px-3 text-caption whitespace-nowrap text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-def"
+            onClick={onBack}
+            title={m.changeMode}
+            type="button"
           >
-            <path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z" />
-          </svg>
-        </button>
+            <span id="current-mode">
+              <span className="max-[359px]:sr-only">{m.mode} </span>
+              <b className="font-semibold text-ink">{doneText(m)[mode].modeName}</b>
+            </span>
+            <svg
+              aria-hidden="true"
+              fill="none"
+              height="14"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.8"
+              viewBox="0 0 24 24"
+              width="14"
+            >
+              <path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z" />
+            </svg>
+          </button>
+        </div>
       </div>
       <h1
         className="m-0 mt-6 text-title2 font-bold tracking-[-0.01em] text-balance text-ink outline-none sm:text-headline"
         ref={headingRef}
         tabIndex={-1}
       >
-        {DONE_TEXT[mode].heading}
+        {doneText(m)[mode].heading}
       </h1>
     </>
   );
@@ -118,8 +125,9 @@ const Heading = ({ mode, onBack }: DoneProps) => {
 
 /** The second welcome screen: shows on a picture of a judge what happens in the chosen mode. */
 export const DoneView = ({ mode, onBack }: DoneProps) => {
+  const m = useAppMessages();
   const { act, rootRef, state } = useDemoState(mode);
-  const text = DONE_TEXT[mode];
+  const text = doneText(m)[mode];
   return (
     <div className="min-h-dvh bg-paper text-ink">
       <main className="mx-auto w-full max-w-[960px] px-4 py-6 sm:px-8 sm:py-9" ref={rootRef}>

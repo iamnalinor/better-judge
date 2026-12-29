@@ -21,8 +21,8 @@ const kirovClasses = [
 ] as const satisfies readonly (readonly [string, Verdict["kind"]])[];
 
 const scoreOf = (text: string): number | undefined => {
-  const digits = /^\d+/u.exec(text)?.[0];
-  return digits === undefined ? undefined : Number(digits);
+  const digits = /^(?:\d+[.,]\d+|\d+)(?![\d.,])/u.exec(text)?.[0];
+  return digits === undefined ? undefined : Number(digits.replace(",", "."));
 };
 
 const unmarkedVerdict = (text: string, isBold: boolean, isWrong: boolean): undefined | Verdict => {

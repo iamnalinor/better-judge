@@ -1,82 +1,27 @@
 import { type JSX, type KeyboardEvent, useEffect, useId, useRef } from "react";
 
-import {
-  problemId as brandProblemId,
-  type ClarificationQuestion,
-  type ClarsFeature,
-  type ContestRef,
-  type ProblemId,
-  type ProblemSummary,
+import type {
+  ClarificationQuestion,
+  ClarsFeature,
+  ContestRef,
+  ProblemId,
+  ProblemSummary,
 } from "@better-judge/contract";
 
 import type { ErrorCopy } from "../parts/error-view.ts";
 
 import { useSession } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { Button, useRetryCountdown } from "../../kit/primitives/button.tsx";
 import { Field, TextInput } from "../../kit/primitives/field.tsx";
-import { ChevronDown } from "../../kit/primitives/icons.tsx";
 import { Kbd, useKeyboardShortcuts } from "../../kit/primitives/kbd.tsx";
 import { useClars } from "../parts/clars-query.ts";
-import { formatProblemLabel } from "../parts/format.ts";
 import { useContestStatusQuery, useVariantQuery } from "../parts/session-queries.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 import { AskStatus, noticeOf } from "./ask-notice.tsx";
+import { ProblemSelect } from "./problem-select.tsx";
 import { questionDraftKey, useQuestionFields } from "./question-draft.ts";
 import { useAskQuestion } from "./use-ask-question.ts";
-
-const ProblemSelect = ({
-  disabled,
-  errorId,
-  id,
-  isMissing,
-  onChange,
-  problems,
-  value,
-}: {
-  readonly disabled: boolean;
-  readonly errorId?: string;
-  readonly id: string;
-  readonly isMissing: boolean;
-  readonly onChange: (id: ProblemId | undefined) => void;
-  readonly problems: readonly ProblemSummary[];
-  readonly value: ProblemId | undefined;
-}): JSX.Element => {
-  const hasOption = value === undefined || problems.some((problem) => problem.id === value);
-  return (
-    <div className="relative">
-      <select
-        aria-describedby={isMissing ? errorId : undefined}
-        aria-invalid={isMissing || undefined}
-        className={`h-[46px] w-full appearance-none rounded-md border bg-card pr-10 pl-3.5 text-subhead text-ellipsis text-ink outline-offset-0 disabled:opacity-60 ${
-          isMissing ? "border-bad" : "border-rule2"
-        }`}
-        disabled={disabled}
-        id={id}
-        onChange={(event) => {
-          const next = event.target.value;
-          onChange(next === "" ? undefined : brandProblemId(next));
-        }}
-        value={value ?? ""}
-      >
-        <option value="">Весь контест</option>
-        {!hasOption && (
-          <option disabled value={value}>
-            {isMissing ? "Задача недоступна — выбери другую" : `Задача ${value}`}
-          </option>
-        )}
-        {problems.map((problem) => (
-          <option key={problem.id} value={problem.id}>
-            {formatProblemLabel(problem, problem.id)}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-faint"
-        size={16}
-      />
-    </div>
-  );
-};
 
 type AskFieldsProps = {
   readonly change: (part: Partial<ClarificationQuestion>) => void;
@@ -110,6 +55,7 @@ const AskFields = ({
   problems,
   question,
 }: AskFieldsProps): JSX.Element => {
+  const m = useMessages();
   const id = useId();
   const bodyRef = useSelectEndOnMount();
   const isTooLong = clars?.isLikelyTooLong?.(question) === true;
@@ -118,9 +64,9 @@ const AskFields = ({
     <>
       <Field
         id={`${id}-problem`}
-        label="Задача"
+        label={m.problem}
         {...(isMissingProblem && {
-          error: "Выбранная задача недоступна — выбери другую или «Весь контест».",
+          error: m.unavailableChoice,
           errorId: problemErrorId,
         })}
       >
@@ -137,7 +83,7 @@ const AskFields = ({
         />
       </Field>
       {clars?.hasSubject === true && (
-        <Field id={`${id}-subject`} label="Тема">
+        <Field id={`${id}-subject`} label={m.subject}>
           <TextInput
             className="text-subhead"
             disabled={isUnknown}
@@ -145,7 +91,7 @@ const AskFields = ({
             onChange={(event) => {
               change({ subject: event.target.value });
             }}
-            placeholder="Если пусто, возьмём начало вопроса"
+            placeholder={m.subjectPlaceholder}
             readOnly={isPending}
             value={question.subject ?? ""}
           />
@@ -153,9 +99,9 @@ const AskFields = ({
       )}
       <Field
         id={`${id}-body`}
-        label="Вопрос"
+        label={m.question}
         {...(isTooLong && {
-          hint: "Вопрос длинный, сервер может его не принять. Лучше сократить.",
+          hint: m.longQuestion,
         })}
       >
         <textarea
@@ -167,7 +113,7 @@ const AskFields = ({
           onChange={(event) => {
             change({ body: event.target.value });
           }}
-          placeholder="Что непонятно?"
+          placeholder={m.questionPlaceholder}
           readOnly={isPending}
           ref={bodyRef}
           rows={6}
@@ -187,6 +133,7 @@ const AskFooter = ({
   readonly isPending: boolean;
   readonly isUnknown: boolean;
 }): JSX.Element => {
+  const m = useMessages();
   const { labels } = useKeyboardShortcuts();
   const className = "max-sm:flex-1";
   const footerRef = useRef<HTMLDivElement>(null);
@@ -199,7 +146,7 @@ const AskFooter = ({
     <div className="flex items-center justify-end gap-3" ref={footerRef}>
       {isUnknown ? (
         <Button className={className} data-modal-focus="" type="submit" variant="primary">
-          Перейти в вопросы
+          {m.goQuestions}
         </Button>
       ) : (
         <>
@@ -211,7 +158,7 @@ const AskFooter = ({
             type="submit"
             variant="primary"
           >
-            {isPending ? "Отправляем" : "Отправить"}
+            {isPending ? m.submitting : m.submit}
           </Button>
         </>
       )}
@@ -255,12 +202,13 @@ const useAskProblems = (
 };
 
 export const AskForm = ({ contestRef, onClose, problemId, userId }: AskFormProps): JSX.Element => {
+  const m = useMessages();
   const clars = useSession(contestRef)?.clars;
   const { isLoaded, problems } = useAskProblems(contestRef, problemId);
   const draftKey = questionDraftKey(contestRef, userId);
   const { change, unresolved, question } = useQuestionFields(draftKey, problemId);
   const { error, isPending, openQuestions, send } = useAskQuestion(contestRef, userId);
-  const notice = noticeOf(unresolved, error);
+  const notice = noticeOf(unresolved, error, m);
   const isUnknown = !isPending && notice?.kind === "submitOutcomeUnknown";
   // A restored draft or a form opened earlier must not outlast the right to ask.
   const isClosed = useClars(contestRef)?.canAsk === false;

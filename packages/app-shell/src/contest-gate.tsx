@@ -8,6 +8,7 @@ import {
   parseContestPath,
   useContestApp,
   useContestStatusQuery,
+  useMessages,
   useRouterAdapter,
 } from "@better-judge/ui";
 
@@ -19,6 +20,7 @@ export const ContestGate = ({
   readonly children: ReactNode;
   readonly contestId: string;
 }) => {
+  const m = useMessages();
   const { instance } = useContestApp();
   const { basePath } = useRouterAdapter();
   const { pathname } = useLocation();
@@ -34,7 +36,7 @@ export const ContestGate = ({
     return (
       <main>
         <JuryNotices contestRef={{ instance, contestId }} />
-        <Empty title="Контест не начался" />
+        <Empty title={m.notStarted} />
       </main>
     );
   }

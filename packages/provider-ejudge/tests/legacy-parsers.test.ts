@@ -335,3 +335,39 @@ function parseStandings({
   }
   return parseTable({ ...input, table: page.table });
 }
+
+it.each([
+  {
+    heading: "Standings",
+    unavailable: "Information is not available",
+    pending: "Not started",
+    frozen: "Frozen",
+    user: "User",
+    separator: ".",
+  },
+  {
+    heading: "Положение участников",
+    unavailable: "Информация недоступна",
+    pending: "Не начат",
+    frozen: "Заморожено",
+    user: "Участник",
+    separator: ",",
+  },
+])(
+  "reads $heading with translated headers and fractional points",
+  ({ heading, unavailable, pending, frozen, user, separator }) => {
+    const page = (text: string, content = "") =>
+      `<div class="l14"><h2>${heading}${text}</h2>${content}</div>`;
+    expect(standingsPage(page("", `<p>${unavailable}.</p>`), "running").kind).toBe("disabled");
+    expect(standingsPage(page(` [${pending}]`), "notStarted").kind).toBe("notStarted");
+    const table = kirov
+      .replace(' class="st_team">User', () => `>${user}`)
+      .replace(">50<div>", () => `>50${separator}5<div>`)
+      .replace(">150<", () => `>150${separator}5<`);
+    const markup = page(` [1:30, ${frozen}]`, table);
+    expect(standingsPage(markup, "running")).toMatchObject({ kind: "available", frozen: true });
+    const result = parseStandings({ ...self, markup, scoreSystem: "points" });
+    expect(result.rows[0]?.cells[1]?.score).toBe(50.5);
+    expect(result.rows[0]?.score).toBe(150.5);
+  },
+);

@@ -50,23 +50,20 @@ it("requires a known kind, a cause and consistent retry semantics", () => {
 it("accepts provider display copy and errors without it", () => {
   const withReason = providerError({ kind: "forbidden", retryable: false }, null, {
     reason: "ERR_PERMISSION_DENIED",
-    userMessage: "Доступ запрещён",
+    notice: "forbidden",
   });
   const withoutReason = providerError({ kind: "notFound", retryable: false }, null);
   expect(isProviderError(withReason)).toBe(true);
-  expect(withReason.userMessage).toBe("Доступ запрещён");
+  expect(withReason.notice).toBe("forbidden");
   expect(isProviderError(withoutReason)).toBe(true);
 });
 
-it.each([42, null, { code: "accessDenied" }])(
-  "rejects a non-string userMessage: %j",
-  (userMessage) => {
-    const error = Object.assign(providerError({ kind: "forbidden", retryable: false }, null), {
-      userMessage,
-    });
-    expect(isProviderError(error)).toBe(false);
-  },
-);
+it.each([42, null, { code: "accessDenied" }])("rejects a malformed notice: %j", (notice) => {
+  const error = Object.assign(providerError({ kind: "forbidden", retryable: false }, null), {
+    notice,
+  });
+  expect(isProviderError(error)).toBe(false);
+});
 
 it("reads the technical line as one sentence and drops empty specifics", () => {
   expect(formatFailureLine({ head: "HTTP 403" })).toBe("HTTP 403");

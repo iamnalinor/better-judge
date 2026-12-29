@@ -127,6 +127,7 @@ export const preferences = (port: number, isStrict: boolean): string =>
   Object.entries({
     ...(isStrict && { "browser.contentblocking.category": "strict" }),
     "marionette.port": port,
+    "intl.accept_languages": "ru-RU, ru",
     "remote.prefs.recommended": false,
     "network.http.happy_eyeballs_enabled": true,
     // Windows of the first run and of the updater would cover the popup.

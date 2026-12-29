@@ -26,11 +26,14 @@ it.each([
       providerError({ kind: "forbidden", retryable: false }, undefined, {
         code,
         reason: code,
-        userMessage,
+        notice: {
+          key: code === "host_permission" ? "allowHost" : "checkHost",
+          host: "judge.example",
+        },
         uiDiagnostic,
       }),
     );
-    expect(describePageError(error, "problem").description).toBe(userMessage);
+    expect(describePageError(error, { resource: "problem" }).description).toBe(userMessage);
     render(<PageQueryError error={error} onRetry={vi.fn()} />);
     expect(screen.getByText(userMessage)).toBeVisible();
     const line = screen.getByRole("alert").querySelector("code")?.textContent;

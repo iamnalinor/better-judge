@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Standings } from "@better-judge/contract";
 
-import { standingsLayout } from "../src/screens/standings/standings-row.tsx";
+import { standingsLayout } from "../src/screens/standings/standings-layout.ts";
 
 const table = (...penalties: (number | undefined)[]): Standings => ({
   problems: [],

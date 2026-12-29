@@ -4,6 +4,7 @@ import {
   diagnosticErrorText,
   isProviderError,
   type LocalTest,
+  providerFailureForUi,
   redactDiagnosticSecrets,
   type RunJob,
   type Runner,
@@ -11,13 +12,15 @@ import {
   type RunReport,
 } from "@better-judge/contract";
 
+import { formatNotice, localizeDiagnostic } from "../app/safe-error.ts";
+import { type Messages, ru } from "../i18n/messages.ts";
 import { isAbortError } from "./local-run-model.ts";
 
 export type LocalRunState = {
   readonly running: boolean;
   readonly report: null | RunReport;
   readonly submittedTests: readonly LocalTest[];
-  readonly error: null | string;
+  readonly error: Error | null;
   readonly cancelled: boolean;
   readonly progress?: RunProgress;
 };
@@ -30,14 +33,26 @@ const INITIAL_RUN_STATE: LocalRunState = {
   cancelled: false,
 };
 
-const formatRunError = (error: unknown): string => {
+export const formatRunError = (error: unknown, m: Messages = ru): string => {
   const message =
     error instanceof Error && error.message !== "" ? error.message : diagnosticErrorText(error);
   const reason =
-    isProviderError(error) && error.userMessage !== undefined ? error.userMessage : message;
-  return redactDiagnosticSecrets(reason ?? "Браузер не сообщил причину");
+    isProviderError(error) && error.notice !== undefined
+      ? [
+          formatNotice(error.notice, m),
+          error.uiDiagnostic === undefined ? "" : ` (${error.uiDiagnostic})`,
+        ].join("")
+      : message;
+  return localizeDiagnostic(redactDiagnosticSecrets(reason ?? m.noReason), m);
 };
 
+const safeRunError = (error: unknown): Error => {
+  if (isProviderError(error)) {
+    return providerFailureForUi(error);
+  }
+  const text = error instanceof Error ? error.message : diagnosticErrorText(error);
+  return new Error(redactDiagnosticSecrets(text ?? ""));
+};
 const buildFailureState = (
   submittedTests: readonly LocalTest[],
   error: unknown,
@@ -56,7 +71,7 @@ const buildFailureState = (
     running: false,
     report: null,
     submittedTests,
-    error: formatRunError(error),
+    error: safeRunError(error),
     cancelled: false,
   };
 };

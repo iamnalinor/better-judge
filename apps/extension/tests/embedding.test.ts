@@ -26,7 +26,7 @@ test("installing history does not signal a mounted screen, and a failed icon sti
     expect(error).toHaveBeenCalledWith(expect.stringContaining("blocked"));
   });
   expect(post).toHaveBeenCalledWith(
-    { type: "better-judge:look", title: "Graphs", icon: "" },
+    { type: "better-judge:look", lang: "en", title: "Graphs", icon: "" },
     location.origin,
   );
   expect(post).not.toHaveBeenCalledWith({ type: "better-judge:ready" }, location.origin);

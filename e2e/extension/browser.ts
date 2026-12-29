@@ -90,6 +90,7 @@ export const test = standTest.extend<Fixtures & Options>({
       await blockCookies(profile, blockedCookies === "all");
     }
     const context = await chromium.launchPersistentContext(profile, {
+      locale: "ru-RU",
       ...(binary === undefined ? { channel: "chromium" } : { executablePath: binary }),
       args: [
         `--disable-extensions-except=${build}`,

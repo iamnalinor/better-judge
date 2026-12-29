@@ -9,19 +9,21 @@ import {
   parseParticipantPage,
   type ParticipantPage,
 } from "../domain/judge-address.ts";
+import { type AppMessages, useAppMessages } from "../messages.ts";
 import { useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { Message } from "./message.tsx";
 import { openPage } from "./open-pages.ts";
 
-const problems: Record<AddressProblem, string> = {
-  path: "В адресе должно быть new-client. Скопируй его со страницы входа в контест",
-  scheme: "Укажи адрес страницы eJudge с https://",
-  contest: "Проверь номер контеста в адресе. Нужен один целый номер от 1 до 999999999",
-};
+const urlProblems = (m: AppMessages): Record<AddressProblem, string> => ({
+  path: m.missingClient,
+  scheme: m.enterHttps,
+  contest: m.checkContestId,
+});
 
 /** The page is not eJudge: only the address of one can help. Access is offered on that page. */
 export const UnknownPage = ({ initialAddress = "" }: { readonly initialAddress?: string }) => {
+  const m = useAppMessages();
   const [address, setAddress] = useState(initialAddress);
   const run = useBrowserOperation();
   const [failure, setFailure] = useState<ReturnType<typeof parseParticipantPage>>();
@@ -44,17 +46,15 @@ export const UnknownPage = ({ initialAddress = "" }: { readonly initialAddress?:
   };
   return (
     <>
-      <Message title="Страница не похожа на eJudge">
-        Открой свой контест и там снова нажми на значок Better Judge
-      </Message>
+      <Message title={m.notJudge}>{m.tryAtContest}</Message>
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <Field
           errorId={errorId}
-          hint="Например, judge.example/cgi-bin/new-client?contest_id=1"
+          hint={m.exampleUrl}
           id={id}
-          label="Адрес страницы участника"
+          label={m.participantUrl}
           {...(hasError && {
-            error: problems[problem],
+            error: urlProblems(m)[problem],
           })}
         >
           <TextInput
@@ -74,29 +74,30 @@ export const UnknownPage = ({ initialAddress = "" }: { readonly initialAddress?:
           />
         </Field>
         <Button className="w-full" disabled={address.trim() === ""} type="submit" variant="primary">
-          Открыть страницу
+          {m.openPage}
         </Button>
       </form>
     </>
   );
 };
 
-export const LoadingPage = () => (
-  <>
-    <Message title="Страница ещё загружается">
-      Дождись загрузки и нажми на значок Better Judge ещё раз
-    </Message>
-    <Button
-      className="w-full"
-      onClick={() => {
-        close();
-      }}
-      variant="primary"
-    >
-      Понятно
-    </Button>
-  </>
-);
+export const LoadingPage = () => {
+  const m = useAppMessages();
+  return (
+    <>
+      <Message title={m.stillLoading}>{m.waitForPage}</Message>
+      <Button
+        className="w-full"
+        onClick={() => {
+          close();
+        }}
+        variant="primary"
+      >
+        {m.gotIt}
+      </Button>
+    </>
+  );
+};
 
 const PageButton = ({ url, label }: { readonly url: string; readonly label: string }) => {
   const run = useBrowserOperation();
@@ -113,25 +114,25 @@ const PageButton = ({ url, label }: { readonly url: string; readonly label: stri
   );
 };
 
-export const SystemPage = () => (
-  <>
-    <Message title="Здесь нет контеста">
-      Открой страницу контеста на сайте eJudge и нажми на значок ещё раз
-    </Message>
-    <PageButton label="Открыть contest.solutions" url={CONTEST_SOLUTIONS.origin} />
-  </>
-);
+export const SystemPage = () => {
+  const m = useAppMessages();
+  return (
+    <>
+      <Message title={m.noContest}>{m.openContestPage}</Message>
+      <PageButton label={m.openSolutions} url={CONTEST_SOLUTIONS.origin} />
+    </>
+  );
+};
 
 export const JuryPage = ({ url, address }: ParticipantPage) => {
+  const m = useAppMessages();
   if (isInsecureUrl(new URL(url))) {
     return <HttpsRequired address={address} originalPath={address.instance.entryPath} />;
   }
   return (
     <>
-      <Message title="Это страница жюри">
-        Better Judge открывает контесты только для участников
-      </Message>
-      <PageButton label="Открыть страницу участника" url={url} />
+      <Message title={m.juryPage}>{m.participantsOnly}</Message>
+      <PageButton label={m.openParticipant} url={url} />
     </>
   );
 };

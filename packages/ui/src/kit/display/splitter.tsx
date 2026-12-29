@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 
+import { useMessages } from "../../i18n/messages.ts";
+
 export type SplitterStyle = "dots" | "line" | "pill";
 
 type SplitterRange = {
@@ -169,6 +171,7 @@ export const Splitter = ({
   styleVariant = "dots",
   value,
 }: SplitterProps): JSX.Element => {
+  const m = useMessages();
   const isVertical = orientation === "vertical";
   const { dragging, handlePointerDown, handlePointerEnd, handlePointerMove } = useSplitterDrag({
     isVertical,
@@ -206,7 +209,7 @@ export const Splitter = ({
       onPointerUp={handlePointerEnd}
       role="separator"
       tabIndex={onStep === undefined ? undefined : 0}
-      title="Потяни, чтобы изменить размер (двойной клик — сбросить)"
+      title={m.resize}
     >
       {styleVariant === "dots" && (
         <span aria-hidden="true" className="splitter-dots bj-splitter-dots">

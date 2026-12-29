@@ -1,16 +1,12 @@
 import { type JSX, useEffect, useState } from "react";
 
 import { useContestApp, useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { buttonClassName, RetryButton } from "../../kit/primitives/button.tsx";
 import { contestHref } from "../../router/paths.ts";
-import {
-  describeUiError,
-  type ErrorCopy,
-  errorPanelSummary,
-  withCopyableMessage,
-} from "../parts/error-view.ts";
+import { describeUiError, errorPanelSummary, withCopyableMessage } from "../parts/error-view.ts";
 
 export const AccountDestination = ({
   contestId,
@@ -21,12 +17,13 @@ export const AccountDestination = ({
   readonly nextTarget: null | string;
   readonly onSuccess: ((contestId: string) => void) | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
   const Link = router.Link;
   const list = contestHref.list(router.basePath);
-  const [failure, setFailure] = useState<ErrorCopy | null>(null);
+  const [failure, setFailure] = useState<null | { error: unknown }>(null);
   const [attempt, setAttempt] = useState(0);
 
   const hasContestTarget = nextTarget !== null && contestId !== undefined;
@@ -47,7 +44,7 @@ export const AccountDestination = ({
         }
       } catch (error) {
         if (isCurrent) {
-          setFailure(withCopyableMessage(describeUiError(error)));
+          setFailure({ error });
         }
       }
     };
@@ -60,10 +57,11 @@ export const AccountDestination = ({
   if (failure === null) {
     return <ContestsSkeleton />;
   }
+  const copy = withCopyableMessage(describeUiError(failure.error, m));
   const operation =
     contestId !== undefined && /^\d{1,15}$/u.test(contestId)
-      ? `Не удалось открыть контест №${contestId}`
-      : "Не удалось открыть контест";
+      ? m.contestFailedId(contestId)
+      : m.contestFailed;
   return (
     <main className={ERROR_PAGE_LAYOUT}>
       <ErrorPanel
@@ -71,20 +69,20 @@ export const AccountDestination = ({
           <>
             {/* The way out comes first, the way forward is the main action on the right, as on the host site. */}
             <Link className={buttonClassName()} to={list}>
-              Все контесты
+              {m.allContests}
             </Link>
             <RetryButton
               onClick={() => {
                 setFailure(null);
                 setAttempt((value) => value + 1);
               }}
-              {...(failure.retryAt !== undefined && { retryAt: failure.retryAt })}
+              {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
             />
           </>
         }
-        description={failure.description}
-        summary={errorPanelSummary(failure)}
-        title={failure.kind === "timeout" ? failure.title : operation}
+        description={copy.description}
+        summary={errorPanelSummary(copy)}
+        title={copy.kind === "timeout" ? copy.title : operation}
       />
     </main>
   );

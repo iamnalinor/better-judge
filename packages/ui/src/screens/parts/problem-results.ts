@@ -6,6 +6,7 @@ import {
   withProblemResult,
 } from "@better-judge/contract";
 
+import { type Messages, ru } from "../../i18n/messages.ts";
 import { summarizeProgress } from "./contest-progress.ts";
 import { verdictShortLabel, verdictTooltip } from "./verdict-format.ts";
 
@@ -18,13 +19,13 @@ export type ProblemResult = Pick<
   readonly points?: string;
 };
 
-export const resultLabel = (result: ProblemResult): string =>
-  result.points ?? verdictShortLabel(result);
+export const resultLabel = (result: ProblemResult, m: Messages = ru): string =>
+  result.points ?? verdictShortLabel(result, m);
 
-export const resultTooltip = (result: ProblemResult): string =>
+export const resultTooltip = (result: ProblemResult, m: Messages = ru): string =>
   result.points === undefined
-    ? verdictTooltip(result)
-    : `${verdictTooltip({ verdict: result.verdict })} · ${result.points}`;
+    ? verdictTooltip(result, m)
+    : `${verdictTooltip({ verdict: result.verdict }, m)} · ${result.points}`;
 
 type ProblemRuns = {
   readonly best: RunSummary | undefined;

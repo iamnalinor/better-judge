@@ -8,9 +8,10 @@ import {
   formatMoscowDeadline,
 } from "@better-judge/contract";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
 import { DeadlineInfo } from "../parts/deadline-info.tsx";
-import { formatDeadlineDate, formatTimeLeft } from "../parts/format.ts";
+import { formatDeadlineDate, formatDeadlineNote, formatTimeLeft } from "../parts/format.ts";
 
 const ONE_DAY_MS = 24 * 3600 * 1000;
 type ContestTimeProps = {
@@ -24,16 +25,16 @@ type ContestTimeProps = {
 export const isCountingDown = (at: number | undefined, now: number): boolean =>
   at !== undefined && at > now && at - now < ONE_DAY_MS;
 
-const contestEndLabel = ({ deadline, endsAt, now, publication }: ContestTimeProps) => {
+const contestEndLabel = (m: Messages, { deadline, endsAt, now, publication }: ContestTimeProps) => {
   if (endsAt !== undefined) {
     if (isCountingDown(endsAt, now)) {
-      return formatTimeLeft(endsAt, now);
+      return formatTimeLeft(endsAt, now, m);
     }
     return deadline === undefined
-      ? formatMoscowDeadline(endsAt, "short")
-      : formatDeadlineDate(deadline, "short");
+      ? formatMoscowDeadline(endsAt, "short", m.locale)
+      : formatDeadlineDate(deadline, "short", m);
   }
-  return publication?.kind === "none" ? "Без срока" : "—";
+  return publication?.kind === "none" ? m.noDeadline : "—";
 };
 
 export type ContestPhase = "closed" | "open" | "unknown" | "upcoming";
@@ -102,6 +103,7 @@ const ContestTimeSkeleton = (): JSX.Element => (
 );
 
 const ContestTimeValue = (props: ContestTimeProps): JSX.Element => {
+  const m = useMessages();
   const { deadline, endsAt, now, phase, publication } = props;
   const hasCountdown = phase === "open" && isCountingDown(endsAt, now);
   const isEmpty = endsAt === undefined && publication === undefined;
@@ -113,15 +115,19 @@ const ContestTimeValue = (props: ContestTimeProps): JSX.Element => {
     >
       <span
         className={hasCountdown ? "font-semibold text-ink" : "text-balance"}
-        title={deadline?.note ?? deadline?.title}
+        title={
+          deadline === undefined
+            ? undefined
+            : (formatDeadlineNote(deadline, m) ?? deadline.title ?? m.deadline)
+        }
       >
         {publication?.kind === "unknown" ? (
           <>
-            <span className="hidden md:inline">Неизвестен</span>
-            <span className="md:hidden">Дедлайн неизвестен</span>
+            <span className="hidden md:inline">{m.unknown}</span>
+            <span className="md:hidden">{m.unknownDeadline}</span>
           </>
         ) : (
-          contestEndLabel(props)
+          contestEndLabel(m, props)
         )}
       </span>
       <DeadlineInfo inList now={now} state={publication} />

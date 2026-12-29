@@ -8,11 +8,12 @@ import { tabMemory } from "./tab-memory.ts";
 import { forgetStay, rememberStay } from "./view.ts";
 
 /** Appending a new icon leaves the site's own links intact, even across an extension update. */
-const createLook = () => {
+const createLook = (frame: HTMLIFrameElement) => {
   const icon = document.createElement("link");
   icon.rel = "icon";
   icon.dataset["betterJudgeIcon"] = "";
-  return (title: string, href: string): void => {
+  return (title: string, href: string, lang: string): void => {
+    frame.setAttribute("lang", lang);
     document.title = title;
     if (href === "" || icon.href === href) {
       return;
@@ -51,7 +52,7 @@ type Listeners = {
   readonly onIdentify: (nonce: string) => void;
   readonly onFailure: () => void;
   readonly onReady: (requests: ReturnType<typeof requestsTo>) => void;
-  readonly setLook: (title: string, icon: string) => void;
+  readonly setLook: (title: string, icon: string, lang: string) => void;
   readonly signal: AbortSignal;
 };
 
@@ -107,7 +108,7 @@ const connectFrame = ({
         break;
       }
       case "better-judge:look": {
-        setLook(message.title, message.icon);
+        setLook(message.title, message.icon, message.lang);
         break;
       }
       case "better-judge:route": {
@@ -244,7 +245,7 @@ export const replacePage = ({
       forgetStay(tabMemory);
       frame.focus();
     },
-    setLook: createLook(),
+    setLook: createLook(frame),
     signal: cover.signal,
   });
   pageState.host = host;

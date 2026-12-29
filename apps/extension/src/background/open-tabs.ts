@@ -101,3 +101,13 @@ export const notifyBannerSetting = async (
     ),
   );
 };
+
+/** The content script has no access to the profile's storage. */
+export const notifyLanguage = async (api: OpenTabsApi, locale: "en" | "ru"): Promise<void> => {
+  const tabs = await findJudgeTabs(api);
+  await Promise.allSettled(
+    tabs.map(({ tabId }) =>
+      api.tabs.sendMessage(tabId, { type: "interface-language", locale }, { frameId: 0 }),
+    ),
+  );
+};

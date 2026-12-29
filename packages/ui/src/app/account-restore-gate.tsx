@@ -1,5 +1,6 @@
 import type { JSX, ReactNode } from "react";
 
+import { useMessages } from "../i18n/messages.ts";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../kit/feedback/error-panel.tsx";
 import { Button, RetryButton } from "../kit/primitives/button.tsx";
 import { describePageError, errorPanelSummary } from "../screens/parts/error-view.ts";
@@ -19,7 +20,8 @@ export const AccountRestoreError = ({
   onRetry,
   onSignInAgain,
 }: AccountRestoreErrorProps): JSX.Element => {
-  const copy = describePageError(error);
+  const m = useMessages();
+  const copy = describePageError(error, { m });
   const summary = errorPanelSummary(copy);
   return (
     <main className={ERROR_PAGE_LAYOUT}>
@@ -32,7 +34,7 @@ export const AccountRestoreError = ({
               {...(copy.retryAt !== undefined && { retryAt: copy.retryAt })}
             />
             <Button onClick={onSignInAgain} variant="ghost">
-              Войти заново
+              {m.signInAgain}
             </Button>
           </div>
         }

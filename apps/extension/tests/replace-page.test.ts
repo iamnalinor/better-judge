@@ -202,8 +202,8 @@ test("removed banners no longer measure the form on resize", async () => {
   const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
   const on = vi.spyOn(globalThis, "addEventListener");
   const off = vi.spyOn(globalThis, "removeEventListener");
-  showBanner(document, sessionStorage, () => undefined);
-  showBanner(document, sessionStorage, () => undefined);
+  showBanner(document, sessionStorage, { onOpen: () => undefined, locale: "ru" });
+  showBanner(document, sessionStorage, { onOpen: () => undefined, locale: "ru" });
   globalThis.dispatchEvent(new Event("resize"));
   const frame: unknown = schedule.mock.results.at(-1)?.value;
   expect(frame).toBeDefined();
@@ -221,7 +221,7 @@ test("removed banners no longer measure the form on resize", async () => {
 
 test("banner buttons highlight a mouse and keyboard focus, but not a touch", () => {
   const attach = vi.spyOn(Element.prototype, "attachShadow");
-  const banner = showBanner(document, sessionStorage, vi.fn());
+  const banner = showBanner(document, sessionStorage, { onOpen: vi.fn(), locale: "ru" });
   const root: unknown = attach.mock.results[0]?.value;
   expect(root).toBeInstanceOf(ShadowRoot);
   if (!(root instanceof ShadowRoot)) {

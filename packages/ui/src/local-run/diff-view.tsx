@@ -1,5 +1,6 @@
 import { type JSX, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { useMessages } from "../i18n/messages.ts";
 import { type DiffRowKind, diffStat, diffText } from "./diff.ts";
 
 export type DiffViewProps = {
@@ -31,6 +32,7 @@ const OVERSCAN = 12;
 
 /** Renders a line-by-line diff between expected output (−) and actual program output (+). */
 export const DiffView = ({ actual, className = "", expected }: DiffViewProps): JSX.Element => {
+  const m = useMessages();
   const rows = useMemo(() => diffText(expected, actual), [expected, actual]);
   const stat = useMemo(() => diffStat(rows), [rows]);
 
@@ -53,12 +55,12 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
 
   return (
     <div
-      aria-label="Сравнение вывода"
+      aria-label={m.outputComparison}
       className={`overflow-hidden rounded-md border border-rule bg-card ${className}`.trim()}
       role="region"
     >
       <div className="flex items-center justify-between border-b border-rule bg-wash2 px-3 py-1.5 text-caption text-muted">
-        <span>Дифф вывода (ожидалось / получено)</span>
+        <span>{m.outputDiff}</span>
         <span className="flex gap-2 tabular-nums">
           <span className="text-ok">−{stat.removed}</span>
           <span className="text-bad">+{stat.added}</span>
@@ -80,7 +82,7 @@ export const DiffView = ({ actual, className = "", expected }: DiffViewProps): J
             <span className="select-none">
               <span aria-hidden="true">{MARKER[row.kind]}</span>
               {row.kind !== "same" && (
-                <span className="sr-only">{row.kind === "del" ? "Удалено" : "Добавлено"}</span>
+                <span className="sr-only">{row.kind === "del" ? m.removed : m.added}</span>
               )}
             </span>
             <span>

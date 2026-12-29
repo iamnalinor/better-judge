@@ -5,6 +5,7 @@ import {
   type LocalTestResult,
   type Logger,
   providerError,
+  type RunDiagnostic,
   type RunJob,
   type Runner,
   type RunReport,
@@ -12,7 +13,6 @@ import {
 
 import { compareOutput } from "./check/compare.ts";
 import { type CompilePlan, resolveCompileOptions } from "./compile/options.ts";
-import { formatBytes, formatOutputOverflow } from "./format.ts";
 import { abortError, TestTimeout, withWatchdog } from "./limits/watchdog.ts";
 import { FamilySlot } from "./pool/worker-pool.ts";
 import { guardJobProgress } from "./progress.ts";
@@ -27,38 +27,31 @@ type Context = { logger: Logger | undefined; slot: FamilySlot; signal: AbortSign
 const DEFAULT_MEMORY = 64 * 1024 * 1024;
 type TestExecution = Omit<Execution, "status"> & { status: "TL" | Execution["status"] };
 
-function failureText(execution: TestExecution, memoryBytes: number): string {
-  const { status, stderr, requestedBytes, exitCode } = execution;
-  if (stderr.length > 0) {
-    return stderr;
-  }
-  if (status === "RT") {
-    return exitCode === undefined
-      ? "Ошибка выполнения"
-      : `Программа завершилась с кодом ${String(exitCode)}`;
+function diagnosticOf(execution: TestExecution, limit: number): RunDiagnostic | undefined {
+  const { overflow, status, exitCode, requestedBytes, stackOverflow, trap } = execution;
+  if (overflow !== undefined) {
+    return { kind: "output", stream: overflow, limit: MAX_OUTPUT };
   }
   if (status === "ML") {
-    const limit = formatBytes(memoryBytes);
-    if (requestedBytes === undefined) {
-      return `Превышен лимит памяти в ${limit}`;
-    }
-    const size = formatBytes(requestedBytes);
-    return requestedBytes > memoryBytes
-      ? `Запрошено ${size} при лимите в ${limit}`
-      : `Не удалось выделить ещё ${size} при лимите в ${limit}`;
+    return {
+      kind: "memory",
+      limit,
+      ...(requestedBytes !== undefined && { requested: requestedBytes }),
+    };
   }
-  return stderr;
-}
-
-function prependDiagnostic(stderr: string, diagnostic: string): string {
-  if (stderr === "") {
-    return diagnostic;
+  if (status !== "RT") {
+    return undefined;
   }
-  const note = `${diagnostic}\n\n`;
-  const encoder = new TextEncoder();
-  const buffer = new Uint8Array(MAX_OUTPUT - encoder.encode(note).length);
-  const { written } = encoder.encodeInto(stderr, buffer);
-  return note + new TextDecoder().decode(buffer.subarray(0, written));
+  if (stackOverflow === true) {
+    return { kind: "stackOverflow" };
+  }
+  if (trap !== undefined) {
+    return { kind: "trap", message: trap };
+  }
+  if (execution.stderr !== "") {
+    return undefined;
+  }
+  return exitCode === undefined ? { kind: "runtime" } : { kind: "exit", code: exitCode };
 }
 
 function crashVerdict(
@@ -76,13 +69,12 @@ function crashVerdict(
 
 function result(test: LocalTest, memoryBytes: number, execution: TestExecution): LocalTestResult {
   const { overflow, stdout, stderr, timeMs, status } = execution;
+  const diagnostic = diagnosticOf(execution, memoryBytes);
   const detail = {
     id: test.id,
     stdout,
-    stderr:
-      overflow === undefined
-        ? failureText(execution, memoryBytes)
-        : prependDiagnostic(stderr, formatOutputOverflow(overflow)),
+    stderr,
+    ...(diagnostic !== undefined && { diagnostic }),
     timeMs,
   };
   if (test.expectCrash === true) {

@@ -37,9 +37,9 @@ function form(input: SubmitInput): FormData {
 }
 
 const DUPLICATE_NOTES = {
-  absent: "Такое же решение уже отправлено раньше, повторная посылка не создана",
-  unknown: "Такое же решение уже есть на сервере. Проверь список посылок.",
-};
+  absent: "duplicateKnown",
+  unknown: "duplicateCheck",
+} as const;
 
 const DUPLICATE = "ERR_DUPLICATE_SUBMIT";
 /**
@@ -103,7 +103,7 @@ async function tryRecover(
   }
   const error =
     failure.code === DUPLICATE
-      ? Object.assign(failure, { userMessage: DUPLICATE_NOTES[recovery.kind] })
+      ? Object.assign(failure, { notice: DUPLICATE_NOTES[recovery.kind] })
       : failure;
   return { kind: "rejected", confirmedAbsent: recovery.kind === "absent", error };
 }

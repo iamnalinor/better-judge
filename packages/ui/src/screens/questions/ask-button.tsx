@@ -5,6 +5,7 @@ import type { ContestRef, ProblemId } from "@better-judge/contract";
 
 import { useSession } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { Modal } from "../../kit/overlays/modal.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Ask } from "../../kit/primitives/icons.tsx";
@@ -24,24 +25,26 @@ const AskTrigger = ({
 }: {
   readonly look: AskButtonProps["look"];
   readonly onClick: () => void;
-}): JSX.Element =>
-  look === "page" ? (
+}): JSX.Element => {
+  const m = useMessages();
+  return look === "page" ? (
     <Button onClick={onClick} variant="primary">
       <Ask size={18} />
-      Задать вопрос
+      {m.ask}
     </Button>
   ) : (
     <Button
-      aria-label="Задать вопрос"
+      aria-label={m.ask}
       className="h-7! text-footnote!"
       onClick={onClick}
       size="sm"
       variant="ghost"
     >
       <Ask size={16} />
-      <span className="hidden @min-[21rem]:inline">Задать вопрос</span>
+      <span className="hidden @min-[21rem]:inline">{m.ask}</span>
     </Button>
   );
+};
 
 const useIsSending = (contestRef: ContestRef, userId = ""): boolean =>
   useIsMutating({
@@ -59,6 +62,7 @@ export const useAskModal = (
   readonly trigger: JSX.Element | null;
   readonly modal: JSX.Element | null;
 } => {
+  const m = useMessages();
   const [isOpen, setIsOpen] = useState(false);
   const [opening, setOpening] = useState(0);
   const session = useSession(contestRef);
@@ -87,7 +91,7 @@ export const useAskModal = (
           open={isOpen}
           returnFocus={returnFocus}
           size="lg"
-          title="Вопрос жюри"
+          title={m.questionForJury}
         >
           <AskForm
             contestRef={contestRef}

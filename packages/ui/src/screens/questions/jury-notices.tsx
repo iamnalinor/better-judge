@@ -19,7 +19,6 @@ import {
 import { contestHref } from "../../router/paths.ts";
 import { useClarsQuery } from "../parts/clars-query.ts";
 import { formatInlineError } from "../parts/error-view.ts";
-import { plural } from "../parts/format.ts";
 import { useContestStatusQuery } from "../parts/session-queries.ts";
 import { activeNoticeScope, dismissNotices, noticeKey, useNoticeScope } from "./notice-scope.ts";
 import { compareAge } from "./threads.ts";
@@ -40,18 +39,19 @@ const describeMessage = (
   list: ClarificationList,
   problems: readonly ProblemSummary[],
 ): ToastInput => {
-  const other = message.kind === "announcement" ? "Объявление жюри" : "Сообщение от жюри";
+  const isAnswered = isAnswer(message, list);
+  const fallback = message.kind === "announcement" ? "announcement" : "juryMessage";
   const problem = problems.find(({ id }) => id === message.problemId);
   const detail = [problem?.shortName, message.subject].filter(Boolean).join(". ");
   return {
-    title: isAnswer(message, list) ? "Жюри ответило на вопрос" : other,
+    title: (m) => (isAnswered ? m.replied : m[fallback]),
     ...(detail !== "" && { detail }),
   };
 };
 
 const describeMany = (count: number): ToastInput => ({
-  title: "Жюри написало",
-  detail: `${String(count)} ${plural(count, ["новое сообщение", "новых сообщения", "новых сообщений"])}`,
+  title: (m) => m.juryWrote,
+  detail: (m) => m.newMessages(count),
 });
 
 /**
@@ -81,8 +81,8 @@ const describeAdded = (
 
 /** The page with questions shows the reason, lets copy it and repeats the request. */
 const describeFailure = (error: unknown): ToastInput => ({
-  title: "Сообщения жюри не загрузились",
-  detail: formatInlineError(error),
+  title: (m) => m.juryFailed,
+  detail: (m) => formatInlineError(error, { m }),
 });
 
 type Watched = {

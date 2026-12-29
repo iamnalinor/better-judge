@@ -66,7 +66,7 @@ test("a pure write failure keeps the accepted session in memory while a conflict
   send.mockRejectedValueOnce(new Error("quota"));
   storage.setItem(name, "alice-session");
   await vi.waitFor(() => {
-    expect(report).toHaveBeenCalledWith("Не удалось сохранить сессию eJudge");
+    expect(report).toHaveBeenCalledWith("saveSessionFailed");
   });
   expect(storage.getItem(name)).toBe("alice-session");
   expect(event).not.toHaveBeenCalled();

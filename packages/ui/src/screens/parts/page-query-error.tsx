@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { RetryButton } from "../../kit/primitives/button.tsx";
 import { describePageError, errorPanelSummary } from "./error-view.ts";
@@ -16,7 +17,8 @@ export const PageQueryError = ({
   /** A returned promise keeps the retry busy until it settles. */
   readonly onRetry: () => unknown;
 }): JSX.Element => {
-  const copy = describePageError(error);
+  const m = useMessages();
+  const copy = describePageError(error, { m });
   return (
     <Container className={Container === "main" ? ERROR_PAGE_LAYOUT : "mb-6"}>
       <ErrorPanel

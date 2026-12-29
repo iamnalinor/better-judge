@@ -1,7 +1,7 @@
 import { isProviderError } from "@better-judge/contract";
 
+import { type Messages, ru } from "../../i18n/messages.ts";
 import { formatInlineError } from "../parts/error-view.ts";
-import { plural } from "../parts/format.ts";
 
 export type SidebarFailure = {
   /** One plain sentence for the reader; the causes stay in the diagnostic. */
@@ -20,43 +20,49 @@ const isConnectionLoss = (error: unknown): boolean =>
 /** Beyond this many, the sentence counts problems; the diagnostic still names each one. */
 const MAX_NAMED_PROBLEMS = 3;
 
-const problemsPhrase = (problems: readonly FailedProblem[]): string | undefined => {
+const problemsPhrase = (m: Messages, problems: readonly FailedProblem[]): string | undefined => {
   const count = problems.length;
   if (count === 0) {
     return undefined;
   }
   if (count > MAX_NAMED_PROBLEMS) {
-    return `результаты по ${String(count)} ${plural(count, ["задаче", "задачам", "задачам"])}`;
+    return m.resultCount(count);
   }
   const names = problems.map(({ shortName }) => shortName).join(", ");
-  return count === 1 ? `результат по задаче ${names}` : `результаты по задачам ${names}`;
+  return count === 1 ? m.problemResult(names) : m.problemResults(names);
 };
 
 /** Describes what the problem list could not load, or nothing when every read succeeded. */
-export const sidebarFailure = ({
-  runsError,
-  problems,
-}: {
-  readonly runsError: unknown;
-  readonly problems: readonly FailedProblem[];
-}): SidebarFailure | undefined => {
-  const parts = [runsError === undefined ? undefined : "посылки", problemsPhrase(problems)].filter(
-    (part) => part !== undefined,
-  );
+export const sidebarFailure = (
+  {
+    runsError,
+    problems,
+  }: {
+    readonly runsError: unknown;
+    readonly problems: readonly FailedProblem[];
+  },
+  m: Messages = ru,
+): SidebarFailure | undefined => {
+  const parts = [
+    runsError === undefined ? undefined : m.submissionsLower,
+    problemsPhrase(m, problems),
+  ].filter((part) => part !== undefined);
   if (parts.length === 0) {
     return undefined;
   }
   const errors = [runsError, ...problems.map(({ error }) => error)];
-  const hint = errors.some((error) => isConnectionLoss(error)) ? " Проверь соединение." : "";
+  const hint = errors.some((error) => isConnectionLoss(error)) ? m.checkConnectionHint : "";
   const retryAt = Math.max(
     ...errors.map((error) => (isProviderError(error) ? (error.retryAt ?? 0) : 0)),
   );
   const lines = [
-    ...(runsError === undefined ? [] : [`Посылки: ${formatInlineError(runsError)}`]),
-    ...problems.map(({ shortName, error }) => `Задача ${shortName}: ${formatInlineError(error)}`),
+    ...(runsError === undefined ? [] : [m.submissionsError(formatInlineError(runsError, { m }))]),
+    ...problems.map(({ shortName, error }) =>
+      m.problemState(shortName, formatInlineError(error, { m })),
+    ),
   ];
   return {
-    headline: `Не удалось загрузить ${parts.join(" и ")}.${hint}`,
+    headline: m.failedLoad(parts.join(m.and), hint),
     diagnostic: lines.join("\n"),
     ...(retryAt > 0 && { retryAt }),
   };

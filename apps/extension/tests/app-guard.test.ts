@@ -20,7 +20,7 @@ const { addListener, get, sendMessage, connected, takeFilledLogin } = vi.hoisted
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     runtime: { id: "extension", sendMessage, onMessage: { addListener } },
-    storage: { local: { get, onChanged: { addListener: vi.fn() } } },
+    storage: { local: { get, onChanged: { removeListener: vi.fn(), addListener: vi.fn() } } },
   },
 }));
 vi.mock("../src/styles.css", () => ({}));
@@ -98,7 +98,7 @@ test("the app guards refused content without a panel and copies unrelated failur
   expect(isGuarded()).toBe(false);
   check();
   expect(respond).toHaveBeenLastCalledWith(true);
-  const copy = document.querySelector('[title="Скопировать ошибку"]');
+  const copy = document.querySelector('[title="Copy error"]');
   if (copy === null) {
     throw new Error("Missing copy button");
   }

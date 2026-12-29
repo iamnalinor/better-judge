@@ -34,7 +34,7 @@ export type ResolvedTestStreams = {
 export type StreamFetchResult = {
   readonly loaded: LoadedTestStreams;
   readonly denied: readonly TestDataKind[];
-  readonly errorText: null | string;
+  readonly failure: null | { readonly error: unknown };
 };
 
 const encoder = new TextEncoder();

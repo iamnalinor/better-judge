@@ -15,16 +15,15 @@ import {
 
 import type { DescribeError } from "../../src/hse/page-diagnostic.ts";
 
-import { hseDeadlineHeaderLabel } from "../../src/hse/deadline-label.ts";
+import { hseLateSubmission } from "../../src/hse/deadline-label.ts";
 import { createHseAdapter } from "../../src/hse/hse-adapter.ts";
 import { fixtureHtml } from "../support/fixture-html.ts";
 
 const instance = { origin: "http://localhost:8080", entryPath: "/cgi-bin/new-client" };
 const user = { id: "synthetic", login: "hse26101991", displayName: "Тестов Альфа Бета" };
 const ref = { instance, contestId: "840" };
-const formatters = {
-  formatDate: expect.any(Function) as NonNullable<DeadlineNote["formatDate"]>,
-  formatHeaderLabel: expect.any(Function) as NonNullable<DeadlineNote["formatHeaderLabel"]>,
+const penaltyDetails = {
+  lateSubmission: expect.any(Function) as NonNullable<DeadlineNote["lateSubmission"]>,
 };
 const nativeDeadline = { at: 1_798_000_000_000, title: "Тестовый срок", blocksSubmission: true };
 const problems = [
@@ -180,8 +179,7 @@ describe("HSE adapter", () => {
     expect(deadlines).toEqual([
       {
         at: nativeDeadline.at,
-        ...formatters,
-        title: "Дедлайн",
+        ...penaltyDetails,
       },
     ]);
     expect((await decorated.status()).problems).toEqual(problems);
@@ -287,8 +285,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        ...formatters,
-        title: "Дедлайн",
+        ...penaltyDetails,
       },
     ]);
     expect(logger.warn).not.toHaveBeenCalled();
@@ -321,8 +318,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        ...formatters,
-        title: "Дедлайн",
+        ...penaltyDetails,
       },
     ]);
     const prefix = "Unable to resolve the HSE group";
@@ -392,8 +388,7 @@ describe("HSE adapter", () => {
     await expect(deadlines).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        ...formatters,
-        title: "Дедлайн",
+        ...penaltyDetails,
       },
     ]);
     expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
@@ -422,8 +417,7 @@ describe("HSE adapter", () => {
         [
           {
             at: nativeDeadline.at,
-            ...formatters,
-            title: "Дедлайн",
+            ...penaltyDetails,
           },
         ],
       ]);
@@ -450,8 +444,7 @@ describe("HSE adapter", () => {
     await expect(decorated.deadlines?.load()).resolves.toEqual([
       {
         at: nativeDeadline.at,
-        ...formatters,
-        title: "Дедлайн",
+        ...penaltyDetails,
       },
     ]);
   });
@@ -471,8 +464,7 @@ describe("HSE adapter", () => {
       {
         at: 1_797_058_800_000,
         publication: { confirmedAt: expect.any(Number) as number, stale: false },
-        ...formatters,
-        title: "Дедлайн",
+        ...penaltyDetails,
       },
     ]);
   });
@@ -525,25 +517,15 @@ describe("HSE adapter", () => {
     expect(error).toMatchObject({ kind: "notFound", httpStatus: 404 });
   });
 
-  test("computes HSE deadline header labels across all three boundaries", () => {
+  test("computes HSE deadline penalties across all three intervals", () => {
     const deadline = Date.UTC(2026, 11, 26, 7, 0);
     const week = 7 * 24 * 3600 * 1000;
-    expect(hseDeadlineHeaderLabel(deadline, deadline - 1)).toBeUndefined();
-    expect(hseDeadlineHeaderLabel(deadline, deadline)).toMatch(/^До .+ со штрафом ×0,75$/u);
-    const day = 24 * 3600 * 1000;
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week - day)).toMatch(
-      /^До .+ со штрафом ×0,75$/u,
-    );
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week - day + 1000)).toBe(
-      "Осталось 23:59:59 для загрузки со штрафом ×0,75",
-    );
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week - 3_601_000)).toBe(
-      "Осталось 1:00:01 для загрузки со штрафом ×0,75",
-    );
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week - 1)).toBe(
-      "Осталось 0:00:01 для загрузки со штрафом ×0,75",
-    );
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week)).toBe("Загрузка со штрафом ×0,5");
+    const penalty = hseLateSubmission(deadline);
+    expect(penalty(deadline - 1)).toBeUndefined();
+    for (const now of [deadline, deadline + week - 1]) {
+      expect(penalty(now)).toEqual({ factor: 0.75, until: deadline + week });
+    }
+    expect(penalty(deadline + week)).toEqual({ factor: 0.5 });
   });
 
   test("rejects a failed public catalog request with its HTTP status", async () => {
@@ -947,7 +929,7 @@ test.each<{ readonly name: string; readonly failure: Error; readonly describe?: 
     failure: providerError({ kind: "offline", retryable: true }, null, {
       reason: "SID=FAKE",
       uiDiagnostic: leaky,
-      userMessage: "Сервер закрыл соединение, SID=FAKE",
+      notice: { key: "redirectHost", host: "localhost, SID=FAKE" },
     }),
   },
   {
@@ -970,8 +952,8 @@ test.each<{ readonly name: string; readonly failure: Error; readonly describe?: 
     if (!isProviderError(error)) {
       throw new Error("Expected a provider error");
     }
-    const { message, uiDiagnostic, userMessage } = error;
-    expect([message, uiDiagnostic, userMessage].join("\n")).not.toContain("FAKE");
+    const { message, uiDiagnostic, notice } = error;
+    expect([message, uiDiagnostic, JSON.stringify(notice)].join("\n")).not.toContain("FAKE");
     expect(uiDiagnostic).toMatch(
       /^Socket closed .+ on http:\/\/localhost:8080\/hse\/(?:261\/)? by hse-(?:catalog|group)$/u,
     );
@@ -982,7 +964,7 @@ test("shows the transport's own explanation before its code", async () => {
   const failure = providerError({ kind: "offline", retryable: true }, null, {
     code: "redirect",
     uiDiagnostic: "Connection closed early (while reading the HTTP 200 body)",
-    userMessage: "Сервер закрыл соединение",
+    notice: { key: "redirectHost", host: "localhost:8080" },
   });
   const { adapter, context } = setup({ "/hse/": failure });
 
@@ -990,7 +972,7 @@ test("shows the transport's own explanation before its code", async () => {
     message: "offline (offline (redirect) on http://localhost:8080/hse/ by hse-catalog)",
     uiDiagnostic:
       "Connection closed early (while reading the HTTP 200 body) on http://localhost:8080/hse/ by hse-catalog",
-    userMessage: "Сервер закрыл соединение",
+    notice: { key: "redirectHost", host: "localhost:8080" },
   });
 });
 

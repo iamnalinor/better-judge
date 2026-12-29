@@ -6,6 +6,7 @@ import type { ContestPhase } from "./contest-timing.tsx";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import {
   isTransitionalVerdict,
   VerdictChip,
@@ -56,15 +57,16 @@ const ProblemChip = ({
   readonly problem: ProblemSummary;
   readonly run: RunSummary | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const Link = router.Link;
   const title =
     problem.title === undefined ? problem.shortName : `${problem.shortName}. ${problem.title}`;
-  const noRunLabel = isResultKnown ? "Нет посылок" : "Результат недоступен";
-  const state = run === undefined ? noRunLabel : verdictInfo(run.verdict).ru;
+  const noRunLabel = isResultKnown ? m.noSubmissions : m.noResult;
+  const state = run === undefined ? noRunLabel : verdictInfo(run.verdict, m).label;
   return (
     <Link
-      aria-label={`Задача ${title}: ${state}`}
+      aria-label={m.problemState(title, state)}
       className="bj-press flex rounded-[5px] hover:opacity-80"
       onFocus={preloadMonaco}
       onMouseEnter={preloadMonaco}

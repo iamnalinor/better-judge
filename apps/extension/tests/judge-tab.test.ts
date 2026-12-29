@@ -1,17 +1,13 @@
-// @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { appSearch } from "../src/domain/app-address.ts";
 import { parsePageReport } from "../src/domain/page-report.ts";
 import detect from "../src/entrypoints/detect.ts";
+import { ru } from "../src/messages.ts";
 import { pageState } from "../src/page/document-state.ts";
-import {
-  beginOpening,
-  createReturnUrl,
-  handleTabMessage,
-  offerApp,
-  replaceWithApp,
-} from "../src/page/judge-tab.ts";
+import { beginOpening, handleTabMessage, offerApp, replaceWithApp } from "../src/page/judge-tab.ts";
+// @vitest-environment jsdom
+import { createReturnUrl } from "../src/page/tab-address.ts";
 import { returnToSite } from "../src/popup/open-pages.ts";
 import { captureMessages } from "./support/trusted-messages.ts";
 
@@ -87,12 +83,12 @@ test("the popup closes only after the tab restores the original address and reco
   history.replaceState(null, "", original);
   handleTabMessage(message, {}, vi.fn());
   expect(document.querySelector("better-judge-app")).not.toBeNull();
-  await returnToSite(target);
+  await returnToSite(ru, target);
   expect(hasSent).toHaveBeenCalledWith(12, { ...message, type: "return-to-site" }, { frameId: 0 });
   expect(location.href).toBe(location.origin + original);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(sessionStorage.getItem("better-judge:stay")).toBe("1");
-  await expect(returnToSite(target)).rejects.toThrow("return-to-site");
+  await expect(returnToSite(ru, target)).rejects.toThrow("return-to-site");
   expect(close).toHaveBeenCalledOnce();
 });
 
@@ -196,7 +192,7 @@ test("manual return asks the live frame after flushing and only leaves on confir
     throw new Error("Missing the writer of the detected frame");
   }
   sendRuntimeMessage.mockClear().mockResolvedValueOnce(false);
-  await returnToSite(current);
+  await returnToSite(ru, current);
   expect(sendRuntimeMessage.mock.calls).toEqual([
     [{ type: "flush-app", tabId: target.tabId, writer: current.writer }],
   ]);
@@ -208,7 +204,7 @@ test("manual return asks the live frame after flushing and only leaves on confir
   expect(frame?.isConnected).toBe(true);
   expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
   sendRuntimeMessage.mockResolvedValueOnce(false);
-  await returnToSite(current);
+  await returnToSite(ru, current);
   expect(hasConfirmed).toHaveBeenCalledTimes(2);
   expect(hasSent).toHaveBeenCalledExactlyOnceWith(
     target.tabId,
@@ -220,7 +216,7 @@ test("manual return asks the live frame after flushing and only leaves on confir
   expect(pageState.writer).toBeUndefined();
   handleTabMessage(message, {}, vi.fn());
   pageState.writer = "next";
-  await returnToSite({ ...current, writer: "next" });
+  await returnToSite(ru, { ...current, writer: "next" });
   expect(hasConfirmed).toHaveBeenCalledTimes(2);
   expect(close).toHaveBeenCalledTimes(2);
 });

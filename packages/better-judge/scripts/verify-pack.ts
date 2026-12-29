@@ -127,9 +127,18 @@ const assertInstalledArchive = (cwd: string): void => {
 
   const files = new Set(globSync("dist/**/*.{js,mjs,cjs,ts,mts,cts,css,json}", { cwd: installed }));
   for (const file of files) {
-    if (/\.[cm]?[jt]s$/u.test(file)) {
-      assertModuleImports(file, readFileSync(path.join(installed, file), "utf8"), files);
+    if (!/\.[cm]?[jt]s$/u.test(file)) {
+      continue;
     }
+
+    const contents = readFileSync(path.join(installed, file), "utf8");
+    assert.doesNotMatch(file, /(?:^|\/)(?:app-shell|english|i18n\/en|language-switcher)[./]/u);
+    assert.doesNotMatch(
+      contents,
+      /LanguageSwitcher|detectLocale|navigator\.languages?|Interface language: English|Accepted for testing|Oral defense required|Loading runtime/u,
+      file,
+    );
+    assertModuleImports(file, contents, files);
   }
 };
 

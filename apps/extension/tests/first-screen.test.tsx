@@ -45,6 +45,7 @@ vi.mock("@better-judge/ui/react-router", () => ({
   ],
 }));
 vi.mock("@better-judge/ui", async (importOriginal) => ({
+  useMessages: () => ({ locale: "ru" }),
   parseContestPath: (await importOriginal<{ parseContestPath: typeof parseContestPath }>())
     .parseContestPath,
   External: () => null,
