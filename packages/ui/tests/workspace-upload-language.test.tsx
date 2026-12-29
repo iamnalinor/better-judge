@@ -749,6 +749,55 @@ it("changes an untouched automatic starter even after reload", async () => {
   reopened.close();
 });
 
+it("warns without blocking submission when an uploaded file uses an unavailable language", async () => {
+  const immediate = await openSlowWorkspace({ languages: [GPP] });
+  await immediate.deliverLanguages();
+  await immediate.upload("solution.py", PYTHON);
+  expect(languageButton()).toHaveAccessibleName("Язык: GNU C++");
+  expect(immediate.notes()).toEqual(["Python недоступен в этой задаче. Выбран GNU C++"]);
+  expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+  await immediate.send();
+  expect(immediate.submit).toHaveBeenCalledExactlyOnceWith(
+    { problemId: first.id, languageId: "3", source: PYTHON },
+    undefined,
+  );
+  immediate.close();
+
+  const delayed = await openSlowWorkspace({ languages: [GPP] });
+  await delayed.upload("solution.py", PYTHON);
+  await delayed.deliverLanguages();
+  expect(languageButton()).toHaveAccessibleName("Язык: GNU C++");
+  expect(delayed.notes()).toEqual(["Python недоступен в этой задаче. Выбран GNU C++"]);
+  expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+  delayed.close();
+});
+
+it("reports when a manual language switch stops an active run and stays quiet otherwise", async () => {
+  const job = Promise.withResolvers<RunReport>();
+  const run = vi.fn<Runner["run"]>(() => job.promise);
+  const page = await openSlowWorkspace({
+    languages: [GPP, PYTHON3],
+    runner: { families: ["cpp", "python"], run },
+  });
+  await page.deliverLanguages();
+  await page.user.click(screen.getByRole("button", { name: "Добавить тест" }));
+  await page.user.click(screen.getByRole("button", { name: "Запустить" }));
+  const firstSignal = run.mock.calls[0]?.[1];
+  expect(firstSignal?.aborted).toBe(false);
+
+  await page.pickLanguage(/GNU C\+\+/u);
+  expect(firstSignal?.aborted).toBe(false);
+  expect(page.notes()).toEqual([]);
+
+  await page.pickLanguage(/Python 3/u);
+  expect(firstSignal?.aborted).toBe(true);
+  expect(page.notes()).toEqual(["Запуск остановлен"]);
+
+  await page.pickLanguage(/GNU C\+\+/u);
+  expect(page.notes()).toEqual(["Запуск остановлен"]);
+  page.close();
+});
+
 it("migrates only unversioned drafts with the old Python starter", () => {
   const code = "def main():\n    \n\n\nmain()\n";
   const key = buildDraftKey(TEST_CONTEST_REF, first.id, TEST_USER.id);

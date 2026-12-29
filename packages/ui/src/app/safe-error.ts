@@ -81,23 +81,46 @@ const failureHead = (
   return diagnostic === `TypeError: ${detail}` ? diagnostic : detail;
 };
 
+const INTERNAL_ERROR_CODES = new Set(["host_permission", "host_permission_check_failed"]);
+
+const cleanDiagnosticText = (value: string | undefined): string | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const clean = redactDiagnosticSecrets(value).trim();
+  return clean === "" ? undefined : clean;
+};
+
 const withoutRequestSuffix = ({
   uiDiagnostic,
   requestDiagnostic,
 }: ProviderError): string | undefined => {
-  if (uiDiagnostic === undefined || requestDiagnostic === undefined) {
-    return uiDiagnostic;
+  if (uiDiagnostic === undefined) {
+    return undefined;
   }
-  const suffix = ` on ${requestDiagnostic.resource} by ${requestDiagnostic.operation}`;
-  return uiDiagnostic.endsWith(suffix) ? uiDiagnostic.slice(0, -suffix.length) : uiDiagnostic;
+  const trimmed =
+    requestDiagnostic !== undefined &&
+    uiDiagnostic.endsWith(` on ${requestDiagnostic.resource} by ${requestDiagnostic.operation}`)
+      ? uiDiagnostic.slice(
+          0,
+          -` on ${requestDiagnostic.resource} by ${requestDiagnostic.operation}`.length,
+        )
+      : uiDiagnostic;
+  return cleanDiagnosticText(trimmed);
 };
+
+const judgeCode = (error: ProviderError): string | undefined =>
+  error.code === undefined || INTERNAL_ERROR_CODES.has(error.code)
+    ? undefined
+    : cleanDiagnosticText(error.code);
 
 const providerSummary = (error: ProviderError, detail: string | undefined): string => {
   const diagnostic = withoutRequestSuffix(error);
   const head = failureHead(error, detail, diagnostic);
+  const cleanHead = cleanDiagnosticText(head);
   const http = httpLabel(failureStatus(error));
   const reason = detail ?? (error.message === error.kind ? undefined : error.message);
-  const seen = new Set([head]);
+  const seen = new Set([head, ...(cleanHead === undefined ? [] : [cleanHead])]);
   if (http !== undefined) {
     seen.add(`transport ${http}`);
   }
@@ -107,12 +130,13 @@ const providerSummary = (error: ProviderError, detail: string | undefined): stri
   ) {
     seen.add(detail);
   }
-  const details = [reason, diagnostic].map((part) => {
-    if (part === undefined || seen.has(part)) {
+  const details = [judgeCode(error), reason, diagnostic].map((part) => {
+    const clean = cleanDiagnosticText(part);
+    if (clean === undefined || seen.has(clean)) {
       return;
     }
-    seen.add(part);
-    return redactDiagnosticSecrets(part);
+    seen.add(clean);
+    return clean;
   });
   return formatProviderLine(error, head, details);
 };

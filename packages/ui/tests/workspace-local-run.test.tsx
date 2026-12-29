@@ -685,11 +685,17 @@ it("reserves editor space without overwriting the preferred width", async () => 
       expect(list()).toHaveAttribute("aria-valuemax", size);
       expect(list()).toHaveAttribute("aria-valuenow", size);
     };
-    checkDesktop(1024, "356");
+    checkDesktop(1024, "352");
     viewport.resize(1023);
     expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
-    checkDesktop(1024, "356");
+    checkDesktop(1024, "352");
     checkDesktop(1440, "480");
+    fireEvent.click(screen.getByRole("button", { name: "Свернуть список задач" }));
+    viewport.resize(1024);
+    expect(screen.getByRole("separator", { name: "Изменить ширину условия" })).toHaveAttribute(
+      "aria-valuemax",
+      "578",
+    );
     app.dispose();
   } finally {
     viewport.restore();

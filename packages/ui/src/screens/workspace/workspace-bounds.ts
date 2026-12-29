@@ -44,7 +44,9 @@ export const useWorkspaceHeight = (
 };
 
 const EDITOR_MIN = 356;
-const GUTTERS = 32;
+// WorkspaceFrame horizontal padding (p-2 = 16 px) plus vertical splitters (10 px each) or collapsed gap (8 px).
+const OPEN_GUTTERS = 36;
+const COLLAPSED_GUTTERS = 34;
 
 export const workspaceBounds = (
   dimensions: Dimensions,
@@ -63,11 +65,12 @@ export const workspaceBounds = (
           SPLIT_LIMITS.listW.min,
           Math.min(
             SPLIT_LIMITS.listW.max,
-            dimensions.width - GUTTERS - SPLIT_LIMITS.stmtW.min - EDITOR_MIN,
+            dimensions.width - OPEN_GUTTERS - SPLIT_LIMITS.stmtW.min - EDITOR_MIN,
           ),
         );
   const listWidth = Math.min(maxList, preferredWidth);
-  const availableWidth = dimensions.width - (isListOpen ? listWidth : 56) - GUTTERS;
+  const gutters = isListOpen ? OPEN_GUTTERS : COLLAPSED_GUTTERS;
+  const availableWidth = dimensions.width - (isListOpen ? listWidth : 56) - gutters;
   const minEditorWidth = Math.max(EDITOR_MIN, Math.round(availableWidth / 3));
   const maxStatement =
     dimensions.width === 0

@@ -2,6 +2,7 @@ import {
   type FocusEvent,
   type JSX,
   type KeyboardEvent,
+  type RefObject,
   useEffect,
   useId,
   useRef,
@@ -97,6 +98,47 @@ const useLangMenu = (isDisabled: boolean, languageCount: number) => {
   };
 };
 
+const LangTrigger = ({
+  current,
+  isOpen,
+  isUnavailable,
+  listId,
+  onClick,
+  onKeyDown,
+  triggerRef,
+}: {
+  readonly current: Language;
+  readonly isOpen: boolean;
+  readonly isUnavailable: boolean;
+  readonly listId: string;
+  readonly onClick: () => void;
+  readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  readonly triggerRef: RefObject<HTMLButtonElement | null>;
+}): JSX.Element => {
+  const display = formatLangDisplay(current);
+  return (
+    <button
+      aria-controls={isOpen ? listId : undefined}
+      aria-expanded={isOpen}
+      aria-haspopup="listbox"
+      aria-label={`Язык: ${display.label}`}
+      className={`bj-press hit-44 relative -ml-2 flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md border-0 px-2 text-footnote not-disabled:hover:bg-wash disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
+      disabled={isUnavailable}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      ref={triggerRef}
+      title={display.detail ?? current.name}
+      type="button"
+    >
+      <span className="min-w-0 truncate font-semibold text-ink">{display.label}</span>
+      <ChevronDown
+        className={`flex-none text-faint transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+        size={14}
+      />
+    </button>
+  );
+};
+
 /** Dropdown language selector sourced strictly from the problem's allowed languages. */
 export const LangPicker = ({
   compileOptions,
@@ -125,31 +167,25 @@ export const LangPicker = ({
     return null;
   }
   const current = languages.find((item) => item.id === value) ?? first;
-  const currentDisplay = formatLangDisplay(current);
 
   return (
-    <div className="relative" onBlur={dismissOnBlur} onKeyDown={dismissWithKeyboard} ref={boxRef}>
-      <button
-        aria-controls={isOpen ? listId : undefined}
-        aria-expanded={isOpen}
-        aria-haspopup="listbox"
-        aria-label={`Язык: ${currentDisplay.label}`}
-        className={`bj-press hit-44 relative -ml-2 flex h-8 items-center gap-1.5 rounded-md border-0 px-2 text-footnote not-disabled:hover:bg-wash disabled:opacity-50 ${isOpen ? "bg-wash" : "bg-transparent"}`}
-        disabled={isUnavailable}
+    <div
+      className="relative min-w-0"
+      onBlur={dismissOnBlur}
+      onKeyDown={dismissWithKeyboard}
+      ref={boxRef}
+    >
+      <LangTrigger
+        current={current}
+        isOpen={isOpen}
+        isUnavailable={isUnavailable}
+        listId={listId}
         onClick={() => {
           setIsOpen((prev) => !prev);
         }}
         onKeyDown={openWithKeyboard}
-        ref={triggerRef}
-        title={currentDisplay.detail ?? current.name}
-        type="button"
-      >
-        <span className="font-semibold text-ink">{currentDisplay.label}</span>
-        <ChevronDown
-          className={`text-faint transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-          size={14}
-        />
-      </button>
+        triggerRef={triggerRef}
+      />
       {isOpen && (
         <LangOptionsMenu
           currentId={current.id}

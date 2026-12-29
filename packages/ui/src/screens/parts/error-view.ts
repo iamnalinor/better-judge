@@ -112,20 +112,30 @@ export const withCopyableMessage = (copy: ErrorCopy): ErrorCopy =>
     ? { ...copy, description: "", summary: copy.description }
     : copy;
 
-const visibleSummary = (copy: ErrorCopy): string | undefined =>
-  copy.summary === copy.kind ? undefined : copy.summary;
+const cleanOptionalText = (value: string | undefined): string | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const clean = redactDiagnosticSecrets(value).trim();
+  return clean === "" ? undefined : clean;
+};
+
+const visibleSummary = (copy: ErrorCopy): string | undefined => {
+  const summary = cleanOptionalText(copy.summary);
+  return summary === copy.kind ? undefined : summary;
+};
 
 export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =>
   redactDiagnosticSecrets(
     [
       operation,
       visibleSummary(copy) ??
-        copy.diagnostic ??
+        cleanOptionalText(copy.diagnostic) ??
         (copy.kind === undefined ? copy.description : undefined),
     ]
       .filter(Boolean)
       .join(". "),
-  );
+  ).trim();
 
 /** Formats one copyable diagnostic for compact forms and inline panels, after a label and a colon. */
 export const formatInlineError = (error: unknown, title?: string): string => {

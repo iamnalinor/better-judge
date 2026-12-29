@@ -20,7 +20,9 @@ const readingPosition = (pane: HTMLElement, wasWide: boolean): Restore => {
   if (wasWide ? pane.scrollTop === 0 : bounds.top >= edge || bounds.bottom <= edge) {
     return null;
   }
-  for (const paragraph of pane.querySelectorAll("p, li, pre, h1, h2, h3, tr")) {
+  for (const paragraph of pane.querySelectorAll(
+    "p, li, pre, h1, h2, h3, tr, code[data-bj-sample-code]",
+  )) {
     const { top, bottom } = paragraph.getBoundingClientRect();
     if (bottom <= edge || top >= Math.min(bounds.bottom, innerHeight)) {
       continue;

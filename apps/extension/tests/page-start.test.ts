@@ -35,10 +35,10 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "betterJudgePage");
 });
 
-test("a hung preference read cannot leave a hidden form or replace it after the deadline", async () => {
+test("a hung preference read offers the banner after the deadline before resolving", async () => {
   vi.useFakeTimers();
   const pending = Promise.withResolvers<Record<string, unknown>>();
-  get.mockReturnValue(pending.promise);
+  get.mockReturnValueOnce(pending.promise).mockResolvedValue({});
   vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
   history.replaceState(null, "", "/new-client?contest_id=1");
   document.body.innerHTML =
@@ -46,16 +46,17 @@ test("a hung preference read cannot leave a hidden form or replace it after the 
   await page.main();
   const { style } = document.documentElement;
   expect(style.visibility).toBe("hidden");
+  document.dispatchEvent(new Event("DOMContentLoaded"));
   await vi.advanceTimersByTimeAsync(10_000);
   expect(style.visibility).toBe("");
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
   pending.resolve({ "auto-open": { [hostPattern(location)]: true } });
-  await vi.advanceTimersByTimeAsync(0);
-  document.dispatchEvent(new Event("DOMContentLoaded"));
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(style.visibility).toBe("");
   expect(document.querySelector("better-judge-banner")).not.toBeNull();
-  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
 });
 
 test("a late injection on grant keeps the short address until the popup replaces the document", async () => {

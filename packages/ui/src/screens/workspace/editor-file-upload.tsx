@@ -8,7 +8,12 @@ import {
   useState,
 } from "react";
 
-import { type Language, type LanguageId, redactDiagnosticSecrets } from "@better-judge/contract";
+import {
+  type Language,
+  type LanguageFamily,
+  type LanguageId,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
 
 import type { UploadDraftUpdate } from "./drafts.ts";
 
@@ -22,16 +27,35 @@ import {
   type UploadLanguageMatch,
 } from "./language-detect.ts";
 
-type LanguageSwitchNote = (language: Language, wasStopped: boolean) => void;
+const FAMILY_LABELS: Readonly<Record<LanguageFamily, string>> = {
+  c: "C",
+  cpp: "C++",
+  python: "Python",
+};
 
-const useLanguageSwitchNote = (): LanguageSwitchNote => {
+type UploadNotes = {
+  readonly noteSwitch: (language: Language, wasStopped: boolean) => void;
+  readonly noteUnavailable: (family: LanguageFamily, selected: Language | undefined) => void;
+};
+
+const useUploadNotes = (): UploadNotes => {
   const { toasts } = useContestApp();
-  return (language, wasStopped) => {
-    const suffix = wasStopped ? ". Запуск остановлен" : "";
-    toasts.push({
-      shouldWrapTitle: true,
-      title: `Язык переключён на ${formatLangDisplay(language).label}${suffix}`,
-    });
+  return {
+    noteSwitch: (language, wasStopped) => {
+      const suffix = wasStopped ? ". Запуск остановлен" : "";
+      toasts.push({
+        shouldWrapTitle: true,
+        title: `Язык переключён на ${formatLangDisplay(language).label}${suffix}`,
+      });
+    },
+    noteUnavailable: (family, selected) => {
+      const current = selected === undefined ? "" : `. Выбран ${formatLangDisplay(selected).label}`;
+      toasts.push({
+        shouldWrapTitle: true,
+        tone: "warning",
+        title: `${FAMILY_LABELS[family]} недоступен в этой задаче${current}`,
+      });
+    },
   };
 };
 
@@ -43,12 +67,16 @@ export const useSettledUpload = ({
   draftKey,
   match,
   onSettle,
+  selectedLanguage,
+  uploadedFamily,
 }: {
   readonly draftKey: string;
   readonly match: undefined | UploadLanguageMatch;
   readonly onSettle: (id: LanguageId | undefined) => void;
+  readonly selectedLanguage: Language | undefined;
+  readonly uploadedFamily: LanguageFamily | undefined;
 }): void => {
-  const noteSwitch = useLanguageSwitchNote();
+  const { noteSwitch, noteUnavailable } = useUploadNotes();
   const settle = useEffectEvent(() => {
     if (match === undefined) {
       return;
@@ -58,6 +86,8 @@ export const useSettledUpload = ({
     onSettle(id);
     if (match.kind === "switched") {
       noteSwitch(match.language, false);
+    } else if (uploadedFamily !== undefined && match.kind === "unavailable") {
+      noteUnavailable(uploadedFamily, selectedLanguage);
     }
   });
   const isReady = match !== undefined;
@@ -88,12 +118,41 @@ type PendingRead = {
   readonly manualLanguageChosen: boolean;
 };
 
-type UploadContext = {
+type UploadContext = UploadNotes & {
   readonly availableLanguages: readonly Language[];
-  readonly noteSwitch: LanguageSwitchNote;
   readonly stopRun: () => boolean;
   readonly onApplyUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
   readonly selectedLanguage: Language | undefined;
+};
+
+const applyMatchedUpload = (
+  context: UploadContext,
+  {
+    content,
+    draftKey,
+    family,
+  }: {
+    readonly content: string;
+    readonly draftKey: string;
+    readonly family: LanguageFamily | null;
+  },
+): void => {
+  const { availableLanguages, noteSwitch, noteUnavailable, onApplyUpload, selectedLanguage } =
+    context;
+  const match = resolveUploadLanguage(availableLanguages, selectedLanguage, family);
+  if (match.kind === "switched") {
+    const wasStopped = context.stopRun();
+    onApplyUpload(draftKey, { code: content, languageId: match.language.id });
+    noteSwitch(match.language, wasStopped);
+    return;
+  }
+  onApplyUpload(draftKey, {
+    code: content,
+    ...(match.kind === "matched" && { languageId: match.language.id }),
+  });
+  if (family !== null && match.kind === "unavailable") {
+    noteUnavailable(family, selectedLanguage);
+  }
 };
 
 const applyUploadedContent = (
@@ -101,7 +160,7 @@ const applyUploadedContent = (
   file: { readonly content: string; readonly name: string },
   read: PendingRead,
 ): void => {
-  const { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage } = context;
+  const { availableLanguages, onApplyUpload } = context;
   if (read.manualLanguageChosen) {
     onApplyUpload(read.draftKey, { code: file.content });
     return;
@@ -114,17 +173,7 @@ const applyUploadedContent = (
     });
     return;
   }
-  const match = resolveUploadLanguage(availableLanguages, selectedLanguage, family);
-  if (match.kind === "switched") {
-    const wasStopped = context.stopRun();
-    onApplyUpload(read.draftKey, { code: file.content, languageId: match.language.id });
-    noteSwitch(match.language, wasStopped);
-    return;
-  }
-  onApplyUpload(read.draftKey, {
-    code: file.content,
-    ...(match.kind === "matched" && { languageId: match.language.id }),
-  });
+  applyMatchedUpload(context, { content: file.content, draftKey: read.draftKey, family });
 };
 
 type FileReadResult =
@@ -154,13 +203,15 @@ switches, preserves manual language picks made mid-read, and drops the read if t
 export const useFileUpload = ({
   draftKey,
   ...options
-}: Omit<UploadContext, "noteSwitch"> & { readonly draftKey: string }): FileUploadController => {
+}: Omit<UploadContext, keyof UploadNotes> & {
+  readonly draftKey: string;
+}): FileUploadController => {
   const { toasts } = useContestApp();
-  const noteSwitch = useLanguageSwitchNote();
+  const notes = useUploadNotes();
   const [pendingRead, setPendingRead] = useState<null | PendingRead>(null);
   const activeReadRef = useRef<null | PendingRead>(null);
   const nextIdRef = useRef(0);
-  const context = { ...options, noteSwitch };
+  const context = { ...options, ...notes };
   const latestRef = useRef<UploadContext>(context);
 
   if (pendingRead !== null && pendingRead.draftKey !== draftKey) {

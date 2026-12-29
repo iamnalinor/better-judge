@@ -21,7 +21,7 @@ import {
 
 import type { WorkspaceRunControls } from "../../local-run/workspace-run-tabs.tsx";
 
-import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
+import { useContestApp, useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { useWorkspaceRunPolling } from "../parts/active-run.ts";
 import {
   useContestStatusQuery,
@@ -154,6 +154,7 @@ const useProblemWorkspaceData = ({
     problemQuery.data?.languages,
     draft,
   );
+  const { toasts } = useContestApp();
   const controlsRef = useRef<WorkspaceRunControls>(null);
   const upload = useFileUpload({
     stopRun: () => controlsRef.current?.stop() ?? false,
@@ -166,6 +167,8 @@ const useProblemWorkspaceData = ({
     draftKey,
     match: upload.isReading ? undefined : uploadMatch,
     onSettle: settleUpload,
+    selectedLanguage: languages.selectedLanguage,
+    uploadedFamily: draft.uploadedFamily,
   });
 
   const code = draft.code ?? starterTemplate(languages.selectedLanguage);
@@ -185,8 +188,11 @@ const useProblemWorkspaceData = ({
     },
     setLanguageId: (id: LanguageId) => {
       upload.markManualLanguage();
-      const language = languages.availableLanguages.find((item) => item.id === id);
-      setLanguageId(id, starterTemplate(language));
+      const template = starterTemplate(languages.availableLanguages.find((item) => item.id === id));
+      if (id !== languages.selectedLangId && controlsRef.current?.stop() === true) {
+        toasts.push({ title: "Запуск остановлен" });
+      }
+      setLanguageId(id, template);
     },
     statementQuery,
     uploadFile: upload.selectFile,
