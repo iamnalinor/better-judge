@@ -20,8 +20,14 @@ export type { EjudgeAccountSnapshot } from "./account-child.ts";
 /** Keep snapshots in the host's session store, outside UI and query caches. */
 export type EjudgeAccountSnapshots = {
   readonly load: (instance: InstanceRef) => EjudgeAccountSnapshot | undefined;
+  /** Captures the external storage version when starting a login or restore attempt. */
+  readonly captureVersion?: () => number;
+  /** A shared store can recheck the version after the network round trip. */
+  readonly isCurrent?: (snapshot: EjudgeAccountSnapshot) => Promise<boolean>;
+  /** Checks whether a login attempt started at `version` was superseded by an external session change. */
+  readonly isVersionCurrent?: (version: number) => Promise<boolean>;
   /** Stage by identity. Persist only after the app accepts this same user object. */
-  readonly stage: (snapshot: EjudgeAccountSnapshot) => void;
+  readonly stage: (snapshot: EjudgeAccountSnapshot, version?: number) => void;
   /** Forget only if the stored pair still matches this snapshot. */
   readonly forget: (snapshot: EjudgeAccountSnapshot) => void;
 };
@@ -193,8 +199,40 @@ async function releaseUnaccepted(
   ]);
 }
 
+const confirmRestored = async (
+  snapshots: EjudgeAccountSnapshots | undefined,
+  { account, snapshot }: { account: AccountSession; snapshot: EjudgeAccountSnapshot },
+  signal?: AbortSignal,
+) => {
+  checkAborted(signal);
+  if ((await snapshots?.isCurrent?.(snapshot)) === false) {
+    return;
+  }
+  checkAborted(signal);
+  if (account.user !== snapshot.user) {
+    snapshots?.stage({ ...snapshot, user: account.user });
+  }
+  return account;
+};
+
+const stageLoggedIn = async (
+  snapshots: EjudgeAccountSnapshots | undefined,
+  snapshot: EjudgeAccountSnapshot,
+  startVersion: number | undefined,
+): Promise<void> => {
+  if (startVersion === undefined) {
+    snapshots?.stage(snapshot);
+    return;
+  }
+  if ((await snapshots?.isVersionCurrent?.(startVersion)) === false) {
+    throw new DOMException("Login superseded by another session", "AbortError");
+  }
+  snapshots?.stage(snapshot, startVersion);
+};
+
 export const accountAccess = (options: AccountOptions): AccountAccess => ({
   login: async (instance, credentials, signal) => {
+    const startVersion = options.snapshots?.captureVersion?.();
     const registration = registerEntry(instance, options.registrationPath);
     const api = client(options.connection(registration));
     const { user, pair } = await registrationCall(
@@ -211,7 +249,7 @@ export const accountAccess = (options: AccountOptions): AccountAccess => ({
     const snapshot = { instance, user, pair };
     try {
       const validated = await initializeAccount(options, { snapshot, registration }, signal);
-      options.snapshots?.stage({ ...snapshot, user: validated.user });
+      await stageLoggedIn(options.snapshots, { ...snapshot, user: validated.user }, startVersion);
       return validated;
     } catch (error) {
       await releaseUnaccepted(options, registration, snapshot);
@@ -234,10 +272,7 @@ export const accountAccess = (options: AccountOptions): AccountAccess => ({
           },
           signal,
         );
-        if (account.user !== snapshot.user) {
-          options.snapshots?.stage({ ...snapshot, user: account.user });
-        }
-        return account;
+        return await confirmRestored(options.snapshots, { account, snapshot }, signal);
       } catch (error) {
         if (
           isProviderError(error) &&

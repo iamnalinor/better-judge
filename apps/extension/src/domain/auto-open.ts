@@ -1,3 +1,4 @@
+import type { AccessMode } from "./access-mode.ts";
 import type { SettingsStorage } from "./settings-storage.ts";
 
 import { CONTEST_SOLUTIONS, hostPattern } from "./judge-address.ts";
@@ -8,7 +9,7 @@ export const AUTO_OPEN_KEY = "auto-open";
 type Choices = readonly (readonly [pattern: string, isOn: boolean])[];
 
 /** What the user has chosen, by host pattern. */
-const readChoices = async ({ storage }: SettingsStorage): Promise<Choices> => {
+export const readChoices = async ({ storage }: SettingsStorage): Promise<Choices> => {
   const items = await storage.local.get(AUTO_OPEN_KEY);
   const stored = items[AUTO_OPEN_KEY];
   return Object.entries(isRecord(stored) ? stored : {}).map(
@@ -47,6 +48,9 @@ export const startAutoOpen = async (api: SettingsStorage, pattern: string): Prom
 
 /** Access to this site comes with the extension, so its choice outlives a lost permission. */
 const BUILT_IN = hostPattern(CONTEST_SOLUTIONS);
+
+export const isAutoOpenEnabled = (mode: AccessMode, isExplicit?: boolean): boolean =>
+  isExplicit ?? mode === "auto";
 
 /** Forgets the sites whose access is gone. */
 export const forgetAutoOpen = async (

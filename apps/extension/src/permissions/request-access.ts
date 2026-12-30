@@ -12,6 +12,8 @@ and any `await` before it loses the gesture. Call it as the first action of a cl
 */
 export const requestHostAccess = async (
   api: PermissionRequestApi,
-  pattern: string,
-): Promise<AccessDecision> =>
-  (await api.permissions.request({ origins: [pattern] })) ? "granted" : "denied";
+  pattern: readonly string[] | string,
+): Promise<AccessDecision> => {
+  const origins = typeof pattern === "string" ? [pattern] : [...pattern];
+  return (await api.permissions.request({ origins })) ? "granted" : "denied";
+};

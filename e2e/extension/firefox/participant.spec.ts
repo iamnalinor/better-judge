@@ -3,7 +3,6 @@ import { expect } from "@playwright/test";
 import { full } from "../../live/participant";
 import { ISOLATED, sandboxAccess } from "../isolation";
 import { listRunIds, startLossyJudge } from "../lossy-judge";
-import { hasCleanSnapshot, readWebStorage } from "../secrets";
 import {
   clickBanner,
   enterProblem,
@@ -12,12 +11,10 @@ import {
   test,
   uploadSolution,
 } from "./browser";
+import { expectNoSecrets } from "./session";
 
-test("opens a contest from the banner and gets a verdict", async ({
-  firefox,
-  judge,
-  extensionUrl,
-}) => {
+test("opens a contest from the banner and gets a verdict", async ({ firefox, observedJudge }) => {
+  const judge = observedJudge.origin;
   await clickBanner(firefox, judge);
   await openedApp(firefox);
 
@@ -55,15 +52,7 @@ test("opens a contest from the banner and gets a verdict", async ({
     .toBe("OK");
   await submitAndWait(firefox, marker);
 
-  const web = `return (${readWebStorage.toString()})();`;
-  const frame = await firefox.run(web);
-  await firefox.leaveFrame();
-  const top = await firefox.run(web);
-  await firefox.open(`${extensionUrl}options.html`);
-  const extension = await firefox.run(
-    "return [await browser.storage.local.get(null), await browser.storage.session.get(null)];",
-  );
-  expect(hasCleanSnapshot({ extension, top, frame })).toBe(true);
+  await expectNoSecrets(firefox, await observedJudge.verifiedTokens());
 });
 
 test("a failed measurement cannot be mistaken for clean storage", async ({ firefox }) => {

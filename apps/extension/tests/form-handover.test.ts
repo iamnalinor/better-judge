@@ -10,6 +10,7 @@ vi.mock("@wxt-dev/browser", () => ({
   browser: {
     runtime: {
       getURL: () => "about:blank",
+      sendMessage: vi.fn().mockResolvedValue({ isAutoOpen: false, isBannerHidden: false }),
       onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
     },
     storage: { local: { get: vi.fn().mockResolvedValue({}) } },

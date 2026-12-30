@@ -19,6 +19,72 @@ const reply = async <Value>(value: Value): Promise<Value> => {
 
 export const EXTENSION_URL = "chrome-extension://better-judge";
 
+export const createLocalArea = (initial: Record<string, unknown> = {}) => {
+  type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
+  const saved = new Map(Object.entries(initial));
+  const onChanged = createEvent<[Changes]>();
+  const delayed: Changes[] = [];
+  let isPaused = false;
+  const notify = (changes: Changes): void => {
+    if (isPaused) {
+      delayed.push(changes);
+    } else {
+      onChanged.emit(changes);
+    }
+  };
+  const accessLevels: string[] = [];
+  const local = {
+    onChanged,
+    get: async (key: null | string): Promise<Record<string, unknown>> => {
+      if (key === null) {
+        return await reply(Object.fromEntries(saved));
+      }
+      return await reply(saved.has(key) ? { [key]: saved.get(key) } : {});
+    },
+    remove: async (keys: string | string[]) => {
+      await Promise.resolve();
+      const changes: Changes = {};
+      const list = Array.isArray(keys) ? keys : [keys];
+      for (const key of list) {
+        const oldValue = saved.get(key);
+        if (saved.delete(key)) {
+          changes[key] = { oldValue };
+        }
+      }
+      if (Object.keys(changes).length > 0) {
+        notify(changes);
+      }
+    },
+    set: async (items: Record<string, unknown>) => {
+      await Promise.resolve();
+      const changes: Changes = {};
+      for (const [key, newValue] of Object.entries(items)) {
+        changes[key] = { ...(saved.has(key) && { oldValue: saved.get(key) }), newValue };
+        saved.set(key, newValue);
+      }
+      notify(changes);
+    },
+    setAccessLevel: async ({ accessLevel }: { readonly accessLevel: string }) => {
+      await Promise.resolve();
+      accessLevels.push(accessLevel);
+    },
+  };
+  return {
+    accessLevels,
+    local,
+    saved,
+    pauseEvents: () => {
+      isPaused = true;
+    },
+    resumeEvents: () => {
+      isPaused = false;
+      for (const changes of delayed.splice(0)) {
+        onChanged.emit(changes);
+      }
+    },
+  };
+};
+
 /** An in-memory browser that rejects what real ones reject, such as a repeated script id. */
 export const createFakeBrowser = (initial: readonly string[] = ["https://contest.solutions/*"]) => {
   type Script = Parameters<BackgroundApi["scripting"]["registerContentScripts"]>[0][number];
@@ -26,11 +92,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
   const session = new Map<string, unknown>();
   const scripts = new Map<string, Script>();
   const onChanged = createEvent<[Record<string, { newValue?: unknown }>]>();
-  const onLocalChanged = createEvent<[object]>();
-  const local = new Map<string, unknown>();
+  const { accessLevels, local: localArea, saved: local } = createLocalArea();
   const tabs: { id: number; url?: string; discarded?: boolean }[] = [];
   const injected: { tabId: number; script: string }[] = [];
 
+  const createdTabs: { readonly url: string }[] = [];
   const receivers = new Map<number, string | undefined>();
   const sent: unknown[] = [];
   const page: { login: unknown } = { login: undefined };
@@ -42,23 +108,6 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     }
     scripts.set(script.id, script);
   };
-  // Pages listen to these changes, the background does not.
-  const localArea = {
-    get: async (key: string) => await reply(local.has(key) ? { [key]: local.get(key) } : {}),
-    onChanged: onLocalChanged,
-    remove: async (key: string) => {
-      await Promise.resolve();
-      local.delete(key);
-      onLocalChanged.emit({ [key]: {} });
-    },
-    set: async (items: Record<string, unknown>) => {
-      await Promise.resolve();
-      for (const [key, value] of Object.entries(items)) {
-        local.set(key, value);
-      }
-      onLocalChanged.emit(items);
-    },
-  };
   const api = {
     declarativeNetRequest: {
       updateSessionRules: async (update: unknown) => {
@@ -67,8 +116,19 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     permissions: {
+      remove: async (request: { origins: string[] }) => {
+        for (const origin of request.origins) {
+          origins.delete(origin);
+        }
+        return await reply(true);
+      },
       contains: async (request: { origins: string[] }) =>
-        await reply(request.origins.every((origin) => origins.has(origin))),
+        await reply(
+          request.origins.every(
+            (origin) =>
+              origins.has(origin) || (origin.startsWith("https://") && origins.has("https://*/*")),
+          ),
+        ),
       getAll: async () => await reply({ origins: [...origins] }),
       onAdded: createEvent<[{ origins: string[] }]>(),
       onRemoved: createEvent<[{ origins: string[] }]>(),
@@ -76,7 +136,8 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
     runtime: {
       getURL: (path: string) => `${EXTENSION_URL}${path}`,
       id: "better-judge",
-      onInstalled: createEvent<[]>(),
+      sendMessage: async (_message: unknown): Promise<unknown> => await reply(true),
+      onInstalled: createEvent<[{ readonly reason?: string }?]>(),
       onMessage: createEvent<
         [
           unknown,
@@ -97,7 +158,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
         const script = injection.files?.join(" ") ?? injection.func?.name ?? "";
         injected.push({ tabId: injection.target.tabId, script });
         if (script === "/page.js") {
-          receivers.set(injection.target.tabId, injection.target.documentIds?.[0]);
+          // A repeat injection into the same tab does not remove a document-specific listener.
+          receivers.set(
+            injection.target.tabId,
+            injection.target.documentIds?.[0] ?? receivers.get(injection.target.tabId),
+          );
         }
         return [] as { result?: unknown; error?: unknown; documentId?: string }[];
       },
@@ -140,6 +205,11 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
     tabs: {
+      create: async (options: { readonly url: string }) => {
+        await Promise.resolve();
+        createdTabs.push(options);
+        return options;
+      },
       get: async (id: number) => await reply({ url: tabs.find((tab) => tab.id === id)?.url }),
       query: async (query: object) => await reply("active" in query ? tabs.slice(-1) : tabs),
       sendMessage: async (
@@ -164,5 +234,19 @@ export const createFakeBrowser = (initial: readonly string[] = ["https://contest
       },
     },
   } satisfies BackgroundApi;
-  return { api, page, sent, calls, injected, local, origins, rules, scripts, session, tabs };
+  return {
+    accessLevels,
+    api,
+    createdTabs,
+    page,
+    sent,
+    calls,
+    injected,
+    local,
+    origins,
+    rules,
+    scripts,
+    session,
+    tabs,
+  };
 };

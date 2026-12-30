@@ -1,6 +1,7 @@
 /** detect.js and page.js run separately in this document's isolated world. */
 type DocumentState = {
   readonly token: string;
+  writer?: string | undefined;
   host?: HTMLElement | undefined;
 };
 

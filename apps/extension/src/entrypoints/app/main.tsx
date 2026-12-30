@@ -7,9 +7,10 @@ import { createRoot } from "react-dom/client";
 
 import type { Credentials } from "@better-judge/contract";
 
-import { ErrorPanel } from "@better-judge/ui";
+import type { SiteParticipant } from "../../domain/filled-login.ts";
 
 import { AppRoot, ForeignPage } from "../../app/app-root.tsx";
+import { reportAppFailure } from "../../app/diagnostics.tsx";
 import {
   connectToPage,
   isEmbedded,
@@ -17,12 +18,16 @@ import {
   notifyPage,
   takeFilledLogin,
 } from "../../app/embedding.ts";
+import { writer } from "../../app/password-offer.ts";
+import { isAllSaved } from "../../app/unsaved.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
-import { THEME_KEY } from "../../domain/app-keys.ts";
+import { accountStorageKey, THEME_KEY } from "../../domain/app-keys.ts";
 import { publicRoute } from "../../domain/app-route.ts";
 import { askBackground } from "../../domain/ask-background.ts";
 import { diagnostic } from "../../domain/diagnostic.ts";
+import { isRecord } from "../../domain/messages.ts";
 import { reportStartupError } from "../../startup-error.ts";
+import { installAccountMirror } from "../../storage/account-mirror.ts";
 import { openAppStorage } from "../../storage/app-storage.ts";
 import { createOnce } from "../../storage/once.ts";
 import { createMemoryStorage } from "../../storage/web-storage.ts";
@@ -36,12 +41,6 @@ const parsed = parseAppAddress(location.search);
 const search = parsed.kind === "ok" ? appSearch(parsed.address) : "";
 history.replaceState(null, "", location.pathname + search + (publicRoute(location.hash) ?? ""));
 
-const report = (failure: string | undefined): void => {
-  diagnostics.render(
-    failure === undefined ? null : <ErrorPanel compact summary={failure} title="Better Judge" />,
-  );
-};
-
 const fail = (error?: unknown, operation = "app.html"): void => {
   if (isEmbedded && parsed.kind === "ok") {
     if (error !== undefined) {
@@ -54,25 +53,53 @@ const fail = (error?: unknown, operation = "app.html"): void => {
   }
 
   if (!isEmbedded) {
-    report(diagnostic(operation, error));
+    reportAppFailure("app", diagnostic(operation, error));
   }
 };
-const outlet = document.createElement("div");
-container.before(outlet);
-const diagnostics = createRoot(outlet);
 const root = createRoot(container, {
   onUncaughtError: (error) => {
     fail(error);
   },
 });
+const warnBeforeLeaving = (event: BeforeUnloadEvent): void => {
+  event.preventDefault();
+};
+
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
+  // Before the first read: the popup may ask at once, and silence would look like a dead frame.
+  if (isEmbedded) {
+    browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+      if (
+        sender.id === browser.runtime.id &&
+        isRecord(message) &&
+        message["type"] === "is-saved" &&
+        message["writer"] === writer
+      ) {
+        respond(isAllSaved());
+      }
+    });
+  }
   const local = await openAppStorage(browser, {
-    report,
+    onUnsaved: (active) => {
+      if (active) {
+        window.addEventListener("beforeunload", warnBeforeLeaving);
+      } else {
+        window.removeEventListener("beforeunload", warnBeforeLeaving);
+      }
+    },
+    report: (failure) => {
+      reportAppFailure("storage", failure);
+    },
     write: async (name, value) => {
-      await askBackground({ type: "app-write", name, value });
+      await askBackground({ type: "app-write", name, value, writer });
     },
   });
+  if (parsed.kind === "ok") {
+    await installAccountMirror(local, accountStorageKey(parsed.address.instance), (error) => {
+      reportAppFailure("account", error);
+    });
+  }
   Object.defineProperties(globalThis, {
     localStorage: { configurable: true, value: local },
     ...(isEmbedded && { sessionStorage: { configurable: true, value: createMemoryStorage() } }),
@@ -83,20 +110,44 @@ const installStorage = async (): Promise<void> => {
   }
 };
 
-const start = async (): Promise<void> => {
-  let takeLogin = createOnce<Credentials>();
-  if (isEmbedded) {
-    const filled =
-      parsed.kind === "ok" &&
-      (await isFrameAllowed(parsed.address)) &&
-      (await takeFilledLogin(parsed.address));
-    if (filled === false) {
-      // Any page can insert the app. That is not a failure of the extension to report.
-      fail();
-      root.render(<ForeignPage />);
-      return;
+const readEmbeddedHandover = async (): Promise<
+  | false
+  | {
+      readonly siteParticipant?: SiteParticipant;
+      readonly takeLogin: () => Credentials | undefined;
     }
-    takeLogin = createOnce(filled === true ? undefined : filled);
+> => {
+  if (!isEmbedded) {
+    return { takeLogin: createOnce<Credentials>() };
+  }
+  const handover =
+    parsed.kind === "ok" &&
+    (await isFrameAllowed(parsed.address)) &&
+    (await takeFilledLogin(parsed.address, writer));
+  if (handover === false) {
+    return false;
+  }
+  if (handover === true) {
+    return { takeLogin: createOnce<Credentials>() };
+  }
+  if ("password" in handover) {
+    return {
+      ...(handover.login.trim() !== "" && {
+        siteParticipant: { kind: "login", value: handover.login },
+      }),
+      takeLogin: createOnce(handover),
+    };
+  }
+  return { siteParticipant: handover.participant, takeLogin: createOnce<Credentials>() };
+};
+
+const start = async (): Promise<void> => {
+  const handover = await readEmbeddedHandover();
+  if (handover === false) {
+    // Any page can insert the app. That is not a failure of the extension to report.
+    fail();
+    root.render(<ForeignPage />);
+    return;
   }
   try {
     await installStorage();
@@ -109,7 +160,13 @@ const start = async (): Promise<void> => {
   }
   root.render(
     <StrictMode>
-      <AppRoot parsed={parsed} takeLogin={takeLogin} />
+      <AppRoot
+        parsed={parsed}
+        takeLogin={handover.takeLogin}
+        {...(handover.siteParticipant !== undefined && {
+          siteParticipant: handover.siteParticipant,
+        })}
+      />
     </StrictMode>,
   );
 };

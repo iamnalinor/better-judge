@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { onFirstSignIn } from "../src/app/first-sign-in.ts";
+import { onFirstAuthenticatedUser } from "../src/app/first-sign-in.ts";
 import { readAutoOpen, setAutoOpen, startAutoOpen } from "../src/domain/auto-open.ts";
 import { createFakeBrowser } from "./support/fake-browser.ts";
 
@@ -24,7 +24,7 @@ test("reports the first sign-in once and ignores other changes of the sessions",
   const listeners = new Set<() => void>();
   const users: { id: string; login: string; displayName: string }[] = [];
   const onSignIn = vi.fn<() => void>();
-  onFirstSignIn(
+  onFirstAuthenticatedUser(
     {
       getActiveUser: () => users[0],
       subscribeSessions: (listener) => {

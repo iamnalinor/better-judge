@@ -1,6 +1,7 @@
 import { BRAND_MARK_COLOR, BRAND_MARK_PATH } from "@better-judge/ui/brand-mark";
 
 import { BANNER_TAG } from "../background/open-tabs.ts";
+import { BANNER_FONT, loadBannerFont } from "./banner-font.ts";
 
 const DISMISSED_KEY = "better-judge:banner-closed";
 
@@ -57,7 +58,7 @@ const createIcon = (page: Document, { line, size, thickness, viewBox }: Icon): S
 };
 
 /** One surface in the color of the logo, `--brand-mark`: the judge's page has none of our styles. */
-const CARD = `display:flex;align-items:center;border-radius:12px;background:${BRAND_MARK_COLOR};color:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .1),0 10px 28px rgb(0 0 0 / .2);font:600 14px/20px system-ui,sans-serif`;
+const CARD = `display:flex;align-items:center;border-radius:12px;background:${BRAND_MARK_COLOR};color:#fff;box-shadow:0 2px 6px rgb(0 0 0 / .1),0 10px 28px rgb(0 0 0 / .2);font:600 14px/20px "${BANNER_FONT}",system-ui,sans-serif`;
 const BUTTON =
   "display:flex;align-items:center;box-sizing:border-box;height:44px;margin:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;outline-offset:-4px";
 
@@ -199,6 +200,7 @@ export const showBanner = (
   if (isDismissed(memory)) {
     return undefined;
   }
+  loadBannerFont(page);
   const host = page.createElement(BANNER_TAG);
   host.style.cssText = "all:initial;z-index:2147483647;color-scheme:light";
   const lifetime = followLayout(page, host);

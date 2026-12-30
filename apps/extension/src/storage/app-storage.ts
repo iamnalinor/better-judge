@@ -1,5 +1,10 @@
 import { APP_PREFIX, THEME_KEY } from "../domain/app-keys.ts";
-import { diagnostic } from "../domain/diagnostic.ts";
+import {
+  failureSummary,
+  storageFailure,
+  type StorageFailure,
+  writeFailure,
+} from "./storage-failures.ts";
 import { createStorage } from "./web-storage.ts";
 
 type Changes = Readonly<Record<string, { readonly newValue?: unknown }>>;
@@ -15,6 +20,8 @@ export type AppStorageApi = {
 
 type Operations = {
   readonly write: (name: string, value: null | string) => Promise<void>;
+  readonly onExternalChange?: (name: string) => void;
+  readonly onUnsaved: (isActive: boolean) => void;
   readonly report: (failure: string | undefined) => void;
 };
 
@@ -56,25 +63,60 @@ const loadItems = async (
   touched = undefined;
 };
 
-/** Read the current value instead of trusting the order of local and foreign change events.
-A pending or failed write owns the in-memory copy until the latest edit succeeds. */
-export const openAppStorage = async (
-  { storage: { local } }: AppStorageApi,
-  { write, report }: Operations,
-): Promise<Storage> => {
-  const items = new Map<string, string>();
-  const pending = new Map<string, symbol>();
-  const reading = new Map<string, symbol>();
-  const failures = new Map<string, string>();
-  const status = (key: string, failure?: string): void => {
+const createStatus = ({ report, onUnsaved }: Pick<Operations, "onUnsaved" | "report">) => {
+  const unsaved = new Set<string>();
+  const failures = new Map<string, StorageFailure>();
+  const status = (key: string, failure?: StorageFailure): void => {
     if (failure !== undefined) {
       failures.set(key, failure);
     } else if (!failures.delete(key)) {
       return;
     }
-    report(failures.values().next().value);
+    report(failureSummary(failures.values()));
   };
-  const refresh = async (key: string): Promise<void> => {
+  const writeStatus = (key: string, failure?: "unsaved" | StorageFailure): void => {
+    const wasUnsaved = unsaved.size > 0;
+    if (failure === "unsaved") {
+      unsaved.add(key);
+    } else {
+      unsaved.delete(key);
+    }
+    const hasUnsaved = unsaved.size > 0;
+    if (wasUnsaved !== hasUnsaved) {
+      onUnsaved(hasUnsaved);
+    }
+    status(key, failure === "unsaved" ? undefined : failure);
+  };
+  return { status, writeStatus };
+};
+
+const syncKey = (
+  items: Map<string, string>,
+  key: string,
+  {
+    value,
+    onChange,
+  }: { readonly value: unknown; readonly onChange: Operations["onExternalChange"] },
+): void => {
+  const name = key.slice(APP_PREFIX.length);
+  const previous = items.get(name);
+  put(items, key, value);
+  if (previous !== items.get(name)) {
+    onChange?.(name);
+  }
+};
+
+/** Read the current value instead of trusting the order of local and foreign change events.
+A pending or failed write owns the in-memory copy until the latest edit succeeds. */
+export const openAppStorage = async (
+  { storage: { local } }: AppStorageApi,
+  { write, report, onExternalChange, onUnsaved }: Operations,
+): Promise<Storage> => {
+  const items = new Map<string, string>();
+  const pending = new Map<string, symbol>();
+  const reading = new Map<string, symbol>();
+  const { status, writeStatus } = createStatus({ report, onUnsaved });
+  const refresh = async (key: string, isExternal = false): Promise<void> => {
     if (pending.has(key)) {
       return;
     }
@@ -83,28 +125,38 @@ export const openAppStorage = async (
     try {
       const saved = await local.get(key);
       if (reading.get(key) === revision) {
-        put(items, key, saved[key]);
+        syncKey(items, key, {
+          value: saved[key],
+          onChange: isExternal ? onExternalChange : undefined,
+        });
         status(key);
       }
     } catch (error) {
       if (reading.get(key) === revision) {
-        status(key, diagnostic("storage.local.get", error));
+        status(key, storageFailure(key, "get", error));
       }
     }
   };
   await loadItems(local, items, (key) => {
-    void refresh(key);
+    void refresh(key, true);
   });
-  const save = async (name: string, value: null | string): Promise<void> => {
+  const beginSave = (name: string): { readonly key: string; readonly revision: symbol } => {
     const revision = Symbol();
     const key = APP_PREFIX + name;
     reading.delete(key);
     pending.set(key, revision);
+    if (key.startsWith(`${APP_PREFIX}bj:draft:`)) {
+      writeStatus(key, "unsaved");
+    }
+    return { key, revision };
+  };
+  const save = async (name: string, value: null | string): Promise<void> => {
+    const { key, revision } = beginSave(name);
     try {
       await write(name, value);
     } catch (error) {
       if (pending.get(key) === revision) {
-        status(key, diagnostic("storage.local", error));
+        writeStatus(key, writeFailure(key, value, error) ?? "unsaved");
       }
       return;
     }
@@ -113,7 +165,7 @@ export const openAppStorage = async (
     }
 
     pending.delete(key);
-    status(key);
+    writeStatus(key);
     await refresh(key);
   };
   return createStorage(items, (name, value) => {

@@ -2,7 +2,6 @@ import type { createHashRouter } from "react-router";
 
 import { browser } from "@wxt-dev/browser";
 
-import type { Credentials } from "@better-judge/contract";
 import type { TransportApi } from "@better-judge/transport-ext";
 
 import type { JudgeAddress } from "../domain/judge-address.ts";
@@ -12,8 +11,9 @@ import { appSearch } from "../domain/app-address.ts";
 import { visibleRoute } from "../domain/app-route.ts";
 import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
 import { reportFailure } from "../domain/diagnostic.ts";
-import { parseFilledLogin } from "../domain/filled-login.ts";
+import { type LoginHandover, parseLoginHandover } from "../domain/filled-login.ts";
 import { type AppMessage, parsePageMessage } from "../domain/frame-messages.ts";
+import { isAllSaved } from "./unsaved.ts";
 
 /** Whether another page shows this one. Usually it is the page of the judge. */
 export const isEmbedded = globalThis.parent !== globalThis.self;
@@ -27,8 +27,7 @@ export const isFrameAllowed = async (address: JudgeAddress): Promise<boolean> =>
   (await hasConfirmed({ type: "embed", search: appSearch(address) }));
 
 /** The site can observe this id but cannot choose the id sent by an app to the background. */
-const identifyFrame = async (origin: string): Promise<string> => {
-  const nonce = crypto.randomUUID();
+const identifyFrame = async (origin: string, nonce: string): Promise<void> => {
   await new Promise<void>((resolve) => {
     const confirmed = (event: MessageEvent): void => {
       if (event.origin !== origin || event.source !== window.parent || event.data !== nonce) {
@@ -40,19 +39,22 @@ const identifyFrame = async (origin: string): Promise<string> => {
     window.addEventListener("message", confirmed);
     window.parent.postMessage({ type: "better-judge:identify", nonce }, origin);
   });
-  return nonce;
 };
 
-/** Answers `true` when nothing was filled in, and `false` when the page did not insert this frame. */
-export const takeFilledLogin = async (address: JudgeAddress): Promise<boolean | Credentials> => {
+/** Answers `true` when nothing was handed over, and `false` when the page did not insert this frame. */
+export const takeFilledLogin = async (
+  address: JudgeAddress,
+  nonce: string,
+): Promise<boolean | LoginHandover> => {
+  await identifyFrame(address.instance.origin, nonce);
   const reply = backgroundReply(
     await browser.runtime.sendMessage({
       type: "take-login",
-      nonce: await identifyFrame(address.instance.origin),
+      nonce,
       search: appSearch(address),
     }),
   );
-  return reply === true || (parseFilledLogin(reply) ?? false);
+  return reply === true || (parseLoginHandover(reply) ?? false);
 };
 
 /** In a frame, let the background build the rules for the given origin with its own extension URL. */
@@ -88,6 +90,7 @@ follows «Back» and «Forward» of the tab.
 */
 export const connectToPage = (address: JudgeAddress): void => {
   const { instance } = address;
+  answerLeaving(address);
   const send = createSend(instance.origin);
   const replace = history.replaceState.bind(history);
   const write =
@@ -127,6 +130,20 @@ export const notifyPage = (
   createSend(instance.origin)({ type });
 };
 
+/** Browsers do not ask before a page removes a frame, so the page asks on the way back to the site. */
+const answerLeaving = ({ instance }: JudgeAddress): void => {
+  const send = createSend(instance.origin);
+  globalThis.addEventListener("message", ({ data, source, origin }) => {
+    if (
+      origin === instance.origin &&
+      source === window.parent &&
+      parsePageMessage(data)?.type === "better-judge:may-leave"
+    ) {
+      send({ type: "better-judge:leave", isSaved: isAllSaved() });
+    }
+  });
+};
+
 /** Goes where the history of the tab goes. */
 export const followPage = (
   router: ReturnType<typeof createHashRouter>,
@@ -138,7 +155,7 @@ export const followPage = (
     ({ data, source, origin: sender }) => {
       const message =
         sender === origin && source === window.parent ? parsePageMessage(data) : undefined;
-      if (message !== undefined) {
+      if (message?.type === "better-judge:go") {
         void router.navigate(message.route.slice(1), { replace: true });
       }
     },

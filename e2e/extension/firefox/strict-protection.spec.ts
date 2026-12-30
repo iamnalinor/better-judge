@@ -4,8 +4,8 @@ import { full, problemA } from "../../live/participant";
 import {
   clickBanner,
   enterProblem,
+  expectAlice,
   openedApp,
-  signIn,
   submitAndWait,
   test,
   uploadSolution,
@@ -51,9 +51,8 @@ test("everything works and is kept under the strict protection", async ({ firefo
   await firefox.leaveFrame();
   await firefox.command("WebDriver:Refresh");
   await openedApp(firefox);
-  await expect.poll(firefox.text).toContain("Войти");
+  await expectAlice(firefox);
   expect(await firefox.run("return document.documentElement.dataset.theme;")).toBe("dark");
-  await signIn(firefox);
   await expect
     .poll(async () => await firefox.run("return document.querySelector('.view-lines')?.innerText;"))
     .toContain(marker);

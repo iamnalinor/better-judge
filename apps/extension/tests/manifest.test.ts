@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -35,6 +36,16 @@ const built = (browser: TargetBrowser, isE2e = false) => ({
   background:
     browser === "chrome" ? { service_worker: "background.js" } : { scripts: ["background.js"] },
   action: { default_popup: "popup.html" },
+});
+
+test("unpacked Chrome builds keep the chosen extension ID", () => {
+  const key = built("chrome").key ?? "";
+  const digest = createHash("sha256").update(Buffer.from(key, "base64")).digest("hex");
+  const id = digest
+    .slice(0, 32)
+    .replaceAll(/[0-9a-f]/gu, (digit) => String.fromCodePoint(97 + Number.parseInt(digit, 16)));
+  expect(id).toBe("bjdgegoihpnfhbhbgjoanlgnkmjkmkch");
+  expect(built("firefox").key).toBeUndefined();
 });
 
 describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
@@ -249,7 +260,9 @@ describe("store ZIP verification", () => {
         extensionDescription: { message: "Решай контесты eJudge в удобном интерфейсе" },
       }),
       "_locales/en/messages.json": JSON.stringify({
-        extensionDescription: { message: "Solve eJudge contests in a convenient interface" },
+        extensionDescription: {
+          message: "Solve problems in modern interface with in-browser compiler",
+        },
       }),
       "bj/runner/sandbox.html":
         "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'sha256-abc' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'\">",

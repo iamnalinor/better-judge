@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { appSearch } from "../src/domain/app-address.ts";
+import { parsePageReport } from "../src/domain/page-report.ts";
+import detect from "../src/entrypoints/detect.ts";
 import { pageState } from "../src/page/document-state.ts";
 import {
   beginOpening,
@@ -15,23 +17,25 @@ import { captureMessages } from "./support/trusted-messages.ts";
 
 type Listener = (message: unknown, sender: object, respond: (reply: unknown) => void) => void;
 const listeners = vi.hoisted(() => new Set<Listener>());
-const hasFlushed = vi.hoisted(() => vi.fn<() => Promise<boolean>>().mockResolvedValue(true));
+const sendRuntimeMessage = vi.hoisted(() =>
+  vi
+    .fn<(message: unknown) => Promise<unknown>>()
+    .mockImplementation((message) =>
+      Promise.resolve(
+        message === "page-settings" ? { isAutoOpen: false, isBannerHidden: false } : true,
+      ),
+    ),
+);
 const hasSent = vi.hoisted(() => vi.fn<(id: number, data: unknown) => Promise<boolean>>());
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     tabs: { sendMessage: hasSent },
     runtime: {
-      sendMessage: hasFlushed,
+      sendMessage: sendRuntimeMessage,
       getURL: () => "moz-extension://test/app.html",
       onMessage: {
         addListener: (listener: Listener) => listeners.add(listener),
         removeListener: (listener: Listener) => listeners.delete(listener),
-      },
-    },
-    storage: {
-      local: {
-        get: vi.fn().mockResolvedValue({}),
-        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
       },
     },
   },
@@ -42,11 +46,24 @@ const target = { tabId: 12, address, token: pageState.token };
 const message = { token: pageState.token, type: "replace", search: appSearch(address) };
 
 beforeEach(() => {
+  hasSent.mockClear().mockImplementation(
+    async (_, data) =>
+      await new Promise<boolean>((resolve) => {
+        handleTabMessage(data, {}, resolve);
+      }),
+  );
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   document.body.innerHTML =
     '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
 });
 afterEach(() => {
+  sendRuntimeMessage
+    .mockReset()
+    .mockImplementation((message) =>
+      Promise.resolve(
+        message === "page-settings" ? { isAutoOpen: false, isBannerHidden: false } : true,
+      ),
+    );
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -70,12 +87,6 @@ test("the popup closes only after the tab restores the original address and reco
   history.replaceState(null, "", original);
   handleTabMessage(message, {}, vi.fn());
   expect(document.querySelector("better-judge-app")).not.toBeNull();
-  hasSent.mockImplementation(
-    async (_, data) =>
-      await new Promise<boolean>((resolve) => {
-        handleTabMessage(data, {}, resolve);
-      }),
-  );
   await returnToSite(target);
   expect(hasSent).toHaveBeenCalledWith(12, { ...message, type: "return-to-site" }, { frameId: 0 });
   expect(location.href).toBe(location.origin + original);
@@ -108,6 +119,11 @@ test("stale popup commands cannot open a reload or close another contest", () =>
   expect(reply).toHaveBeenLastCalledWith(false);
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   history.replaceState(history.state, "", "#/contests/7");
+  pageState.writer = "reopened";
+  handleTabMessage({ ...message, type: "return-to-site", writer: "old" }, {}, reply);
+  expect(reply).toHaveBeenLastCalledWith(false);
+  expect(document.querySelector("better-judge-app")).not.toBeNull();
+  pageState.writer = undefined;
   handleTabMessage({ ...message, type: "return-to-site" }, {}, reply);
   expect(reply).toHaveBeenLastCalledWith(true);
 });
@@ -149,13 +165,64 @@ test("only the inserted frame can renew its login handshake after ready", () => 
   const denied = askForLogin("foreign");
   identify("reload");
   const reload = askForLogin("reload");
-  handleTabMessage({ ...message, type: "return-to-site" }, {}, vi.fn());
+  const respond = vi.fn<(isDone: boolean) => void>();
+  const leave = { ...message, type: "return-to-site" };
+  handleTabMessage({ ...leave, writer: "first" }, {}, respond);
+  expect(respond).toHaveBeenLastCalledWith(false);
+  handleTabMessage({ ...leave, writer: "reload" }, {}, respond);
+  expect(respond).toHaveBeenLastCalledWith(true);
   expect(focus).toHaveBeenCalledOnce();
   expect(rejected).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(first).toHaveBeenCalledExactlyOnceWith(login);
-  expect(reload).toHaveBeenCalledExactlyOnceWith(true);
+  expect(reload).toHaveBeenCalledExactlyOnceWith({
+    participant: { kind: "login", value: login.login },
+  });
   expect(denied).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(askForLogin("reload")).not.toHaveBeenCalled();
+});
+
+test("manual return asks the live frame after flushing and only leaves on confirmation", async () => {
+  const close = vi.spyOn(globalThis, "close").mockImplementation(() => undefined);
+  const hasConfirmed = vi
+    .spyOn(globalThis, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  history.replaceState(null, "", "/new-client?contest_id=7");
+  handleTabMessage(message, {}, vi.fn());
+  const frame = pageState.host;
+  pageState.writer = "frame";
+  const current = parsePageReport(await detect.main(), target.tabId);
+  if (current.kind !== "contest" || current.writer !== "frame") {
+    throw new Error("Missing the writer of the detected frame");
+  }
+  sendRuntimeMessage.mockClear().mockResolvedValueOnce(false);
+  await returnToSite(current);
+  expect(sendRuntimeMessage.mock.calls).toEqual([
+    [{ type: "flush-app", tabId: target.tabId, writer: current.writer }],
+  ]);
+  expect(hasConfirmed).toHaveBeenCalledExactlyOnceWith(
+    "Есть несохранённые изменения. Всё равно уйти?",
+  );
+  expect(hasSent).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+  expect(frame?.isConnected).toBe(true);
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
+  sendRuntimeMessage.mockResolvedValueOnce(false);
+  await returnToSite(current);
+  expect(hasConfirmed).toHaveBeenCalledTimes(2);
+  expect(hasSent).toHaveBeenCalledExactlyOnceWith(
+    target.tabId,
+    { ...message, type: "return-to-site", writer: current.writer },
+    { frameId: 0 },
+  );
+  expect(close).toHaveBeenCalledOnce();
+  expect(frame?.isConnected).toBe(false);
+  expect(pageState.writer).toBeUndefined();
+  handleTabMessage(message, {}, vi.fn());
+  pageState.writer = "next";
+  await returnToSite({ ...current, writer: "next" });
+  expect(hasConfirmed).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledTimes(2);
 });
 
 test("a late banner cannot cover the app and revocation restores the site without a banner", async () => {
@@ -167,12 +234,10 @@ test("a late banner cannot cover the app and revocation restores the site withou
   await pending;
   expect(document.querySelector("better-judge-app")).not.toBeNull();
   expect(document.querySelector("better-judge-banner")).toBeNull();
-  handleTabMessage(
-    { type: "revoke", pattern: `${location.protocol}//${location.hostname}/*` },
-    {},
-    respond,
-  );
-  await Promise.resolve();
+  sendRuntimeMessage.mockResolvedValueOnce(false);
+  await new Promise<boolean>((resolve) => {
+    handleTabMessage({ type: "revoke" }, {}, resolve);
+  });
   expect(document.querySelector("better-judge-app,better-judge-banner")).toBeNull();
   expect(document.documentElement.style.visibility).toBe("");
 });
@@ -192,24 +257,6 @@ test("a replacement form cannot be returned as the wrong contest", () => {
     `${location.origin}/new-client?contest_id=9#better-judge-return`,
   );
 });
-
-test("manual return waits for accepted writes with a deadline", async () => {
-  vi.useFakeTimers();
-  try {
-    vi.spyOn(globalThis, "close").mockImplementation(() => undefined);
-    hasSent.mockClear().mockResolvedValue(true);
-    hasFlushed.mockReturnValueOnce(new Promise(() => undefined));
-    const returning = returnToSite(target);
-    await vi.advanceTimersByTimeAsync(500);
-    expect(hasSent).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1500);
-    await returning;
-    expect(hasSent).toHaveBeenCalledOnce();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 test("sign-in form with mismatched action does not transfer credentials", async () => {
   const { readSignInForm } = await import("../src/page/sign-in-form.ts");
   history.replaceState(null, "", "/new-client?contest_id=7");
@@ -245,13 +292,11 @@ test("a stale pageshow check-page-access response cannot revoke a revived script
   history.replaceState(null, "", "/new-client?contest_id=7");
   watchBanner();
   const staleCheck = Promise.withResolvers<boolean>();
-  hasFlushed.mockReturnValueOnce(staleCheck.promise);
+  sendRuntimeMessage.mockReturnValueOnce(staleCheck.promise);
   globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  handleTabMessage(
-    { type: "revoke", pattern: `${location.protocol}//${location.hostname}/*` },
-    {},
-    vi.fn(),
-  );
+  sendRuntimeMessage.mockResolvedValueOnce(false);
+  handleTabMessage({ type: "revoke" }, {}, vi.fn());
+  await Promise.resolve();
   watchBanner();
   await offerApp(address);
   expect(document.querySelector("better-judge-banner")).not.toBeNull();

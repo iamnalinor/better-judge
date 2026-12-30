@@ -61,6 +61,26 @@ const expectOriginal = () => {
   expect(style.overflowY).toBe("auto");
 };
 
+test.each([
+  [true, "rgb(20, 20, 20)"],
+  [false, "rgb(250, 250, 248)"],
+] as const)("the cover follows system dark mode (%s) before the frame mounts", (matches, color) => {
+  vi.stubGlobal("matchMedia", () => ({ matches }));
+  style.setProperty("background-color", "navy", "important");
+  const cover = coverPage();
+  expect(style.backgroundColor).toBe(color);
+  cover.restore();
+  expect(style.backgroundColor).toBe("navy");
+  expect(style.getPropertyPriority("background-color")).toBe("important");
+});
+
+test("restoring the page preserves a background changed by the site", () => {
+  const cover = coverPage();
+  style.setProperty("background-color", "red", "important");
+  cover.restore();
+  expect(style.backgroundColor).toBe("red");
+});
+
 test("opening the catalog removes the site query even before the first router write", () => {
   const { send, leave } = open();
   expect(location.search).toBe("");
@@ -258,17 +278,57 @@ test("return never copies a session through Back, Forward or a second opening", 
 });
 
 test.each(["#rules", "#/contests/7"])(
-  "Back to an unowned entry %s uncovers without rewriting it",
+  "Back to an unowned entry %s uncovers without rewriting it once everything is saved",
   (hash) => {
     const { send } = open();
     send(ready);
     history.replaceState(null, "", `/new-client?contest_id=9${hash}`);
     globalThis.dispatchEvent(new PopStateEvent("popstate"));
+    expect(style.visibility).toBe("hidden");
+    send({ type: "better-judge:leave", isSaved: true });
     expect(style.visibility).toBe("visible");
     expect(location.hash).toBe(hash);
     expect(location.search).toBe("?contest_id=9");
   },
 );
+
+test("Back with text that is not saved returns to the app", () => {
+  const { send, leave, onReturn } = open();
+  const forward = vi.spyOn(history, "forward").mockImplementation(() => undefined);
+  send(ready);
+  const owned: unknown = history.state;
+  const { href } = location;
+  history.replaceState(null, "", "/new-client?contest_id=9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  send({ type: "better-judge:leave", isSaved: false });
+  expect(forward).toHaveBeenCalledOnce();
+  history.replaceState(owned, "", href);
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  vi.advanceTimersByTime(10_000);
+  expect(onReturn).not.toHaveBeenCalled();
+  expect(style.visibility).toBe("hidden");
+  leave();
+});
+
+test("Back keeps a live frame open when it does not answer in time, and exits if the frame is gone", () => {
+  const { send, onReturn, leave } = open();
+  const forward = vi.spyOn(history, "forward").mockImplementation(() => undefined);
+  send(ready);
+  history.replaceState(null, "", "/new-client?contest_id=9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  vi.advanceTimersByTime(1000);
+  expect(onReturn).not.toHaveBeenCalled();
+  expect(forward).toHaveBeenCalledOnce();
+  leave();
+
+  const second = open();
+  second.send(ready);
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(null);
+  history.replaceState(null, "", "/new-client?contest_id=9");
+  globalThis.dispatchEvent(new PopStateEvent("popstate"));
+  vi.advanceTimersByTime(1000);
+  expect(second.onReturn).toHaveBeenCalledOnce();
+});
 
 test("navigation during startup wins over the first router write", () => {
   const { send, leave } = open();

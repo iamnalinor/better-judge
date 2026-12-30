@@ -221,7 +221,6 @@ test("restores a stale penalty deadline after reloading during a course outage",
     await expect(info).toHaveCount(0);
     site.show(DEADLINES["course-pages-down"]);
     await app.reload();
-    await signIn(app, student);
     await expect(visibleDeadline(app)).toHaveText(label);
     await expect(app.getByRole("alert").filter({ hasText: /\S/u })).toHaveCount(0);
     for (const width of [1440, 1280, 768, 390, 320]) {

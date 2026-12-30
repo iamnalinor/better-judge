@@ -1,6 +1,6 @@
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
-import { hostPattern, judgeInstance } from "../domain/judge-address.ts";
+import { hostPattern, isParticipantPath, judgeInstance } from "../domain/judge-address.ts";
 import { checkInjection, type Injections } from "../injection-result.ts";
 
 type Target = { readonly tabId: number; readonly documentIds?: string[] };
@@ -38,7 +38,10 @@ export const BANNER_TAG = "better-judge-banner";
 
 const judgePattern = (address: string): string | undefined => {
   const url = URL.parse(address);
-  const instance = url === null || isInsecureUrl(url) ? undefined : judgeInstance(url);
+  const instance =
+    url === null || !isParticipantPath(url.pathname) || isInsecureUrl(url)
+      ? undefined
+      : judgeInstance(url);
   return instance === undefined ? undefined : hostPattern(instance);
 };
 
@@ -54,15 +57,12 @@ const findJudgeTabs = async ({ tabs }: OpenTabsApi): Promise<JudgeTab[]> => {
 export const isBroadPattern = (pattern: string): boolean =>
   pattern === "<all_urls>" || pattern.includes("://*");
 
-/** After revocation even the tab URL can be hidden. Each receiver checks its own pattern. */
-export const revokeTabs = async (api: OpenTabsApi, pattern: string): Promise<void> => {
-  if (!isBroadPattern(pattern) && (await hasAccess(api, pattern))) {
-    return;
-  }
+/** After revocation even the tab URL can be hidden. Ask each top document to recheck its own effective access. */
+export const revokeTabs = async (api: OpenTabsApi): Promise<void> => {
   const tabs = await api.tabs.query({});
   await Promise.allSettled(
     tabs.flatMap(({ id }) =>
-      id === undefined ? [] : [api.tabs.sendMessage(id, { type: "revoke", pattern })],
+      id === undefined ? [] : [api.tabs.sendMessage(id, { type: "revoke" }, { frameId: 0 })],
     ),
   );
 };
@@ -84,4 +84,20 @@ export const updateOpenTabs = async (api: OpenTabsApi): Promise<void> => {
       throw result.reason;
     }
   }
+};
+
+/** Pushes banner visibility updates to open tabs without exposing storage.local to content scripts. */
+export const notifyBannerSetting = async (
+  api: OpenTabsApi,
+  pattern: string,
+  isHidden: boolean,
+): Promise<void> => {
+  const openTabs = await findJudgeTabs(api);
+  const targets = openTabs.filter((tab) => tab.pattern === pattern);
+  await Promise.allSettled(
+    targets.map(
+      async ({ tabId }) =>
+        await api.tabs.sendMessage(tabId, { type: "banner-setting", isHidden }, { frameId: 0 }),
+    ),
+  );
 };

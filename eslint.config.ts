@@ -483,6 +483,8 @@ export default defineConfig([
           detectComponentClasses: true,
           ignore: [
             "^math-inline$",
+            // The demo window of the welcome page has its own stylesheet.
+            "^wd(-[a-z]+)*$",
             "^(arrive|captcha-card|captcha-title|captcha-x|check-draw|ej-autofill-input|fade-in|flash|hov|list-full|list-pane|list-rail|modal-backdrop|modal-dialog|modal-slot|moon|nav-pill|note|ok-ring|pno|pop|press|prim|quiet|row|spin|splitter|splitter-dots|splitter-line|splitter-pill|sun|theme-icon|tind|toast|ts|ts-box|ts-foot|verdict-detail)$",
           ],
         },

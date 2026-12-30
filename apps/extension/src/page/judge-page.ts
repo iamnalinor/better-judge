@@ -1,5 +1,7 @@
 import { redactDiagnosticSecrets } from "@better-judge/contract";
 
+import type { SiteParticipant } from "../domain/filled-login.ts";
+
 import { publicRoute, routeContestId } from "../domain/app-route.ts";
 import {
   CONTEST_SOLUTIONS,
@@ -92,6 +94,37 @@ const contestName = (page: Document): string => {
   const start = title.indexOf("[");
   const end = title.lastIndexOf("]");
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
+};
+
+const participantFromHeader = (text: string, contest: string): string | undefined => {
+  const clean = text.replaceAll("\u{00A0}", " ").trim();
+  if (clean === "" || hasTitleSecret(clean)) {
+    return undefined;
+  }
+  const suffix = contest === "" ? -1 : clean.lastIndexOf(` [${contest}]`);
+  const boundary = suffix === -1 ? clean.indexOf("[") : suffix;
+  if (boundary <= 0) {
+    return undefined;
+  }
+  const name = clean.slice(0, boundary).trim();
+  return name === "" ? undefined : name;
+};
+
+/** Participant identity shown on an already signed-in eJudge page, or authenticated-unknown if unreadable. */
+export const pageParticipant = (
+  page: Document,
+  url = new URL(location.href),
+): SiteParticipant | undefined => {
+  if (hasLoginForm(page, 'input[type="hidden"][name="contest_id"]') || !hasJudgeMarkup(page, url)) {
+    return undefined;
+  }
+  const contest = contestName(page);
+  const phrase = page.querySelector(".main_phrase")?.textContent ?? "";
+  const name =
+    participantFromHeader(phrase, contest) ?? participantFromHeader(originalTitle(page), contest);
+  return name === undefined
+    ? { kind: "authenticated-unknown" }
+    : { kind: "display-name", value: name };
 };
 
 /** Null means malformed or contradictory evidence, undefined means no number is visible. */

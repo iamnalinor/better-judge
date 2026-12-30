@@ -40,8 +40,12 @@ type Options = {
   readonly blockedCookies: "all" | "none" | "third-party";
 };
 
+/** Calls a function with the window of the target: Chromium has no wrapped page object. */
+export const inWindow = async <R>(target: Frame | Page, fn: (page: Window) => R): Promise<R> =>
+  await target.evaluate(fn, await target.evaluateHandle<Window>("window"));
+
 /** Everything an extension keeps outside the memory of its pages. */
-const readWeb = async (page: Frame | Page) => await page.evaluate(readWebStorage);
+const readWeb = async (page: Frame | Page) => await inWindow(page, readWebStorage);
 
 export const expectNoSecrets = async (
   background: Worker,
@@ -104,6 +108,12 @@ export const test = standTest.extend<Fixtures & Options>({
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     // The extension works only on pages opened after its registration.
     await expect.poll(async () => await countPageScripts(worker)).toBe(1);
+    const welcomeUrl = `${new URL("/", worker.url()).href}welcome.html`;
+    for (const open of context.pages()) {
+      if (open.url() === welcomeUrl) {
+        await open.close();
+      }
+    }
     await use(worker);
   },
   extensionUrl: async ({ background }, use) => {

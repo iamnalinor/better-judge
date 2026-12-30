@@ -8,6 +8,7 @@
     "checkJs": true,
     "types": ["node"],
     "paths": {
+      "@better-judge/app-shell/*": ["./packages/app-shell/src/*"],
       "@better-judge/ui/*": ["./packages/ui/src/*.ts"],
       "@better-judge/*": ["./packages/*/src/index.ts"]
     },

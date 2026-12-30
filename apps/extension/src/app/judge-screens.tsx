@@ -21,6 +21,8 @@ import {
 } from "@better-judge/ui";
 import { createContestRoutes, reactRouterAdapter } from "@better-judge/ui/react-router";
 
+import type { SiteParticipant } from "../domain/filled-login.ts";
+
 import { parseContestId, routeContestId } from "../domain/app-route.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
 import { reportStartupError } from "../startup-error.ts";
@@ -28,7 +30,8 @@ import { createOnce } from "../storage/once.ts";
 import { CourseContext, useCourse } from "./course.ts";
 import { type CoursePages, createJudgeApp } from "./create-judge-app.ts";
 import { followPage, isEmbedded, notifyPage } from "./embedding.ts";
-import { onFirstSignIn } from "./first-sign-in.ts";
+import { onFirstAuthenticatedUser } from "./first-sign-in.ts";
+import { type AccountRestore, RestoreGate, useAccountRestoration } from "./restore-gate.tsx";
 import { SiteLink } from "./site-link.tsx";
 
 const routerAdapter = reactRouterAdapter("");
@@ -37,6 +40,7 @@ const routerAdapter = reactRouterAdapter("");
 const AddressContext = createContext<JudgeAddress | undefined>(undefined);
 /** The login from the page of the judge, for the first sign-in form that appears. */
 const LoginContext = createContext<(() => Credentials | undefined) | undefined>(undefined);
+const RestoreContext = createContext<AccountRestore | undefined>(undefined);
 
 const useRouteContestId = (): string | undefined =>
   parseContestId(useParams<{ contestId?: string }>().contestId ?? "");
@@ -81,11 +85,21 @@ const isLoginTarget = (address: JudgeAddress | undefined, hash: string): boolean
   );
 };
 
+const noRestore: AccountRestore = {
+  shouldRestore: false,
+  clear: () => undefined,
+  restore: async () => {
+    await Promise.resolve();
+  },
+};
+
 const Shell = () => {
   useFirstScreen("better-judge:ready");
   const contestId = useRouteContestId();
   const takeLogin = use(LoginContext);
   const address = use(AddressContext);
+  const accountRestore = use(RestoreContext) ?? noRestore;
+  const restoration = useAccountRestoration(accountRestore);
   const { pathname, search } = useLocation();
   useEffect(() => {
     if (!isLoginTarget(address, `#${pathname}${search}`)) {
@@ -97,15 +111,26 @@ const Shell = () => {
     throw new Error("Missing CourseContext");
   }
   const { title } = useCourse(course, contestId);
+  const isReady = restoration.phase.kind === "ready";
   return (
-    <AppFrame contestId={contestId} contestTitle={title} siteLink={<OriginalLink isCompact />}>
-      {contestId === undefined ? (
-        <Outlet />
-      ) : (
-        <ContestGate contestId={contestId}>
+    <AppFrame
+      contestId={isReady ? contestId : undefined}
+      contestTitle={title}
+      siteLink={<OriginalLink isCompact />}
+    >
+      <RestoreGate
+        contestId={contestId}
+        footnote={isEmbedded ? undefined : <OriginalLink />}
+        restoration={restoration}
+      >
+        {contestId === undefined ? (
           <Outlet />
-        </ContestGate>
-      )}
+        ) : (
+          <ContestGate contestId={contestId}>
+            <Outlet />
+          </ContestGate>
+        )}
+      </RestoreGate>
     </AppFrame>
   );
 };
@@ -150,6 +175,8 @@ const createRouter = ({ contestId }: JudgeAddress) => {
     createContestRoutes({ layout: Shell, login: Login }).map((route) => ({
       ...route,
       ErrorBoundary: ShellError,
+      // The page of the judge or its cover stays until the first screen is ready.
+      HydrateFallback: () => null,
     })),
   );
 
@@ -158,33 +185,39 @@ const createRouter = ({ contestId }: JudgeAddress) => {
 
 export const JudgeScreens = ({
   address,
+  siteParticipant,
   takeLogin,
 }: {
   readonly address: JudgeAddress;
+  readonly siteParticipant?: SiteParticipant;
   readonly takeLogin?: () => Credentials | undefined;
 }) => {
   const [screens, setScreens] = useState<{
+    readonly accountRestore: AccountRestore;
     readonly firstScreen: () => JudgeAddress | undefined;
     readonly course: CoursePages;
     readonly app: ReturnType<typeof createJudgeApp>["app"];
     readonly router: ReturnType<typeof createRouter>;
   }>();
   useEffect(() => {
-    const { app, course, dispose } = createJudgeApp(address.instance);
+    const { accountRestore, app, course, dispose } = createJudgeApp(
+      address.instance,
+      siteParticipant,
+    );
     if (takeLogin !== undefined) {
-      onFirstSignIn(app, takeLogin);
+      onFirstAuthenticatedUser(app, takeLogin);
     }
     const router = createRouter(address);
     if (takeLogin !== undefined && !isLoginTarget(address, location.hash)) {
       takeLogin();
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect, @eslint-react/set-state-in-effect -- Only an effect can pair creating the app with disposing of it, also in Strict Mode.
-    setScreens({ app, course, router, firstScreen: createOnce(address) });
+    setScreens({ accountRestore, app, course, router, firstScreen: createOnce(address) });
     return () => {
       router.dispose();
       dispose();
     };
-  }, [address, takeLogin]);
+  }, [address, siteParticipant, takeLogin]);
   useEffect(installClassicScrollbarFade, []);
   useEffect(() => {
     if (!isEmbedded || screens === undefined) {
@@ -199,15 +232,17 @@ export const JudgeScreens = ({
   if (screens === undefined) {
     return null;
   }
-  const { app, course, router } = screens;
+  const { accountRestore, app, course, router } = screens;
   return (
     <ContestAppProvider app={app} router={routerAdapter}>
       <AddressContext value={address}>
         <CourseContext value={course}>
           <LoginContext value={takeLogin}>
-            <FirstScreenContext value={screens.firstScreen}>
-              <RouterProvider router={router} />
-            </FirstScreenContext>
+            <RestoreContext value={accountRestore}>
+              <FirstScreenContext value={screens.firstScreen}>
+                <RouterProvider router={router} />
+              </FirstScreenContext>
+            </RestoreContext>
           </LoginContext>
         </CourseContext>
       </AddressContext>

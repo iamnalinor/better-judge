@@ -364,3 +364,47 @@ test("broad permission allows saving settings and startup errors survive backgro
   await settle();
   expect(respond).toHaveBeenCalledWith({ error: "Error: boom" });
 });
+
+test("locks storage.local to trusted contexts, clears saved sessions on revoke, and exposes only flags to pages", async () => {
+  const { accessLevels, api, local, origins, tabs } = start([
+    "https://contest.solutions/*",
+    PATTERN,
+  ]);
+  await settle();
+  expect(accessLevels).toEqual(["TRUSTED_CONTEXTS"]);
+
+  const keptKey = 'app:bj:account:["https://contest.solutions","/cgi-bin/new-client"]';
+  const revokedKey = 'app:bj:account:["https://judge.example","/cgi-bin/new-client"]';
+  const payload = JSON.stringify({
+    instance: { origin: "https://judge.example", entryPath: "/cgi-bin/new-client" },
+    user: { id: "1", login: "alice", displayName: "Alice" },
+    pair: { SID: "0123456789abcdef", EJSID: "fedcba9876543210" },
+  });
+  const legacyKey = keptKey.replace("/cgi-bin/", "/old/");
+  const encrypted = { iv: [1], data: [2] };
+  await api.storage.local.set({
+    [keptKey]: encrypted,
+    [revokedKey]: encrypted,
+    [legacyKey]: payload,
+  });
+  tabs.push(TAB);
+
+  const pageReply = await send(api, "page-settings", { url: TAB.url, frameId: 0 });
+  expect(pageReply).toEqual([[{ isAutoOpen: false, isBannerHidden: false }]]);
+  expect(JSON.stringify(pageReply)).not.toContain("0123456789abcdef");
+
+  expect(await send(api, "page-settings", { url: TAB.url, frameId: 1 })).toBe("ignored");
+  expect(
+    await send(api, "page-settings", {
+      url: "https://other.example/cgi-bin/new-client",
+      frameId: 0,
+    }),
+  ).toEqual([[false]]);
+
+  origins.delete(PATTERN);
+  api.permissions.onRemoved.emit({ origins: [PATTERN] });
+  await settle();
+  expect(local.has(revokedKey)).toBe(false);
+  expect(local.has(keptKey)).toBe(true);
+  expect(local.has(legacyKey)).toBe(false);
+});

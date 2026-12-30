@@ -6,6 +6,7 @@
     "isolatedDeclarations": false,
     "types": ["node"],
     "paths": {
+      "@better-judge/app-shell/*": ["../../packages/app-shell/src/*"],
       "@better-judge/ui/*": ["../../packages/ui/src/*.ts"],
       "@better-judge/*": ["../../packages/*/src/index.ts"]
     }
@@ -14,6 +15,7 @@
   "references": [
     { "path": "../../packages/adapters/tsconfig.build.json" },
     { "path": "../../packages/app-shell/tsconfig.build.json" },
+    { "path": "../../packages/auth/tsconfig.build.json" },
     { "path": "../../packages/contract/tsconfig.build.json" },
     { "path": "../../packages/provider-ejudge/tsconfig.build.json" },
     { "path": "../../packages/runner/tsconfig.build.json" },

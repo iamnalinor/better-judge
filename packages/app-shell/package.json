@@ -11,7 +11,8 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./fonts/hse-sans-600.woff2": "./src/fonts/hse-sans-600.woff2"
   },
   "files": [
     "dist",

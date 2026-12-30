@@ -17,6 +17,7 @@
   "dependencies": {
     "@better-judge/adapters": "workspace:*",
     "@better-judge/app-shell": "workspace:*",
+    "@better-judge/auth": "workspace:*",
     "@better-judge/contract": "workspace:*",
     "@better-judge/provider-ejudge": "workspace:*",
     "@better-judge/runner": "workspace:*",

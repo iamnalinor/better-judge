@@ -1,6 +1,14 @@
-import { type IncomingHttpHeaders, type IncomingMessage, request, type Server } from "node:http";
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  request,
+  type Server,
+} from "node:http";
 import { buffer } from "node:stream/consumers";
 import { z } from "zod";
+
+import { observeSession } from "./secrets";
 
 type Exchange = {
   readonly status: number;
@@ -43,4 +51,25 @@ export const listen = async (server: Server, port = 0) => {
       server.closeAllConnections();
     },
   };
+};
+
+/** Marionette has no Playwright request events. Relay the stand unchanged and inspect only POST pairs. */
+export const observeJudge = async (judge: string) => {
+  const { observe, verifiedTokens } = observeSession();
+  const server = createServer((request, response) => {
+    const relay = async (): Promise<void> => {
+      try {
+        const data = await buffer(request);
+        if (request.method === "POST") {
+          observe(data.toString());
+        }
+        const { body, headers, status } = await forward(judge, request, data);
+        response.writeHead(status, headers).end(body);
+      } catch {
+        response.destroy();
+      }
+    };
+    void relay();
+  });
+  return { ...(await listen(server)), verifiedTokens };
 };

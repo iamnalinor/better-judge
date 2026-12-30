@@ -1,9 +1,23 @@
-import type { Credentials } from "@better-judge/contract";
+import type { LoginHandover } from "./filled-login.ts";
 
+import { type AccessMode, isAccessMode } from "./access-mode.ts";
 import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
-export type Answer = boolean | Credentials | { readonly error: string };
+export type PageSettings = { readonly isAutoOpen: boolean; readonly isBannerHidden: boolean };
+
+export type AccountWriteResult =
+  | { readonly account: null | string; readonly ok: false; readonly reason: "conflict" }
+  | { readonly ok: false; readonly reason: "denied" }
+  | { readonly ok: true };
+
+export type Answer =
+  | AccountWriteResult
+  | boolean
+  | LoginHandover
+  | PageSettings
+  | { readonly account: null | string }
+  | { readonly error: string };
 /**
 `finish-connection` opens the contest for the connection
 the user has just allowed, unless the background has already done it.
@@ -12,11 +26,27 @@ The rest comes from `app.html` inside a page of the judge: `embed` asks whether 
 `take-login` requests the filled form once. Other requests check access and install connection rules in the background.
 */
 export type ExtensionMessage =
-  | { readonly type: "app-write"; readonly name: string; readonly value: null | string }
+  | {
+      readonly type: "access-mode";
+      readonly mode: AccessMode;
+      readonly addedOrigins?: readonly string[];
+    }
+  | { readonly type: "account-read" }
+  | {
+      readonly type: "account-write";
+      readonly previous: null | string;
+      readonly value: null | string;
+    }
+  | {
+      readonly type: "app-write";
+      readonly writer: string;
+      readonly name: string;
+      readonly value: null | string;
+    }
   | { readonly type: "embed"; readonly search: string }
   | { readonly type: "finish-connection"; readonly requestId: string }
   | { readonly type: "first-sign-in"; readonly pattern: string }
-  | { readonly type: "flush-app"; readonly tabId: number }
+  | { readonly type: "flush-app"; readonly tabId: number; readonly writer?: string }
   | { readonly type: "has-access"; readonly origins: string[] }
   | {
       readonly type: "setting";
@@ -45,11 +75,32 @@ const parseTarget = (search: unknown): JudgeAddress | undefined => {
 };
 
 const parsers = {
-  "flush-app": ({ tabId }: Fields) =>
-    typeof tabId === "number" ? { type: "flush-app", tabId } : undefined,
-  "app-write": ({ name, value }: Fields) =>
-    typeof name === "string" && (typeof value === "string" || value === null)
-      ? { type: "app-write", name, value }
+  "account-read": () => ({ type: "account-read" }),
+  "account-write": ({ previous, value }: Fields) =>
+    (previous === null || typeof previous === "string") &&
+    (value === null || typeof value === "string")
+      ? { type: "account-write", previous, value }
+      : undefined,
+  "access-mode": ({ addedOrigins, mode }: Fields) =>
+    isAccessMode(mode) &&
+    (addedOrigins === undefined ||
+      (Array.isArray(addedOrigins) && addedOrigins.every((item) => typeof item === "string")))
+      ? {
+          type: "access-mode",
+          mode,
+          ...(addedOrigins !== undefined && { addedOrigins }),
+        }
+      : undefined,
+  "flush-app": ({ tabId, writer }: Fields) =>
+    typeof tabId === "number" && (writer === undefined || typeof writer === "string")
+      ? { type: "flush-app", tabId, ...(writer !== undefined && { writer }) }
+      : undefined,
+  "app-write": ({ name, value, writer }: Fields) =>
+    typeof writer === "string" &&
+    writer !== "" &&
+    typeof name === "string" &&
+    (typeof value === "string" || value === null)
+      ? { type: "app-write", name, value, writer }
       : undefined,
   embed: ({ search }: Fields) => {
     const address = parseTarget(search);

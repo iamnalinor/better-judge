@@ -3,7 +3,7 @@ import { browser } from "@wxt-dev/browser";
 import type { TabTarget } from "../domain/page-report.ts";
 import type { AccessDecision } from "../permissions/request-access.ts";
 
-import { askBackground } from "../domain/ask-background.ts";
+import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
 import { diagnostic } from "../domain/diagnostic.ts";
 import { saveIntent } from "../storage/connection-intent.ts";
 import { sendTabCommand } from "../tab-command.ts";
@@ -14,15 +14,14 @@ export const askToReplaceTab = async (target: TabTarget): Promise<void> => {
 };
 
 export const returnToSite = async (target: TabTarget): Promise<void> => {
-  // A stuck storage backend must not trap a participant inside the app.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, 2000);
+  const { tabId, writer } = target;
+  const isSaved = await hasConfirmed({
+    type: "flush-app",
+    tabId,
+    ...(writer !== undefined && { writer }),
   });
-  try {
-    await Promise.race([askBackground({ type: "flush-app", tabId: target.tabId }), deadline]);
-  } finally {
-    clearTimeout(timer);
+  if (!isSaved && !globalThis.confirm("Есть несохранённые изменения. Всё равно уйти?")) {
+    return;
   }
   await sendTabCommand(browser, target, { type: "return-to-site" });
   window.close();

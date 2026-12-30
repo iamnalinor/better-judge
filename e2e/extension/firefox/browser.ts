@@ -7,8 +7,9 @@ import { z } from "zod";
 
 import { alice } from "../../ejudge/stand-manifest";
 import { full, problemA } from "../../live/participant";
+import { observeJudge } from "../proxy";
 import { BANNER_BUTTON_OFFSET, solution, standTest } from "../stand";
-import { type Command, freePort, startFirefox } from "./marionette";
+import { type Command, freePort, preferences, startFirefox } from "./marionette";
 
 const build = fileURLToPath(
   new URL("../../../apps/extension/dist/e2e/firefox-mv3", import.meta.url),
@@ -22,27 +23,6 @@ const FIND =
   "return [...document.querySelectorAll(args[0])].find((e) => e.textContent.trim().startsWith(args[1]))";
 const SHADOW = "shadow-6066-11e4-a52e-4f735466cecf";
 const shadow = z.object({ [SHADOW]: z.string() });
-
-/**
-Mozilla turns Happy Eyeballs on for release users through a remote rollout. With it Firefox repeats
-a dropped POST, so the tests always set it. See packages/transport-ext/src/connection-rule.ts.
-*/
-const preferences = (port: number, isStrict: boolean): string =>
-  Object.entries({
-    ...(isStrict && { "browser.contentblocking.category": "strict" }),
-    "marionette.port": port,
-    "remote.prefs.recommended": false,
-    "network.http.happy_eyeballs_enabled": true,
-    // Windows of the first run and of the updater would cover the popup.
-    "app.update.disabledForTesting": true,
-    "browser.aboutwelcome.enabled": false,
-    "browser.preonboarding.enabled": false,
-    "browser.startup.homepage_override.mstone": "ignore",
-    "datareporting.policy.dataSubmissionPolicyBypassNotification": true,
-    "termsofuse.bypassNotification": true,
-  })
-    .map(([name, setting]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(setting)});\n`)
-    .join("");
 
 const createFirefox = (command: Command) => {
   /** Runs a function body in the page of the first tab. Its arguments are in `args`. */
@@ -127,45 +107,70 @@ const createFirefox = (command: Command) => {
 export type Firefox = ReturnType<typeof createFirefox>;
 
 type Fixtures = {
-  readonly firefox: Firefox;
+  readonly firefox: Firefox & { readonly extensionUrl: string };
+  readonly observedJudge: Awaited<ReturnType<typeof observeJudge>>;
   readonly extensionUrl: string;
 };
 type Options = {
   /** Turns the strict protection against tracking on, as a user can do in the settings. */
   readonly isStrict: boolean;
-};
-
-const extensionRoot = async (firefox: Firefox): Promise<string> => {
-  const host = await firefox.runInChrome(
-    "return WebExtensionPolicy.getByID(args[0]).mozExtensionHostname;",
-    EXTENSION_ID,
-  );
-  return `moz-extension://${z.string().parse(host)}/`;
+  readonly shouldKeepBeforeUnload: boolean;
 };
 
 export const test = standTest.extend<Fixtures & Options>({
+  observedJudge: async ({ judge }, use) => {
+    const proxy = await observeJudge(judge);
+    try {
+      await use(proxy);
+    } finally {
+      proxy.close();
+    }
+  },
   isStrict: [false, { option: true }],
-  firefox: async ({ isStrict }, use) => {
+  shouldKeepBeforeUnload: [false, { option: true }],
+  firefox: async ({ isStrict, shouldKeepBeforeUnload }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-firefox-"));
     const port = await freePort();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- A temporary directory created above.
     await writeFile(path.join(profile, "user.js"), preferences(port, isStrict));
-    const { close, command } = await startFirefox(
-      process.env["BJ_FIREFOX"] ?? "firefox",
-      profile,
-      port,
-    );
+    const { close, command } = await startFirefox(profile, port, shouldKeepBeforeUnload);
     try {
       await command("WebDriver:SetWindowRect", { width: 1500, height: 1050 });
       await command("Addon:Install", { path: build, temporary: true });
-      await use(createFirefox(command));
+      const firefox = createFirefox(command);
+      const host = await firefox.runInChrome(
+        "return WebExtensionPolicy.getByID(args[0]).mozExtensionHostname;",
+        EXTENSION_ID,
+      );
+      const extensionUrl = `moz-extension://${z.string().parse(host)}/`;
+      await firefox.open(`${extensionUrl}options.html`);
+      await expect
+        .poll(
+          async () =>
+            await firefox.run(
+              `const scripts = await browser.scripting.getRegisteredContentScripts();
+         return scripts.some((s) => s.id === "better-judge-page" && s.runAt === "document_start"
+           && s.matches.includes("http://127.0.0.1/*"));`,
+            ),
+        )
+        .toBe(true);
+      // Close the install-time welcome tab so tests start from a single controlled window handle.
+      await firefox.runInChrome(
+        `for (const tab of [...gBrowser.tabs]) {
+           if (tab.linkedBrowser.currentURI.spec === args[0] && gBrowser.tabs.length > 1) {
+             gBrowser.removeTab(tab);
+           }
+         }`,
+        `${extensionUrl}welcome.html`,
+      );
+      await use({ ...firefox, extensionUrl });
     } finally {
       await close();
       await rm(profile, { recursive: true, force: true, maxRetries: 5 });
     }
   },
   extensionUrl: async ({ firefox }, use) => {
-    await use(await extensionRoot(firefox));
+    await use(firefox.extensionUrl);
   },
 });
 
@@ -175,25 +180,10 @@ export const clickBanner = async (
   judge: string,
   prepare?: () => Promise<void>,
 ): Promise<void> => {
-  const { protocol, hostname } = new URL(judge);
-  await firefox.open(`${await extensionRoot(firefox)}options.html`);
-  await expect
-    .poll(
-      async () =>
-        await firefox.run(
-          `return (await browser.scripting.getRegisteredContentScripts()).some(s =>
-      s.id === "better-judge-page" && s.runAt === "document_start" && s.matches.includes(args[0]));`,
-          `${protocol}//${hostname}/*`,
-        ),
-    )
-    .toBe(true);
+  const hasBanner = async () =>
+    await firefox.run("return document.querySelector('better-judge-banner') !== null;");
   await firefox.open(`${judge}/cgi-bin/new-client?contest_id=${full.id}`);
-  await expect
-    .poll(
-      async () =>
-        await firefox.run("return document.querySelector('better-judge-banner') !== null;"),
-    )
-    .toBe(true);
+  await expect.poll(hasBanner).toBe(true);
   await prepare?.();
   // The shadow root is closed, so the test clicks where the button is drawn.
   const [x, y] = (await firefox.run(
@@ -246,6 +236,22 @@ export const signIn = async (firefox: Firefox, { login, password } = alice): Pro
 /** Signs in on the open app page and opens the first problem. */
 export const enterProblem = async (firefox: Firefox): Promise<void> => {
   await signIn(firefox);
+  await openProblem(firefox);
+};
+
+export const expectAlice = async (firefox: Firefox): Promise<void> => {
+  await expect
+    .poll(
+      async () =>
+        await firefox.run(
+          "return document.querySelector(args[0])?.checkVisibility() === true;",
+          `button[aria-label="Выйти (${alice.login})"]:enabled`,
+        ),
+    )
+    .toBe(true);
+};
+
+export const openProblem = async (firefox: Firefox): Promise<void> => {
   const { name, shortName } = problemA(full);
   await expect.poll(firefox.text).toContain(name);
   await firefox.click("button", `${shortName}${name}`);

@@ -53,7 +53,7 @@ const COMMON_KEYS = [
   "web_accessible_resources",
 ];
 const KEYS = {
-  chrome: [...COMMON_KEYS, "minimum_chrome_version", "sandbox"],
+  chrome: [...COMMON_KEYS, "key", "minimum_chrome_version", "sandbox"],
   firefox: [...COMMON_KEYS, "browser_specific_settings"],
 } as const;
 
@@ -88,6 +88,7 @@ const schema = z.looseObject({
     extension_pages: z.string(),
     sandbox: z.string().optional(),
   }),
+  key: z.string().min(1).optional(),
   minimum_chrome_version: z.string().optional(),
   sandbox: z.object({ pages: names }).optional(),
   web_accessible_resources: z.array(webAccessible),
@@ -120,6 +121,7 @@ const chromeProblems = (manifest: z.infer<typeof schema>): string[] => {
   const expected =
     /^sandbox allow-scripts; script-src 'sha256-[A-Za-z0-9+/]{43}=' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; object-src 'none'$/u;
   return [
+    ...(manifest.key === undefined ? ["Chrome public key is missing"] : []),
     ...(manifest.minimum_chrome_version === MIN_CHROME_VERSION
       ? []
       : [
@@ -184,6 +186,7 @@ export const ENTRYPOINTS = [
   "app.html",
   "popup.html",
   "options.html",
+  "welcome.html",
   "background.js",
   "detect.js",
   "page.js",
