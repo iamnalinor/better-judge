@@ -138,7 +138,7 @@ async function checkProtocol(page: Page, contest: Contest) {
   await expect(rows).toHaveCount(problemA(contest).testCount);
   await panel.getByRole("link", { name: "Страница посылки" }).click();
   const report = page.getByRole("main");
-  await report.getByRole("button", { name: /^1 OK/u }).click();
+  await report.getByRole("button", { name: /^1 Полное решение/u }).click();
   // Metadata-only streams are loaded on demand from the full report.
   const expand = report.getByText("Показать полный вывод");
   if (await expand.isVisible()) {
