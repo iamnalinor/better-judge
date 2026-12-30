@@ -300,7 +300,7 @@ it.each([
     }
     const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
     await expect(
-      api.json({ action: "contest-status-json", shouldUseSingleAttempt: true }, () => undefined),
+      api.json({ action: "contest-status-json", shouldRetryRead: false }, () => undefined),
     ).rejects.toThrow();
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0].isReadOnly).toBe(true);
@@ -380,7 +380,7 @@ it.each([
       .mockResolvedValueOnce(new Response("private response", { status: 503 }));
     const api = client({ transport: { kind: "fetch", send }, instance, observe: vi.fn() });
     const read = api.json(
-      { action: "contest-status-json", shouldUseSingleAttempt: true },
+      { action: "contest-status-json", shouldRetryRead: false },
       () => undefined,
     );
     await expect(read).rejects.toMatchObject({

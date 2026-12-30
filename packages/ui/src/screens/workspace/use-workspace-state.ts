@@ -40,8 +40,8 @@ import {
   useProblemDraft,
   type WorkspaceDraftState,
 } from "./drafts.ts";
-import { useFileUpload, useSettledUpload } from "./editor-file-upload.tsx";
 import { resolveUploadLanguage } from "./language-detect.ts";
+import { useFileUpload, useSettledUpload } from "./use-file-upload.ts";
 import { type SidebarResults, useSidebarResults } from "./use-sidebar-results.ts";
 import { entryProblem } from "./workspace-entry.ts";
 import { useIsMediaMatch } from "./workspace-viewport.ts";
@@ -86,11 +86,9 @@ const filterAllowedLanguages = (
 const useWorkspaceLanguages = (
   languages: readonly Language[] | undefined,
   allowed: readonly LanguageId[] | undefined,
-  {
-    languageId: draftLanguage,
-    uploadedFamily,
-  }: Pick<ProblemDraft, "languageId" | "uploadedFamily">,
+  draft: null | ProblemDraft,
 ) => {
+  const { languageId: draftLanguage, uploadedFamily, code }: Partial<ProblemDraft> = draft ?? {};
   const availableLanguages = useMemo(
     () => filterAllowedLanguages(languages ?? [], allowed ?? []),
     [allowed, languages],
@@ -107,7 +105,7 @@ const useWorkspaceLanguages = (
 
   return {
     availableLanguages,
-    draftedLanguage,
+    code: code ?? starterTemplate(selectedLanguage),
     selectedLangId: selectedLanguage?.id,
     selectedLanguage,
     uploadMatch,
@@ -149,7 +147,7 @@ const useProblemWorkspaceData = ({
     draftKey,
   );
 
-  const { draftedLanguage, uploadMatch, ...languages } = useWorkspaceLanguages(
+  const { code, uploadMatch, ...languages } = useWorkspaceLanguages(
     status?.languages,
     problemQuery.data?.languages,
     draft,
@@ -161,22 +159,22 @@ const useProblemWorkspaceData = ({
     availableLanguages: languages.availableLanguages,
     draftKey,
     onApplyUpload: replaceWithUpload,
-    selectedLanguage: draftedLanguage,
+    selectedLanguage: languages.selectedLanguage,
   });
   useSettledUpload({
     draftKey,
+    // Wait for the new file before committing or announcing the previous file's language.
     match: upload.isReading ? undefined : uploadMatch,
     onSettle: settleUpload,
     selectedLanguage: languages.selectedLanguage,
-    uploadedFamily: draft.uploadedFamily,
+    uploadedFamily: draft?.uploadedFamily,
   });
 
-  const code = draft.code ?? starterTemplate(languages.selectedLanguage);
   return {
     activeProblemId,
     activeProblemSummary,
     ...languages,
-    draft: { ...draft, code },
+    draft: { ...draft, code, key: draftKey },
     draftKey,
     controlsRef,
     isReadingFile: upload.isReading,

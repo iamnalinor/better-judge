@@ -5,6 +5,7 @@ import { problemId, runId } from "@better-judge/contract";
 
 import type { Client } from "../src/client/ejudge-client.ts";
 
+import { serverClock } from "../src/client/server-clock.ts";
 import { files } from "../src/session/files.ts";
 import { runSource } from "../src/session/run-source.ts";
 
@@ -22,6 +23,7 @@ function fileResponse(payload: string, init: ResponseInit = {}) {
   const bytes = vi.fn(async () => new Uint8Array(await response.arrayBuffer()));
   const text = vi.fn(async () => await response.text());
   const api: Client = {
+    clock: serverClock(),
     read: async (_call, consume) =>
       await consume({
         status: response.status,
@@ -55,6 +57,18 @@ describe("binary CGI responses", () => {
     await expect(refused.source(id)).resolves.toEqual({});
     await expect(refused.source(id)).resolves.toEqual({});
     expect(refused.bytes).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a login page but accepts the same HTML as a source attachment", async () => {
+    const html = '<form><input type="password"></form>';
+    const id = runId("15");
+    const page = fileResponse(html, { headers: { "content-type": "text/html" } });
+    await expect(page.source(id)).rejects.toMatchObject({ kind: "sessionExpired" });
+
+    const file = fileResponse(html, {
+      headers: { "content-type": "text/html", "content-disposition": "attachment" },
+    });
+    await expect(file.source(id)).resolves.toEqual({ source: html });
   });
 
   it("reads JSON source attachments and surfaces partial or gateway failures without caching", async () => {

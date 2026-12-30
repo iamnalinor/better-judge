@@ -23,6 +23,7 @@ const FAMILY_BY_EXTENSION: Readonly<Record<string, LanguageFamily>> = {
   pyw: "python",
 };
 
+// The file picker accepts these as text. Only .h and .txt also get a content check.
 const EXTRA_UPLOAD_EXTENSIONS = [
   "h",
   "rs",

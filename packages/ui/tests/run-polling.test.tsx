@@ -106,6 +106,35 @@ describe("run polling", () => {
     vi.useRealTimers();
   });
 
+  it("keeps the cached source failure when only the verdict is refreshed", async () => {
+    const clock = createClock();
+    const sourceError = providerError({ kind: "protocol", retryable: true }, null, {
+      httpStatus: 503,
+    });
+    const run = vi
+      .fn<ContestSession["run"]>()
+      .mockResolvedValueOnce({ ...details({ kind: "RUN" }), sourceError })
+      .mockResolvedValueOnce(details({ kind: "OK" }));
+    const { app, wrapper } = mountHook(run);
+    const { result, rerender, unmount } = renderHook(
+      (shouldIncludeSource: boolean) =>
+        useRunQuery(TEST_CONTEST_REF, rid, { includeSource: shouldIncludeSource }),
+      { wrapper, initialProps: true },
+    );
+    await clock.settle();
+    expect(result.current.data?.sourceError).toBe(sourceError);
+
+    rerender(false);
+    await clock.settle();
+    rerender(true);
+    await clock.settle();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(result.current.data?.verdict).toEqual({ kind: "OK" });
+    expect(result.current.data?.sourceError).toBe(sourceError);
+    unmount();
+    app.dispose();
+  });
+
   it("backs off from 1.5 to 3 seconds while judging and stops at the final verdict", async () => {
     const clock = createClock();
     const verdicts: readonly Verdict[] = [

@@ -14,7 +14,7 @@ import {
 import { checkStatus, client, jsonReply, type SessionPair } from "../client/ejudge-client.ts";
 import { checkAborted } from "../client/retry-policy.ts";
 import { entryUrl, malformed, numericId } from "../client/validation.ts";
-import { decodeRun } from "../decode/run-details.ts";
+import { decodeRun, decodeSourceAccess } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
 import { AVAILABILITY_TTL_MS, type AvailabilityCache, type Phase } from "../legacy/availability.ts";
 import { clarsFeature, hasClarsPage } from "../legacy/clars.ts";
@@ -134,12 +134,12 @@ function sessionReads(
   const readSource = runSource(api);
   const run: ContestSession["run"] = async (id, request) => {
     const { includeSource, signal } = parseRunRequest(request);
-    const result = await api.json(
+    const { result, access } = await api.json(
       {
         action: "run-status-json",
         params: { run_id: numericId(id, true), enable_content: "1", max_content_size: "4096" },
       },
-      (r) => decodeRun(r.result),
+      (r) => ({ result: decodeRun(r.result), access: decodeSourceAccess(r.result) }),
       signal,
     );
     if (result.id !== id) {
@@ -153,7 +153,7 @@ function sessionReads(
     if (inline !== "unknown") {
       context.observe("inlineTests", inline);
     }
-    return includeSource ? withRunSource(result, await readSource(id, signal)) : result;
+    return withRunSource(result, includeSource ? await readSource(id, { access, signal }) : {});
   };
   return {
     run,

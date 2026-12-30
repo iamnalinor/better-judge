@@ -3,11 +3,11 @@ import { z } from "zod";
 import { languageId, problemId, type RunId, runId, type SubmitInput } from "@better-judge/contract";
 
 import type { Client } from "../client/ejudge-client.ts";
-import type { ServerClock, StartWindow } from "./server-clock.ts";
+import type { StartWindow } from "../client/server-clock.ts";
 
-import { checkLoginPage } from "../client/envelope.ts";
-import { decode, malformed, numericId } from "../client/validation.ts";
-import { downloadRun } from "./run-source.ts";
+import { decode, numericId } from "../client/validation.ts";
+import { sourceAccess, sourceAccessFields } from "../decode/run-details.ts";
+import { downloadRun, rejectHtmlPage } from "./run-source.ts";
 
 const BOM = "\u{FEFF}";
 
@@ -23,6 +23,7 @@ const candidateStatusSchema = z
         lang_id: z.int().positive().optional(),
         run_time: z.number(),
         run_time_us: z.number().optional(),
+        ...sourceAccessFields,
       })
       .loose(),
   })
@@ -58,16 +59,12 @@ async function checkSource(
     api,
     {
       id,
-      consume: ({ bytes, mime, isAttachment }) => {
-        const verdict = compareSourceBytes(bytes, source);
-        if (verdict !== "other") {
-          return verdict;
+      consume: (file) => {
+        const verdict = compareSourceBytes(file.bytes, source);
+        if (verdict === "other") {
+          rejectHtmlPage(file);
         }
-        if (!isAttachment && mime === "text/html") {
-          checkLoginPage(new TextDecoder().decode(bytes));
-          throw malformed();
-        }
-        return "other";
+        return verdict;
       },
     },
     signal,
@@ -118,58 +115,37 @@ function checkCandidateMetadata(
   });
 }
 
-async function readCandidateStatus(
-  api: Client,
-  { id, clock }: { readonly id: RunId; readonly clock: ServerClock },
-  signal: AbortSignal,
-): Promise<CandidateRow> {
-  const sentAt = performance.now();
-  const { run, serverTime } = await api.json(
-    { action: "run-status-json", params: { run_id: numericId(id, true) } },
-    (r) => ({
-      run: decode(candidateStatusSchema, r.result).run,
-      serverTime:
-        r.server_time !== undefined && Number.isFinite(r.server_time)
-          ? r.server_time * 1000
-          : undefined,
-    }),
-    signal,
-  );
-  if (serverTime !== undefined && api.clock === undefined) {
-    clock.observe({ sentAt, receivedAt: performance.now(), serverTimeMs: serverTime });
-  }
-  return run;
-}
-
 export async function checkCandidate(
   api: Client,
   {
     candidate,
-    clock,
     input,
     startedAt,
-    rememberRun,
   }: {
     readonly candidate: ListedCandidate;
-    readonly clock: ServerClock;
     readonly input: SubmitInput;
     readonly startedAt: number;
-    readonly rememberRun: (id: RunId) => void;
   },
   signal: AbortSignal,
 ): Promise<CandidateVerdict> {
-  const run = await readCandidateStatus(api, { id: candidate.id, clock }, signal);
+  const run = await api.json(
+    { action: "run-status-json", params: { run_id: numericId(candidate.id, true) } },
+    (r) => decode(candidateStatusSchema, r.result).run,
+    signal,
+  );
   if (runId(String(run.run_id)) !== candidate.id) {
     return "uncertain";
   }
-  rememberRun(candidate.id);
-  const window = clock.startWindow(startedAt);
+  const window = api.clock.startWindow(startedAt);
   if (window === undefined) {
     return "uncertain";
   }
   const timing = checkCandidateMetadata(run, { candidate, input, window });
   if (timing.kind !== "fresh") {
     return timing.kind;
+  }
+  if (sourceAccess(run) === "hidden") {
+    return "uncertain";
   }
   const sourceVerdict = await checkSource(api, { id: candidate.id, source: input.source }, signal);
   if (sourceVerdict !== "match") {

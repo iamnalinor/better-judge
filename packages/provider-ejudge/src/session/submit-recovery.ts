@@ -6,14 +6,12 @@ import { checkAborted } from "../client/retry-policy.ts";
 import { malformed, numericId } from "../client/validation.ts";
 import { decodeRuns } from "../decode/runs.ts";
 import { checkCandidate, type ListedCandidate } from "./recovery-candidate.ts";
-import { type ServerClock, serverClock } from "./server-clock.ts";
 
 /** Pauses before each look at the run list. A server can finish a submission after the connection drops. */
 const PAUSES_MS = [0, 1000, 2000];
 const TIME_LIMIT_MS = 10_000;
 const MAX_REQUESTS = 10;
 const MAX_CANDIDATES = 3;
-const BUDGET_EXHAUSTED = new Error("recovery budget exhausted");
 
 export type LostSubmission = {
   readonly input: SubmitInput;
@@ -41,7 +39,6 @@ export type Recovery =
   | { readonly kind: "found"; readonly runId: RunId };
 
 type Step = Recovery | { readonly kind: "retry"; readonly retryAt: number | undefined };
-type SearchContext = { readonly clock: ServerClock; readonly lost: LostSubmission };
 
 const UNKNOWN: Recovery = { kind: "unknown" };
 const ABSENT: Recovery = { kind: "absent" };
@@ -66,12 +63,12 @@ function limited(api: Client): Client {
   let left = MAX_REQUESTS;
   const spend = () => {
     if (left === 0) {
-      throw BUDGET_EXHAUSTED;
+      throw new Error("recovery budget exhausted");
     }
     left--;
   };
   return {
-    ...(api.clock !== undefined && { clock: api.clock }),
+    clock: api.clock,
     read: async (call, consume, signal) => {
       spend();
       return await api.read({ ...call, shouldRetryRead: false }, consume, signal);
@@ -85,28 +82,25 @@ function limited(api: Client): Client {
 
 async function recentRuns(
   api: Client,
-  { clock, lost }: SearchContext,
+  lost: LostSubmission,
   signal: AbortSignal,
 ): Promise<readonly ListedCandidate[]> {
   const { problemId: targetProblem } = lost.input;
-  const sentAt = performance.now();
-  const { runs, serverTime } = await api.json(
+  const runs = await api.json(
     { action: "list-runs-json", params: { prob_id: numericId(targetProblem) } },
     (r) => {
-      if (r.server_time === undefined || !Number.isFinite(r.server_time)) {
+      // Require a sample from this list, even if the session clock already has older samples.
+      if (r.server_time === undefined) {
         throw malformed();
       }
-      return { runs: decodeRuns(r.result), serverTime: r.server_time * 1000 };
+      return decodeRuns(r.result);
     },
     signal,
   );
-  if (api.clock === undefined) {
-    clock.observe({ sentAt, receivedAt: performance.now(), serverTimeMs: serverTime });
-  }
   for (const run of runs) {
     lost.rememberRun(run.id);
   }
-  const window = clock.startWindow(lost.startedAt);
+  const window = api.clock.startWindow(lost.startedAt);
   if (window === undefined) {
     throw malformed();
   }
@@ -121,23 +115,16 @@ async function recentRuns(
     .map((r) => ({ id: r.id, listedAt: r.submittedAt }));
 }
 
-async function look(api: Client, context: SearchContext, signal: AbortSignal): Promise<Recovery> {
-  const candidates = await recentRuns(api, context, signal);
+async function look(api: Client, lost: LostSubmission, signal: AbortSignal): Promise<Recovery> {
+  const candidates = await recentRuns(api, lost, signal);
   if (candidates.length > MAX_CANDIDATES) {
     return UNKNOWN;
   }
-  const { clock, lost } = context;
   let matchedId: RunId | undefined;
   for (const candidate of candidates) {
     const verdict = await checkCandidate(
       api,
-      {
-        candidate,
-        clock,
-        input: lost.input,
-        startedAt: lost.startedAt,
-        rememberRun: lost.rememberRun,
-      },
+      { candidate, input: lost.input, startedAt: lost.startedAt },
       signal,
     );
     const isSecondMatch = verdict === "match" && matchedId !== undefined;
@@ -155,11 +142,11 @@ async function look(api: Client, context: SearchContext, signal: AbortSignal): P
 }
 
 /** One look at the run list, returning a settled outcome or a retry instruction. */
-async function attempt(api: Client, context: SearchContext, signal: AbortSignal): Promise<Step> {
+async function attempt(api: Client, lost: LostSubmission, signal: AbortSignal): Promise<Step> {
   try {
-    return await look(api, context, signal);
+    return await look(api, lost, signal);
   } catch (error) {
-    return error !== BUDGET_EXHAUSTED && isProviderError(error) && error.retryable
+    return isProviderError(error) && error.retryable
       ? { kind: "retry", retryAt: error.retryAt }
       : UNKNOWN;
   }
@@ -204,7 +191,6 @@ export async function recoverSubmission(
   signal?: AbortSignal,
 ): Promise<Recovery> {
   const reads = limited(api);
-  const context: SearchContext = { clock: reads.clock ?? serverClock(), lost };
   const { active, deadlineAt } = searchLimits(signal);
   let last: Step = { kind: "retry", retryAt: lost.initialRetryAt };
   for (const pauseMs of PAUSES_MS) {
@@ -213,7 +199,7 @@ export async function recoverSubmission(
     if (!hasTime) {
       break;
     }
-    last = await attempt(reads, context, active);
+    last = await attempt(reads, lost, active);
     checkAborted(signal);
     if (isSettled(last, lost.isRejected)) {
       break;

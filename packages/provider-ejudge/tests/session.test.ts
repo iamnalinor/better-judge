@@ -95,6 +95,54 @@ describe("participant session", () => {
     expect(actions()).not.toContain("logout");
   });
 
+  it.each([
+    { code: "ERR_SOURCE_VIEW_DISABLED", isReread: true },
+    { code: "ERR_SOURCE_NONEXISTANT", isReread: false },
+  ])("reads a source again only after its view was opened ($code)", async ({ code, isReread }) => {
+    const { send, provider, actions } = fixture();
+    send.mockResolvedValueOnce(running(a)).mockResolvedValueOnce(details(a));
+    const session = await provider.login(ref, credentials);
+    const row = { run_id: 15, prob_id: 1, run_time: 1 };
+    const status = (run: object) => ok({ run: { ...row, ...run } });
+    const text = () => new Response("int x;", { headers: { "content-type": "text/plain" } });
+    const minimal = { status: 98, is_minimal_report: true };
+    send
+      .mockResolvedValueOnce(status(minimal))
+      .mockResolvedValueOnce(Response.json({ ok: false, error: { symbol: code } }))
+      .mockResolvedValueOnce(status({ status: 0 }))
+      .mockResolvedValueOnce(status({ status: 0, is_src_enabled: true }));
+    if (isReread) {
+      send.mockResolvedValueOnce(text());
+    }
+    send.mockResolvedValueOnce(status({ status: 0, is_src_enabled: true }));
+    const before = actions().length;
+    const sources = [];
+    for (let read = 0; read < 4; read += 1) {
+      const { source, sourceError } = await session.run(runId("15"));
+      expect(sourceError).toBeUndefined();
+      sources.push(source);
+    }
+    const opened = isReread ? "int x;" : undefined;
+    expect(sources).toEqual([undefined, undefined, opened, opened]);
+    expect(
+      actions()
+        .slice(before)
+        .filter((action) => action === "download-run"),
+    ).toHaveLength(isReread ? 2 : 1);
+  });
+
+  it("does not ask for a source that the run status hides", async () => {
+    const { send, provider, actions } = fixture();
+    send.mockResolvedValueOnce(running(a)).mockResolvedValueOnce(details(a));
+    const session = await provider.login(ref, credentials);
+    send.mockResolvedValueOnce(ok({ run: { run_id: 15, prob_id: 1, run_time: 1, status: 0 } }));
+    const run = await session.run(runId("15"));
+    expect(run.verdict.kind).toBe("OK");
+    expect(run).not.toHaveProperty("source");
+    expect(run).not.toHaveProperty("sourceError");
+    expect(actions().at(-1)).toBe("run-status-json");
+  });
+
   it("refreshes languages and deadlines when a contest starts", async () => {
     const { send, provider } = fixture();
     send.mockResolvedValueOnce(ok({ contest: { id: 1, is_started: false } }));
@@ -179,7 +227,7 @@ describe("participant session", () => {
 
   it("polls a submission without downloading its source a second time", async () => {
     const { send, provider, actions } = fixture();
-    const run = { run_id: 15, prob_id: 1, run_time: 1 };
+    const run = { run_id: 15, prob_id: 1, run_time: 1, is_src_enabled: true };
     const source = "print(42)\n";
     send
       .mockResolvedValueOnce(running())
@@ -202,7 +250,7 @@ describe("participant session", () => {
     "keeps the verdict on download-run HTTP %i and recovers the source without re-login",
     async (status, kind) => {
       const { send, provider } = fixture();
-      const run = { run_id: 15, prob_id: 1, run_time: 1, status: 0 };
+      const run = { run_id: 15, prob_id: 1, run_time: 1, status: 0, is_src_enabled: true };
       const source = "print(42)\n";
       send
         .mockResolvedValueOnce(running())
