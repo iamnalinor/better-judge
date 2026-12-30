@@ -87,7 +87,7 @@ test("the keyboard menu persists the choice, updates a second surface and preser
   expect(screen.getByRole("menuitemradio", { name: "English", checked: true })).toBe(
     document.activeElement,
   );
-  expect(screen.getByRole("menuitemradio", { name: "Русский Russian" })).toBeTruthy();
+  expect(screen.getByRole("menuitemradio", { name: "Русский" })).toBeTruthy();
   await user.keyboard("{ArrowDown}{Enter}");
   expect(document.activeElement).toBe(trigger);
   expect(
@@ -98,7 +98,7 @@ test("the keyboard menu persists the choice, updates a second surface and preser
   expect(screen.getByRole("textbox")).toBe(draft);
   expect(draft).toHaveProperty("value", "my code");
   await user.click(trigger);
-  expect(screen.getByRole("menuitemradio", { name: "English Английский" })).toBeTruthy();
+  expect(screen.getByRole("menuitemradio", { name: "English" })).toBeTruthy();
   expect(screen.getByRole("menuitemradio", { name: "Русский", checked: true })).toBeTruthy();
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("menu")).toBeNull();
@@ -132,7 +132,7 @@ test("AccessButton errors re-translate on language switch and clear after retry"
   ).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Interface language: English" }));
-  await user.click(screen.getByRole("menuitemradio", { name: "Русский Russian" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
   expect(
     await screen.findByText(/Не удалось подключиться к judge\.example:.*\[скрыто\]/u),
   ).toBeTruthy();

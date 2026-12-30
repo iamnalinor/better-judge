@@ -39,21 +39,24 @@ const names = { en: "English", ru: "Русский" };
 const languages = ["en", "ru"] as const;
 
 const LanguageMenu = ({
-  label,
-  id,
-  select,
   close,
+  id,
+  label,
+  open,
+  select,
 }: {
-  readonly label: string;
-  readonly id: string;
-  readonly select: ChangeLanguage;
   readonly close: () => void;
+  readonly id: string;
+  readonly label: string;
+  readonly open: boolean;
+  readonly select: ChangeLanguage;
 }) => {
   const { locale } = useMessages();
   return (
     <div
       aria-label={label}
-      className="absolute top-full right-0 z-50 mt-2 w-44 rounded-xl border border-rule bg-card p-1 text-left shadow-lg"
+      className="pop absolute top-full right-0 z-50 mt-2 w-40 rounded-[10px] border border-rule bg-card p-1 text-left shadow-[0_8px_24px_rgb(0_0_0/0.14)] [--origin:top_right]"
+      hidden={!open}
       id={id}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -76,8 +79,9 @@ const LanguageMenu = ({
       {languages.map((value) => (
         <button
           aria-checked={value === locale}
-          className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-lg border-0 bg-transparent px-3 py-1.5 text-left text-ink hover:bg-wash focus-visible:bg-wash focus-visible:outline-def"
+          className="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg border-0 bg-transparent px-3 py-1.5 text-left text-subhead font-semibold text-ink transition-colors duration-100 hover:bg-wash focus-visible:bg-wash focus-visible:outline-def"
           key={value}
+          lang={value}
           onClick={() => {
             select(value);
             close();
@@ -86,16 +90,7 @@ const LanguageMenu = ({
           tabIndex={-1}
           type="button"
         >
-          <span className="flex flex-col">
-            <span className="text-subhead font-semibold" lang={value}>
-              {names[value]}
-            </span>{" "}
-            {value !== locale && (
-              <span className="text-caption text-muted">
-                {locale === "ru" ? "Английский" : "Russian"}
-              </span>
-            )}
-          </span>
+          <span>{names[value]}</span>
           {value === locale && <Check size={16} />}
         </button>
       ))}
@@ -156,7 +151,7 @@ export const LanguageSwitcher = () => {
           setOpen(true);
         }}
         ref={triggerRef}
-        title={label}
+        title={open ? undefined : label}
         type="button"
       >
         <svg
@@ -174,7 +169,7 @@ export const LanguageSwitcher = () => {
           <path d="M3 12h18" />
         </svg>
       </button>
-      {open && <LanguageMenu close={close} id={id} label={label} select={select} />}
+      <LanguageMenu close={close} id={id} label={label} open={open} select={select} />
     </div>
   );
 };

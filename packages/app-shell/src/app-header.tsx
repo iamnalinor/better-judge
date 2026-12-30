@@ -36,8 +36,8 @@ export const LoginHeader = () => (
       </span>
       <div className="flex-1" />
       <div className="flex items-center gap-2">
-        <LanguageSwitcher />
         <ThemeToggle />
+        <LanguageSwitcher />
       </div>
     </div>
   </header>
@@ -174,8 +174,8 @@ export const HeaderBar = ({ contestId, contestTitle, siteLink }: HeaderBarProps)
           <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end md:col-start-3">
             {siteLink}
             <AccountMenu {...contestProps} />
-            <LanguageSwitcher />
             <ThemeToggle />
+            <LanguageSwitcher />
           </div>
         </div>
       </div>

@@ -307,7 +307,7 @@ test("changing language keeps the selected mode and the open demo step", async (
   render(<LocalizedWelcome />);
   await user.click(screen.getByRole("radio", { name: /Open automatically on any eJudge site/u }));
   await user.click(screen.getByRole("button", { name: "Interface language: English" }));
-  await user.click(screen.getByRole("menuitemradio", { name: "Русский Russian" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
   expect(screen.getByRole("radio", { name: /Открывать на любом eJudge/u })).toHaveProperty(
     "checked",
     true,
@@ -315,7 +315,7 @@ test("changing language keeps the selected mode and the open demo step", async (
   await user.click(screen.getByRole("button", { name: "Продолжить" }));
   await user.click(screen.getByRole("button", { name: "Как было раньше" }));
   await user.click(screen.getByRole("button", { name: "Язык интерфейса: Русский" }));
-  await user.click(screen.getByRole("menuitemradio", { name: "English Английский" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "English" }));
   expect(screen.getByRole("button", { name: "Change mode" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
   expect(screen.queryByRole("radio")).toBeNull();
