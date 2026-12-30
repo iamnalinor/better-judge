@@ -1,6 +1,12 @@
 import { type JSX, type ReactNode, useCallback, useState } from "react";
 
-import type { ContestRef, LanguageId, ProblemId, RunId } from "@better-judge/contract";
+import type {
+  ContestRef,
+  LanguageId,
+  ProblemId,
+  RunId,
+  UserIdentity,
+} from "@better-judge/contract";
 
 import type { LangCompileOptionsConfig } from "./lang-picker.tsx";
 import type { WorkspaceModel } from "./use-workspace-state.ts";
@@ -143,28 +149,32 @@ function usePublishedCompilerOptions(
   return loadByLang === undefined || languageId === undefined ? undefined : load;
 }
 
-function useContestCompileOverrides(contestRef: ContestRef): {
+function useContestCompileOverrides(
+  contestRef: ContestRef,
+  user: undefined | UserIdentity,
+): {
   readonly getOverride: (langId: LanguageId) => null | string;
   readonly setOverride: (langId: LanguageId, next: null | string) => void;
 } {
+  const userId = user?.id ?? "";
   const [overrides, setOverrides] = useState<Readonly<Record<string, null | string>>>({});
 
   const getOverride = useCallback(
     (langId: LanguageId): null | string => {
-      const key = buildCompileSettingsKey(contestRef, langId);
+      const key = buildCompileSettingsKey(contestRef, langId, userId);
       const cached = overrides[key];
       return cached === undefined ? loadCompileOverride(key) : cached;
     },
-    [contestRef, overrides],
+    [contestRef, overrides, userId],
   );
 
   const setOverride = useCallback(
     (langId: LanguageId, next: null | string): void => {
-      const key = buildCompileSettingsKey(contestRef, langId);
+      const key = buildCompileSettingsKey(contestRef, langId, userId);
       saveCompileOverride(key, next);
       setOverrides((prev) => ({ ...prev, [key]: next }));
     },
-    [contestRef],
+    [contestRef, userId],
   );
 
   return { getOverride, setOverride };
@@ -211,7 +221,7 @@ export const useWorkspaceEditorColumn = (
     loadPublishedByLang,
     selectedLangId,
   );
-  const { getOverride, setOverride } = useContestCompileOverrides(contestRef);
+  const { getOverride, setOverride } = useContestCompileOverrides(contestRef, user);
   const manualOverride = selectedLangId === undefined ? null : getOverride(selectedLangId);
   const submit = useSubmitAction({
     contestRef,

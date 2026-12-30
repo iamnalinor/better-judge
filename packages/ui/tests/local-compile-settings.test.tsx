@@ -12,6 +12,7 @@ import {
   type RunJob,
   type Runner,
   type RunReport,
+  type UserIdentity,
 } from "@better-judge/contract";
 import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { ProblemWorkspace } from "@better-judge/ui/screens";
@@ -23,6 +24,7 @@ import {
   createMockSession,
   TEST_CONTEST_REF,
   TEST_INSTANCE,
+  TEST_USER,
 } from "./support/mock-provider.ts";
 
 const HSE_C: Language = {
@@ -87,24 +89,27 @@ const createTestRunner = () => {
   return { runner, run };
 };
 
-const mountWorkspace = (options?: {
-  readonly published?: readonly {
-    readonly languageId: ReturnType<typeof languageId>;
-    readonly text: string;
-  }[];
-  readonly languages?: readonly Language[];
-  readonly loadPublished?: NonNullable<ContestSession["compilerOptions"]>["load"];
-  readonly runner?: Runner;
-}) => {
+const mountWorkspace = (
+  options: {
+    readonly published?: readonly {
+      readonly languageId: ReturnType<typeof languageId>;
+      readonly text: string;
+    }[];
+    readonly languages?: readonly Language[];
+    readonly loadPublished?: NonNullable<ContestSession["compilerOptions"]>["load"];
+    readonly runner?: Runner;
+    readonly user?: UserIdentity;
+  } = {},
+) => {
   const { runner, run } =
-    options?.runner === undefined
+    options.runner === undefined
       ? createTestRunner()
       : { runner: options.runner, run: vi.fn<Runner["run"]>() };
   const loadPublished =
-    options?.loadPublished === undefined
+    options.loadPublished === undefined
       ? vi
           .fn<NonNullable<ContestSession["compilerOptions"]>["load"]>()
-          .mockResolvedValue(options?.published ?? [{ languageId: HSE_C.id, text: HSE_PUBLISHED }])
+          .mockResolvedValue(options.published ?? [{ languageId: HSE_C.id, text: HSE_PUBLISHED }])
       : vi.fn(options.loadPublished);
 
   const app = createContestApp({
@@ -112,8 +117,8 @@ const mountWorkspace = (options?: {
     instance: TEST_INSTANCE,
     runner,
   });
-  const baseSession = createMockSession();
-  const languages = options?.languages ?? DEFAULT_LANGUAGES;
+  const baseSession = createMockSession({ user: options.user ?? TEST_USER });
+  const languages = options.languages ?? DEFAULT_LANGUAGES;
   const problem = {
     id: problemId("1"),
     shortName: "A",
@@ -200,9 +205,31 @@ describe("local compilation settings and reload persistence", () => {
     dispose();
   });
 
+  it("keeps saved flags to the participant who set them", async () => {
+    const other = { id: "other", login: "other", displayName: "Другой" };
+    localStorage.setItem(
+      buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id, TEST_USER.id),
+      "-std=c11",
+    );
+    const user = userEvent.setup();
+    const optionsFor = async (participant: UserIdentity) => {
+      const view = mountWorkspace({ user: participant });
+      await user.click(await screen.findByRole("button", { name: "Запустить" }));
+      await waitFor(() => {
+        expect(view.run).toHaveBeenCalledOnce();
+      });
+      view.unmount();
+      view.dispose();
+      return view.run.mock.calls[0]?.[0].compileOptions;
+    };
+    expect(await optionsFor(TEST_USER)).toEqual({ manual: "-std=c11" });
+    expect(await optionsFor(other)).toEqual({ published: HSE_PUBLISHED });
+    expect(await optionsFor(TEST_USER)).toEqual({ manual: "-std=c11" });
+  });
+
   it("persists saved manual override, empty fallback override, and returning to published options across reload", async () => {
     const user = userEvent.setup();
-    const storageKey = buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id);
+    const storageKey = buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id, TEST_USER.id);
 
     const first = mountWorkspace();
     const dialog1 = await openCompilerModal(user);
@@ -338,7 +365,7 @@ describe("local compilation settings and reload persistence", () => {
 
   it("does not save an untouched field as an override when published options fail to load", async () => {
     const user = userEvent.setup();
-    const storageKey = buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id);
+    const storageKey = buildCompileSettingsKey(TEST_CONTEST_REF, HSE_C.id, TEST_USER.id);
     const { dispose } = mountWorkspace({
       loadPublished: () =>
         Promise.reject(providerError({ kind: "offline", retryable: true }, null)),

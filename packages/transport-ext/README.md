@@ -21,7 +21,7 @@ Requests run with `credentials: "omit"`, `redirect: "manual"`, and `referrerPoli
 - **Host access**: host permission for each judge origin (checked before installing rules and re-checked right before `fetch` after a rule install; browser APIs are not atomic, so cancelling in-flight requests on `permissions.onRemoved` belongs to the host app).
 - **`privacy` is not requested**: it changes a browser-wide setting and does not stop POST repeats in current Firefox release profiles with Happy Eyeballs enabled.
 - **Plain HTTP**: refused with `protocol / insecure_url` for every host except `localhost`, `127.0.0.1`, and `[::1]` (loopback HTTP stays allowed for local E2E stands). For loopback `http:` in Firefox MV3, set `content_security_policy.extension_pages` explicitly because the default policy adds `upgrade-insecure-requests`.
-- **Minimum versions**: Chrome 130+ (product floor) and Firefox 128+.
+- **Minimum versions**: Chrome 137+ (product floor) and Firefox 128+.
 
 ## Session rules and repeat protection
 

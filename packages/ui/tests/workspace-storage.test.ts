@@ -23,7 +23,7 @@ const keys = (entryPath: string) => {
   const ref = { ...TEST_CONTEST_REF, instance: { origin: globalThis.origin, entryPath } };
   return {
     code: buildDraftKey(ref, problem, TEST_USER.id),
-    flags: buildCompileSettingsKey(ref, lang),
+    flags: buildCompileSettingsKey(ref, lang, TEST_USER.id),
   };
 };
 
@@ -109,6 +109,8 @@ describe("workspace storage", () => {
     const oldFlags = `bj:local-compile:${scope}:2`;
     localStorage.setItem(oldDraft, JSON.stringify(draft));
     localStorage.setItem(oldFlags, "-O2");
+    // Flags saved before the key had a participant ID cannot be attributed to anyone.
+    localStorage.setItem(original.flags.slice(0, original.flags.lastIndexOf(":")), "-O2");
     expect(loadProblemDraft(other.code)).toBeNull();
     expect(loadCompileOverride(other.flags)).toBeNull();
     expect(loadProblemDraft(original.code)).toBeNull();
