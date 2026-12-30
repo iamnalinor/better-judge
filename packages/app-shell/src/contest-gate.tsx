@@ -1,8 +1,17 @@
 import type { ReactNode } from "react";
 
-import { Empty, useContestApp, useContestStatusQuery } from "@better-judge/ui";
+import { useLocation } from "react-router";
 
-/** Replaces the contest screens with a notice until the contest starts. */
+import {
+  Empty,
+  JuryNotices,
+  parseContestPath,
+  useContestApp,
+  useContestStatusQuery,
+  useRouterAdapter,
+} from "@better-judge/ui";
+
+/** Replaces the contest screens with a notice until the contest starts. The jury can write before that. */
 export const ContestGate = ({
   children,
   contestId,
@@ -11,6 +20,8 @@ export const ContestGate = ({
   readonly contestId: string;
 }) => {
   const { instance } = useContestApp();
+  const { basePath } = useRouterAdapter();
+  const { pathname } = useLocation();
   const status = useContestStatusQuery({ instance, contestId }).data;
   // Some judges omit the started flag and withhold the problem list until the scheduled start.
   const isScheduled =
@@ -18,9 +29,11 @@ export const ContestGate = ({
     status?.startsAt !== undefined &&
     status.serverTime !== undefined &&
     status.startsAt > status.serverTime;
-  if (isScheduled || status?.phase === "notStarted") {
+  const hasNotStarted = isScheduled || status?.phase === "notStarted";
+  if (hasNotStarted && parseContestPath(pathname, basePath).kind !== "questions") {
     return (
       <main>
+        <JuryNotices contestRef={{ instance, contestId }} />
         <Empty title="Контест не начался" />
       </main>
     );

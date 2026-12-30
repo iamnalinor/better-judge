@@ -40,13 +40,21 @@ if (typeof version !== "string" || !exactVersion.test(version)) {
   throw new Error("Expected an exact npm version in packages/better-judge/package.json");
 }
 
+const extensionManifest = "apps/extension/package.json";
+const { version: extensionVersion } = readManifest(release, extensionManifest);
+if (extensionVersion !== version) {
+  throw new Error("Extension version does not match package version");
+}
+
 if (requireChange) {
   if (git("rev-parse", `${release}^1`) !== source) {
     throw new Error("The release must be checked out with its first parent as the expected source");
   }
   const { version: previous } = readManifest(source, manifest);
+  if (typeof previous !== "string" || !exactVersion.test(previous)) throw new Error("Invalid previous version");
   if (version === previous) {
-    throw new Error("Release commit has no Better Judge version change");
+    console.error("Release commit has no Better Judge version change");
+    process.exit(3);
   }
 }
 

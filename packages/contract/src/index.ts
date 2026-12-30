@@ -4,7 +4,7 @@ export type * from "./credentials.ts";
 export * from "./deadline.ts";
 export * from "./errors.ts";
 export * from "./logger.ts";
-export type * from "./models/clarification.ts";
+export * from "./models/clarification.ts";
 export type * from "./models/contest.ts";
 export type * from "./models/custom-run.ts";
 export type * from "./models/identity.ts";

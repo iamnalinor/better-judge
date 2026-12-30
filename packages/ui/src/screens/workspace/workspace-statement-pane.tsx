@@ -20,6 +20,7 @@ import { RetryButton } from "../../kit/primitives/button.tsx";
 import { Tabs } from "../../kit/primitives/tabs.tsx";
 import { describePageError, errorPanelSummary } from "../parts/error-view.ts";
 import { formatMemoryBytes, formatTimeMs, nonBreakingHyphen } from "../parts/format.ts";
+import { AskButton } from "../questions/ask-button.tsx";
 import { DeadlineStrip } from "./deadline-helpers.tsx";
 import { StatementBody } from "./statement/statement-body.tsx";
 import { SubmissionsPanel, SubmissionsPanelSkeleton } from "./submissions-panel.tsx";
@@ -248,25 +249,38 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
       data-bj-statement=""
       style={props.width === undefined ? undefined : { width: props.width }}
     >
-      <Tabs
-        idPrefix={leftTabsId}
-        onChange={props.onChangeLeftTab}
-        tabs={[
-          { id: "desc", label: "Описание" },
-          {
-            id: "subs",
-            label: (
-              <>
-                Посылки{" "}
-                <span className="ml-1 font-normal text-faint">
-                  {props.problemRuns.length > 0 ? props.problemRuns.length : ""}
-                </span>
-              </>
-            ),
-          },
-        ]}
-        value={props.leftTab}
-      />
+      <div
+        className="@container flex flex-none items-center justify-between border-b border-rule"
+        data-toasts-below=""
+      >
+        <Tabs
+          className="min-w-0 flex-1! border-b-0! pr-1!"
+          idPrefix={leftTabsId}
+          onChange={props.onChangeLeftTab}
+          tabs={[
+            { id: "desc", label: "Описание" },
+            {
+              id: "subs",
+              label: (
+                <>
+                  Посылки{" "}
+                  <span className="ml-1 font-normal text-faint">
+                    {props.problemRuns.length > 0 ? props.problemRuns.length : ""}
+                  </span>
+                </>
+              ),
+            },
+          ]}
+          value={props.leftTab}
+        />
+        <div className="mr-2 flex h-11 flex-none items-center">
+          <AskButton
+            contestRef={props.contestRef}
+            look="tab-row"
+            {...(props.problemSummary !== undefined && { problemId: props.problemSummary.id })}
+          />
+        </div>
+      </div>
       {props.statusFailure}
       {props.problemError !== null && (
         <PaneQueryError

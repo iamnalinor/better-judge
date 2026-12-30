@@ -23,6 +23,7 @@ import { CATALOG_FRESH_MS, type CatalogSeed, shareCatalogSeed } from "../parts/c
 import { visiblePublication } from "../parts/deadline-info.tsx";
 import { usePublicationVersion } from "../parts/session-query-context.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
+import { waitForRetry } from "../parts/wait-for-retry.ts";
 
 type Preview = {
   readonly status: ContestStatus;
@@ -51,27 +52,6 @@ const STATUS_BACKOFF = {
   jitterRatio: 0,
   random: Math.random,
 };
-const MAX_TIMER_MS = 2_147_483_647;
-
-const waitForRetry = async (ms: number, signal: AbortSignal): Promise<void> => {
-  signal.throwIfAborted();
-  const delay = Math.min(ms, MAX_TIMER_MS);
-  await new Promise<void>((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(new DOMException("Contest load cancelled", "AbortError"));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, delay);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-  if (ms > delay) {
-    await waitForRetry(ms - delay, signal);
-  }
-};
-
 const isTemporaryReadFailure = (error: unknown): error is ProviderError =>
   isProviderError(error) &&
   error.retryable &&

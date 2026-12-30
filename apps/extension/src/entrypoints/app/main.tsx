@@ -23,7 +23,7 @@ import { isAllSaved } from "../../app/unsaved.ts";
 import { appSearch, parseAppAddress } from "../../domain/app-address.ts";
 import { accountStorageKey, THEME_KEY } from "../../domain/app-keys.ts";
 import { publicRoute } from "../../domain/app-route.ts";
-import { askBackground } from "../../domain/ask-background.ts";
+import { hasConfirmed } from "../../domain/ask-background.ts";
 import { diagnostic } from "../../domain/diagnostic.ts";
 import { isRecord } from "../../domain/messages.ts";
 import { reportStartupError } from "../../startup-error.ts";
@@ -65,22 +65,54 @@ const warnBeforeLeaving = (event: BeforeUnloadEvent): void => {
   event.preventDefault();
 };
 
+const liveAttempts = new Set<string>();
+
+const hasQuestionOwner = async (
+  attempt: string,
+  operation: "check" | "claim" | "release",
+): Promise<boolean> => {
+  if (operation === "claim") {
+    liveAttempts.add(attempt);
+  }
+  try {
+    const isConfirmed = await hasConfirmed({ type: "question-owner", attempt, operation, writer });
+    if (operation === "claim" && !isConfirmed) {
+      liveAttempts.delete(attempt);
+    }
+    return isConfirmed;
+  } catch (error) {
+    if (operation === "claim") {
+      liveAttempts.delete(attempt);
+    }
+    throw error;
+  } finally {
+    if (operation === "release") {
+      liveAttempts.delete(attempt);
+    }
+  }
+};
+
 /** From here on nothing in the frame touches the storage that Chrome may forbid there. */
 const installStorage = async (): Promise<void> => {
-  // Before the first read: the popup may ask at once, and silence would look like a dead frame.
-  if (isEmbedded) {
-    browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
-      if (
-        sender.id === browser.runtime.id &&
-        isRecord(message) &&
-        message["type"] === "is-saved" &&
-        message["writer"] === writer
-      ) {
-        respond(isAllSaved());
-      }
-    });
-  }
+  // Before the first read: the popup or background may ask at once, and silence looks like a dead document.
+  browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+    if (sender.id !== browser.runtime.id || !isRecord(message) || message["writer"] !== writer) {
+      return;
+    }
+    if (isEmbedded && message["type"] === "is-saved") {
+      respond(isAllSaved());
+      return;
+    }
+    if (message["type"] === "is-attempt-live" && typeof message["attempt"] === "string") {
+      respond(liveAttempts.has(message["attempt"]));
+    }
+  });
   const local = await openAppStorage(browser, {
+    onChange: (key) => {
+      if (key.startsWith("bj:question:")) {
+        globalThis.dispatchEvent(new StorageEvent("storage", { key }));
+      }
+    },
     onUnsaved: (active) => {
       if (active) {
         window.addEventListener("beforeunload", warnBeforeLeaving);
@@ -91,10 +123,16 @@ const installStorage = async (): Promise<void> => {
     report: (failure) => {
       reportAppFailure("storage", failure);
     },
-    write: async (name, value) => {
-      await askBackground({ type: "app-write", name, value, writer });
-    },
+    write: async (name, value, expected) =>
+      await hasConfirmed({
+        type: "app-write",
+        name,
+        value,
+        writer,
+        ...(expected !== undefined && { expected }),
+      }),
   });
+  Object.assign(local, { questionOwner: hasQuestionOwner });
   if (parsed.kind === "ok") {
     await installAccountMirror(local, accountStorageKey(parsed.address.instance), (error) => {
       reportAppFailure("account", error);

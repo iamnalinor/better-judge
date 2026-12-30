@@ -53,6 +53,11 @@ const loadStandings = async (): Promise<LazyScreenResult> => {
   return { Component: mod.StandingsView };
 };
 
+const loadQuestions = async (): Promise<LazyScreenResult> => {
+  const mod = await import("../screens/questions/questions-view.tsx");
+  return { Component: mod.QuestionsView };
+};
+
 const loadNotFound = async (): Promise<LazyScreenResult> => {
   const mod = await import("../screens/not-found/not-found-view.tsx");
   return { Component: mod.NotFoundView };
@@ -71,6 +76,7 @@ export const createContestRoutes = (options: CreateContestRoutesOptions = {}): R
     { path: CONTEST_ROUTE_PATTERNS.runs, lazy: loadRuns },
     { path: CONTEST_ROUTE_PATTERNS.run, lazy: loadRunDetail },
     { path: CONTEST_ROUTE_PATTERNS.standings, lazy: loadStandings },
+    { path: CONTEST_ROUTE_PATTERNS.questions, lazy: loadQuestions },
     { path: "*", lazy: loadNotFound },
   ];
 

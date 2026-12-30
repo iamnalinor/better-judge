@@ -153,7 +153,6 @@ const buildOptionalSessionFields = (
 ): Partial<ContestSession> => {
   const tweaks = store.getSnapshot();
   return {
-    ...(raw.clars !== undefined && { clars: raw.clars }),
     ...(raw.compilerOptions !== undefined && { compilerOptions: raw.compilerOptions }),
     ...(tweaks.features.demoStandings
       ? { standings: { load: (signal) => buildDemoStandings(raw, signal) } }
@@ -248,6 +247,7 @@ export const createDevAdapters = (
     };
     // These capabilities may first appear after a status or run response.
     Object.defineProperties(session, {
+      clars: { enumerable: true, get: () => raw.clars },
       customRun: { enumerable: true, get: () => raw.customRun },
       runTest: {
         enumerable: true,

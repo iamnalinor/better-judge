@@ -38,7 +38,7 @@ export const writeFailure = (
   value: null | string,
   error: unknown,
 ): StorageFailure | undefined => {
-  if (key.startsWith(`${APP_PREFIX}bj:draft:`)) {
+  if (key.startsWith(`${APP_PREFIX}bj:draft:`) || key.startsWith(`${APP_PREFIX}bj:question:`)) {
     return undefined;
   }
   return storageFailure(key, value === null ? "remove" : "set", error);

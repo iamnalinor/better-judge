@@ -63,7 +63,8 @@ async function checkLegacyFeatures(session: ContestSession, login: string): Prom
     throw new Error("Missing legacy session features");
   }
   checkStandings(await session.standings.load(), login);
-  const [clar] = await session.clars.list();
+  const { messages } = await session.clars.list();
+  const [clar] = messages;
   if (clar === undefined) {
     throw new Error("Missing seeded clarification");
   }

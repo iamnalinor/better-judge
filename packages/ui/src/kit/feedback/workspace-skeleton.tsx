@@ -4,6 +4,7 @@ import { parseContestPath } from "../../router/paths.ts";
 import { loadSplitSizes } from "../../screens/workspace/drafts.ts";
 import {
   ContestsSkeleton,
+  QuestionsSkeleton,
   RunPageSkeleton,
   RunsSkeleton,
   StandingsSkeleton,
@@ -92,6 +93,9 @@ const skeletonForRoute = (kind: ReturnType<typeof parseContestPath>["kind"]): JS
     }
     case "standings": {
       return <StandingsSkeleton />;
+    }
+    case "questions": {
+      return <QuestionsSkeleton />;
     }
     case "runs": {
       return <RunsSkeleton />;

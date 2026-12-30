@@ -27,7 +27,7 @@ const OPTIONAL_HOSTS = [
   "http://[::1]/*",
   "https://*/*",
 ];
-const COLLECTED_DATA = ["authenticationInfo", "websiteContent"];
+const COLLECTED_DATA = ["authenticationInfo", "personalCommunications", "websiteContent"];
 const DEFAULT_LOCALE = "ru";
 const LOCALES = ["en", "ru"] as const;
 const DESCRIPTION_KEY = "extensionDescription";

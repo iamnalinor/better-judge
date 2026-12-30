@@ -1,19 +1,26 @@
 import { type ExtensionApi, installConnectionRules } from "@better-judge/transport-ext";
 
 import type { Answer, ParsedMessage } from "../domain/messages.ts";
+import type { IntentStorage } from "../storage/connection-intent.ts";
+import type { Expected } from "./app-writes.ts";
 
 import { hasAcknowledged } from "../background-reply.ts";
 import { appSearch, parseAppAddress } from "../domain/app-address.ts";
 import { parseLoginHandover } from "../domain/filled-login.ts";
 import { hostPattern, type JudgeAddress } from "../domain/judge-address.ts";
 import { hasAccess, type OpenTabsApi } from "./open-tabs.ts";
+import { hasQuestionOwner } from "./question-owner.ts";
 
 type Actions = {
   readonly account: (
     message: Extract<ParsedMessage, { type: "account-read" | "account-write" }>,
     url: string | undefined,
   ) => Promise<Answer>;
-  readonly write: (name: string, value: null | string, writer: string) => Promise<void>;
+  readonly write: (
+    name: string,
+    value: null | string,
+    options: { readonly expected?: Expected | undefined; readonly writer: string },
+  ) => Promise<boolean>;
   readonly takeLogin: (
     tabId: number,
     request: { type: "take-login"; search: string; nonce: string },
@@ -38,7 +45,7 @@ const isJudgeTab = (
 };
 
 /** A stuck storage backend must not trap a participant or bypass the live guard. */
-const waitForWrites = async (tasks: Promise<void>[]): Promise<void> => {
+const waitForWrites = async (tasks: Promise<unknown>[]): Promise<void> => {
   if (tasks.length === 0) {
     return;
   }
@@ -62,7 +69,7 @@ type Messaging = Pick<OpenTabsApi, "tabs"> & {
 
 /** Snapshot only writes the background has already accepted from this tab. */
 const trackWrites = (write: Actions["write"], { runtime, tabs }: Messaging) => {
-  const pending = new Map<Promise<void>, number | undefined>();
+  const pending = new Map<Promise<unknown>, number | undefined>();
   return async (
     message: Extract<ParsedMessage, { type: "app-write" | "flush-app" }>,
     tab: Sender["tab"],
@@ -81,11 +88,10 @@ const trackWrites = (write: Actions["write"], { runtime, tabs }: Messaging) => {
         : await runtime.sendMessage(request);
       return hasAcknowledged(reply);
     }
-    const task = write(message.name, message.value, message.writer);
+    const task = write(message.name, message.value, message);
     pending.set(task, tab?.id);
     try {
-      await task;
-      return true;
+      return await task;
     } finally {
       pending.delete(task);
     }
@@ -135,23 +141,21 @@ const createFrameAnswer =
     return result === true ? true : (parseLoginHandover(result) ?? false);
   };
 
-export const createAnswer = (
-  api: ExtensionApi & Messaging,
-  actions: Actions,
-): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
-  const hasSaved = trackWrites(actions.write, api);
+const createConnectionAnswer = (api: ExtensionApi & Messaging, actions: Actions) => {
+  type ConnectionMessage = Extract<
+    ParsedMessage,
+    {
+      type:
+        | "access-mode"
+        | "finish-connection"
+        | "first-sign-in"
+        | "has-access"
+        | "setting"
+        | "update-rules";
+    }
+  >;
   const hasUpdatedRules = createRuleUpdater(api);
-  const answerFrame = createFrameAnswer(api, actions.takeLogin);
-  return async (message, sender) => {
-    if (message.type === "account-read" || message.type === "account-write") {
-      return await actions.account(message, sender.url);
-    }
-    if (message.type === "flush-app" || message.type === "app-write") {
-      return await hasSaved(message, sender.tab);
-    }
-    if (message.type === "take-login" || message.type === "embed") {
-      return await answerFrame(message, sender.tab);
-    }
+  return async (message: ConnectionMessage, sender: Sender): Promise<Answer> => {
     if (message.type === "has-access") {
       return await api.permissions.contains({ origins: message.origins });
     }
@@ -164,5 +168,29 @@ export const createAnswer = (
     }
     await actions.changeSetting(message);
     return true;
+  };
+};
+
+export const createAnswer = (
+  api: ExtensionApi & IntentStorage & Messaging,
+  actions: Actions,
+): ((message: ParsedMessage, sender: Sender) => Promise<Answer>) => {
+  const hasSaved = trackWrites(actions.write, api);
+  const answerConnection = createConnectionAnswer(api, actions);
+  const answerFrame = createFrameAnswer(api, actions.takeLogin);
+  return async (message, sender) => {
+    if (message.type === "account-read" || message.type === "account-write") {
+      return await actions.account(message, sender.url);
+    }
+    if (message.type === "question-owner") {
+      return await hasQuestionOwner(api, message, sender.tab?.id);
+    }
+    if (message.type === "flush-app" || message.type === "app-write") {
+      return await hasSaved(message, sender.tab);
+    }
+    if (message.type === "take-login" || message.type === "embed") {
+      return await answerFrame(message, sender.tab);
+    }
+    return await answerConnection(message, sender);
   };
 };

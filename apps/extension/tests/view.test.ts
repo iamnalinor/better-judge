@@ -100,6 +100,9 @@ describe("route in the address", () => {
     ["#/login?next=/contests/7?SID=marker", "#/"],
     ["#/login?next=%2Fcontests%2F7%3FSID%3Dmarker", "#/"],
     ["#/contests/7/runs?tab=1", "#/contests/7/runs?tab=1"],
+    ["#/contests/7/questions", "#/contests/7/questions"],
+    ["#/contests/7/questions/1", "#/"],
+    ["#/login?next=/contests/7/questions", "#/contests/7/questions"],
   ])("%s is shown as %s", (route, shown) => {
     expect(visibleRoute(route)).toBe(shown);
   });

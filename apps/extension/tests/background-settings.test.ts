@@ -277,3 +277,29 @@ test.each([true, false])(
     );
   },
 );
+
+test("question claims and conditional writes are restricted to the app and cannot change accounts", async () => {
+  const { api, local, session } = start([PATTERN]);
+  const app = { url: api.runtime.getURL("/app.html"), tab: TAB };
+  const claim = { type: "question-owner", operation: "claim", attempt: "random", writer: "a" };
+  expect(await send(api, claim, { url: TAB.url, tab: TAB })).toBe("ignored");
+  expect(await send(api, claim, app)).toEqual([[true]]);
+  expect(session.get("question-owner:random")).toEqual({ tabId: TAB.id, writer: "a" });
+  const write = {
+    type: "app-write",
+    name: "bj:question:1",
+    value: "draft",
+    writer: "a",
+    expected: { value: null },
+  };
+  expect(await send(api, write, app)).toEqual([[true]]);
+  expect(await send(api, { ...write, value: "stale" }, app)).toEqual([[false]]);
+  expect(local.get("app:bj:question:1")).toBe("draft");
+  const name = 'bj:account:["https://judge.example","/cgi-bin/new-client"]';
+  expect(await send(api, { ...write, name }, app)).toEqual([
+    [{ error: expect.any(String) as unknown }],
+  ]);
+  expect(local.has(`app:${name}`)).toBe(false);
+  expect(await send(api, { ...claim, operation: "release" }, app)).toEqual([[true]]);
+  expect(session.has("question-owner:random")).toBe(false);
+});

@@ -43,7 +43,11 @@ bash "$verifier" "$archive" "$integrity" "$release"
 before="$(view_pkg_field dist-tags)"
 case "$published" in
   true) echo "Version $VERSION already exists. Verifying registry readback." ;;
-  false) npm publish "$archive" --ignore-scripts --tag next --registry "$REGISTRY" ;;
+  false)
+    current="$(git ls-remote origin refs/heads/main | cut -f1)"
+    [[ "$current" == "$release" ]] || { echo "main advanced before npm publication" >&2; exit 1; }
+    npm publish "$archive" --ignore-scripts --tag next --registry "$REGISTRY"
+    ;;
   *) echo "Invalid registry version status" >&2; exit 1 ;;
 esac
 after="$(view_pkg_field dist-tags)"

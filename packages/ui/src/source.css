@@ -522,14 +522,61 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
 
   /* Toasts. */
   .bj-toast {
+    animation: bj-toast-in 280ms var(--ease-out);
     transition:
-      opacity 320ms ease,
-      transform 320ms ease;
+      opacity 200ms ease,
+      transform 200ms ease;
   }
   .bj-toast[data-leaving] {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
-    transition-duration: 200ms;
+    transform: translateY(-8px) scale(0.98);
+  }
+  @keyframes bj-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(-12px) scale(0.98);
+    }
+  }
+
+  /* The section of questions appears in the header with the first one: the row makes room for the tab,
+     the label comes into focus, then the tab glows once to say where the question went. */
+  .bj-tab-appear {
+    display: grid;
+    animation: bj-tab-room 420ms var(--ease-out);
+  }
+  .bj-tab-appear > * {
+    min-width: 0;
+    animation:
+      bj-tab-label 420ms var(--ease-out),
+      bj-tab-glow 1.4s 300ms ease-out;
+  }
+  @keyframes bj-tab-room {
+    from {
+      grid-template-columns: 0fr;
+    }
+    to {
+      grid-template-columns: 1fr;
+    }
+  }
+  @keyframes bj-tab-label {
+    from {
+      overflow: hidden;
+      padding-inline: 0;
+      opacity: 0;
+      filter: blur(3px);
+    }
+    99% {
+      overflow: hidden;
+    }
+  }
+  @keyframes bj-tab-glow {
+    0%,
+    100% {
+      background-color: transparent;
+    }
+    30% {
+      background-color: color-mix(in srgb, var(--brand-mark) 22%, transparent);
+    }
   }
 
   /* The animation names signal native autofill to the uncontrolled login form. */
@@ -812,13 +859,6 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
     }
   }
 
-  /* Lift mobile toasts above MobileEditorDock so they never cover action buttons. */
-  @media (max-width: 1023px) {
-    :root:has([data-dock]) {
-      --bj-toast-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
-    }
-  }
-
   /* The browser would take 700, which looks too heavy next to the text. */
   [data-bj-statement] :is(b, strong) {
     font-weight: 600;
@@ -871,6 +911,8 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
   .bj-note,
   .bj-pop,
   .bj-toast,
+  .bj-tab-appear,
+  .bj-tab-appear > *,
   .bj-nudge,
   .bj-flash,
   .bj-ok-ring,

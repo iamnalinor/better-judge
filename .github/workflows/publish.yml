@@ -1,19 +1,18 @@
 name: Publish
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "packages/better-judge/package.json"
   workflow_dispatch:
     inputs:
       publish:
-        description: Attest and publish the current version on main to next
+        description: Attest and publish npm package and GitHub Release (unchecked = dry-run bundle only)
         type: boolean
-        default: true
+        default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: better-judge-publish
@@ -24,50 +23,91 @@ env:
   PACKAGE: "@iamnalinor/better-judge"
 
 jobs:
-  pack:
-    if: github.repository == 'iamnalinor/better-judge' && github.ref == 'refs/heads/main'
+  prepare:
+    if: >-
+      github.repository == 'iamnalinor/better-judge' &&
+      (
+        (github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.id == github.event.repository.id &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_branch == 'main') ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      )
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      integrity: ${{ steps.pack.outputs.integrity }}
+      chrome-sha256: ${{ steps.build.outputs.chrome-sha256 }}
+      firefox-sha256: ${{ steps.build.outputs.firefox-sha256 }}
+      integrity: ${{ steps.build.outputs.integrity }}
+      release-sha: ${{ steps.select.outputs.release-sha }}
+      sbom-sha256: ${{ steps.build.outputs.sbom-sha256 }}
       should-publish: ${{ steps.release.outputs.should-publish }}
+      should-release: ${{ steps.release.outputs.should-release }}
+      tgz-sha256: ${{ steps.build.outputs.tgz-sha256 }}
       version: ${{ steps.release.outputs.version }}
+      x64-artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Resolve target release commit
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_SHA_VAL: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            release_sha="$WORKFLOW_RUN_SHA"
+          else
+            release_sha="$GITHUB_SHA_VAL"
+          fi
+          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ && "$release_sha" == "$main" && "$release_sha" == "$GITHUB_SHA" ]] ||
+            { echo "::error::Release SHA is not the trusted main head"; exit 1; }
+          printf 'release-sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ steps.select.outputs.release-sha }}
           fetch-depth: 2
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
-      - name: Validate release version and packager
+      - name: Validate release version, CI status, and release scripts
         id: release
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
           INPUT_PUBLISH: ${{ inputs.publish }}
+          RELEASE_SHA: ${{ steps.select.outputs.release-sha }}
         run: |
           test -f packages/better-judge/scripts/verify-pack.ts ||
-            { echo "::error::Better Judge packaging from PR #10 is required"; exit 1; }
-          if [[ "$EVENT_NAME" == "push" ]]; then
+            { echo "::error::Better Judge packaging is required"; exit 1; }
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
             source_sha="$(git rev-parse HEAD^1)"
-            if ! version="$(bash .github/scripts/check-release-source.sh --changed-from "$source_sha" "$GITHUB_SHA" 2>&1)"; then
-              echo "::notice::Skipping automatic release: $version"
+            [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+            version="$(bash .github/scripts/check-release-source.sh --changed-from "$source_sha" "$RELEASE_SHA")" || {
+              status=$?
+              [[ "$status" == 3 ]] || exit "$status"
+              echo "::notice::Package version unchanged"
               printf 'should-release=false\nshould-publish=false\n' >> "$GITHUB_OUTPUT"
               exit 0
-            fi
+            }
             should_publish=true
           else
-            version="$(bash .github/scripts/check-release-source.sh "$GITHUB_SHA")"
+            version="$(bash .github/scripts/check-release-source.sh "$RELEASE_SHA")"
             should_publish="$INPUT_PUBLISH"
           fi
+          bash .github/scripts/check-ci-green.sh "$RELEASE_SHA" "$CI_RUN_ID"
+          bash .github/scripts/test-release-scripts.sh
           printf 'version=%s\nshould-release=true\nshould-publish=%s\n' "$version" "$should_publish" >> "$GITHUB_OUTPUT"
-          bash .github/scripts/release-source.test.sh
-          bash .github/scripts/release-archive.test.sh
-          bash .github/scripts/release-registry.test.sh
       - if: steps.release.outputs.should-release == 'true'
         run: bun install --frozen-lockfile --ignore-scripts
       - if: steps.release.outputs.should-release == 'true'
@@ -76,84 +116,371 @@ jobs:
         run: bun run test --maxWorkers=1
       - if: steps.release.outputs.should-release == 'true'
         run: bun run build
-      - name: Pack and test the archive once
-        id: pack
+      - name: Build and verify package archive, extension ZIPs, and SBOM
+        id: build
         if: steps.release.outputs.should-release == 'true'
         env:
+          RELEASE_SHA: ${{ steps.select.outputs.release-sha }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          archive="$RUNNER_TEMP/better-judge.tgz"
-          bun run verify-pack "$archive"
-          tar -xOzf "$archive" package/package.json |
+          out="$RUNNER_TEMP/x64"
+          mkdir -p "$out"
+          tgz="$out/better-judge-${VERSION}.tgz"
+          bun run verify-pack "$tgz"
+          tar -xOzf "$tgz" package/package.json |
             node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if (p.name!==process.env.PACKAGE || p.version!==process.env.VERSION) throw new Error("Unexpected packed package name or version")'
-          printf 'integrity=sha512-%s\n' "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
+
+          rm -rf apps/extension/dist
+          unset WXT_E2E
+          bun run --cwd apps/extension assets
+          bun run --cwd apps/extension zip
+          bun run --cwd apps/extension check:zip
+          chrome_zip="apps/extension/dist/better-judge-${VERSION}-chrome.zip"
+          firefox_zip="apps/extension/dist/better-judge-${VERSION}-firefox.zip"
+          test -f "$chrome_zip"
+          test -f "$firefox_zip"
+          cp "$chrome_zip" "$out/better-judge-${VERSION}-chrome.zip"
+          cp "$firefox_zip" "$out/better-judge-${VERSION}-firefox.zip"
+
+          sbom="$out/better-judge-${VERSION}.spdx.json"
+          bun -e 'import { bundledLibraries } from "./apps/extension/scripts/collect-licenses.ts"; console.log(JSON.stringify([...bundledLibraries().keys()]))' > "$RUNNER_TEMP/libraries.json"
+          tar -xOzf "$tgz" package/package.json > "$RUNNER_TEMP/packed.json"
+          bash .github/scripts/generate-sbom.sh "$VERSION" "$RELEASE_SHA" "$sbom" bun.lock \
+            "$RUNNER_TEMP/libraries.json" "$RUNNER_TEMP/packed.json"
+
+          printf 'integrity=sha512-%s\n' "$(openssl dgst -sha512 -binary "$tgz" | openssl base64 -A)" >> "$GITHUB_OUTPUT"
+          printf 'tgz-sha256=%s\n' "$(sha256sum "$tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          printf 'chrome-sha256=%s\n' "$(sha256sum "$out/better-judge-${VERSION}-chrome.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          printf 'firefox-sha256=%s\n' "$(sha256sum "$out/better-judge-${VERSION}-firefox.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          printf 'sbom-sha256=%s\n' "$(sha256sum "$sbom" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: upload
         if: steps.release.outputs.should-release == 'true'
         with:
-          name: verified-package-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/better-judge.tgz
+          name: release-x64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/x64
           if-no-files-found: error
 
-  publish:
-    needs: pack
-    if: needs.pack.outputs.should-publish == 'true'
+  sources:
+    needs: prepare
+    if: needs.prepare.outputs.should-release == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      sources-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sources-sha256: ${{ steps.pack.outputs.sources-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.release-sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.x64-artifact-id }}
+          path: ${{ runner.temp }}/x64
+      - name: Pack Firefox Add-ons sources and verify ARM64 rebuild against x64 ZIPs
+        id: pack
+        env:
+          EXPECTED_CHROME_SHA256: ${{ needs.prepare.outputs.chrome-sha256 }}
+          EXPECTED_FIREFOX_SHA256: ${{ needs.prepare.outputs.firefox-sha256 }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          chrome_x64="$RUNNER_TEMP/x64/better-judge-${VERSION}-chrome.zip"
+          firefox_x64="$RUNNER_TEMP/x64/better-judge-${VERSION}-firefox.zip"
+          [[ "$(sha256sum "$chrome_x64" | cut -d' ' -f1)" == "$EXPECTED_CHROME_SHA256" ]] ||
+            { echo "::error::x64 Chrome ZIP SHA-256 mismatch"; exit 1; }
+          [[ "$(sha256sum "$firefox_x64" | cut -d' ' -f1)" == "$EXPECTED_FIREFOX_SHA256" ]] ||
+            { echo "::error::x64 Firefox ZIP SHA-256 mismatch"; exit 1; }
+
+          out="$RUNNER_TEMP/sources-out"
+          mkdir -p "$out" "$RUNNER_TEMP/rebuild"
+          sources_zip="$out/better-judge-${VERSION}-sources.zip"
+
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --cwd apps/extension assets
+          apps/extension/scripts/pack-sources.sh "$sources_zip"
+
+          (
+            cd "$RUNNER_TEMP/rebuild"
+            unzip -q "$sources_zip"
+            bun install --frozen-lockfile --ignore-scripts
+            bun packages/runner/bin/copy-assets.ts verify-sdk
+            bun run tsc -b
+            bun run --cwd apps/extension assets
+            unset WXT_E2E
+            bun run --cwd apps/extension zip
+          )
+
+          bash .github/scripts/verify-arm64-builds.sh \
+            "$RUNNER_TEMP/x64" \
+            "$RUNNER_TEMP/rebuild/apps/extension/dist" \
+            chrome firefox
+
+          printf 'sources-sha256=%s\n' "$(sha256sum "$sources_zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        with:
+          name: release-sources-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sources-out
+          if-no-files-found: error
+
+  bundle:
+    needs: [prepare, sources]
+    if: needs.prepare.outputs.should-release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      bundle-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sums-sha256: ${{ steps.assemble.outputs.sums-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.release-sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.x64-artifact-id }}
+          path: ${{ runner.temp }}/bundle
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.sources.outputs.sources-artifact-id }}
+          path: ${{ runner.temp }}/bundle
+      - name: Verify assembled files, write SHA256SUMS and release notes
+        id: assemble
+        env:
+          CHROME_SHA256: ${{ needs.prepare.outputs.chrome-sha256 }}
+          FIREFOX_SHA256: ${{ needs.prepare.outputs.firefox-sha256 }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          SBOM_SHA256: ${{ needs.prepare.outputs.sbom-sha256 }}
+          SOURCES_SHA256: ${{ needs.sources.outputs.sources-sha256 }}
+          TGZ_SHA256: ${{ needs.prepare.outputs.tgz-sha256 }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          dir="$RUNNER_TEMP/bundle"
+          check_sha() {
+            local file="$1" expected="$2"
+            local actual
+            actual="$(sha256sum "$dir/$file" | cut -d' ' -f1)"
+            [[ "$actual" == "$expected" ]] || { echo "::error::$file SHA-256 mismatch"; exit 1; }
+          }
+          check_sha "better-judge-${VERSION}-chrome.zip" "$CHROME_SHA256"
+          check_sha "better-judge-${VERSION}-firefox.zip" "$FIREFOX_SHA256"
+          check_sha "better-judge-${VERSION}-sources.zip" "$SOURCES_SHA256"
+          check_sha "better-judge-${VERSION}.tgz" "$TGZ_SHA256"
+          check_sha "better-judge-${VERSION}.spdx.json" "$SBOM_SHA256"
+
+          (
+            cd "$dir"
+            sha256sum \
+              "better-judge-${VERSION}-chrome.zip" \
+              "better-judge-${VERSION}-firefox.zip" \
+              "better-judge-${VERSION}-sources.zip" \
+              "better-judge-${VERSION}.spdx.json" \
+              "better-judge-${VERSION}.tgz" | sort -k2 > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          bash .github/scripts/render-release-notes.sh "$VERSION" "$RELEASE_SHA" "$dir/release-notes.md"
+          printf 'sums-sha256=%s\n' "$(sha256sum "$dir/SHA256SUMS" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        with:
+          name: release-bundle-${{ needs.prepare.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bundle
+          if-no-files-found: error
+          retention-days: 14
+
+  attest:
+    needs: [prepare, bundle]
+    if: needs.prepare.outputs.should-publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
       attestations: write
       id-token: write
-      packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ needs.prepare.outputs.release-sha }}
           persist-credentials: false
-          sparse-checkout: .github/scripts
-      - uses: actions/download-artifact@v8
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
-          path: ${{ runner.temp }}/pack
-      - uses: actions/setup-node@v7
+          artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}
+          path: ${{ runner.temp }}/bundle
+      - name: Verify main head and bundle checksums before attesting
+        env:
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          SUMS_SHA256: ${{ needs.bundle.outputs.sums-sha256 }}
+        run: |
+          current="$(git ls-remote origin refs/heads/main | cut -f1)"
+          [[ "$current" == "$RELEASE_SHA" ]] ||
+            { echo "::error::main advanced after release selection"; exit 1; }
+          actual="$(sha256sum "$RUNNER_TEMP/bundle/SHA256SUMS" | cut -d' ' -f1)"
+          [[ "$actual" == "$SUMS_SHA256" ]] ||
+            { echo "::error::SHA256SUMS digest mismatch"; exit 1; }
+          (cd "$RUNNER_TEMP/bundle" && sha256sum -c SHA256SUMS)
+      - name: Attest build provenance for all release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}-chrome.zip
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}-firefox.zip
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}-sources.zip
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}.tgz
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}.spdx.json
+            ${{ runner.temp }}/bundle/SHA256SUMS
+      - name: Attest SPDX SBOM for release archives
+        uses: actions/attest-sbom@4651f806c01d8637787e274ac3bdf724ef169f34 # v3
+        with:
+          subject-path: |
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}-chrome.zip
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}-firefox.zip
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}-sources.zip
+            ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}.tgz
+          sbom-path: ${{ runner.temp }}/bundle/better-judge-${{ needs.prepare.outputs.version }}.spdx.json
+
+  preflight:
+    needs: [prepare, bundle, attest]
+    if: needs.prepare.outputs.should-publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.release-sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}
+          path: ${{ runner.temp }}/bundle
+      # Listing drafts requires push access. Keep it separate from the registry token.
+      - name: Verify all local attestations and check existing release before registry writes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          SUMS_SHA256: ${{ needs.bundle.outputs.sums-sha256 }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          dir="$RUNNER_TEMP/bundle"
+          [[ "$(sha256sum "$dir/SHA256SUMS" | cut -d' ' -f1)" == "$SUMS_SHA256" ]] || exit 1
+          bash .github/scripts/github-release.sh "$VERSION" "$RELEASE_SHA" "$dir" "$dir/release-notes.md" preflight
+
+  publish-npm:
+    needs: [prepare, bundle, preflight]
+    if: needs.prepare.outputs.should-publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.release-sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}
+          path: ${{ runner.temp }}/bundle
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           registry-url: https://npm.pkg.github.com
           scope: "@iamnalinor"
-      - name: Confirm archive matches the pack job
+      - name: Confirm package archive integrity
         env:
-          INTEGRITY: ${{ needs.pack.outputs.integrity }}
+          INTEGRITY: ${{ needs.prepare.outputs.integrity }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          current="$(git ls-remote origin refs/heads/main | cut -f1)"
-          [[ "$current" == "$GITHUB_SHA" ]] ||
-            { echo "::error::main advanced after release selection"; exit 1; }
-          actual="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/pack/better-judge.tgz" | openssl base64 -A)"
+          archive="$RUNNER_TEMP/bundle/better-judge-${VERSION}.tgz"
+          actual="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
           [[ "$actual" == "$INTEGRITY" ]] ||
-            { echo "::error::Pack job archive SHA-512 mismatch"; exit 1; }
-      - name: Check whether this version already exists
+            { echo "::error::Archive SHA-512 mismatch"; exit 1; }
+      - name: Check whether this version already exists in GitHub Packages
         id: registry
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.pack.outputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           published="$(bash .github/scripts/release-registry.sh status)"
           printf 'published=%s\n' "$published" >> "$GITHUB_OUTPUT"
-      - name: Produce the public checksum subject
-        if: steps.registry.outputs.published == 'false'
-        run: |
-          cd "$RUNNER_TEMP/pack"
-          sha256sum better-judge.tgz > SHA256SUMS
-      - name: Attest the verified archive
-        if: steps.registry.outputs.published == 'false'
-        uses: actions/attest@v4
-        with:
-          subject-path: |
-            ${{ runner.temp }}/pack/better-judge.tgz
-            ${{ runner.temp }}/pack/SHA256SUMS
-      - name: Verify the attestation and finish registry readback
+      - name: Publish npm archive and verify registry readback
         env:
           GH_TOKEN: ${{ github.token }}
           NODE_AUTH_TOKEN: ${{ github.token }}
-          INTEGRITY: ${{ needs.pack.outputs.integrity }}
-          VERSION: ${{ needs.pack.outputs.version }}
+          INTEGRITY: ${{ needs.prepare.outputs.integrity }}
           PUBLISHED: ${{ steps.registry.outputs.published }}
-        run: bash .github/scripts/release-registry.sh finish "$RUNNER_TEMP/pack/better-judge.tgz" "$INTEGRITY" "$GITHUB_SHA" "$PUBLISHED"
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: >-
+          bash .github/scripts/release-registry.sh finish
+          "$RUNNER_TEMP/bundle/better-judge-${VERSION}.tgz"
+          "$INTEGRITY" "$RELEASE_SHA" "$PUBLISHED"
+
+  publish-release:
+    needs: [prepare, bundle, attest, publish-npm]
+    if: needs.prepare.outputs.should-publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.release-sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.bundle.outputs.bundle-artifact-id }}
+          path: ${{ runner.temp }}/bundle
+      - name: Create draft release, verify downloaded files and attestations, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          SUMS_SHA256: ${{ needs.bundle.outputs.sums-sha256 }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          actual="$(sha256sum "$RUNNER_TEMP/bundle/SHA256SUMS" | cut -d' ' -f1)"
+          [[ "$actual" == "$SUMS_SHA256" ]] ||
+            { echo "::error::SHA256SUMS digest mismatch"; exit 1; }
+          bash .github/scripts/github-release.sh \
+            "$VERSION" \
+            "$RELEASE_SHA" \
+            "$RUNNER_TEMP/bundle" \
+            "$RUNNER_TEMP/bundle/release-notes.md"

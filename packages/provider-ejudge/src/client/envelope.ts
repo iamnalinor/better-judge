@@ -1,67 +1,12 @@
 import { z } from "zod";
 
-import { type ProviderError, providerError, type ProviderErrorKind } from "@better-judge/contract";
+import { type ProviderError, providerError } from "@better-judge/contract";
 
 import { inertHtml } from "./inert-html.ts";
+import { type JudgeReason, judgeReasons } from "./judge-reasons.ts";
+import { safeDiagnosticMessage } from "./server-message.ts";
 import { decode, malformed } from "./validation.ts";
 
-// Numeric fallback follows https://github.com/blackav/ejudge/blob/v3.10.3/include/ejudge/new_server_proto.h
-// and https://github.com/blackav/ejudge/blob/v3.14.0/include/ejudge/new_server_proto.h
-const reasons: readonly (readonly [
-  number,
-  string,
-  Exclude<ProviderErrorKind, "submitOutcomeUnknown">,
-  string,
-])[] = [
-  [18, "ERR_INV_USER_LOGIN", "invalidCredentials", "Некорректный логин"],
-  [
-    19,
-    "ERR_USER_LOGIN_NONEXISTANT",
-    "invalidCredentials",
-    "Пользователь с таким логином не найден",
-  ],
-  [25, "ERR_CONTEST_ALREADY_FINISHED", "contestNotRunning", "Контест уже завершён"],
-  [29, "ERR_PERMISSION_DENIED", "forbidden", "Доступ запрещён"],
-  [30, "ERR_CONTEST_NOT_STARTED", "contestNotRunning", "Контест ещё не начался"],
-  [37, "ERR_LANG_DISABLED", "forbidden", "Этот язык отключён в контесте"],
-  [38, "ERR_LANG_NOT_AVAIL_FOR_PROBLEM", "forbidden", "Этот язык недоступен для задачи"],
-  [39, "ERR_LANG_DISABLED_FOR_PROBLEM", "forbidden", "Этот язык отключён для задачи"],
-  [52, "ERR_INV_CLAR_ID", "notFound", "Сообщение не найдено"],
-  [60, "ERR_INV_PROB_ID", "notFound", "Неверный идентификатор задачи"],
-  [61, "ERR_SOURCE_UNAVAILABLE", "protocol", "Исходный код недоступен"],
-  [62, "ERR_SOURCE_NONEXISTANT", "notFound", "Исходный код не найден"],
-  [63, "ERR_INV_LANG_ID", "notFound", "Неверный идентификатор языка"],
-  [70, "ERR_INV_RUN_ID", "notFound", "Неверный идентификатор посылки"],
-  [77, "ERR_CLIENTS_SUSPENDED", "forbidden", "Работа участников временно приостановлена"],
-  [78, "ERR_RUN_QUOTA_EXCEEDED", "forbidden", "Квота на посылки исчерпана"],
-  [79, "ERR_PROB_UNAVAILABLE", "forbidden", "Задача недоступна"],
-  [80, "ERR_PROB_DEADLINE_EXPIRED", "forbidden", "Срок сдачи задачи истёк"],
-  [81, "ERR_VARIANT_UNASSIGNED", "forbidden", "Вам ещё не назначили вариант задачи"],
-  [82, "ERR_DUPLICATE_SUBMIT", "protocol", "Такое решение уже отправлено"],
-  [87, "ERR_SOURCE_VIEW_DISABLED", "forbidden", "Просмотр исходного кода отключён"],
-  [88, "ERR_REPORT_UNAVAILABLE", "protocol", "Протокол проверки недоступен"],
-  [89, "ERR_REPORT_VIEW_DISABLED", "forbidden", "Просмотр протокола отключён"],
-  [90, "ERR_REPORT_NONEXISTANT", "notFound", "Протокол проверки не найден"],
-  [91, "ERR_TEST_NONEXISTANT", "notFound", "Тест не найден"],
-  [94, "ERR_TEST_UNAVAILABLE", "forbidden", "Сведения о тесте недоступны"],
-  [95, "ERR_INV_VARIANT", "protocol", "Проверяющая система отклонила вариант задачи"],
-  [104, "ERR_INV_PARAM", "protocol", "Сервер отклонил параметр запроса"],
-  [113, "ERR_SUBMIT_EMPTY", "protocol", "Решение пустое"],
-  [119, "ERR_FILE_UNSPECIFIED", "protocol", "Выберите файл с исходным кодом"],
-  [124, "ERR_INV_CONTEST_ID", "notFound", "Неверный идентификатор контеста"],
-  [126, "ERR_USERLIST_SERVER_DOWN", "protocol", "Сервис учётных записей недоступен"],
-  [141, "ERR_PLUGIN_NOT_AVAIL", "protocol", "Модуль проверяющей системы недоступен"],
-  [145, "ERR_DATABASE_FAILED", "protocol", "Ошибка базы данных проверяющей системы"],
-  [147, "ERR_PROB_TOO_MANY_ATTEMPTS", "forbidden", "Лимит попыток по задаче исчерпан"],
-  [148, "ERR_INV_SESSION", "sessionExpired", "Сессия недействительна"],
-  [149, "ERR_REGISTRATION_INCOMPLETE", "forbidden", "Регистрация не завершена"],
-  [150, "ERR_SERVICE_NOT_AVAILABLE", "protocol", "Сервис временно недоступен"],
-  [151, "ERR_DISQUALIFIED", "forbidden", "Участник дисквалифицирован"],
-  [153, "ERR_CNTS_UNAVAILABLE", "protocol", "Контест недоступен"],
-  [154, "ERR_OPERATION_FAILED", "protocol", "eJudge не удалось выполнить запрос"],
-  [157, "ERR_RATE_EXCEEDED", "rateLimited", "Превышена частота запросов"],
-  [158, "ERR_INV_SUBMIT_ID", "notFound", "Неверный идентификатор отправки"],
-];
 const failure = z
   .object({
     symbol: z.string().optional(),
@@ -108,13 +53,13 @@ function assertJudgeRejection(error: z.infer<typeof failure>, expectedNum?: numb
   }
 }
 
-// Logout errors can echo earlier credentials; submit-run source echoes are scrubbed in the client.
+// Logout errors can echo earlier credentials. The client scrubs submitted text from diagnostics.
 function judgeDiagnostic(action: string, message: unknown): string | undefined {
-  return typeof message === "string" && action !== "logout" ? message : undefined;
+  return action === "logout" ? undefined : safeDiagnosticMessage(message);
 }
 
 function knownRejection(
-  [, code, kind, userMessage]: (typeof reasons)[number],
+  [, code, kind, userMessage]: JudgeReason,
   action: string,
   diagnostic: string | undefined,
 ): ProviderError {
@@ -125,7 +70,9 @@ function knownRejection(
     {
       reason: code,
       code,
-      userMessage: isDeniedLogin ? "Сервер не принял логин или пароль" : userMessage,
+      ...(userMessage !== undefined && {
+        userMessage: isDeniedLogin ? "Сервер не принял логин или пароль" : userMessage,
+      }),
       ...(diagnostic !== undefined && { uiDiagnostic: diagnostic }),
     },
   );
@@ -147,7 +94,7 @@ function reject(
     assertJudgeRejection(error);
   }
   const diagnostic = judgeDiagnostic(action, error.message);
-  const row = reasons.find(([num, symbol]) =>
+  const row = judgeReasons.find(([num, symbol]) =>
     error.symbol === undefined ? num === error.num : symbol === error.symbol,
   );
   if (row === undefined) {
@@ -249,7 +196,7 @@ const isJudgeErrorShape = (value: unknown): boolean => {
   const { symbol, num } = parsed.data;
   return (
     (symbol !== undefined && /^ERR_[A-Z0-9_]+$/u.test(symbol)) ||
-    (num !== undefined && reasons.some(([known]) => known === num))
+    (num !== undefined && judgeReasons.some(([known]) => known === num))
   );
 };
 

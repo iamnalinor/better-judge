@@ -9,6 +9,7 @@ export const CONTEST_ROUTE_PATTERNS = {
   runs: "contests/:contestId/runs",
   run: "contests/:contestId/runs/:runId",
   standings: "contests/:contestId/standings",
+  questions: "contests/:contestId/questions",
 } as const;
 
 const trimSlashes = (value: string): string => {
@@ -67,12 +68,15 @@ export const contestHref = {
     joinContestPath(basePath, CONTESTS, encodeSegment(contestId), "runs", encodeSegment(runId)),
   standings: (basePath: string, contestId: string): string =>
     joinContestPath(basePath, CONTESTS, encodeSegment(contestId), "standings"),
+  questions: (basePath: string, contestId: string): string =>
+    joinContestPath(basePath, CONTESTS, encodeSegment(contestId), "questions"),
 };
 
 export type ParsedContestRoute =
   | { readonly kind: "list" }
   | { readonly kind: "login" }
   | { readonly kind: "problem"; readonly contestId: string; readonly problemId?: string }
+  | { readonly kind: "questions"; readonly contestId: string }
   | { readonly kind: "run"; readonly contestId: string; readonly runId: string }
   | { readonly kind: "runs"; readonly contestId: string }
   | { readonly kind: "standings"; readonly contestId: string }
@@ -121,8 +125,8 @@ const parseContestSubpath = (contestId: string, parts: readonly string[]): Parse
   if (section === "runs") {
     return parseRunsRoute(contestId, parts);
   }
-  if (section === "standings" && parts.length === 3) {
-    return { kind: "standings", contestId };
+  if ((section === "standings" || section === "questions") && parts.length === 3) {
+    return { kind: section, contestId };
   }
   return { kind: "unknown" };
 };

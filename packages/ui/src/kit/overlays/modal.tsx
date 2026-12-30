@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -21,6 +22,8 @@ export type ModalProps = {
   readonly size?: ModalSize;
   readonly dismissible?: boolean;
   readonly onClose: () => void;
+  /** For flows where the opener disappears while the dialog is open. */
+  readonly returnFocus?: (() => void) | undefined;
   readonly children: ReactNode;
 };
 
@@ -61,19 +64,27 @@ const trapTabKey = (event: KeyboardEvent<HTMLElement>, container: HTMLElement): 
 };
 
 const useModalLifecycle = (
-  isOpen: boolean,
+  {
+    isOpen,
+    returnFocus,
+  }: { readonly isOpen: boolean; readonly returnFocus: ModalProps["returnFocus"] },
   dialogRef: RefObject<HTMLDialogElement | null>,
   cardRef: RefObject<HTMLDivElement | null>,
 ): void => {
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const restoreFocus = useEffectEvent((previous: HTMLElement | null) => {
+    if (returnFocus === undefined) {
+      previous?.focus();
+    } else {
+      returnFocus();
+    }
+  });
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!isOpen || dialog === null) {
       return;
     }
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open && typeof dialog.showModal === "function") {
       dialog.showModal();
     }
@@ -81,8 +92,7 @@ const useModalLifecycle = (
       if (dialog.open && typeof dialog.close === "function") {
         dialog.close();
       }
-      previousFocusRef.current?.focus();
-      previousFocusRef.current = null;
+      restoreFocus(previous);
     };
   }, [dialogRef, isOpen]);
 
@@ -92,7 +102,9 @@ const useModalLifecycle = (
     }
     const focusables = getFocusableElements(cardRef.current);
     const initial =
-      focusables.find((el) => el.dataset["modalClose"] === undefined) ?? focusables[0];
+      focusables.find((el) => el.dataset["modalFocus"] !== undefined) ??
+      focusables.find((el) => el.dataset["modalClose"] === undefined) ??
+      focusables[0];
     (initial ?? cardRef.current).focus();
   }, [cardRef, isOpen]);
 };
@@ -148,6 +160,7 @@ export const Modal = ({
   dismissible = true,
   onClose,
   open,
+  returnFocus,
   size = "md",
   title,
 }: ModalProps): JSX.Element | null => {
@@ -156,7 +169,7 @@ export const Modal = ({
   const cardRef = useRef<HTMLDivElement>(null);
 
   const { isRendered, state } = useModalMotion(open);
-  useModalLifecycle(isRendered, dialogRef, cardRef);
+  useModalLifecycle({ isOpen: isRendered, returnFocus }, dialogRef, cardRef);
 
   if (!isRendered || typeof document === "undefined") {
     return null;

@@ -5,7 +5,7 @@ export const parseContestId = (raw: string): string | undefined =>
 const contestPath = (path: string): string | undefined => {
   const match = /^#\/contests\/([1-9]\d{0,8})(.*)$/u.exec(path);
   const suffix = match?.[2] ?? "";
-  return ["", "/standings", "/problem", "/runs"].includes(suffix) ||
+  return ["", "/standings", "/problem", "/questions", "/runs"].includes(suffix) ||
     /^\/problem\/(?!\.{1,2}$)[\w.-]+$/u.test(suffix) ||
     /^\/runs\/\d+$/u.test(suffix)
     ? match?.[1]

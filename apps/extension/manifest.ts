@@ -46,7 +46,10 @@ const firefoxOnly = (): UserManifest => ({
       // The first version that shows the data list below when the extension is installed.
       strict_min_version: "140.0",
       // Sent only to the judge the user signs in to: the login and password, then the solutions.
-      data_collection_permissions: { required: ["authenticationInfo", "websiteContent"] },
+      // Personal communications are only the questions that the user asks the jury of the contest.
+      data_collection_permissions: {
+        required: ["authenticationInfo", "personalCommunications", "websiteContent"],
+      },
     },
   },
 });

@@ -422,7 +422,7 @@ describe("legacy feature wiring", () => {
     await expect(session.standings?.load()).resolves.toHaveProperty("rows");
     await expect(session.clars?.list()).rejects.toThrow("protocol (HTTP 503)");
     pages.clars = clarsPage("");
-    await expect(session.clars?.list()).resolves.toEqual([]);
+    await expect(session.clars?.list()).resolves.toMatchObject({ messages: [] });
   });
 
   it("still closes an expired session even alongside a local page error", async () => {
@@ -502,11 +502,13 @@ describe("legacy feature wiring", () => {
     const session = await judge.login(ref, credentials);
     const feature = session.clars;
     pages.clars = clarsPage(clarRow);
-    await expect(feature?.list()).resolves.toMatchObject([{ serverTime: { text: "0:00:10" } }]);
+    await expect(feature?.list()).resolves.toMatchObject({
+      messages: [{ serverTime: { text: "0:00:10" } }],
+    });
     Object.assign(contest, { is_started: true, start_time: startedAtMs / 1000 });
     await session.status();
     const time = { sentAt: startedAtMs + 10_000 };
-    await expect(feature?.list()).resolves.toMatchObject([time]);
+    await expect(feature?.list()).resolves.toMatchObject({ messages: [time] });
     await expect(feature?.read("9")).resolves.toMatchObject(time);
   });
 
@@ -643,8 +645,8 @@ describe("legacy feature wiring", () => {
       clar: clarPage.replace("0:00:10", () => text),
     });
     const session = await judge.login(ref, credentials);
-    const summary = { id: "9", subject: "A: Hi", serverTime: { text } };
-    await expect(session.clars?.list()).resolves.toEqual([summary]);
+    const summary = { id: "9", problemId: "1", subject: "Hi", serverTime: { text } };
+    await expect(session.clars?.list()).resolves.toMatchObject({ messages: [summary] });
     await expect(session.clars?.read("9")).resolves.toEqual({
       ...summary,
       body: "Please clarify.\n",
@@ -658,10 +660,10 @@ describe("legacy feature wiring", () => {
     if (feature === undefined) {
       throw new Error("Missing clars feature");
     }
-    expect(await feature.list()).toEqual([
-      { id: "9", subject: "A: Hi", sentAt: startedAtMs + 10_000 },
-    ]);
-    expect(await feature.read("9")).toMatchObject({ id: "9", subject: "A: Hi" });
+    expect(await feature.list()).toMatchObject({
+      messages: [{ id: "9", subject: "Hi", sentAt: startedAtMs + 10_000 }],
+    });
+    expect(await feature.read("9")).toMatchObject({ id: "9", subject: "Hi" });
     await expect(feature.read("nine")).rejects.toMatchObject({ kind: "protocol" });
   });
 
@@ -693,7 +695,7 @@ describe("legacy feature wiring", () => {
     const { judge } = standWith({ standings: "", clars: clarsPage(""), clar: "" });
     const session = await judge.login(ref, credentials);
     expect(session.clars).toBeDefined();
-    await expect(session.clars?.list()).resolves.toEqual([]);
+    await expect(session.clars?.list()).resolves.toMatchObject({ messages: [] });
   });
 
   it("rejects a standings page that loses its table between probe and load", async () => {

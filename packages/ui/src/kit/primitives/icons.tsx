@@ -33,7 +33,6 @@ export const Moon: IconComponent = make(
   <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />,
   1.8,
 );
-/** Submit: an arrow up out of a tray (sending a file to the judge). */
 export const Clock: IconComponent = make(
   <>
     <circle cx="12" cy="12" r="9" />
@@ -46,8 +45,24 @@ export const Info: IconComponent = make(
     <path d="M12 11v5M12 8h.01" />
   </>,
 );
+/** Submit: an arrow up out of a tray (sending a file to the judge). */
 export const Upload: IconComponent = make(
   <path d="M12 15V4m-5 5 5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" />,
+);
+/** A question to the jury. */
+export const Ask: IconComponent = make(
+  <>
+    <path d="M7.5 20 3 21l1.2-4.2A9 9 0 1 1 7.5 20Z" />
+    <path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.8-1.2 1.6M12 16.5v.01" />
+  </>,
+  1.8,
+);
+export const Megaphone: IconComponent = make(
+  <>
+    <path d="M4 10v4a1 1 0 0 0 1 1h3l9 4V5L8 9H5a1 1 0 0 0-1 1Z" />
+    <path d="M20 10v4M8 15l1 5h2" />
+  </>,
+  1.8,
 );
 export const ChevronDown: IconComponent = make(<path d="m6 9 6 6 6-6" />);
 export const ChevronLeft: IconComponent = make(<path d="M15 5l-7 7 7 7" />);

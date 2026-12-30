@@ -16,7 +16,7 @@ env:
   CI: 1
 
 jobs:
-  lint-and-unit-tests:
+  lint-test-build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -45,6 +45,8 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - run: bun run lint
       - run: bun run test
+      - name: Run release script tests
+        run: bash .github/scripts/test-release-scripts.sh
       - name: Check that the package build discards stale workspace output
         run: |
           mkdir -p packages/contract/dist
@@ -79,8 +81,8 @@ jobs:
       - run: bun --cwd e2e test:fixtures
       - run: bun run verify-pack
 
-  extension-sources:
-    needs: lint-and-unit-tests
+  verify-extension:
+    needs: lint-test-build
     # Mozilla rebuilds the extension on ARM64, the package itself comes from the x64 job above.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
@@ -114,14 +116,18 @@ jobs:
           bun run --cwd apps/extension zip
       - uses: actions/download-artifact@v8
         with:
+          name: better-judge-chrome
+          path: ${{ runner.temp }}/package
+      - uses: actions/download-artifact@v8
+        with:
           name: better-judge-firefox
           path: ${{ runner.temp }}/package
-      - name: Compare the unpacked Firefox ZIPs
-        run: |
-          mkdir "$RUNNER_TEMP/x64" "$RUNNER_TEMP/arm64"
-          unzip -q "$RUNNER_TEMP/package"/better-judge-*-firefox.zip -d "$RUNNER_TEMP/x64"
-          unzip -q "$RUNNER_TEMP/sources/apps/extension/dist"/better-judge-*-firefox.zip -d "$RUNNER_TEMP/arm64"
-          diff -r "$RUNNER_TEMP/x64" "$RUNNER_TEMP/arm64"
+      - name: Compare unpacked Chrome and Firefox builds across architectures
+        run: >-
+          bash .github/scripts/verify-arm64-builds.sh
+          "$RUNNER_TEMP/package"
+          "$RUNNER_TEMP/sources/apps/extension/dist"
+          chrome firefox
       - uses: actions/upload-artifact@v7
         with:
           name: better-judge-sources

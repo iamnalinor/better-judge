@@ -4,7 +4,7 @@ This archive contains only the workspace files needed to build the extension fro
 
 ## Environment
 
-- Linux, x64 or ARM64. CI builds the package ZIP on x64 and compares its unpacked contents with a rebuild from this archive on ARM64, both on Ubuntu 24.04.
+- Linux, x64 or ARM64. CI builds the Chrome and Firefox ZIPs on x64 and compares their unpacked contents with rebuilds from this archive on ARM64, both on Ubuntu 24.04.
 - Node.js 24
 - Bun 1.4.3: `npm install -g bun@1.4.3`
 - About 3 GB of free disk space

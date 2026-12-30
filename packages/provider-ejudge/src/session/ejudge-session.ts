@@ -1,32 +1,34 @@
-import {
-  type ContestRef,
-  type ContestSession,
-  type ProblemId,
-  type ProtocolDepth,
-  providerError,
-  type RetryCatalogStatus,
-  type RunId,
-  type StatusRequest,
-  type Transport,
-  type UserIdentity,
+import type {
+  ContestRef,
+  ContestSession,
+  ProblemId,
+  ProtocolDepth,
+  RetryCatalogStatus,
+  RunId,
+  StatusRequest,
+  Transport,
+  UserIdentity,
 } from "@better-judge/contract";
 
 import { checkStatus, client, jsonReply, type SessionPair } from "../client/ejudge-client.ts";
+import { pausedClient } from "../client/paused-client.ts";
 import { checkAborted } from "../client/retry-policy.ts";
 import { entryUrl, malformed, numericId } from "../client/validation.ts";
 import { decodeRun, decodeSourceAccess } from "../decode/run-details.ts";
 import { decodeMessages } from "../decode/submission.ts";
 import { AVAILABILITY_TTL_MS, type AvailabilityCache, type Phase } from "../legacy/availability.ts";
-import { clarsFeature, hasClarsPage } from "../legacy/clars.ts";
+import { type ClarsContext, hasClarsPage } from "../legacy/clars.ts";
 import { participantName } from "../legacy/participant-name.ts";
 import { probeStandings, standingsFeature } from "../legacy/standings.ts";
 import { inlineEvidence, type Observe } from "../profile/instance-profile.ts";
 import { decodeStatement } from "../statement/statement.ts";
+import { clarsFeature } from "./clars-feature.ts";
 import { compilerOptions } from "./compiler-options.ts";
 import { contestData } from "./contest-data.ts";
 import { files } from "./files.ts";
 import { pageDiscovery } from "./page-discovery.ts";
 import { parseRunRequest, runSource, withRunSource } from "./run-source.ts";
+import { credentials } from "./session-credentials.ts";
 import { submissions } from "./submissions.ts";
 
 export type EjudgeSession = ContestSession & {
@@ -62,20 +64,6 @@ type Context = SessionOptions & {
   /** Skip legacy standings discovery and reads when the host supplies its own results. */
   skipStandings?: boolean;
 };
-function credentials(initial: SessionPair) {
-  let pair: SessionPair | undefined = initial;
-  return {
-    read: (): SessionPair => {
-      if (pair === undefined) {
-        throw providerError({ kind: "sessionExpired", retryable: false }, "session closed");
-      }
-      return pair;
-    },
-    clear: () => {
-      pair = undefined;
-    },
-  };
-}
 
 function statementReader({
   api,
@@ -195,11 +183,11 @@ async function legacyFeatures(
   const tablePage = pageDiscovery();
   const inboxPage = pageDiscovery();
   const table = buildLegacyTable(parts, tablePage.beginRead);
-  const messages = {
-    api,
+  const messages: ClarsContext = {
+    api: pausedClient(api),
     credentials: auth.read,
     base: entryUrl(ctx.ref.instance),
-    startedAt: () => data.current().flags.startedAt,
+    contest: data.current,
     beginRead: inboxPage.beginRead,
   };
   const standings = ctx.skipStandings === true ? undefined : standingsFeature(table);

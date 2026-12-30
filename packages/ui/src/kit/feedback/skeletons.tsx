@@ -109,6 +109,31 @@ export const RunsSkeleton = (): JSX.Element => (
   </main>
 );
 
+export const QuestionsSkeleton = (): JSX.Element => (
+  <main
+    aria-busy="true"
+    aria-label="Загрузка вопросов"
+    className={`${PAGE} pt-10 pb-24 sm:pt-14`}
+    role="status"
+  >
+    <div className={`mt-1 mb-7 h-8 w-36 ${BAR}`} />
+    <div className="border-t border-rule">
+      {["w-3/4", "w-1/2", "w-2/3"].map((width) => (
+        <div
+          className="grid gap-x-8 gap-y-3 border-b border-rule py-6 md:grid-cols-[15rem_minmax(0,1fr)]"
+          key={width}
+        >
+          <div className={`h-5 w-40 ${BAR}`} />
+          <div className="flex max-w-[680px] flex-col gap-3">
+            <div className={`h-4 ${width} ${BAR}`} />
+            <div className={`h-16 w-full rounded-lg ${BAR}`} />
+          </div>
+        </div>
+      ))}
+    </div>
+  </main>
+);
+
 export const RunPageSkeleton = (): JSX.Element => (
   <main
     aria-busy="true"

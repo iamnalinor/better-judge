@@ -11,18 +11,23 @@ export type ToastItem = {
   readonly title: string;
   readonly shouldWrapTitle?: boolean;
   readonly detail?: string;
+  readonly shouldWrapDetail?: boolean;
   readonly tone: ToastTone;
   readonly durationMs?: number;
   readonly action?: ToastAction;
+  /** Makes the whole notice one button. */
+  readonly onOpen?: () => void;
 };
 
 export type ToastInput = {
   readonly title: string;
   readonly shouldWrapTitle?: boolean;
   readonly detail?: string;
+  readonly shouldWrapDetail?: boolean;
   readonly tone?: ToastTone;
   readonly durationMs?: number;
   readonly action?: ToastAction;
+  readonly onOpen?: () => void;
 };
 
 export type ToastStore = {
@@ -53,10 +58,12 @@ export const createToastStore = (): ToastStore => {
       id,
       title: input.title,
       ...(input.shouldWrapTitle === true && { shouldWrapTitle: true }),
+      ...(input.shouldWrapDetail === true && { shouldWrapDetail: true }),
       tone: input.tone ?? "info",
       durationMs: input.durationMs ?? DEFAULT_TOAST_DURATION_MS,
       ...(input.detail !== undefined && { detail: input.detail }),
       ...(input.action !== undefined && { action: input.action }),
+      ...(input.onOpen !== undefined && { onOpen: input.onOpen }),
     };
     items = [...items, item];
     emit();

@@ -13,7 +13,9 @@ manifest=packages/better-judge/package.json
 mkdir -p "$(dirname "$manifest")"
 printf '{"name":"@iamnalinor/better-judge","version":"0.0.7"}\n' > "$manifest"
 printf 'initial code\n' > app.ts
-git add "$manifest" app.ts
+mkdir -p apps/extension
+cp "$manifest" apps/extension/package.json
+git add apps/extension/package.json "$manifest" app.ts
 git commit -qm source
 source="$(git rev-parse HEAD)"
 
@@ -23,6 +25,7 @@ release() {
   if [[ "${2-}" != "" ]]; then
     printf '%s\n' "$2" > app.ts
   fi
+  cp "$manifest" apps/extension/package.json
   git commit -qam release
   bash "$checker" --changed-from "$source" "$(git rev-parse HEAD)"
 }
@@ -57,4 +60,11 @@ done
 reject 'Invalid package manifest JSON' release '{"version":'
 reject 'no Better Judge version change' release '{"name":"@iamnalinor/better-judge","version":"0.0.7","description":"same version"}'
 reject 'first parent' bash "$checker" --changed-from "$(git rev-parse HEAD)" "$(git rev-parse HEAD)"
+bash "$checker" --changed-from "$source" "$(git rev-parse HEAD)" && exit 1 || [[ $? == 3 ]]
+echo '{"version":"1.0.0"}' > apps/extension/package.json
+git commit -qam mismatch
+reject 'does not match' bash "$checker" "$(git rev-parse HEAD)"
+git rm -q apps/extension/package.json
+git commit -qm missing
+reject 'apps/extension/package.json' bash "$checker" "$(git rev-parse HEAD)"
 echo "Release source policy: version bumps (with or without code changes) accepted; invalid versions and unchanged versions rejected."

@@ -76,7 +76,7 @@ type Stand = {
 async function relay(socket: Socket, request: Buffer, stand: Stand): Promise<void> {
   const target = { port: stand.port, sockets: stand.sockets, timeoutMs: stand.timeoutMs };
   let reply = await exchange(target, request);
-  if (request.includes("submit-run")) {
+  if (request.includes("submit-run") || request.includes("submit-clar")) {
     stand.submissions.push(reply.toString("utf8"));
     const fault = stand.takeFault();
     if (fault === "drop") {
@@ -120,7 +120,8 @@ function serve(socket: Socket, stand: Stand): void {
 }
 
 /**
-A TCP proxy in front of a loopback stand. After eJudge has answered `submit-run`, a fault withholds the
+A TCP proxy in front of a loopback stand. After eJudge has answered `submit-run` or
+`submit-clar`, a fault withholds the
 reply. `drop` cuts the connection. `repeat` sends the same bytes again, as a browser does by itself
 after a lost connection, and returns only the second reply.
 */

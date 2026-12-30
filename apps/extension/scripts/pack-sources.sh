@@ -81,15 +81,14 @@ tmp_dir=$(mktemp -d "$parent/.pack-sources.XXXXXX")
 trap 'rm -rf -- "$tmp_dir"' EXIT
 tmp_zip="$tmp_dir/sources.zip"
 
+export TZ=UTC
 git archive --format=zip --output="$tmp_zip" HEAD -- "${paths[@]}"
-if [[ "$sysroot" == .cache/wasi-sdk/* ]]; then
-  zip -q -0 "$tmp_zip" "$sysroot"
-else
-  # Support a custom cache directory in tests while preserving the archive layout.
-  mkdir -p -- "$tmp_dir/stage/.cache/wasi-sdk"
-  cp -- "$sysroot" "$tmp_dir/stage/.cache/wasi-sdk/$(basename -- "$sysroot")"
-  (cd "$tmp_dir/stage" && zip -q -0 "$tmp_zip" ".cache/wasi-sdk/$(basename -- "$sysroot")")
-fi
+# The cache file's download time and permissions differ between runners.
+relative=".cache/wasi-sdk/$(basename -- "$sysroot")"
+mkdir -p -- "$tmp_dir/stage/.cache/wasi-sdk"
+install -m 0644 -- "$sysroot" "$tmp_dir/stage/$relative"
+touch -d "@$(git show -s --format=%ct HEAD)" "$tmp_dir/stage/$relative"
+(cd "$tmp_dir/stage" && zip -q -X -0 "$tmp_zip" "$relative")
 
 size=$(stat -c %s "$tmp_zip")
 if ((size > 200 * 1024 * 1024)); then

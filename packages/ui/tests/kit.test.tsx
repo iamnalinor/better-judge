@@ -434,7 +434,60 @@ describe("ReauthModal password hygiene", () => {
   });
 });
 
-describe("Toast action links", () => {
+const place = (element: HTMLElement, top: number, bottom: number): void => {
+  vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, top, 1000, bottom - top),
+  );
+};
+
+describe("Toaster", () => {
+  it("places notices in the top-right corner without a tone stripe", () => {
+    render(
+      <Toaster
+        items={[{ id: "error", title: "Ошибка", tone: "error" }]}
+        onDismiss={() => undefined}
+      />,
+    );
+    const toast = screen.getByRole("status");
+    expect(toast.parentElement).toHaveClass(
+      "inset-x-0",
+      "px-4",
+      "top-2.5",
+      "items-end",
+      "sm:left-auto",
+    );
+    expect(toast).toHaveClass("w-full", "sm:w-[360px]");
+    expect(toast.querySelector(":scope > [aria-hidden]")).toBeNull();
+  });
+
+  it("stays below the header and the controls next to it", () => {
+    const toaster = (
+      <Toaster
+        items={[{ id: "jury", title: "Жюри ответило на вопрос", tone: "info" }]}
+        onDismiss={() => undefined}
+      />
+    );
+    const { rerender } = render(
+      <>
+        <header data-site-header="">Шапка</header>
+        <div data-toasts-below="">Панель</div>
+        <div data-toasts-below="">Далеко внизу</div>
+      </>,
+    );
+    place(screen.getByText("Шапка"), 0, 61);
+    place(screen.getByText("Панель"), 69, 113);
+    place(screen.getByText("Далеко внизу"), 700, 744);
+    rerender(
+      <>
+        <header data-site-header="">Шапка</header>
+        <div data-toasts-below="">Панель</div>
+        <div data-toasts-below="">Далеко внизу</div>
+        {toaster}
+      </>,
+    );
+    expect(screen.getByRole("status").parentElement).toHaveStyle({ top: "123px" });
+  });
+
   it("renders a link via router.Link when action.href is provided inside ContestAppProvider", async () => {
     const user = userEvent.setup();
     const onActionClick = vi.fn();

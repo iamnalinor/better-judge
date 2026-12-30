@@ -29,7 +29,9 @@ export const Field = ({ children, error, errorId, hint, id, label }: FieldProps)
     </label>
     {children}
     {hint !== undefined && (error === undefined || error.length === 0) && (
-      <p className="m-0 text-caption text-muted">{hint}</p>
+      <p className="m-0 text-caption text-muted" id={`${id}-hint`}>
+        {hint}
+      </p>
     )}
     {error !== undefined && error.length > 0 && (
       <div className="bj-fade-in text-footnote text-bad" id={errorId} role="alert">
