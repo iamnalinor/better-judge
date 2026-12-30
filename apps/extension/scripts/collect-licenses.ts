@@ -21,26 +21,60 @@ const OUTPUT = path.join(EXTENSION, "public/licenses.txt");
 
 /** Used only during the build. */
 const isBuildOnly = (name: string): boolean => name.startsWith("@types/");
-// These packages ship no license file. WXT helpers, the KaTeX renderer and the Python
-// assets run in the browser without the build tools, CLI and Node-only dependencies.
-const LICENSED_SEPARATELY = new Set(["pyodide", "wxt"]);
-const LEAVES = new Set([...LICENSED_SEPARATELY, "katex"]);
+// The build tools, CLI and Node-only dependencies of these three packages do not ship.
+const LEAVES = new Set(["pyodide", "wxt", "katex"]);
+const PYTHON = "3.12.7";
+const PYODIDE = "0.27.7";
+const SDK = "wasi-sdk-33";
+
+type ReviewedPackage = {
+  readonly version: string;
+  readonly file: string;
+  readonly title: string;
+  readonly replacesLicense?: boolean;
+  readonly source?: string;
+};
+
+// A separately supplied license or a supplement to the package's own terms.
+const REVIEWED = new Map<string, ReviewedPackage>([
+  [
+    "pyodide",
+    {
+      version: PYODIDE,
+      file: "pyodide",
+      title: "Pyodide",
+      replacesLicense: true,
+      source: `https://github.com/pyodide/pyodide/tree/${PYODIDE}`,
+    },
+  ],
+  ["wxt", { version: "0.21.5", file: "wxt", title: "WXT", replacesLicense: true }],
+  ["katex", { version: "0.19.1", file: "katex-fonts", title: "KaTeX fonts" }],
+  ["monaco-editor", { version: "0.58.0", file: "codicons", title: "Codicons in monaco-editor" }],
+  [
+    "browsercc",
+    {
+      version: "0.1.1",
+      file: "llvm",
+      title: `LLVM, Clang, LLD, libc++, libc++abi, libunwind, ${SDK} and browsercc`,
+    },
+  ],
+]);
 
 const BUNDLED: readonly (readonly [title: string, file: string])[] = [
-  ["Pyodide 0.27.7", "pyodide"],
-  ["CPython 3.12.7", "cpython"],
+  [`CPython ${PYTHON}`, "cpython"],
   ["Software included in CPython", "cpython-incorporated"],
-  ["Emscripten", "emscripten"],
-  ["LLVM, Clang, LLD, libc++, libc++abi, libunwind and wasi-sdk", "llvm"],
+  // CPython v3.12.7 Modules/_hacl/Hacl_Hash_{MD5,SHA1,SHA2,SHA3}.c share this MIT header.
+  [`HACL* in CPython ${PYTHON}`, "hacl"],
+  // Pyodide 0.27.7 Makefile.envs enables USE_BZIP2. Emscripten 3.1.58 tools/ports/bzip2.py
+  // pins https://github.com/emscripten-ports/bzip2/blob/1.0.6/LICENSE.
+  ["bzip2 1.0.6", "bzip2"],
+  ["Emscripten 3.1.58", "emscripten"],
   ["wasi-libc", "wasi-libc"],
   ["wasi-libc, MIT License", "wasi-libc-mit"],
   ["musl", "musl"],
   ["musl-fts", "musl-fts"],
   ["cloudlibc", "cloudlibc"],
   ["JetBrains Mono", "jetbrains-mono"],
-  ["KaTeX fonts", "katex-fonts"],
-  ["Codicons", "codicons"],
-  ["WXT", "wxt"],
 ];
 
 const manifestSchema = z.object({
@@ -50,6 +84,14 @@ const manifestSchema = z.object({
 });
 
 const readText = (file: string): string => readFileSync(file, "utf8").trim();
+
+export const readLicense = (file: string): string => {
+  const text = readText(file);
+  if (text === "") {
+    throw new Error(`Empty license file: ${file}`);
+  }
+  return text;
+};
 
 const readManifest = (directory: string) => {
   const text = readText(path.join(directory, "package.json"));
@@ -69,20 +111,30 @@ const findPackage = (name: string, from: string): string => {
   return findPackage(name, parent);
 };
 
-export const libraryText = (title: string, directory: string): string => {
+const TERMS = /^(?:licen[cs]e|copying)(?:$|[._-])/iu;
+const NOTICE = /^(?:notice|thirdpartynotices)/iu;
+
+export const libraryText = (title: string, directory: string, hasManualLicense = false): string => {
   const files = readdirSync(directory, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isFile() && /^(?:licen[cs]e|copying|notice|thirdpartynotices)/iu.test(entry.name),
-    )
+    .filter((entry) => entry.isFile() && (TERMS.test(entry.name) || NOTICE.test(entry.name)))
     .map((entry) => entry.name);
-  if (files.length === 0) {
-    throw new Error(`${title} has no license file: add its text to licenses/`);
+  if (!hasManualLicense && files.every((file) => !TERMS.test(file))) {
+    throw new Error(
+      `${title} has no license file: add its text to licenses/ and register it in REVIEWED with replacesLicense`,
+    );
   }
   return files
     .toSorted((a, b) => a.localeCompare(b, "en"))
-    .map((file) => readText(path.join(directory, file)))
+    .map((file) => readLicense(path.join(directory, file)))
     .join("\n\n");
+};
+
+export const reviewedPackage = (name: string, version: string): ReviewedPackage | undefined => {
+  const reviewed = REVIEWED.get(name);
+  if (reviewed !== undefined && reviewed.version !== version) {
+    throw new Error(`Review bundled licenses for ${name} ${version}`);
+  }
+  return reviewed;
 };
 
 /** Adds the libraries that the package in `directory` needs, each version once. */
@@ -92,12 +144,14 @@ const collect = (directory: string, found: Map<string, string>): void => {
       continue;
     }
     const library = findPackage(name, directory);
-    const title = `${name} ${readManifest(library).version}`;
+    const { version } = readManifest(library);
+    const title = `${name} ${version}`;
     if (found.has(title)) {
       continue;
     }
     const isOurs = name.startsWith("@better-judge/");
-    found.set(title, isOurs || LICENSED_SEPARATELY.has(name) ? "" : libraryText(title, library));
+    const reviewed = reviewedPackage(name, version);
+    found.set(title, isOurs ? "" : libraryText(title, library, reviewed?.replacesLicense));
     if (!LEAVES.has(name)) {
       collect(library, found);
     }
@@ -112,13 +166,13 @@ const checkVersions = (): void => {
   const runner = findPackage("@better-judge/runner", EXTENSION);
   const python = findPackage("pyodide", runner);
   const lock = z.object({
-    info: z.object({ python: z.literal("3.12.7"), version: z.literal("0.27.7") }),
+    info: z.object({ python: z.literal(PYTHON), version: z.literal(PYODIDE) }),
   });
-  const sdk = z.object({ tag: z.literal("wasi-sdk-33") });
+  const sdk = z.object({ tag: z.literal(SDK) });
   const pythonInfo: unknown = JSON.parse(readText(path.join(python, "pyodide-lock.json")));
   const sdkInfo: unknown = JSON.parse(readText(path.join(runner, "bin/wasi-sdk.json")));
   if (
-    readManifest(python).version !== "0.27.7" ||
+    readManifest(python).version !== PYODIDE ||
     !lock.safeParse(pythonInfo).success ||
     !sdk.safeParse(sdkInfo).success
   ) {
@@ -133,9 +187,16 @@ export const collectLicenses = (): string => {
   const sections = [
     section(
       "Better Judge",
-      `${readText(path.join(ROOT, "NOTICE"))}\n\n${readText(path.join(ROOT, "LICENSE"))}`,
+      `${readLicense(path.join(ROOT, "NOTICE"))}\n\n${readLicense(path.join(ROOT, "LICENSE"))}`,
     ),
-    ...BUNDLED.map(([title, file]) => section(title, readText(path.join(TEXTS, `${file}.txt`)))),
+    ...[...REVIEWED.values()].map(({ title, version, file, source }) => {
+      const text = readLicense(path.join(TEXTS, `${file}.txt`));
+      return section(
+        `${title} ${version}`,
+        source === undefined ? text : `Source: ${source}\n\n${text}`,
+      );
+    }),
+    ...BUNDLED.map(([title, file]) => section(title, readLicense(path.join(TEXTS, `${file}.txt`)))),
     ...[...libraries]
       .filter(([, text]) => text !== "")
       .toSorted(([a], [b]) => a.localeCompare(b, "en"))

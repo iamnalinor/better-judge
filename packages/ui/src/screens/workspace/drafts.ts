@@ -15,6 +15,7 @@ import { contestQueryKeys } from "../../app/query-keys.ts";
 import { readWorkspaceItem, workspaceKey } from "./workspace-storage.ts";
 
 export type ProblemDraft = {
+  readonly isStarter?: true;
   readonly code: string;
   readonly languageId?: LanguageId;
   /** The language of a file uploaded before the language list. It outranks `languageId` until the list arrives. */
@@ -46,6 +47,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const buildDraftKey = (ref: ContestRef, problemId: ProblemId, userId: string): string =>
   workspaceKey("draft", ref, problemId, userId);
 
+const storedCode = (code: string, record: Record<string, unknown>): ProblemDraft => {
+  return code === LEGACY_PYTHON_STARTER && record["version"] === undefined
+    ? { code: STARTER_TEMPLATES.python, isStarter: true }
+    : { code, ...(record["isStarter"] === true && { isStarter: true }) };
+};
+
 export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
   try {
     const raw = readWorkspaceItem(storageKey);
@@ -59,7 +66,7 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
     const rawLang = parsed["languageId"];
     const rawFamily = parsed["uploadedFamily"];
     return {
-      code: parsed["code"] === LEGACY_PYTHON_STARTER ? STARTER_TEMPLATES.python : parsed["code"],
+      ...storedCode(parsed["code"], parsed),
       ...(typeof rawLang === "string" && rawLang.length > 0 && { languageId: languageId(rawLang) }),
       ...(isLanguageFamily(rawFamily) && { uploadedFamily: rawFamily }),
     };
@@ -70,7 +77,7 @@ export const loadProblemDraft = (storageKey: string): null | ProblemDraft => {
 
 export const saveProblemDraft = (storageKey: string, draft: ProblemDraft): "failed" | "saved" => {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(draft));
+    localStorage.setItem(storageKey, JSON.stringify({ ...draft, version: 2 }));
     return "saved";
   } catch {
     return "failed";
@@ -122,9 +129,6 @@ export const starterTemplate = (language: Language | undefined): string => {
   const family = language?.toolchain?.family;
   return family === undefined ? "" : STARTER_TEMPLATES[family];
 };
-
-export const isStarterTemplate = (code: string): boolean =>
-  Object.values(STARTER_TEMPLATES).includes(code);
 
 export type WorkspaceDraftState = ProblemDraft & { readonly key: string };
 
@@ -179,7 +183,7 @@ export const useProblemDraft = (
   readonly setCode: (code: string) => void;
   /** Replaces the draft with an uploaded file, clearing any earlier pending family unless set. */
   readonly replaceWithUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
-  readonly setLanguageId: (id: LanguageId, code: string) => void;
+  readonly setLanguageId: (id: LanguageId, template: string) => void;
   /** Ends the wait of an uploaded file for the language list; `id` is the resolved language. */
   readonly settleUpload: (id: LanguageId | undefined) => void;
 } => {
@@ -229,7 +233,7 @@ export const useProblemDraft = (
   return {
     draft: publicDraft,
     setCode: (code) => {
-      update(draftKey, (prev) => ({ ...prev, code }));
+      update(draftKey, ({ isStarter: _isStarter, ...prev }) => ({ ...prev, code }));
     },
     replaceWithUpload: (targetKey, upload) => {
       update(targetKey, ({ languageId: previousId }) => {
@@ -241,8 +245,12 @@ export const useProblemDraft = (
         };
       });
     },
-    setLanguageId: (id, code) => {
-      update(draftKey, () => ({ code, languageId: id }));
+    setLanguageId: (id, template) => {
+      update(draftKey, ({ code, isStarter }) =>
+        code === undefined || isStarter === true
+          ? { code: template, languageId: id, isStarter: true }
+          : { code, languageId: id },
+      );
     },
     settleUpload: (id) => {
       update(draftKey, ({ code = "", languageId: previousId }) => {

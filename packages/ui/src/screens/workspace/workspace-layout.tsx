@@ -14,7 +14,9 @@ import {
   type SplitSizes,
 } from "./drafts.ts";
 import { useWorkspaceHeight, workspaceBounds } from "./workspace-bounds.ts";
+import { WorkspaceFrame } from "./workspace-frame.tsx";
 import { MobileProblemStrip, WorkspaceSidebar } from "./workspace-sidebar.tsx";
+import { useIsClientLayout, useIsMediaMatch } from "./workspace-viewport.ts";
 
 type WorkspacePanesProps = {
   readonly isWide: boolean;
@@ -87,6 +89,7 @@ const BoundSplitter = ({
 const ResizableSidebar = ({
   activeProblemId,
   isListOpen,
+  maxWidth,
   sidebar,
   onChange,
   onCommit,
@@ -97,6 +100,7 @@ const ResizableSidebar = ({
   width,
 }: Pick<WorkspacePanesProps, "activeProblemId" | "onPickProblem" | "problems" | "sidebar"> & {
   readonly isListOpen: boolean;
+  readonly maxWidth: number;
   readonly onChange: (value: number) => void;
   readonly onCommit: (next: number) => void;
   readonly onReset: () => void;
@@ -119,6 +123,7 @@ const ResizableSidebar = ({
       {isListOpen ? (
         <BoundSplitter
           ariaLabel="Изменить ширину списка задач"
+          maxSize={maxWidth}
           onChange={onChange}
           onCommit={onCommit}
           onDragState={setIsResizing}
@@ -196,7 +201,8 @@ const useSplitSizes = () => {
     };
   };
 
-  return { split, controls };
+  const isClient = useIsClientLayout();
+  return { split: isClient ? split : DEFAULT_SPLIT, controls };
 };
 
 /** Keep the same React tree for the statement, editor and running solution across breakpoints. */
@@ -210,34 +216,32 @@ export const WorkspacePanes = ({
   problems,
   renderStatement,
 }: WorkspacePanesProps): JSX.Element => {
-  const { dimensions, mainRef } = useWorkspaceHeight();
-  const [isListOpen, setIsListOpen] = useState(
-    () => typeof matchMedia === "function" && matchMedia("(min-width: 1280px)").matches,
-  );
+  const { dimensions, mainRef } = useWorkspaceHeight(isWide);
+  const [listChoice, setListChoice] = useState<boolean>();
+  const isDefaultOpen = useIsMediaMatch("(min-width: 1280px)", false);
+  const isListOpen = listChoice ?? isDefaultOpen;
   const { split, controls } = useSplitSizes();
-  const { maxStatement, maxBottom } = workspaceBounds(dimensions, isListOpen ? split.listW : 56);
+  const { maxStatement, maxBottom, maxList, listWidth } = workspaceBounds(
+    dimensions,
+    split.listW,
+    isListOpen,
+  );
   const statementWidth = Math.min(split.stmtW, maxStatement);
   const bottomHeight = Math.min(split.bottomH, maxBottom);
   return (
-    <main
-      className={
-        isWide
-          ? "flex h-[calc(100dvh-var(--bj-workspace-top,61px))] min-h-0 flex-none overflow-hidden bg-ground p-2"
-          : "flex flex-col gap-2 bg-ground p-2 pb-24"
-      }
-      ref={mainRef}
-    >
+    <WorkspaceFrame isListOpen={isListOpen} isWide={isWide} mainRef={mainRef}>
       {isWide ? (
         <ResizableSidebar
           isListOpen={isListOpen}
           {...controls("listW")}
+          maxWidth={maxList}
           onPickProblem={onPickProblem}
           onToggle={() => {
-            setIsListOpen((prev) => !prev);
+            setListChoice(!isListOpen);
           }}
           problems={problems}
           sidebar={sidebar}
-          width={split.listW}
+          width={listWidth}
           {...(activeProblemId !== undefined && { activeProblemId })}
         />
       ) : (
@@ -267,6 +271,6 @@ export const WorkspacePanes = ({
         maxHeight={maxBottom}
         {...controls("bottomH")}
       />
-    </main>
+    </WorkspaceFrame>
   );
 };

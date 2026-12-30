@@ -96,6 +96,7 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
     setLeaving(true);
   };
   const hasDetail = item.detail !== undefined && item.detail.length > 0;
+  const titleClass = hasDetail ? "text-subhead font-semibold text-ink" : "text-subhead text-ink";
 
   return (
     <div
@@ -110,12 +111,13 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
         />
       )}
       <div className="min-w-0 flex-1">
-        <FadingText
-          className={hasDetail ? "text-subhead font-semibold text-ink" : "text-subhead text-ink"}
-          title={item.title}
-        >
-          {item.title}
-        </FadingText>
+        {item.shouldWrapTitle === true ? (
+          <span className={`${titleClass} wrap-anywhere`}>{item.title}</span>
+        ) : (
+          <FadingText className={titleClass} title={item.title}>
+            {item.title}
+          </FadingText>
+        )}
         {hasDetail && (
           <FadingText className="text-footnote text-muted" title={item.detail}>
             {item.detail}

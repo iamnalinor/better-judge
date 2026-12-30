@@ -8,12 +8,19 @@ import type { parseContestPath } from "@better-judge/ui";
 
 import { JudgeScreens } from "../src/app/judge-screens.tsx";
 
-const { notifyPage, load } = vi.hoisted(() => ({
+const { notifyPage, load, embedding } = vi.hoisted(() => ({
+  embedding: { isEmbedded: true },
   notifyPage: vi.fn(),
   load: vi.fn<() => Promise<{ Component: ComponentType }>>(),
 }));
 vi.mock("../src/startup-error.ts", () => ({ reportStartupError: vi.fn() }));
-vi.mock("../src/app/embedding.ts", () => ({ isEmbedded: true, notifyPage, followPage: vi.fn() }));
+vi.mock("../src/app/embedding.ts", () => ({
+  get isEmbedded() {
+    return embedding.isEmbedded;
+  },
+  notifyPage,
+  followPage: vi.fn(),
+}));
 vi.mock("../src/app/create-judge-app.ts", () => ({
   createJudgeApp: () => ({
     app: { subscribeSessions: () => vi.fn() },
@@ -40,11 +47,17 @@ vi.mock("@better-judge/ui/react-router", () => ({
 vi.mock("@better-judge/ui", async (importOriginal) => ({
   parseContestPath: (await importOriginal<{ parseContestPath: typeof parseContestPath }>())
     .parseContestPath,
+  External: () => null,
   ContestAppProvider: ({ children }: { children: ReactNode }) => children,
   installClassicScrollbarFade: () => undefined,
 }));
 vi.mock("@better-judge/app-shell", () => ({
-  AppFrame: ({ children }: { children: ReactNode }) => children,
+  AppFrame: ({ children, siteLink }: { children: ReactNode; siteLink: ReactNode }) => (
+    <>
+      {siteLink}
+      {children}
+    </>
+  ),
   ContestGate: ({ children }: { children: ReactNode }) => children,
   HeaderBar: () => null,
   RouteError: () => "error",
@@ -52,6 +65,7 @@ vi.mock("@better-judge/app-shell", () => ({
 
 afterEach(() => {
   cleanup();
+  embedding.isEmbedded = true;
   vi.clearAllMocks();
 });
 
@@ -95,4 +109,19 @@ test("a regular 404 in the same contest discards the handover before a later log
   render(<JudgeScreens address={address} takeLogin={takeLogin} />);
   await screen.findByText("not found");
   expect(takeLogin).toHaveBeenCalled();
+});
+
+test.each([
+  ["7%26SID%3Ddemo", "4"],
+  ["7", "7"],
+])("a standalone site link only accepts a contest number from %s", async (segment, expected) => {
+  embedding.isEmbedded = false;
+  load.mockResolvedValue({ Component: () => <main>Contest</main> });
+  history.replaceState(null, "", `/app.html#/contests/${segment}`);
+  const instance = { origin: "https://judge.example", entryPath: "/new-client" };
+  render(<JudgeScreens address={{ instance, contestId: "4" }} />);
+  const link = await screen.findByRole("link", { name: "Вернуться на сайт" });
+  expect(link.getAttribute("href")).toBe(
+    `${instance.origin}/new-client?contest_id=${expected}#better-judge-return`,
+  );
 });

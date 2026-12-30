@@ -56,9 +56,18 @@ describe("workspace source upload", () => {
     const alert = vi.spyOn(globalThis, "alert").mockImplementation(() => undefined);
     try {
       await user.upload(input, broken);
-      expect(alert).toHaveBeenCalledTimes(1);
-      expect(alert).toHaveBeenCalledWith(
-        'Не удалось прочитать файл "broken.c". NotReadableError: Cannot read data SID=[скрыто]',
+      expect(alert).not.toHaveBeenCalled();
+      expect(app.toasts.getSnapshot().map(({ title }) => title)).toEqual([
+        "Не удалось прочитать файл broken.c. NotReadableError: Cannot read data SID=[скрыто]",
+      ]);
+      expect(app.toasts.getSnapshot()[0]?.action).toBeUndefined();
+      expect(app.toasts.getSnapshot()[0]?.durationMs).toBe(0);
+      expect(screen.getByText(/Не удалось прочитать файл/u)).not.toHaveClass("bj-fading-text");
+      const privateFile = new File([], 'source SID="secret value" test.c');
+      vi.spyOn(privateFile, "text").mockRejectedValue(new Error("Cannot read at offset 128"));
+      await user.upload(input, privateFile);
+      expect(app.toasts.getSnapshot().at(-1)?.title).toBe(
+        "Не удалось прочитать файл source SID=[скрыто] test.c. Error: Cannot read at offset 128",
       );
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.queryByRole("button", { name: "Скопировать ошибку" })).toBeNull();

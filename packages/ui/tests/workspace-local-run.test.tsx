@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { ContestAppProvider, createContestApp } from "@better-judge/ui";
 import { reactRouterAdapter } from "@better-judge/ui/react-router";
 import { ProblemWorkspace } from "@better-judge/ui/screens";
 
+import { useIsWideViewport } from "../src/screens/workspace/use-workspace-state.ts";
 import { WorkspacePanes } from "../src/screens/workspace/workspace-layout.tsx";
 import {
   createMockProvider,
@@ -405,6 +407,67 @@ describe("workspace shared LocalRunPanel integration", () => {
     app.dispose();
   });
 
+  it("keeps a running solution and its result through a failed status refresh and retry", async () => {
+    const user = userEvent.setup();
+    const deferred = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => deferred.promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    await user.click(await screen.findByRole("button", { name: "Запустить" }));
+    const editor = screen.getByRole("textbox", { name: "Редактор кода" });
+    const output = screen.getByRole("tabpanel", { name: "Вывод запуска" });
+    const session = app.getSession(TEST_CONTEST_REF);
+    if (session === undefined) {
+      throw new Error("Missing session");
+    }
+    const status = vi.spyOn(session, "status").mockRejectedValueOnce(new Error("HTTP 503"));
+    await act(async () => {
+      await app.queryClient.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey.at(-1) === "status",
+      });
+    });
+    expect(await screen.findByText("Error: HTTP 503")).toBeVisible();
+    expect(run.mock.calls[0]?.[1]?.aborted).toBe(false);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toBe(editor);
+    deferred.resolve({
+      kind: "executed",
+      approximate: false,
+      tests: [{ id: "sample-1", verdict: "WA", stdout: "4", expected: "5", stderr: "" }],
+    });
+    expect(await within(output).findByText("4")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Error: HTTP 503")).toBeNull();
+    });
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toBe(editor);
+    expect(within(output).getByText("4")).toBeVisible();
+    app.dispose();
+  });
+
+  it("says that new compiler arguments stopped the running solution", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn<Runner["run"]>(() => Promise.withResolvers<RunReport>().promise);
+    const { app } = await mountWorkspace({ families: ["c"], run });
+    const saveArguments = async () => {
+      await user.click(screen.getByRole("button", { name: /^Язык:/u }));
+      await user.click(await screen.findByRole("button", { name: /^Аргументы компилятора:/u }));
+      const field = await screen.findByRole("textbox", { name: "Аргументы компилятора" });
+      await user.clear(field);
+      await user.type(field, "-O2");
+      await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    };
+    const notes = () => app.toasts.getSnapshot().map(({ title }) => title);
+    await user.click(await screen.findByRole("button", { name: "Запустить" }));
+    await saveArguments();
+    expect(run.mock.calls[0]?.[1]?.aborted).toBe(true);
+    expect(notes()).toEqual(["Запуск остановлен"]);
+    await user.click(screen.getByRole("button", { name: "Запустить" }));
+    await saveArguments();
+    expect(run.mock.calls[1]?.[1]?.aborted).toBe(false);
+    expect(notes()).toEqual(["Запуск остановлен"]);
+    app.dispose();
+  });
+
   it("keeps the result when the window becomes narrow and wide again", async () => {
     let isWide = true;
     const listeners = new Set<() => void>();
@@ -555,5 +618,252 @@ it("renders the workspace on a server without a DOM", () => {
     expect(html).toContain("Run panel");
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+const mockWidth = (initial: number) => {
+  let width = initial;
+  const listeners = new Set<() => void>();
+  const observed = new Set<Element>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return width >= (query === "(min-width: 1024px)" ? 1024 : 1280);
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly targets = new Set<Element>();
+      readonly resize: () => void;
+      constructor(resize: () => void) {
+        this.resize = resize;
+      }
+      observe(element: Element) {
+        this.targets.add(element);
+        observed.add(element);
+        listeners.add(this.resize);
+      }
+      disconnect() {
+        for (const target of this.targets) {
+          observed.delete(target);
+        }
+        listeners.delete(this.resize);
+      }
+    },
+  );
+  const spy = vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => width);
+  return {
+    observed,
+    restore: () => {
+      spy.mockRestore();
+      vi.unstubAllGlobals();
+    },
+    resize: (next: number) => {
+      act(() => {
+        width = next;
+        for (const listener of listeners) {
+          listener();
+        }
+      });
+    },
+  };
+};
+
+it("reserves editor space without overwriting the preferred width", async () => {
+  const viewport = mockWidth(1440);
+  localStorage.setItem("bj:workspace-split", JSON.stringify({ listW: 480 }));
+  try {
+    const { app } = await mountWorkspace();
+    await screen.findByRole("button", { name: "Отправить" });
+    fireEvent.click(screen.getByRole("button", { name: "Свернуть список задач" }));
+    fireEvent.click(screen.getByRole("button", { name: "Развернуть список задач" }));
+    const list = () => screen.getByRole("separator", { name: "Изменить ширину списка задач" });
+    const checkDesktop = (width: number, size: string) => {
+      viewport.resize(width);
+      expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
+      expect(list()).toHaveAttribute("aria-valuemax", size);
+      expect(list()).toHaveAttribute("aria-valuenow", size);
+    };
+    checkDesktop(1024, "352");
+    viewport.resize(1023);
+    expect(screen.getByRole("button", { name: "Отправить" })).toBeVisible();
+    checkDesktop(1024, "352");
+    checkDesktop(1440, "480");
+    fireEvent.click(screen.getByRole("button", { name: "Свернуть список задач" }));
+    viewport.resize(1024);
+    expect(screen.getByRole("separator", { name: "Изменить ширину условия" })).toHaveAttribute(
+      "aria-valuemax",
+      "578",
+    );
+    app.dispose();
+  } finally {
+    viewport.restore();
+    localStorage.clear();
+  }
+});
+
+it("observes only desktop geometry and respects an explicit list choice", async () => {
+  const viewport = mockWidth(800);
+  try {
+    const { app } = await mountWorkspace();
+    await screen.findByRole("button", { name: "Отправить" });
+    const main = screen.getByRole("main");
+    expect(viewport.observed.has(main)).toBe(false);
+    viewport.resize(1400);
+    expect(viewport.observed.has(main)).toBe(true);
+    const toggle = screen.getByRole("button", { name: "Свернуть список задач" });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Развернуть список задач" })).toHaveFocus();
+    viewport.resize(800);
+    expect(viewport.observed.has(main)).toBe(false);
+    viewport.resize(1400);
+    expect(screen.getByRole("button", { name: "Развернуть список задач" })).toBeVisible();
+    app.dispose();
+  } finally {
+    viewport.restore();
+  }
+});
+
+it.each([390, 1400])(
+  "hydrates the default workspace before applying the %i px layout",
+  async (width) => {
+    const Layout = () => (
+      <WorkspacePanes
+        bottomCard="Run panel"
+        editorCard="Editor"
+        isWide={useIsWideViewport()}
+        onPickProblem={vi.fn()}
+        problems={[]}
+        renderStatement={String}
+        sidebar={{
+          results: new Map(),
+          unavailable: new Set(),
+          isPending: false,
+          isActivePending: false,
+          areRunsUnavailable: false,
+          failure: undefined,
+        }}
+      />
+    );
+    const container = document.createElement("div");
+    const onRecoverableError = vi.fn();
+    const storage = globalThis.localStorage;
+    try {
+      vi.stubGlobal("localStorage", undefined);
+      vi.stubGlobal("matchMedia", undefined);
+      container.innerHTML = renderToString(<Layout />);
+      vi.stubGlobal("localStorage", storage);
+      storage.setItem("bj:workspace-split", JSON.stringify({ stmtW: 390 }));
+      mockWidth(width);
+      const root = await act(() => hydrateRoot(container, <Layout />, { onRecoverableError }));
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(container.textContent).toContain(width === 390 ? "undefined" : "390");
+      act(() => {
+        root.unmount();
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      storage.clear();
+    }
+  },
+);
+
+it("leaves extra new-test modifiers to the focused control", async () => {
+  const { app } = await mountWorkspace();
+  const editor = await screen.findByRole("textbox", { name: "Редактор кода" });
+  const shortcut = { code: "KeyN", ctrlKey: true, altKey: true };
+  expect(fireEvent.keyDown(editor, { ...shortcut, shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(editor, { ...shortcut, metaKey: true })).toBe(true);
+  expect(screen.queryByRole("button", { name: "Тест 2" })).toBeNull();
+  expect(fireEvent.keyDown(editor, shortcut)).toBe(false);
+  expect(await screen.findByRole("button", { name: "Тест 2" })).toBeVisible();
+  app.dispose();
+});
+
+it("keeps keyboard focus on the equivalent workspace control when its location changes", async () => {
+  const viewport = mockWidth(1440);
+  try {
+    const { app } = await mountWorkspace({
+      families: ["c"],
+      run: () => Promise.resolve({ kind: "executed", approximate: false, tests: [] }),
+    });
+    await screen.findByRole("button", { name: "Запустить" });
+    const editor = screen.getByRole("textbox", { name: "Редактор кода" });
+    for (const control of [
+      () => screen.getByRole("button", { name: "Запустить" }),
+      () => screen.getByLabelText("Загрузить файл"),
+      () => screen.getByRole("button", { name: "Отправить" }),
+      () => screen.getByRole("button", { name: /A\+B/u }),
+      () => editor,
+    ]) {
+      control().focus();
+      for (const width of [1024, 1023, 390, 1024, 1440]) {
+        viewport.resize(width);
+        expect(control()).toHaveFocus();
+      }
+    }
+    app.dispose();
+  } finally {
+    viewport.restore();
+  }
+});
+
+it("transfers the visible paragraph between scrollers unless the editor has focus", async () => {
+  const viewport = mockWidth(1440);
+  try {
+    const { app } = await mountWorkspace();
+    const paragraph = await screen.findByText("Sum two numbers");
+    const pane = paragraph.closest('[role="tabpanel"]')?.firstElementChild;
+    if (!(pane instanceof HTMLElement)) {
+      throw new TypeError("Missing statement");
+    }
+    const isDesktop = () =>
+      screen.queryByRole("separator", { name: "Изменить ширину условия" }) !== null;
+    const scroll = vi.fn();
+    vi.stubGlobal("scrollBy", scroll);
+    const scrollPane = vi.fn();
+    pane.scrollBy = scrollPane;
+    pane.scrollTop = 500;
+    vi.spyOn(pane, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 100 : -500, 300, 1200),
+    );
+    vi.spyOn(paragraph, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 90 : 240, 300, 50),
+    );
+    viewport.resize(390);
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 250);
+    pane.scrollTop = 0;
+    vi.spyOn(paragraph, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 590 : -10, 300, 50),
+    );
+    viewport.resize(1440);
+    expect(scrollPane).toHaveBeenCalledExactlyOnceWith(0, 500);
+    pane.scrollTop = 500;
+    vi.spyOn(paragraph, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, isDesktop() ? 90 : 240, 300, 50),
+    );
+    for (const control of ["Отправить", "Добавить тест"]) {
+      scroll.mockClear();
+      screen.getByRole("button", { name: control }).focus();
+      viewport.resize(390);
+      expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 250);
+      expect(screen.getByRole("button", { name: control })).toHaveFocus();
+      viewport.resize(1440);
+    }
+    scroll.mockClear();
+    const editor = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Редактор кода" });
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+    viewport.resize(390);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(editor).toHaveFocus();
+    expect(editor.selectionStart).toBe(editor.value.length);
+    app.dispose();
+  } finally {
+    viewport.restore();
+    vi.restoreAllMocks();
   }
 });

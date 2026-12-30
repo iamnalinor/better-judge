@@ -12,3 +12,4 @@ export {
   type HseAdapterOptions,
 } from "./hse/hse-adapter.ts";
 export type { AdapterLogger, DescribeError, ErrorDescription } from "./hse/page-diagnostic.ts";
+export { shortNamesAdapter } from "./short-names.ts";

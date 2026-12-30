@@ -5,7 +5,12 @@ import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.ts
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { buttonClassName, RetryButton } from "../../kit/primitives/button.tsx";
 import { contestHref } from "../../router/paths.ts";
-import { describeUiError, type ErrorCopy, errorPanelSummary } from "../parts/error-view.ts";
+import {
+  describeUiError,
+  type ErrorCopy,
+  errorPanelSummary,
+  withCopyableMessage,
+} from "../parts/error-view.ts";
 
 export const AccountDestination = ({
   contestId,
@@ -42,7 +47,7 @@ export const AccountDestination = ({
         }
       } catch (error) {
         if (isCurrent) {
-          setFailure(describeUiError(error));
+          setFailure(withCopyableMessage(describeUiError(error)));
         }
       }
     };

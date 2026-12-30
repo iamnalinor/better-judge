@@ -13,12 +13,14 @@ import {
   problemId,
   runId,
   type Runner,
+  type RunReport,
 } from "@better-judge/contract";
 
 import {
   buildDraftKey,
   loadProblemDraft,
   saveProblemDraft,
+  starterTemplate,
 } from "../src/screens/workspace/drafts.ts";
 import {
   detectLanguageFamily,
@@ -26,6 +28,11 @@ import {
 } from "../src/screens/workspace/language-detect.ts";
 import { createMockSession, TEST_CONTEST_REF, TEST_USER } from "./support/mock-provider.ts";
 import { mountWorkspace, problem, trackStatementScroll } from "./support/submission-workspace.tsx";
+
+// Keep the editable textarea in jsdom. Monaco requires browser canvas and clipboard APIs.
+vi.mock("../src/editor/monaco-loader.ts", () => ({
+  loadMonaco: () => Promise.withResolvers<never>().promise,
+}));
 
 const GCC: Language = {
   id: languageId("2"),
@@ -337,7 +344,10 @@ describe("a file uploaded before the language list", () => {
         // Expected rejection while testing read failure recovery.
       }
     });
-    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert).not.toHaveBeenCalled();
+    expect(page.notes()).toEqual([
+      "Не удалось прочитать файл broken.py. NotReadableError: I/O error",
+    ]);
     expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
     page.close();
   });
@@ -376,6 +386,11 @@ describe("a file uploaded before the language list", () => {
     await page.user.upload(await screen.findByLabelText("Загрузить файл"), file);
     await page.deliverLanguages();
 
+    const notice = "Файл не вставлен: вы начали менять код";
+    fireEvent.change(screen.getByRole("textbox", { name: "Редактор кода" }), {
+      target: { value: "int" },
+    });
+    expect(page.notes()).toEqual([notice]);
     const typed = "int main(void) { return 42; }\n";
     fireEvent.change(screen.getByRole("textbox", { name: "Редактор кода" }), {
       target: { value: typed },
@@ -388,7 +403,7 @@ describe("a file uploaded before the language list", () => {
     });
     expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(typed);
     expect(languageButton()).toHaveAccessibleName("Язык: GNU C");
-    expect(page.notes()).toEqual([]);
+    expect(page.notes()).toEqual([notice]);
     page.close();
   });
 
@@ -594,6 +609,53 @@ it("switches the language at once when the list is already here", async () => {
   page.close();
 });
 
+const switched = "Язык переключён на Python 3";
+it.each([
+  { state: "running", aborted: true, notes: [`${switched}. Запуск остановлен`] },
+  { state: "finished", aborted: false, notes: [switched] },
+  { state: "stopped", aborted: true, notes: [switched] },
+  { state: "same language", aborted: false, notes: [] },
+])(
+  "reports an upload cancellation only when the file stops a run ($state)",
+  async ({ state, aborted, notes }) => {
+    const job = Promise.withResolvers<RunReport>();
+    const run = vi.fn<Runner["run"]>(() => job.promise);
+    const page = await openSlowWorkspace({
+      languages: [GPP, PYTHON3],
+      runner: { families: ["cpp", "python"], run },
+    });
+    await page.deliverLanguages();
+    await page.user.click(screen.getByRole("button", { name: "Добавить тест" }));
+    await page.user.click(screen.getByRole("button", { name: "Запустить" }));
+    const signal = run.mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(false);
+    const isSame = state === "same language";
+    const file = new File([], isSame ? "answer.cpp" : "answer.py");
+    const reading = Promise.withResolvers<string>();
+    vi.spyOn(file, "text").mockReturnValue(reading.promise);
+    await page.user.upload(screen.getByLabelText("Загрузить файл"), file);
+    expect(page.notes()).toEqual([]);
+    if (state === "finished") {
+      await act(async () => {
+        job.resolve({ kind: "executed", approximate: false, tests: [] });
+        await job.promise;
+      });
+    } else if (state === "stopped") {
+      await page.user.click(screen.getByRole("button", { name: "Остановить" }));
+    }
+    const source = isSame ? CPP : PYTHON;
+    await act(async () => {
+      reading.resolve(source);
+      await reading.promise;
+    });
+    expect(signal?.aborted).toBe(aborted);
+    expect(page.notes()).toEqual(notes);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(source);
+    expect(languageButton()).toHaveAccessibleName(isSame ? "Язык: GNU C++" : "Язык: Python 3");
+    page.close();
+  },
+);
+
 it("advertises all detectable file extensions in the upload file filter", async () => {
   const page = await openSlowWorkspace();
   const input = await screen.findByLabelText("Загрузить файл");
@@ -649,4 +711,98 @@ describe("detectLanguageFamily and resolveUploadLanguage", () => {
     });
     expect(resolveUploadLanguage(LANGUAGES, GCC, null)).toEqual({ kind: "none" });
   });
+});
+
+it.each(["file", "typing"])(
+  "keeps a starter copied by %s after language changes and reload",
+  async (source) => {
+    const page = await openSlowWorkspace();
+    await page.deliverLanguages();
+    const code = starterTemplate(PYTHON3);
+    if (source === "file") {
+      await page.upload("solution.py", code);
+    } else {
+      fireEvent.change(screen.getByRole("textbox", { name: "Редактор кода" }), {
+        target: { value: code },
+      });
+    }
+    page.close();
+    const reopened = await openSlowWorkspace();
+    await reopened.deliverLanguages();
+    await reopened.pickLanguage(/GNU C\+\+/u);
+    expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(code);
+    reopened.close();
+  },
+);
+
+it("changes an untouched automatic starter even after reload", async () => {
+  const page = await openSlowWorkspace();
+  await page.deliverLanguages();
+  await page.pickLanguage(/GNU C\+\+/u);
+  page.close();
+  const reopened = await openSlowWorkspace();
+  await reopened.deliverLanguages();
+  await reopened.pickLanguage(/Python 3/u);
+  expect(screen.getByRole("textbox", { name: "Редактор кода" })).toHaveValue(
+    starterTemplate(PYTHON3),
+  );
+  reopened.close();
+});
+
+it("warns without blocking submission when an uploaded file uses an unavailable language", async () => {
+  const immediate = await openSlowWorkspace({ languages: [GPP] });
+  await immediate.deliverLanguages();
+  await immediate.upload("solution.py", PYTHON);
+  expect(languageButton()).toHaveAccessibleName("Язык: GNU C++");
+  expect(immediate.notes()).toEqual(["Python недоступен в этой задаче. Выбран GNU C++"]);
+  expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+  await immediate.send();
+  expect(immediate.submit).toHaveBeenCalledExactlyOnceWith(
+    { problemId: first.id, languageId: "3", source: PYTHON },
+    undefined,
+  );
+  immediate.close();
+
+  const delayed = await openSlowWorkspace({ languages: [GPP] });
+  await delayed.upload("solution.py", PYTHON);
+  await delayed.deliverLanguages();
+  expect(languageButton()).toHaveAccessibleName("Язык: GNU C++");
+  expect(delayed.notes()).toEqual(["Python недоступен в этой задаче. Выбран GNU C++"]);
+  expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+  delayed.close();
+});
+
+it("reports when a manual language switch stops an active run and stays quiet otherwise", async () => {
+  const job = Promise.withResolvers<RunReport>();
+  const run = vi.fn<Runner["run"]>(() => job.promise);
+  const page = await openSlowWorkspace({
+    languages: [GPP, PYTHON3],
+    runner: { families: ["cpp", "python"], run },
+  });
+  await page.deliverLanguages();
+  await page.user.click(screen.getByRole("button", { name: "Добавить тест" }));
+  await page.user.click(screen.getByRole("button", { name: "Запустить" }));
+  const firstSignal = run.mock.calls[0]?.[1];
+  expect(firstSignal?.aborted).toBe(false);
+
+  await page.pickLanguage(/GNU C\+\+/u);
+  expect(firstSignal?.aborted).toBe(false);
+  expect(page.notes()).toEqual([]);
+
+  await page.pickLanguage(/Python 3/u);
+  expect(firstSignal?.aborted).toBe(true);
+  expect(page.notes()).toEqual(["Запуск остановлен"]);
+
+  await page.pickLanguage(/GNU C\+\+/u);
+  expect(page.notes()).toEqual(["Запуск остановлен"]);
+  page.close();
+});
+
+it("migrates only unversioned drafts with the old Python starter", () => {
+  const code = "def main():\n    \n\n\nmain()\n";
+  const key = buildDraftKey(TEST_CONTEST_REF, first.id, TEST_USER.id);
+  localStorage.setItem(key, JSON.stringify({ code }));
+  expect(loadProblemDraft(key)?.code).toBe(starterTemplate(PYTHON3));
+  saveProblemDraft(key, { code });
+  expect(loadProblemDraft(key)?.code).toBe(code);
 });

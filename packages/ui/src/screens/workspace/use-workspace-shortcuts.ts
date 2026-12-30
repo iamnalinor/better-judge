@@ -17,7 +17,13 @@ const pickAction = (
   event: KeyboardEvent,
   { onAddTest, onRun, onSubmit }: WorkspaceShortcutActions,
 ): (() => void) | undefined => {
-  if (event.code === "KeyN" && event.ctrlKey && (IS_MAC || event.altKey)) {
+  if (
+    event.code === "KeyN" &&
+    event.ctrlKey &&
+    !event.shiftKey &&
+    !event.metaKey &&
+    event.altKey === !IS_MAC
+  ) {
     return onAddTest;
   }
   if (hasMod(event) && !event.altKey && event.key === "Enter") {

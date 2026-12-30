@@ -37,6 +37,7 @@ export type WorkspaceStatementPaneProps = {
   readonly problemDetails?: ProblemDetails | undefined;
   readonly statement?: Statement | undefined;
   readonly isStatementPending: boolean;
+  readonly statusFailure?: ReactNode;
   readonly problemError: Error | null;
   readonly onRetryProblem: () => unknown;
   readonly statementError: unknown;
@@ -165,7 +166,7 @@ const StatementDescriptionTab = ({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto p-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto p-5" data-bj-reading="">
       <ProblemHeading summary={problemSummary} />
       <ProblemMetaRow phase={phase} problemDetails={problemDetails} />
       {hasDeadlines && problemSummary !== undefined && (
@@ -243,6 +244,7 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
   return (
     <article
       className="flex min-h-0 flex-none scroll-mt-28 flex-col overflow-hidden rounded-lg border border-rule bg-card"
+      data-bj-no-heading={props.leftTab === "subs" ? "" : undefined}
       data-bj-statement=""
       style={props.width === undefined ? undefined : { width: props.width }}
     >
@@ -265,6 +267,7 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
         ]}
         value={props.leftTab}
       />
+      {props.statusFailure}
       {props.problemError !== null && (
         <PaneQueryError
           context="Не удалось загрузить данные задачи"

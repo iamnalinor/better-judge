@@ -1,6 +1,6 @@
 import { browser } from "@wxt-dev/browser";
 
-import { createHseAdapter, type HseAdapter } from "@better-judge/adapters";
+import { createHseAdapter, type HseAdapter, shortNamesAdapter } from "@better-judge/adapters";
 import { type InstanceRef, withAdapters } from "@better-judge/contract";
 import { createEjudgeProvider } from "@better-judge/provider-ejudge";
 import { createRunner } from "@better-judge/runner";
@@ -58,6 +58,7 @@ export const createJudgeApp = (
           },
         }),
       },
+      shortNamesAdapter,
     ]),
     instance,
     runner,

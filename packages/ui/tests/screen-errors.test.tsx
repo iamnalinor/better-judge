@@ -351,7 +351,9 @@ describe("screen errors", () => {
       );
       const alert = screen.getByRole("alert");
       expect(alert).toHaveTextContent("Результат отправки неизвестен");
-      expect(alert).toHaveTextContent("Подтверждение от сервера не получено — посылка могла дойти");
+      expect(alert).toHaveTextContent(
+        "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
+      );
       expect(screen.getByRole("button", { name: "Проверить посылки" })).toBeVisible();
       expect(screen.queryByRole("button", { name: /Повторить/u })).toBeNull();
       expect(alert.querySelector("code")).toBeNull();
@@ -454,6 +456,22 @@ describe("screen errors", () => {
     expect(screen.queryByRole("button", { name: "Проверить посылки" })).toBeNull();
   });
 
+  it("copies the message of a refused submission when it has no technical line", async () => {
+    const user = userEvent.setup();
+    const userMessage = "Индивидуальный доступ приостановлен";
+    const error = providerError({ kind: "forbidden", retryable: false }, null, { userMessage });
+    render(
+      <SubmitErrorBanner
+        error={describeUiError(error)}
+        onCheckRuns={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText(userMessage)).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(userMessage);
+  });
+
   it("falls back to the error kind without a user message", () => {
     const error = providerError({ kind: "contestNotRunning", retryable: false }, null, {
       reason: "CONTEST_STATE",
@@ -504,4 +522,84 @@ describe("screen errors", () => {
       describeUiError(providerError({ kind: "invalidCredentials", retryable: false }, null)).title,
     ).toBe("Не удалось войти");
   });
+
+  it("keeps structured judge codes when httpStatus and requestDiagnostic are both present", async () => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "forbidden", retryable: false }, null, {
+      httpStatus: 403,
+      code: "ERR_PERMISSION_DENIED",
+      reason: "ERR_PERMISSION_DENIED",
+      requestDiagnostic: { operation: "login-json", resource: "/a", status: 403 },
+      uiDiagnostic: "Upstream rejected on /a by login-json",
+    });
+    render(<PageQueryError error={error} onRetry={vi.fn()} />);
+    const line = "HTTP 403 on /a by login-json, ERR_PERMISSION_DENIED, Upstream rejected";
+    expect(screen.getByText(line)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(line);
+  });
+
+  it.each(["SID=demo", " ".repeat(3)])(
+    "falls back to copying the readable reason when uiDiagnostic redacts to blank (%j)",
+    async (uiDiagnostic) => {
+      const user = userEvent.setup();
+      const error = providerError({ kind: "forbidden", retryable: false }, null, {
+        userMessage: "Доступ приостановлен.",
+        uiDiagnostic,
+      });
+      render(<PageQueryError error={error} onRetry={vi.fn()} />);
+      const expected = "Доступ приостановлен";
+      expect(screen.getByRole("alert").querySelector("code")?.textContent).toBe(expected);
+      await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+      expect(await navigator.clipboard.readText()).toBe(expected);
+    },
+  );
 });
+
+it.each([
+  { userMessage: "Индивидуальный доступ приостановлен", reason: undefined, code: undefined },
+  { userMessage: "Сайт не выдал разрешения", reason: undefined, code: "host_permission" },
+  {
+    userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge",
+    reason: "PASSWORD_CHANGE_REQUIRED",
+    code: undefined,
+  },
+])(
+  "preserves the concrete refusal and copies its diagnostic once ($userMessage)",
+  async ({ userMessage, reason, code }) => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "forbidden", retryable: false }, null, {
+      userMessage: `${userMessage}., SID=demo`,
+      ...(code !== undefined && { code }),
+      ...(reason !== undefined && { reason }),
+    });
+    render(<PageQueryError error={error} onRetry={vi.fn()} />);
+    expect(screen.getAllByText(userMessage)).toHaveLength(1);
+    const diagnostic = screen.getByRole("alert").querySelector("code")?.textContent;
+    expect(diagnostic).toBe(reason ?? userMessage);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("demo");
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(diagnostic);
+  },
+);
+
+it.each([
+  ["Upstream rejected on /a by login-json", "ERR_PERMISSION_DENIED, Upstream rejected"],
+  ["HTTP 403 on /a by login-json", "ERR_PERMISSION_DENIED"],
+  ["OTHER_ERR_PERMISSION_DENIED", "ERR_PERMISSION_DENIED, OTHER_ERR_PERMISSION_DENIED"],
+])(
+  "assembles one complete diagnostic even with a matching suffix (%s)",
+  async (uiDiagnostic, specifics) => {
+    const user = userEvent.setup();
+    const error = providerError({ kind: "forbidden", retryable: false }, null, {
+      reason: "ERR_PERMISSION_DENIED",
+      requestDiagnostic: { operation: "login-json", resource: "/a", status: 403 },
+      uiDiagnostic,
+    });
+    render(<PageQueryError error={error} onRetry={vi.fn()} />);
+    const line = `HTTP 403 on /a by login-json, ${specifics}`;
+    expect(screen.getByText(line)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
+    expect(await navigator.clipboard.readText()).toBe(line);
+  },
+);

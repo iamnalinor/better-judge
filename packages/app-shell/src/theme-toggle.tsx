@@ -100,52 +100,47 @@ const playReveal = async (
   }
 };
 
-/** While the snapshot lies over the page, a click on the button lands on the root: hand it over. */
-const passClicksTo = (button: HTMLElement): (() => void) => {
-  const root = document.documentElement;
-  const onClick = ({ clientX, clientY, target }: MouseEvent): void => {
-    const { bottom, left, right, top } = button.getBoundingClientRect();
-    const isInside = clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
-    if (target === root && isInside) {
-      button.click();
-    }
-  };
-  root.addEventListener("click", onClick);
+// A reveal belongs to the document. Its snapshot can outlive the button that started it.
+const buttons = new Set<HTMLElement>();
+const trackButton = (button: HTMLElement | null) => {
+  if (button === null) {
+    return;
+  }
+  buttons.add(button);
   return () => {
-    root.removeEventListener("click", onClick);
+    buttons.delete(button);
   };
 };
 
-// A reveal belongs to the document, even when navigation swaps the header during the snapshot.
-type Reveal = {
-  readonly button: HTMLElement;
-  readonly stopPassing: () => void;
-  readonly transition: ViewTransition;
+const passClick = ({ clientX, clientY, target }: MouseEvent): void => {
+  if (target !== document.documentElement) {
+    return;
+  }
+  for (const button of buttons) {
+    const { bottom, left, right, top } = button.getBoundingClientRect();
+    if (clientX >= left && clientX < right && clientY >= top && clientY < bottom) {
+      button.click();
+      return;
+    }
+  }
 };
 
-const state: { running?: Reveal; lastClickAt: number; chosen: Theme } = {
+const state: { running?: ViewTransition; lastClickAt: number; chosen: Theme } = {
   lastClickAt: -Infinity,
   chosen: "light",
 };
 
-const trackButton = (button: HTMLElement | null) => () => {
-  const { running } = state;
-  if (running !== undefined && Object.is(running.button, button)) {
-    running.stopPassing();
-  }
-};
-
 const animateSwitch = async (transition: ViewTransition, button: HTMLElement): Promise<void> => {
-  const current = { button, transition, stopPassing: passClicksTo(button) };
-  state.running = current;
-  await playReveal(transition, centerOf(button), state.chosen === "dark");
-  current.stopPassing();
-  if (state.running !== current) {
-    return;
+  const root = document.documentElement;
+  state.running = transition;
+  root.addEventListener("click", passClick);
+  try {
+    await playReveal(transition, centerOf(button), state.chosen === "dark");
+  } finally {
+    root.removeEventListener("click", passClick);
+    delete state.running;
+    delete root.dataset["themeReveal"];
   }
-
-  delete state.running;
-  delete document.documentElement.dataset["themeReveal"];
 };
 
 /** A click during a reveal cuts it short. A click soon after another plays none. */
@@ -155,8 +150,10 @@ const switchTheme = async (button: HTMLElement): Promise<void> => {
   state.lastClickAt = now;
   const { running } = state;
   state.chosen = opposite(running === undefined ? read() : state.chosen);
-  running?.stopPassing();
-  running?.transition.skipTransition();
+  if (running !== undefined) {
+    document.documentElement.removeEventListener("click", passClick);
+    running.skipTransition();
+  }
   // The snapshot callback can arrive after a second click. Apply the latest choice.
   const update = (): void => {
     apply(state.chosen);

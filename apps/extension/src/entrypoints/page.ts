@@ -13,6 +13,7 @@ import {
   beginOpening,
   createReturnUrl,
   handleTabMessage,
+  offerAfterTimeout,
   offerApp,
   replaceWithApp,
   watchBanner,
@@ -33,12 +34,17 @@ const untilParsed = async (): Promise<void> => {
 // A late injection installs the listener for the popup. It must not navigate away from its target.
 type InitialView = "existing" | View;
 
-const isAppWanted = async (view: InitialView): Promise<boolean> => {
-  if (view === "sign-in") {
+const isAppWanted = async (view: InitialView): Promise<boolean | undefined> => {
+  if (view !== "sign-in") {
+    return view === "app";
+  }
+  try {
     const patterns = await readAutoOpen(browser);
     return patterns.includes(hostPattern(location));
+  } catch (error) {
+    void reportStartupError("storage.local.get(auto-open)", error);
+    return undefined;
   }
-  return view === "app";
 };
 
 /** A page after sign-in opens only where the user has already chosen Better Judge. */
@@ -76,6 +82,7 @@ const addressFor = (view: InitialView) =>
 
 type ShowOptions = {
   readonly cover: PageCover | undefined;
+  readonly isTimedOut: boolean;
   readonly isWanted: boolean;
   readonly onAbort: (() => void) | undefined;
 };
@@ -91,9 +98,12 @@ const detachAbort = (cover: PageCover | undefined, onAbort: (() => void) | undef
 
 const show = async (
   view: InitialView,
-  { cover, isWanted, onAbort }: ShowOptions,
+  { cover, isTimedOut, isWanted, onAbort }: ShowOptions,
 ): Promise<void> => {
-  const isTimedOut = isWanted && cover?.signal.aborted === true;
+  if (isTimedOut && cover !== undefined && hasJudgeMarkup(document)) {
+    await offerAfterTimeout(cover);
+    return;
+  }
   const address = resolveAddress(view);
   if (address === undefined) {
     clearReturnMark(new URL(location.href));
@@ -106,6 +116,29 @@ const show = async (
   }
   cover?.restore();
   await showSite(address, view, isTimedOut);
+};
+
+const waitUntilAborted = (signal: AbortSignal): Promise<"aborted"> =>
+  signal.aborted
+    ? Promise.resolve("aborted")
+    : new Promise((resolve) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            resolve("aborted");
+          },
+          { once: true },
+        );
+      });
+
+const readWanted = async (
+  view: InitialView,
+  cover: PageCover | undefined,
+): Promise<"aborted" | boolean> => {
+  const isWanted = async (): Promise<boolean> => (await isAppWanted(view)) === true;
+  return cover === undefined
+    ? await isWanted()
+    : await Promise.race([isWanted(), waitUntilAborted(cover.signal)]);
 };
 
 const recoverBeforeMount = (view: InitialView): void => {
@@ -136,15 +169,6 @@ const startCover = (
   return { cover, onAbort };
 };
 
-const shouldWantApp = async (view: InitialView): Promise<boolean> => {
-  try {
-    return await isAppWanted(view);
-  } catch (error) {
-    void reportStartupError("page.js", error);
-    return false;
-  }
-};
-
 const cancelCover = (cover: PageCover | undefined, onAbort: (() => void) | undefined): void => {
   if (onAbort !== undefined) {
     cover?.signal.removeEventListener("abort", onAbort);
@@ -154,14 +178,17 @@ const cancelCover = (cover: PageCover | undefined, onAbort: (() => void) | undef
 
 const run = async (view: InitialView): Promise<void> => {
   const { cover, onAbort } = startCover(view);
+  const parsed = untilParsed();
   try {
-    const isWanted = await shouldWantApp(view);
-    if (!isWanted) {
+    const wanted = await readWanted(view, cover);
+    if (wanted === false) {
       cancelCover(cover, onAbort);
     }
-    await untilParsed();
+    await parsed;
     if (!isReplaced()) {
-      await show(view, { cover, isWanted, onAbort });
+      const isWanted = wanted === true;
+      const isTimedOut = wanted === "aborted" || (isWanted && cover?.signal.aborted === true);
+      await show(view, { cover, isTimedOut, isWanted, onAbort });
     }
   } catch (error) {
     void reportStartupError("page.js", error);

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { showBanner } from "../src/page/banner.ts";
 import { coverPage, uncoverPage } from "../src/page/page-cover.ts";
 import { replacePage } from "../src/page/replace-page.ts";
-import { APP_STATE } from "../src/page/view.ts";
+import { APP_STATE, chooseView } from "../src/page/view.ts";
 import { captureMessages } from "./support/trusted-messages.ts";
 
 const original = "/cgi-bin/new-client?SID=test-session#rules";
@@ -69,6 +69,23 @@ test("opening the catalog removes the site query even before the first router wr
   leave();
   expectOriginal();
 });
+
+test.each(["", ".cgi"])(
+  "registration uses the participant path for reload and sharing (%s)",
+  (suffix) => {
+    const registration = `/cgi-bin/new-register${suffix}`;
+    history.replaceState(null, "", `${registration}?contest_id=7`);
+    const { send, leave } = open();
+    send(ready);
+    send(route(false));
+    const { href } = location;
+    expect(href).toBe(`${location.origin}/cgi-bin/new-client${suffix}#/contests/7`);
+    expect(chooseView({ history, href, memory: sessionStorage })).toBe("app");
+    expect(chooseView({ history: { state: null }, href, memory: sessionStorage })).toBe("sign-in");
+    leave();
+    expect(location.pathname).toBe(registration);
+  },
+);
 
 test("the deadline includes time before parsing and ignores late ready and return", () => {
   const { leave, send, onReturn } = open(9900);
@@ -163,6 +180,7 @@ test("removed banners no longer measure the form on resize", async () => {
   document.body.innerHTML = '<form><input type="password"></form>';
   const schedule = vi.spyOn(globalThis, "requestAnimationFrame");
   const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+  const on = vi.spyOn(globalThis, "addEventListener");
   const off = vi.spyOn(globalThis, "removeEventListener");
   showBanner(document, sessionStorage, () => undefined);
   showBanner(document, sessionStorage, () => undefined);
@@ -172,7 +190,9 @@ test("removed banners no longer measure the form on resize", async () => {
   document.querySelector("better-judge-banner")?.remove();
   await Promise.resolve();
   expect(cancel).toHaveBeenCalledWith(frame);
-  expect(off).toHaveBeenCalledWith("resize", expect.any(Function));
+  const resize = on.mock.calls.findLast(([type]) => type === "resize")?.[1];
+  expect(resize).toBeTypeOf("function");
+  expect(off).toHaveBeenCalledWith("resize", resize);
   schedule.mockClear();
   globalThis.dispatchEvent(new Event("resize"));
   vi.advanceTimersByTime(20);

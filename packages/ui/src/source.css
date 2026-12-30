@@ -819,6 +819,11 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
     }
   }
 
+  /* The browser would take 700, which looks too heavy next to the text. */
+  [data-bj-statement] :is(b, strong) {
+    font-weight: 600;
+  }
+
   /* A regular face with a fixed shear, independent of the host font's italic faces. */
   [data-bj-statement] :is(i, em, var) .bj-statement-italic-word {
     display: inline-block;

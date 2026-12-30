@@ -117,6 +117,7 @@ const LocalRunButton = ({
       aria-busy={isWaiting}
       aria-label={label}
       className={`bj-press flex flex-none items-center gap-1.5 rounded-md border border-rule bg-card px-2.5 whitespace-nowrap hover:bg-wash ${embedded ? "h-11 min-w-11 justify-center text-subhead sm:px-3.5" : "h-8 text-footnote @min-[440px]:px-3"}`}
+      data-bj-control="run"
       disabled={isWaiting}
       onClick={isStop ? onStop : onRun}
       title={isStop ? label : keysText(SHORTCUTS.run)}

@@ -5,7 +5,7 @@ import { Button } from "../../kit/primitives/button.tsx";
 import { Check, Spinner, Upload } from "../../kit/primitives/icons.tsx";
 import { keysText, SHORTCUTS } from "../../kit/primitives/kbd.tsx";
 import { CopyIcon } from "../parts/copy-icon.tsx";
-import { type ErrorCopy, errorPanelSummary } from "../parts/error-view.ts";
+import { type ErrorCopy, errorPanelSummary, withCopyableMessage } from "../parts/error-view.ts";
 
 export type SubmitNoticeProps = {
   readonly error: ErrorCopy | null;
@@ -15,14 +15,15 @@ export type SubmitNoticeProps = {
 
 /** Displays submit errors, with a dedicated no-retry recovery banner for submitOutcomeUnknown. */
 export const SubmitErrorBanner = ({
-  error: copy,
+  error,
   onCheckRuns,
   onDismiss,
 }: SubmitNoticeProps): JSX.Element | null => {
   const errorRef = useRef<HTMLElement>(null);
-  if (copy === null) {
+  if (error === null) {
     return null;
   }
+  const copy = withCopyableMessage(error);
   const isOutcomeUnknown = copy.kind === "submitOutcomeUnknown";
   // For a lost receipt this line is always the same request and a server failure. It says nothing new.
   const diagnostic = isOutcomeUnknown ? "" : errorPanelSummary(copy);
@@ -107,6 +108,7 @@ export const SubmitButtonGroup = ({
     <Tip className="inline-flex flex-none" inDock={tall} label={closedTip}>
       <button
         className={`bj-press hit-44 relative flex items-center gap-1.5 rounded-md border-0 px-3 ${tall ? "min-h-11 text-subhead" : "h-8 text-footnote"} font-semibold whitespace-nowrap ${canSubmit || justSent ? "bg-ink text-paper not-disabled:hover:bg-ink-hover" : "bg-wash text-muted"}`}
+        data-bj-control="submit"
         disabled={!canSubmit}
         onClick={onSubmit}
         title={closedTip === null ? keysText(SHORTCUTS.submit) : undefined}

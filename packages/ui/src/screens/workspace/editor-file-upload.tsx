@@ -8,7 +8,12 @@ import {
   useState,
 } from "react";
 
-import { type Language, type LanguageId, redactDiagnosticSecrets } from "@better-judge/contract";
+import {
+  type Language,
+  type LanguageFamily,
+  type LanguageId,
+  redactDiagnosticSecrets,
+} from "@better-judge/contract";
 
 import type { UploadDraftUpdate } from "./drafts.ts";
 
@@ -22,10 +27,35 @@ import {
   type UploadLanguageMatch,
 } from "./language-detect.ts";
 
-const useLanguageSwitchNote = (): ((language: Language) => void) => {
+const FAMILY_LABELS: Readonly<Record<LanguageFamily, string>> = {
+  c: "C",
+  cpp: "C++",
+  python: "Python",
+};
+
+type UploadNotes = {
+  readonly noteSwitch: (language: Language, wasStopped: boolean) => void;
+  readonly noteUnavailable: (family: LanguageFamily, selected: Language | undefined) => void;
+};
+
+const useUploadNotes = (): UploadNotes => {
   const { toasts } = useContestApp();
-  return (language) => {
-    toasts.push({ title: `Язык переключён на ${formatLangDisplay(language).label}` });
+  return {
+    noteSwitch: (language, wasStopped) => {
+      const suffix = wasStopped ? ". Запуск остановлен" : "";
+      toasts.push({
+        shouldWrapTitle: true,
+        title: `Язык переключён на ${formatLangDisplay(language).label}${suffix}`,
+      });
+    },
+    noteUnavailable: (family, selected) => {
+      const current = selected === undefined ? "" : `. Выбран ${formatLangDisplay(selected).label}`;
+      toasts.push({
+        shouldWrapTitle: true,
+        tone: "warning",
+        title: `${FAMILY_LABELS[family]} недоступен в этой задаче${current}`,
+      });
+    },
   };
 };
 
@@ -37,12 +67,16 @@ export const useSettledUpload = ({
   draftKey,
   match,
   onSettle,
+  selectedLanguage,
+  uploadedFamily,
 }: {
   readonly draftKey: string;
   readonly match: undefined | UploadLanguageMatch;
   readonly onSettle: (id: LanguageId | undefined) => void;
+  readonly selectedLanguage: Language | undefined;
+  readonly uploadedFamily: LanguageFamily | undefined;
 }): void => {
-  const noteSwitch = useLanguageSwitchNote();
+  const { noteSwitch, noteUnavailable } = useUploadNotes();
   const settle = useEffectEvent(() => {
     if (match === undefined) {
       return;
@@ -51,7 +85,9 @@ export const useSettledUpload = ({
       match.kind === "matched" || match.kind === "switched" ? match.language.id : undefined;
     onSettle(id);
     if (match.kind === "switched") {
-      noteSwitch(match.language);
+      noteSwitch(match.language, false);
+    } else if (uploadedFamily !== undefined && match.kind === "unavailable") {
+      noteUnavailable(uploadedFamily, selectedLanguage);
     }
   });
   const isReady = match !== undefined;
@@ -66,15 +102,14 @@ const fileReadReason = (error: unknown): string => {
   if (error instanceof DOMException || error instanceof Error) {
     return [error.name, error.message].filter(Boolean).join(": ");
   }
-  return typeof error === "string" && error !== "" ? error : "Браузер не сообщил причину";
+  return typeof error === "string" ? error : "";
 };
 
-const reportReadFailure = (fileName: string, error: unknown): void => {
-  globalThis.alert(
-    redactDiagnosticSecrets(
-      `Не удалось прочитать файл ${JSON.stringify(fileName)}. ${fileReadReason(error)}`,
-    ),
-  );
+const readFailureTitle = (fileName: string, error: unknown): string => {
+  const name = redactDiagnosticSecrets(fileName);
+  const reason = redactDiagnosticSecrets(fileReadReason(error));
+  const detail = reason.trim() === "" ? "Браузер не сообщил причину" : reason;
+  return `Не удалось прочитать файл ${name}. ${detail}`;
 };
 
 type PendingRead = {
@@ -83,11 +118,41 @@ type PendingRead = {
   readonly manualLanguageChosen: boolean;
 };
 
-type UploadContext = {
+type UploadContext = UploadNotes & {
   readonly availableLanguages: readonly Language[];
-  readonly noteSwitch: (language: Language) => void;
+  readonly stopRun: () => boolean;
   readonly onApplyUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
   readonly selectedLanguage: Language | undefined;
+};
+
+const applyMatchedUpload = (
+  context: UploadContext,
+  {
+    content,
+    draftKey,
+    family,
+  }: {
+    readonly content: string;
+    readonly draftKey: string;
+    readonly family: LanguageFamily | null;
+  },
+): void => {
+  const { availableLanguages, noteSwitch, noteUnavailable, onApplyUpload, selectedLanguage } =
+    context;
+  const match = resolveUploadLanguage(availableLanguages, selectedLanguage, family);
+  if (match.kind === "switched") {
+    const wasStopped = context.stopRun();
+    onApplyUpload(draftKey, { code: content, languageId: match.language.id });
+    noteSwitch(match.language, wasStopped);
+    return;
+  }
+  onApplyUpload(draftKey, {
+    code: content,
+    ...(match.kind === "matched" && { languageId: match.language.id }),
+  });
+  if (family !== null && match.kind === "unavailable") {
+    noteUnavailable(family, selectedLanguage);
+  }
 };
 
 const applyUploadedContent = (
@@ -95,7 +160,7 @@ const applyUploadedContent = (
   file: { readonly content: string; readonly name: string },
   read: PendingRead,
 ): void => {
-  const { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage } = context;
+  const { availableLanguages, onApplyUpload } = context;
   if (read.manualLanguageChosen) {
     onApplyUpload(read.draftKey, { code: file.content });
     return;
@@ -108,16 +173,7 @@ const applyUploadedContent = (
     });
     return;
   }
-  const match = resolveUploadLanguage(availableLanguages, selectedLanguage, family);
-  if (match.kind === "switched") {
-    onApplyUpload(read.draftKey, { code: file.content, languageId: match.language.id });
-    noteSwitch(match.language);
-    return;
-  }
-  onApplyUpload(read.draftKey, {
-    code: file.content,
-    ...(match.kind === "matched" && { languageId: match.language.id }),
-  });
+  applyMatchedUpload(context, { content: file.content, draftKey: read.draftKey, family });
 };
 
 type FileReadResult =
@@ -145,21 +201,17 @@ Owns the async file-read lifecycle for one problem draft: blocks stale completio
 switches, preserves manual language picks made mid-read, and drops the read if the user starts typing.
 */
 export const useFileUpload = ({
-  availableLanguages,
   draftKey,
-  onApplyUpload,
-  selectedLanguage,
-}: {
-  readonly availableLanguages: readonly Language[];
+  ...options
+}: Omit<UploadContext, keyof UploadNotes> & {
   readonly draftKey: string;
-  readonly onApplyUpload: (targetKey: string, upload: UploadDraftUpdate) => void;
-  readonly selectedLanguage: Language | undefined;
 }): FileUploadController => {
-  const noteSwitch = useLanguageSwitchNote();
+  const { toasts } = useContestApp();
+  const notes = useUploadNotes();
   const [pendingRead, setPendingRead] = useState<null | PendingRead>(null);
   const activeReadRef = useRef<null | PendingRead>(null);
   const nextIdRef = useRef(0);
-  const context = { availableLanguages, noteSwitch, onApplyUpload, selectedLanguage };
+  const context = { ...options, ...notes };
   const latestRef = useRef<UploadContext>(context);
 
   if (pendingRead !== null && pendingRead.draftKey !== draftKey) {
@@ -194,7 +246,12 @@ export const useFileUpload = ({
       return;
     }
     if (!result.ok) {
-      reportReadFailure(file.name, result.error);
+      // The reason is shown nowhere else, so it stays until the user closes it.
+      toasts.push({
+        shouldWrapTitle: true,
+        durationMs: 0,
+        title: readFailureTitle(file.name, result.error),
+      });
       return;
     }
     applyUploadedContent(latestRef.current, { content: result.content, name: file.name }, active);
@@ -208,6 +265,7 @@ export const useFileUpload = ({
       }
       activeReadRef.current = null;
       setPendingRead(null);
+      toasts.push({ shouldWrapTitle: true, title: "Файл не вставлен: вы начали менять код" });
     },
     markManualLanguage: () => {
       const active = activeReadRef.current;
@@ -255,6 +313,7 @@ export const EditorFileUpload = ({
         accept={UPLOAD_FILE_ACCEPT}
         aria-label="Загрузить файл"
         className="absolute size-px opacity-0"
+        data-bj-control="upload"
         onChange={handleFileChange}
         type="file"
       />

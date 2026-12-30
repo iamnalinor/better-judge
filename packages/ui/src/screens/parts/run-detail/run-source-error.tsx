@@ -4,7 +4,7 @@ import type { ProviderError } from "@better-judge/contract";
 
 import { ErrorPanel } from "../../../kit/feedback/error-panel.tsx";
 import { RetryButton } from "../../../kit/primitives/button.tsx";
-import { describeUiError, errorPanelSummary } from "../error-view.ts";
+import { describeUiError, errorPanelSummary, withCopyableMessage } from "../error-view.ts";
 
 export const RunSourceError = ({
   error,
@@ -15,7 +15,7 @@ export const RunSourceError = ({
   readonly isRetrying?: boolean;
   readonly onRetry: () => unknown;
 }): JSX.Element => {
-  const copy = describeUiError(error);
+  const copy = withCopyableMessage(describeUiError(error));
   return (
     <ErrorPanel
       actions={

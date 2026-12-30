@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { useEffect, useMemo, useState } from "react";
+import { type RefObject, useMemo, useRef } from "react";
 
 import {
   problemId as brandProblemId,
@@ -19,7 +19,9 @@ import {
   type UserIdentity,
 } from "@better-judge/contract";
 
-import { useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
+import type { WorkspaceRunControls } from "../../local-run/workspace-run-tabs.tsx";
+
+import { useContestApp, useSession, useSessionUser } from "../../app/contest-app-provider.tsx";
 import { useWorkspaceRunPolling } from "../parts/active-run.ts";
 import {
   useContestStatusQuery,
@@ -33,7 +35,6 @@ import { useNow } from "../parts/use-now.ts";
 import { variantProblems } from "../parts/variant-problems.ts";
 import {
   buildDraftKey,
-  isStarterTemplate,
   type ProblemDraft,
   starterTemplate,
   useProblemDraft,
@@ -43,6 +44,7 @@ import { useFileUpload, useSettledUpload } from "./editor-file-upload.tsx";
 import { resolveUploadLanguage } from "./language-detect.ts";
 import { type SidebarResults, useSidebarResults } from "./use-sidebar-results.ts";
 import { entryProblem } from "./workspace-entry.ts";
+import { useIsMediaMatch } from "./workspace-viewport.ts";
 
 export type WorkspaceModel = {
   readonly isDeferred: boolean;
@@ -60,6 +62,7 @@ export type WorkspaceModel = {
   readonly sidebar: SidebarResults;
   readonly problems: readonly ProblemSummary[];
   readonly isReadingFile: boolean;
+  readonly controlsRef: RefObject<null | WorkspaceRunControls>;
   readonly selectedLangId: LanguageId | undefined;
   readonly selectedLanguage: Language | undefined;
   readonly setCode: (code: string) => void;
@@ -70,26 +73,7 @@ export type WorkspaceModel = {
   readonly user: undefined | UserIdentity;
 };
 
-export const useIsWideViewport = (): boolean => {
-  const query = "(min-width: 1024px)";
-  const [isMatches, setIsMatches] = useState(
-    () => typeof globalThis.matchMedia !== "function" || globalThis.matchMedia(query).matches,
-  );
-  useEffect(() => {
-    if (typeof globalThis.matchMedia !== "function") {
-      return;
-    }
-    const mq = globalThis.matchMedia(query);
-    const onChange = (): void => {
-      setIsMatches(mq.matches);
-    };
-    mq.addEventListener("change", onChange);
-    return () => {
-      mq.removeEventListener("change", onChange);
-    };
-  }, []);
-  return isMatches;
-};
+export const useIsWideViewport = (): boolean => useIsMediaMatch("(min-width: 1024px)", true);
 
 const filterAllowedLanguages = (
   all: readonly Language[],
@@ -170,7 +154,10 @@ const useProblemWorkspaceData = ({
     problemQuery.data?.languages,
     draft,
   );
+  const { toasts } = useContestApp();
+  const controlsRef = useRef<WorkspaceRunControls>(null);
   const upload = useFileUpload({
+    stopRun: () => controlsRef.current?.stop() ?? false,
     availableLanguages: languages.availableLanguages,
     draftKey,
     onApplyUpload: replaceWithUpload,
@@ -180,6 +167,8 @@ const useProblemWorkspaceData = ({
     draftKey,
     match: upload.isReading ? undefined : uploadMatch,
     onSettle: settleUpload,
+    selectedLanguage: languages.selectedLanguage,
+    uploadedFamily: draft.uploadedFamily,
   });
 
   const code = draft.code ?? starterTemplate(languages.selectedLanguage);
@@ -189,6 +178,7 @@ const useProblemWorkspaceData = ({
     ...languages,
     draft: { ...draft, code },
     draftKey,
+    controlsRef,
     isReadingFile: upload.isReading,
     problemQuery,
     problems,
@@ -198,10 +188,11 @@ const useProblemWorkspaceData = ({
     },
     setLanguageId: (id: LanguageId) => {
       upload.markManualLanguage();
-      const language = languages.availableLanguages.find((item) => item.id === id);
-      const isReplaceable =
-        code.trim() === "" || isStarterTemplate(code) || draft.code === undefined;
-      setLanguageId(id, isReplaceable ? starterTemplate(language) : code);
+      const template = starterTemplate(languages.availableLanguages.find((item) => item.id === id));
+      if (id !== languages.selectedLangId && controlsRef.current?.stop() === true) {
+        toasts.push({ title: "Запуск остановлен" });
+      }
+      setLanguageId(id, template);
     },
     statementQuery,
     uploadFile: upload.selectFile,

@@ -93,10 +93,10 @@ export const StandingsHeader = ({
                 className="inline-flex h-6 flex-none items-center justify-center rounded-[5px] bg-wash font-semibold text-ink"
                 style={{ width: cellWidth }}
               >
-                {problem.shortName}
+                <span className="truncate">{problem.shortName}</span>
               </span>
             ) : (
-              problem.shortName
+              <span className="truncate">{problem.shortName}</span>
             )}
             {hasVariant && (
               <span className="sr-only">{` · ${isMine ? "твой вариант" : "другой вариант"}`}</span>

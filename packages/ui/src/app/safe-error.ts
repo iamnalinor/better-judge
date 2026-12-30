@@ -65,9 +65,9 @@ const timeoutHead = (detail = ""): string => {
 const failureHead = (
   error: ProviderError,
   detail: string | undefined,
-  status: number | undefined,
+  diagnostic: string | undefined,
 ): string => {
-  const http = httpLabel(status);
+  const http = httpLabel(failureStatus(error));
   if (http !== undefined) {
     return http;
   }
@@ -75,61 +75,69 @@ const failureHead = (
     return timeoutHead(detail);
   }
   if (detail === undefined) {
-    return error.uiDiagnostic ?? error.kind;
+    return diagnostic ?? error.kind;
   }
   // The label already describes the kind. Keep the judge's code and any more specific browser text.
-  const { uiDiagnostic } = error;
-  return uiDiagnostic?.endsWith(detail) === true ? uiDiagnostic : detail;
+  return diagnostic === `TypeError: ${detail}` ? diagnostic : detail;
 };
 
-/** The head of the line says a part that repeats it, ends with it, or restates its status. */
-const isSaidByHead = (
-  head: string,
-  restatedStatus: readonly string[],
-  part: string | undefined,
-): boolean =>
-  part === undefined || part === head || restatedStatus.includes(part) || head.endsWith(part);
+const INTERNAL_ERROR_CODES = new Set(["host_permission", "host_permission_check_failed"]);
 
-/** The judge's code and the browser's text, without what the head of the line already says. */
-const failureDetails = (
-  error: ProviderError,
-  parts: {
-    readonly head: string;
-    readonly reason: string | undefined;
-    readonly restated: readonly string[];
-  },
-): readonly (string | undefined)[] => {
-  const { uiDiagnostic } = error;
-  const isSaid = (part: string | undefined): boolean =>
-    isSaidByHead(parts.head, parts.restated, part);
-  return [
-    isSaid(parts.reason) ? undefined : parts.reason,
-    isSaid(uiDiagnostic) || uiDiagnostic === parts.reason ? undefined : uiDiagnostic,
-  ];
+const cleanDiagnosticText = (value: string | undefined): string | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const clean = redactDiagnosticSecrets(value).trim();
+  return clean === "" ? undefined : clean;
 };
 
-const hasRequestSuffix = (
-  text: string | undefined,
-  request: ProviderError["requestDiagnostic"],
-): text is string =>
-  text !== undefined &&
-  request !== undefined &&
-  text.endsWith(` on ${request.resource} by ${request.operation}`);
+const withoutRequestSuffix = ({
+  uiDiagnostic,
+  requestDiagnostic,
+}: ProviderError): string | undefined => {
+  if (uiDiagnostic === undefined) {
+    return undefined;
+  }
+  const trimmed =
+    requestDiagnostic !== undefined &&
+    uiDiagnostic.endsWith(` on ${requestDiagnostic.resource} by ${requestDiagnostic.operation}`)
+      ? uiDiagnostic.slice(
+          0,
+          -` on ${requestDiagnostic.resource} by ${requestDiagnostic.operation}`.length,
+        )
+      : uiDiagnostic;
+  return cleanDiagnosticText(trimmed);
+};
+
+const judgeCode = (error: ProviderError): string | undefined =>
+  error.code === undefined || INTERNAL_ERROR_CODES.has(error.code)
+    ? undefined
+    : cleanDiagnosticText(error.code);
 
 const providerSummary = (error: ProviderError, detail: string | undefined): string => {
-  const request = error.requestDiagnostic;
-  if (hasRequestSuffix(error.uiDiagnostic, request)) {
-    return redactDiagnosticSecrets(error.uiDiagnostic);
+  const diagnostic = withoutRequestSuffix(error);
+  const head = failureHead(error, detail, diagnostic);
+  const cleanHead = cleanDiagnosticText(head);
+  const http = httpLabel(failureStatus(error));
+  const reason = detail ?? (error.message === error.kind ? undefined : error.message);
+  const seen = new Set([head, ...(cleanHead === undefined ? [] : [cleanHead])]);
+  if (http !== undefined) {
+    seen.add(`transport ${http}`);
   }
-  const status = failureStatus(error);
-  const head = failureHead(error, detail, status);
-  const http = httpLabel(status);
-  const details = failureDetails(error, {
-    head,
-    reason: detail ?? (error.message === error.kind ? undefined : error.message),
-    // The provider spells a transport's refusal `transport HTTP 503` in its own code.
-    restated: http === undefined ? [] : [http, `transport ${http}`],
-  }).map((part) => (part === undefined ? undefined : redactDiagnosticSecrets(part)));
+  if (
+    detail !== undefined &&
+    (head === `TypeError: ${detail}` || head === `Timeout after ${detail}`)
+  ) {
+    seen.add(detail);
+  }
+  const details = [judgeCode(error), reason, diagnostic].map((part) => {
+    const clean = cleanDiagnosticText(part);
+    if (clean === undefined || seen.has(clean)) {
+      return;
+    }
+    seen.add(clean);
+    return clean;
+  });
   return formatProviderLine(error, head, details);
 };
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ThemeToggle } from "../src/theme-toggle.tsx";
@@ -85,26 +85,47 @@ test("a browser that cannot start the reveal still switches the theme", () => {
   expect(root.dataset["themeReveal"]).toBeUndefined();
 });
 
-test("a new header interrupts the previous header's snapshot", async () => {
-  const skipTransition = vi.fn();
-  const pending = Promise.withResolvers<undefined>();
-  const start = vi.fn<(update: () => void) => unknown>(() => ({
-    ready: pending.promise,
-    finished: pending.promise,
-    skipTransition,
-  }));
+test.each([true, false])(
+  "forwards a root click to a different toggle (header replaced: %s)",
+  async (replace) => {
+    const skipTransition = vi.fn();
+    const pending = Promise.withResolvers<undefined>();
+    const start = vi.fn<(update: () => void) => unknown>(() => ({
+      ready: pending.promise,
+      finished: pending.promise,
+      skipTransition,
+    }));
+    stubTransition(start);
+    const first = render(<ThemeToggle />);
+    fireEvent.click(screen.getByRole("button"));
+    vi.spyOn(screen.getByRole("button"), "getBoundingClientRect").mockReturnValue(
+      new DOMRect(10, 10, 40, 40),
+    );
+    if (replace) {
+      first.unmount();
+    }
+    const second = render(<ThemeToggle />);
+    const button = within(second.container).getByRole("button");
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(200, 20, 40, 40));
+    fireEvent.click(root, { clientX: 210, clientY: 30 });
+    pending.reject(new Error("Skipped"));
+    expect(skipTransition).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledOnce();
+    start.mock.calls[0]?.[0]();
+    expect(root.dataset["theme"]).toBe("light");
+
+    await waitFor(() => {
+      expect(root.dataset["themeReveal"]).toBeUndefined();
+    });
+  },
+);
+
+test("switches immediately with reduced motion", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const start = vi.fn();
   stubTransition(start);
-  const first = render(<ThemeToggle />);
-  fireEvent.click(screen.getByRole("button"));
-  first.unmount();
   render(<ThemeToggle />);
   fireEvent.click(screen.getByRole("button"));
-  expect(skipTransition).toHaveBeenCalledOnce();
-  expect(start).toHaveBeenCalledOnce();
-  start.mock.calls[0]?.[0]();
-  expect(root.dataset["theme"]).toBe("light");
-  pending.resolve(undefined);
-  await waitFor(() => {
-    expect(root.dataset["themeReveal"]).toBeUndefined();
-  });
+  expect(root.dataset["theme"]).toBe("dark");
+  expect(start).not.toHaveBeenCalled();
 });

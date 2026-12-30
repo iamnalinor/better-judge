@@ -9,12 +9,15 @@ import { pageState } from "../src/page/document-state.ts";
 import { handleTabMessage } from "../src/page/judge-tab.ts";
 import { APP_STATE } from "../src/page/view.ts";
 
-const { get } = vi.hoisted(() => ({ get: vi.fn<() => Promise<Record<string, unknown>>>() }));
+const { get, sendMessage } = vi.hoisted(() => ({
+  sendMessage: vi.fn(),
+  get: vi.fn<() => Promise<Record<string, unknown>>>(),
+}));
 
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     runtime: {
-      sendMessage: vi.fn().mockResolvedValue(true),
+      sendMessage,
       getURL: () => "about:blank",
       onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
     },
@@ -23,6 +26,8 @@ vi.mock("@wxt-dev/browser", () => ({
 }));
 
 afterEach(() => {
+  document.querySelector("better-judge-banner")?.remove();
+  sendMessage.mockClear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -30,10 +35,10 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "betterJudgePage");
 });
 
-test("a hung preference read cannot leave a hidden form or replace it after the deadline", async () => {
+test("a hung preference read offers the banner after the deadline before resolving", async () => {
   vi.useFakeTimers();
   const pending = Promise.withResolvers<Record<string, unknown>>();
-  get.mockReturnValue(pending.promise);
+  get.mockReturnValueOnce(pending.promise).mockResolvedValue({});
   vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
   history.replaceState(null, "", "/new-client?contest_id=1");
   document.body.innerHTML =
@@ -41,14 +46,17 @@ test("a hung preference read cannot leave a hidden form or replace it after the 
   await page.main();
   const { style } = document.documentElement;
   expect(style.visibility).toBe("hidden");
+  document.dispatchEvent(new Event("DOMContentLoaded"));
   await vi.advanceTimersByTimeAsync(10_000);
   expect(style.visibility).toBe("");
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
   pending.resolve({ "auto-open": { [hostPattern(location)]: true } });
-  await vi.advanceTimersByTimeAsync(0);
-  document.dispatchEvent(new Event("DOMContentLoaded"));
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector("better-judge-app")).toBeNull();
   expect(style.visibility).toBe("");
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
 });
 
 test("a late injection on grant keeps the short address until the popup replaces the document", async () => {
@@ -209,3 +217,59 @@ test("return mark cleanup leaves unrelated pages and their history state untouch
   });
   expect(history.state).toEqual(siteState);
 });
+
+test("a slow matching form offers the app after the deadline without opening or redirecting", async () => {
+  vi.useFakeTimers();
+  get.mockResolvedValue({});
+  vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+  history.replaceState(APP_STATE, "", "/new-client#/contests/7");
+  const replace = vi.fn();
+  vi.stubGlobal("location", Object.assign(new URL(location.href), { replace }));
+  document.body.innerHTML =
+    '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
+  await page.main();
+  await vi.advanceTimersByTimeAsync(10_000);
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector("better-judge-banner")).not.toBeNull();
+  expect(document.querySelector("better-judge-app")).toBeNull();
+  expect(sessionStorage.getItem("better-judge:stay")).toBeNull();
+  expect(replace).not.toHaveBeenCalled();
+});
+
+test.each(["auto-open", "hidden-banners", "return"])(
+  "a failed %s preference read keeps the form and reports its operation privately",
+  async (step) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+    history.replaceState(null, "", "/new-client?contest_id=7");
+    document.body.innerHTML =
+      '<form method="post"><input type="hidden" name="contest_id" value="7"><input name="login"><input type="password" name="password"></form>';
+    if (step !== "auto-open") {
+      get.mockResolvedValueOnce({ "auto-open": { [hostPattern(location)]: step === "return" } });
+    }
+    get.mockRejectedValueOnce(new Error("storage blocked SID=marker"));
+    await page.main();
+    await vi.advanceTimersByTimeAsync(0);
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector("better-judge-app") !== null).toBe(step === "return");
+    if (step === "return") {
+      const search = appSearch({
+        instance: { origin: location.origin, entryPath: "/new-client" },
+        contestId: "7",
+      });
+      handleTabMessage({ type: "return-to-site", token: pageState.token, search }, {}, vi.fn());
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(document.querySelector("better-judge-app")).toBeNull();
+    expect(document.documentElement.style.visibility).toBe("");
+    expect(document.querySelector("form")).not.toBeNull();
+    const key = step === "return" ? "hidden-banners" : step;
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      type: "startup-error",
+      error: `storage.local.get(${key}): Error: storage blocked SID=[скрыто]`,
+    });
+  },
+);

@@ -39,7 +39,7 @@ const DESCRIPTIONS: Readonly<Partial<Record<ProviderErrorKind, string>>> = {
   contestNotRunning: "Контест ещё не начался или уже завершён",
   rateLimited: "Подожди немного и повтори",
   submitOutcomeUnknown:
-    "Подтверждение от сервера не получено — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
+    "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
 };
 
 // The sentence ends at a period, question mark, exclamation mark or ellipsis followed by a space or the end.
@@ -84,36 +84,58 @@ export const describeUiError = (error: unknown): ErrorCopy => {
   };
 };
 
+const isResourceRefusal = (error: unknown): boolean =>
+  isProviderError(error) &&
+  error.kind === "forbidden" &&
+  error.code !== "host_permission" &&
+  error.code !== "host_permission_check_failed";
+
 export const describePageError = (error: unknown, resource?: "problem"): ErrorCopy => {
   const copy = describeUiError(error);
-  if (
-    copy.kind !== "forbidden" ||
-    (isProviderError(error) &&
-      (error.code === "host_permission" || error.code === "host_permission_check_failed"))
-  ) {
-    return copy;
-  }
-  return {
-    ...copy,
-    description: "",
-    title: resource === "problem" ? "Эта задача недоступна" : "Нет доступа к ресурсу",
-  };
+  const isForbidden = isResourceRefusal(error);
+  const refusalTitle = resource === "problem" ? "Эта задача недоступна" : "Нет доступа к ресурсу";
+  const title = isForbidden ? refusalTitle : copy.title;
+  const isDuplicate =
+    copy.description === title ||
+    copy.description === copy.title ||
+    (isForbidden && copy.description === "Эта задача недоступна");
+  const description = isDuplicate ? "" : copy.description;
+  return withCopyableMessage({ ...copy, title, description });
 };
 
-const visibleSummary = (copy: ErrorCopy): string | undefined =>
-  copy.summary === copy.kind ? undefined : copy.summary;
+/** Without a technical line, the message of the provider becomes the line that can be copied. */
+export const withCopyableMessage = (copy: ErrorCopy): ErrorCopy =>
+  copy.kind !== "submitOutcomeUnknown" &&
+  copy.description !== "" &&
+  copy.userMessage !== undefined &&
+  visibleSummary(copy) === undefined
+    ? { ...copy, description: "", summary: copy.description }
+    : copy;
+
+const cleanOptionalText = (value: string | undefined): string | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const clean = redactDiagnosticSecrets(value).trim();
+  return clean === "" ? undefined : clean;
+};
+
+const visibleSummary = (copy: ErrorCopy): string | undefined => {
+  const summary = cleanOptionalText(copy.summary);
+  return summary === copy.kind ? undefined : summary;
+};
 
 export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =>
   redactDiagnosticSecrets(
     [
       operation,
       visibleSummary(copy) ??
-        copy.diagnostic ??
+        cleanOptionalText(copy.diagnostic) ??
         (copy.kind === undefined ? copy.description : undefined),
     ]
       .filter(Boolean)
       .join(". "),
-  );
+  ).trim();
 
 /** Formats one copyable diagnostic for compact forms and inline panels, after a label and a colon. */
 export const formatInlineError = (error: unknown, title?: string): string => {

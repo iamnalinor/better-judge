@@ -9,6 +9,7 @@ export type ToastAction = {
 export type ToastItem = {
   readonly id: string;
   readonly title: string;
+  readonly shouldWrapTitle?: boolean;
   readonly detail?: string;
   readonly tone: ToastTone;
   readonly durationMs?: number;
@@ -17,6 +18,7 @@ export type ToastItem = {
 
 export type ToastInput = {
   readonly title: string;
+  readonly shouldWrapTitle?: boolean;
   readonly detail?: string;
   readonly tone?: ToastTone;
   readonly durationMs?: number;
@@ -50,6 +52,7 @@ export const createToastStore = (): ToastStore => {
     const item: ToastItem = {
       id,
       title: input.title,
+      ...(input.shouldWrapTitle === true && { shouldWrapTitle: true }),
       tone: input.tone ?? "info",
       durationMs: input.durationMs ?? DEFAULT_TOAST_DURATION_MS,
       ...(input.detail !== undefined && { detail: input.detail }),
