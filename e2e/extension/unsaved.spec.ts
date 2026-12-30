@@ -102,7 +102,10 @@ const returnButton = async (page: Page, extensionUrl: string) => {
   const popup = await page.context().newPage();
   await page.bringToFront();
   await popup.goto(new URL("popup.html", extensionUrl).href);
-  const button = popup.getByRole("button", { name: "Вернуться на сайт", exact: true });
+  const button = popup.getByRole("button", {
+    name: "Вернуться на оригинальный eJudge",
+    exact: true,
+  });
   await expect(button).toBeVisible();
   await popup.bringToFront();
   return { button, popup };

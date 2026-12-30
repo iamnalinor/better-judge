@@ -137,7 +137,7 @@ export const ContestFound = ({
         }}
         variant={isReplaced ? "secondary" : "primary"}
       >
-        {isReplaced ? "Вернуться на сайт" : "Открыть в Better Judge"}
+        {isReplaced ? "Вернуться на оригинальный eJudge" : "Открыть в Better Judge"}
       </Button>
       <AutoOpenToggle pattern={hostPattern(address.instance)} />
     </>
