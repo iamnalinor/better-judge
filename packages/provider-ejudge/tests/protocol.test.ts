@@ -599,14 +599,16 @@ it("maps eJudge security and style violations by numeric status independently of
   expect(verdict(13)).toEqual({ kind: "SV" });
   expect(verdict(14)).toEqual({ kind: "ST" });
 });
-it.each(["Error: Invalid session", "Ошибка: Неверная сессия", "Ошибка: Недействительный сеанс"])(
-  "recognizes %s on a legacy login page",
-  (title) => {
-    expect(() => {
-      checkLoginPage(`<html><title>${title}</title></html>`);
-    }).toThrow(expect.objectContaining({ kind: "sessionExpired" }));
-  },
-);
+it.each([
+  "Error: Invalid session",
+  "Ошибка: Неверный идентификатор сессии.",
+  "Ошибка: Неверная сессия",
+  "Ошибка: Недействительный сеанс",
+])("recognizes %s on a legacy login page", (title) => {
+  expect(() => {
+    checkLoginPage(`<html><title>${title}</title></html>`);
+  }).toThrow(expect.objectContaining({ kind: "sessionExpired" }));
+});
 
 it("detects Russian invalid-contest body text even with a generic title, while preferring contest links", async () => {
   const send = vi

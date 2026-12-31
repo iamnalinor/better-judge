@@ -47,12 +47,13 @@ export function standingsPage(markup: string, phase: ContestStatus["phase"]): Pa
       const participant = row?.querySelector("th.st_team, th.st_prob, th.st_total") ?? null;
       return place !== null && participant !== null;
     });
-  const heading = cellText(layout?.querySelector(":scope > h2") ?? null).replaceAll(/\s+/gu, " ");
+  const heading = cellText(layout?.querySelector(":scope > h2") ?? null);
+  const normalizedHeading = heading.replaceAll(/\s+/gu, " ");
   if (table !== undefined) {
     const title = cellText(page.querySelector(".main_phrase"));
-    return { kind: "available", table, heading, title, frozen: isFrozen(heading) };
+    return { kind: "available", table, heading, title, frozen: isFrozen(normalizedHeading) };
   }
-  if (phase === "notStarted" && isBeforeStart(layout, heading)) {
+  if (phase === "notStarted" && isBeforeStart(layout, normalizedHeading)) {
     return { kind: "notStarted" };
   }
   if (isUnavailable(layout)) {

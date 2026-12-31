@@ -14,7 +14,7 @@ import {
 import { isAutoOpenEnabled, readChoices, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { readHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
-import { readLocale } from "../domain/locale.ts";
+import { LANGUAGE_KEY, readLocale } from "../domain/locale.ts";
 import { webPatterns } from "../domain/sites.ts";
 import { hasAccess, notifyBannerSetting, type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
@@ -154,7 +154,28 @@ export const recordFirstSignIn = async (api: PageSettingsApi, pattern: string): 
   }
 };
 
-type SettingChange = Extract<ParsedMessage, { type: "access-mode" | "first-sign-in" | "setting" }>;
+type SettingChange = Extract<
+  ParsedMessage,
+  { type: "access-mode" | "first-sign-in" | "interface-language" | "setting" }
+>;
+
+const applySiteSetting = async (
+  api: OpenTabsApi & PageSettingsApi,
+  change: Extract<SettingChange, { type: "first-sign-in" | "setting" }>,
+): Promise<void> => {
+  const { pattern } = change;
+  if (!(await hasAccess(api, pattern))) {
+    throw new Error(`permissions.contains(${pattern}): false`);
+  }
+  if (change.type === "first-sign-in") {
+    await recordFirstSignIn(api, pattern);
+  } else if (change.key === "banner") {
+    await setBannerHidden(api, pattern, !change.isOn);
+    void notifyBannerSetting(api, pattern, !change.isOn);
+  } else {
+    await setAutoOpen(api, pattern, change.isOn);
+  }
+};
 
 /** Applies one queued setting or global access-mode change from popup, options, welcome, or app. */
 export const applyBackgroundSetting = async (
@@ -162,6 +183,10 @@ export const applyBackgroundSetting = async (
   change: SettingChange,
   report: (error: unknown) => void,
 ): Promise<void> => {
+  if (change.type === "interface-language") {
+    await api.storage.local.set({ [LANGUAGE_KEY]: change.locale });
+    return;
+  }
   if (change.type === "access-mode") {
     await applyAccessMode(api, change.mode, change.addedOrigins);
     await syncPageScript(api);
@@ -176,18 +201,7 @@ export const applyBackgroundSetting = async (
     }
     return;
   }
-  const { pattern } = change;
-  if (!(await hasAccess(api, pattern))) {
-    throw new Error(`permissions.contains(${pattern}): false`);
-  }
-  if (change.type === "first-sign-in") {
-    await recordFirstSignIn(api, pattern);
-  } else if (change.key === "banner") {
-    await setBannerHidden(api, pattern, !change.isOn);
-    void notifyBannerSetting(api, pattern, !change.isOn);
-  } else {
-    await setAutoOpen(api, pattern, change.isOn);
-  }
+  await applySiteSetting(api, change);
 };
 
 /** Returns only presentation settings for a permitted judge host; never exposes app data or sessions. */

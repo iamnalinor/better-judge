@@ -196,7 +196,7 @@ const STDERR_SECRET_VALUE = new RegExp(
 const HIDDEN = String.raw`\[(?:скрыто|redacted)\]`;
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
 const SECRET_HEADER = new RegExp(
-  String.raw`(${HEADER_NAME})(?:${HIDDEN}|${QUOTED_VALUE}|[^\r\n]*)`,
+  String.raw`(${HEADER_NAME})(?:${HIDDEN}(?=$|[\r\n)]|[ \t]*·|[ \t]+(?:on|by)[ \t])|${QUOTED_VALUE}|[^\r\n]*)`,
   "giu",
 );
 

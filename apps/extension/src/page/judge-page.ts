@@ -172,6 +172,24 @@ const confirmedContest = (numbers: ReadonlySet<string>): string | undefined => {
   return parseContestId(only);
 };
 
+const CURRENT_CONTEST_ACTIONS = new Set([
+  "2",
+  "3",
+  "4",
+  "137",
+  "138",
+  "139",
+  "140",
+  "141",
+  "142",
+  "143",
+]);
+
+const isCurrentContestLink = (link: Element, target: URL): boolean =>
+  link.closest(".prob_statement, .problem-statement, .clars, .message, article") === null &&
+  (target.searchParams.has("locale_id") ||
+    CURRENT_CONTEST_ACTIONS.has(target.searchParams.get("action") ?? ""));
+
 const linkedContest = (page: Document, url: URL, entry: string): string | undefined => {
   const sid = url.searchParams.get("SID");
   if (sid === null || sid === "") {
@@ -183,7 +201,8 @@ const linkedContest = (page: Document, url: URL, entry: string): string | undefi
     if (
       target === null ||
       target.origin + target.pathname !== entry ||
-      target.searchParams.get("SID") !== sid
+      target.searchParams.get("SID") !== sid ||
+      !isCurrentContestLink(link, target)
     ) {
       continue;
     }
@@ -214,15 +233,18 @@ const pageContestId = (
     return visible;
   }
   if (visible === undefined) {
-    const linked = linkedContest(page, url, entry);
-    if (linked !== undefined) {
-      remember(memory, { contestId: linked, entry, name });
-      return linked;
-    }
-    return recall(memory, entry, [
+    const recalled = recall(memory, entry, [
       name,
       bracketedName(page.querySelector(".main_phrase")?.textContent ?? ""),
     ]);
+    if (recalled !== undefined) {
+      return recalled;
+    }
+    const linked = linkedContest(page, url, entry);
+    if (linked !== undefined) {
+      remember(memory, { contestId: linked, entry, name });
+    }
+    return linked;
   }
   remember(memory, { contestId: visible, entry, name });
   return visible;

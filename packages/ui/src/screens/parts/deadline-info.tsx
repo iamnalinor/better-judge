@@ -7,6 +7,7 @@ import type {
   DeadlinePublication,
 } from "@better-judge/contract";
 
+import { localizeDiagnostic } from "../../app/safe-error.ts";
 import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Info } from "../../kit/primitives/icons.tsx";
@@ -30,7 +31,7 @@ const cause = (m: Messages, reason: DeadlineFailure): string => {
       return m.courseTimeout(m.number(reason.timeoutMs / 1000, 1));
     }
     case "network": {
-      return m.courseFailure(reason.message);
+      return m.courseFailure(localizeDiagnostic(reason.message, m));
     }
     case "date": {
       return m.courseDate;

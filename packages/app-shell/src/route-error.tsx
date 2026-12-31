@@ -8,6 +8,7 @@ import {
   ERROR_PAGE_LAYOUT,
   ErrorPanel,
   errorPanelSummary,
+  localizeDiagnostic,
   useMessages,
 } from "@better-judge/ui";
 
@@ -49,7 +50,10 @@ export const RouteError = ({ header }: { readonly header: ReactNode }): JSX.Elem
   const error = useRouteError();
   const copy = describeUiError(error, m);
   const summary = isRouteErrorResponse(error)
-    ? redactDiagnosticSecrets(`HTTP ${error.status} ${error.statusText}`.trimEnd())
+    ? localizeDiagnostic(
+        redactDiagnosticSecrets(`HTTP ${error.status} ${error.statusText}`.trimEnd(), m.redacted),
+        m,
+      )
     : errorPanelSummary(copy);
   const detail = routeErrorStack(error);
   return (
@@ -61,7 +65,9 @@ export const RouteError = ({ header }: { readonly header: ReactNode }): JSX.Elem
           summary={summary}
           title={copy.kind === "timeout" ? copy.title : m.pageError}
           {...(detail !== undefined &&
-            detail !== "" && { detail: redactDiagnosticSecrets(detail) })}
+            detail !== "" && {
+              detail: localizeDiagnostic(redactDiagnosticSecrets(detail, m.redacted), m),
+            })}
         />
       </main>
     </div>

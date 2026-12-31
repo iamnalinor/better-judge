@@ -238,6 +238,42 @@ it("supports custom English redaction masks across stderr and diagnostics", () =
       "[redacted]",
     ),
   ).toBe("offline (Cookie: [redacted] · Authorization: [redacted]) on https://judge.example/");
+  expect(
+    redactDiagnosticSecrets("header Cookie: [redacted]; PHPSESSID=fixture-private", "[redacted]"),
+  ).toBe("header Cookie: [redacted]");
+  expect(redactDiagnosticSecrets("header Cookie: [скрыто]; PHPSESSID=fixture-private")).toBe(
+    "header Cookie: [скрыто]",
+  );
+  expect(redactStderrSecrets("Cookie: [redacted]; PHPSESSID=fixture-private", "[redacted]")).toBe(
+    "Cookie: [redacted]",
+  );
+  expect(redactStderrSecrets("Cookie: [скрыто]; PHPSESSID=fixture-private")).toBe(
+    "Cookie: [скрыто]",
+  );
+});
+
+it("strips untrusted extra properties when redacting asset notices for UI", () => {
+  const maliciousIssue = Object.assign(
+    { key: "assetFetch" as const },
+    {
+      secret: "fixture-private",
+      status: 0,
+    },
+  );
+  const maliciousNotice = Object.assign(
+    { key: "asset" as const, file: "pyodide.wasm", issue: maliciousIssue },
+    { extraSecret: "fixture-private" },
+  );
+  const error = providerError({ kind: "offline", retryable: true }, null, {
+    notice: maliciousNotice,
+  });
+  const safe = providerFailureForUi(error, "fixture-private");
+  expect(safe.notice).toEqual({
+    key: "asset",
+    file: "pyodide.wasm",
+    issue: { key: "assetFetch" },
+  });
+  expect(JSON.stringify(safe)).not.toContain("fixture-private");
 });
 
 it("validates string, host, and asset provider notices", () => {

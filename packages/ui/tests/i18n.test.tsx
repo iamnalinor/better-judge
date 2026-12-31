@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
 import {
@@ -15,6 +16,7 @@ import { en } from "../src/english.ts";
 import { type Messages, MessagesContext, ru } from "../src/i18n/messages.ts";
 import { plural } from "../src/i18n/plural.ts";
 import { verdictInfo } from "../src/kit/display/verdict.tsx";
+import { DeadlineInfo } from "../src/screens/parts/deadline-info.tsx";
 import { formatInlineError } from "../src/screens/parts/error-view.ts";
 import {
   formatDeadlineNote,
@@ -199,4 +201,25 @@ it("translates visible errors and notifications without recreating a contest ses
   expect(value).toBeDefined();
   expect(app.getSession(TEST_CONTEST_REF)).toBe(value);
   app.dispose();
+});
+
+it("localizes redacted markers in deadline failure tooltips and ignores extra asset issue fields", async () => {
+  const bogusNotice = {
+    key: "asset" as const,
+    file: "pyodide.wasm",
+    issue: Object.assign({ key: "assetFetch" as const }, { status: 0 }),
+  };
+  expect(formatNotice(bogusNotice, en)).toBe('"pyodide.wasm" — file request failed');
+  render(
+    <MessagesContext value={en}>
+      <DeadlineInfo
+        now={10_000}
+        state={{ kind: "unknown", reason: { kind: "network", message: "Failed SID=[скрыто]" } }}
+      />
+    </MessagesContext>,
+  );
+  await userEvent.setup().hover(screen.getByRole("button", { name: en.whyUnknown }));
+  const tooltip = await screen.findByRole("tooltip");
+  expect(tooltip).toHaveTextContent("Failed SID=[redacted]");
+  expect(tooltip).not.toHaveTextContent("[скрыто]");
 });

@@ -16,7 +16,9 @@ export const HttpsRequired = ({
   }
   return (
     <div className="text-center" role="alert">
-      <h1 className="m-0 text-title3 font-semibold text-ink">{m.noHttps(judgeHost(instance))}</h1>
+      <h1 className="m-0 text-title3 font-semibold wrap-anywhere text-ink">
+        {m.noHttps(judgeHost(instance))}
+      </h1>
       <p className="m-0 mt-2 text-subhead text-muted">
         {m.cannotOpen}{" "}
         <a

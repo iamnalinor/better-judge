@@ -104,16 +104,6 @@ export const notifyBannerSetting = async (
   );
 };
 
-/** The content script has no access to the profile's storage. */
-const notifyLanguage = async (api: OpenTabsApi, locale: "en" | "ru"): Promise<void> => {
-  const tabs = await findJudgeTabs(api);
-  await Promise.allSettled(
-    tabs.map(({ tabId }) =>
-      api.tabs.sendMessage(tabId, { type: "interface-language", locale }, { frameId: 0 }),
-    ),
-  );
-};
-
 type LanguageWatchApi = OpenTabsApi & {
   readonly storage: {
     readonly local: {
@@ -126,18 +116,45 @@ type LanguageWatchApi = OpenTabsApi & {
   };
 };
 
-/** Broadcasts interface language changes to open judge tabs. */
+/** Broadcasts interface language changes to open judge tabs in strict order. */
 export const watchLanguage = (
   api: LanguageWatchApi,
   run: (operation: Promise<void>) => Promise<void>,
 ): void => {
+  let revision = 0;
+  let queue: Promise<void> = Promise.resolve();
   api.storage.local.onChanged.addListener((changes) => {
     const change = changes[LANGUAGE_KEY];
     const previous = isLocale(change?.oldValue)
       ? change.oldValue
       : detectLocale(navigator.languages);
-    if (isLocale(change?.newValue) && change.newValue !== previous) {
-      void run(notifyLanguage(api, change.newValue));
+    const next = change?.newValue;
+    if (next === previous || !isLocale(next)) {
+      return;
     }
+    const current = revision + 1;
+    revision = current;
+    const previousTask = queue;
+    const task = (async () => {
+      try {
+        await previousTask;
+      } catch {
+        // Deliver newer language updates even if an earlier broadcast failed.
+      }
+      if (revision !== current) {
+        return;
+      }
+      const tabs = await findJudgeTabs(api);
+      if (revision !== current) {
+        return;
+      }
+      await Promise.allSettled(
+        tabs.map(({ tabId }) =>
+          api.tabs.sendMessage(tabId, { type: "interface-language", locale: next }, { frameId: 0 }),
+        ),
+      );
+    })();
+    queue = task;
+    void run(task);
   });
 };

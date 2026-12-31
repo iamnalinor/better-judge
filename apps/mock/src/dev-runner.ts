@@ -22,6 +22,30 @@ const evaluateAutoOutput = (source: string, input: string): string => {
   return `${input.trim()}\n`;
 };
 
+const buildCrashResult = (
+  shared: {
+    readonly id: string;
+    readonly stdout: string;
+    readonly stderr: string;
+    readonly timeMs?: number;
+    readonly memoryBytes?: number;
+  },
+  test: LocalTest,
+  verdict: "OK" | "RT" | "TL" | "WA",
+): LocalTestResult => {
+  const isCrashed = verdict === "RT";
+  const isMatches =
+    test.expected === undefined || shared.stdout.trimEnd() === test.expected.trimEnd();
+  const outcome = isCrashed && isMatches ? "OK" : "WA";
+  return {
+    ...shared,
+    expectCrash: true,
+    ...(test.expected !== undefined && { expected: test.expected }),
+    crashed: isCrashed,
+    verdict: verdict === "TL" ? "TL" : outcome,
+  };
+};
+
 const buildResult = (
   test: LocalTest,
   verdict: "OK" | "RT" | "TL" | "WA",
@@ -40,21 +64,14 @@ const buildResult = (
     ...(extras.memoryBytes !== undefined && { memoryBytes: extras.memoryBytes }),
   };
   if (test.expectCrash === true) {
-    const isCrashed = verdict === "RT";
-    const isMatches =
-      test.expected === undefined || extras.stdout.trimEnd() === test.expected.trimEnd();
-    const outcome = isCrashed && isMatches ? "OK" : "WA";
-    return {
-      ...shared,
-      expectCrash: true,
-      ...(test.expected !== undefined && { expected: test.expected }),
-      crashed: isCrashed,
-      verdict: verdict === "TL" ? "TL" : outcome,
-    };
+    return buildCrashResult(shared, test, verdict);
   }
-  return test.expected === undefined
-    ? { ...shared, verdict: "unchecked" }
-    : { ...shared, expected: test.expected, verdict };
+  if (test.expected === undefined) {
+    return verdict === "RT" || verdict === "TL"
+      ? { ...shared, verdict }
+      : { ...shared, verdict: "unchecked" };
+  }
+  return { ...shared, expected: test.expected, verdict };
 };
 
 const runSingleTest = (

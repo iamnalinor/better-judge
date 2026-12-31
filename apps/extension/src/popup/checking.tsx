@@ -1,4 +1,4 @@
-import { Button, ErrorPanel, Spinner } from "@better-judge/ui";
+import { Button, ErrorPanel, localizeDiagnostic, Spinner, useMessages } from "@better-judge/ui";
 
 import { useAppMessages } from "../messages.ts";
 
@@ -25,9 +25,10 @@ export const CheckFailure = ({
   readonly retry: () => void;
 }) => {
   const m = useAppMessages();
+  const ui = useMessages();
   return (
     <>
-      <ErrorPanel compact summary={reason} title={title} />
+      <ErrorPanel compact summary={localizeDiagnostic(reason, ui)} title={title} />
       <Button className="w-full" data-primary="" onClick={retry} variant="primary">
         {m.retry}
       </Button>

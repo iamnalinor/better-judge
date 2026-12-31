@@ -1,6 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 
-import { ErrorPanel } from "@better-judge/ui";
+import { ErrorPanel, localizeDiagnostic, useMessages } from "@better-judge/ui";
 
 import { ExtensionLanguage } from "../language.tsx";
 import { type AppMessages, useAppMessages } from "../messages.ts";
@@ -10,7 +10,10 @@ type Failure = ((m: AppMessages) => string) | string;
 const failures = new Map<string, Failure>();
 const Diagnostics = ({ items }: { readonly items: readonly Failure[] }) => {
   const m = useAppMessages();
-  const summary = items.map((item) => (typeof item === "string" ? item : item(m))).join("\n");
+  const ui = useMessages();
+  const summary = items
+    .map((item) => localizeDiagnostic(typeof item === "string" ? item : item(m), ui))
+    .join("\n");
   return <ErrorPanel compact summary={summary} title="Better Judge" />;
 };
 

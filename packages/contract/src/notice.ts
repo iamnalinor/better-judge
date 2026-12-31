@@ -103,17 +103,24 @@ const redactParameters = (
     ? redactAsset(notice, redact)
     : { key: notice.key, host: redact(notice.host) };
 
+const redactAssetIssue = (issue: AssetIssue, redact: (text: string) => string): AssetIssue => {
+  if (issue.key === "assetHttp" || issue.key === "assetRead" || issue.key === "assetSize") {
+    return { key: issue.key, status: issue.status };
+  }
+  if (issue.key === "assetMissing") {
+    return { key: issue.key, files: redact(issue.files) };
+  }
+  return { key: issue.key };
+};
+
 const redactAsset = (
   notice: Extract<ProviderNotice, { key: "asset" }>,
   redact: (text: string) => string,
-): ProviderNotice => {
-  const { issue } = notice;
-  return {
-    ...notice,
-    file: redact(notice.file),
-    issue: issue.key === "assetMissing" ? { ...issue, files: redact(issue.files) } : issue,
-  };
-};
+): ProviderNotice => ({
+  key: "asset",
+  file: redact(notice.file),
+  issue: redactAssetIssue(notice.issue, redact),
+});
 
 const isAssetIssue = (value: unknown): value is AssetIssue => {
   if (typeof value !== "object" || value === null || !("key" in value)) {

@@ -222,21 +222,19 @@ const crashMessage = (m: Messages, test: LocalTestResult): null | string => {
 
 const displaySummary = (report: RunReport): LocalRunSummary => {
   const summary = summarizeLocalRun(report);
-  if (report.kind !== "executed" || summary.kind !== "ok") {
+  if (report.kind !== "executed") {
     return summary;
   }
   const failures = report.tests.flatMap((test) => {
     const reason = failureOf(test);
     return reason === undefined ? [] : { id: test.id, reason };
   });
-  return failures.length > 0
-    ? {
-        kind: "partial",
-        passed: report.tests.length - failures.length,
-        total: report.tests.length,
-        failures,
-      }
-    : summary;
+  if (failures.length === 0) {
+    return summary;
+  }
+  const checked = report.tests.filter((test) => test.verdict !== "unchecked");
+  const passed = checked.filter((test) => test.verdict === "OK").length;
+  return { kind: "partial", passed, total: checked.length, failures };
 };
 
 const ExecutedBody = ({

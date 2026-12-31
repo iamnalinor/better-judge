@@ -122,7 +122,7 @@ export type Reply = {
   readonly server_time?: number | undefined;
 };
 const LEGACY_INVALID_SESSION =
-  /<title\b[^>]*>[^<]*(?:error|ошибка)\s*:\s*(?:invalid session|неверная сессия|неверный сеанс|недействительная сессия|недействительный сеанс|сессия недействительна)\s*<\/title>/iu;
+  /<title\b[^>]*>[^<]*(?:error|ошибка)\s*:\s*(?:invalid session|неверный идентификатор сессии|неверная сессия|неверный сеанс|недействительная сессия|недействительный сеанс|сессия недействительна)\.?\s*<\/title>/iu;
 
 function hasPasswordChangeForm(text: string): boolean {
   return [...inertHtml(text).querySelectorAll("form")].some((form) =>

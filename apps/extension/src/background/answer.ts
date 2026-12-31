@@ -27,7 +27,10 @@ type Actions = {
   ) => Promise<unknown>;
   readonly finishConnection: (requestId: string) => Promise<void>;
   readonly changeSetting: (
-    message: Extract<ParsedMessage, { type: "access-mode" | "first-sign-in" | "setting" }>,
+    message: Extract<
+      ParsedMessage,
+      { type: "access-mode" | "first-sign-in" | "interface-language" | "setting" }
+    >,
   ) => Promise<void>;
 };
 
@@ -150,6 +153,7 @@ const createConnectionAnswer = (api: ExtensionApi & Messaging, actions: Actions)
         | "finish-connection"
         | "first-sign-in"
         | "has-access"
+        | "interface-language"
         | "setting"
         | "update-rules";
     }

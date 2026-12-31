@@ -371,3 +371,18 @@ it.each([
     expect(result.rows[0]?.score).toBe(150.5);
   },
 );
+
+it("preserves original heading whitespace for .main_phrase matching while detecting frozen status", () => {
+  const rawHeading = "Standings  \n[1:30, Frozen]";
+  const markup = `<div class="main_phrase">Alex Smith [Warm-up]: ${rawHeading}</div><div class="l14"><h2>${rawHeading}</h2>${kirov}</div>`;
+  const page = standingsPage(markup, "running");
+  expect(page.kind).toBe("available");
+  if (page.kind !== "available") {
+    throw new Error("Expected available standings page");
+  }
+  expect(page.frozen).toBe(true);
+  expect(page.heading).toBe(rawHeading);
+  const suffix = ` [Warm-up]: ${page.heading}`;
+  expect(page.title.endsWith(suffix)).toBe(true);
+  expect(page.title.slice(0, -suffix.length)).toBe("Alex Smith");
+});

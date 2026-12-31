@@ -40,12 +40,14 @@ const languages = ["en", "ru"] as const;
 
 const LanguageMenu = ({
   close,
+  dismiss,
   id,
   label,
   open,
   select,
 }: {
   readonly close: () => void;
+  readonly dismiss: () => void;
   readonly id: string;
   readonly label: string;
   readonly open: boolean;
@@ -59,6 +61,10 @@ const LanguageMenu = ({
       hidden={!open}
       id={id}
       onKeyDown={(event) => {
+        if (event.key === "Tab") {
+          dismiss();
+          return;
+        }
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -98,6 +104,43 @@ const LanguageMenu = ({
   );
 };
 
+const useLanguageMenuDismiss = (
+  isOpen: boolean,
+  refs: {
+    readonly container: React.RefObject<HTMLDivElement | null>;
+    readonly trigger: React.RefObject<HTMLButtonElement | null>;
+  },
+  setOpen: (isNextOpen: boolean) => void,
+) => {
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const node = refs.container.current;
+    node?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+    const outsidePointer = (event: Event) => {
+      if (event.target instanceof Node && node?.contains(event.target) !== true) {
+        setOpen(false);
+      }
+    };
+    const outsideFocus = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        (refs.trigger.current?.contains(event.target) === true ||
+          node?.contains(event.target) !== true)
+      ) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", outsidePointer, { capture: true });
+    document.addEventListener("focusin", outsideFocus);
+    return () => {
+      document.removeEventListener("pointerdown", outsidePointer, true);
+      document.removeEventListener("focusin", outsideFocus);
+    };
+  }, [isOpen, refs.container, refs.trigger, setOpen]);
+};
+
 export const LanguageSwitcher = () => {
   const select = useContext(SelectionContext);
   const { locale } = useMessages();
@@ -110,24 +153,7 @@ export const LanguageSwitcher = () => {
     setOpen(false);
     triggerRef.current?.focus();
   };
-  useLayoutEffect(() => {
-    if (!open) {
-      return;
-    }
-    const node = containerRef.current;
-    node?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
-    const outside = (event: Event) => {
-      if (event.target instanceof Node && node?.contains(event.target) !== true) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", outside, { capture: true });
-    document.addEventListener("focusin", outside);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("focusin", outside);
-    };
-  }, [open]);
+  useLanguageMenuDismiss(open, { container: containerRef, trigger: triggerRef }, setOpen);
   if (select === undefined) {
     return null;
   }
@@ -169,7 +195,16 @@ export const LanguageSwitcher = () => {
           <path d="M3 12h18" />
         </svg>
       </button>
-      <LanguageMenu close={close} id={id} label={label} open={open} select={select} />
+      <LanguageMenu
+        close={close}
+        dismiss={() => {
+          setOpen(false);
+        }}
+        id={id}
+        label={label}
+        open={open}
+        select={select}
+      />
     </div>
   );
 };

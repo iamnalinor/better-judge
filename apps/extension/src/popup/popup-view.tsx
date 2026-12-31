@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { LanguageSwitcher } from "@better-judge/app-shell";
 import { isInsecureUrl, safeDiagnostic } from "@better-judge/transport-ext";
-import { Button, ErrorPanel, Sliders } from "@better-judge/ui";
+import { Button, ErrorPanel, localizeDiagnostic, Sliders, useMessages } from "@better-judge/ui";
 
 import { backgroundReply } from "../background-reply.ts";
 import { Brand } from "../brand.tsx";
@@ -74,6 +74,7 @@ const Search = ({ retry }: { readonly retry: () => void }) => {
 
 const Popup = () => {
   const m = useAppMessages();
+  const ui = useMessages();
   const run = useBrowserOperation();
   const [attempt, setAttempt] = useState(0);
   const [backgroundFailure, setBackgroundFailure] = useState<string>();
@@ -108,7 +109,11 @@ const Popup = () => {
         </div>
       </header>
       {backgroundFailure !== undefined && (
-        <ErrorPanel compact summary={backgroundFailure} title={m.extensionError} />
+        <ErrorPanel
+          compact
+          summary={localizeDiagnostic(backgroundFailure, ui)}
+          title={m.extensionError}
+        />
       )}
       <div className="flex flex-1 flex-col gap-4" ref={focusPrimary}>
         <Search

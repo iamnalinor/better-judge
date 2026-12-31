@@ -199,9 +199,10 @@ it("keeps OK and notes ungraded custom tests mixed with passing samples", () => 
 it("reports a partial summary when an ungraded custom test fails alongside passing samples", () => {
   const tests = [
     { id: "sample-1", input: "1", expected: "1" },
-    { id: "custom-1", input: "bad" },
+    { id: "custom-1", input: "ok" },
+    { id: "custom-2", input: "bad" },
   ] as const;
-  render(
+  const { rerender } = render(
     <MessagesContext value={en}>
       <LocalRunResult
         report={{
@@ -209,7 +210,8 @@ it("reports a partial summary when an ungraded custom test fails alongside passi
           approximate: false,
           tests: [
             { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
-            { id: "custom-1", verdict: "RT", stdout: "", stderr: "boom" },
+            { id: "custom-1", verdict: "unchecked", stdout: "2", stderr: "" },
+            { id: "custom-2", verdict: "RT", stdout: "", stderr: "boom" },
           ],
         }}
         submittedTests={tests}
@@ -217,11 +219,31 @@ it("reports a partial summary when an ungraded custom test fails alongside passi
     </MessagesContext>,
   );
   expect(screen.getByText("1 of 2 tests passed")).toBeVisible();
+  expect(screen.getByText("1 test ran without expected output")).toBeVisible();
   expect(screen.queryByText("OK")).toBeNull();
-  expect(screen.getByRole("button", { name: "Test 2· RT" })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: "Test 3· RT" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+
+  rerender(
+    <MessagesContext value={en}>
+      <LocalRunResult
+        report={{
+          kind: "executed",
+          approximate: false,
+          tests: [
+            { id: "sample-1", expected: "1", verdict: "WA", stdout: "0", stderr: "" },
+            { id: "custom-1", verdict: "unchecked", stdout: "2", stderr: "" },
+            { id: "custom-2", verdict: "RT", stdout: "", stderr: "boom" },
+          ],
+        }}
+        submittedTests={tests}
+      />
+    </MessagesContext>,
+  );
+  expect(screen.getByText("0 of 2 tests passed")).toBeVisible();
+  expect(screen.getByText("1 test ran without expected output")).toBeVisible();
 });
 
 describe("LocalRunPanel", () => {

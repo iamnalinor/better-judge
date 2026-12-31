@@ -16,10 +16,26 @@ import { createLocalArea } from "./support/fake-browser.ts";
 
 vi.mock("@wxt-dev/browser", async () => {
   const { createLocalArea: area } = await import("./support/fake-browser.ts");
+  const storage = area({ "interface-language": "en" });
   return {
     browser: {
       permissions: { request: vi.fn().mockResolvedValue(true) },
-      storage: area({ "interface-language": "en" }),
+      runtime: {
+        sendMessage: vi.fn(async (message: unknown) => {
+          if (
+            typeof message === "object" &&
+            message !== null &&
+            "type" in message &&
+            message.type === "interface-language" &&
+            "locale" in message
+          ) {
+            await storage.local.set({ "interface-language": message.locale });
+            return true;
+          }
+          return false;
+        }),
+      },
+      storage,
     },
   };
 });
@@ -141,4 +157,28 @@ test("AccessButton errors re-translate on language switch and clear after retry"
   await vi.waitFor(() => {
     expect(screen.queryByText(/Не удалось подключиться к judge\.example/u)).toBeNull();
   });
+});
+
+test("rolls back interface language and shows a localized error if persistence fails", async () => {
+  const user = userEvent.setup();
+  await browser.storage.local.set({ [LANGUAGE_KEY]: "en" });
+  const sendMessage = vi
+    .spyOn(browser.runtime, "sendMessage")
+    .mockRejectedValueOnce(new Error("storage blocked token=fixture-secret"));
+  render(
+    <ExtensionLanguage>
+      <LanguageSwitcher />
+    </ExtensionLanguage>,
+  );
+
+  const trigger = await screen.findByRole("button", { name: "Interface language: English" });
+  await user.click(trigger);
+  await user.click(screen.getByRole("menuitemradio", { name: "Русский" }));
+
+  expect(await screen.findByText(/storage blocked.*\[redacted\]/u)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("fixture-secret");
+  expect(document.body.textContent).not.toContain("[скрыто]");
+  expect(screen.getByRole("button", { name: "Interface language: English" })).toBeTruthy();
+  expect(document.documentElement.lang).toBe("en");
+  sendMessage.mockRestore();
 });

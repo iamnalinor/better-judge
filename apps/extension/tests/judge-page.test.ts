@@ -321,6 +321,31 @@ test("multi-contest links under the same SID do not reject the page, while one u
   });
 });
 
+test("keeps a confirmed remembered contest over stray links and ignores non-navigation links", () => {
+  readJudgePage(signIn("Graphs"), CLIENT, memory);
+  const withForeignLink = createPage(
+    "student [Graphs]: Contest status",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=9">Other</a>`,
+  );
+  expect(readJudgePage(withForeignLink, `${CLIENT}?SID=0123`, memory)?.address.contestId).toBe("4");
+  expect(readJudgePage(signedIn("Graphs"), `${CLIENT}?SID=0123`, memory)?.address.contestId).toBe(
+    "4",
+  );
+
+  memory.clear();
+  const statementLink = createPage(
+    "student [Графы]: Задача A",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <div class="prob_statement"><a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=9">Ref</a></div>
+      <a href="${CLIENT}?SID=0123&amp;contest_id=9">Jump</a>`,
+  );
+  expect(readJudgePage(statementLink, `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance },
+    name: "Графы",
+  });
+});
+
 test("recognizes Russian invalid-tournament shared links and ignores empty cached contest names", () => {
   const shared = createPage("Ошибка: Неверный турнир", "<p>Неверный номер турнира</p>");
   expect(readJudgePage(shared, `${CLIENT}#/contests/15`, memory)).toEqual({

@@ -189,6 +189,7 @@ it("preserves HTML attachments including login-like content after the CGI header
 
 it.each([
   "<title> []: Error: Invalid session</title>",
+  "<title> []: Ошибка: Неверный идентификатор сессии.</title>",
   '<form><input name="login"><input name="password" type="password"><input name="contest_id"></form>',
 ])("recognizes bare HTML session pages without a CGI header", async (html) => {
   await expect(

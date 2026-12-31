@@ -64,3 +64,16 @@ it.each([
     expect(parsed.body).not.toContain("<h2>");
   },
 );
+
+it.each([
+  ["Input", "Output"],
+  ["Входные данные", "Результат работы"],
+])("preserves an intentional leading blank line in HTML %s/%s <pre> samples", (input, output) => {
+  const body = `<h4>${input}</h4><pre>\n\nabc\n</pre><h4>${output}</h4><pre>\n\nxyz\n</pre>`;
+  const parsed = decodeStatement(body, "text/html", base);
+  expect(parsed.samples).toEqual([{ input: "\nabc\n", expected: "\nxyz\n" }]);
+  const container = document.createElement("div");
+  container.innerHTML = parsed.body;
+  const blocks = [...container.querySelectorAll("pre")].map((node) => node.textContent);
+  expect(blocks).toEqual(["\nabc\n", "\nxyz\n"]);
+});

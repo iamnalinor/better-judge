@@ -6,7 +6,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 
 import type { EjudgeAccountSnapshot, EjudgeSessionSnapshot } from "@better-judge/provider-ejudge";
 
-import { isLocale, LanguageProvider } from "@better-judge/app-shell";
+import { LanguageProvider } from "@better-judge/app-shell";
 import { passwordCredentialStore } from "@better-judge/auth";
 import {
   isProviderError,
@@ -38,6 +38,7 @@ import { createLazyLiveRunner } from "./live/lazy-runner.ts";
 import { seedSession } from "./live/seed-session.ts";
 import { standRouter } from "./live/stand-router.tsx";
 import { liveTarget } from "./live/target.ts";
+import { mockLocaleFromEvent, readMockLocale, writeMockLocale } from "./mock-locale.ts";
 import { createSavedAccount, createSavedSessions } from "./saved-sessions.ts";
 
 const contestInstance = {
@@ -203,13 +204,12 @@ const Workbench = () => {
 };
 
 const MockLanguage = () => {
-  const [locale, setLocale] = useState<Locale>(() =>
-    localStorage.getItem("mock-locale") === "en" ? "en" : "ru",
-  );
+  const [locale, setLocale] = useState<Locale>(readMockLocale);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === "mock-locale" && isLocale(event.newValue)) {
-        setLocale(event.newValue);
+      const next = mockLocaleFromEvent(event);
+      if (next !== undefined) {
+        setLocale(next);
       }
     };
     globalThis.addEventListener("storage", sync);
@@ -222,7 +222,7 @@ const MockLanguage = () => {
       locale={locale}
       onChange={(value) => {
         setLocale(value);
-        localStorage.setItem("mock-locale", value);
+        writeMockLocale(value);
       }}
     >
       <MockAppRoot />

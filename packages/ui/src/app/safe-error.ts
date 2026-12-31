@@ -1,4 +1,5 @@
 import {
+  type AssetIssue,
   formatFailureLine,
   isProviderError,
   type ProviderError,
@@ -175,6 +176,17 @@ export const projectProviderError = (error: ProviderError): SafeProviderError =>
 export const localizeDiagnostic = (text: string, m: Messages): string =>
   text.replaceAll(ru.redacted, () => m.redacted);
 
+const assetNoticeText = (file: string, issue: AssetIssue, m: Messages): string => {
+  if (issue.key === "assetHttp") {
+    return m.assetHttp(file, issue.status);
+  }
+  if (issue.key === "assetRead" || issue.key === "assetSize") {
+    return `"${file}" — ${m[issue.key](issue.status)}`;
+  }
+  const detail = issue.key === "assetMissing" ? m.assetMissing(issue.files) : m[issue.key];
+  return `"${file}" — ${detail}`;
+};
+
 const noticeText = (notice: ProviderNotice, m: Messages): string => {
   if (notice === "questionServerError") {
     return m.serverError + m.rejectedQuestion;
@@ -185,15 +197,7 @@ const noticeText = (notice: ProviderNotice, m: Messages): string => {
   if (notice.key !== "asset") {
     return m[notice.key](notice.host);
   }
-  const { file, issue } = notice;
-  if (issue.key === "assetHttp") {
-    return m.assetHttp(file, issue.status);
-  }
-  if ("status" in issue) {
-    return `"${file}" — ${m[issue.key](issue.status)}`;
-  }
-  const detail = issue.key === "assetMissing" ? m.assetMissing(issue.files) : m[issue.key];
-  return `"${file}" — ${detail}`;
+  return assetNoticeText(notice.file, notice.issue, m);
 };
 
 export const formatNotice = (notice: ProviderNotice, m: Messages = ru): string =>
