@@ -258,6 +258,8 @@ export const en: Messages = {
   testCount: (count: number): string => `Running ${count} ${plural(count, ["test", "tests"])}`,
   testsPassed: (passed: number, total: number): string =>
     `${passed} of ${total} ${plural(total, ["test", "tests"])} passed`,
+  uncheckedTests: (count: number): string =>
+    `${count} ${plural(count, ["test", "tests"])} ran without expected output`,
   newMessages: (count: number): string => `${count} new ${plural(count, ["message", "messages"])}`,
   resultCount: (count: number): string =>
     `results for ${count} ${plural(count, ["problem", "problems"])}`,

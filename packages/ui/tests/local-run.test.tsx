@@ -147,8 +147,7 @@ it("shows TL only in the verdict, even when a crash was expected", () => {
   expect(screen.queryByText("Диагностика")).toBeNull();
 });
 
-it("uses neutral summary and explains ungraded custom tests mixed with passing samples", async () => {
-  const user = userEvent.setup();
+it("keeps OK and notes ungraded custom tests mixed with passing samples", () => {
   const tests = [
     { id: "sample-1", input: "1", expected: "1" },
     { id: "custom-1", input: "31.1 10" },
@@ -166,19 +165,35 @@ it("uses neutral summary and explains ungraded custom tests mixed with passing s
       <LocalRunResult report={report} submittedTests={tests} />
     </MessagesContext>,
   );
-  expect(screen.getByText("Run complete")).toBeVisible();
-  expect(screen.queryByText("OK")).toBeNull();
-  expect(screen.queryByText("No expected output")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Test 2" }));
-  expect(screen.getByText("No expected output")).toBeVisible();
+  expect(screen.getByText("OK")).toBeVisible();
+  expect(screen.getByText("1 test ran without expected output")).toBeVisible();
 
   rerender(
     <MessagesContext value={ru}>
       <LocalRunResult report={report} submittedTests={tests} />
     </MessagesContext>,
   );
-  expect(screen.getByText("Запуск выполнен")).toBeVisible();
-  expect(screen.getByText("Без эталона")).toBeVisible();
+  expect(screen.getByText("OK")).toBeVisible();
+  expect(screen.getByText("1 тест выполнен без эталона")).toBeVisible();
+
+  const multipleUnchecked: RunReport = {
+    kind: "executed",
+    approximate: false,
+    tests: [
+      { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
+      { id: "custom-1", verdict: "unchecked", stdout: "YES", stderr: "" },
+      { id: "custom-2", verdict: "unchecked", stdout: "NO", stderr: "" },
+    ],
+  };
+  rerender(
+    <MessagesContext value={ru}>
+      <LocalRunResult
+        report={multipleUnchecked}
+        submittedTests={[...tests, { id: "custom-2", input: "0 0" }]}
+      />
+    </MessagesContext>,
+  );
+  expect(screen.getByText("2 теста выполнены без эталона")).toBeVisible();
 });
 
 it("reports a partial summary when an ungraded custom test fails alongside passing samples", () => {

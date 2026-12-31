@@ -81,8 +81,18 @@ const LocalStderr = ({ test }: { readonly test: LocalTestResult }): JSX.Element 
   );
 };
 
-const SummaryLine = ({ summary }: { readonly summary: LocalRunSummary }): JSX.Element | null => {
+const SummaryLine = ({
+  summary,
+  uncheckedCount,
+}: {
+  readonly summary: LocalRunSummary;
+  readonly uncheckedCount: number;
+}): JSX.Element | null => {
   const m = useMessages();
+  const uncheckedNote =
+    uncheckedCount > 0 ? (
+      <span className="text-footnote text-muted">{m.uncheckedTests(uncheckedCount)}</span>
+    ) : null;
   switch (summary.kind) {
     case "CE": {
       return null;
@@ -92,7 +102,7 @@ const SummaryLine = ({ summary }: { readonly summary: LocalRunSummary }): JSX.El
     }
     case "ok": {
       return (
-        <span className="flex items-center gap-2.5">
+        <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
           <VerdictText
             className="text-title3 font-semibold tracking-[-0.01em]"
             variant="head"
@@ -100,13 +110,17 @@ const SummaryLine = ({ summary }: { readonly summary: LocalRunSummary }): JSX.El
           >
             OK
           </VerdictText>
+          {uncheckedNote}
         </span>
       );
     }
     case "partial": {
       return (
-        <span className="text-body font-semibold tabular-nums">
-          {m.testsPassed(summary.passed, summary.total)}
+        <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <span className="text-body font-semibold tabular-nums">
+            {m.testsPassed(summary.passed, summary.total)}
+          </span>
+          {uncheckedNote}
         </span>
       );
     }
@@ -197,13 +211,13 @@ const useResultSelection = (tests: readonly LocalTestResult[]) => {
   return { current, select, showDiff, setShowDiff };
 };
 
-const testNote = (m: Messages, test: LocalTestResult): null | string => {
-  if ("expectCrash" in test) {
-    return test.crashed === true && test.verdict === "WA"
-      ? m.wrongCrash
-      : crashOutcome(m)[test.verdict];
+const crashMessage = (m: Messages, test: LocalTestResult): null | string => {
+  if (!("expectCrash" in test)) {
+    return null;
   }
-  return test.verdict === "unchecked" ? m.noExpected : null;
+  return test.crashed === true && test.verdict === "WA"
+    ? m.wrongCrash
+    : crashOutcome(m)[test.verdict];
 };
 
 const displaySummary = (report: RunReport): LocalRunSummary => {
@@ -215,15 +229,14 @@ const displaySummary = (report: RunReport): LocalRunSummary => {
     const reason = failureOf(test);
     return reason === undefined ? [] : { id: test.id, reason };
   });
-  if (failures.length > 0) {
-    return {
-      kind: "partial",
-      passed: report.tests.length - failures.length,
-      total: report.tests.length,
-      failures,
-    };
-  }
-  return report.tests.some((test) => test.verdict === "unchecked") ? { kind: "executed" } : summary;
+  return failures.length > 0
+    ? {
+        kind: "partial",
+        passed: report.tests.length - failures.length,
+        total: report.tests.length,
+        failures,
+      }
+    : summary;
 };
 
 const ExecutedBody = ({
@@ -239,7 +252,7 @@ const ExecutedBody = ({
   if (current === undefined) {
     return null;
   }
-  const message = testNote(m, current);
+  const message = crashMessage(m, current);
   const canDiff =
     current.verdict === "WA" &&
     current.expected !== undefined &&
@@ -269,6 +282,10 @@ const ExecutedBody = ({
 export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps): JSX.Element => {
   const m = useMessages();
   const summary = displaySummary(report);
+  const uncheckedCount =
+    report.kind === "executed"
+      ? report.tests.filter((test) => test.verdict === "unchecked").length
+      : 0;
   return (
     <div aria-live="polite" className="arrive bj-fade-in flex flex-col gap-3">
       {summary.kind === "CE" ? (
@@ -285,7 +302,7 @@ export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps):
           </pre>
         </>
       ) : (
-        <SummaryLine summary={summary} />
+        <SummaryLine summary={summary} uncheckedCount={uncheckedCount} />
       )}
       {report.kind === "executed" && (
         <ExecutedBody submittedTests={submittedTests} tests={report.tests} />
