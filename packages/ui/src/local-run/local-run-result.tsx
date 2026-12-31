@@ -197,13 +197,33 @@ const useResultSelection = (tests: readonly LocalTestResult[]) => {
   return { current, select, showDiff, setShowDiff };
 };
 
-const crashMessage = (m: Messages, test: LocalTestResult): null | string => {
-  if (!("expectCrash" in test)) {
-    return null;
+const testNote = (m: Messages, test: LocalTestResult): null | string => {
+  if ("expectCrash" in test) {
+    return test.crashed === true && test.verdict === "WA"
+      ? m.wrongCrash
+      : crashOutcome(m)[test.verdict];
   }
-  return test.crashed === true && test.verdict === "WA"
-    ? m.wrongCrash
-    : crashOutcome(m)[test.verdict];
+  return test.verdict === "unchecked" ? m.noExpected : null;
+};
+
+const displaySummary = (report: RunReport): LocalRunSummary => {
+  const summary = summarizeLocalRun(report);
+  if (report.kind !== "executed" || summary.kind !== "ok") {
+    return summary;
+  }
+  const failures = report.tests.flatMap((test) => {
+    const reason = failureOf(test);
+    return reason === undefined ? [] : { id: test.id, reason };
+  });
+  if (failures.length > 0) {
+    return {
+      kind: "partial",
+      passed: report.tests.length - failures.length,
+      total: report.tests.length,
+      failures,
+    };
+  }
+  return report.tests.some((test) => test.verdict === "unchecked") ? { kind: "executed" } : summary;
 };
 
 const ExecutedBody = ({
@@ -219,7 +239,7 @@ const ExecutedBody = ({
   if (current === undefined) {
     return null;
   }
-  const message = crashMessage(m, current);
+  const message = testNote(m, current);
   const canDiff =
     current.verdict === "WA" &&
     current.expected !== undefined &&
@@ -248,7 +268,7 @@ const ExecutedBody = ({
 /** Local run output: the summary, one pill per test, and the data of the selected test. */
 export const LocalRunResult = ({ report, submittedTests }: LocalRunResultProps): JSX.Element => {
   const m = useMessages();
-  const summary = summarizeLocalRun(report);
+  const summary = displaySummary(report);
   return (
     <div aria-live="polite" className="arrive bj-fade-in flex flex-col gap-3">
       {summary.kind === "CE" ? (
