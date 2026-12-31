@@ -174,7 +174,7 @@ it("keeps OK and notes ungraded custom tests mixed with passing samples", () => 
     </MessagesContext>,
   );
   expect(screen.getByText("OK")).toBeVisible();
-  expect(screen.getByText("1 тест выполнен без эталона")).toBeVisible();
+  expect(screen.getByText("Вывод в одном тесте не проверялся")).toBeVisible();
 
   const multipleUnchecked: RunReport = {
     kind: "executed",
@@ -193,7 +193,7 @@ it("keeps OK and notes ungraded custom tests mixed with passing samples", () => 
       />
     </MessagesContext>,
   );
-  expect(screen.getByText("2 теста выполнены без эталона")).toBeVisible();
+  expect(screen.getByText("Вывод в 2 тестах не проверялся")).toBeVisible();
 });
 
 it("reports a partial summary when an ungraded custom test fails alongside passing samples", () => {

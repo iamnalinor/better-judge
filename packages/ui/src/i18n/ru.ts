@@ -258,7 +258,9 @@ const screens = {
   testsPassed: (passed: number, total: number): string =>
     `${plural(passed, ["Пройден", "Пройдены", "Пройдено"])} ${passed} из ${total} ${plural(total, ["теста", "тестов", "тестов"])}`,
   uncheckedTests: (count: number): string =>
-    `${count} ${plural(count, ["тест выполнен", "теста выполнены", "тестов выполнено"])} без эталона`,
+    count === 1
+      ? "Вывод в одном тесте не проверялся"
+      : `Вывод в ${count} ${plural(count, ["тесте", "тестах", "тестах"])} не проверялся`,
   newMessages: (count: number): string =>
     `${count} ${plural(count, ["новое сообщение", "новых сообщения", "новых сообщений"])}`,
   resultCount: (count: number): string =>
