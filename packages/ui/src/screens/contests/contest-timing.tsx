@@ -114,7 +114,11 @@ const ContestTimeValue = (props: ContestTimeProps): JSX.Element => {
       className={`col-span-2 col-start-2 row-start-3 mt-1.5 flex items-center gap-1.5 px-3 text-footnote text-muted md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:justify-end md:text-right md:text-body ${isEmpty ? "max-md:invisible" : ""}`}
     >
       <span
-        className={hasCountdown ? "font-semibold text-ink" : "text-balance"}
+        className={
+          hasCountdown
+            ? "font-semibold text-ink md:whitespace-nowrap"
+            : "text-balance md:whitespace-nowrap"
+        }
         title={
           deadline === undefined
             ? undefined

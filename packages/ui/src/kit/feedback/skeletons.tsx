@@ -11,7 +11,7 @@ export const SkeletonBar = ({ className }: { readonly className: string }): JSX.
 );
 
 export const CONTEST_ROW_COLS =
-  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
+  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_272px_80px_196px] lg:grid-cols-[72px_minmax(0,1fr)_336px_96px_208px]";
 
 export const ContestProgressSkeleton = ({
   announce = true,
