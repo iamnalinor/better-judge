@@ -8,7 +8,7 @@
     "test:fixtures": "playwright test --config fixtures/playwright.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.1"
   },
   "sideEffects": false
 }
