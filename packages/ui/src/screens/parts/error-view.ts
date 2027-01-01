@@ -53,7 +53,7 @@ export const omitTerminalPeriod = (text: string): string => {
     return text;
   }
   const marks = text.match(SENTENCE_END);
-  return marks !== null && marks.length === 1 ? text.slice(0, -1) : text;
+  return marks?.length === 1 ? text.slice(0, -1) : text;
 };
 
 const descriptionFor = (

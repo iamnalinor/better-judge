@@ -406,6 +406,17 @@ export default defineConfig([
     },
   },
   {
+    // Removing these exported types breaks isolatedDeclarations in the package builds (TS9010).
+    files: [
+      "packages/runner/src/protocol.ts",
+      "packages/ui/src/i18n/messages.ts",
+      "packages/ui/src/kit/feedback/error-panel.tsx",
+      "packages/ui/src/kit/primitives/icons.tsx",
+      "packages/ui/src/screens/workspace/language-detect.ts",
+    ],
+    rules: { "@typescript-eslint/no-unnecessary-type-annotations": "off" },
+  },
+  {
     // Only monaco-bundle.ts may dynamically import monaco-editor modules.
     files: ["packages/ui/src/editor/monaco-bundle.ts"],
     rules: {

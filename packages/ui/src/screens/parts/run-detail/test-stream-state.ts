@@ -1,5 +1,7 @@
 import type { RunTestSummary, TestData, TestDataKind } from "@better-judge/contract";
 
+const REPLACEMENT_CHARACTER = "\u{FFFD}";
+
 export type TestWithOptionalData = RunTestSummary & {
   readonly data?: Readonly<Partial<Record<TestDataKind, TestData>>>;
 };
@@ -10,13 +12,7 @@ export type TestStreams = TestWithOptionalData["data"];
 export const DATA_KINDS = ["input", "output", "answer", "checker"] as const;
 
 export type StreamState =
-  | "binary"
-  | "complete"
-  | "metadata"
-  | "prefix"
-  | "tooLarge"
-  | "unavailable"
-  | "unknown";
+  "binary" | "complete" | "metadata" | "prefix" | "tooLarge" | "unavailable" | "unknown";
 
 export type TestStream = {
   readonly state: StreamState;
@@ -53,7 +49,7 @@ export const inspectPreview = (stream: TestData): TestStream => {
   if (text === undefined) {
     return { state: "metadata" };
   }
-  if (stream.sizeBytes === undefined || text.includes("\u{FFFD}")) {
+  if (stream.sizeBytes === undefined || text.includes(REPLACEMENT_CHARACTER)) {
     return { state: "unknown", text };
   }
   const actualBytes = encoder.encode(text).byteLength;

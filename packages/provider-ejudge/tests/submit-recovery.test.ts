@@ -5,6 +5,8 @@ import { type HttpRequest, languageId, problemId, type Transport } from "@better
 import { client } from "../src/client/ejudge-client.ts";
 import { submissions } from "../src/session/submissions.ts";
 
+const BYTE_ORDER_MARK = "\u{FEFF}";
+
 const input = { problemId: problemId("1"), languageId: languageId("23"), source: "print(1)\n" };
 const PYTHON = 23;
 /** The judge's clock differs from the browser's by a day. */
@@ -172,7 +174,7 @@ describe("a submission accepted without a receipt", () => {
   });
 
   it("treats a BOM-only difference as inconclusive while confirming exact BOM bytes", async () => {
-    const bomInput = { ...input, source: `\u{FEFF}${input.source}` };
+    const bomInput = { ...input, source: `${BYTE_ORDER_MARK}${input.source}` };
     const stripped = judge();
     stripped.replies["submit-run"] = () => {
       stripped.add(input.source);

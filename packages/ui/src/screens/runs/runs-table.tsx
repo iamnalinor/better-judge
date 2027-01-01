@@ -38,8 +38,7 @@ const isPageCompact = (index: number, pageCount: number, current: number): boole
 /** Widths an ellipsis is shown at: both, or one of them. */
 type GapScope = "all" | "phone" | "wide";
 type PaginationEntry =
-  | { readonly gap: GapScope }
-  | { readonly index: number; readonly isOnPhone: boolean };
+  { readonly gap: GapScope } | { readonly index: number; readonly isOnPhone: boolean };
 
 const hasGapAfter = (pages: readonly number[], index: number): boolean => {
   const position = pages.indexOf(index);

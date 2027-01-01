@@ -82,7 +82,7 @@ const buildReceivedCell = (
 
 const buildCells = (m: Messages, data: TestDataCellInput): readonly DataCell[] => {
   const expectedLines = data.expected?.split("\n");
-  const input: DataCell =
+  const input =
     data.input.length === 0
       ? emptyCell(m, m.input)
       : makeCell(m.input, data.input.split("\n"), { other: null, tone: "" });

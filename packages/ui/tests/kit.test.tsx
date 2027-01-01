@@ -350,7 +350,7 @@ const collectReactHookStrings = (element: Element): Set<string> => {
   let fiber: unknown = fiberEntry?.[1];
   while (fiber !== null && typeof fiber === "object") {
     const record = fiber as Record<string, unknown>;
-    let hook: unknown = record["memoizedState"];
+    let hook = record["memoizedState"];
     while (hook !== null && typeof hook === "object") {
       const hookRecord = hook as Record<string, unknown>;
       collectNestedStrings(hookRecord["memoizedState"], values, seen);

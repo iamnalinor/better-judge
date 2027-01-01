@@ -13,6 +13,8 @@ import {
 } from "../domain/judge-address.ts";
 import { originalTitle } from "./page-cover.ts";
 
+const NON_BREAKING_SPACE = "\u{00A0}";
+
 const MEMORY_KEY = "better-judge:contest";
 const CONTEST_FIELD = 'input[name="contest_id"]';
 
@@ -96,7 +98,7 @@ const bracketedName = (title: string): string => {
 
 const contestName = (page: Document): string => bracketedName(originalTitle(page));
 const participantFromHeader = (text: string, contest: string): string | undefined => {
-  const clean = text.replaceAll("\u{00A0}", " ").trim();
+  const clean = text.replaceAll(NON_BREAKING_SPACE, " ").trim();
   if (clean === "" || hasTitleSecret(clean)) {
     return undefined;
   }

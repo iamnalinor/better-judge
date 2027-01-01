@@ -167,8 +167,7 @@ const applyUploadedContent = (
 };
 
 type FileReadResult =
-  | { readonly content: string; readonly ok: true }
-  | { readonly error: unknown; readonly ok: false };
+  { readonly content: string; readonly ok: true } | { readonly error: unknown; readonly ok: false };
 
 const readSelectedFile = async (file: File): Promise<FileReadResult> => {
   try {

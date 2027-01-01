@@ -205,10 +205,10 @@ const isPendingProblemQuery = (
 ): boolean => query?.isPending === true && shouldFetch(id);
 
 const collectResults = (
-  { problems, status, active, allRuns, problemRuns }: Options,
+  { problems, status, active, allRuns, problemRuns = [] }: Options,
   { queries, shouldFetch, isRetried }: Scan,
 ) => {
-  const runs = [...(allRuns.data ?? []), ...(problemRuns ?? [])];
+  const runs = [...(allRuns.data ?? []), ...problemRuns];
   const result = new Map<ProblemId, null | ProblemResult>();
   if (status === undefined) {
     return result;

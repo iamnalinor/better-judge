@@ -175,8 +175,7 @@ type StandaloneToasterProps = {
 };
 
 export type ToasterProps =
-  | StandaloneToasterProps
-  | { readonly items?: never; readonly onDismiss?: never };
+  StandaloneToasterProps | { readonly items?: never; readonly onDismiss?: never };
 
 const ConnectedToaster = (): JSX.Element => {
   const app = useContestApp();

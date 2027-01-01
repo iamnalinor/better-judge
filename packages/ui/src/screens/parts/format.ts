@@ -10,6 +10,8 @@ import {
 
 import { type Messages, ru } from "../../i18n/messages.ts";
 
+const WORD_JOINER = "\u{2060}";
+
 const pad2 = (value: number): string => String(value).padStart(2, "0");
 export const formatShortDate = (ms: number, m: Messages = ru): string =>
   formatDateTime(ms, "short", m.locale);
@@ -72,7 +74,8 @@ export const formatMemoryBytes = (bytes: number | undefined, m: Messages = ru): 
 };
 
 /** Keeps a hyphenated word on a single line. */
-export const nonBreakingHyphen = (text: string): string => text.replaceAll("-", "-\u{2060}");
+export const nonBreakingHyphen = (text: string): string =>
+  text.replaceAll("-", () => `-${WORD_JOINER}`);
 
 export const formatProblemLabel = (
   problem: ProblemSummary | undefined,

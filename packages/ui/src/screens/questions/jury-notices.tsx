@@ -94,7 +94,7 @@ type Watched = {
 };
 
 /** Marks everything in the state as noticed and returns what is worth telling. */
-const takeNotice = (app: ContestApp, { failure, key, list, problems }: Watched) => {
+const takeNotice = (app: ContestApp, { failure, key, list, problems = [] }: Watched) => {
   const scope = activeNoticeScope(app);
   if (scope?.key !== key) {
     return;
@@ -111,7 +111,7 @@ const takeNotice = (app: ContestApp, { failure, key, list, problems }: Watched) 
   }
   const added = addedSince(scope.noticed, list);
   scope.noticed = new Set([...(scope.noticed ?? []), ...unreadIds(list)]);
-  return describeAdded(added, list, problems ?? []);
+  return describeAdded(added, list, problems);
 };
 
 /** Watches the jury's messages on every contest screen and tells about new ones. */

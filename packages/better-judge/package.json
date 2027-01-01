@@ -72,7 +72,7 @@
     "./ui/source.css": "./dist/ui/source.css"
   },
   "dependencies": {
-    "katex": "0.19.1"
+    "katex": "0.19.4"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.108.4",

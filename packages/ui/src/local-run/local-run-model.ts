@@ -30,11 +30,10 @@ export const isLanguageLocallyRunnable = (
 Resolves effective local run limits field-by-field:
 problem limits -> contest defaultLimits -> conservative built-in DEFAULT_LOCAL_LIMITS.
 */
-export const resolveLimits = (options?: {
-  readonly limits?: ResourceLimits;
-  readonly defaultLimits?: ResourceLimits;
-}): Required<ResourceLimits> => {
-  const { defaultLimits = {}, limits = {} } = options ?? {};
+export const resolveLimits = (
+  options: { readonly limits?: ResourceLimits; readonly defaultLimits?: ResourceLimits } = {},
+): Required<ResourceLimits> => {
+  const { defaultLimits = {}, limits = {} } = options;
   return {
     timeMs: limits.timeMs ?? defaultLimits.timeMs ?? DEFAULT_LOCAL_LIMITS.timeMs,
     memoryBytes:

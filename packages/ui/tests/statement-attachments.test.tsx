@@ -18,6 +18,8 @@ import {
 } from "../src/screens/workspace/statement/statement-body.tsx";
 import { TEST_INSTANCE } from "./support/mock-provider.ts";
 
+const NON_BREAKING_SPACE = "\u{00A0}";
+
 beforeAll(async () => {
   await loadKatex();
 });
@@ -57,8 +59,7 @@ const stubObjectUrls = () => {
   };
 };
 
-const noteAfter = (element: Element): string | undefined =>
-  element.nextElementSibling?.textContent ?? undefined;
+const noteAfter = (element: Element): string | undefined => element.nextElementSibling?.textContent;
 
 describe("statement attachments", () => {
   it("keeps the browser on the site when a link tries to leave it", () => {
@@ -181,7 +182,7 @@ describe("statement attachments", () => {
 it.each([
   ["Input", "Output"],
   ["Входные данные", "Результат работы"],
-  ["Входные\u{00A0}данные", "Результат\nработы"],
+  [`Входные${NON_BREAKING_SPACE}данные`, "Результат\nработы"],
 ])("renders %s and separate samples as copyable cards without duplicates", (input, output) => {
   render(
     <StatementBody

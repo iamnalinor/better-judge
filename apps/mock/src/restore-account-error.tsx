@@ -25,7 +25,7 @@ import { useAppMessages } from "./messages.ts";
 
 export const useAccountRestore = (restore?: () => Promise<Error | null>) => {
   const messages = useMessages();
-  const initial = useLoaderData<Error | null>();
+  const initial = useLoaderData<Error | null | undefined>();
   const [error, setError] = useState(initial ?? null);
   const [isPending, setIsPending] = useState(false);
   return {

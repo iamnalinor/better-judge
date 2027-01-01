@@ -12,6 +12,8 @@ import {
 
 import { type ConnectionRule, createExtTransport, type ExtensionApi } from "../src/index.ts";
 
+const LONE_HIGH_SURROGATE = "\u{D800}";
+
 const JUDGE = "https://judge.example";
 const SID = "00112233445566ff";
 const EJSID = "ffeeddccbbaa0099";
@@ -562,7 +564,7 @@ describe("failures", () => {
   });
 
   it("handles lone surrogates in secret headers without throwing URIError", async () => {
-    const malformed = "bad-\u{D800}-token";
+    const malformed = `bad-${LONE_HIGH_SURROGATE}-token`;
     fetchMock.mockRejectedValue(new TypeError(`Network reset: ${malformed}`));
     const error = await failureOf(
       transport().send(submission({ headers: { Authorization: malformed } })),

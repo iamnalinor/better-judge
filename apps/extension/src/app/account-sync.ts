@@ -5,8 +5,7 @@ import type { ContestApp } from "@better-judge/ui";
 import type { SiteParticipant } from "../domain/filled-login.ts";
 import type { AccountRestore } from "./restore-gate.tsx";
 
-const normalizeName = (value: string): string =>
-  value.replaceAll("\u{00A0}", " ").replaceAll(/\s+/gu, " ").trim();
+const normalizeName = (value: string): string => value.replaceAll(/\s+/gu, " ").trim();
 
 const isSameParticipant = (
   user: Pick<UserIdentity, "displayName" | "login">,

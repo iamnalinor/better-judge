@@ -4,12 +4,11 @@ import { useRunQuery } from "./session-queries.ts";
 import { isPollableVerdict } from "./verdict-format.ts";
 
 export const findActiveRun = (
-  runs: readonly RunSummary[] | undefined,
+  runs: readonly RunSummary[] = [],
   excludedId: null | RunId = null,
 ): RunSummary | undefined => {
   let active: RunSummary | undefined;
-  const list = runs ?? [];
-  for (const run of list) {
+  for (const run of runs) {
     if (run.id === excludedId || !isPollableVerdict(run.verdict)) {
       continue;
     }

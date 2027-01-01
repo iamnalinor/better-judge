@@ -1,5 +1,7 @@
 import { inertHtml } from "../client/inert-html.ts";
 
+const NON_BREAKING_SPACE = "\u{00A0}";
+
 /** Parses a served page into an inert fragment. Callers remove session tokens beforehand. */
 export function pageFragment(markup: string): DocumentFragment {
   return inertHtml(markup);
@@ -7,7 +9,7 @@ export function pageFragment(markup: string): DocumentFragment {
 
 /** Cell contents as plain text: an upstream empty cell is &nbsp;, normalized to "". */
 export function cellText(cell: Element | null): string {
-  return (cell?.textContent ?? "").replaceAll("\u{00A0}", " ").trim();
+  return (cell?.textContent ?? "").replaceAll(NON_BREAKING_SPACE, " ").trim();
 }
 
 /** A numeric CGI parameter of a link, validated before any other use. */

@@ -9,6 +9,8 @@ import { serverClock } from "../src/client/server-clock.ts";
 import { files } from "../src/session/files.ts";
 import { runSource } from "../src/session/run-source.ts";
 
+const BYTE_ORDER_MARK = "\u{FEFF}";
+
 beforeAll(() => {
   const dom = new JSDOM();
   vi.stubGlobal("document", dom.window.document);
@@ -106,7 +108,7 @@ describe("binary CGI responses", () => {
   it.each([
     {
       mime: "text/html",
-      payload: '\u{FEFF}<form><input type="password"></form>\n',
+      payload: `${BYTE_ORDER_MARK}<form><input type="password"></form>\n`,
       disposition: undefined,
     },
     {

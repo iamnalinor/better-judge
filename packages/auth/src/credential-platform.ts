@@ -42,14 +42,13 @@ const isPasswordCredentialConstructor = (value: unknown): value is PasswordCrede
 
 const readPasswordCredentialConstructor = (): null | PasswordCredentialConstructor => {
   const host: object = globalThis;
-  const create: unknown = "PasswordCredential" in host ? host.PasswordCredential : undefined;
+  const create = "PasswordCredential" in host ? host.PasswordCredential : undefined;
   return isPasswordCredentialConstructor(create) ? create : null;
 };
 
 const readPasswordCredentialsContainer = (): null | PasswordCredentialsContainer => {
   const browser: unknown = globalThis.navigator;
-  const container: unknown =
-    isObject(browser) && "credentials" in browser ? browser.credentials : undefined;
+  const container = isObject(browser) && "credentials" in browser ? browser.credentials : undefined;
   return isPasswordCredentialsContainer(container) ? container : null;
 };
 

@@ -5,6 +5,8 @@ import type { Client, SessionPair } from "../client/ejudge-client.ts";
 import { cellText, pageFragment } from "./html-document.ts";
 import { legacyPage } from "./page.ts";
 
+const NON_BREAKING_SPACE = "\u{00A0}";
+
 export async function participantName(
   api: Client,
   { pair, user, contestTitle }: { pair: SessionPair; user: UserIdentity; contestTitle: string },
@@ -18,7 +20,9 @@ export async function participantName(
         const markup = await legacyPage(response, action, pair);
         // unpriv_header.csp prints "Name [Contest]: Page title", with a localized page title.
         const title = cellText(pageFragment(markup).querySelector(".main_phrase"));
-        const boundary = title.lastIndexOf(` [${contestTitle.replaceAll("\u{00A0}", " ")}]: `);
+        const boundary = title.lastIndexOf(
+          ` [${contestTitle.replaceAll(NON_BREAKING_SPACE, " ")}]: `,
+        );
         return boundary === -1 ? "" : title.slice(0, boundary).trim();
       },
       signal,
