@@ -1,10 +1,18 @@
+import type { Locale } from "@better-judge/contract";
+
+import { isLocale } from "@better-judge/app-shell";
+
 import type { LoginHandover } from "./filled-login.ts";
 
 import { type AccessMode, isAccessMode } from "./access-mode.ts";
 import { parseAppAddress } from "./app-address.ts";
 import { isJudgeServer, type JudgeAddress } from "./judge-address.ts";
 
-export type PageSettings = { readonly isAutoOpen: boolean; readonly isBannerHidden: boolean };
+export type PageSettings = {
+  readonly locale: "en" | "ru";
+  readonly isAutoOpen: boolean;
+  readonly isBannerHidden: boolean;
+};
 
 export type AccountWriteResult =
   | { readonly account: null | string; readonly ok: false; readonly reason: "conflict" }
@@ -50,6 +58,7 @@ export type ExtensionMessage =
   | { readonly type: "first-sign-in"; readonly pattern: string }
   | { readonly type: "flush-app"; readonly tabId: number; readonly writer?: string }
   | { readonly type: "has-access"; readonly origins: string[] }
+  | { readonly type: "interface-language"; readonly locale: Locale }
   | {
       readonly type: "question-owner";
       readonly attempt: string;
@@ -141,6 +150,8 @@ const parsers = {
     typeof requestId === "string" ? { type: "finish-connection", requestId } : undefined,
   "has-access": ({ origins }: Fields) =>
     Array.isArray(origins) ? { type: "has-access", origins: origins.map(String) } : undefined,
+  "interface-language": ({ locale }: Fields) =>
+    isLocale(locale) ? { type: "interface-language", locale } : undefined,
   setting: ({ key, pattern, isOn }: Fields) =>
     typeof pattern === "string" &&
     typeof isOn === "boolean" &&

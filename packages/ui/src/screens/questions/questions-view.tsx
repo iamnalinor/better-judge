@@ -8,6 +8,7 @@ import {
   useDocumentTitle,
   useSessionUser,
 } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { QuestionsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -59,7 +60,8 @@ const RefreshFailure = ({
   readonly inline: boolean;
   readonly onRetry: () => Promise<unknown>;
 }): JSX.Element => {
-  const text = formatInlineError(error, "Список не обновился");
+  const m = useMessages();
+  const text = formatInlineError(error, { title: m.listFailed, m });
   return (
     <div
       className={`flex flex-wrap items-center justify-between gap-3 text-footnote text-ink ${inline ? "mt-1 min-h-10" : "mb-6 rounded-lg bg-bad-bg px-3.5 py-3"}`}
@@ -67,11 +69,11 @@ const RefreshFailure = ({
     >
       <span className="flex min-w-0 items-center gap-1">
         <span className="min-w-0 wrap-anywhere">{text}</span>
-        <CopyIcon compact text={text} title="Скопировать ошибку" />
+        <CopyIcon compact text={text} title={m.copyError} />
       </span>
       <RetryButton
         onClick={async () => await onRetry()}
-        retryAt={describeUiError(error).retryAt}
+        retryAt={describeUiError(error, m).retryAt}
         size="sm"
         variant="secondary"
       />
@@ -92,11 +94,14 @@ type LoadedProps = {
 };
 
 /** The jury can close questions before a saved one leaves. Its text must stay within reach. */
-const SavedDraftButton = ({ onOpen }: { readonly onOpen: () => void }): JSX.Element => (
-  <Button onClick={onOpen} variant="secondary">
-    Черновик вопроса
-  </Button>
-);
+const SavedDraftButton = ({ onOpen }: { readonly onOpen: () => void }): JSX.Element => {
+  const m = useMessages();
+  return (
+    <Button onClick={onOpen} variant="secondary">
+      {m.questionDraft}
+    </Button>
+  );
+};
 
 const QuestionsHeader = (
   props: LoadedProps & {
@@ -104,10 +109,10 @@ const QuestionsHeader = (
     readonly problems: readonly ProblemSummary[] | undefined;
   },
 ): JSX.Element => {
-  const { contestRef, failure, list, onRetry, problems, userId } = props;
+  const heading = questionsLabel(props.list, useMessages());
+  const { contestRef, failure, onRetry, problems, userId } = props;
   const app = useContestApp();
-  const draftKey = questionDraftKey(contestRef, userId);
-  const draft = useQuestionDraft(draftKey);
+  const { draft, draftKey } = useDraftFor(contestRef, userId);
   const headingRef = useRef<HTMLDivElement>(null);
   const focusHeading = (): void => {
     const row = headingRef.current;
@@ -150,7 +155,7 @@ const QuestionsHeader = (
         ref={headingRef}
       >
         <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink" tabIndex={-1}>
-          {questionsLabel(list)}
+          {heading}
         </h1>
         {!shouldShowDraft && (ask.trigger ?? savedDraft)}
       </div>
@@ -179,6 +184,7 @@ const QuestionsHeader = (
 };
 
 const LoadedQuestions = (props: LoadedProps): JSX.Element => {
+  const m = useMessages();
   const { contestRef, list, userId } = props;
   const { data: status } = useContestStatusQuery(contestRef);
   const newIds = useNewIds(list);
@@ -197,7 +203,7 @@ const LoadedQuestions = (props: LoadedProps): JSX.Element => {
     <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
       <QuestionsHeader {...props} problems={status?.problems} texts={texts} />
       {threads.length === 0 ? (
-        <EmptyQuestions title="Вопросов и объявлений пока нет" />
+        <EmptyQuestions title={m.noQuestions} />
       ) : (
         <div className="border-t border-rule">
           {threads.map((thread) => (
@@ -222,13 +228,14 @@ const QuestionsBody = ({
   readonly contestRef: ContestRef;
   readonly userId: string;
 }): JSX.Element => {
+  const m = useMessages();
   const [openedAt] = useState(Date.now);
   const isAvailable = useCapabilities(contestRef)?.clars === true;
   const query = useClarsQuery(contestRef);
   // The first full status read finds out whether the contest has this section.
   const status = useContestStatusQuery(contestRef);
   const discoveryFailure = useRetainedFailure(status);
-  useDocumentTitle(query.data === undefined ? "Вопросы" : questionsLabel(query.data));
+  useDocumentTitle(query.data === undefined ? m.questions : questionsLabel(query.data, m));
   const failure = useRetainedFailure(query);
 
   if (!isAvailable) {
@@ -245,7 +252,7 @@ const QuestionsBody = ({
       <QuestionsSkeleton />
     ) : (
       <main className={LAYOUT_PAGE}>
-        <EmptyQuestions title="В этом контесте нет вопросов жюри" />
+        <EmptyQuestions title={m.disabled} />
       </main>
     );
   }
@@ -290,16 +297,21 @@ const QuestionsScreen = ({ contestRef }: { readonly contestRef: ContestRef }): J
 
 /** Own questions with the jury's answers, and the jury's announcements. */
 export const QuestionsView = ({ contestId: contestIdProp }: QuestionsViewProps): JSX.Element => {
+  const m = useMessages();
   const { contestId, contestRef } = useContestRoute(contestIdProp);
 
-  useDocumentTitle(contestId === undefined ? "Страница не найдена" : undefined);
+  useDocumentTitle(contestId === undefined ? m.notFound : undefined);
 
   if (contestId === undefined || contestRef === undefined) {
-    return <NotFoundView title="Контест не найден" />;
+    return <NotFoundView title={m.noContest} />;
   }
   return (
     <ContestSessionGate contestRef={contestRef} fallback={<QuestionsSkeleton />}>
       <QuestionsScreen contestRef={contestRef} />
     </ContestSessionGate>
   );
+};
+const useDraftFor = (ref: ContestRef, userId: string) => {
+  const draftKey = questionDraftKey(ref, userId);
+  return { draftKey, draft: useQuestionDraft(draftKey) };
 };

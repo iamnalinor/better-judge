@@ -1,8 +1,14 @@
 import { type JSX, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 
-import type { SampleTest, SanitizedHtml, Statement } from "@better-judge/contract";
+import {
+  findInlineSamples,
+  type SampleTest,
+  type SanitizedHtml,
+  type Statement,
+} from "@better-judge/contract";
 
+import { type Messages, useMessages } from "../../../i18n/messages.ts";
 import { getKatexRender, useKatexRender } from "../../../kit/display/katex-loader.ts";
 import { useLatexCopyHandler } from "../../../kit/display/tex.tsx";
 import { CopyIcon } from "../../parts/copy-icon.tsx";
@@ -90,35 +96,6 @@ const statementTemplate = (html: SanitizedHtml): HTMLTemplateElement => {
   return template;
 };
 
-const hasLabel = (label: Element, pattern: RegExp): boolean =>
-  pattern.test(label.textContent.trim());
-
-const readInlineSample = (label: HTMLHeadingElement) => {
-  const input = label.nextElementSibling;
-  if (input?.localName !== "pre" || !hasLabel(label, /^(?:input|входные данные)$/iu)) {
-    return;
-  }
-  const outputLabel = input.nextElementSibling;
-  const output = outputLabel?.nextElementSibling;
-  if (
-    outputLabel === null ||
-    output?.localName !== "pre" ||
-    !hasLabel(outputLabel, /^(?:output|выходные данные)$/iu)
-  ) {
-    return;
-  }
-  return {
-    label,
-    blocks: [input, outputLabel, output],
-    value: { input: input.textContent, expected: output.textContent },
-  };
-};
-
-const findInlineSamples = (content: DocumentFragment) =>
-  [...content.querySelectorAll("h4")]
-    .map((label) => readInlineSample(label))
-    .filter((sample) => sample !== undefined);
-
 const mountInlineSamples = (
   content: DocumentFragment,
   inlineSamples: readonly { readonly mount: HTMLDivElement }[],
@@ -141,6 +118,9 @@ export const HtmlStatementView = ({
   instance,
   loadAttachment,
 }: HtmlStatementViewProps): JSX.Element => {
+  const m = useMessages();
+  const messagesRef = useRef(m);
+  const updateAttachmentsRef = useRef<((next: Messages) => void) | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   useLatexCopyHandler();
   const katexRender = useKatexRender(html.includes("$"));
@@ -163,15 +143,26 @@ export const HtmlStatementView = ({
     }
     const template = statementTemplate(html);
     mountInlineSamples(template.content, inlineSamples);
-    const cleanup = bindHtmlContainerAttachments(template.content, loadAttachment, instance);
+    const { cleanup, updateMessages } = bindHtmlContainerAttachments(
+      template.content,
+      loadAttachment,
+      { instance, m: messagesRef.current },
+    );
+    updateAttachmentsRef.current = updateMessages;
     container.replaceChildren(template.content);
     renderMathInHtmlContainer(container, getKatexRender());
     renderHtmlEmphasis(container);
     return () => {
+      updateAttachmentsRef.current = undefined;
       cleanup();
       container.replaceChildren();
     };
   }, [html, inlineSamples, instance, loadAttachment]);
+
+  useLayoutEffect(() => {
+    messagesRef.current = m;
+    updateAttachmentsRef.current?.(m);
+  }, [m]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -202,6 +193,7 @@ const SampleBox = ({
   readonly label: string;
   readonly value: string;
 }): JSX.Element => {
+  const m = useMessages();
   const sampleRef = useRef<HTMLElement>(null);
   return (
     <div className="bj-statement-sample min-w-0 rounded-md px-3 py-2.5">
@@ -211,7 +203,7 @@ const SampleBox = ({
           compact
           copySource={sampleRef}
           text={value}
-          title={`Скопировать ${label.toLowerCase()}`}
+          title={m.copyField(label.toLowerCase())}
         />
       </div>
       <code
@@ -225,18 +217,22 @@ const SampleBox = ({
   );
 };
 
-const SampleFields = ({ sample }: { readonly sample: SampleTest }): JSX.Element => (
-  <div className="grid grid-cols-1 gap-2">
-    <SampleBox label="Ввод" value={sample.input} />
-    {sample.expected !== undefined && <SampleBox label="Вывод" value={sample.expected} />}
-  </div>
-);
+const SampleFields = ({ sample }: { readonly sample: SampleTest }): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      <SampleBox label={m.input} value={sample.input} />
+      {sample.expected !== undefined && <SampleBox label={m.output} value={sample.expected} />}
+    </div>
+  );
+};
 
 const SamplesList = ({
   samples,
 }: {
   readonly samples: readonly SampleTest[];
 }): JSX.Element | null => {
+  const m = useMessages();
   if (samples.length === 0) {
     return null;
   }
@@ -245,7 +241,7 @@ const SamplesList = ({
       {samples.map((sample, idx) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- positional problem samples
         <div className="flex flex-col gap-2" key={idx}>
-          <h2 className="m-0 mt-1 text-subhead font-semibold">{`Пример ${idx + 1}`}</h2>
+          <h2 className="m-0 mt-1 text-subhead font-semibold">{m.sample(idx + 1)}</h2>
           <SampleFields sample={sample} />
         </div>
       ))}

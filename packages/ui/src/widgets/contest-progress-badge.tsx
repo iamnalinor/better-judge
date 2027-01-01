@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 
+import { useMessages } from "../i18n/messages.ts";
 import { countAccepted } from "../screens/parts/contest-progress.ts";
-import { plural } from "../screens/parts/format.ts";
 import {
   useContestStatusQuery,
   useRunsQuery,
@@ -19,6 +19,7 @@ export const ContestProgressBadge = ({
   className = "",
   contestId,
 }: ContestProgressBadgeProps): JSX.Element | null => {
+  const m = useMessages();
   const { contestRef } = useContestRoute(contestId);
   const status = useContestStatusQuery(contestRef).data;
   const variant = useVariantQuery(contestRef);
@@ -36,12 +37,10 @@ export const ContestProgressBadge = ({
     <span
       className={`hidden flex-none pl-2 text-footnote whitespace-nowrap text-muted xl:inline ${className}`.trim()}
       title={
-        accepted === 0 && visibleRuns.length === 0
-          ? "Посылок нет"
-          : `Принято задач: ${accepted} из ${total}`
+        accepted === 0 && visibleRuns.length === 0 ? m.emptyRuns : m.problemsSolved(accepted, total)
       }
     >
-      {`${accepted} из ${total} ${plural(total, ["задачи", "задач", "задач"])}`}
+      {m.solvedCount(accepted, total)}
     </span>
   );
 };

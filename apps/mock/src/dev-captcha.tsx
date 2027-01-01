@@ -2,6 +2,8 @@ import { type JSX, useSyncExternalStore } from "react";
 
 import { Button, CaptchaModal } from "@better-judge/ui";
 
+import { useAppMessages } from "./messages.ts";
+
 export const createDevCaptcha = () => {
   const listeners = new Set<() => void>();
   let settle: ((isPassed: boolean) => void) | null = null;
@@ -46,6 +48,7 @@ export const DevCaptchaDialog = ({
 }: {
   readonly captcha: ReturnType<typeof createDevCaptcha>;
 }): JSX.Element | null => {
+  const m = useAppMessages();
   const isOpen = useSyncExternalStore(captcha.subscribe, captcha.getSnapshot);
   return (
     <CaptchaModal
@@ -61,7 +64,7 @@ export const DevCaptchaDialog = ({
           }}
           variant="primary"
         >
-          Пройти проверку (dev)
+          {m.captcha}
         </Button>
       )}
     />

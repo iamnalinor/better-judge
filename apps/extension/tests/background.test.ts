@@ -25,6 +25,7 @@ test("attaches every listener in the first turn, so events can wake the backgrou
     api.runtime.onInstalled,
     api.runtime.onMessage,
     api.runtime.onStartup,
+    api.storage.local.onChanged,
     api.storage.session.onChanged,
   ]) {
     expect(event.listeners).toHaveLength(1);
@@ -300,9 +301,12 @@ test("revoking access cancels an in-flight connection even if access is regrante
   tabs.push(TAB);
   const requestId = await saveIntent(api, intent);
   const detect = Promise.withResolvers<[{ documentId: string; result: unknown }]>();
-  const baseExecute = api.scripting.executeScript;
-  vi.spyOn(api.scripting, "executeScript").mockImplementation(async (injection) =>
-    injection.files?.[0] === "/detect.js" ? await detect.promise : await baseExecute(injection),
+  const execute = vi.mocked(api.scripting.executeScript);
+  const baseExecute = execute.getMockImplementation();
+  execute.mockImplementation(async (injection) =>
+    injection.files?.[0] === "/detect.js"
+      ? await detect.promise
+      : ((await baseExecute?.(injection)) ?? []),
   );
   origins.add(PATTERN);
   api.permissions.onAdded.emit({ origins: [PATTERN] });
@@ -389,9 +393,14 @@ test("locks storage.local to trusted contexts, clears saved sessions on revoke, 
   });
   tabs.push(TAB);
 
-  const pageReply = await send(api, "page-settings", { url: TAB.url, frameId: 0 });
-  expect(pageReply).toEqual([[{ isAutoOpen: false, isBannerHidden: false }]]);
-  expect(JSON.stringify(pageReply)).not.toContain("0123456789abcdef");
+  const languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
+  try {
+    const pageReply = await send(api, "page-settings", { url: TAB.url, frameId: 0 });
+    expect(pageReply).toEqual([[{ isAutoOpen: false, isBannerHidden: false, locale: "en" }]]);
+    expect(JSON.stringify(pageReply)).not.toContain("0123456789abcdef");
+  } finally {
+    languages.mockRestore();
+  }
 
   expect(await send(api, "page-settings", { url: TAB.url, frameId: 1 })).toBe("ignored");
   expect(
@@ -407,4 +416,57 @@ test("locks storage.local to trusted contexts, clears saved sessions on revoke, 
   expect(local.has(revokedKey)).toBe(false);
   expect(local.has(keptKey)).toBe(true);
   expect(local.has(legacyKey)).toBe(false);
+});
+
+test("broadcasts interface language changes to open judge tabs in strict order", async () => {
+  const languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
+  try {
+    const { api, sent, tabs } = start([PATTERN]);
+    await settle();
+    tabs.push(TAB, { id: 2, url: "https://judge.example/news" });
+    sent.length = 0;
+
+    await send(api, { type: "interface-language", locale: "ru" });
+    await settle();
+    expect(sent).toEqual([[TAB.id, { type: "interface-language", locale: "ru" }, { frameId: 0 }]]);
+
+    // Rapid en -> ru -> en with a slow first tabs.query must never deliver stale ru after en.
+    sent.length = 0;
+    const slowQuery = Promise.withResolvers<Awaited<ReturnType<typeof api.tabs.query>>>();
+    const originalQuery = api.tabs.query;
+    vi.spyOn(api.tabs, "query")
+      .mockImplementationOnce(() => slowQuery.promise)
+      .mockImplementation((query) => originalQuery(query));
+
+    await send(api, { type: "interface-language", locale: "en" });
+    await send(api, { type: "interface-language", locale: "ru" });
+    await send(api, { type: "interface-language", locale: "en" });
+    slowQuery.resolve(tabs);
+    await settle();
+    expect(sent).toEqual([[TAB.id, { type: "interface-language", locale: "en" }, { frameId: 0 }]]);
+  } finally {
+    languages.mockRestore();
+  }
+});
+
+test("queues manual interface-language writes after background initialization so init cannot overwrite them", async () => {
+  const languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
+  try {
+    const { api, initializeLocale, local } = start([PATTERN]);
+    await settle();
+    const delayedRead = Promise.withResolvers<Record<string, unknown>>();
+    const originalGet = api.storage.local.get;
+    vi.spyOn(api.storage.local, "get")
+      .mockImplementationOnce(() => delayedRead.promise)
+      .mockImplementation((key) => originalGet(key));
+
+    const init = initializeLocale();
+    const manual = send(api, { type: "interface-language", locale: "ru" });
+    delayedRead.resolve({});
+    await init;
+    expect(await manual).toEqual([[true]]);
+    expect(local.get("interface-language")).toBe("ru");
+  } finally {
+    languages.mockRestore();
+  }
 });

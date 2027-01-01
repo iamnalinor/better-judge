@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { InstanceRef } from "@better-judge/contract";
 
+import { type Messages, ru, useMessages } from "../../../i18n/messages.ts";
 import { formatInlineError } from "../../parts/error-view.ts";
 
 export type AttachmentLoader = (file: string, signal?: AbortSignal) => Promise<Blob>;
@@ -93,7 +94,9 @@ export const useAttachmentBlobUrl = (
   file: null | string,
   loadAttachment: AttachmentLoader | undefined,
 ): AttachmentUrlState => {
-  type LoadedRecord = AttachmentUrlState & {
+  const m = useMessages();
+  type LoadedRecord = Pick<AttachmentUrlState, "url"> & {
+    failure: null | { error: unknown };
     readonly forFile: null | string;
     readonly loader: AttachmentLoader | undefined;
   };
@@ -125,7 +128,7 @@ export const useAttachmentBlobUrl = (
             forFile: file,
             loader: loadAttachment,
             url: null,
-            failure: formatInlineError(error),
+            failure: { error },
           });
         }
       }
@@ -145,7 +148,12 @@ export const useAttachmentBlobUrl = (
     loadAttachment !== undefined &&
     record.forFile === file &&
     record.loader === loadAttachment;
-  return isCurrent ? { url: record.url, failure: record.failure } : NOTHING_LOADED;
+  return isCurrent
+    ? {
+        url: record.url,
+        failure: record.failure === null ? null : formatInlineError(record.failure.error, { m }),
+      }
+    : NOTHING_LOADED;
 };
 
 type AttachmentTarget = {
@@ -183,36 +191,58 @@ const applyResolvedUrl = (target: AttachmentTarget, objectUrl: string): void => 
 };
 
 /** States the reason as visible text right after the element; its alt and title stay as written. */
-const noteFailedAttachment = (target: AttachmentTarget, reason: string): void => {
+const noteFailedAttachment = (
+  m: Messages,
+  target: AttachmentTarget,
+  reason: string,
+): HTMLSpanElement => {
   const element: HTMLElement = target.element;
   const note = document.createElement("span");
   note.className = "bj-attachment-failed";
-  note.textContent = `Не удалось загрузить ${target.file}: ${reason}`;
+  note.textContent = m.fileFailed(target.file, reason);
   element.dataset["bjAttachmentState"] = "failed";
   element.after(note);
+  return note;
+};
+
+export type AttachmentBinding = {
+  readonly cleanup: () => void;
+  readonly updateMessages: (next: Messages) => void;
+};
+
+const EMPTY_BINDING: AttachmentBinding = {
+  cleanup: () => undefined,
+  updateMessages: () => undefined,
 };
 
 /**
 Rewrites relative `get-file` images and links inside a sanitized HTML container to Blob URLs.
-Returns a cleanup function that aborts in-flight loads and revokes all created object URLs.
+Returns a cleanup handle and an updater so switching UI language translates failure notes without refetching.
 */
 export const bindHtmlContainerAttachments = (
   container: ParentNode,
   loadAttachment: AttachmentLoader | undefined,
-  instance?: InstanceRef,
-): (() => void) => {
+  { instance, m = ru }: { readonly instance?: InstanceRef | undefined; readonly m?: Messages } = {},
+): AttachmentBinding => {
+  type FailedAttachment = {
+    readonly error: unknown;
+    readonly file: string;
+    readonly note: HTMLSpanElement;
+  };
   if (loadAttachment === undefined) {
-    return () => undefined;
+    return EMPTY_BINDING;
   }
   const targets = [
     ...collectElementTargets(container.querySelectorAll("img"), "src", instance),
     ...collectElementTargets(container.querySelectorAll("a"), "href", instance),
   ];
   if (targets.length === 0) {
-    return () => undefined;
+    return EMPTY_BINDING;
   }
   const controller = new AbortController();
   const createdUrls: string[] = [];
+  const failedNotes: FailedAttachment[] = [];
+  let currentMessages = m;
 
   for (const target of targets) {
     const loadOne = async (): Promise<void> => {
@@ -227,17 +257,30 @@ export const bindHtmlContainerAttachments = (
       } catch (error) {
         // The attribute stays absent, so the browser never requests the raw get-file URL.
         if (!controller.signal.aborted) {
-          noteFailedAttachment(target, formatInlineError(error));
+          const note = noteFailedAttachment(
+            currentMessages,
+            target,
+            formatInlineError(error, { m: currentMessages }),
+          );
+          failedNotes.push({ error, file: target.file, note });
         }
       }
     };
     void loadOne();
   }
 
-  return () => {
-    controller.abort();
-    for (const url of createdUrls) {
-      URL.revokeObjectURL(url);
-    }
+  return {
+    cleanup: () => {
+      controller.abort();
+      for (const url of createdUrls) {
+        URL.revokeObjectURL(url);
+      }
+    },
+    updateMessages: (next) => {
+      currentMessages = next;
+      for (const { error, file, note } of failedNotes) {
+        note.textContent = next.fileFailed(file, formatInlineError(error, { m: next }));
+      }
+    },
   };
 };

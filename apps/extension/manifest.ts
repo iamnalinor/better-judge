@@ -60,7 +60,7 @@ export const createManifest = (
   sandboxHtml: string,
 ): UserManifest => ({
   name: isE2e ? "Better Judge (test)" : "Better Judge",
-  default_locale: "ru",
+  default_locale: "en",
   description: "__MSG_extensionDescription__",
   permissions: [
     "activeTab",

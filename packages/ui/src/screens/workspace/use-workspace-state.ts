@@ -188,7 +188,7 @@ const useProblemWorkspaceData = ({
       upload.markManualLanguage();
       const template = starterTemplate(languages.availableLanguages.find((item) => item.id === id));
       if (id !== languages.selectedLangId && controlsRef.current?.stop() === true) {
-        toasts.push({ title: "Запуск остановлен" });
+        toasts.push({ title: (m) => m.stopped });
       }
       setLanguageId(id, template);
     },

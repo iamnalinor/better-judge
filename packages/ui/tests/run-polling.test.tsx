@@ -423,7 +423,7 @@ describe("run polling on screens", () => {
     await clock.settle();
     expect(screen.queryByText("Тестируется")).toBeNull();
     const submissions = screen.getByRole("tabpanel", { name: /^Посылки/u });
-    expect(within(submissions).getByRole("button", { name: /OK/u })).toBeVisible();
+    expect(within(submissions).getByRole("button", { name: /Полное решение/u })).toBeVisible();
     app.dispose();
   });
 
@@ -561,7 +561,9 @@ describe("credited workspace results", () => {
       expect(screen.getByRole("button", { name: otherLabel })).toBeVisible();
       expect(screen.queryByRole("button", { name: "OK" }) !== null).toBe(!wide);
       const submissions = screen.getByRole("tabpanel", { name: /^Посылки/u });
-      expect(within(submissions).getByRole("button", { name: /Wrong answer/u })).toBeVisible();
+      expect(
+        within(submissions).getByRole("button", { name: /Неправильный ответ/u }),
+      ).toBeVisible();
       expect(load).toHaveBeenCalledOnce();
       app.dispose();
     },

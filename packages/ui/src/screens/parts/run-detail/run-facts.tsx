@@ -3,6 +3,7 @@ import type { JSX, ReactNode } from "react";
 import type { Language, ProblemSummary, RunSummary } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../../app/contest-app-provider.tsx";
+import { useMessages } from "../../../i18n/messages.ts";
 import { FadingText } from "../../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict } from "../../../kit/display/verdict.tsx";
 import { External } from "../../../kit/primitives/icons.tsx";
@@ -48,19 +49,20 @@ const Fact = ({
 );
 
 const DoneMetrics = ({ run }: { readonly run: RunSummary }): JSX.Element | null => {
+  const m = useMessages();
   if (isTransitionalVerdict(run.verdict)) {
     return null;
   }
-  const timeDisplay = formatRunTime(run);
-  const memoryDisplay = formatRunMemory(run);
+  const timeDisplay = formatRunTime(run, m);
+  const memoryDisplay = formatRunMemory(run, m);
   return (
     <>
-      {timeDisplay !== null && <Fact label="Время">{timeDisplay}</Fact>}
-      {memoryDisplay !== null && <Fact label="Память">{memoryDisplay}</Fact>}
+      {timeDisplay !== null && <Fact label={m.time}>{timeDisplay}</Fact>}
+      {memoryDisplay !== null && <Fact label={m.memory}>{memoryDisplay}</Fact>}
       {run.showScores !== false && run.score !== undefined && (
-        <Fact label="Баллы">{run.score}</Fact>
+        <Fact label={m.score}>{m.number(run.score)}</Fact>
       )}
-      {run.passedTests !== undefined && <Fact label="Пройдено тестов">{run.passedTests}</Fact>}
+      {run.passedTests !== undefined && <Fact label={m.passedTests}>{run.passedTests}</Fact>}
     </>
   );
 };
@@ -73,6 +75,7 @@ export const RunFacts = ({
   run,
   size,
 }: RunFactsProps): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const Link = router.Link;
   const problemLabel = formatProblemLabel(problem, run.problemId);
@@ -84,7 +87,7 @@ export const RunFacts = ({
   return (
     <dl className={listClass}>
       {size === "page" && (
-        <Fact label="Задача">
+        <Fact label={m.problem}>
           <Link
             className="flex min-w-0 items-center gap-1.5 text-inherit not-disabled:hover:text-ink"
             title={problem?.title ?? problemLabel}
@@ -95,10 +98,10 @@ export const RunFacts = ({
           </Link>
         </Fact>
       )}
-      <Fact label="Отправлена" title={formatFullDate(run.submittedAt)}>
-        {size === "page" ? formatFullDate(run.submittedAt) : formatShortDate(run.submittedAt)}
+      <Fact label={m.sentAt} title={formatFullDate(run.submittedAt, m)}>
+        {size === "page" ? formatFullDate(run.submittedAt, m) : formatShortDate(run.submittedAt, m)}
       </Fact>
-      {language !== undefined && <Fact label="Язык">{displayLanguageName(language)}</Fact>}
+      {language !== undefined && <Fact label={m.language}>{displayLanguageName(language)}</Fact>}
       <DoneMetrics run={run} />
     </dl>
   );

@@ -37,10 +37,9 @@ describe("workspace submission", () => {
         load: () =>
           Promise.resolve([
             {
-              at: Date.now() + 2 * 86_400_000,
-              title: "Дедлайн",
+              at: Date.UTC(2099, 11, 25, 21, 30),
+
               problemId: problem.id,
-              formatDate: () => "26 дек, 00:30 МСК",
             },
           ]),
       },
@@ -56,8 +55,7 @@ describe("workspace submission", () => {
     const { app } = mountWorkspace({
       ...base,
       deadlines: {
-        load: () =>
-          Promise.resolve([{ at: Date.now() - 60_000, title: "Дедлайн", blocksSubmission: true }]),
+        load: () => Promise.resolve([{ at: Date.now() - 60_000, blocksSubmission: true }]),
       },
       problem: () => Promise.resolve({ ...problem, submittable: false }),
     });

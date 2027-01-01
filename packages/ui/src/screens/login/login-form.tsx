@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { useRetryCountdown } from "../../kit/primitives/button.tsx";
 import { Field, PasswordInput, TextInput } from "../../kit/primitives/field.tsx";
 import { Spinner } from "../../kit/primitives/icons.tsx";
@@ -55,40 +56,43 @@ const LoginCredentials = ({
   | "passwordRef"
 > & {
   readonly formId: string;
-}): JSX.Element => (
-  <>
-    <Field id={`${formId}-login`} label="Логин">
-      <TextInput
-        autoCapitalize="off"
-        autoComplete="username"
-        className="ej-autofill-input bj-autofill-input"
-        defaultValue={login}
-        disabled={isBusy}
-        id={`${formId}-login`}
-        name="username"
-        onChange={(event) => {
-          onLoginChange(event.target.value);
-        }}
-        ref={loginRef}
-        spellCheck={false}
-      />
-    </Field>
-    <Field id={`${formId}-password`} label="Пароль">
-      <PasswordInput
-        autoComplete="current-password"
-        className="ej-autofill-input bj-autofill-input"
-        disabled={isBusy}
-        id={`${formId}-password`}
-        name="password"
-        onChange={(event) => {
-          onPasswordPresenceChange(event.target.value.length > 0);
-        }}
-        ref={passwordRef}
-        {...(passwordMask !== undefined && { placeholder: passwordMask })}
-      />
-    </Field>
-  </>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <>
+      <Field id={`${formId}-login`} label={m.username}>
+        <TextInput
+          autoCapitalize="off"
+          autoComplete="username"
+          className="ej-autofill-input bj-autofill-input"
+          defaultValue={login}
+          disabled={isBusy}
+          id={`${formId}-login`}
+          name="username"
+          onChange={(event) => {
+            onLoginChange(event.target.value);
+          }}
+          ref={loginRef}
+          spellCheck={false}
+        />
+      </Field>
+      <Field id={`${formId}-password`} label={m.password}>
+        <PasswordInput
+          autoComplete="current-password"
+          className="ej-autofill-input bj-autofill-input"
+          disabled={isBusy}
+          id={`${formId}-password`}
+          name="password"
+          onChange={(event) => {
+            onPasswordPresenceChange(event.target.value.length > 0);
+          }}
+          ref={passwordRef}
+          {...(passwordMask !== undefined && { placeholder: passwordMask })}
+        />
+      </Field>
+    </>
+  );
+};
 
 const useNudge = (nudgeKey: number): RefObject<HTMLFormElement | null> => {
   const formRef = useRef<HTMLFormElement>(null);
@@ -111,8 +115,8 @@ const AUTOFILL_ANIMATIONS = new Set([
   "ej-autofill-cancel",
 ]);
 
-const waitLabel = (seconds: number): string =>
-  seconds > 0 ? `Войти через ${String(seconds)} с` : "Войти";
+const waitLabel = (m: Messages, seconds: number): string =>
+  seconds > 0 ? m.signInDelay(seconds) : m.signIn;
 
 const LoginButton = ({
   canSubmit,
@@ -120,14 +124,15 @@ const LoginButton = ({
   retryAt,
   savedLogin,
 }: Pick<LoginFormBodyProps, "canSubmit" | "isBusy" | "retryAt" | "savedLogin">): JSX.Element => {
+  const m = useMessages();
   const seconds = useRetryCountdown(retryAt);
   const isWaiting = seconds > 0;
   const active =
     canSubmit && !isWaiting
       ? "prim bg-ink text-paper hover:bg-[color-mix(in_srgb,var(--ink)_85%,var(--paper))]"
       : "bg-wash text-muted";
-  const busyLabel = savedLogin === null ? "Входим" : `Входим как ${savedLogin}`;
-  const label = isBusy ? busyLabel : waitLabel(seconds);
+  const busyLabel = savedLogin === null ? m.signingIn : m.signingInAs(savedLogin);
+  const label = isBusy ? busyLabel : waitLabel(m, seconds);
   return (
     <button
       className={`press bj-press mt-1 flex h-[46px] items-center justify-center gap-2.5 rounded-md border-0 font-semibold ${isBusy ? "cursor-progress bg-wash text-muted" : active}`}
@@ -140,15 +145,18 @@ const LoginButton = ({
   );
 };
 
-const LoginHeading = ({ title }: Pick<LoginFormBodyProps, "title">): JSX.Element => (
-  <h1 className="m-0 mb-3 text-headline font-bold tracking-[-0.01em] wrap-anywhere text-ink">
-    {title ?? (
-      <>
-        Вход в <span className="text-thm">ejudge</span>
-      </>
-    )}
-  </h1>
-);
+const LoginHeading = ({ title }: Pick<LoginFormBodyProps, "title">): JSX.Element => {
+  const m = useMessages();
+  return (
+    <h1 className="m-0 mb-3 text-headline font-bold tracking-[-0.01em] wrap-anywhere text-ink">
+      {title ?? (
+        <>
+          {m.signInTo} <span className="text-thm">ejudge</span>
+        </>
+      )}
+    </h1>
+  );
+};
 
 export const LoginFormBody = ({
   canCopyError,
@@ -169,6 +177,7 @@ export const LoginFormBody = ({
   savedLogin,
   title,
 }: LoginFormBodyProps): JSX.Element => {
+  const m = useMessages();
   const formId = useId();
   const formRef = useNudge(nudgeKey);
   const errorRef = useRef<HTMLSpanElement>(null);
@@ -214,7 +223,7 @@ export const LoginFormBody = ({
             {errorText}
           </span>
           {canCopyError && (
-            <CopyIcon compact copySource={errorRef} text={errorText} title="Скопировать ошибку" />
+            <CopyIcon compact copySource={errorRef} text={errorText} title={m.copyError} />
           )}
         </div>
       )}

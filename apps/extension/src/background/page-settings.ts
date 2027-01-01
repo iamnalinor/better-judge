@@ -14,6 +14,7 @@ import {
 import { isAutoOpenEnabled, readChoices, setAutoOpen, startAutoOpen } from "../domain/auto-open.ts";
 import { readHiddenBanners, setBannerHidden } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
+import { LANGUAGE_KEY, readLocale } from "../domain/locale.ts";
 import { webPatterns } from "../domain/sites.ts";
 import { hasAccess, notifyBannerSetting, type OpenTabsApi, updateOpenTabs } from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
@@ -153,28 +154,15 @@ export const recordFirstSignIn = async (api: PageSettingsApi, pattern: string): 
   }
 };
 
-type SettingChange = Extract<ParsedMessage, { type: "access-mode" | "first-sign-in" | "setting" }>;
+type SettingChange = Extract<
+  ParsedMessage,
+  { type: "access-mode" | "first-sign-in" | "interface-language" | "setting" }
+>;
 
-/** Applies one queued setting or global access-mode change from popup, options, welcome, or app. */
-export const applyBackgroundSetting = async (
-  api: OpenTabsApi & PageSettingsApi & RegistrationApi,
-  change: SettingChange,
-  report: (error: unknown) => void,
+const applySiteSetting = async (
+  api: OpenTabsApi & PageSettingsApi,
+  change: Extract<SettingChange, { type: "first-sign-in" | "setting" }>,
 ): Promise<void> => {
-  if (change.type === "access-mode") {
-    await applyAccessMode(api, change.mode, change.addedOrigins);
-    await syncPageScript(api);
-    if (change.mode !== "manual") {
-      void (async () => {
-        try {
-          await updateOpenTabs(api);
-        } catch (error) {
-          report(error);
-        }
-      })();
-    }
-    return;
-  }
   const { pattern } = change;
   if (!(await hasAccess(api, pattern))) {
     throw new Error(`permissions.contains(${pattern}): false`);
@@ -189,7 +177,34 @@ export const applyBackgroundSetting = async (
   }
 };
 
-/** Returns only the two page-level flags for a permitted judge host; never exposes app data or sessions. */
+/** Applies one queued setting or global access-mode change from popup, options, welcome, or app. */
+export const applyBackgroundSetting = async (
+  api: OpenTabsApi & PageSettingsApi & RegistrationApi,
+  change: SettingChange,
+  report: (error: unknown) => void,
+): Promise<void> => {
+  if (change.type === "interface-language") {
+    await api.storage.local.set({ [LANGUAGE_KEY]: change.locale });
+    return;
+  }
+  if (change.type === "access-mode") {
+    await applyAccessMode(api, change.mode, change.addedOrigins);
+    await syncPageScript(api);
+    if (change.mode !== "manual") {
+      void (async () => {
+        try {
+          await updateOpenTabs(api);
+        } catch (error) {
+          report(error);
+        }
+      })();
+    }
+    return;
+  }
+  await applySiteSetting(api, change);
+};
+
+/** Returns only presentation settings for a permitted judge host; never exposes app data or sessions. */
 export const readPageSettings = async (
   api: PageSettingsApi,
   url = "",
@@ -202,15 +217,17 @@ export const readPageSettings = async (
   if (!(await hasAccess(api, pattern))) {
     return false;
   }
-  const [choices, hiddenBanners, mode] = await Promise.all([
+  const [choices, hiddenBanners, mode, locale] = await Promise.all([
     readChoices(api),
     readHiddenBanners(api),
     effectiveAccessMode(api),
+    readLocale(api),
   ]);
   const explicit = new Map(choices).get(pattern);
   const isAutoOpen = isAutoOpenEnabled(mode, explicit);
   return {
     isAutoOpen,
+    locale,
     isBannerHidden: hiddenBanners.includes(pattern),
   };
 };

@@ -1,23 +1,39 @@
 import { createContext, type ReactNode, use, useCallback, useState } from "react";
 
 import { safeDiagnostic } from "@better-judge/transport-ext";
-import { ErrorPanel } from "@better-judge/ui";
+import { ErrorPanel, localizeDiagnostic, useMessages } from "@better-judge/ui";
 
-type Run = (operation: string, work: Promise<unknown>, isCurrent?: () => boolean) => Promise<void>;
+import { type AppMessages, useAppMessages } from "../messages.ts";
+
+type OperationLabel = (m: AppMessages) => string;
+type Operation = string | { readonly key: string; readonly label: OperationLabel };
+type Run = (
+  operation: Operation,
+  work: Promise<unknown>,
+  isCurrent?: () => boolean,
+) => Promise<void>;
 const OperationsContext = createContext<Run | undefined>(undefined);
 
 /** Keep the diagnostic on the trusted page, even if a permission change removes the clicked button. */
 export const BrowserOperations = ({ children }: { readonly children: ReactNode }) => {
-  const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
+  type Failure = {
+    readonly diagnostic: string;
+    readonly label?: OperationLabel;
+  };
+  const m = useAppMessages();
+  const ui = useMessages();
+  const [failures, setFailures] = useState<Readonly<Record<string, Failure>>>({});
   const run = useCallback<Run>(async (operation, work, isCurrent = () => true) => {
+    const key = typeof operation === "string" ? operation : operation.key;
+    const label = typeof operation === "string" ? undefined : operation.label;
     try {
       await work;
       if (isCurrent()) {
         setFailures((previous) => {
-          if (!Object.hasOwn(previous, operation)) {
+          if (!Object.hasOwn(previous, key)) {
             return previous;
           }
-          const { [operation]: _cleared, ...rest } = previous;
+          const { [key]: _cleared, ...rest } = previous;
           return rest;
         });
       }
@@ -25,12 +41,20 @@ export const BrowserOperations = ({ children }: { readonly children: ReactNode }
       if (isCurrent()) {
         setFailures((previous) => ({
           ...previous,
-          [operation]: `${operation}: ${safeDiagnostic(error)}`,
+          [key]: {
+            diagnostic: safeDiagnostic(error),
+            ...(label !== undefined && { label }),
+          },
         }));
       }
     }
   }, []);
-  const summary = Object.values(failures).join("\n");
+  const summary = Object.entries(failures)
+    .map(
+      ([operation, failure]) =>
+        `${failure.label?.(m) ?? operation}: ${localizeDiagnostic(failure.diagnostic, ui)}`,
+    )
+    .join("\n");
   return (
     <OperationsContext value={run}>
       {summary !== "" && <ErrorPanel compact summary={summary} title="Better Judge" />}

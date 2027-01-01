@@ -7,6 +7,7 @@ import {
   useRouterAdapter,
   useSessionUser,
 } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { Empty } from "../../kit/feedback/empty.tsx";
 import { RunsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -49,6 +50,7 @@ const EmptyRuns = ({
   readonly basePath: string;
   readonly contestId: string;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const Link = router.Link;
   return (
@@ -59,10 +61,10 @@ const EmptyRuns = ({
             className="bj-press flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-subhead font-semibold text-paper not-disabled:hover:bg-ink-hover"
             to={contestHref.problem(basePath, contestId)}
           >
-            К задачам
+            {m.backProblems}
           </Link>
         }
-        title="Посылок пока нет"
+        title={m.noSubmissionsYet}
       />
     </div>
   );
@@ -83,6 +85,7 @@ const RunsContent = ({
   readonly requestedPage: number;
   readonly onSelectPage: (nextPage: number) => void;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const userId = useSessionUser(contestRef)?.id;
   const seen = useSeenThrough(contestRef, orderedRuns, {
@@ -107,12 +110,12 @@ const RunsContent = ({
       <div
         className={`${RUN_TABLE_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
       >
-        <span className="px-3 py-2.5">№</span>
-        <span className="px-3 py-2.5">Отправлена</span>
-        <span className="px-3 py-2.5">Задача</span>
-        <span className="px-3 py-2.5">Вердикт</span>
-        <span className="px-3 py-2.5 text-right">Время</span>
-        <span className="px-3 py-2.5 text-right">Память</span>
+        <span className="px-3 py-2.5">{m.numberSign}</span>
+        <span className="px-3 py-2.5">{m.sentAt}</span>
+        <span className="px-3 py-2.5">{m.problem}</span>
+        <span className="px-3 py-2.5">{m.verdict}</span>
+        <span className="px-3 py-2.5 text-right">{m.time}</span>
+        <span className="px-3 py-2.5 text-right">{m.memory}</span>
       </div>
       <div className="fade-in bj-fade-in" key={currentPage}>
         {visibleRuns.map((run) => {
@@ -152,6 +155,7 @@ const RunsScreenBody = ({
   readonly contestId: string;
   readonly contestRef: ContestRef;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
   const location = router.useLocation();
@@ -183,7 +187,9 @@ const RunsScreenBody = ({
 
   return (
     <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
-      <h1 className="m-0 mb-6 text-headline font-bold tracking-[-0.01em] text-ink">Мои посылки</h1>
+      <h1 className="m-0 mb-6 text-headline font-bold tracking-[-0.01em] text-ink">
+        {m.mySubmissions}
+      </h1>
       <RunsContent
         contestId={contestId}
         contestRef={contestRef}
@@ -204,12 +210,13 @@ const RunsScreenBody = ({
 
 /** Contest submissions list with time/memory columns, pagination, and single active-run polling. */
 export const RunsView = ({ contestId: contestIdProp }: RunsViewProps): JSX.Element => {
+  const m = useMessages();
   const { contestId, contestRef } = useContestRoute(contestIdProp);
 
-  useDocumentTitle(contestId === undefined ? "Страница не найдена" : "Мои посылки");
+  useDocumentTitle(contestId === undefined ? m.notFound : m.mySubmissions);
 
   if (contestId === undefined || contestRef === undefined) {
-    return <NotFoundView title="Контест не найден" />;
+    return <NotFoundView title={m.noContest} />;
   }
   return (
     <ContestSessionGate contestRef={contestRef} fallback={<RunsSkeleton />}>

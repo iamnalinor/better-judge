@@ -13,6 +13,8 @@ import {
 } from "../domain/judge-address.ts";
 import { originalTitle } from "./page-cover.ts";
 
+const NON_BREAKING_SPACE = "\u{00A0}";
+
 const MEMORY_KEY = "better-judge:contest";
 const CONTEST_FIELD = 'input[name="contest_id"]';
 
@@ -85,9 +87,7 @@ const hasTitleSecret = (title: string): boolean => {
 };
 
 /** eJudge puts the contest name in the title, in brackets: `login [Name]: section`. */
-const contestName = (page: Document): string => {
-  // Better Judge changes the title of the page that it covers.
-  const title = originalTitle(page);
+const bracketedName = (title: string): string => {
   if (hasTitleSecret(title)) {
     return "";
   }
@@ -96,8 +96,9 @@ const contestName = (page: Document): string => {
   return start === -1 || end < start ? "" : title.slice(start + 1, end);
 };
 
+const contestName = (page: Document): string => bracketedName(originalTitle(page));
 const participantFromHeader = (text: string, contest: string): string | undefined => {
-  const clean = text.replaceAll("\u{00A0}", " ").trim();
+  const clean = text.replaceAll(NON_BREAKING_SPACE, " ").trim();
   if (clean === "" || hasTitleSecret(clean)) {
     return undefined;
   }
@@ -141,10 +142,13 @@ const visibleContestId = (page: Document, url: URL): null | string | undefined =
   return values.size === 1 ? (parseContestId(value) ?? null) : null;
 };
 
-const recall = (memory: Memory, entry: string, name: string): string | undefined => {
+const recall = (memory: Memory, entry: string, names: readonly string[]): string | undefined => {
   try {
     const seen = JSON.parse(memory.getItem(MEMORY_KEY) ?? "null") as null | Partial<Seen>;
-    return seen?.entry === entry && seen.name === name
+    return seen?.entry === entry &&
+      typeof seen.name === "string" &&
+      seen.name !== "" &&
+      names.includes(seen.name)
       ? parseContestId(String(seen.contestId))
       : undefined;
   } catch {
@@ -158,6 +162,57 @@ const remember = (memory: Memory, seen: Seen): void => {
   } catch {
     // Without storage only pages that show the contest number are recognized completely.
   }
+};
+
+// Titles can be different translations of the same contest. Only a single unambiguous
+// contest link under the active session can confirm an otherwise unknown spelling.
+const confirmedContest = (numbers: ReadonlySet<string>): string | undefined => {
+  if (numbers.size !== 1) {
+    return undefined;
+  }
+  const [only = ""] = numbers;
+  return parseContestId(only);
+};
+
+const CURRENT_CONTEST_ACTIONS = new Set([
+  "2",
+  "3",
+  "4",
+  "137",
+  "138",
+  "139",
+  "140",
+  "141",
+  "142",
+  "143",
+]);
+
+const isCurrentContestLink = (link: Element, target: URL): boolean =>
+  link.closest(".prob_statement, .problem-statement, .clars, .message, article") === null &&
+  (target.searchParams.has("locale_id") ||
+    CURRENT_CONTEST_ACTIONS.has(target.searchParams.get("action") ?? ""));
+
+const linkedContest = (page: Document, url: URL, entry: string): string | undefined => {
+  const sid = url.searchParams.get("SID");
+  if (sid === null || sid === "") {
+    return undefined;
+  }
+  const numbers = new Set<string>();
+  for (const link of page.querySelectorAll("a[href]")) {
+    const target = URL.parse(link.getAttribute("href") ?? "", url);
+    if (
+      target === null ||
+      target.origin + target.pathname !== entry ||
+      target.searchParams.get("SID") !== sid ||
+      !isCurrentContestLink(link, target)
+    ) {
+      continue;
+    }
+    for (const value of target.searchParams.getAll("contest_id")) {
+      numbers.add(value);
+    }
+  }
+  return confirmedContest(numbers);
 };
 
 type JudgePage = { readonly address: JudgeAddress; readonly name: string };
@@ -180,7 +235,18 @@ const pageContestId = (
     return visible;
   }
   if (visible === undefined) {
-    return recall(memory, entry, name);
+    const recalled = recall(memory, entry, [
+      name,
+      bracketedName(page.querySelector(".main_phrase")?.textContent ?? ""),
+    ]);
+    if (recalled !== undefined) {
+      return recalled;
+    }
+    const linked = linkedContest(page, url, entry);
+    if (linked !== undefined) {
+      remember(memory, { contestId: linked, entry, name });
+    }
+    return linked;
   }
   remember(memory, { contestId: visible, entry, name });
   return visible;
@@ -192,7 +258,7 @@ const isSharedLink = (page: Document, url: URL): boolean =>
   publicRoute(url.hash) !== undefined &&
   url.search === "" &&
   (url.origin + url.pathname === CONTEST_SOLUTIONS.origin + CONTEST_SOLUTIONS.entryPath ||
-    /invalid contest|неверный (?:номер )?контест|ejudge/iu.test(
+    /invalid contest|неверный (?:номер )?(?:контест|турнир)|ejudge/iu.test(
       page.title === "" ? page.documentElement.textContent : page.title,
     ));
 

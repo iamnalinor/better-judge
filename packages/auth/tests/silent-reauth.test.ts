@@ -15,13 +15,7 @@ import {
   isFinalExpiry,
   type ReauthHarness,
 } from "./support/reauth-harness.ts";
-import {
-  ALICE,
-  BOB,
-  STUB_CONTEST,
-  STUB_INSTANCE,
-  type StubSession,
-} from "./support/stub-provider.ts";
+import { ALICE, BOB, STUB_CONTEST, STUB_INSTANCE } from "./support/stub-provider.ts";
 
 const BOB_PASSWORD: Credentials = { login: BOB.login, password: "bob's own password" };
 const OTHER_CONTEST: ContestRef = { instance: STUB_INSTANCE, contestId: "2402" };
@@ -177,7 +171,7 @@ describe("createSilentReauth", () => {
     const harness = createReauthHarness();
     const signingIn = Promise.withResolvers<undefined>();
     const answer = Promise.withResolvers<ContestSession>();
-    const late: StubSession = harness.session();
+    const late = harness.session();
     harness.provider.login.mockImplementation(async () => {
       signingIn.resolve(undefined);
       return await answer.promise;

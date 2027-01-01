@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import { useAccountUser, useRouterAdapter } from "../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../app/use-catalog-query.ts";
+import { useMessages } from "../i18n/messages.ts";
 import { ChevronLeft } from "../kit/primitives/icons.tsx";
 import { contestHref } from "../router/paths.ts";
 
@@ -13,8 +14,9 @@ export type BackToContestsLinkProps = {
 /** Header link back to the contest catalog; renders nothing when the provider exposes no catalog. */
 export const BackToContestsLink = ({
   className = "",
-  label = "Контесты",
+  label,
 }: BackToContestsLinkProps): JSX.Element | null => {
+  const m = useMessages();
   const user = useAccountUser();
   const router = useRouterAdapter();
   const catalogQuery = useCatalogQuery();
@@ -30,7 +32,7 @@ export const BackToContestsLink = ({
       to={contestHref.list(router.basePath)}
     >
       <ChevronLeft size={15} />
-      <span>{label}</span>
+      <span>{label ?? m.contests}</span>
     </Link>
   );
 };

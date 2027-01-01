@@ -5,8 +5,12 @@ import {
   type ContestRef,
   problemId,
   type ProblemId,
+  type ProviderError,
 } from "@better-judge/contract";
 
+import type { Messages } from "../../i18n/messages.ts";
+
+import { localizeDiagnostic } from "../../app/safe-error.ts";
 import { workspaceKey } from "../workspace/workspace-storage.ts";
 import { attemptState } from "./attempt-lock.ts";
 import {
@@ -20,6 +24,14 @@ import {
 export type QuestionFailure = {
   readonly hasResponse: boolean;
   readonly summary: string;
+  readonly diagnosticKey?: ProviderError["diagnosticKey"];
+};
+
+export const formatQuestionFailure = (failure: QuestionFailure, m: Messages): string => {
+  const base = failure.summary === "" ? undefined : localizeDiagnostic(failure.summary, m);
+  const reason = failure.diagnosticKey === undefined ? undefined : m[failure.diagnosticKey];
+  const parts = [base, reason].filter((part): part is string => part !== undefined);
+  return parts.length === 0 ? m.noResponse : parts.join(", ");
 };
 
 /** One draft for all questions of a contest: another problem or a reload must not lose the text. */
@@ -45,12 +57,22 @@ export type QuestionDraft = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
-const parseFailure = (value: unknown): QuestionFailure | undefined =>
-  isRecord(value) &&
-  typeof value["hasResponse"] === "boolean" &&
-  typeof value["summary"] === "string"
-    ? { hasResponse: value["hasResponse"], summary: value["summary"] }
-    : undefined;
+const parseFailure = (value: unknown): QuestionFailure | undefined => {
+  if (
+    !isRecord(value) ||
+    typeof value["hasResponse"] !== "boolean" ||
+    typeof value["summary"] !== "string"
+  ) {
+    return undefined;
+  }
+  const diagnosticKey =
+    value["diagnosticKey"] === "invalidQuestionResponse" ? value["diagnosticKey"] : undefined;
+  return {
+    hasResponse: value["hasResponse"],
+    summary: value["summary"],
+    ...(diagnosticKey !== undefined && { diagnosticKey }),
+  };
+};
 
 const parseUnresolved = (value: unknown): Pick<QuestionDraft, "unresolved"> => {
   if (!isRecord(value)) {

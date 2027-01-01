@@ -1,6 +1,7 @@
 import { browser } from "@wxt-dev/browser";
 
 import type { TabTarget } from "../domain/page-report.ts";
+import type { AppMessages } from "../messages.ts";
 import type { AccessDecision } from "../permissions/request-access.ts";
 
 import { askBackground, hasConfirmed } from "../domain/ask-background.ts";
@@ -13,14 +14,14 @@ export const askToReplaceTab = async (target: TabTarget): Promise<void> => {
   window.close();
 };
 
-export const returnToSite = async (target: TabTarget): Promise<void> => {
+export const returnToSite = async (m: AppMessages, target: TabTarget): Promise<void> => {
   const { tabId, writer } = target;
   const isSaved = await hasConfirmed({
     type: "flush-app",
     tabId,
     ...(writer !== undefined && { writer }),
   });
-  if (!isSaved && !globalThis.confirm("Есть несохранённые изменения. Всё равно уйти?")) {
+  if (!isSaved && !globalThis.confirm(m.leave)) {
     return;
   }
   await sendTabCommand(browser, target, { type: "return-to-site" });

@@ -3,6 +3,7 @@ import { type JSX, useState } from "react";
 import type { ProblemSummary, RunSummary } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../kit/display/verdict.tsx";
 import { ChevronLeft, ChevronRight, Spinner } from "../../kit/primitives/icons.tsx";
@@ -37,8 +38,7 @@ const isPageCompact = (index: number, pageCount: number, current: number): boole
 /** Widths an ellipsis is shown at: both, or one of them. */
 type GapScope = "all" | "phone" | "wide";
 type PaginationEntry =
-  | { readonly gap: GapScope }
-  | { readonly index: number; readonly isOnPhone: boolean };
+  { readonly gap: GapScope } | { readonly index: number; readonly isOnPhone: boolean };
 
 const hasGapAfter = (pages: readonly number[], index: number): boolean => {
   const position = pages.indexOf(index);
@@ -126,14 +126,15 @@ export const RunRow = ({
   readonly run: RunSummary;
   readonly problem?: ProblemSummary;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const [isFlashing] = useState(isNew);
   const Link = router.Link;
   const isTransitional = isTransitionalVerdict(run.verdict);
-  const meta = verdictInfo(run.verdict);
-  const detail = verdictDetailText(run);
-  const time = formatRunTime(run) ?? "—";
-  const memory = formatRunMemory(run) ?? "—";
+  const meta = verdictInfo(run.verdict, m);
+  const detail = verdictDetailText(run, m);
+  const time = formatRunTime(run, m) ?? "—";
+  const memory = formatRunMemory(run, m) ?? "—";
 
   return (
     <Link
@@ -147,25 +148,25 @@ export const RunRow = ({
       </span>
       <span
         className="col-start-2 row-start-2 px-1 text-footnote whitespace-nowrap text-muted md:col-start-2 md:row-start-1 md:px-3 md:py-3.5 md:text-body"
-        title={formatFullDate(run.submittedAt)}
+        title={formatFullDate(run.submittedAt, m)}
       >
-        <FadingText className="min-w-0">{formatShortDate(run.submittedAt)}</FadingText>
+        <FadingText className="min-w-0">{formatShortDate(run.submittedAt, m)}</FadingText>
       </span>
       <RunProblemName problem={problem} problemId={run.problemId} />
       <span className="col-start-3 row-span-2 row-start-1 flex min-w-0 items-center justify-end px-1 md:col-start-4 md:row-span-1 md:justify-start md:px-3">
         {isTransitional ? (
-          <JudgingRun label={meta.ru} run={run} />
+          <JudgingRun label={meta.label} run={run} />
         ) : (
-          <span className="min-w-0 text-subhead" title={verdictTooltip(run)}>
+          <span className="min-w-0 text-subhead" title={verdictTooltip(run, m)}>
             <FadingText className="hidden whitespace-pre md:block">
               <VerdictText variant="plain" verdict={run.verdict}>
-                {meta.en}
+                {meta.label}
               </VerdictText>
               {detail !== null && <span className="verdict-detail text-ink"> · {detail}</span>}
             </FadingText>
             <FadingText className="md:hidden">
               <VerdictText variant="plain" verdict={run.verdict}>
-                {verdictShortLabel(run)}
+                {verdictShortLabel(run, m)}
               </VerdictText>
             </FadingText>
           </span>
@@ -204,11 +205,12 @@ export const PaginationBar = ({
   readonly total: number;
   readonly onSelectPage: (nextPage: number) => void;
 }): JSX.Element => {
+  const m = useMessages();
   const pages = buildPagination(pageCount, page);
   return (
-    <nav aria-label="Страницы" className="mt-5 flex items-center gap-1 max-sm:gap-0.5">
+    <nav aria-label={m.pages} className="mt-5 flex items-center gap-1 max-sm:gap-0.5">
       <button
-        aria-label="Предыдущая страница"
+        aria-label={m.previousPage}
         className={`${ARROW_CLASS} ${ARROW_PHONE_CLASS}`}
         disabled={page === 0}
         onClick={() => {
@@ -242,7 +244,7 @@ export const PaginationBar = ({
         ),
       )}
       <button
-        aria-label="Следующая страница"
+        aria-label={m.nextPage}
         className={`${ARROW_CLASS} ${ARROW_PHONE_CLASS}`}
         disabled={page >= pageCount - 1}
         onClick={() => {
@@ -253,7 +255,7 @@ export const PaginationBar = ({
         <ChevronRight />
       </button>
       <span className="ml-3 hidden text-footnote whitespace-nowrap text-muted sm:inline">
-        {page * RUNS_PER_PAGE + 1}–{Math.min(total, (page + 1) * RUNS_PER_PAGE)} из {total}
+        {page * RUNS_PER_PAGE + 1}–{Math.min(total, (page + 1) * RUNS_PER_PAGE)} {m.of} {total}
       </span>
     </nav>
   );

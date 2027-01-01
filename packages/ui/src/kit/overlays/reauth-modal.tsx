@@ -10,6 +10,7 @@ import {
 
 import type { Credentials } from "@better-judge/contract";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { Button } from "../primitives/button.tsx";
 import { CopyIcon } from "../primitives/copy-icon.tsx";
 import { Field, PasswordInput, TextInput } from "../primitives/field.tsx";
@@ -41,13 +42,14 @@ const ReauthError = ({
   readonly error: string;
   readonly id: string;
 }): JSX.Element => {
+  const m = useMessages();
   const errorRef = useRef<HTMLSpanElement>(null);
   return (
     <div className="flex items-start gap-2 text-footnote text-bad" id={id} role="alert">
       <span className="min-w-0 wrap-break-word whitespace-pre-wrap" ref={errorRef}>
         {error}
       </span>
-      <CopyIcon compact copySource={errorRef} text={error} title="Скопировать ошибку" />
+      <CopyIcon compact copySource={errorRef} text={error} title={m.copyError} />
     </div>
   );
 };
@@ -68,29 +70,32 @@ const ReauthPasswordField = ({
   readonly onPresenceChange: (hasPasswordValue: boolean) => void;
   readonly passwordId: string;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
-}): JSX.Element => (
-  <Field id={passwordId} label="Пароль">
-    <PasswordInput
-      aria-describedby={hasError ? errorId : undefined}
-      autoComplete="current-password"
-      disabled={busy}
-      id={passwordId}
-      invalid={hasError}
-      name="password"
-      onAnimationStart={() => {
-        onPresenceChange((passwordRef.current?.value.length ?? 0) > 0);
-      }}
-      onChange={(event) => {
-        onPresenceChange(event.target.value.length > 0);
-      }}
-      onInput={(event) => {
-        onPresenceChange(event.currentTarget.value.length > 0);
-      }}
-      ref={passwordRef}
-    />
-    {hasError && error !== undefined && <ReauthError error={error} id={errorId} />}
-  </Field>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <Field id={passwordId} label={m.password}>
+      <PasswordInput
+        aria-describedby={hasError ? errorId : undefined}
+        autoComplete="current-password"
+        disabled={busy}
+        id={passwordId}
+        invalid={hasError}
+        name="password"
+        onAnimationStart={() => {
+          onPresenceChange((passwordRef.current?.value.length ?? 0) > 0);
+        }}
+        onChange={(event) => {
+          onPresenceChange(event.target.value.length > 0);
+        }}
+        onInput={(event) => {
+          onPresenceChange(event.currentTarget.value.length > 0);
+        }}
+        ref={passwordRef}
+      />
+      {hasError && error !== undefined && <ReauthError error={error} id={errorId} />}
+    </Field>
+  );
+};
 
 const ReauthForm = ({
   busy,
@@ -100,6 +105,7 @@ const ReauthForm = ({
   onSubmit,
   passwordRef,
 }: ReauthFormProps): JSX.Element => {
+  const m = useMessages();
   const [hasPassword, setHasPassword] = useState(false);
   const formId = useId();
   const loginId = `${formId}-login`;
@@ -125,7 +131,7 @@ const ReauthForm = ({
       }}
       onSubmit={onSubmit}
     >
-      <Field id={loginId} label="Логин">
+      <Field id={loginId} label={m.username}>
         <TextInput
           aria-describedby={hasError ? errorId : undefined}
           autoCapitalize="off"
@@ -158,7 +164,7 @@ const ReauthForm = ({
         type="submit"
         variant="primary"
       >
-        {busy ? "Входим" : "Войти"}
+        {busy ? m.signingIn : m.signIn}
       </Button>
     </form>
   );
@@ -172,8 +178,9 @@ export const ReauthModal = ({
   onClose,
   onSubmit,
   open,
-  title = "Войди, чтобы продолжить",
+  title,
 }: ReauthModalProps): JSX.Element | null => {
+  const m = useMessages();
   const [login, setLogin] = useState(initialLogin);
   const [syncedInitial, setSyncedInitial] = useState(initialLogin);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -217,7 +224,13 @@ export const ReauthModal = ({
   };
 
   return (
-    <Modal dismissible={!busy} onClose={handleClose} open={open} size="md" title={title}>
+    <Modal
+      dismissible={!busy}
+      onClose={handleClose}
+      open={open}
+      size="md"
+      title={title ?? m.signInContinue}
+    >
       <ReauthForm
         busy={busy}
         key={initialLogin}

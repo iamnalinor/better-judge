@@ -32,8 +32,7 @@ export type LostSubmission = {
 - `unknown`: the search failed, ran out of its limits, saw incomplete data or found several matches.
 */
 export type Recovery =
-  | { readonly kind: "absent" | "unknown" }
-  | { readonly kind: "found"; readonly runId: RunId };
+  { readonly kind: "absent" | "unknown" } | { readonly kind: "found"; readonly runId: RunId };
 
 type Step = Recovery | { readonly kind: "retry"; readonly retryAt: number | undefined };
 

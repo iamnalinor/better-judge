@@ -10,6 +10,7 @@ import type {
 } from "@better-judge/contract";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { RunPanelSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { RetryButton } from "../../kit/primitives/button.tsx";
@@ -45,6 +46,7 @@ const EmbeddedRunContent = ({
   readonly problem?: ProblemSummary;
   readonly runCodeRef: RefObject<null | RunCodeHandle>;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const Link = router.Link;
 
@@ -57,7 +59,7 @@ const EmbeddedRunContent = ({
           type="button"
         >
           <ChevronLeft size={14} />
-          Посылки
+          {m.submissions}
         </button>
         <span aria-hidden="true" className="text-faint">
           /
@@ -66,10 +68,10 @@ const EmbeddedRunContent = ({
         <span className="flex-1" />
         <Link
           className="flex h-8 items-center gap-1.5 text-muted not-disabled:hover:text-ink"
-          title="Открыть страницу посылки"
+          title={m.openRun}
           to={contestHref.run(router.basePath, contestRef.contestId, activeRun.id)}
         >
-          Страница посылки
+          {m.runPage}
           <External size={13} />
         </Link>
       </div>
@@ -91,7 +93,7 @@ const EmbeddedRunContent = ({
       />
       {activeRun.source !== undefined && (
         <RunCode
-          against={{ code: editorCode, label: "редактором", older: false }}
+          against={{ code: editorCode, label: m.editorComparison, older: false }}
           code={activeRun.source}
           key={activeRun.id}
           ref={runCodeRef}
@@ -124,6 +126,7 @@ export const EmbeddedRunDetail = ({
   problem,
   runId,
 }: EmbeddedRunDetailProps): JSX.Element => {
+  const m = useMessages();
   const runQuery = useRunQuery(contestRef, runId, {
     ...(initialSummary !== undefined && { initialVerdict: initialSummary.verdict }),
     poll: true,
@@ -136,10 +139,8 @@ export const EmbeddedRunDetail = ({
     return <RunPanelSkeleton />;
   }
   if (runQuery.isError) {
-    const copy = withCopyableMessage(describeUiError(runQuery.error));
-    const operation = /^\d{1,15}$/u.test(runId)
-      ? `Не удалось загрузить посылку №${runId}`
-      : "Не удалось загрузить посылку";
+    const copy = withCopyableMessage(describeUiError(runQuery.error, m));
+    const operation = /^\d{1,15}$/u.test(runId) ? m.loadRunFailedId(runId) : m.loadRunFailed;
     return (
       <div className="p-4">
         <ErrorPanel

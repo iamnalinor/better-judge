@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import type { ContestRef, RunDetails } from "@better-judge/contract";
 
+import { useMessages } from "../../../i18n/messages.ts";
 import { CompilerLog } from "./compiler-log.tsx";
 import { ProtocolSection } from "./protocol-section.tsx";
 
@@ -19,6 +20,7 @@ export const RunEvidence = ({
   run,
   size,
 }: RunEvidenceProps): JSX.Element => {
+  const m = useMessages();
   const isPage = size === "page";
   const headingClass = isPage
     ? "m-0 mb-3 text-body font-semibold"
@@ -29,7 +31,7 @@ export const RunEvidence = ({
       <ProtocolSection contestRef={contestRef} key={run.id} run={run} size={size} />
       {run.compilerLog !== undefined && run.compilerLog.length > 0 && (
         <section>
-          <h2 className={headingClass}>Вывод компилятора</h2>
+          <h2 className={headingClass}>{m.compilerOutput}</h2>
           <CompilerLog
             isPage={isPage}
             log={run.compilerLog}

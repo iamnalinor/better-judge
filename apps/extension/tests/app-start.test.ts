@@ -16,7 +16,7 @@ const { addListener, get, isFrameAllowed, notifyPage, sendMessage, takeFilledLog
 vi.mock("@wxt-dev/browser", () => ({
   browser: {
     runtime: { sendMessage, onMessage: { addListener: vi.fn() } },
-    storage: { local: { get, onChanged: { addListener } } },
+    storage: { local: { get, onChanged: { removeListener: vi.fn(), addListener } } },
   },
 }));
 vi.mock("../src/styles.css", () => ({}));

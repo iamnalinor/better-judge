@@ -8,7 +8,15 @@ const { sendMessage, sessions } = vi.hoisted(() => ({
   sessions: new Set<() => void>(),
 }));
 vi.mock("@wxt-dev/browser", () => ({
-  browser: { runtime: { getURL: () => location.href, sendMessage } },
+  browser: {
+    storage: {
+      local: {
+        get: () => Promise.resolve({ "interface-language": "ru" }),
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    },
+    runtime: { getURL: () => location.href, sendMessage },
+  },
 }));
 vi.mock("@better-judge/runner", () => ({ createRunner: () => ({ dispose: vi.fn() }) }));
 vi.mock("@better-judge/ui", async (original) => ({

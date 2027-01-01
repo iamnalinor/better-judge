@@ -53,7 +53,6 @@ function notes(id: ProblemDetails["id"], row: z.infer<typeof progress>): Deadlin
     {
       at: row.deadline * 1000,
       problemId: id,
-      title: "Дедлайн",
       blocksSubmission: true,
     },
   ];

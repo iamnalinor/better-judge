@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 
+import { useMessages } from "../../../i18n/messages.ts";
 import { CheckboxToggle } from "../../../kit/primitives/checkbox-toggle.tsx";
 import { type DiffStat, diffStat, diffText } from "../../../local-run/diff.ts";
 import { CopyIcon } from "../copy-icon.tsx";
@@ -85,28 +86,31 @@ const RunCodeHeader = ({
   readonly isShowingDiff: boolean;
   readonly stats: DiffStat | null;
   readonly onToggle: (isChecked: boolean) => void;
-}): JSX.Element => (
-  <div className="flex min-h-8 items-center gap-1">
-    <h2
-      className={
-        isPage ? "m-0 text-body font-semibold" : "m-0 text-footnote font-semibold text-muted"
-      }
-    >
-      Код
-    </h2>
-    <CopyIcon text={code} />
-    <span className="flex-1" />
-    {againstLabel !== undefined && stats !== null && (
-      <CheckboxToggle checked={isShowingDiff} onToggle={onToggle}>
-        Дифф с {againstLabel}
-        <span className="flex gap-1.5">
-          <span className="text-ok">+{stats.added}</span>
-          <span className="text-bad">−{stats.removed}</span>
-        </span>
-      </CheckboxToggle>
-    )}
-  </div>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div className="flex min-h-8 items-center gap-1">
+      <h2
+        className={
+          isPage ? "m-0 text-body font-semibold" : "m-0 text-footnote font-semibold text-muted"
+        }
+      >
+        {m.code}
+      </h2>
+      <CopyIcon text={code} />
+      <span className="flex-1" />
+      {againstLabel !== undefined && stats !== null && (
+        <CheckboxToggle checked={isShowingDiff} onToggle={onToggle}>
+          {m.compare} {againstLabel}
+          <span className="flex gap-1.5">
+            <span className="text-ok">+{stats.added}</span>
+            <span className="text-bad">−{stats.removed}</span>
+          </span>
+        </CheckboxToggle>
+      )}
+    </div>
+  );
+};
 
 /** Displays submission source code with copy action, CE line highlight, and optional diff toggle. */
 export const RunCode = ({
@@ -117,6 +121,7 @@ export const RunCode = ({
   scrollPanel,
   size,
 }: RunCodeProps): JSX.Element => {
+  const m = useMessages();
   const [isDiffEnabled, setIsDiffEnabled] = useState(false);
   const [focusLine, setFocusLine] = useState<null | {
     readonly no: number;
@@ -167,7 +172,7 @@ export const RunCode = ({
         {...(against !== undefined && hasDiff && { againstLabel: against.label })}
       />
       <div
-        aria-label="Код посылки"
+        aria-label={m.submittedCode}
         className={`overflow-x-auto rounded-md border border-rule bg-card ${isPage ? "py-3" : "py-2.5"}`}
         data-run-scroll=""
         ref={codeRef}

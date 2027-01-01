@@ -221,7 +221,7 @@ describe("asking the jury", () => {
     expect(await outcome(ask())).toMatchObject({
       kind: "protocol",
       httpStatus: 502,
-      userMessage: "Сервер вернул ошибку — вопрос не был отправлен. Попробуй ещё раз.",
+      notice: "questionServerError",
     });
   });
 
@@ -288,7 +288,27 @@ describe("asking the jury", () => {
     expect(await outcome(ask())).toMatchObject({
       kind: "protocol",
       requestDiagnostic: { status: 200 },
-      uiDiagnostic: "Не удалось распознать ответ на отправку вопроса",
+      notice: "questionServerError",
+      diagnosticKey: "invalidQuestionResponse",
+    });
+  });
+
+  it("preserves diagnosticKey when an unreadable HTTP 200 submit-clar remains submitOutcomeUnknown", async () => {
+    const { ask, replies } = judge();
+    const list = replies["view-clars"];
+    let reads = 0;
+    replies["submit-clar"] = () => new Response("proxy error\nLocation: /error");
+    replies["view-clars"] = (request) => {
+      reads += 1;
+      if (reads === 1 && list !== undefined) {
+        return list(request);
+      }
+      throw providerError({ kind: "offline", retryable: true }, null);
+    };
+    expect(await outcome(ask())).toMatchObject({
+      kind: "submitOutcomeUnknown",
+      requestDiagnostic: { status: 200 },
+      diagnosticKey: "invalidQuestionResponse",
     });
   });
 
@@ -333,7 +353,7 @@ describe("asking the jury", () => {
     expect(await outcome(ask())).toMatchObject({
       kind: "offline",
       uiDiagnostic: "TypeError: Failed to fetch",
-      userMessage: "Связь прервалась, и вопрос не дошёл до жюри. Его можно отправить ещё раз.",
+      notice: "questionDisconnected",
     });
     expect(sent()).toBe(2);
   });

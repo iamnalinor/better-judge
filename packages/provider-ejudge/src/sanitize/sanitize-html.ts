@@ -95,6 +95,14 @@ export function sanitizeHtml(markup: string, base: URL): SanitizedHtml {
     throw malformed();
   }
   cleanUrls(fragment, base);
+  // HTML parsing drops one leading newline right after `<pre>`. Preserve an
+  // intentional blank first line so subsequent DOM parsing keeps the exact text.
+  for (const pre of fragment.querySelectorAll("pre")) {
+    const first = pre.firstChild;
+    if (first?.nodeType === 3 && first.nodeValue !== null && /^\r?\n/u.test(first.nodeValue)) {
+      first.nodeValue = `\n${first.nodeValue}`;
+    }
+  }
   const template = document.createElement("template");
   template.content.append(fragment);
   // eslint-disable-next-line unicorn/prefer-dom-node-html-methods -- HTMLTemplateElement.getHTML is unavailable in some supported DOMs.

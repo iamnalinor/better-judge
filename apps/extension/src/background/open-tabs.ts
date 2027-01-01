@@ -1,6 +1,8 @@
+import { detectLocale, isLocale } from "@better-judge/app-shell";
 import { isInsecureUrl } from "@better-judge/transport-ext";
 
 import { hostPattern, isParticipantPath, judgeInstance } from "../domain/judge-address.ts";
+import { LANGUAGE_KEY } from "../domain/locale.ts";
 import { checkInjection, type Injections } from "../injection-result.ts";
 
 type Target = { readonly tabId: number; readonly documentIds?: string[] };
@@ -100,4 +102,59 @@ export const notifyBannerSetting = async (
         await api.tabs.sendMessage(tabId, { type: "banner-setting", isHidden }, { frameId: 0 }),
     ),
   );
+};
+
+type LanguageWatchApi = OpenTabsApi & {
+  readonly storage: {
+    readonly local: {
+      readonly onChanged: {
+        readonly addListener: (
+          listener: (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => void,
+        ) => void;
+      };
+    };
+  };
+};
+
+/** Broadcasts interface language changes to open judge tabs in strict order. */
+export const watchLanguage = (
+  api: LanguageWatchApi,
+  run: (operation: Promise<void>) => Promise<void>,
+): void => {
+  let revision = 0;
+  let queue: Promise<void> = Promise.resolve();
+  api.storage.local.onChanged.addListener((changes) => {
+    const change = changes[LANGUAGE_KEY];
+    const previous = isLocale(change?.oldValue)
+      ? change.oldValue
+      : detectLocale(navigator.languages);
+    const next = change?.newValue;
+    if (next === previous || !isLocale(next)) {
+      return;
+    }
+    const current = revision + 1;
+    revision = current;
+    const previousTask = queue;
+    const task = (async () => {
+      try {
+        await previousTask;
+      } catch {
+        // Deliver newer language updates even if an earlier broadcast failed.
+      }
+      if (revision !== current) {
+        return;
+      }
+      const tabs = await findJudgeTabs(api);
+      if (revision !== current) {
+        return;
+      }
+      await Promise.allSettled(
+        tabs.map(({ tabId }) =>
+          api.tabs.sendMessage(tabId, { type: "interface-language", locale: next }, { frameId: 0 }),
+        ),
+      );
+    })();
+    queue = task;
+    void run(task);
+  });
 };

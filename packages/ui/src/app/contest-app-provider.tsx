@@ -25,6 +25,7 @@ import type { ConnectionState } from "./connection-monitor.ts";
 import type { ContestApp } from "./create-contest-app.ts";
 import type { ReauthPromptState } from "./reauth-coordinator.ts";
 
+import { type Messages, useMessages } from "../i18n/messages.ts";
 import { ReauthModal } from "../kit/overlays/reauth-modal.tsx";
 import { Toaster } from "../kit/overlays/toast.tsx";
 import {
@@ -34,7 +35,7 @@ import {
   useContestContext,
 } from "./contest-app-context.ts";
 import { NO_RETRY_MUTATION_OPTIONS } from "./query-keys.ts";
-import { loginErrorMessage } from "./safe-error.ts";
+import { localizeDiagnostic, loginErrorMessage } from "./safe-error.ts";
 
 export { useContestApp, useToasts } from "./contest-app-context.ts";
 
@@ -48,22 +49,24 @@ export type ContestAppProviderProps = {
   readonly disableToaster?: boolean;
 };
 
-const reauthErrorMessage = (prompt: null | ReauthPromptState): string | undefined => {
+const reauthErrorMessage = (m: Messages, prompt: null | ReauthPromptState): string | undefined => {
   if (prompt?.sessionMismatch === true) {
-    return "Судья вернул сессию другого аккаунта или соревнования. Войди в исходный аккаунт.";
+    return m.wrongSession;
   }
   const error = prompt?.error;
-  const message = loginErrorMessage(error);
+  const message = loginErrorMessage(error, m);
   if (error === undefined || error.diagnostic === error.kind) {
     return message;
   }
-  return message === undefined ? error.diagnostic : `${message}: ${error.diagnostic}`;
+  const diagnostic = localizeDiagnostic(error.diagnostic, m);
+  return message === undefined ? diagnostic : `${message}: ${diagnostic}`;
 };
 
 const DefaultReauthModal = (): JSX.Element => {
+  const m = useMessages();
   const app = useContestApp();
   const prompt = useReauthPrompt();
-  const error = reauthErrorMessage(prompt);
+  const error = reauthErrorMessage(m, prompt);
   return (
     <ReauthModal
       busy={prompt?.busy ?? false}

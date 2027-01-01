@@ -1,6 +1,7 @@
 import { type JSX, type SyntheticEvent, useId, useState } from "react";
 
 import { useRouterAdapter } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Field, TextInput } from "../../kit/primitives/field.tsx";
 import { contestHref } from "../../router/paths.ts";
@@ -12,10 +13,12 @@ export type ManualContestEntryProps = {
 
 /** Fallback entry form shown when the provider has no catalog and no default contestId is configured. */
 export const ManualContestEntry = ({ onSelectContest }: ManualContestEntryProps): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
   const [rawInput, setRawInput] = useState("");
-  const [error, setError] = useState<null | string>(null);
+  const [invalid, setInvalid] = useState(false);
+  const error = invalid ? m.enterId : null;
   const inputId = useId();
   const errorId = `${inputId}-error`;
 
@@ -24,10 +27,10 @@ export const ManualContestEntry = ({ onSelectContest }: ManualContestEntryProps)
   const handleSubmit = (event: SyntheticEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (parsed === null) {
-      setError("Введи номер контеста или корректную ссылку с параметром contest_id");
+      setInvalid(true);
       return;
     }
-    setError(null);
+    setInvalid(false);
     if (onSelectContest !== undefined) {
       onSelectContest(parsed);
       return;
@@ -41,17 +44,15 @@ export const ManualContestEntry = ({ onSelectContest }: ManualContestEntryProps)
       <form className="mx-auto flex w-full max-w-[440px] flex-col gap-5" onSubmit={handleSubmit}>
         <div>
           <h1 className="m-0 text-headline font-bold tracking-[-0.01em] text-ink">
-            Открыть контест
+            {m.openContest}
           </h1>
-          <p className="m-0 mt-2 text-subhead text-muted">
-            На этом сервере список контестов недоступен. Вставь ссылку на контест или его номер.
-          </p>
+          <p className="m-0 mt-2 text-subhead text-muted">{m.noCatalog}</p>
         </div>
         <Field
           errorId={errorId}
-          hint="Например, 2401 или https://judge.example/cgi-bin/new-client?contest_id=2401"
+          hint={m.exampleContest}
           id={inputId}
-          label="Ссылка или номер контеста"
+          label={m.contestUrl}
           {...(error !== null && { error })}
         >
           <TextInput
@@ -62,7 +63,7 @@ export const ManualContestEntry = ({ onSelectContest }: ManualContestEntryProps)
             name="contest"
             onChange={(event) => {
               setRawInput(event.target.value);
-              setError(null);
+              setInvalid(false);
             }}
             placeholder="2401"
             spellCheck={false}
@@ -76,7 +77,7 @@ export const ManualContestEntry = ({ onSelectContest }: ManualContestEntryProps)
           type="submit"
           variant="primary"
         >
-          Перейти ко входу
+          {m.goToSignIn}
         </Button>
       </form>
     </main>

@@ -124,7 +124,7 @@ async function verdict(page: Page, kind: string) {
 
 async function checkProtocol(page: Page, contest: Contest) {
   const panel = details(page);
-  const heading = panel.getByRole("heading", { name: "Протокол тестирования" });
+  const heading = panel.getByRole("heading", { name: "Протокол проверки" });
   const depth = capabilities(contest, standTag()).protocolDepth;
   if (depth === "verdict") {
     await expect(heading).toHaveCount(0);
@@ -138,7 +138,7 @@ async function checkProtocol(page: Page, contest: Contest) {
   await expect(rows).toHaveCount(problemA(contest).testCount);
   await panel.getByRole("link", { name: "Страница посылки" }).click();
   const report = page.getByRole("main");
-  await report.getByRole("button", { name: /^1 OK/u }).click();
+  await report.getByRole("button", { name: /^1 Полное решение/u }).click();
   // Metadata-only streams are loaded on demand from the full report.
   const expand = report.getByText("Показать полный вывод");
   if (await expand.isVisible()) {

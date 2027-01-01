@@ -5,7 +5,8 @@ import {
   redactDiagnosticSecrets,
 } from "@better-judge/contract";
 
-import { projectProviderError } from "../../app/safe-error.ts";
+import { formatNotice, localizeDiagnostic, projectProviderError } from "../../app/safe-error.ts";
+import { type Messages, ru } from "../../i18n/messages.ts";
 
 export type ErrorCopy = {
   readonly title: string;
@@ -13,34 +14,34 @@ export type ErrorCopy = {
   readonly summary?: string;
   readonly diagnostic?: string;
   readonly kind?: ProviderErrorKind;
-  readonly userMessage?: string;
+  readonly notice?: string;
+  readonly serverErrorDetail?: string;
+  readonly mask?: string;
   /** Unix millisecond when the server allows another attempt. */
   readonly retryAt?: number;
 };
 
-const TITLES: Readonly<Record<ProviderErrorKind, string>> = {
-  offline: "Нет связи с сервером",
-  timeout: "Таймаут запроса к серверу",
-  sessionExpired: "Сессия истекла",
-  invalidCredentials: "Не удалось войти",
-  accountUnavailable: "Общий вход недоступен",
-  forbidden: "Доступ запрещён",
-  notFound: "Не найдено",
-  contestNotRunning: "Контест недоступен",
-  rateLimited: "Слишком много запросов",
-  protocol: "Неожиданный ответ сервера",
-  submitOutcomeUnknown: "Результат отправки неизвестен",
-};
+const titles = (m: Messages): Readonly<Record<ProviderErrorKind, string>> => ({
+  offline: m.offline,
+  timeout: m.timeout,
+  sessionExpired: m.expired,
+  invalidCredentials: m.signInFailed,
+  accountUnavailable: m.noAccount,
+  forbidden: m.forbidden,
+  notFound: m.missing,
+  contestNotRunning: m.contestUnavailable,
+  rateLimited: m.rateLimited,
+  protocol: m.unexpected,
+  submitOutcomeUnknown: m.submissionUnknown,
+});
 
-const DEFAULT_TITLE = "Не удалось выполнить запрос";
-const DESCRIPTIONS: Readonly<Partial<Record<ProviderErrorKind, string>>> = {
-  sessionExpired: "Требуется повторный вход, чтобы продолжить работу",
-  accountUnavailable: "На этом сервере недоступен API общего входа eJudge",
-  contestNotRunning: "Контест ещё не начался или уже завершён",
-  rateLimited: "Подожди немного и повтори",
-  submitOutcomeUnknown:
-    "Соединение прервалось до ответа сервера — посылка могла дойти. Проверь список посылок, прежде чем отправлять повторно.",
-};
+const descriptions = (m: Messages): Readonly<Partial<Record<ProviderErrorKind, string>>> => ({
+  sessionExpired: m.signInRequired,
+  accountUnavailable: m.noApi,
+  contestNotRunning: m.contestInactive,
+  rateLimited: m.wait,
+  submitOutcomeUnknown: m.checkSubmissions,
+});
 
 // The sentence ends at a period, question mark, exclamation mark or ellipsis followed by a space or the end.
 // A decimal point or a cut word like "т.е." does not end one.
@@ -52,33 +53,47 @@ export const omitTerminalPeriod = (text: string): string => {
     return text;
   }
   const marks = text.match(SENTENCE_END);
-  return marks !== null && marks.length === 1 ? text.slice(0, -1) : text;
+  return marks?.length === 1 ? text.slice(0, -1) : text;
 };
 
+const descriptionFor = (
+  notice: unknown,
+  message: string | undefined,
+  description: string,
+): string =>
+  message === undefined || notice === "forbidden" || notice === "contestUnavailable"
+    ? description
+    : message;
+
+const describeUnknown = (error: unknown, m: Messages): ErrorCopy => ({
+  title: m.failedRequest,
+  description: "",
+  summary: localizeDiagnostic(redactDiagnosticSecrets(diagnosticErrorText(error) ?? m.noReason), m),
+  mask: m.redacted,
+});
+
 /** Projects a failure for local display and clipboard use. */
-export const describeUiError = (error: unknown): ErrorCopy => {
+export const describeUiError = (error: unknown, m: Messages = ru): ErrorCopy => {
   if (!isProviderError(error)) {
-    return {
-      title: DEFAULT_TITLE,
-      description: "",
-      summary: redactDiagnosticSecrets(diagnosticErrorText(error) ?? "Браузер не сообщил причину"),
-    };
+    return describeUnknown(error, m);
   }
-  const { diagnostic, kind, retryAt, userMessage } = projectProviderError(error);
-  const title = TITLES[kind];
-  const description = DESCRIPTIONS[kind] ?? "";
-  const explanation =
-    userMessage === undefined || userMessage === title ? description : userMessage;
+  const { diagnostic, kind, retryAt, notice } = projectProviderError(error);
+  const title = titles(m)[kind];
+  const description = descriptions(m)[kind] ?? "";
+  const message = notice === undefined ? undefined : formatNotice(notice, m);
+  const explanation = descriptionFor(notice, message, description);
   // The provider's copy also appears inline with its punctuation; only the panel's description drops it.
   const panelDescription = omitTerminalPeriod(explanation);
   return {
     title,
     description:
-      kind === "submitOutcomeUnknown" && explanation !== description
+      kind === "submitOutcomeUnknown" && notice !== undefined
         ? [explanation, description].join(" ")
         : panelDescription,
-    summary: diagnostic,
-    ...(userMessage !== undefined && { userMessage }),
+    summary: localizeDiagnostic(diagnostic, m),
+    mask: m.redacted,
+    ...(message !== undefined && { notice: message }),
+    ...(notice === "questionServerError" && { serverErrorDetail: m.rejectedQuestion }),
     ...(retryAt !== undefined && { retryAt }),
     kind,
   };
@@ -90,16 +105,18 @@ const isResourceRefusal = (error: unknown): boolean =>
   error.code !== "host_permission" &&
   error.code !== "host_permission_check_failed";
 
-export const describePageError = (error: unknown, resource?: "problem"): ErrorCopy => {
-  const copy = describeUiError(error);
+export const describePageError = (
+  error: unknown,
+  { resource, m = ru }: { readonly resource?: "problem" | undefined; readonly m?: Messages } = {},
+): ErrorCopy => {
+  const copy = describeUiError(error, m);
   const isForbidden = isResourceRefusal(error);
-  const refusalTitle = resource === "problem" ? "Эта задача недоступна" : "Нет доступа к ресурсу";
+  const refusalTitle = resource === "problem" ? m.unavailableProblem : m.resourceDenied;
   const title = isForbidden ? refusalTitle : copy.title;
-  const isDuplicate =
-    copy.description === title ||
-    copy.description === copy.title ||
-    (isForbidden && copy.description === "Эта задача недоступна");
-  const description = isDuplicate ? "" : copy.description;
+  const description =
+    isForbidden && isProviderError(error) && error.notice === "problemUnavailable"
+      ? ""
+      : copy.description;
   return withCopyableMessage({ ...copy, title, description });
 };
 
@@ -107,7 +124,7 @@ export const describePageError = (error: unknown, resource?: "problem"): ErrorCo
 export const withCopyableMessage = (copy: ErrorCopy): ErrorCopy =>
   copy.kind !== "submitOutcomeUnknown" &&
   copy.description !== "" &&
-  copy.userMessage !== undefined &&
+  copy.notice !== undefined &&
   visibleSummary(copy) === undefined
     ? { ...copy, description: "", summary: copy.description }
     : copy;
@@ -135,15 +152,20 @@ export const errorPanelSummary = (copy: ErrorCopy, operation?: string): string =
     ]
       .filter(Boolean)
       .join(". "),
-  ).trim();
+  )
+    .trim()
+    .replaceAll(ru.redacted, () => copy.mask ?? ru.redacted);
 
 /** Formats one copyable diagnostic for compact forms and inline panels, after a label and a colon. */
-export const formatInlineError = (error: unknown, title?: string): string => {
-  const copy = describeUiError(error);
+export const formatInlineError = (
+  error: unknown,
+  { title, m = ru }: { readonly title?: string | undefined; readonly m?: Messages } = {},
+): string => {
+  const copy = describeUiError(error, m);
   // A sentence of one ends before the colon without its period, as it does in a panel's description.
-  const label = omitTerminalPeriod(title ?? copy.userMessage ?? copy.title);
+  const label = omitTerminalPeriod(title ?? copy.notice ?? copy.title);
   // The summary is already redacted. Redacting the joined line would take the cause after "или пароль:" for a password.
   const safeLabel = redactDiagnosticSecrets(label);
   const summary = visibleSummary(copy);
-  return summary === undefined ? safeLabel : `${safeLabel}: ${summary}`;
+  return localizeDiagnostic(summary === undefined ? safeLabel : `${safeLabel}: ${summary}`, m);
 };

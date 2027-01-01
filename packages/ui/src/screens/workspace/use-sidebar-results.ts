@@ -14,6 +14,7 @@ import {
 
 import { useContestApp, useSession } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { type ProblemResult, problemResults } from "../parts/problem-results.ts";
 import { type SidebarFailure, sidebarFailure } from "./sidebar-failure.ts";
 
@@ -100,7 +101,7 @@ const useSidebarDiagnostics = (
   // What failed when the reader pressed retry. A repeated read with nothing cached turns pending
   // and clears its error: until the queue settles, those rows keep their names and the panel its button.
   type RetrySnapshot = {
-    readonly failure: SidebarFailure;
+    readonly failure: Parameters<typeof sidebarFailure>[0];
     readonly runs: boolean;
     readonly problems: ReadonlySet<ProblemId>;
   };
@@ -121,20 +122,19 @@ const useSidebarDiagnostics = (
     }
   }
   const unavailable = new Set<ProblemId>(failed.map(({ problem }) => problem.id));
-  const failure = sidebarFailure({
+  const failure = {
     runsError: allRuns.isError ? allRuns.error : undefined,
     problems: failed.map(({ problem, query }) => ({
       shortName: problem.shortName,
       error: query.error,
     })),
-  });
+  };
   // One read at a time, like the background scan, so a retry does not flood the server.
   const retry = async () => {
     // A cancelled refetch can resolve normally after its observer unmounts.
     const signal = scopeRef.current;
     const queue = [...(allRuns.isError ? [allRuns] : []), ...failed.map(({ query }) => query)];
-    const snapshot =
-      failure === undefined ? undefined : { failure, runs: allRuns.isError, problems: unavailable };
+    const snapshot = { failure, runs: allRuns.isError, problems: unavailable };
     setRetrying(snapshot);
     try {
       for (const query of queue) {
@@ -148,7 +148,7 @@ const useSidebarDiagnostics = (
     }
   };
   // While the queue runs, the panel keeps the sentence the reader acted on.
-  const shown = retrying?.failure ?? failure;
+  const shown = sidebarFailure(retrying?.failure ?? failure, useMessages());
   return {
     unavailable,
     retrying,
@@ -205,10 +205,10 @@ const isPendingProblemQuery = (
 ): boolean => query?.isPending === true && shouldFetch(id);
 
 const collectResults = (
-  { problems, status, active, allRuns, problemRuns }: Options,
+  { problems, status, active, allRuns, problemRuns = [] }: Options,
   { queries, shouldFetch, isRetried }: Scan,
 ) => {
-  const runs = [...(allRuns.data ?? []), ...(problemRuns ?? [])];
+  const runs = [...(allRuns.data ?? []), ...problemRuns];
   const result = new Map<ProblemId, null | ProblemResult>();
   if (status === undefined) {
     return result;

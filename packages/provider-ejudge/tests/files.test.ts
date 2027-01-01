@@ -9,6 +9,8 @@ import { serverClock } from "../src/client/server-clock.ts";
 import { files } from "../src/session/files.ts";
 import { runSource } from "../src/session/run-source.ts";
 
+const BYTE_ORDER_MARK = "\u{FEFF}";
+
 beforeAll(() => {
   const dom = new JSDOM();
   vi.stubGlobal("document", dom.window.document);
@@ -106,7 +108,7 @@ describe("binary CGI responses", () => {
   it.each([
     {
       mime: "text/html",
-      payload: '\u{FEFF}<form><input type="password"></form>\n',
+      payload: `${BYTE_ORDER_MARK}<form><input type="password"></form>\n`,
       disposition: undefined,
     },
     {
@@ -162,7 +164,7 @@ describe("binary CGI responses", () => {
     );
     await expect(rejected.api.runTest?.(runId("15"), 1, "input")).rejects.toMatchObject({
       kind: "notFound",
-      userMessage: "Неверный идентификатор посылки",
+      notice: "invalidRun",
     });
     expect(rejected.bytes).toHaveBeenCalledTimes(1);
     expect(rejected.text).not.toHaveBeenCalled();
@@ -189,6 +191,7 @@ it("preserves HTML attachments including login-like content after the CGI header
 
 it.each([
   "<title> []: Error: Invalid session</title>",
+  "<title> []: Ошибка: Неверный идентификатор сессии.</title>",
   '<form><input name="login"><input name="password" type="password"><input name="contest_id"></form>',
 ])("recognizes bare HTML session pages without a CGI header", async (html) => {
   await expect(

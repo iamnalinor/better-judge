@@ -46,7 +46,7 @@ function execute(program: ArrayBuffer, input: string): Execution {
   } catch (error) {
     const status = requestedBytes === undefined ? "RT" : "ML";
     const result = output.finish(status, performance.now() - before);
-    return { ...result, stderr: trapDiagnostic(error, result), requestedBytes };
+    return { ...result, ...trapDiagnostic(error, result), requestedBytes };
   }
 }
 function startNative(): void {

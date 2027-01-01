@@ -4,6 +4,8 @@ import type { RunDetails } from "@better-judge/contract";
 
 import type { RunCodeHandle } from "./run-code.tsx";
 
+import { type Messages, useMessages } from "../../../i18n/messages.ts";
+
 const FILE_LINE_RE = /(?:[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):|\bline )(\d+)/iu;
 const TOKEN_RE =
   /(?:[\w./-]{1,120}\.(?:c|cc|cpp|cxx|h|hpp|py):|\bline )(\d+)|\berror:|\bwarning:/giu;
@@ -30,7 +32,10 @@ type TokenRenderInput = {
   readonly onJumpLine?: (line: number) => void;
 };
 
-const renderToken = ({ key, lineNo, onJumpLine, token }: TokenRenderInput): JSX.Element => {
+const renderToken = (
+  m: Messages,
+  { key, lineNo, onJumpLine, token }: TokenRenderInput,
+): JSX.Element => {
   if (lineNo !== null && onJumpLine !== undefined) {
     return (
       <button
@@ -39,7 +44,7 @@ const renderToken = ({ key, lineNo, onJumpLine, token }: TokenRenderInput): JSX.
         onClick={() => {
           onJumpLine(lineNo);
         }}
-        title={`Показать строку ${lineNo} в коде посылки`}
+        title={m.showLine(lineNo)}
         type="button"
       >
         {token}
@@ -64,8 +69,8 @@ const renderToken = ({ key, lineNo, onJumpLine, token }: TokenRenderInput): JSX.
 };
 
 const renderLogLine = (
-  line: string,
-  lineIdx: number,
+  m: Messages,
+  [line, lineIdx]: readonly [string, number],
   onJumpLine?: (line: number) => void,
 ): readonly ReactNode[] => {
   const parts: ReactNode[] = [];
@@ -78,7 +83,7 @@ const renderLogLine = (
     const token = match[0];
     const lineNo = lineNumber(match[1]);
     parts.push(
-      renderToken({
+      renderToken(m, {
         token,
         lineNo,
         key: `${lineIdx}-${idx}`,
@@ -100,10 +105,11 @@ export type CompilerLogProps = {
 };
 
 export const CompilerLog = ({ isPage, log, onJumpLine }: CompilerLogProps): JSX.Element => {
+  const m = useMessages();
   const lines = log.split("\n");
   return (
     <pre
-      aria-label="Вывод компилятора"
+      aria-label={m.compilerOutput}
       className={`m-0 overflow-auto rounded-md border border-rule font-mono whitespace-pre-wrap ${isPage ? "bg-card px-3.5 py-3 text-[14px] leading-[22px]" : "bg-card px-3 py-2.5 text-caption leading-[19px] dark:bg-wash2"}`}
       data-run-scroll=""
       role="region"
@@ -112,7 +118,7 @@ export const CompilerLog = ({ isPage, log, onJumpLine }: CompilerLogProps): JSX.
       {lines.map((line, lineIdx) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key -- fixed lines of one compiler log snapshot
         <span key={lineIdx}>
-          {renderLogLine(line, lineIdx, onJumpLine)}
+          {renderLogLine(m, [line, lineIdx], onJumpLine)}
           {lineIdx < lines.length - 1 ? "\n" : ""}
         </span>
       ))}

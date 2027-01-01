@@ -1,10 +1,12 @@
 import { browser } from "@wxt-dev/browser";
-import { type RefObject, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 
+import { LanguageSwitcher } from "@better-judge/app-shell";
 import { Button, Empty } from "@better-judge/ui";
 
 import { Brand } from "../brand.tsx";
 import { siteName } from "../domain/sites.ts";
+import { type AppMessages, useAppMessages } from "../messages.ts";
 import { PageFooter } from "../page-footer.tsx";
 import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { AccessModeSection } from "./access-mode-section.tsx";
@@ -18,22 +20,19 @@ const SiteRow = ({
   readonly onRevoke: () => Promise<void>;
   readonly site: Site;
 }) => {
+  const m = useAppMessages();
   const [busy, setBusy] = useState(false);
   const name = siteName(pattern);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule px-4 py-3 first:border-t-0">
       <div className="min-w-0 flex-[1_1_220px]">
         <h3 className="m-0 text-subhead font-semibold wrap-anywhere text-ink">{name}</h3>
-        {isBuiltIn && <p className="m-0 text-footnote text-muted">Встроено в расширение</p>}
+        {isBuiltIn && <p className="m-0 text-footnote text-muted">{m.included}</p>}
       </div>
-      {!isBuiltIn && isCovered && (
-        <p className="m-0 text-footnote text-muted">
-          Действует общий доступ. Выбери «Вручную», затем отзови отдельный доступ, если он остался.
-        </p>
-      )}
+      {!isBuiltIn && isCovered && <p className="m-0 text-footnote text-muted">{m.allSites}</p>}
       {!isBuiltIn && !isCovered && (
         <Button
-          aria-label={`Отозвать доступ к ${name}`}
+          aria-label={m.revokeSite(name)}
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -41,27 +40,27 @@ const SiteRow = ({
             setBusy(false);
           }}
         >
-          Отозвать доступ
+          {m.revoke}
         </Button>
       )}
       <div className="flex w-full flex-wrap gap-x-5">
         <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
           <SiteCheckbox
             isOn={isAutoOpen}
-            label={`Открывать автоматически контесты на ${name}`}
+            label={m.autoOpenSite(name)}
             pattern={pattern}
             setting="auto-open"
           />
-          Открывать автоматически
+          {m.autoOpen}
         </label>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 text-subhead text-ink">
           <SiteCheckbox
             isOn={hasBanner}
-            label={`Показывать кнопку открытия на сайте ${name}`}
+            label={m.showOnSite(name)}
             pattern={pattern}
             setting="banner"
           />
-          Показывать кнопку открытия на сайте
+          {m.showButton}
         </label>
       </div>
     </li>
@@ -85,21 +84,31 @@ const runResult = async <T,>(
   return result;
 };
 
+type RevokeNotice =
+  | { readonly key: "cannotRevoke" | "revoked"; readonly name: string }
+  | { readonly key: "checkPermissions" };
+const renderRevokeNotice = (m: AppMessages, notice?: RevokeNotice): string => {
+  if (notice === undefined) {
+    return "";
+  }
+  return notice.key === "checkPermissions" ? m.checkPermissions : m[notice.key](notice.name);
+};
 const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
+  const m = useAppMessages();
   const [revision, setRevision] = useState(0);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<RevokeNotice>();
   const run = useBrowserOperation();
   const reportRemaining = async (name: string, isRemoved: boolean): Promise<void> => {
     if (isRemoved) {
-      setNotice("Доступ сохраняется. Проверь общие разрешения в настройках браузера.");
+      setNotice({ key: "checkPermissions" });
       setRevision((value) => value + 1);
       return;
     }
-    setNotice(`Браузер не дал отозвать доступ к ${name}`);
+    setNotice({ key: "cannotRevoke", name });
     await run(`permissions.remove(${name})`, Promise.reject(new Error("false")));
   };
   const revoke = async (pattern: string): Promise<void> => {
-    setNotice("");
+    setNotice(undefined);
     const name = siteName(pattern);
     const removed = await runResult(
       run,
@@ -126,12 +135,16 @@ const useRevoke = (headingRef: RefObject<HTMLHeadingElement | null>) => {
       setRevision((value) => value + 1);
     }
     headingRef.current?.focus();
-    setNotice(`Доступ к ${name} отозван`);
+    setNotice({ key: "revoked", name });
   };
-  return { notice, revoke, revision };
+  return { notice: renderRevokeNotice(m, notice), revoke, revision };
 };
 
 const Settings = () => {
+  const m = useAppMessages();
+  useEffect(() => {
+    document.title = `${m.settings} · Better Judge`;
+  }, [m]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sitesHeadingId = useId();
   const { notice, revoke, revision } = useRevoke(headingRef);
@@ -142,21 +155,24 @@ const Settings = () => {
   return (
     <main className="mx-auto min-h-dvh w-full max-w-[784px] px-4 py-8 text-ink sm:px-6 sm:py-12">
       <Brand />
-      <h1
-        className="m-0 mt-8 text-headline font-bold tracking-[-0.01em] outline-none"
-        ref={headingRef}
-        tabIndex={-1}
-      >
-        Настройки
-      </h1>
+      <div className="mt-8 flex items-center justify-between gap-3">
+        <h1
+          className="m-0 text-headline font-bold tracking-[-0.01em] outline-none"
+          ref={headingRef}
+          tabIndex={-1}
+        >
+          {m.settings}
+        </h1>
+        <LanguageSwitcher />
+      </div>
       <AccessModeSection accessState={accessState} onBusyChange={setChangingMode} />
       <section aria-labelledby={sitesHeadingId} className="mt-10">
         <h2 className="m-0 text-title2 font-semibold text-ink" id={sitesHeadingId}>
-          Сайты с доступом
+          {m.sites}
         </h2>
         {sites?.length === 0 && (
           <div className="mt-4">
-            <Empty title="Пока ни одного сайта" />
+            <Empty title={m.noSites} />
           </div>
         )}
         {sites !== undefined && sites.length > 0 && (

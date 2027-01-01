@@ -8,8 +8,14 @@ import {
   type RunSummary,
 } from "@better-judge/contract";
 
+import { en } from "../src/english.ts";
+import { ru } from "../src/i18n/messages.ts";
 import { countAccepted } from "../src/screens/parts/contest-progress.ts";
-import { problemResults, resultLabel } from "../src/screens/parts/problem-results.ts";
+import {
+  problemResults,
+  resultLabel,
+  resultTooltip,
+} from "../src/screens/parts/problem-results.ts";
 import { TEST_CONTEST_REF } from "./support/mock-provider.ts";
 
 const problem = { id: problemId("1"), shortName: "A" };
@@ -73,7 +79,29 @@ it("replaces a stale Kirov score when the new snapshot omits zero", () => {
     bestRun: best.id,
     fullScore: 60,
   });
-  expect(results.get(problem.id)).toMatchObject({ points: "0/60", verdict: { kind: "PT" } });
+  expect(results.get(problem.id)).toMatchObject({
+    points: { score: 0, fullScore: 60 },
+    verdict: { kind: "PT" },
+  });
+});
+
+it("formats fractional problem points according to the active locale", () => {
+  const status: ContestStatus = {
+    ref: TEST_CONTEST_REF,
+    title: "Test",
+    scoreSystem: "points",
+    languages: [],
+    problems: [{ ...problem, bestScore: 12.5, fullScore: 25.5 }],
+  };
+  const result = problemResults(status, []).get(problem.id);
+  expect(result).toBeDefined();
+  if (result === undefined) {
+    throw new Error("Missing problem result");
+  }
+  expect(resultLabel(result, ru)).toBe("12,5/25,5");
+  expect(resultTooltip(result, ru)).toContain("12,5/25,5");
+  expect(resultLabel(result, en)).toBe("12.5/25.5");
+  expect(resultTooltip(result, en)).toContain("12.5/25.5");
 });
 
 it("counts OK and AC once per visible task without converting AC to a judge score", () => {

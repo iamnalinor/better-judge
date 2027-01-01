@@ -24,7 +24,7 @@ export const start = (origins?: readonly string[]) => {
         ]
       : await execute(injection),
   );
-  startBackground(browser.api);
+  const { initializeLocale } = startBackground(browser.api);
   const takeFailure = async () => {
     const respond = vi.fn();
     browser.api.runtime.onMessage.emit(
@@ -35,7 +35,7 @@ export const start = (origins?: readonly string[]) => {
     await settle();
     return respond.mock.calls[0]?.[0] as unknown;
   };
-  return { ...browser, takeFailure };
+  return { ...browser, initializeLocale, takeFailure };
 };
 export const settle = async () => {
   await vi.advanceTimersByTimeAsync(0);

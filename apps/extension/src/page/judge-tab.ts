@@ -1,13 +1,14 @@
 import { browser } from "@wxt-dev/browser";
 
+import { isLocale } from "@better-judge/app-shell";
+
 import type { LoginHandover } from "../domain/filled-login.ts";
 import type { JudgeAddress } from "../domain/judge-address.ts";
 
 import { BANNER_TAG } from "../background/open-tabs.ts";
 import { appSearch } from "../domain/app-address.ts";
-import { publicRoute, routeContestId } from "../domain/app-route.ts";
+import { routeContestId } from "../domain/app-route.ts";
 import { isRecord, isTakeLoginMessage } from "../domain/messages.ts";
-import { originalPageUrl, RECOVER_HASH, sitePageUrl } from "../domain/original-page.ts";
 import { reportStartupError } from "../startup-error.ts";
 import { showBanner } from "./banner.ts";
 import { isReplaced, pageState } from "./document-state.ts";
@@ -18,6 +19,7 @@ import { readPageSettings } from "./page-settings.ts";
 import { hasOfferedPassword } from "./password-offer.ts";
 import { replacePage } from "./replace-page.ts";
 import { readSignInForm } from "./sign-in-form.ts";
+import { appPageUrl, createReturnUrl } from "./tab-address.ts";
 import { tabMemory } from "./tab-memory.ts";
 import { hasStayed } from "./view.ts";
 
@@ -27,7 +29,10 @@ const tab: {
   /** Lasts until access is revoked. The document can outlive that and get its access back. */
   lifetime: AbortController;
   revision: number;
-} = { lifetime: new AbortController(), revision: 0 };
+  banner?: ReturnType<typeof showBanner>;
+  locale?: "en" | "ru";
+  localeRevision: number;
+} = { lifetime: new AbortController(), revision: 0, localeRevision: 0 };
 export const beginOpening = (): PageCover => {
   tab.active?.restore();
   tab.revision += 1;
@@ -111,18 +116,36 @@ export const watchBanner = (): void => {
 
 export const offerApp = async (address: JudgeAddress): Promise<void> => {
   const current = tab.revision;
+  const localeRevision = tab.localeRevision;
   const settings = await readPageSettings();
   if (
-    settings !== undefined &&
-    current === tab.revision &&
-    !tab.lifetime.signal.aborted &&
-    !isReplaced() &&
-    !settings.isBannerHidden
+    settings === undefined ||
+    current !== tab.revision ||
+    tab.lifetime.signal.aborted ||
+    isReplaced() ||
+    settings.isBannerHidden
   ) {
-    showBanner(document, tabMemory, () => {
-      openWithForm(address);
-    });
+    return;
   }
+
+  const locale =
+    tab.localeRevision === localeRevision ? settings.locale : (tab.locale ?? settings.locale);
+  tab.locale = locale;
+  tab.banner = showBanner(document, tabMemory, {
+    onOpen: () => {
+      openWithForm(address);
+    },
+    locale,
+  });
+  tab.banner?.signal.addEventListener(
+    "abort",
+    () => {
+      if (tab.banner?.signal.aborted === true) {
+        tab.banner = undefined;
+      }
+    },
+    { once: true },
+  );
 };
 
 /** The deadline exposed the site. Only offer manual opening on a confirmed participant page. */
@@ -134,28 +157,6 @@ export const offerAfterTimeout = async (cover: PageCover): Promise<void> => {
   if (site !== undefined) {
     await offerApp(site.address);
   }
-};
-
-const appPageUrl = (address: JudgeAddress): string => {
-  const id = routeContestId(location.hash);
-  const route = id === address.contestId ? (publicRoute(location.hash) ?? "") : "";
-  return `${browser.runtime.getURL("/app.html")}${appSearch(address)}${route}`;
-};
-
-/**
-The page under the app is no use when the user has moved to another contest, or when it came from an
-address of the app and shows an error. Then the way back leads to the page of the current contest.
-*/
-export const createReturnUrl = ({ contestId, instance }: JudgeAddress) => {
-  return (isExplicit = true): string | undefined => {
-    const current = routeContestId(location.hash) ?? contestId;
-    const site = readJudgePage(document, location.href, tabMemory);
-    if (site !== undefined && current === site.address.contestId && hasJudgeMarkup(document)) {
-      return undefined;
-    }
-    const address = { instance, ...(current !== undefined && { contestId: current }) };
-    return isExplicit ? originalPageUrl(address) : sitePageUrl(address) + RECOVER_HASH;
-  };
 };
 
 const openWithForm = (address: JudgeAddress): void => {
@@ -274,6 +275,27 @@ const hasAcceptedCommand = (message: Readonly<Record<string, unknown>>): boolean
   return true;
 };
 
+const applyTabUpdate = (
+  message: Readonly<Record<string, unknown>>,
+  respond: (isDone: boolean) => void,
+): void => {
+  if (message["type"] === "interface-language" && isLocale(message["locale"])) {
+    tab.locale = message["locale"];
+    tab.localeRevision += 1;
+    tab.banner?.translate(tab.locale);
+    respond(true);
+    return;
+  }
+  if (message["type"] === "banner-setting" && typeof message["isHidden"] === "boolean") {
+    applyBannerSetting(message["isHidden"]);
+    respond(true);
+    return;
+  }
+  if (message["type"] === "replace" || message["type"] === "return-to-site") {
+    respond(hasAcceptedCommand(message));
+  }
+};
+
 export const handleTabMessage = (
   message: unknown,
   _sender: unknown,
@@ -294,13 +316,6 @@ export const handleTabMessage = (
     void check();
     return true;
   }
-  if (message["type"] === "banner-setting" && typeof message["isHidden"] === "boolean") {
-    applyBannerSetting(message["isHidden"]);
-    respond(true);
-    return undefined;
-  }
-  if (message["type"] === "replace" || message["type"] === "return-to-site") {
-    respond(hasAcceptedCommand(message));
-  }
+  applyTabUpdate(message, respond);
   return undefined;
 };

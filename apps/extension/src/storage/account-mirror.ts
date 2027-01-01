@@ -5,6 +5,7 @@ import { APP_PREFIX } from "../domain/app-keys.ts";
 import { type ExtensionMessage, isRecord } from "../domain/messages.ts";
 import { createStorage } from "./web-storage.ts";
 
+type SessionFailure = "readSessionFailed" | "saveSessionFailed";
 type AccountMessage = Extract<ExtensionMessage, { type: "account-read" | "account-write" }>;
 const request = async (message: AccountMessage) =>
   backgroundReply(await browser.runtime.sendMessage(message));
@@ -36,7 +37,7 @@ const handleWriteReply = (
   }: {
     readonly items: Map<string, string>;
     readonly name: string;
-    readonly report: (error?: string) => void;
+    readonly report: (error?: SessionFailure) => void;
   },
 ): void => {
   if (isRecord(result) && result["ok"] === false) {
@@ -44,7 +45,7 @@ const handleWriteReply = (
       report();
       applyExternalValue(items, name, result["account"]);
     } else {
-      report("Не удалось сохранить сессию eJudge");
+      report("saveSessionFailed");
     }
     return;
   }
@@ -56,7 +57,7 @@ The background compares the previous snapshot inside its revocation queue. */
 export const installAccountMirror = async (
   local: Storage,
   name: string,
-  report: (error?: string) => void,
+  report: (error?: SessionFailure) => void,
 ) => {
   const items = new Map<string, string>();
   let revision = 0;
@@ -74,7 +75,7 @@ export const installAccountMirror = async (
     try {
       await read();
     } catch {
-      report("Не удалось прочитать сессию eJudge");
+      report("readSessionFailed");
     }
   };
   const save = async (value: null | string, previous: null | string): Promise<void> => {
@@ -85,7 +86,7 @@ export const installAccountMirror = async (
       handleWriteReply(result, { items, name, report });
     } catch {
       // Keep the accepted in-memory session; never treat a storage failure as external logout.
-      report("Не удалось сохранить сессию eJudge");
+      report("saveSessionFailed");
     } finally {
       pending -= 1;
       if (pending === 0 && hasExternalDuringWrite) {

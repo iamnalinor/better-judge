@@ -4,6 +4,7 @@ import type { ContestRef, ContestSession } from "@better-judge/contract";
 
 import { useCapabilities, useRouterAdapter, useSession } from "../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../editor/monaco-loader.ts";
+import { useMessages } from "../i18n/messages.ts";
 import { contestHref } from "../router/paths.ts";
 import { questionsLabel, useClarsQuery } from "../screens/parts/clars-query.ts";
 import { useStandingsAvailability } from "../screens/parts/session-queries.ts";
@@ -119,6 +120,7 @@ const QuestionsTab = ({
   readonly isActive: boolean;
   readonly section: QuestionsSection;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const Link = router.Link;
   return (
@@ -131,7 +133,7 @@ const QuestionsTab = ({
         {label}
         {unreadCount > 0 && (
           <span
-            aria-label={`Непрочитанных: ${String(unreadCount)}`}
+            aria-label={m.unread(unreadCount)}
             className="bj-fade-in flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-mark px-1.5 text-caption font-semibold text-white"
             role="img"
           >
@@ -156,6 +158,7 @@ const ContestNavList = ({
   readonly hasStandings: boolean;
   readonly questions: QuestionsSection | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const Link = router.Link;
   return (
@@ -167,14 +170,14 @@ const ContestNavList = ({
         onMouseEnter={preloadMonaco}
         to={contestHref.problem(basePath, contestId)}
       >
-        Задачи
+        {m.problems}
       </Link>
       <Link
         {...(activeSection === "runs" && { "aria-current": "page" as const })}
         className={tabClassName(activeSection === "runs")}
         to={contestHref.runs(basePath, contestId)}
       >
-        Посылки
+        {m.submissions}
       </Link>
       {hasStandings && (
         <Link
@@ -182,7 +185,7 @@ const ContestNavList = ({
           className={tabClassName(activeSection === "standings")}
           to={contestHref.standings(basePath, contestId)}
         >
-          Результаты
+          {m.standings}
         </Link>
       )}
       {questions !== undefined && (
@@ -196,6 +199,14 @@ const ContestNavList = ({
   );
 };
 
+const useEmptyScope = (scope: string) => {
+  const [emptyScope, setEmptyScope] = useState<string>();
+  if (emptyScope !== undefined && emptyScope !== scope) {
+    setEmptyScope(undefined);
+  }
+  return { emptyScope, setEmptyScope };
+};
+
 /** The section exists once there is something in it, or while its first load failed so retry stays reachable. */
 const useQuestionsSection = (
   contestRef: ContestRef | undefined,
@@ -204,15 +215,13 @@ const useQuestionsSection = (
   const isAvailable = useCapabilities(contestRef)?.clars === true;
   const { data, error } = useClarsQuery(contestRef);
   const scope = JSON.stringify([contestRef, session?.user.id]);
-  const [emptyScope, setEmptyScope] = useState<string>();
-  if (emptyScope !== undefined && emptyScope !== scope) {
-    setEmptyScope(undefined);
-  }
+  const { emptyScope, setEmptyScope } = useEmptyScope(scope);
+  const m = useMessages();
   if (!isAvailable) {
     return undefined;
   }
   if (data === undefined) {
-    return error === null ? undefined : { label: "Вопросы", unreadCount: 0, isAppearing: false };
+    return error === null ? undefined : { label: m.questions, unreadCount: 0, isAppearing: false };
   }
   if (data.messages.length === 0) {
     if (emptyScope !== scope) {
@@ -221,7 +230,7 @@ const useQuestionsSection = (
     return undefined;
   }
   return {
-    label: questionsLabel(data),
+    label: questionsLabel(data, m),
     unreadCount: data.messages.filter(({ isUnread }) => isUnread).length,
     isAppearing: emptyScope === scope,
   };
@@ -261,6 +270,7 @@ export const ContestNavTabs = ({
   className = "",
   contestId: contestIdProp,
 }: ContestNavTabsProps): JSX.Element | null => {
+  const m = useMessages();
   const state = useContestNavState(contestIdProp);
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
@@ -269,7 +279,7 @@ export const ContestNavTabs = ({
     pillRef,
     state === null
       ? "empty"
-      : `${state.pathname}:${String(state.hasStandings)}:${state.questions?.label ?? ""}:${String(state.questions?.unreadCount ?? 0)}`,
+      : `${m.locale}:${state.pathname}:${String(state.hasStandings)}:${state.questions?.label ?? ""}:${String(state.questions?.unreadCount ?? 0)}`,
   );
 
   if (state === null) {
@@ -278,7 +288,7 @@ export const ContestNavTabs = ({
 
   return (
     <nav
-      aria-label="Разделы контеста"
+      aria-label={m.sections}
       className={`relative flex min-w-0 items-center gap-0.5 sm:gap-1 ${className}`.trim()}
       ref={navRef}
     >

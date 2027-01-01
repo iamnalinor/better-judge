@@ -28,6 +28,7 @@ import {
 } from "../src/screens/workspace/language-detect.ts";
 import { createMockSession, TEST_CONTEST_REF, TEST_USER } from "./support/mock-provider.ts";
 import { mountWorkspace, problem, trackStatementScroll } from "./support/submission-workspace.tsx";
+import { renderedToasts } from "./support/toasts.ts";
 
 // Keep the editable textarea in jsdom. Monaco requires browser canvas and clipboard APIs.
 vi.mock("../src/editor/monaco-loader.ts", () => ({
@@ -112,7 +113,7 @@ const openSlowWorkspace = async (options?: SlowWorkspaceOptions) => {
     openProblem: async (name: RegExp) => {
       await user.click(await screen.findByRole("button", { name }));
     },
-    notes: () => app.toasts.getSnapshot().map(({ title }) => title),
+    notes: () => renderedToasts(app.toasts).map(({ title }) => title),
     refreshStatus: async () => {
       await act(async () => {
         await app.queryClient.invalidateQueries();

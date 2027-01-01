@@ -1,8 +1,8 @@
 import "../../styles.css";
-
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ExtensionLanguage } from "../../language.tsx";
 import { WelcomeView } from "../../welcome/welcome-view.tsx";
 
 const container = document.querySelector("#root");
@@ -11,6 +11,8 @@ if (container === null) {
 }
 createRoot(container).render(
   <StrictMode>
-    <WelcomeView />
+    <ExtensionLanguage>
+      <WelcomeView />
+    </ExtensionLanguage>
   </StrictMode>,
 );

@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 
 import type { Language, LanguageId } from "@better-judge/contract";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { FadingText } from "../../kit/display/fading-text.tsx";
 import { Check } from "../../kit/primitives/icons.tsx";
 import { GearIcon, type LangCompileOptionsConfig } from "./compiler-args-modal.tsx";
@@ -79,6 +80,7 @@ const LangOptionRow = ({
   readonly onOpenSettings: (id: LanguageId) => void;
   readonly onPick: (id: LanguageId) => void;
 }): JSX.Element => {
+  const m = useMessages();
   const display = formatLangDisplay(item);
   const canConfigure = compileOptions !== undefined && hasLocalCompileFlags(item);
 
@@ -104,12 +106,12 @@ const LangOptionRow = ({
       </button>
       {canConfigure && (
         <button
-          aria-label={`Аргументы компилятора: ${display.label}`}
+          aria-label={m.argsFor(display.label)}
           className="bj-press relative mr-1 inline-flex size-7 flex-none items-center justify-center rounded-sm border-0 bg-transparent text-faint hover:bg-wash2 hover:text-ink"
           onClick={() => {
             onOpenSettings(item.id);
           }}
-          title="Аргументы локальной компиляции"
+          title={m.localArgs}
           type="button"
         >
           <GearIcon size={13} />
@@ -140,6 +142,7 @@ export const LangOptionsMenu = ({
   readonly onPick: (id: LanguageId) => void;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
 }): JSX.Element => {
+  const m = useMessages();
   const pos = useFloatingMenuPosition(triggerRef);
 
   useEffect(() => {
@@ -155,7 +158,7 @@ export const LangOptionsMenu = ({
 
   const content = (
     <div
-      aria-label="Языки программирования"
+      aria-label={m.languages}
       className="bj-lang-menu fixed z-50 w-[268px] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-[10px] border border-rule bg-card p-1 shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
       id={id}
       onKeyDown={(event) => {

@@ -6,8 +6,14 @@ import {
   withProblemResult,
 } from "@better-judge/contract";
 
+import { type Messages, ru } from "../../i18n/messages.ts";
 import { summarizeProgress } from "./contest-progress.ts";
 import { verdictShortLabel, verdictTooltip } from "./verdict-format.ts";
+
+type ProblemPoints = {
+  readonly score: number;
+  readonly fullScore?: number;
+};
 
 /** A credited result need not have a corresponding run in the current page of history. */
 export type ProblemResult = Pick<
@@ -15,16 +21,19 @@ export type ProblemResult = Pick<
   "failedTest" | "passedTests" | "score" | "showScores" | "verdict"
 > & {
   readonly id?: RunSummary["id"];
-  readonly points?: string;
+  readonly points?: ProblemPoints;
 };
 
-export const resultLabel = (result: ProblemResult): string =>
-  result.points ?? verdictShortLabel(result);
+const formatPoints = ({ score, fullScore }: ProblemPoints, m: Messages): string =>
+  fullScore === undefined ? m.number(score) : `${m.number(score)}/${m.number(fullScore)}`;
 
-export const resultTooltip = (result: ProblemResult): string =>
+export const resultLabel = (result: ProblemResult, m: Messages = ru): string =>
+  result.points === undefined ? verdictShortLabel(result, m) : formatPoints(result.points, m);
+
+export const resultTooltip = (result: ProblemResult, m: Messages = ru): string =>
   result.points === undefined
-    ? verdictTooltip(result)
-    : `${verdictTooltip({ verdict: result.verdict })} · ${result.points}`;
+    ? verdictTooltip(result, m)
+    : `${verdictTooltip({ verdict: result.verdict }, m)} · ${formatPoints(result.points, m)}`;
 
 type ProblemRuns = {
   readonly best: RunSummary | undefined;
@@ -40,7 +49,8 @@ const pointsResult = (
   if (score === undefined) {
     return undefined;
   }
-  const points = problem.fullScore === undefined ? String(score) : `${score}/${problem.fullScore}`;
+  const points: ProblemPoints =
+    problem.fullScore === undefined ? { score } : { score, fullScore: problem.fullScore };
   const isSolved = problem.solved ?? best?.verdict.kind === "OK";
   return { verdict: { kind: isSolved ? "OK" : "PT" }, points };
 };

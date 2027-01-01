@@ -35,8 +35,6 @@ const buildDeadlines = (mode: DevDeadlineMode, nowMs: number): readonly Deadline
     : [
         {
           at: nowMs + DEADLINE_OFFSET[mode],
-          title: "Дедлайн",
-          note: "после — посылки не принимаются",
           blocksSubmission: true,
         },
       ];

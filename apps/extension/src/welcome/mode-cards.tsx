@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import type { AccessMode } from "../domain/access-mode.ts";
 
+import { type AppMessages, useAppMessages } from "../messages.ts";
+
 export type ModeRadioProps = {
   readonly checked: boolean;
   readonly className: string;
@@ -17,24 +19,24 @@ type ModeOption = {
   readonly accessNote: string;
 };
 
-export const MODE_OPTIONS: readonly ModeOption[] = [
+export const modeOptions = (m: AppMessages): readonly ModeOption[] => [
   {
     mode: "manual",
-    title: "Вручную",
-    description: "Нажимаешь на значок расширения, когда нужно",
-    accessNote: "Без доступа к другим сайтам",
+    title: m.manual,
+    description: m.manualDescription,
+    accessNote: m.noOtherSites,
   },
   {
     mode: "offer",
-    title: "Предлагать на любом eJudge",
-    description: "На странице контеста появляется кнопка «Открыть в Better Judge»",
-    accessNote: "Нужен доступ ко всем сайтам",
+    title: m.offerTitle,
+    description: m.offerDescription,
+    accessNote: m.needsAllSites,
   },
   {
     mode: "auto",
-    title: "Открывать на любом eJudge",
-    description: "Контест сразу открывается в Better Judge",
-    accessNote: "Нужен доступ ко всем сайтам",
+    title: m.autoTitle,
+    description: m.autoDescription,
+    accessNote: m.needsAllSites,
   },
 ];
 
@@ -153,54 +155,59 @@ export const ModeCards = ({
   onChange,
   renderRadio,
   value,
-}: ModeCardsProps) => (
-  <div
-    aria-labelledby={labelledBy}
-    className="grid grid-cols-1 gap-3 @min-[720px]:grid-cols-3 @min-[720px]:gap-4"
-    role="radiogroup"
-  >
-    {MODE_OPTIONS.map((option) => {
-      const isSelected = value === option.mode;
-      return (
-        <label
-          className={`relative flex cursor-pointer flex-row items-start gap-3.5 rounded-lg bg-card p-4 transition-shadow @min-[720px]:flex-col @min-[720px]:gap-4 @min-[760px]:p-5 ${
-            isSelected
-              ? "shadow-[inset_0_0_0_2px_var(--ink)]"
-              : "shadow-[inset_0_0_0_1px_var(--rule)] hover:shadow-[inset_0_0_0_1px_var(--rule2)]"
-          } has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-def ${
-            disabled ? "cursor-wait opacity-75" : ""
-          }`}
-          key={option.mode}
-        >
-          {renderRadio === undefined ? (
-            <input
-              checked={isSelected}
-              className="sr-only"
-              disabled={disabled}
-              name={name}
-              onChange={() => {
-                onChange(option.mode);
-              }}
-              type="radio"
-              value={option.mode}
-            />
-          ) : (
-            renderRadio({
-              checked: isSelected,
-              className: "sr-only",
-              disabled,
-              mode: option.mode,
-              name,
-            })
-          )}
-          <ModePicture mode={option.mode} />
-          <span className="flex min-w-0 flex-1 flex-col gap-1.5 self-stretch">
-            <span className="text-subhead font-semibold text-balance text-ink">{option.title}</span>
-            <span className="text-footnote text-pretty text-muted">{option.description}</span>
-            <small className="mt-auto pt-2 text-caption text-faint">{option.accessNote}</small>
-          </span>
-        </label>
-      );
-    })}
-  </div>
-);
+}: ModeCardsProps) => {
+  const m = useAppMessages();
+  return (
+    <div
+      aria-labelledby={labelledBy}
+      className="grid grid-cols-1 gap-3 @min-[720px]:grid-cols-3 @min-[720px]:gap-4"
+      role="radiogroup"
+    >
+      {modeOptions(m).map((option) => {
+        const isSelected = value === option.mode;
+        return (
+          <label
+            className={`relative flex cursor-pointer flex-row items-start gap-3.5 rounded-lg bg-card p-4 transition-shadow @min-[720px]:flex-col @min-[720px]:gap-4 @min-[760px]:p-5 ${
+              isSelected
+                ? "shadow-[inset_0_0_0_2px_var(--ink)]"
+                : "shadow-[inset_0_0_0_1px_var(--rule)] hover:shadow-[inset_0_0_0_1px_var(--rule2)]"
+            } has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-def ${
+              disabled ? "cursor-wait opacity-75" : ""
+            }`}
+            key={option.mode}
+          >
+            {renderRadio === undefined ? (
+              <input
+                checked={isSelected}
+                className="sr-only"
+                disabled={disabled}
+                name={name}
+                onChange={() => {
+                  onChange(option.mode);
+                }}
+                type="radio"
+                value={option.mode}
+              />
+            ) : (
+              renderRadio({
+                checked: isSelected,
+                className: "sr-only",
+                disabled,
+                mode: option.mode,
+                name,
+              })
+            )}
+            <ModePicture mode={option.mode} />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5 self-stretch">
+              <span className="text-subhead font-semibold text-balance text-ink">
+                {option.title}
+              </span>
+              <span className="text-footnote text-pretty text-muted">{option.description}</span>
+              <small className="mt-auto pt-2 text-caption text-faint">{option.accessNote}</small>
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+};

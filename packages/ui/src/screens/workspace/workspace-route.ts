@@ -16,7 +16,7 @@ export const useWorkspaceTabState = (): WorkspaceTabState => {
   const searchParams = readSearchParams(location.search);
   const leftTab: "desc" | "subs" = searchParams.get("tab") === "runs" ? "subs" : "desc";
   const openRunParam = searchParams.get("run");
-  const openRunId: null | RunId =
+  const openRunId =
     openRunParam !== null && openRunParam.length > 0 ? brandRunId(openRunParam) : null;
 
   const updateTabUrl = (tab: "desc" | "subs", run: null | RunId, shouldReplace = false): void => {

@@ -79,7 +79,7 @@ function columnsOf(header: Element | null): readonly Column[] {
     unknown !== -1 &&
     (unknown !== columns.lastIndexOf(undefined) ||
       columns.some((column) => column?.kind === "team") ||
-      (heading !== "User" && heading !== "Участник"))
+      !/^(?:user|participant|team|contestant|пользователь|участник|команда)$/iu.test(heading))
   ) {
     throw malformed();
   }
@@ -110,7 +110,7 @@ function totalOf(row: Element, columns: readonly Column[], kind: ColumnKind): nu
   if (column === undefined) {
     return undefined;
   }
-  const text = cellText(row.querySelectorAll("td").item(column.index));
+  const text = cellText(row.querySelectorAll("td").item(column.index)).replace(",", ".");
   if (["", "-", "—"].includes(text)) {
     return undefined;
   }

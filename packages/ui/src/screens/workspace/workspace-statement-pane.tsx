@@ -14,6 +14,7 @@ import type {
 
 import type { AttachmentLoader } from "./statement/statement-attachments.ts";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { RetryButton } from "../../kit/primitives/button.tsx";
@@ -25,12 +26,14 @@ import { DeadlineStrip } from "./deadline-helpers.tsx";
 import { StatementBody } from "./statement/statement-body.tsx";
 import { SubmissionsPanel, SubmissionsPanelSkeleton } from "./submissions-panel.tsx";
 
-const PHASE_LABELS: Readonly<Record<NonNullable<ContestStatus["phase"]>, string>> = {
-  notStarted: "Контест не начался",
-  running: "Идёт",
-  frozen: "Таблица заморожена",
-  finished: "Контест завершён",
-};
+const phaseLabels = (
+  m: Messages,
+): Readonly<Record<NonNullable<ContestStatus["phase"]>, string>> => ({
+  notStarted: m.notStarted,
+  running: m.active,
+  frozen: m.frozen,
+  finished: m.contestEnded,
+});
 
 export type WorkspaceStatementPaneProps = {
   readonly contestRef: ContestRef;
@@ -68,19 +71,20 @@ const ProblemMetaRow = ({
   readonly phase?: ContestStatus["phase"];
   readonly problemDetails?: ProblemDetails | undefined;
 }): JSX.Element => {
-  const phaseText = phase === undefined || phase === "running" ? undefined : PHASE_LABELS[phase];
+  const m = useMessages();
+  const phaseText = phase === undefined || phase === "running" ? undefined : phaseLabels(m)[phase];
   const timeMs = problemDetails?.limits.timeMs;
   const memoryBytes = problemDetails?.limits.memoryBytes;
   return (
     <div className="-mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-footnote text-muted">
       {timeMs !== undefined && (
         <span>
-          Время <span className="text-ink">{formatTimeMs(timeMs)}</span>
+          {m.time} <span className="text-ink">{formatTimeMs(timeMs, m)}</span>
         </span>
       )}
       {memoryBytes !== undefined && (
         <span>
-          Память <span className="text-ink">{formatMemoryBytes(memoryBytes)}</span>
+          {m.memory} <span className="text-ink">{formatMemoryBytes(memoryBytes, m)}</span>
         </span>
       )}
       {phaseText !== undefined && <span className="text-ink">{phaseText}</span>}
@@ -99,7 +103,8 @@ const PaneQueryError = ({
   readonly onRetry: () => unknown;
   readonly resource?: "problem";
 }): JSX.Element => {
-  const copy = describePageError(error, resource);
+  const m = useMessages();
+  const copy = describePageError(error, { resource, m });
   return (
     <div className="p-4">
       <ErrorPanel
@@ -152,13 +157,14 @@ const StatementDescriptionTab = ({
   statementError,
   contestRef,
 }: WorkspaceStatementPaneProps): JSX.Element => {
+  const m = useMessages();
   if (isStatementPending) {
     return <StatementSkeleton />;
   }
   if (statementError !== null && statementError !== undefined) {
     return (
       <PaneQueryError
-        context="Не удалось загрузить условие"
+        context={m.statementFailed}
         error={statementError}
         onRetry={onRetryStatement}
         resource="problem"
@@ -214,13 +220,14 @@ const WorkspaceTabPanel = ({
 );
 
 const WorkspaceSubmissionsTab = (props: WorkspaceStatementPaneProps): JSX.Element => {
+  const m = useMessages();
   if (props.openRunId === null && props.areRunsPending) {
     return <SubmissionsPanelSkeleton />;
   }
   if (props.openRunId === null && props.runsError !== undefined) {
     return (
       <PaneQueryError
-        context="Не удалось загрузить посылки"
+        context={m.runsFailed}
         error={props.runsError.error}
         onRetry={props.runsError.retry}
       />
@@ -240,6 +247,7 @@ const WorkspaceSubmissionsTab = (props: WorkspaceStatementPaneProps): JSX.Elemen
 };
 
 export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.Element => {
+  const m = useMessages();
   const leftTabsId = useId();
 
   return (
@@ -258,12 +266,12 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
           idPrefix={leftTabsId}
           onChange={props.onChangeLeftTab}
           tabs={[
-            { id: "desc", label: "Описание" },
+            { id: "desc", label: m.statement },
             {
               id: "subs",
               label: (
                 <>
-                  Посылки{" "}
+                  {m.submissions}{" "}
                   <span className="ml-1 font-normal text-faint">
                     {props.problemRuns.length > 0 ? props.problemRuns.length : ""}
                   </span>
@@ -284,7 +292,7 @@ export const WorkspaceStatementPane = (props: WorkspaceStatementPaneProps): JSX.
       {props.statusFailure}
       {props.problemError !== null && (
         <PaneQueryError
-          context="Не удалось загрузить данные задачи"
+          context={m.problemFailed}
           error={props.problemError}
           onRetry={props.onRetryProblem}
           resource="problem"

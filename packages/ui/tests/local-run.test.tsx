@@ -31,6 +31,8 @@ import {
   LocalRunResult,
 } from "@better-judge/ui/local-run";
 
+import { en } from "../src/english.ts";
+import { type Messages, MessagesContext, ru } from "../src/i18n/messages.ts";
 import { resolveLimits } from "../src/local-run/local-run-model.ts";
 import { useLocalRunExecution } from "../src/local-run/use-local-run.ts";
 import { createMockProvider, createMockRouter, TEST_INSTANCE } from "./support/mock-provider.ts";
@@ -61,6 +63,7 @@ const SAMPLES: readonly SampleTest[] = [
 ];
 
 type PanelRenderOptions = {
+  readonly messages?: Messages;
   readonly contestRef?: ContestRef;
   readonly problemId?: ProblemId;
   readonly runner?: Runner;
@@ -92,23 +95,25 @@ const renderPanel = (options: PanelRenderOptions) => {
     const merged = { ...defaults, ...overrides };
     const panelApp = overrides.runner === undefined ? app : { ...app, runner: overrides.runner };
     return (
-      <ContestAppProvider app={panelApp} disableToaster router={router}>
-        <LocalRunPanel
-          {...(merged.contestRef !== undefined && { contestRef: merged.contestRef })}
-          {...(merged.defaultLimits !== undefined && { defaultLimits: merged.defaultLimits })}
-          language={merged.language}
-          {...(merged.limits !== undefined && { limits: merged.limits })}
-          {...(merged.loadPublishedCompilerOptions !== undefined && {
-            loadPublishedCompilerOptions: merged.loadPublishedCompilerOptions,
-          })}
-          {...(merged.manualCompilerOptions !== undefined && {
-            manualCompilerOptions: merged.manualCompilerOptions,
-          })}
-          problemId={merged.problemId}
-          samples={merged.samples}
-          source={merged.source}
-        />
-      </ContestAppProvider>
+      <MessagesContext value={merged.messages ?? ru}>
+        <ContestAppProvider app={panelApp} disableToaster router={router}>
+          <LocalRunPanel
+            {...(merged.contestRef !== undefined && { contestRef: merged.contestRef })}
+            {...(merged.defaultLimits !== undefined && { defaultLimits: merged.defaultLimits })}
+            language={merged.language}
+            {...(merged.limits !== undefined && { limits: merged.limits })}
+            {...(merged.loadPublishedCompilerOptions !== undefined && {
+              loadPublishedCompilerOptions: merged.loadPublishedCompilerOptions,
+            })}
+            {...(merged.manualCompilerOptions !== undefined && {
+              manualCompilerOptions: merged.manualCompilerOptions,
+            })}
+            problemId={merged.problemId}
+            samples={merged.samples}
+            source={merged.source}
+          />
+        </ContestAppProvider>
+      </MessagesContext>
     );
   };
 
@@ -140,6 +145,105 @@ it("shows TL only in the verdict, even when a crash was expected", () => {
   expect(screen.queryByText(/Превышен лимит времени/u)).toBeNull();
   expect(screen.queryByText("Ошибка")).toBeNull();
   expect(screen.queryByText("Диагностика")).toBeNull();
+});
+
+it("keeps OK and notes ungraded custom tests mixed with passing samples", () => {
+  const tests = [
+    { id: "sample-1", input: "1", expected: "1" },
+    { id: "custom-1", input: "31.1 10" },
+  ] as const;
+  const report: RunReport = {
+    kind: "executed",
+    approximate: false,
+    tests: [
+      { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
+      { id: "custom-1", verdict: "unchecked", stdout: "YES", stderr: "" },
+    ],
+  };
+  const { rerender } = render(
+    <MessagesContext value={en}>
+      <LocalRunResult report={report} submittedTests={tests} />
+    </MessagesContext>,
+  );
+  expect(screen.getByText("OK")).toBeVisible();
+  expect(screen.getByText("1 test ran without expected output")).toBeVisible();
+
+  rerender(
+    <MessagesContext value={ru}>
+      <LocalRunResult report={report} submittedTests={tests} />
+    </MessagesContext>,
+  );
+  expect(screen.getByText("OK")).toBeVisible();
+  expect(screen.getByText("Вывод в одном тесте не проверялся")).toBeVisible();
+
+  const multipleUnchecked: RunReport = {
+    kind: "executed",
+    approximate: false,
+    tests: [
+      { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
+      { id: "custom-1", verdict: "unchecked", stdout: "YES", stderr: "" },
+      { id: "custom-2", verdict: "unchecked", stdout: "NO", stderr: "" },
+    ],
+  };
+  rerender(
+    <MessagesContext value={ru}>
+      <LocalRunResult
+        report={multipleUnchecked}
+        submittedTests={[...tests, { id: "custom-2", input: "0 0" }]}
+      />
+    </MessagesContext>,
+  );
+  expect(screen.getByText("Вывод в 2 тестах не проверялся")).toBeVisible();
+});
+
+it("reports a partial summary when an ungraded custom test fails alongside passing samples", () => {
+  const tests = [
+    { id: "sample-1", input: "1", expected: "1" },
+    { id: "custom-1", input: "ok" },
+    { id: "custom-2", input: "bad" },
+  ] as const;
+  const { rerender } = render(
+    <MessagesContext value={en}>
+      <LocalRunResult
+        report={{
+          kind: "executed",
+          approximate: false,
+          tests: [
+            { id: "sample-1", expected: "1", verdict: "OK", stdout: "1", stderr: "" },
+            { id: "custom-1", verdict: "unchecked", stdout: "2", stderr: "" },
+            { id: "custom-2", verdict: "RT", stdout: "", stderr: "boom" },
+          ],
+        }}
+        submittedTests={tests}
+      />
+    </MessagesContext>,
+  );
+  expect(screen.getByText("1 of 2 tests passed")).toBeVisible();
+  expect(screen.getByText("1 test ran without expected output")).toBeVisible();
+  expect(screen.queryByText("OK")).toBeNull();
+  expect(screen.getByRole("button", { name: "Test 3· RT" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  rerender(
+    <MessagesContext value={en}>
+      <LocalRunResult
+        report={{
+          kind: "executed",
+          approximate: false,
+          tests: [
+            { id: "sample-1", expected: "1", verdict: "WA", stdout: "0", stderr: "" },
+            { id: "custom-1", verdict: "unchecked", stdout: "2", stderr: "" },
+            { id: "custom-2", verdict: "RT", stdout: "", stderr: "boom" },
+          ],
+        }}
+        submittedTests={tests}
+      />
+    </MessagesContext>,
+  );
+  expect(screen.getByText("0 of 2 tests passed")).toBeVisible();
+  expect(screen.getByText("1 test ran without expected output")).toBeVisible();
 });
 
 describe("LocalRunPanel", () => {
@@ -562,7 +666,8 @@ describe("LocalRunPanel", () => {
         Promise.reject(
           providerError({ kind: "offline", retryable: true }, new Error("private response"), {
             reason: "runner-asset-transport",
-            userMessage: diagnostic,
+            notice: { key: "asset", file: "native.json", issue: { key: "assetFetch" } },
+            uiDiagnostic: "unexpected redirect",
           }),
         ),
     };
@@ -832,4 +937,39 @@ describe("LocalRunPanel", () => {
     );
     app.dispose();
   });
+});
+
+it("keeps a run and custom input across language changes, translating only its diagnostics", async () => {
+  const user = userEvent.setup();
+  const pending = Promise.withResolvers<RunReport>();
+  const run = vi.fn((_job: RunJob, _signal?: AbortSignal) => pending.promise);
+  const { app, rerenderPanel } = renderPanel({ runner: { families: ["cpp"], run }, samples: [] });
+  const input = screen.getByRole("textbox", { name: "Свой ввод" });
+  await user.type(input, "привет");
+  await user.click(screen.getByRole("button", { name: "Запустить" }));
+  await waitFor(() => {
+    expect(run).toHaveBeenCalledOnce();
+  });
+  rerenderPanel({ messages: en });
+  expect(run.mock.calls[0]?.[1]?.aborted).toBe(false);
+  expect(screen.getByRole("textbox", { name: "Custom input" })).toHaveValue("привет");
+  const id = run.mock.calls[0]?.[0].tests[0]?.id ?? "";
+  pending.resolve({
+    kind: "executed",
+    approximate: false,
+    tests: [
+      {
+        id,
+        verdict: "RT",
+        stdout: "привет",
+        stderr: "raw ошибка",
+        diagnostic: { kind: "exit", code: 42 },
+      },
+    ],
+  });
+  expect(await screen.findByText(/Program exited with code 42/u)).toHaveTextContent("raw ошибка");
+  rerenderPanel({ messages: ru });
+  expect(screen.getByText(/Программа завершилась с кодом 42/u)).toHaveTextContent("raw ошибка");
+  expect(run).toHaveBeenCalledOnce();
+  app.dispose();
 });

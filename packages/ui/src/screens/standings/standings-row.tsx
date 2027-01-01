@@ -1,45 +1,12 @@
 import type { CSSProperties, JSX, KeyboardEvent, Ref } from "react";
 
-import type {
-  ProblemId,
-  ProblemSummary,
-  StandingCell,
-  StandingRow,
-  Standings,
-} from "@better-judge/contract";
+import type { ProblemId, ProblemSummary, StandingCell, StandingRow } from "@better-judge/contract";
 
+import type { StandingsLayout } from "./standings-layout.ts";
+
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { FadingText } from "../../kit/display/fading-text.tsx";
 import { VerdictChip, type VerdictChipTone, verdictInfo } from "../../kit/display/verdict.tsx";
-
-type StandingsLayout = {
-  readonly cellWidth: number;
-  readonly hasPenalty: boolean;
-  readonly isByPoints: boolean;
-  readonly maxWidth: number;
-  readonly minWidth: number;
-  readonly penaltyWidth: number;
-  readonly placeWidth: number;
-};
-
-export const standingsLayout = ({ problems, rows }: Standings): StandingsLayout => {
-  const isByPoints = rows.some((row) => row.score !== undefined);
-  const hasPenalty = rows.some((row) => row.penalty !== undefined);
-  const cellWidth = isByPoints ? 36 : 32;
-  let placeLength = 2;
-  let penaltyLength = 0;
-  for (const row of rows) {
-    placeLength = Math.max(placeLength, row.place?.length ?? 0);
-    penaltyLength = Math.max(penaltyLength, String(row.penalty ?? "").length);
-  }
-  const placeWidth = placeLength * 10 + 28;
-  // Months of penalty minutes in a long contest do not fit the usual width.
-  const penaltyWidth = Math.max(72, penaltyLength * 10 + 24);
-  // Same columns and desktop gutters as the prototype.
-  const tableWidth = placeWidth + 176 + 24 + problems.length * (cellWidth + 3) + 68;
-  const minWidth = tableWidth + (hasPenalty ? penaltyWidth : 0);
-  const maxWidth = Math.max(1088, minWidth + 48);
-  return { cellWidth, hasPenalty, isByPoints, maxWidth, minWidth, penaltyWidth, placeWidth };
-};
 
 export type StandingsHeaderProps = {
   readonly problems: readonly ProblemSummary[];
@@ -51,11 +18,15 @@ export type StandingsHeaderProps = {
   readonly isScrollX: boolean;
 };
 
-const problemHeaderTitle = (shortName: string, hasVariant: boolean, isMine: boolean): string => {
+const problemHeaderTitle = (
+  m: Messages,
+  shortName: string,
+  { hasVariant, isMine }: { readonly hasVariant: boolean; readonly isMine: boolean },
+): string => {
   if (!hasVariant) {
-    return `Задача ${shortName}`;
+    return m.problemName(shortName);
   }
-  return isMine ? `Задача ${shortName} · твой вариант` : `Задача ${shortName} · другой вариант`;
+  return isMine ? m.ownProblem(shortName) : m.otherProblem(shortName);
 };
 
 export const nameColumnClass = (isScrollX: boolean): string =>
@@ -72,56 +43,59 @@ export const StandingsHeader = ({
   isScrollX,
   problems,
   variantSet,
-}: StandingsHeaderProps): JSX.Element => (
-  <>
-    <span className="left-0 z-1 flex w-(--place-w) flex-none items-center bg-inherit px-3 py-2.5 sm:sticky">
-      №
-    </span>
-    <span className={`${nameColumnClass(isScrollX)} py-2.5`}>Участник</span>
-    <div className="flex flex-none items-stretch px-3">
-      {problems.map((problem) => {
-        const isMine = variantSet.has(problem.id);
-        return (
-          <span
-            className={`relative flex flex-none items-center justify-center leading-[38px] ${hasVariant && !isMine ? "font-normal text-faint opacity-50" : ""}`}
-            key={problem.id}
-            style={{ width: cellWidth + 3 }}
-            title={problemHeaderTitle(problem.shortName, hasVariant, isMine)}
-          >
-            {hasVariant && isMine ? (
-              <span
-                className="inline-flex h-6 flex-none items-center justify-center rounded-[5px] bg-wash font-semibold text-ink"
-                style={{ width: cellWidth }}
-              >
-                <span className="truncate">{problem.shortName}</span>
-              </span>
-            ) : (
-              <span className="truncate">{problem.shortName}</span>
-            )}
-            {hasVariant && (
-              <span className="sr-only">{` · ${isMine ? "твой вариант" : "другой вариант"}`}</span>
-            )}
-          </span>
-        );
-      })}
-    </div>
-    <div
-      className={`right-0 z-1 flex flex-none items-stretch bg-inherit sm:sticky ${isScrollX ? "sm:shadow-[-1px_0_0_var(--rule)]" : ""}`}
-    >
-      <span className="flex w-[68px] flex-none items-center justify-end px-3 py-2.5 text-right">
-        {isByPoints ? "Баллы" : "Решено"}
+}: StandingsHeaderProps): JSX.Element => {
+  const m = useMessages();
+  return (
+    <>
+      <span className="left-0 z-1 flex w-(--place-w) flex-none items-center bg-inherit px-3 py-2.5 sm:sticky">
+        {m.numberSign}
       </span>
-      {hasPenalty && (
-        <span
-          className="flex w-(--penalty-w) flex-none items-center justify-end px-3 py-2.5 text-right"
-          title="При равенстве выше участник с меньшим штрафом"
-        >
-          Штраф
+      <span className={`${nameColumnClass(isScrollX)} py-2.5`}>{m.participant}</span>
+      <div className="flex flex-none items-stretch px-3">
+        {problems.map((problem) => {
+          const isMine = variantSet.has(problem.id);
+          return (
+            <span
+              className={`relative flex flex-none items-center justify-center leading-[38px] ${hasVariant && !isMine ? "font-normal text-faint opacity-50" : ""}`}
+              key={problem.id}
+              style={{ width: cellWidth + 3 }}
+              title={problemHeaderTitle(m, problem.shortName, { hasVariant, isMine })}
+            >
+              {hasVariant && isMine ? (
+                <span
+                  className="inline-flex h-6 flex-none items-center justify-center rounded-[5px] bg-wash font-semibold text-ink"
+                  style={{ width: cellWidth }}
+                >
+                  <span className="truncate">{problem.shortName}</span>
+                </span>
+              ) : (
+                <span className="truncate">{problem.shortName}</span>
+              )}
+              {hasVariant && (
+                <span className="sr-only">{` · ${isMine ? m.ownVariant : m.otherVariant}`}</span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <div
+        className={`right-0 z-1 flex flex-none items-stretch bg-inherit sm:sticky ${isScrollX ? "sm:shadow-[-1px_0_0_var(--rule)]" : ""}`}
+      >
+        <span className="flex w-[68px] flex-none items-center justify-end px-3 py-2.5 text-right">
+          {isByPoints ? m.score : m.solved}
         </span>
-      )}
-    </div>
-  </>
-);
+        {hasPenalty && (
+          <span
+            className="flex w-(--penalty-w) flex-none items-center justify-end px-3 py-2.5 text-right"
+            title={m.penaltyRule}
+          >
+            {m.penalty}
+          </span>
+        )}
+      </div>
+    </>
+  );
+};
 
 const resolvePointsTone = (
   verdict: StandingCell["verdict"],
@@ -148,20 +122,26 @@ const PointsCell = ({
   readonly fullScore: number | undefined;
   readonly cellWidth: number;
 }): JSX.Element => {
-  const verdictMeta = cell.verdict === undefined ? undefined : verdictInfo(cell.verdict);
+  const m = useMessages();
+  const verdictMeta = cell.verdict === undefined ? undefined : verdictInfo(cell.verdict, m);
   const tone = resolvePointsTone(cell.verdict, score, fullScore);
-  const title = verdictMeta === undefined ? String(score) : `${verdictMeta.ru} · ${score}`;
+  const title =
+    verdictMeta === undefined ? m.number(score) : `${verdictMeta.label} · ${m.number(score)}`;
   return (
     <VerdictChip className="min-w-0 px-0" style={{ width: cellWidth }} title={title} tone={tone}>
-      {score}
+      {m.number(score)}
     </VerdictChip>
   );
 };
 
 const renderStandingCell = (
+  m: Messages,
   cell: StandingCell | undefined,
-  { cellWidth, isByPoints }: Pick<StandingsLayout, "cellWidth" | "isByPoints">,
-  fullScore: number | undefined,
+  {
+    cellWidth,
+    isByPoints,
+    fullScore,
+  }: Pick<StandingsLayout, "cellWidth" | "isByPoints"> & { readonly fullScore: number | undefined },
 ): JSX.Element => {
   if (cell === undefined) {
     return <span className="h-6 flex-none" style={{ width: cellWidth }} />;
@@ -174,9 +154,11 @@ const renderStandingCell = (
   if (cell.verdict === undefined) {
     return <span className="h-6 flex-none" style={{ width: cellWidth }} />;
   }
-  const meta = verdictInfo(cell.verdict);
+  const meta = verdictInfo(cell.verdict, m);
   const title =
-    cell.verdict.kind === "PT" && cell.score !== undefined ? `${meta.ru} · ${cell.score}` : meta.ru;
+    cell.verdict.kind === "PT" && cell.score !== undefined
+      ? `${meta.label} · ${m.number(cell.score)}`
+      : meta.label;
   return (
     <VerdictChip
       className="min-w-0 px-0"
@@ -256,6 +238,7 @@ export const StandingsRowView = ({
   row,
   title,
 }: StandingsRowViewProps): JSX.Element => {
+  const m = useMessages();
   const cellMap = new Map<ProblemId, StandingCell>();
   for (const cell of row.cells) {
     cellMap.set(cell.problemId, cell);
@@ -288,11 +271,11 @@ export const StandingsRowView = ({
             key={problem.id}
             style={{ width: cellWidth + 3 }}
           >
-            {renderStandingCell(
-              cellMap.get(problem.id),
-              { cellWidth, isByPoints },
-              problem.fullScore,
-            )}
+            {renderStandingCell(m, cellMap.get(problem.id), {
+              cellWidth,
+              isByPoints,
+              fullScore: problem.fullScore,
+            })}
           </div>
         ))}
       </div>
@@ -300,7 +283,7 @@ export const StandingsRowView = ({
         className={`right-0 z-1 flex flex-none items-stretch bg-inherit sm:sticky ${isScrollX ? "sm:shadow-[-1px_0_0_var(--rule)]" : ""}`}
       >
         <span className="flex w-[68px] flex-none items-center justify-end px-3 py-3.5 text-right font-semibold">
-          {totalValue}
+          {m.number(totalValue)}
         </span>
         {hasPenalty && (
           <span className="flex w-(--penalty-w) flex-none items-center justify-end px-3 py-3.5 text-right font-normal text-muted">

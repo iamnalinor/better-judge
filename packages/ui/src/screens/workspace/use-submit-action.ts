@@ -5,6 +5,7 @@ import {
   type ContestRef,
   isProviderError,
   providerError,
+  providerFailureForUi,
   type RunId,
   type SubmitInput,
   type SubmitReceipt,
@@ -14,10 +15,11 @@ import type { ContestApp } from "../../app/create-contest-app.ts";
 
 import { useContestApp, useContestMutation } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { describeUiError, type ErrorCopy } from "../parts/error-view.ts";
 import { receiptKey } from "../parts/refresh-problem-result.ts";
 
-type Feedback = "sent" | ErrorCopy | null;
+type Feedback = "expired" | "sent" | null | { readonly error: unknown };
 
 type SubmitAction = {
   readonly isJustSent: boolean;
@@ -33,6 +35,15 @@ type Submission = {
   readonly userId: string;
   readonly version: number;
   readonly input: SubmitInput;
+};
+
+const describeFeedback = (m: Messages, feedback: Feedback | undefined): ErrorCopy | null => {
+  if (feedback === "expired") {
+    return { title: m.notSubmittedTitle, description: m.submissionExpired };
+  }
+  return feedback === null || feedback === undefined || feedback === "sent"
+    ? null
+    : describeUiError(feedback.error, m);
 };
 
 // The draft key includes the instance path, contest, user and problem. Keep the
@@ -70,15 +81,13 @@ const recordFailure = (
 ): void => {
   const current = app.getSessionVersion(ref);
   if (current === version) {
-    app.queryClient.setQueryData(submitKey(ref, draftKey, version), describeUiError(error));
+    app.queryClient.setQueryData(submitKey(ref, draftKey, version), {
+      error: providerFailureForUi(error),
+    });
   } else if (hasExpired && current > version && app.getSessionUser(ref)?.id === userId) {
     // The runner refreshes the session but never repeats a write. Carry only
     // this notice across the refresh, not the old request or its diagnostics.
-    app.queryClient.setQueryData<ErrorCopy>(submitKey(ref, draftKey, current), {
-      title: "Решение не отправлено",
-      description:
-        "Во время отправки истекла сессия. Чтобы отправить решение, нажми «Отправить» ещё раз.",
-    });
+    app.queryClient.setQueryData<Feedback>(submitKey(ref, draftKey, current), "expired");
   }
 };
 
@@ -119,6 +128,7 @@ export const useSubmitAction = ({
   readonly userId: string | undefined;
   readonly onSubmitted: (runId: RunId) => void;
 }): SubmitAction => {
+  const m = useMessages();
   const app = useContestApp();
   const client = app.queryClient;
   const version = app.getSessionVersion(contestRef);
@@ -168,7 +178,7 @@ export const useSubmitAction = ({
   return {
     isJustSent: feedback === "sent",
     isPending,
-    error: feedback === "sent" ? null : (feedback ?? null),
+    error: describeFeedback(m, feedback),
     reset,
     send: (input) => {
       if (

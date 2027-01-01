@@ -38,6 +38,8 @@ type Fixtures = {
 type Options = {
   /** Starts the browser with these cookies blocked, as a user can do in its settings. */
   readonly blockedCookies: "all" | "none" | "third-party";
+  /** Browser Accept-Language / UI locale used for first-run language detection. */
+  readonly browserLocale: "en-US" | "ru-RU";
 };
 
 /** Calls a function with the window of the target: Chromium has no wrapped page object. */
@@ -84,12 +86,14 @@ const blockCookies = async (profile: string, isEvery: boolean): Promise<void> =>
 
 export const test = standTest.extend<Fixtures & Options>({
   blockedCookies: ["none", { option: true }],
-  context: async ({ blockedCookies }, use) => {
+  browserLocale: ["ru-RU", { option: true }],
+  context: async ({ blockedCookies, browserLocale }, use) => {
     const profile = await mkdtemp(path.join(tmpdir(), "better-judge-"));
     if (blockedCookies !== "none") {
       await blockCookies(profile, blockedCookies === "all");
     }
     const context = await chromium.launchPersistentContext(profile, {
+      locale: browserLocale,
       ...(binary === undefined ? { channel: "chromium" } : { executablePath: binary }),
       args: [
         `--disable-extensions-except=${build}`,

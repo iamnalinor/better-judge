@@ -202,8 +202,8 @@ test("removed banners no longer measure the form on resize", async () => {
   const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
   const on = vi.spyOn(globalThis, "addEventListener");
   const off = vi.spyOn(globalThis, "removeEventListener");
-  showBanner(document, sessionStorage, () => undefined);
-  showBanner(document, sessionStorage, () => undefined);
+  showBanner(document, sessionStorage, { onOpen: () => undefined, locale: "ru" });
+  showBanner(document, sessionStorage, { onOpen: () => undefined, locale: "ru" });
   globalThis.dispatchEvent(new Event("resize"));
   const frame: unknown = schedule.mock.results.at(-1)?.value;
   expect(frame).toBeDefined();
@@ -221,7 +221,7 @@ test("removed banners no longer measure the form on resize", async () => {
 
 test("banner buttons highlight a mouse and keyboard focus, but not a touch", () => {
   const attach = vi.spyOn(Element.prototype, "attachShadow");
-  const banner = showBanner(document, sessionStorage, vi.fn());
+  const banner = showBanner(document, sessionStorage, { onOpen: vi.fn(), locale: "ru" });
   const root: unknown = attach.mock.results[0]?.value;
   expect(root).toBeInstanceOf(ShadowRoot);
   if (!(root instanceof ShadowRoot)) {
@@ -417,4 +417,21 @@ test("Back after returning navigates when a history entry belongs to another con
   history.replaceState(entry9, "", "/cgi-bin/new-client#/contests/9");
   globalThis.dispatchEvent(new PopStateEvent("popstate"));
   expect(replace).toHaveBeenCalledExactlyOnceWith("/cgi-bin/new-client?contest_id=9");
+});
+
+test("better-judge:look updates only the iframe lang and leaves the host document lang intact", () => {
+  document.documentElement.lang = "ru";
+  const attach = vi.spyOn(Element.prototype, "attachShadow");
+  const { leave, send } = open();
+  const root: unknown = attach.mock.results[0]?.value;
+  expect(root).toBeInstanceOf(ShadowRoot);
+  if (!(root instanceof ShadowRoot)) {
+    throw new TypeError("Missing app shadow root");
+  }
+  send(ready);
+  const frame = root.querySelector("iframe");
+  send({ type: "better-judge:look", title: "App", icon: "data:,", lang: "en" });
+  expect(frame?.getAttribute("lang")).toBe("en");
+  expect(document.documentElement.lang).toBe("ru");
+  leave();
 });

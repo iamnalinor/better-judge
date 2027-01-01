@@ -18,9 +18,11 @@ import {
   useCatalogQuery,
   useContestApp,
   useContestStatusQuery,
+  useMessages,
   useRouterAdapter,
 } from "@better-judge/ui";
 
+import { LanguageSwitcher } from "./language.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 
 export const LoginHeader = () => (
@@ -33,7 +35,10 @@ export const LoginHeader = () => (
         </span>
       </span>
       <div className="flex-1" />
-      <ThemeToggle />
+      <div className="flex items-center gap-2">
+        <ThemeToggle />
+        <LanguageSwitcher />
+      </div>
     </div>
   </header>
 );
@@ -60,6 +65,7 @@ const BRAND =
 
 /** The logo leads to the list of contests, if there is one. */
 const Brand = ({ compact }: { readonly compact: boolean }) => {
+  const m = useMessages();
   const router = useRouterAdapter();
   const Link = router.Link;
   const hasLink = useHasCatalogLink();
@@ -80,7 +86,7 @@ const Brand = ({ compact }: { readonly compact: boolean }) => {
   return hasLink ? (
     <Link
       className={`quiet hit-44 ${BRAND}`}
-      title="Все контесты"
+      title={m.allContests}
       to={contestHref.list(router.basePath)}
     >
       {content}
@@ -169,6 +175,7 @@ export const HeaderBar = ({ contestId, contestTitle, siteLink }: HeaderBarProps)
             {siteLink}
             <AccountMenu {...contestProps} />
             <ThemeToggle />
+            <LanguageSwitcher />
           </div>
         </div>
       </div>

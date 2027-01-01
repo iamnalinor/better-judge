@@ -43,6 +43,18 @@ export type RunJob = {
 type RuntimeFailure = "ML" | "RT" | "TL";
 type FailureReason = "WA" | RuntimeFailure;
 
+/** Runner-generated detail, kept separate from program output for localization at display time. */
+export type RunDiagnostic =
+  | { readonly kind: "exit"; readonly code: number }
+  | { readonly kind: "memory"; readonly limit: number; readonly requested?: number }
+  | {
+      readonly kind: "output";
+      readonly stream: "both" | "stderr" | "stdout";
+      readonly limit: number;
+    }
+  | { readonly kind: "runtime" | "stackOverflow" }
+  | { readonly kind: "trap"; readonly message: string };
+
 /** Ungraded input can still fail with TL/RT/ML or produce diagnostics, without changing graded pass count. */
 export type LocalTestResult = (
   | {
@@ -59,6 +71,7 @@ export type LocalTestResult = (
   readonly id: string;
   readonly stdout: string;
   readonly stderr: string;
+  readonly diagnostic?: RunDiagnostic;
   readonly timeMs?: number;
   readonly memoryBytes?: number;
 };

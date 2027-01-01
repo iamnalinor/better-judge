@@ -22,13 +22,17 @@ export const AccessButton = ({
   readonly instance: InstanceRef;
   readonly onDecision: (decision: Promise<AccessDecision>) => Promise<void>;
 }) => {
+  const host = judgeHost(instance);
   const pattern = hostPattern(instance);
   const run = useBrowserOperation();
   return (
     <Button
       onClick={async () => {
         const decision = requestHostAccess(browser, pattern);
-        await run(`Не удалось подключиться к ${judgeHost(instance)}`, onDecision(decision));
+        await run(
+          { key: `connect:${host}`, label: (m) => m.connectFailed(host) },
+          onDecision(decision),
+        );
       }}
       variant="primary"
       {...(className !== undefined && { className })}

@@ -47,7 +47,7 @@ export {
   type ReauthPromptState,
   type SessionExpiredContext,
 } from "./app/reauth-coordinator.ts";
-export { type SafeProviderError } from "./app/safe-error.ts";
+export { localizeDiagnostic, type SafeProviderError } from "./app/safe-error.ts";
 export {
   createToastStore,
   type ToastAction,
@@ -59,6 +59,7 @@ export {
 export { type CatalogQueryResult, useCatalogQuery } from "./app/use-catalog-query.ts";
 export { CodeEditor, type CodeEditorProps } from "./editor/code-editor.tsx";
 export { preloadMonaco } from "./editor/monaco-loader.ts";
+export { type Messages, MessagesContext, ru, useMessages } from "./i18n/messages.ts";
 export {
   DataCells,
   type DataCellsProps,
@@ -175,8 +176,6 @@ export {
   DiffView,
   type DiffViewProps,
   isLanguageLocallyRunnable,
-  LOCAL_RUN_APPROXIMATION_NOTE,
-  LOCAL_RUN_UNKNOWN_TOOLCHAIN_NOTE,
   LocalRunPanel,
   type LocalRunPanelProps,
   LocalRunResult,
@@ -233,11 +232,11 @@ export {
   omitTerminalPeriod,
 } from "./screens/parts/error-view.ts";
 export { buildQueryHref, sanitizeNextPath } from "./screens/parts/route-params.ts";
+
 export { useContestStatusQuery } from "./screens/parts/session-queries.ts";
-
 export { JuryNotices } from "./screens/questions/jury-notices.tsx";
-export { installClassicScrollbarFade } from "./scrollbar-fade.ts";
 
+export { installClassicScrollbarFade } from "./scrollbar-fade.ts";
 export {
   AccountMenu,
   type AccountMenuProps,

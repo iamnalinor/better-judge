@@ -5,7 +5,7 @@ import { providerError, type ProviderError } from "@better-judge/contract";
 export function domUnavailable(): ProviderError {
   return providerError({ kind: "protocol", retryable: false }, "DOM unavailable", {
     reason: "DOM_UNAVAILABLE",
-    userMessage: "Для чтения страницы eJudge нужен браузер с поддержкой DOM.",
+    notice: "domUnavailable",
   });
 }
 

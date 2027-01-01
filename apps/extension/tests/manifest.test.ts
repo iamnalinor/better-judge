@@ -81,7 +81,7 @@ describe.each(["chrome", "firefox"] as const)("%s manifest", (browser) => {
     ["extension_pages", { content_security_policy: { extension_pages: "script-src 'self'" } }],
     ["keys", { externally_connectable: { matches: ["https://*/*"] } }],
     ["host_permissions", { host_permissions: ["https://*/*"] }],
-    ["default_locale", { default_locale: "en" }],
+    ["default_locale", { default_locale: "ru" }],
     ["description", { description: "Hardcoded description" }],
     [
       "web_accessible_resources",

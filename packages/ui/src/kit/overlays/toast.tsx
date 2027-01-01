@@ -1,12 +1,12 @@
 import { type JSX, useEffect, useRef, useState } from "react";
 
-import type { ToastAction, ToastItem } from "../../app/toast-store.ts";
-
 import {
   useContestApp,
   useOptionalRouterAdapter,
   useToasts,
 } from "../../app/contest-app-context.ts";
+import { resolveToast, type ToastAction, type ToastItem } from "../../app/toast-store.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { FadingText } from "../display/fading-text.tsx";
 import { ChevronRight, X } from "../primitives/icons.tsx";
 import { useToastOffset } from "./toast-offset.ts";
@@ -61,27 +61,29 @@ const ToastBody = ({
   readonly item: ToastItem;
   readonly onClose: () => void;
 }): JSX.Element => {
-  const hasDetail = item.detail !== undefined && item.detail.length > 0;
+  const m = useMessages();
+  const { title, detail } = resolveToast(item, m);
+  const hasDetail = detail !== undefined && detail.length > 0;
 
   const titleClass = hasDetail ? "text-subhead font-semibold text-ink" : "text-subhead text-ink";
   const { onOpen } = item;
   const text = (
     <>
       {item.shouldWrapTitle === true ? (
-        <span className={`${titleClass} wrap-anywhere`}>{item.title}</span>
+        <span className={`${titleClass} wrap-anywhere`}>{title}</span>
       ) : (
-        <FadingText className={titleClass} title={item.title}>
-          {item.title}
+        <FadingText className={titleClass} title={title}>
+          {title}
         </FadingText>
       )}
       {hasDetail && item.shouldWrapDetail === true && (
         <span className="block max-h-40 overflow-y-auto text-footnote wrap-anywhere text-muted">
-          {item.detail}
+          {detail}
         </span>
       )}
       {hasDetail && item.shouldWrapDetail !== true && (
-        <FadingText className="text-footnote text-muted" title={item.detail}>
-          {item.detail}
+        <FadingText className="text-footnote text-muted" title={detail}>
+          {detail}
         </FadingText>
       )}
     </>
@@ -115,6 +117,7 @@ export type ToastProps = {
 };
 
 export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
+  const m = useMessages();
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
@@ -155,7 +158,7 @@ export const Toast = ({ item, onDismiss }: ToastProps): JSX.Element => {
       <ToastBody item={item} onClose={close} />
       {item.action !== undefined && <ToastActionControl action={item.action} onClose={close} />}
       <button
-        aria-label="Закрыть"
+        aria-label={m.close}
         className="bj-press hit-44 relative z-1 flex size-8 flex-none items-center justify-center rounded-md border-0 bg-wash2 text-ink hover:bg-wash"
         onClick={close}
         type="button"
@@ -172,8 +175,7 @@ type StandaloneToasterProps = {
 };
 
 export type ToasterProps =
-  | StandaloneToasterProps
-  | { readonly items?: never; readonly onDismiss?: never };
+  StandaloneToasterProps | { readonly items?: never; readonly onDismiss?: never };
 
 const ConnectedToaster = (): JSX.Element => {
   const app = useContestApp();

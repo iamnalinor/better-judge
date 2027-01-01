@@ -20,7 +20,7 @@ import { isSameContestRef, type SessionRegistry } from "./session-registry.ts";
 export const accountRequired = (): ProviderError =>
   providerError({ kind: "forbidden", retryable: false }, "account sign-in required", {
     reason: "ACCOUNT_REQUIRED",
-    userMessage: "Войди в аккаунт eJudge, чтобы открыть контест.",
+    notice: "loginRequired",
   });
 
 const accountMismatch = () =>

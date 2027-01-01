@@ -14,7 +14,7 @@ it.each([true, false])(
       const at = Date.UTC(2026, 11, 25, 21, 30);
       render(
         <ContestTime
-          deadline={isCourse ? { at, title: "Дедлайн" } : undefined}
+          deadline={isCourse ? { at } : undefined}
           endsAt={at}
           now={at - 172_800_000}
           phase="open"
@@ -32,9 +32,7 @@ it.each([true, false])(
 const now = Date.UTC(2026, 11, 12, 0);
 const renderTime = (publication?: DeadlinePublication, isLoading = false) => {
   const deadline =
-    publication?.kind === "date"
-      ? { at: now + 172_800_000, title: "Дедлайн", publication }
-      : undefined;
+    publication?.kind === "date" ? { at: now + 172_800_000, publication } : undefined;
   return render(
     <ContestTime
       deadline={deadline}

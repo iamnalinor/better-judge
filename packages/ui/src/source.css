@@ -209,6 +209,8 @@ Surface tokens derive from the host palette. Verdict colors use the Better Judge
       color 200ms ease,
       background-color 200ms ease;
   }
+  /* A partial score uses the full OK colour in the deep palette. */
+  :root[data-deep-palette] .bj-vchip[data-v="partial"],
   .bj-vchip[data-v="OK"] {
     color: var(--v-ok-fg);
     background: var(--v-ok-bg);

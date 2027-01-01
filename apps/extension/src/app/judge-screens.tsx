@@ -25,6 +25,7 @@ import type { SiteParticipant } from "../domain/filled-login.ts";
 
 import { parseContestId, routeContestId } from "../domain/app-route.ts";
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
+import { useAppMessages } from "../messages.ts";
 import { reportStartupError } from "../startup-error.ts";
 import { createOnce } from "../storage/once.ts";
 import { CourseContext, useCourse } from "./course.ts";
@@ -137,6 +138,7 @@ const Shell = () => {
 
 /** Names the server that receives the password. */
 const Login = () => {
+  const m = useAppMessages();
   const { instance } = useContestApp();
   const address = use(AddressContext);
   const takeLogin = use(LoginContext);
@@ -147,7 +149,7 @@ const Login = () => {
       footnote={isEmbedded ? undefined : <OriginalLink />}
       title={
         <>
-          Вход на <span className="text-thm">{judgeHost(instance)}</span>
+          {m.signInOn} <span className="text-thm">{judgeHost(instance)}</span>
         </>
       }
     />

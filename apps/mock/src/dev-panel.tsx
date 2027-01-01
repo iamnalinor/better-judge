@@ -12,6 +12,7 @@ import { Sliders, X } from "@better-judge/ui";
 import type { DevTweaksStore } from "./dev-tweaks.ts";
 
 import { DevPanelContent } from "./dev-panel-content.tsx";
+import { useAppMessages } from "./messages.ts";
 
 const PANEL_KEY = "bj-dev-panel-open";
 const PANEL_POS_KEY = "bj-dev-panel-position";
@@ -172,6 +173,7 @@ const useDevPanel = () => {
 };
 
 export const DevPanel = ({ store }: { readonly store: DevTweaksStore }) => {
+  const m = useAppMessages();
   const tweaks = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const dockLift = useDockLift();
   const { open, toggle, panelRef, pos, dragging, savePos, onDragStart, onDragMove, onDragEnd } =
@@ -185,15 +187,15 @@ export const DevPanel = ({ store }: { readonly store: DevTweaksStore }) => {
         onClick={() => {
           toggle(!open);
         }}
-        title="Состояния прототипа"
+        title={m.states}
         type="button"
       >
         <Sliders size={15} />
-        Твики
+        {m.tweaks}
       </button>
       {open && (
         <aside
-          aria-label="Твики прототипа"
+          aria-label={m.prototypeTweaks}
           className={`pop fixed z-40 flex max-h-[calc(100dvh-140px)] w-[min(300px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border border-rule bg-card text-ink shadow-[0_12px_32px_rgb(0_0_0/0.14)] ${pos === null ? "bottom-[max(4rem,calc(var(--bj-dock-lift,0px)+3rem))] left-4" : ""}`}
           ref={panelRef}
           style={
@@ -211,14 +213,14 @@ export const DevPanel = ({ store }: { readonly store: DevTweaksStore }) => {
             onPointerDown={onDragStart}
             onPointerMove={onDragMove}
             onPointerUp={onDragEnd}
-            title="Перетащить панель (двойной клик — вернуть на место)"
+            title={m.drag}
           >
             <span className="flex items-center gap-1.5 text-caption font-semibold text-muted">
               <Sliders size={13} />
-              Твики
+              {m.tweaks}
             </span>
             <button
-              aria-label="Закрыть твики"
+              aria-label={m.closeTweaks}
               className="hov press -mr-1.5 flex size-6 items-center justify-center rounded-md border-0 bg-transparent text-muted hover:text-ink"
               onClick={() => {
                 toggle(false);

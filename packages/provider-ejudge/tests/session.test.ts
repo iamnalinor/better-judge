@@ -309,7 +309,7 @@ describe("participant session", () => {
       session.submit({ problemId: first, languageId: gcc, source: "print(1)\n" }),
     ).rejects.toMatchObject({
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+      notice: "duplicateKnown",
     });
     expect(actions().slice(2)).toEqual(["run-status-json", "submit-run", "list-runs-json"]);
   });

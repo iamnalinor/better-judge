@@ -2,6 +2,7 @@ import { type JSX, useState } from "react";
 
 import type { ContestRef, RunDetails } from "@better-judge/contract";
 
+import { useMessages } from "../../../i18n/messages.ts";
 import { FadingText } from "../../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../../kit/display/verdict.tsx";
 import { ChevronDown } from "../../../kit/primitives/icons.tsx";
@@ -48,16 +49,17 @@ const ProtocolRowCells = ({
   readonly isPage: boolean;
   readonly test: TestWithOptionalData;
 }): JSX.Element => {
-  const meta = verdictInfo(test.verdict);
+  const m = useMessages();
+  const meta = verdictInfo(test.verdict, m);
   return (
     <>
       <span className="font-semibold text-muted tabular-nums">{test.number}</span>
       <FadingText className="min-w-0">
-        <VerdictText title={meta.ru} variant="plain" verdict={test.verdict}>
+        <VerdictText title={meta.label} variant="plain" verdict={test.verdict}>
           {isPage ? (
             <>
               <span className="sm:hidden">{meta.code}</span>
-              <span className="hidden sm:inline">{meta.en}</span>
+              <span className="hidden sm:inline">{meta.label}</span>
             </>
           ) : (
             meta.code
@@ -66,12 +68,12 @@ const ProtocolRowCells = ({
       </FadingText>
       {columns.hasTime && (
         <span className="min-w-0 text-right text-muted tabular-nums">
-          <FadingText className="min-w-0">{formatTimeMs(test.timeMs)}</FadingText>
+          <FadingText className="min-w-0">{formatTimeMs(test.timeMs, m)}</FadingText>
         </span>
       )}
       {columns.hasMemory && (
         <span className="min-w-0 text-right text-muted tabular-nums">
-          <FadingText className="min-w-0">{formatMemoryBytes(test.memoryBytes)}</FadingText>
+          <FadingText className="min-w-0">{formatMemoryBytes(test.memoryBytes, m)}</FadingText>
         </span>
       )}
       {columns.hasExpander && (
@@ -169,6 +171,7 @@ export const ProtocolSection = ({
   run,
   size,
 }: ProtocolSectionProps): JSX.Element | null => {
+  const m = useMessages();
   const tests: readonly TestWithOptionalData[] = run.protocolDepth === "verdict" ? [] : run.tests;
   const [selection, setSelection] = useState<null | number | undefined>(undefined);
   const selectedTest =
@@ -194,16 +197,16 @@ export const ProtocolSection = ({
 
   return (
     <section>
-      <h2 className={headingClass}>Протокол тестирования</h2>
+      <h2 className={headingClass}>{m.report}</h2>
       <div className="overflow-hidden rounded-md border border-rule bg-card">
         <div
           className={`grid items-center gap-2 border-b border-rule bg-wash2 text-caption font-semibold text-faint ${isPage ? "px-3.5 py-2" : "px-3 py-1.5"}`}
           style={columns.style}
         >
-          <span>№</span>
-          <span>Вердикт</span>
-          {columns.hasTime && <span className="text-right">Время</span>}
-          {columns.hasMemory && <span className="text-right">Память</span>}
+          <span>{m.numberSign}</span>
+          <span>{m.verdict}</span>
+          {columns.hasTime && <span className="text-right">{m.time}</span>}
+          {columns.hasMemory && <span className="text-right">{m.memory}</span>}
           {columns.hasExpander && <span aria-hidden="true" />}
         </div>
         {tests.map((test, index) => {

@@ -5,6 +5,8 @@ import { type HttpRequest, languageId, problemId, type Transport } from "@better
 import { client } from "../src/client/ejudge-client.ts";
 import { submissions } from "../src/session/submissions.ts";
 
+const BYTE_ORDER_MARK = "\u{FEFF}";
+
 const input = { problemId: problemId("1"), languageId: languageId("23"), source: "print(1)\n" };
 const PYTHON = 23;
 /** The judge's clock differs from the browser's by a day. */
@@ -172,7 +174,7 @@ describe("a submission accepted without a receipt", () => {
   });
 
   it("treats a BOM-only difference as inconclusive while confirming exact BOM bytes", async () => {
-    const bomInput = { ...input, source: `\u{FEFF}${input.source}` };
+    const bomInput = { ...input, source: `${BYTE_ORDER_MARK}${input.source}` };
     const stripped = judge();
     stripped.replies["submit-run"] = () => {
       stripped.add(input.source);
@@ -189,7 +191,7 @@ describe("a submission accepted without a receipt", () => {
     };
     await expect(settle(dupStripped.api.submit(bomInput))).rejects.toMatchObject({
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
 
     const exact = judge();
@@ -278,7 +280,7 @@ describe("a submission that cannot be confirmed", () => {
     stand.replies["submit-run"] = () => failure(82, "ERR_DUPLICATE_SUBMIT");
     stand.replies["list-runs-json"] = () => Response.json({ ok: true, result: { runs: [] } });
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
   });
 
@@ -288,7 +290,7 @@ describe("a submission that cannot be confirmed", () => {
     stand.replies["download-run"] = () =>
       new Response("<h1>Maintenance</h1>", { headers: { "content-type": "text/html" } });
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
     expect(stand.actions().at(-1)).toBe("download-run");
   });
@@ -301,7 +303,7 @@ describe("a submission that cannot be confirmed", () => {
       success({ run: { ...runStatus(run), is_src_enabled: undefined } });
     stand.replies["download-run"] = () => failure(87, "ERR_SOURCE_VIEW_DISABLED");
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
     expect(stand.actions()).toEqual(["submit-run", "list-runs-json", "run-status-json"]);
   });
@@ -326,7 +328,7 @@ describe("a submission that cannot be confirmed", () => {
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
       kind: "protocol",
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+      notice: "duplicateKnown",
     });
     expect(stand.actions()).toEqual(["submit-run", "list-runs-json"]);
   });
@@ -343,7 +345,7 @@ describe("a submission that cannot be confirmed", () => {
       }
       await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
         message: "protocol (ERR_DUPLICATE_SUBMIT)",
-        userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+        notice: "duplicateKnown",
       });
     },
   );
@@ -371,7 +373,7 @@ describe("a submission that cannot be confirmed", () => {
     };
     await expect(settle(repeated.api.submit(input))).rejects.toMatchObject({
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
   });
 
@@ -443,7 +445,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
     stand.add(input.source, { age: 500 });
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
       code: "ERR_DUPLICATE_SUBMIT",
-      userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+      notice: "duplicateKnown",
     });
     expect(stand.actions().at(-1)).toBe("run-status-json");
   });
@@ -530,14 +532,14 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
       status: "rejected",
       reason: {
         message: "protocol (ERR_DUPLICATE_SUBMIT)",
-        userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+        notice: "duplicateCheck",
       },
     });
     expect(second).toMatchObject({
       status: "rejected",
       reason: {
         message: "protocol (ERR_DUPLICATE_SUBMIT)",
-        userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+        notice: "duplicateCheck",
       },
     });
     expect(stand.onSubmit).not.toHaveBeenCalled();
@@ -581,11 +583,11 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
     };
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
     await expect(settle(stand.api.submit(input))).rejects.toMatchObject({
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже отправлено раньше, повторная посылка не создана",
+      notice: "duplicateKnown",
     });
     expect(downloads).toBe(1);
   });
@@ -607,7 +609,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
       });
     await expect(settle(one.api.submit(input))).rejects.toMatchObject({
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
 
     const two = judge();
@@ -634,7 +636,7 @@ describe("conservative freshness, concurrency, completeness and Retry-After", ()
     };
     await expect(settle(two.api.submit(input))).rejects.toMatchObject({
       message: "protocol (ERR_DUPLICATE_SUBMIT)",
-      userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+      notice: "duplicateCheck",
     });
   });
 
@@ -745,28 +747,28 @@ describe.each([
     num: 25,
     symbol: "ERR_CONTEST_ALREADY_FINISHED",
     kind: "contestNotRunning",
-    userMessage: "Контест уже завершён",
+    notice: "alreadyEnded",
   },
   {
     num: 78,
     symbol: "ERR_RUN_QUOTA_EXCEEDED",
     kind: "forbidden",
-    userMessage: "Квота на посылки исчерпана",
+    notice: "quota",
   },
   {
     num: 80,
     symbol: "ERR_PROB_DEADLINE_EXPIRED",
     kind: "forbidden",
-    userMessage: "Срок сдачи задачи истёк",
+    notice: "expiredProblem",
   },
   {
     num: 147,
     symbol: "ERR_PROB_TOO_MANY_ATTEMPTS",
     kind: "forbidden",
-    userMessage: "Лимит попыток по задаче исчерпан",
+    notice: "attemptLimit",
   },
-])("a repeat rejected with $num $symbol", ({ num, symbol, kind, userMessage }) => {
-  const original = { kind, userMessage, message: `${kind} (${symbol})` };
+])("a repeat rejected with $num $symbol", ({ num, symbol, kind, notice }) => {
+  const original = { kind, notice, message: `${kind} (${symbol})` };
 
   it("returns the run that the first copy created", async () => {
     const stand = judge();

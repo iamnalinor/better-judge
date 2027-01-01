@@ -157,8 +157,8 @@ describe("banner", () => {
   test("keeps its content in a closed shadow root and appears once", () => {
     const page = signIn("Graphs");
     const onOpen = vi.fn<() => void>();
-    showBanner(page, memory, onOpen);
-    showBanner(page, memory, onOpen);
+    showBanner(page, memory, { onOpen, locale: "ru" });
+    showBanner(page, memory, { onOpen, locale: "ru" });
     const banners = page.querySelectorAll("better-judge-banner");
     expect(banners).toHaveLength(1);
     expect(banners[0]?.shadowRoot).toBeNull();
@@ -176,7 +176,7 @@ describe("banner", () => {
         .mockReturnValueOnce(at(16, 720))
         .mockReturnValue(at(200, 16)),
     ];
-    showBanner(page, memory, () => undefined);
+    showBanner(page, memory, { onOpen: () => undefined, locale: "ru" });
     const style = page.querySelector<HTMLElement>("better-judge-banner")?.style;
     expect([style?.position, style?.top, style?.right]).toEqual(["fixed", "16px", "16px"]);
     for (const spy of spies) {
@@ -187,7 +187,7 @@ describe("banner", () => {
   test("stays hidden after it was closed in this tab", () => {
     const page = signIn("Graphs");
     memory.setItem("better-judge:banner-closed", "1");
-    showBanner(page, memory, () => undefined);
+    showBanner(page, memory, { onOpen: () => undefined, locale: "ru" });
     expect(page.querySelector("better-judge-banner")).toBeNull();
   });
 });
@@ -198,7 +198,7 @@ test("scroll and late layout remeasure only the live banner", async () => {
   form.innerHTML = '<input type="password">';
   document.body.append(form);
   const measure = vi.spyOn(form, "getBoundingClientRect").mockReturnValue(at(150, 700));
-  const banner = showBanner(document, memory, () => undefined);
+  const banner = showBanner(document, memory, { onOpen: () => undefined, locale: "ru" });
   try {
     await Promise.resolve();
     const host = document.querySelector<HTMLElement>("better-judge-banner");
@@ -296,4 +296,90 @@ test("a route alone cannot turn an unrelated page into a judge or cache its titl
   expect(readJudgePage(page, `${CLIENT}#/`, memory)).toBeUndefined();
   expect(readJudgePage(page, `${CLIENT}?contest_id=7#/contests/7`, memory)).toBeUndefined();
   expect(memory).toHaveLength(0);
+});
+
+test("multi-contest links under the same SID do not reject the page, while one unambiguous link recovers the contest", () => {
+  const multi = createPage(
+    "student [Contests]: Main",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=4">Contest 4</a>
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=9">Contest 9</a>`,
+  );
+  expect(readJudgePage(multi, `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance },
+    name: "Contests",
+  });
+
+  const single = createPage(
+    "student [Графы]: Статус",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=12">Info</a>`,
+  );
+  expect(readJudgePage(single, `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance, contestId: "12" },
+    name: "Графы",
+  });
+});
+
+test("keeps a confirmed remembered contest over stray links and ignores non-navigation links", () => {
+  readJudgePage(signIn("Graphs"), CLIENT, memory);
+  const withForeignLink = createPage(
+    "student [Graphs]: Contest status",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=9">Other</a>`,
+  );
+  expect(readJudgePage(withForeignLink, `${CLIENT}?SID=0123`, memory)?.address.contestId).toBe("4");
+  expect(readJudgePage(signedIn("Graphs"), `${CLIENT}?SID=0123`, memory)?.address.contestId).toBe(
+    "4",
+  );
+
+  memory.clear();
+  const statementLink = createPage(
+    "student [Графы]: Задача A",
+    `<link rel="stylesheet" href="/style/unpriv3.css">
+      <div class="prob_statement"><a href="${CLIENT}?SID=0123&amp;action=137&amp;contest_id=9">Ref</a></div>
+      <a href="${CLIENT}?SID=0123&amp;contest_id=9">Jump</a>`,
+  );
+  expect(readJudgePage(statementLink, `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance },
+    name: "Графы",
+  });
+});
+
+test("recognizes Russian invalid-tournament shared links and ignores empty cached contest names", () => {
+  const shared = createPage("Ошибка: Неверный турнир", "<p>Неверный номер турнира</p>");
+  expect(readJudgePage(shared, `${CLIENT}#/contests/15`, memory)).toEqual({
+    address: { instance, contestId: "15" },
+    name: "",
+  });
+
+  memory.setItem(
+    "better-judge:contest",
+    JSON.stringify({ contestId: "99", entry: CLIENT, name: "" }),
+  );
+  expect(readJudgePage(signedIn("Other"), `${CLIENT}?SID=0123`, memory)).toEqual({
+    address: { instance },
+    name: "Other",
+  });
+});
+
+test("translating the banner updates its lang and copy without touching host document lang", () => {
+  const page = signIn("Graphs");
+  page.documentElement.lang = "de";
+  const attach = vi.spyOn(Element.prototype, "attachShadow");
+  const banner = showBanner(page, memory, { onOpen: () => undefined, locale: "ru" });
+  const root: unknown = attach.mock.results.at(-1)?.value;
+  expect(root).toBeInstanceOf(ShadowRoot);
+  if (!(root instanceof ShadowRoot)) {
+    throw new TypeError("Missing banner shadow root");
+  }
+  const host = page.querySelector<HTMLElement>("better-judge-banner");
+  expect(host?.lang).toBe("ru");
+  expect(root.textContent).toContain("Открыть в Better Judge");
+  banner?.translate("en");
+  expect(host?.lang).toBe("en");
+  expect(root.textContent).toContain("Open in Better Judge");
+  expect(page.documentElement.lang).toBe("de");
+  banner?.remove();
+  attach.mockRestore();
 });

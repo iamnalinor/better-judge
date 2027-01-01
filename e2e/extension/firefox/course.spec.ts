@@ -24,10 +24,7 @@ for (const name of DEADLINE_STATES) {
       await signIn(firefox, student);
       await expect.poll(firefox.text).toContain("Память 64");
       await expect.poll(firefox.text).toContain(isUp ? "ДЗ 2. Массивы и строки" : full.name);
-      const zone = await firefox.run(
-        "return new Intl.DateTimeFormat().resolvedOptions().timeZone;",
-      );
-      const label = deadlineLabel(name, String(zone)) ?? /^$/u;
+      const label = deadlineLabel(name) ?? /^$/u;
       for (const width of [1440, 900, 500]) {
         await firefox.command("WebDriver:SetWindowRect", { width, height: 900 });
         const actual = expect.poll(async () => String(await firefox.run(DEADLINE)));

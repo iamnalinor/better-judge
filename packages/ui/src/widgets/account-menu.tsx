@@ -10,6 +10,7 @@ import {
   useRouterAdapter,
   useSessionUser,
 } from "../app/contest-app-provider.tsx";
+import { useMessages } from "../i18n/messages.ts";
 import { LogOut } from "../kit/primitives/icons.tsx";
 import { contestHref } from "../router/paths.ts";
 import { buildQueryHref } from "../screens/parts/route-params.ts";
@@ -91,6 +92,7 @@ export const AccountMenu = ({
   contestId: contestIdProp,
   onLoggedOut,
 }: AccountMenuProps): JSX.Element | null => {
+  const m = useMessages();
   const { handleLogout, isBusy, user } = useAccountLogout(contestIdProp, onLoggedOut);
 
   if (user === undefined) {
@@ -101,13 +103,13 @@ export const AccountMenu = ({
 
   return (
     <button
-      aria-label={`Выйти (${label})`}
+      aria-label={m.signOutAccount(label)}
       className={`hov bj-press hit-44 relative flex h-10 flex-none items-center justify-center gap-2 rounded-lg border border-rule bg-card text-footnote font-semibold text-ink hover:bg-wash disabled:opacity-50 ${contestIdProp === undefined ? "w-10 md:w-auto md:px-3" : "w-10 xl:w-auto xl:px-3"} ${className}`.trim()}
       disabled={isBusy}
       onClick={() => {
         void handleLogout();
       }}
-      title="Выйти"
+      title={m.signOut}
       type="button"
     >
       <span

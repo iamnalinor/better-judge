@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { providerError, type SanitizedHtml, type Statement } from "@better-judge/contract";
 
+import { en } from "../src/english.ts";
+import { type Messages, MessagesContext, ru } from "../src/i18n/messages.ts";
 import { loadKatex } from "../src/kit/display/katex-loader.ts";
 import { MarkdownStatementBody } from "../src/screens/workspace/statement/markdown-view.tsx";
 import {
@@ -15,6 +17,8 @@ import {
   StatementBody,
 } from "../src/screens/workspace/statement/statement-body.tsx";
 import { TEST_INSTANCE } from "./support/mock-provider.ts";
+
+const NON_BREAKING_SPACE = "\u{00A0}";
 
 beforeAll(async () => {
   await loadKatex();
@@ -55,8 +59,7 @@ const stubObjectUrls = () => {
   };
 };
 
-const noteAfter = (element: Element): string | undefined =>
-  element.nextElementSibling?.textContent ?? undefined;
+const noteAfter = (element: Element): string | undefined => element.nextElementSibling?.textContent;
 
 describe("statement attachments", () => {
   it("keeps the browser on the site when a link tries to leave it", () => {
@@ -79,7 +82,7 @@ describe("statement attachments", () => {
       Promise.reject(providerError({ kind: "forbidden", retryable: false }, null)),
     );
 
-    const cleanup = bindHtmlContainerAttachments(container, load);
+    const { cleanup } = bindHtmlContainerAttachments(container, load);
 
     // Every element is followed by a visible note naming its file and the reason.
     const REASON = /^Не удалось загрузить (\S+): .+/u;
@@ -138,7 +141,7 @@ describe("statement attachments", () => {
     const picture = container.querySelector("img");
     const pending = Promise.withResolvers<Blob>();
 
-    const cleanup = bindHtmlContainerAttachments(container, () => pending.promise);
+    const { cleanup } = bindHtmlContainerAttachments(container, () => pending.promise);
     cleanup();
     pending.reject(providerError({ kind: "offline", retryable: true }, null));
     await Promise.allSettled([pending.promise]);
@@ -176,12 +179,16 @@ describe("statement attachments", () => {
   });
 });
 
-it("renders inline and separate samples as copyable cards without duplicates", () => {
+it.each([
+  ["Input", "Output"],
+  ["Входные данные", "Результат работы"],
+  [`Входные${NON_BREAKING_SPACE}данные`, "Результат\nработы"],
+])("renders %s and separate samples as copyable cards without duplicates", (input, output) => {
   render(
     <StatementBody
       statement={{
         format: "html",
-        body: ("<h4>Input</h4><pre>1 2</pre><h4>Output</h4><pre>3</pre>" +
+        body: (`<h4>${input}</h4><pre>1 2</pre><h4>${output}</h4><pre>3</pre>` +
           "<p>Пояснение к примеру.</p><pre>Обычный блок кода</pre>") as SanitizedHtml,
         samples: [
           { input: "1 2", expected: "3" },
@@ -215,7 +222,7 @@ describe("statement rendering", () => {
     );
     const load = vi.fn((file: string) => Promise.resolve(new Blob([file])));
     const urls = stubObjectUrls();
-    const cleanup = bindHtmlContainerAttachments(container, load, TEST_INSTANCE);
+    const { cleanup } = bindHtmlContainerAttachments(container, load, { instance: TEST_INSTANCE });
     try {
       expect(load.mock.calls.map(([file]) => file)).toEqual(["plot 1.png", "test.zip"]);
       await vi.waitFor(() => {
@@ -252,6 +259,40 @@ describe("statement rendering", () => {
     expect(container.querySelector(":scope .math-display .katex-display")).not.toBeNull();
     expect(container.querySelector("code")?.textContent).toBe("$x$");
     expect(container.lastElementChild?.textContent).toBe("5$");
+  });
+
+  it("keeps loaded HTML attachments and re-translates failed ones in place on language switch", async () => {
+    const urls = stubObjectUrls();
+    const load = vi.fn((file: string) =>
+      file === "ok.png"
+        ? Promise.resolve(new Blob(["img"]))
+        : Promise.reject(providerError({ kind: "forbidden", retryable: false }, null)),
+    );
+    const statement: Statement = {
+      format: "html",
+      body: '<p><img src="get-file/ok.png" alt="ok" /><img src="get-file/bad.png" alt="bad" /></p>' as SanitizedHtml,
+    };
+    const tree = (m: Messages) => (
+      <MessagesContext value={m}>
+        <StatementBody loadAttachment={load} statement={statement} />
+      </MessagesContext>
+    );
+    const view = render(tree(ru));
+    try {
+      await vi.waitFor(() => {
+        expect(view.getByRole("img", { name: "ok" })).toHaveAttribute("src", "blob:created-1");
+        expect(view.getByText(/Не удалось загрузить bad\.png.*Доступ запрещён/u)).toBeVisible();
+      });
+      expect(load).toHaveBeenCalledTimes(2);
+      view.rerender(tree(en));
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(urls.revoke).not.toHaveBeenCalled();
+      expect(view.getByRole("img", { name: "ok" })).toHaveAttribute("src", "blob:created-1");
+      expect(view.getByText(/Couldn't load bad\.png.*Access denied/u)).toBeVisible();
+    } finally {
+      view.unmount();
+      urls.restore();
+    }
   });
 });
 

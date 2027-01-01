@@ -3,6 +3,7 @@ import type { ExtensionApi } from "@better-judge/transport-ext";
 import { forgetAutoOpen } from "../domain/auto-open.ts";
 import { forgetHiddenBanners } from "../domain/hidden-banners.ts";
 import { hostPattern, isJudgeServer } from "../domain/judge-address.ts";
+import { initializeLocale } from "../domain/locale.ts";
 import { type Answer, isRecord, parseMessage } from "../domain/messages.ts";
 import { forgetSavedAccounts } from "../domain/saved-accounts.ts";
 import { cancelIntents, hasNewIntent, readIntents } from "../storage/connection-intent.ts";
@@ -16,7 +17,13 @@ import {
   reply,
 } from "./background-errors.ts";
 import { type ConnectionApi, createConnections } from "./connections.ts";
-import { hasAccess, isBroadPattern, revokeTabs, updateOpenTabs } from "./open-tabs.ts";
+import {
+  hasAccess,
+  isBroadPattern,
+  revokeTabs,
+  updateOpenTabs,
+  watchLanguage,
+} from "./open-tabs.ts";
 import { type RegistrationApi, syncPageScript } from "./page-scripts.ts";
 import {
   applyBackgroundSetting,
@@ -63,7 +70,11 @@ export type BackgroundApi = ConnectionApi &
     readonly storage: {
       readonly local: {
         readonly get: (key: null | string) => Promise<Readonly<Record<string, unknown>>>;
+        readonly onChanged: Event<
+          (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => void
+        >;
         readonly remove: (keys: string | string[]) => Promise<void>;
+        readonly set: (items: Readonly<Record<string, unknown>>) => Promise<void>;
         readonly setAccessLevel?: (options: {
           readonly accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" | "TRUSTED_CONTEXTS";
         }) => Promise<void>;
@@ -140,6 +151,7 @@ const bindEvents = (
     );
   };
   void unattended(lockLocalStorage(api));
+  watchLanguage(api, unattended);
   void unattended(
     enqueue(async () => {
       await syncKnownOrigins(api, knownOrigins);
@@ -179,27 +191,29 @@ const bindEvents = (
   });
 };
 
+const TRUSTED_PAGES: Readonly<Record<string, readonly string[]>> = {
+  "access-mode": ["/options.html", "/welcome.html"],
+  "interface-language": ["/popup.html", "/options.html", "/welcome.html", "/app.html"],
+  setting: ["/popup.html", "/options.html"],
+};
+
 const isSenderAllowed = (
   api: BackgroundApi,
   type: string,
   { url = "", frameId = 0 }: Sender,
 ): boolean => {
-  const popup = api.runtime.getURL("/popup.html");
-  if (["finish-connection", "flush-app"].includes(type)) {
-    return url === popup && frameId === 0;
-  }
-  const options = api.runtime.getURL("/options.html");
-  if (type === "setting") {
-    return [popup, options].includes(url);
-  }
-  if (type === "access-mode") {
-    return [options, api.runtime.getURL("/welcome.html")].includes(url);
-  }
   if (type === "has-access") {
     return true;
   }
-  const requiresFrame = ["take-login", "embed", "update-rules"].includes(type);
-  return (!requiresFrame || frameId > 0) && new URL(url).pathname === "/app.html";
+  const { pathname } = new URL(url);
+  if (type === "finish-connection" || type === "flush-app") {
+    return url === api.runtime.getURL("/popup.html") && frameId === 0;
+  }
+  const allowedPages = TRUSTED_PAGES[type];
+  return allowedPages === undefined
+    ? (!["take-login", "embed", "update-rules"].includes(type) || frameId > 0) &&
+        pathname === "/app.html"
+    : allowedPages.includes(pathname);
 };
 
 const bindMessages = (
@@ -254,7 +268,7 @@ const bindMessages = (
 };
 
 /** Attach listeners synchronously so the browser can wake the background for any event. */
-export const startBackground = (api: BackgroundApi): ((error: unknown) => void) => {
+export const startBackground = (api: BackgroundApi) => {
   const enqueue = createQueue();
   const errors = createBackgroundErrors(api);
   const { report } = errors;
@@ -281,12 +295,8 @@ export const startBackground = (api: BackgroundApi): ((error: unknown) => void) 
         return false;
       }
     },
-    changeSetting: async (change) => {
-      await enqueue(async () => {
-        await applyBackgroundSetting(api, change, report);
-      });
-    },
+    changeSetting: (change) => enqueue(() => applyBackgroundSetting(api, change, report)),
   });
   bindMessages(api, answer, errors);
-  return report;
+  return { initializeLocale: () => enqueue(() => initializeLocale(api)), report };
 };

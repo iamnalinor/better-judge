@@ -5,16 +5,17 @@ import { Button } from "@better-judge/ui";
 
 import type { AccessModeState } from "./use-sites.ts";
 
+import { type AppMessages, useAppMessages } from "../messages.ts";
 import { requestHostAccess } from "../permissions/request-access.ts";
 import { ModeCards, type ModeRadioProps } from "../welcome/mode-cards.tsx";
 import { type AccessModeOutcome, useAccessModeActions } from "../welcome/use-access-mode.ts";
 
-const outcomeNotice = (outcome: AccessModeOutcome): string => {
+const outcomeNotice = (m: AppMessages, outcome: AccessModeOutcome): string => {
   if (outcome.kind === "denied") {
-    return "Доступ ко всем сайтам не выдан — действует режим «Вручную».";
+    return m.manualOnly;
   }
   if (outcome.kind === "manual" && !outcome.isRemoved) {
-    return "Браузер не дал отозвать доступ ко всем сайтам.";
+    return m.revokeFailed;
   }
   return "";
 };
@@ -83,12 +84,14 @@ export const AccessModeSection = ({
   readonly accessState: AccessModeState;
   readonly onBusyChange: (isBusy: boolean) => void;
 }) => {
+  const m = useAppMessages();
   const headingId = useId();
-  const [notice, setNotice] = useState("");
+  const [result, setResult] = useState<AccessModeOutcome>();
+  const notice = result === undefined ? "" : outcomeNotice(m, result);
   const actions = useAccessModeActions(accessState, {
     onBusyChange,
     onOutcome: (outcome) => {
-      setNotice(outcomeNotice(outcome));
+      setResult(outcome);
     },
   });
 
@@ -101,11 +104,9 @@ export const AccessModeSection = ({
   return (
     <section aria-labelledby={headingId} className="@container mt-8">
       <h2 className="m-0 text-title2 font-semibold text-ink" id={headingId}>
-        Как открывать контесты
+        {m.howToOpen}
       </h2>
-      <p className="m-0 mt-1 mb-4 text-footnote text-muted">
-        Настройка отдельного сайта ниже важнее общего режима.
-      </p>
+      <p className="m-0 mt-1 mb-4 text-footnote text-muted">{m.siteOverrides}</p>
       <ModeCards
         disabled={isDisabled}
         labelledBy={headingId}
@@ -117,9 +118,7 @@ export const AccessModeSection = ({
       />
       {hasDesyncedBroadAccess && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <p className="m-0 text-footnote text-muted">
-            В браузере остался общий доступ ко всем сайтам.
-          </p>
+          <p className="m-0 text-footnote text-muted">{m.stillGranted}</p>
           <Button
             disabled={isDisabled}
             onClick={async () => {
@@ -127,7 +126,7 @@ export const AccessModeSection = ({
             }}
             size="sm"
           >
-            Отозвать общий доступ
+            {m.revokeAll}
           </Button>
         </div>
       )}

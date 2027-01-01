@@ -13,6 +13,7 @@ import {
   TEST_CONTEST_REF,
   TEST_INSTANCE,
 } from "./support/mock-provider.ts";
+import { renderedToasts } from "./support/toasts.ts";
 
 describe("workspace source upload", () => {
   it("keeps the most recently selected file and reports a read failure", async () => {
@@ -57,16 +58,16 @@ describe("workspace source upload", () => {
     try {
       await user.upload(input, broken);
       expect(alert).not.toHaveBeenCalled();
-      expect(app.toasts.getSnapshot().map(({ title }) => title)).toEqual([
+      expect(renderedToasts(app.toasts).map(({ title }) => title)).toEqual([
         "Не удалось прочитать файл broken.c. NotReadableError: Cannot read data SID=[скрыто]",
       ]);
-      expect(app.toasts.getSnapshot()[0]?.action).toBeUndefined();
-      expect(app.toasts.getSnapshot()[0]?.durationMs).toBe(0);
+      expect(renderedToasts(app.toasts)[0]?.action).toBeUndefined();
+      expect(renderedToasts(app.toasts)[0]?.durationMs).toBe(0);
       expect(screen.getByText(/Не удалось прочитать файл/u)).not.toHaveClass("bj-fading-text");
       const privateFile = new File([], 'source SID="secret value" test.c');
       vi.spyOn(privateFile, "text").mockRejectedValue(new Error("Cannot read at offset 128"));
       await user.upload(input, privateFile);
-      expect(app.toasts.getSnapshot().at(-1)?.title).toBe(
+      expect(renderedToasts(app.toasts).at(-1)?.title).toBe(
         "Не удалось прочитать файл source SID=[скрыто] test.c. Error: Cannot read at offset 128",
       );
       expect(screen.queryByRole("alert")).toBeNull();

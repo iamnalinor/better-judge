@@ -9,6 +9,7 @@ import {
 } from "@better-judge/contract";
 
 import { useContestApp, useSession } from "../../../app/contest-app-provider.tsx";
+import { useMessages } from "../../../i18n/messages.ts";
 import { formatInlineError } from "../error-view.ts";
 import {
   canLoadStream,
@@ -38,7 +39,7 @@ export type TestStreamViewModel = {
   readonly streams: ResolvedTestStreams;
 };
 
-const EMPTY_FETCH: StreamFetchResult = { loaded: {}, denied: [], errorText: null };
+const EMPTY_FETCH: StreamFetchResult = { loaded: {}, denied: [], failure: null };
 
 const isStreamUnavailable = (error: unknown): boolean =>
   isProviderError(error) && (error.kind === "forbidden" || error.kind === "notFound");
@@ -56,7 +57,7 @@ const fetchTestStreams = async (
   const decoder = new TextDecoder();
   const loaded: LoadedTestStreams = {};
   const denied: TestDataKind[] = [];
-  let errorText: null | string = null;
+  let failure: null | { error: unknown } = null;
   for (const kind of target.kinds) {
     if (target.signal.aborted) {
       break;
@@ -75,10 +76,10 @@ const fetchTestStreams = async (
       if (isStreamUnavailable(error)) {
         denied.push(kind);
       }
-      errorText ??= formatInlineError(error);
+      failure ??= { error };
     }
   }
-  return { loaded, denied, errorText };
+  return { loaded, denied, failure };
 };
 
 const mergeFetchResult = (
@@ -91,7 +92,7 @@ const mergeFetchResult = (
   const loaded: LoadedTestStreams = Object.fromEntries(
     Object.entries(combined).filter(([kind]) => !deniedSet.has(kind)),
   );
-  return { loaded, denied, errorText: next.errorText };
+  return { loaded, denied, failure: next.failure };
 };
 
 type CachedTestEntry = {
@@ -173,6 +174,7 @@ export const useRunTestStreams = ({
   protocolDepth,
   runId,
 }: UseRunTestStreamsParams): ((test: TestWithOptionalData) => TestStreamViewModel) => {
+  const m = useMessages();
   const app = useContestApp();
   const session = useSession(contestRef);
   const userId = session?.user.id;
@@ -226,7 +228,8 @@ export const useRunTestStreams = ({
     const isLoading = pending?.scope === scope && pending.testNum === test.number;
     return {
       canToggleFull: hasStreamAccess && (missingKinds.length > 0 || hasLoadedAny),
-      errorText: entry.result.errorText,
+      errorText:
+        entry.result.failure === null ? null : formatInlineError(entry.result.failure.error, { m }),
       isLoading,
       isShowingFull: entry.isShowingFull && (hasLoadedAny || isLoading),
       showFull: () => {

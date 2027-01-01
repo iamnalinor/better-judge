@@ -2,6 +2,7 @@ import { type JSX, type SyntheticEvent, useEffect, useState } from "react";
 
 import type { Language, LanguageId } from "@better-judge/contract";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { SkeletonBar } from "../../kit/feedback/skeletons.tsx";
 import { Modal } from "../../kit/overlays/modal.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
@@ -20,7 +21,7 @@ export type LangCompileOptionsConfig = {
 };
 
 type PublishedFetchState =
-  | { readonly kind: "error"; readonly message: string }
+  | { readonly kind: "error"; readonly error: unknown }
   | { readonly kind: "idle" }
   | { readonly kind: "loaded"; readonly text: string | undefined }
   | { readonly kind: "loading" };
@@ -93,7 +94,7 @@ const useLazyLangPublishedOptions = (
         }
       } catch (error) {
         if (!isSignalAborted(controller.signal)) {
-          publish({ kind: "error", message: formatInlineError(error) });
+          publish({ kind: "error", error });
         }
       }
     };
@@ -146,15 +147,18 @@ export type CompilerArgsModalProps = {
   readonly onClose: () => void;
 };
 
-const CompilerOptionsLoading = ({ showBar }: { readonly showBar: boolean }): JSX.Element => (
-  <span
-    aria-label="Загрузка аргументов компилятора"
-    className="pointer-events-none absolute top-3.5 left-3.5 w-28"
-    role="status"
-  >
-    {showBar && <SkeletonBar className="h-3.5 w-full" />}
-  </span>
-);
+const CompilerOptionsLoading = ({ showBar }: { readonly showBar: boolean }): JSX.Element => {
+  const m = useMessages();
+  return (
+    <span
+      aria-label={m.loadingArgs}
+      className="pointer-events-none absolute top-3.5 left-3.5 w-28"
+      role="status"
+    >
+      {showBar && <SkeletonBar className="h-3.5 w-full" />}
+    </span>
+  );
+};
 
 const CompilerArgsModalBody = ({
   config,
@@ -167,6 +171,7 @@ const CompilerArgsModalBody = ({
   readonly onClose: () => void;
   readonly publishedState: PublishedFetchState;
 }): JSX.Element => {
+  const m = useMessages();
   const [draft, setDraft] = useState<null | string>(null);
   const manualOverride = config.getOverride(language.id);
   const { defaultValue, initialValue, isDefaultUnavailable, isLoadingDefault } = resolveFieldValues(
@@ -190,12 +195,12 @@ const CompilerArgsModalBody = ({
         <div className="relative">
           <textarea
             aria-busy={isLoadingDefault || undefined}
-            aria-label="Аргументы компилятора"
+            aria-label={m.compilerArgs}
             className="block w-full resize-none rounded-lg border border-rule2 bg-paper px-3 py-2.5 font-mono text-footnote leading-[20px] text-ink outline-none focus:border-ink"
             onChange={(event) => {
               setDraft(event.target.value);
             }}
-            placeholder={isLoadingDefault ? undefined : "Аргументы компилятора"}
+            placeholder={isLoadingDefault ? undefined : m.compilerArgs}
             rows={4}
             spellCheck={false}
             value={inputValue}
@@ -211,11 +216,13 @@ const CompilerArgsModalBody = ({
             }}
             type="button"
           >
-            Сбросить
+            {m.reset}
           </button>
         )}
         {publishedState.kind === "error" && (
-          <p className="m-0 text-caption/snug text-bad">{publishedState.message}</p>
+          <p className="m-0 text-caption/snug text-bad">
+            {formatInlineError(publishedState.error, { m })}
+          </p>
         )}
       </div>
       <Button
@@ -225,7 +232,7 @@ const CompilerArgsModalBody = ({
         type="submit"
         variant="primary"
       >
-        Сохранить
+        {m.save}
       </Button>
     </form>
   );
@@ -238,6 +245,7 @@ export const CompilerArgsModal = ({
   languages,
   onClose,
 }: CompilerArgsModalProps): JSX.Element | null => {
+  const m = useMessages();
   const activeLanguage =
     languageId === null ? undefined : languages.find((item) => item.id === languageId);
   const [lastLanguage, setLastLanguage] = useState<Language | undefined>(activeLanguage);
@@ -255,7 +263,7 @@ export const CompilerArgsModal = ({
       onClose={onClose}
       open={activeLanguage !== undefined}
       size="lg"
-      title={`Флаги для локального запуска ${formatLangDisplay(language).label}`}
+      title={m.localFlags(formatLangDisplay(language).label)}
     >
       <CompilerArgsModalBody
         config={config}

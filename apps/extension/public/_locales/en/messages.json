@@ -1,6 +1,6 @@
 {
   "extensionDescription": {
-    "message": "Solve eJudge problems in a modern interface with an in-browser compiler.",
+    "message": "Solve eJudge problems, run Python and C++ in your browser, and submit solutions from one screen.",
     "description": "Short description shown in the browser and extension stores."
   }
 }

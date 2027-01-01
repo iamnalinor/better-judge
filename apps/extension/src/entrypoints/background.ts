@@ -5,9 +5,9 @@ import { installContestIcon } from "../background/contest-icon.ts";
 import { offerAccess } from "../background/offer-access.ts";
 import { startBackground } from "../background/start-background.ts";
 
-const markContests = async (report: (error: unknown) => void): Promise<void> => {
+const runTask = async (task: Promise<void>, report: (error: unknown) => void): Promise<void> => {
   try {
-    await installContestIcon(browser);
+    await task;
   } catch (error) {
     report(error);
   }
@@ -15,12 +15,13 @@ const markContests = async (report: (error: unknown) => void): Promise<void> => 
 
 // eslint-disable-next-line import-x/no-default-export -- WXT reads the definition from the default export.
 export default defineBackground(() => {
-  const report = startBackground(browser);
+  const { initializeLocale, report } = startBackground(browser);
+  void runTask(initializeLocale(), report);
   // Does nothing in a browser without such requests.
   offerAccess(browser);
   if (import.meta.env.CHROME) {
     browser.runtime.onInstalled.addListener(() => {
-      void markContests(report);
+      void runTask(installContestIcon(browser), report);
     });
   }
 });

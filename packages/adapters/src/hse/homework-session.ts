@@ -1,10 +1,9 @@
-import {
-  type ContestSession,
-  type DeadlineNote,
-  formatMoscowDeadline,
-  type ProblemId,
-  type ProblemSummary,
-  type StandingsFeature,
+import type {
+  ContestSession,
+  DeadlineNote,
+  ProblemId,
+  ProblemSummary,
+  StandingsFeature,
 } from "@better-judge/contract";
 
 import type { ConfirmedGroup } from "./confirmed-homework.ts";
@@ -12,7 +11,7 @@ import type { SessionGroup } from "./load-session-group.ts";
 import type { AdapterLogger } from "./page-diagnostic.ts";
 
 import { assignmentIndex } from "./assignment-numbers.ts";
-import { hseDeadlineHeaderLabel } from "./deadline-label.ts";
+import { hseLateSubmission } from "./deadline-label.ts";
 import { deadlinePublication } from "./deadline-publication.ts";
 import { groupStandings } from "./standings.ts";
 
@@ -75,9 +74,7 @@ const standingsFeature = ({ session, loadGroup }: HomeworkSource): StandingsFeat
 const deadline = ({ at, problemId }: Pick<DeadlineNote, "at" | "problemId">): DeadlineNote => ({
   ...(problemId !== undefined && { problemId }),
   at,
-  title: "Дедлайн",
-  formatDate: (style) => formatMoscowDeadline(at, style),
-  formatHeaderLabel: (nowMs) => hseDeadlineHeaderLabel(at, nowMs),
+  lateSubmission: hseLateSubmission(at),
 });
 
 const publishedDeadline = (

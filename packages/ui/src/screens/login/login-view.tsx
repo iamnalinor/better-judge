@@ -8,6 +8,7 @@ import {
   useDocumentTitle,
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
+import { useMessages } from "../../i18n/messages.ts";
 import { contestHref } from "../../router/paths.ts";
 import { parseContestRoute, readSearchParams, sanitizeNextPath } from "../parts/route-params.ts";
 import { AccountDestination } from "./account-destination.tsx";
@@ -31,6 +32,7 @@ export type LoginViewProps = {
 };
 
 const useLoginRoute = (contestIdProp?: string) => {
+  const m = useMessages();
   const app = useContestApp();
   const router = useRouterAdapter();
   const navigate = router.useNavigate();
@@ -52,7 +54,7 @@ const useLoginRoute = (contestIdProp?: string) => {
     .find((value) => value !== undefined && value.length > 0);
   const isAccountLogin = app.account !== undefined;
   const shouldShowCatalog = !isAccountLogin && contestId === undefined;
-  useDocumentTitle(shouldShowCatalog ? undefined : "Вход");
+  useDocumentTitle(shouldShowCatalog ? undefined : m.login);
   useEffect(() => {
     if (shouldShowCatalog && pathname === contestHref.login(router.basePath)) {
       void navigate(contestHref.list(router.basePath), { replace: true });

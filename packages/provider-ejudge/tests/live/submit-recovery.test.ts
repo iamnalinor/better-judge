@@ -20,7 +20,7 @@ const [full, minimal] = manifest.contests;
 if (full === undefined || minimal === undefined) {
   throw new Error("Missing contest seed");
 }
-const repeated = "Такое же решение уже отправлено раньше, повторная посылка не создана";
+const repeated = "duplicateKnown";
 
 describe.each([
   { version: "v3.10.3", base: env["EJ_BASE_3_10_3"] },
@@ -48,7 +48,7 @@ describe.each([
         expect((await ids()).filter((id) => !before.includes(id))).toEqual([runId]);
         expect((await session.run(runId)).source).toBe(input.source);
         // A repeat by the participant names no run, although the recovered one is seconds old.
-        await expect(session.submit(input)).rejects.toMatchObject({ userMessage: repeated });
+        await expect(session.submit(input)).rejects.toMatchObject({ notice: repeated });
         expect(await ids()).toHaveLength(before.length + 1);
       } finally {
         await close();
@@ -69,7 +69,7 @@ describe.each([
           await new Promise((resolve) => setTimeout(resolve, 2100));
           await expect(second.session.submit(input)).rejects.toMatchObject({
             message: "protocol (ERR_DUPLICATE_SUBMIT)",
-            userMessage: repeated,
+            notice: repeated,
           });
           await second.session.submit(solution());
           const before = await second.ids();
@@ -103,7 +103,7 @@ describe.each([
         proxy.failNext("repeat");
         await expect(session.submit(solution())).rejects.toMatchObject({
           message: "protocol (ERR_DUPLICATE_SUBMIT)",
-          userMessage: "Такое же решение уже есть на сервере. Проверь список посылок.",
+          notice: "duplicateCheck",
         });
         expect(await ids()).toHaveLength(before.length + 2);
       } finally {

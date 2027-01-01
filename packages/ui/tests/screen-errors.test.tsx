@@ -17,6 +17,7 @@ import {
   describePageError,
   describeUiError,
   formatInlineError,
+  omitTerminalPeriod,
 } from "../src/screens/parts/error-view.ts";
 import { PageQueryError } from "../src/screens/parts/page-query-error.tsx";
 import { SubmitErrorBanner } from "../src/screens/workspace/submit-section.tsx";
@@ -67,13 +68,16 @@ describe("screen errors", () => {
     },
   );
 
-  it.each(["Доступ запрещён", "Эта задача недоступна."])(
+  it.each([
+    ["forbidden", "Доступ запрещён"],
+    ["problemUnavailable", "Задача недоступна"],
+  ] as const)(
     "uses the forbidden title alone while preserving the concrete copyable cause (%s)",
-    async (userMessage) => {
+    async (notice, userMessage) => {
       const user = userEvent.setup();
       const error = providerError({ kind: "forbidden", retryable: false }, "fixture raw reply", {
         reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
-        userMessage,
+        notice,
       });
       render(<PageQueryError error={error} onRetry={vi.fn()} />);
       const panel = screen.getByRole("alert");
@@ -90,9 +94,9 @@ describe("screen errors", () => {
   it("uses structured problem context for forbidden titles and preserves the exact cause", () => {
     const error = providerError({ kind: "forbidden", retryable: false }, "fixture raw reply", {
       reason: "ERR_PROB_UNAVAILABLE, token=fixture-secret",
-      userMessage: "Эта задача недоступна.",
+      notice: "problemUnavailable",
     });
-    expect(describePageError(error, "problem")).toMatchObject({
+    expect(describePageError(error, { resource: "problem" })).toMatchObject({
       title: "Эта задача недоступна",
       description: "",
       summary: "ERR_PROB_UNAVAILABLE",
@@ -267,14 +271,14 @@ describe("screen errors", () => {
 
   it.each([
     [undefined, "Неверный логин или пароль"],
-    ["  ", "Неверный логин или пароль"],
-    ["Сервер не принял логин или пароль", "Сервер не принял логин или пароль"],
-  ])("shows the login error with provider copy %s", async (userMessage, expected) => {
+
+    ["loginDenied", "Сервер не принял логин или пароль"],
+  ] as const)("shows the login error with provider copy %s", async (notice, expected) => {
     const user = userEvent.setup();
     const login = vi.fn().mockRejectedValue(
       providerError({ kind: "invalidCredentials", retryable: false }, "sensitive server reply", {
         reason: "ERR_PERMISSION_DENIED",
-        ...(userMessage !== undefined && { userMessage }),
+        ...(notice !== undefined && { notice }),
       }),
     );
     const app = createContestApp({
@@ -315,7 +319,7 @@ describe("screen errors", () => {
           status: 502,
         },
         reason: "MISSING_RECEIPT",
-        userMessage: "Проверь посылку в разделе <Посылки>.",
+        notice: "duplicateCheck",
       }),
     },
     {
@@ -438,7 +442,7 @@ describe("screen errors", () => {
         resource: "https://judge.example/cgi-bin/new-client",
         status: 403,
       },
-      userMessage: "Срок сдачи задачи истёк.",
+      notice: "expiredProblem",
     });
     render(
       <SubmitErrorBanner
@@ -458,8 +462,10 @@ describe("screen errors", () => {
 
   it("copies the message of a refused submission when it has no technical line", async () => {
     const user = userEvent.setup();
-    const userMessage = "Индивидуальный доступ приостановлен";
-    const error = providerError({ kind: "forbidden", retryable: false }, null, { userMessage });
+    const userMessage = "Работа участников временно приостановлена";
+    const error = providerError({ kind: "forbidden", retryable: false }, null, {
+      notice: "suspended",
+    });
     render(
       <SubmitErrorBanner
         error={describeUiError(error)}
@@ -500,22 +506,9 @@ describe("screen errors", () => {
     ["Причина от внешнего провайдера.", "Причина от внешнего провайдера"],
     ["Соединение потеряно. Повторите попытку.", "Соединение потеряно. Повторите попытку."],
     ["Подождите 1.5 с.", "Подождите 1.5 с"],
-  ])(
-    "formats the panel description while keeping its diagnostic: %s",
-    (userMessage, description) => {
-      const error = providerError({ kind: "protocol", retryable: false }, null, {
-        userMessage,
-        uiDiagnostic: "Synthetic diagnostic.",
-      });
-      expect(describeUiError(error)).toMatchObject({
-        description,
-        userMessage,
-        summary: "Synthetic diagnostic.",
-      });
-      // The same copy leads an inline error, before a colon.
-      expect(formatInlineError(error)).toBe(`${description}: Synthetic diagnostic.`);
-    },
-  );
+  ])("formats punctuation for the panel description: %s", (message, description) => {
+    expect(omitTerminalPeriod(message)).toBe(description);
+  });
 
   it("keeps a neutral title when the provider gives no precise login reason", () => {
     expect(
@@ -544,11 +537,11 @@ describe("screen errors", () => {
     async (uiDiagnostic) => {
       const user = userEvent.setup();
       const error = providerError({ kind: "forbidden", retryable: false }, null, {
-        userMessage: "Доступ приостановлен.",
+        notice: "suspended",
         uiDiagnostic,
       });
       render(<PageQueryError error={error} onRetry={vi.fn()} />);
-      const expected = "Доступ приостановлен";
+      const expected = "Работа участников временно приостановлена";
       expect(screen.getByRole("alert").querySelector("code")?.textContent).toBe(expected);
       await user.click(screen.getByRole("button", { name: "Скопировать ошибку" }));
       expect(await navigator.clipboard.readText()).toBe(expected);
@@ -557,19 +550,31 @@ describe("screen errors", () => {
 });
 
 it.each([
-  { userMessage: "Индивидуальный доступ приостановлен", reason: undefined, code: undefined },
-  { userMessage: "Сайт не выдал разрешения", reason: undefined, code: "host_permission" },
   {
+    notice: "suspended",
+    userMessage: "Работа участников временно приостановлена",
+    reason: undefined,
+    code: undefined,
+  },
+  {
+    notice: { key: "allowHost", host: "judge.example" },
+    userMessage:
+      "Разреши расширению доступ к judge.example и повтори действие. Запрос не отправлен.",
+    reason: undefined,
+    code: "host_permission",
+  },
+  {
+    notice: "changePassword",
     userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge",
     reason: "PASSWORD_CHANGE_REQUIRED",
     code: undefined,
   },
-])(
+] as const)(
   "preserves the concrete refusal and copies its diagnostic once ($userMessage)",
-  async ({ userMessage, reason, code }) => {
+  async ({ notice, userMessage, reason, code }) => {
     const user = userEvent.setup();
     const error = providerError({ kind: "forbidden", retryable: false }, null, {
-      userMessage: `${userMessage}., SID=demo`,
+      notice,
       ...(code !== undefined && { code }),
       ...(reason !== undefined && { reason }),
     });

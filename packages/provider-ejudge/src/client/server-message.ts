@@ -51,7 +51,7 @@ export function withServerMessage(
   reply: {
     readonly text: string;
     readonly response: HttpResponse;
-    readonly unreadableReason?: string;
+    readonly unreadableReason?: "invalidQuestionResponse";
   },
 ): ProviderError {
   const { response, text, unreadableReason } = reply;
@@ -60,6 +60,10 @@ export function withServerMessage(
     return error;
   }
   const reason = isUnreadable && response.status < 400 ? unreadableReason : undefined;
-  const uiDiagnostic = [reason, serverMessage(text, response)].filter(Boolean).join(": ");
-  return uiDiagnostic === "" ? error : Object.assign(error, { uiDiagnostic });
+  const uiDiagnostic = serverMessage(text, response);
+  return Object.assign(
+    error,
+    reason === undefined ? {} : { diagnosticKey: reason },
+    uiDiagnostic === undefined ? {} : { uiDiagnostic },
+  );
 }

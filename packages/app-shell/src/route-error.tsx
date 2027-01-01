@@ -8,27 +8,32 @@ import {
   ERROR_PAGE_LAYOUT,
   ErrorPanel,
   errorPanelSummary,
+  localizeDiagnostic,
+  useMessages,
 } from "@better-judge/ui";
 
-const ErrorActions = (): JSX.Element => (
-  <>
-    <button
-      className="prim press h-10 rounded-md border-0 bg-ink px-4 text-subhead font-semibold text-paper"
-      onClick={() => {
-        globalThis.location.reload();
-      }}
-      type="button"
-    >
-      Обновить
-    </button>
-    <Link
-      className="hov press flex h-10 items-center rounded-md border border-rule bg-card px-4 text-subhead font-semibold text-ink"
-      to="/"
-    >
-      К контестам
-    </Link>
-  </>
-);
+const ErrorActions = (): JSX.Element => {
+  const m = useMessages();
+  return (
+    <>
+      <button
+        className="prim press h-10 rounded-md border-0 bg-ink px-4 text-subhead font-semibold text-paper"
+        onClick={() => {
+          globalThis.location.reload();
+        }}
+        type="button"
+      >
+        {m.refresh}
+      </button>
+      <Link
+        className="hov press flex h-10 items-center rounded-md border border-rule bg-card px-4 text-subhead font-semibold text-ink"
+        to="/"
+      >
+        {m.toContests}
+      </Link>
+    </>
+  );
+};
 
 const routeErrorStack = (error: unknown): string | undefined => {
   if (!(error instanceof Error) || error.stack === undefined) {
@@ -41,10 +46,14 @@ const routeErrorStack = (error: unknown): string | undefined => {
 };
 
 export const RouteError = ({ header }: { readonly header: ReactNode }): JSX.Element => {
+  const m = useMessages();
   const error = useRouteError();
-  const copy = describeUiError(error);
+  const copy = describeUiError(error, m);
   const summary = isRouteErrorResponse(error)
-    ? redactDiagnosticSecrets(`HTTP ${error.status} ${error.statusText}`.trimEnd())
+    ? localizeDiagnostic(
+        redactDiagnosticSecrets(`HTTP ${error.status} ${error.statusText}`.trimEnd(), m.redacted),
+        m,
+      )
     : errorPanelSummary(copy);
   const detail = routeErrorStack(error);
   return (
@@ -54,9 +63,11 @@ export const RouteError = ({ header }: { readonly header: ReactNode }): JSX.Elem
         <ErrorPanel
           actions={<ErrorActions />}
           summary={summary}
-          title={copy.kind === "timeout" ? copy.title : "Ошибка на странице"}
+          title={copy.kind === "timeout" ? copy.title : m.pageError}
           {...(detail !== undefined &&
-            detail !== "" && { detail: redactDiagnosticSecrets(detail) })}
+            detail !== "" && {
+              detail: localizeDiagnostic(redactDiagnosticSecrets(detail, m.redacted), m),
+            })}
         />
       </main>
     </div>

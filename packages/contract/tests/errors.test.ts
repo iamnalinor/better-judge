@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   formatFailureLine,
   isProviderError,
+  isProviderNotice,
   providerError,
   providerFailureForUi,
   redactDiagnosticSecrets,
@@ -50,23 +51,20 @@ it("requires a known kind, a cause and consistent retry semantics", () => {
 it("accepts provider display copy and errors without it", () => {
   const withReason = providerError({ kind: "forbidden", retryable: false }, null, {
     reason: "ERR_PERMISSION_DENIED",
-    userMessage: "Доступ запрещён",
+    notice: "forbidden",
   });
   const withoutReason = providerError({ kind: "notFound", retryable: false }, null);
   expect(isProviderError(withReason)).toBe(true);
-  expect(withReason.userMessage).toBe("Доступ запрещён");
+  expect(withReason.notice).toBe("forbidden");
   expect(isProviderError(withoutReason)).toBe(true);
 });
 
-it.each([42, null, { code: "accessDenied" }])(
-  "rejects a non-string userMessage: %j",
-  (userMessage) => {
-    const error = Object.assign(providerError({ kind: "forbidden", retryable: false }, null), {
-      userMessage,
-    });
-    expect(isProviderError(error)).toBe(false);
-  },
-);
+it.each([42, null, { code: "accessDenied" }])("rejects a malformed notice: %j", (notice) => {
+  const error = Object.assign(providerError({ kind: "forbidden", retryable: false }, null), {
+    notice,
+  });
+  expect(isProviderError(error)).toBe(false);
+});
 
 it("reads the technical line as one sentence and drops empty specifics", () => {
   expect(formatFailureLine({ head: "HTTP 403" })).toBe("HTTP 403");
@@ -219,4 +217,88 @@ it("carries the server's retry moment into the error shown for recovery", () => 
     retryAfterMs: 30_000,
     retryAt,
   });
+});
+
+it("supports custom English redaction masks across stderr and diagnostics", () => {
+  const stderr =
+    "https://user:pass@judge.test/?token=secret12345678901234\nAuthorization: Bearer topsecret\nSID=abc token=PLUS token=0123456789abcdef";
+  const redactedStderr = redactStderrSecrets(stderr, "[redacted]");
+  expect(redactedStderr).toBe(
+    "https://[redacted]@judge.test/?token=[redacted]\nAuthorization: [redacted]\nSID=[redacted] token=PLUS token=[redacted]",
+  );
+  expect(
+    redactDiagnosticSecrets(
+      "Incorrect username or password: HTTP 403; Cookie: [redacted]; code=[redacted]",
+      "[redacted]",
+    ),
+  ).toBe("Incorrect username or password: HTTP 403");
+  expect(
+    redactDiagnosticSecrets(
+      "offline (Cookie: [redacted] · Authorization: [redacted]) on https://judge.example/",
+      "[redacted]",
+    ),
+  ).toBe("offline (Cookie: [redacted] · Authorization: [redacted]) on https://judge.example/");
+  expect(
+    redactDiagnosticSecrets("header Cookie: [redacted]; PHPSESSID=fixture-private", "[redacted]"),
+  ).toBe("header Cookie: [redacted]");
+  expect(redactDiagnosticSecrets("header Cookie: [скрыто]; PHPSESSID=fixture-private")).toBe(
+    "header Cookie: [скрыто]",
+  );
+  expect(redactStderrSecrets("Cookie: [redacted]; PHPSESSID=fixture-private", "[redacted]")).toBe(
+    "Cookie: [redacted]",
+  );
+  expect(redactStderrSecrets("Cookie: [скрыто]; PHPSESSID=fixture-private")).toBe(
+    "Cookie: [скрыто]",
+  );
+});
+
+it("strips untrusted extra properties when redacting asset notices for UI", () => {
+  const maliciousIssue = Object.assign(
+    { key: "assetFetch" as const },
+    {
+      secret: "fixture-private",
+      status: 0,
+    },
+  );
+  const maliciousNotice = Object.assign(
+    { key: "asset" as const, file: "pyodide.wasm", issue: maliciousIssue },
+    { extraSecret: "fixture-private" },
+  );
+  const error = providerError({ kind: "offline", retryable: true }, null, {
+    notice: maliciousNotice,
+  });
+  const safe = providerFailureForUi(error, "fixture-private");
+  expect(safe.notice).toEqual({
+    key: "asset",
+    file: "pyodide.wasm",
+    issue: { key: "assetFetch" },
+  });
+  expect(JSON.stringify(safe)).not.toContain("fixture-private");
+});
+
+it("validates string, host, and asset provider notices", () => {
+  expect(isProviderNotice("loginDenied")).toBe(true);
+  expect(isProviderNotice("notARealNoticeKey")).toBe(false);
+  expect(isProviderNotice({ key: "allowHost", host: "judge.example" })).toBe(true);
+  expect(isProviderNotice({ key: "allowHost", host: 123 })).toBe(false);
+  expect(
+    isProviderNotice({
+      key: "asset",
+      file: "pyodide.wasm",
+      issue: { key: "assetHttp", status: 500 },
+    }),
+  ).toBe(true);
+  expect(
+    isProviderNotice({
+      key: "asset",
+      file: "manifest.json",
+      issue: { key: "assetMissing", files: "a.wasm" },
+    }),
+  ).toBe(true);
+  expect(
+    isProviderNotice({ key: "asset", file: "pyodide.wasm", issue: { key: "assetHttp" } }),
+  ).toBe(false);
+  expect(
+    isProviderNotice({ key: "asset", file: "pyodide.wasm", issue: { key: "unknownAssetIssue" } }),
+  ).toBe(false);
 });

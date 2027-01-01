@@ -77,7 +77,7 @@ const catalogStatusRetry = (querySignal: AbortSignal, checkAccount: () => void) 
       if (!hasRemaining()) {
         throw providerError({ kind: "protocol", retryable: false }, undefined, {
           reason: "CATALOG_STATUS_ATTEMPT_LIMIT",
-          userMessage: "Исчерпан лимит попыток чтения статуса контеста.",
+          notice: "statusLimit",
         });
       }
       attempts += 1;

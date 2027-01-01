@@ -642,7 +642,7 @@ describe("createContestApp", () => {
     const logoutError = providerError(
       { kind: "offline", retryable: true },
       { cookie: "SECRET_LOGOUT_CAUSE_456" },
-      { httpStatus: 502, userMessage: "Текст только для участника" },
+      { httpStatus: 502, notice: "accountInvalid" },
     );
     const app = createContestApp({
       provider: createMockProvider(),

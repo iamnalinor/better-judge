@@ -175,7 +175,7 @@ describe("public provider retry policy", () => {
       providerError({ kind: "timeout", retryable: true }, "timeout", {
         code: "before_send_timeout",
         timeoutMs: 20,
-        userMessage: "Браузер не успел подготовить запрос. Запрос не отправлен.",
+        notice: { key: "prepareHost", host: "judge.example" },
         uiDiagnostic:
           "Timeout after 20 ms while installing the connection rule, before sending the request",
       }),
@@ -186,7 +186,7 @@ describe("public provider retry policy", () => {
       kind: "timeout",
       code: "before_send_timeout",
       timeoutMs: 20,
-      userMessage: "Браузер не успел подготовить запрос. Запрос не отправлен.",
+      notice: { key: "prepareHost", host: "judge.example" },
     });
     expect(send).toHaveBeenCalledTimes(1);
   });

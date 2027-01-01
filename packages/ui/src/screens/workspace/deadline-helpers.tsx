@@ -2,9 +2,15 @@ import type { JSX } from "react";
 
 import type { DeadlineNote, ProblemId } from "@better-judge/contract";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Clock } from "../../kit/primitives/icons.tsx";
-import { formatDeadlineDate, formatElapsedAgo, formatTimeLeft } from "../parts/format.ts";
+import {
+  formatDeadlineDate,
+  formatDeadlineNote,
+  formatElapsedAgo,
+  formatTimeLeft,
+} from "../parts/format.ts";
 import { useNow } from "../parts/use-now.ts";
 
 /** Filters contest-wide and problem-specific notes and sorts chronologically by timestamp. */
@@ -23,7 +29,7 @@ The standard deadline uses the prototype tooltip. Custom titles keep provider wo
 export const formatBlockingDeadlineNotice = (
   notes: readonly DeadlineNote[],
   problemId: ProblemId,
-  nowMs: number,
+  { nowMs, m }: { readonly nowMs: number; readonly m: Messages },
 ): null | string => {
   const passedBlocking = sortDeadlinesForProblem(notes, problemId).filter(
     (note) => note.blocksSubmission === true && note.at <= nowMs,
@@ -32,11 +38,11 @@ export const formatBlockingDeadlineNotice = (
   if (latest === undefined) {
     return null;
   }
-  const elapsed = formatElapsedAgo(latest.at, nowMs);
-  const moment = nowMs - latest.at < 86_400_000 ? elapsed : formatDeadlineDate(latest, "long");
-  return latest.title === "Дедлайн"
-    ? `Дедлайн был ${moment}`
-    : `${latest.title} · ${formatDeadlineDate(latest, "short")} (${elapsed})`;
+  const elapsed = formatElapsedAgo(latest.at, nowMs, m);
+  const moment = nowMs - latest.at < 86_400_000 ? elapsed : formatDeadlineDate(latest, "long", m);
+  return latest.title === undefined
+    ? m.wasDue(moment)
+    : `${latest.title} · ${formatDeadlineDate(latest, "short", m)} (${elapsed})`;
 };
 
 export type DeadlineStripProps = {
@@ -55,6 +61,7 @@ const DeadlineStripBadges = ({
   readonly nowMs: number;
   readonly sorted: readonly DeadlineNote[];
 }): JSX.Element => {
+  const m = useMessages();
   const hasImminentDeadline =
     clockOffsetMs !== undefined &&
     sorted.some((item) => item.at > nowMs && item.at - nowMs < 86_400_000);
@@ -65,21 +72,22 @@ const DeadlineStripBadges = ({
       {sorted.map((item, idx) => {
         const isPast = item.at <= effectiveNow;
         const timing = isPast
-          ? formatElapsedAgo(item.at, effectiveNow)
-          : formatTimeLeft(item.at, effectiveNow);
+          ? formatElapsedAgo(item.at, effectiveNow, m)
+          : formatTimeLeft(item.at, effectiveNow, m);
         const badge = (
           <span
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-caption ${isPast ? "border-rule bg-wash2 text-muted" : "border-rule2 bg-card text-ink"}`}
           >
             <Clock size={12} />
-            <span className="font-semibold">{item.title}</span>
-            <span className="text-muted">· {formatDeadlineDate(item, "short")}</span>
+            <span className="font-semibold">{item.title ?? m.deadline}</span>
+            <span className="text-muted">· {formatDeadlineDate(item, "short", m)}</span>
             <span className="text-faint tabular-nums">({timing})</span>
           </span>
         );
-        const key = `${item.at}-${item.title}-${idx}`;
-        return item.note !== undefined && item.note.length > 0 ? (
-          <Tip key={key} label={item.note}>
+        const key = `${item.at}-${item.title ?? ""}-${idx}`;
+        const detail = formatDeadlineNote(item, m);
+        return detail !== undefined && detail.length > 0 ? (
+          <Tip key={key} label={detail}>
             {badge}
           </Tip>
         ) : (
@@ -98,7 +106,7 @@ export const DeadlineStrip = ({
   problemId,
 }: DeadlineStripProps): JSX.Element | null => {
   const sorted = sortDeadlinesForProblem(notes, problemId);
-  if (sorted.length === 1 && sorted[0]?.title === "Дедлайн" && sorted[0].problemId === undefined) {
+  if (sorted.length === 1 && sorted[0]?.title === undefined && sorted[0]?.problemId === undefined) {
     return null;
   }
   if (sorted.length === 0) {

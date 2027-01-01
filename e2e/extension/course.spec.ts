@@ -11,9 +11,6 @@ import {
   student,
 } from "./course-site";
 
-const browserZone = async (app: Page): Promise<string> =>
-  await app.evaluate(() => new Intl.DateTimeFormat().resolvedOptions().timeZone);
-
 const visibleDeadline = (app: Page) =>
   app.locator("header span[title^='Дедлайн']").filter({ visible: true });
 
@@ -33,7 +30,7 @@ for (const name of DEADLINE_STATES) {
     try {
       const app = await context.newPage();
       await openCourse(app, extensionUrl, site.origin);
-      const label = deadlineLabel(name, await browserZone(app));
+      const label = deadlineLabel(name);
       const header = app.locator("[data-site-header]");
       await expect(header).toContainText(isUp ? "ДЗ 2. Массивы и строки" : full.name);
       if (name === "no-deadline") {
@@ -87,9 +84,7 @@ test("shows the group results and asks for the old ones again", async ({
     const failure = app.getByRole("alert").filter({ hasText: "hse-group" });
     await expect(failure.first()).toContainText("503");
     // The known data stays while the course site is down.
-    await expect(visibleDeadline(app)).toHaveText(
-      deadlineLabel("more-than-a-day", await browserZone(app)) ?? "",
-    );
+    await expect(visibleDeadline(app)).toHaveText(deadlineLabel("more-than-a-day") ?? "");
     await expect(table).toContainText("Примеров Х. Я.");
 
     site.show({ ...DEADLINES["less-than-a-day"], newcomer: "Новиков Н. Н." });
@@ -215,7 +210,7 @@ test("restores a stale penalty deadline after reloading during a course outage",
   try {
     const app = await context.newPage();
     await openCourse(app, extensionUrl, site.origin);
-    const label = deadlineLabel("penalty-075", await browserZone(app)) ?? "";
+    const label = deadlineLabel("penalty-075") ?? "";
     await expect(visibleDeadline(app)).toHaveText(label);
     const info = app.getByRole("button", { name: "Почему дедлайн не подтверждён" });
     await expect(info).toHaveCount(0);

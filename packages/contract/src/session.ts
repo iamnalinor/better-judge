@@ -83,16 +83,14 @@ export type DeadlineNote = {
   readonly at: number;
   /** A missing ID makes this a contest-wide deadline. */
   readonly problemId?: ProblemId;
-  /** Short nominative label in the UI language, displayed without inflection. */
-  readonly title: string;
-  /** Provider wording that explains the consequence for the participant. */
+  /** Custom, provider-authored text. Omit it for a standard deadline. */
+  readonly title?: string;
   readonly note?: string;
-  /** Site-specific absolute date for deadline labels and catalog tables. */
-  readonly formatDate?: (style: "full" | "long" | "short") => string;
-  /** Ready-to-render header text supplied by a site adapter; keeps `at` for the catalog. */
   readonly headerLabel?: string;
-  /** Dynamic header formatter for time-dependent stages (for example penalty tiers); overrides `headerLabel`. */
-  readonly formatHeaderLabel?: (nowMs: number) => string | undefined;
+  /** A scoring rule supplied by the adapter. The UI only formats the returned tier. */
+  readonly lateSubmission?: (
+    nowMs: number,
+  ) => undefined | { readonly factor: number; readonly until?: number };
   /** After this moment submissions close, so the UI can explain a disabled submit action. */
   readonly blocksSubmission?: boolean;
 };

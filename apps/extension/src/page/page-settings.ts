@@ -1,5 +1,7 @@
 import { browser } from "@wxt-dev/browser";
 
+import { isLocale } from "@better-judge/app-shell";
+
 import { backgroundReply } from "../background-reply.ts";
 import { isRecord, type PageSettings } from "../domain/messages.ts";
 import { reportStartupError } from "../startup-error.ts";
@@ -8,7 +10,11 @@ const parsePageSettings = (value: unknown): PageSettings | undefined =>
   isRecord(value) &&
   typeof value["isAutoOpen"] === "boolean" &&
   typeof value["isBannerHidden"] === "boolean"
-    ? { isAutoOpen: value["isAutoOpen"], isBannerHidden: value["isBannerHidden"] }
+    ? {
+        locale: isLocale(value["locale"]) ? value["locale"] : "en",
+        isAutoOpen: value["isAutoOpen"],
+        isBannerHidden: value["isBannerHidden"],
+      }
     : undefined;
 
 /** Reads only the page-level flags from the background so storage.local stays off content scripts. */

@@ -8,6 +8,7 @@ import type {
   RunSummary,
 } from "@better-judge/contract";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { FadingText } from "../../kit/display/fading-text.tsx";
 import { isTransitionalVerdict, verdictInfo, VerdictText } from "../../kit/display/verdict.tsx";
 import { Empty } from "../../kit/feedback/empty.tsx";
@@ -31,38 +32,44 @@ export type SubmissionsPanelProps = {
 
 const SUBMISSION_COLUMNS = "grid grid-cols-[5.75rem_minmax(0,1fr)_auto] gap-2 px-5";
 
-const SubmissionsListHeader = (): JSX.Element => (
-  <div
-    className={`${SUBMISSION_COLUMNS} border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] py-2.5 text-footnote font-semibold text-muted`}
-  >
-    <span>№</span>
-    <span>Вердикт</span>
-    <span className="text-right">Отправлена</span>
-  </div>
-);
+const SubmissionsListHeader = (): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div
+      className={`${SUBMISSION_COLUMNS} border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] py-2.5 text-footnote font-semibold text-muted`}
+    >
+      <span>{m.numberSign}</span>
+      <span>{m.verdict}</span>
+      <span className="text-right">{m.sentAt}</span>
+    </div>
+  );
+};
 
-export const SubmissionsPanelSkeleton = (): JSX.Element => (
-  <div
-    aria-busy="true"
-    aria-label="Загрузка посылок"
-    className="min-h-0 flex-1 overflow-hidden"
-    role="status"
-  >
-    <SubmissionsListHeader />
-    {["w-24", "w-20", "w-28"].map((width) => (
-      <div
-        className={`${SUBMISSION_COLUMNS} items-center border-b border-rule py-3 text-subhead`}
-        key={width}
-      >
-        <span className="flex h-lh items-center">
-          <SkeletonBar className="h-3.5 w-7" />
-        </span>
-        <SkeletonBar className={`h-3.5 max-w-full ${width}`} />
-        <SkeletonBar className="h-3.5 w-20" />
-      </div>
-    ))}
-  </div>
-);
+export const SubmissionsPanelSkeleton = (): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div
+      aria-busy="true"
+      aria-label={m.loadingSubmissions}
+      className="min-h-0 flex-1 overflow-hidden"
+      role="status"
+    >
+      <SubmissionsListHeader />
+      {["w-24", "w-20", "w-28"].map((width) => (
+        <div
+          className={`${SUBMISSION_COLUMNS} items-center border-b border-rule py-3 text-subhead`}
+          key={width}
+        >
+          <span className="flex h-lh items-center">
+            <SkeletonBar className="h-3.5 w-7" />
+          </span>
+          <SkeletonBar className={`h-3.5 max-w-full ${width}`} />
+          <SkeletonBar className="h-3.5 w-20" />
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const RunRowButton = ({
   onSelect,
@@ -71,9 +78,10 @@ const RunRowButton = ({
   readonly run: RunSummary;
   readonly onSelect: (id: RunId) => void;
 }): JSX.Element => {
+  const m = useMessages();
   const isTransitional = isTransitionalVerdict(run.verdict);
-  const meta = verdictInfo(run.verdict);
-  const detail = verdictDetailText(run);
+  const meta = verdictInfo(run.verdict, m);
+  const detail = verdictDetailText(run, m);
 
   return (
     <button
@@ -87,19 +95,19 @@ const RunRowButton = ({
       {isTransitional ? (
         <span className="flex min-w-0 items-center gap-2 text-muted">
           <Spinner size={13} />
-          <FadingText className="min-w-0">{meta.ru}</FadingText>
+          <FadingText className="min-w-0">{meta.label}</FadingText>
         </span>
       ) : (
-        <FadingText className="min-w-0" title={verdictTooltip(run)}>
+        <FadingText className="min-w-0" title={verdictTooltip(run, m)}>
           <VerdictText variant="plain" verdict={run.verdict}>
-            {meta.en}
+            {meta.label}
           </VerdictText>
           {detail !== null && <span className="text-ink"> · {detail}</span>}
         </FadingText>
       )}
       <span className="min-w-0 text-right text-muted">
-        <FadingText className="min-w-0" title={formatFullDate(run.submittedAt)}>
-          {formatShortDate(run.submittedAt)}
+        <FadingText className="min-w-0" title={formatFullDate(run.submittedAt, m)}>
+          {formatShortDate(run.submittedAt, m)}
         </FadingText>
       </span>
     </button>
@@ -113,8 +121,9 @@ const SubmissionsList = ({
   readonly ordered: readonly RunSummary[];
   readonly onSelectRun: (id: RunId) => void;
 }): JSX.Element => {
+  const m = useMessages();
   if (ordered.length === 0) {
-    return <Empty compact title="Посылок пока нет" />;
+    return <Empty compact title={m.noSubmissionsYet} />;
   }
   return (
     <>
@@ -134,38 +143,41 @@ const SubmissionsFooter = ({
   readonly olderRun?: RunSummary;
   readonly newerRun?: RunSummary;
   readonly onSelectRun: (id: RunId) => void;
-}): JSX.Element => (
-  <div className="flex min-h-9 flex-none items-center justify-center gap-x-5 border-t border-rule px-5 py-1.5 text-caption text-faint">
-    <button
-      className="bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint not-disabled:hover:bg-wash enabled:hover:text-ink disabled:opacity-35"
-      disabled={olderRun === undefined}
-      onClick={() => {
-        if (olderRun !== undefined) {
-          onSelectRun(olderRun.id);
-        }
-      }}
-      title={olderRun === undefined ? "Предыдущей посылки нет" : `Посылка ${olderRun.id}`}
-      type="button"
-    >
-      <Kbd keys={["←"]} />
-      <span>Предыдущая</span>
-    </button>
-    <button
-      className="bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint not-disabled:hover:bg-wash enabled:hover:text-ink disabled:opacity-35"
-      disabled={newerRun === undefined}
-      onClick={() => {
-        if (newerRun !== undefined) {
-          onSelectRun(newerRun.id);
-        }
-      }}
-      title={newerRun === undefined ? "Следующей посылки нет" : `Посылка ${newerRun.id}`}
-      type="button"
-    >
-      <span>Следующая</span>
-      <Kbd keys={["→"]} />
-    </button>
-  </div>
-);
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div className="flex min-h-9 flex-none items-center justify-center gap-x-5 border-t border-rule px-5 py-1.5 text-caption text-faint">
+      <button
+        className="bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint not-disabled:hover:bg-wash enabled:hover:text-ink disabled:opacity-35"
+        disabled={olderRun === undefined}
+        onClick={() => {
+          if (olderRun !== undefined) {
+            onSelectRun(olderRun.id);
+          }
+        }}
+        title={olderRun === undefined ? m.noPrevious : m.submissionId(olderRun.id)}
+        type="button"
+      >
+        <Kbd keys={["←"]} />
+        <span>{m.previous}</span>
+      </button>
+      <button
+        className="bj-press inline-flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-caption text-faint not-disabled:hover:bg-wash enabled:hover:text-ink disabled:opacity-35"
+        disabled={newerRun === undefined}
+        onClick={() => {
+          if (newerRun !== undefined) {
+            onSelectRun(newerRun.id);
+          }
+        }}
+        title={newerRun === undefined ? m.noNext : m.submissionId(newerRun.id)}
+        type="button"
+      >
+        <span>{m.next}</span>
+        <Kbd keys={["→"]} />
+      </button>
+    </div>
+  );
+};
 
 const findPanelNeighbours = (
   ordered: readonly RunSummary[],

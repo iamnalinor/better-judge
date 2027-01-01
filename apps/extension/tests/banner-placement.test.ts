@@ -25,7 +25,7 @@ test("a hidden password form before the real login does not hide an overlap", ()
     return this.tagName === "BETTER-JUDGE-BANNER" ? new DOMRect(10, 10, 200, 40) : new DOMRect();
   });
 
-  const banner = showBanner(document, sessionStorage, vi.fn());
+  const banner = showBanner(document, sessionStorage, { onOpen: vi.fn(), locale: "ru" });
   try {
     expect(document.querySelector<HTMLElement>("better-judge-banner")?.style.position).toBe(
       "absolute",

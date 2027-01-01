@@ -17,7 +17,7 @@ type StandingsPins = {
 };
 
 const hasSamePosition = (a: null | Pin, b: Pin): boolean =>
-  a !== null && a.top === b.top && a.left === b.left && a.width === b.width;
+  a?.top === b.top && a.left === b.left && a.width === b.width;
 
 const siteHeader = (): HTMLElement | null => document.querySelector("[data-site-header]");
 

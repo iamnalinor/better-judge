@@ -11,12 +11,13 @@ import {
 } from "@better-judge/contract";
 
 import { client } from "../src/client/ejudge-client.ts";
-import { unwrap } from "../src/client/envelope.ts";
+import { checkLoginPage, unwrap } from "../src/client/envelope.ts";
 import { decodeContest } from "../src/decode/contest.ts";
 import { decodeProblem } from "../src/decode/problem.ts";
 import { decodeRun } from "../src/decode/run-details.ts";
 import { decodeRuns } from "../src/decode/runs.ts";
 import { decodeMessages } from "../src/decode/submission.ts";
+import { verdict } from "../src/decode/verdict.ts";
 import { createEjudgeProvider, reconcileSubmit } from "../src/index.ts";
 import { submissions } from "../src/session/submissions.ts";
 import { disabledClars, disabledStandings } from "./legacy-fixtures.ts";
@@ -40,13 +41,13 @@ describe("participant replies", () => {
     ).toThrow(`${kind} (${symbol})`);
   });
   it.each([
-    [{ num: 25 }, "Контест уже завершён"],
-    [{ symbol: "ERR_CONTEST_NOT_STARTED" }, "Контест ещё не начался"],
-    [{ num: 19 }, "Пользователь с таким логином не найден"],
-    [{ symbol: "ERR_INV_USER_LOGIN" }, "Некорректный логин"],
+    [{ num: 25 }, "alreadyEnded"],
+    [{ symbol: "ERR_CONTEST_NOT_STARTED" }, "notStartedYet"],
+    [{ num: 19 }, "noUser"],
+    [{ symbol: "ERR_INV_USER_LOGIN" }, "invalidLogin"],
   ])("exposes a precise reason for %j", (failure, reason) => {
     expect(() => unwrap(JSON.stringify({ ok: false, error: failure }), "login-json")).toThrow(
-      expect.objectContaining({ userMessage: reason }),
+      expect.objectContaining({ notice: reason }),
     );
   });
   it("keeps a safe numeric diagnostic for unfamiliar eJudge errors", () => {
@@ -103,7 +104,7 @@ describe("participant replies", () => {
     await expect(api.submit({ ...input, source })).rejects.toMatchObject({
       kind: "forbidden",
       message: "forbidden (ERR_RUN_QUOTA_EXCEEDED)",
-      userMessage: "Квота на посылки исчерпана",
+      notice: "quota",
       uiDiagnostic: "Max total size 1024 bytes",
     });
     await expect(api.submit({ ...input, source })).rejects.toMatchObject({
@@ -154,7 +155,7 @@ describe("participant replies", () => {
       ).rejects.toMatchObject({
         kind: "forbidden",
         retryable: false,
-        userMessage: "Смените пароль на сайте eJudge, затем вернитесь в Better Judge.",
+        notice: "changePassword",
       });
       expect(logger.debug).not.toHaveBeenCalled();
       expect(
@@ -237,6 +238,7 @@ describe("participant replies", () => {
   );
   it.each([
     ["<title>Invalid contest</title>", "no"],
+    ["<title>Ошибка: Неверный турнир</title>", "no"],
     ['<a href="?contest_id=1">One</a>', "yes"],
     ["<p>Welcome</p>", "unknown"],
   ])("probes only the anonymous entry page", async (html, value) => {
@@ -310,9 +312,7 @@ describe("participant replies", () => {
       },
       [],
     );
-    expect(r.notes).toEqual([
-      { at: 500_000, problemId: "1", title: "Дедлайн", blocksSubmission: true },
-    ]);
+    expect(r.notes).toEqual([{ at: 500_000, problemId: "1", blocksSubmission: true }]);
   });
   it("preserves unfamiliar verdicts and resources while dropping virtual records", () => {
     const runs = [11, 20, 21, 22, 44, 95, 99].map((status) => ({
@@ -507,7 +507,7 @@ describe("submission transport", () => {
       );
       await expect(submit()).rejects.toMatchObject({
         kind: "notFound",
-        userMessage: "Неверный идентификатор задачи",
+        notice: "invalidProblem",
       });
       const result = { run_id: 5 };
       send.mockResolvedValueOnce(Response.json({ ok: true, action, result }, { status }));
@@ -550,7 +550,7 @@ describe("submission transport", () => {
     if (!isProviderError(error)) {
       throw new Error("Missing provider error");
     }
-    expect(error.userMessage).toBe("Сервер не принял логин или пароль");
+    expect(error.notice).toBe("loginDenied");
     expect(error.message).toBe("invalidCredentials (ERR_PERMISSION_DENIED)");
     const values = [
       error.message,
@@ -593,4 +593,37 @@ it("keeps the most recent probe evidence for an endpoint", async () => {
   pending.resolve(new Response("<title>Invalid contest</title>"));
   expect((await slow).contestList).toBe("yes");
   expect(provider.profile(instance).contestList).toBe("yes");
+});
+
+it("maps eJudge security and style violations by numeric status independently of their abbreviations", () => {
+  expect(verdict(13)).toEqual({ kind: "SV" });
+  expect(verdict(14)).toEqual({ kind: "ST" });
+});
+it.each([
+  "Error: Invalid session",
+  "Ошибка: Неверный идентификатор сессии.",
+  "Ошибка: Неверная сессия",
+  "Ошибка: Недействительный сеанс",
+])("recognizes %s on a legacy login page", (title) => {
+  expect(() => {
+    checkLoginPage(`<html><title>${title}</title></html>`);
+  }).toThrow(expect.objectContaining({ kind: "sessionExpired" }));
+});
+
+it("detects Russian invalid-contest body text even with a generic title, while preferring contest links", async () => {
+  const send = vi
+    .fn<Transport["send"]>()
+    .mockResolvedValueOnce(
+      new Response("<html><title>eJudge</title><body><p>Ошибка: Неверный турнир</p></body></html>"),
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        '<html><title>Invalid contest</title><body><a href="?contest_id=5">Invalid contest</a></body></html>',
+      ),
+    );
+  const provider = createEjudgeProvider({ transport: { kind: "fetch", send } });
+  expect((await provider.probe(instance)).contestList).toBe("no");
+  expect((await provider.probe({ ...instance, entryPath: "/other/new-client" })).contestList).toBe(
+    "yes",
+  );
 });

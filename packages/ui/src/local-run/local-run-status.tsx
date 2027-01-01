@@ -2,16 +2,16 @@ import { type JSX, useEffect, useState } from "react";
 
 import type { RunProgress } from "@better-judge/contract";
 
-import type { LocalRunState } from "./use-local-run.ts";
-
+import { type Messages, useMessages } from "../i18n/messages.ts";
 import { ErrorPanel } from "../kit/feedback/error-panel.tsx";
 import { LocalRunResult } from "./local-run-result.tsx";
+import { formatRunError, type LocalRunState } from "./use-local-run.ts";
 
 /** A quick compilation keeps the run's label; one that lasts this long gets its own. */
 const COMPILE_LABEL_DELAY_MS = 600;
 
-const formatMegabytes = (bytes: number): string =>
-  `${(bytes / 1024 / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} МБ`;
+const formatMegabytes = (m: Messages, bytes: number): string =>
+  m.megabytes(m.number(bytes / 1024 / 1024, 1));
 
 const useIsLongCompile = (progress: RunProgress | undefined): boolean => {
   const isCompiling = progress?.phase === "compile";
@@ -31,34 +31,42 @@ const useIsLongCompile = (progress: RunProgress | undefined): boolean => {
   return isCompiling && isLong;
 };
 
-const progressLabel = (progress: RunProgress | undefined, isLongCompile: boolean): string => {
+const progressLabel = (
+  m: Messages,
+  progress: RunProgress | undefined,
+  isLongCompile: boolean,
+): string => {
   switch (progress?.phase) {
     case "download": {
       return progress.loadedBytes > 0
-        ? `Загрузка среды запуска: ${formatMegabytes(progress.loadedBytes)}`
-        : "Загрузка среды запуска";
+        ? m.runtimeProgress(formatMegabytes(m, progress.loadedBytes))
+        : m.loadingRuntime;
     }
     case "start": {
-      return "Подготовка среды запуска";
+      return m.startingRuntime;
     }
     case "test": {
-      return `Тест ${String(progress.index)} из ${String(progress.total)}`;
+      return m.testOf(progress.index, progress.total);
     }
     case "compile":
     case undefined: {
-      return isLongCompile ? "Компиляция" : "Запуск";
+      return isLongCompile ? m.compiling : m.running;
     }
   }
 };
 
 /** What a screen reader announces: the phase only, not every megabyte or test of it. */
-const phaseAnnouncement = (progress: RunProgress | undefined, label: string): string => {
+const phaseAnnouncement = (
+  m: Messages,
+  progress: RunProgress | undefined,
+  label: string,
+): string => {
   switch (progress?.phase) {
     case "download": {
-      return "Загрузка среды запуска";
+      return m.loadingRuntime;
     }
     case "test": {
-      return `Проверка на ${String(progress.total)} ${testsLocative(progress.total)}`;
+      return m.testCount(progress.total);
     }
     case "compile":
     case "start":
@@ -68,27 +76,24 @@ const phaseAnnouncement = (progress: RunProgress | undefined, label: string): st
   }
 };
 
-/** «на 1 тесте», «на 21 тесте», «на 11 тестах». */
-const testsLocative = (count: number): string =>
-  count % 10 === 1 && count % 100 !== 11 ? "тесте" : "тестах";
-
 const WorkspaceRunProgress = ({
   progress,
 }: {
   readonly progress: RunProgress | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   const test = progress?.phase === "test" ? progress : undefined;
-  const label = progressLabel(progress, useIsLongCompile(progress));
+  const label = progressLabel(m, progress, useIsLongCompile(progress));
   return (
     <div className="m-auto flex w-full flex-col items-center gap-3">
       <span aria-hidden="true" className="bj-workspace-run-label">
         {label}
       </span>
       <span className="sr-only" role="status">
-        {phaseAnnouncement(progress, label)}
+        {phaseAnnouncement(m, progress, label)}
       </span>
       <progress
-        aria-label="Ход локального запуска"
+        aria-label={m.progress}
         className="sr-only"
         {...(test !== undefined && { max: test.total, value: test.index - 1 })}
       />
@@ -107,22 +112,25 @@ const WorkspaceRunProgress = ({
   );
 };
 
-export const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => (
-  <>
-    {state.running && <WorkspaceRunProgress progress={state.progress} />}
-    {state.cancelled && !state.running && state.error === null && state.report === null && (
-      <div className="text-footnote text-muted" role="status">
-        Локальный запуск отменён.
-      </div>
-    )}
-    {state.error !== null && (
-      <ErrorPanel compact summary={state.error} title="Ошибка локального запуска" />
-    )}
-    {state.report !== null && (
-      <LocalRunResult report={state.report} submittedTests={state.submittedTests} />
-    )}
-  </>
-);
+export const LocalRunStatus = ({ state }: { readonly state: LocalRunState }): JSX.Element => {
+  const m = useMessages();
+  return (
+    <>
+      {state.running && <WorkspaceRunProgress progress={state.progress} />}
+      {state.cancelled && !state.running && state.error === null && state.report === null && (
+        <div className="text-footnote text-muted" role="status">
+          {m.canceled}
+        </div>
+      )}
+      {state.error !== null && (
+        <ErrorPanel compact summary={formatRunError(state.error, m)} title={m.runFailed} />
+      )}
+      {state.report !== null && (
+        <LocalRunResult report={state.report} submittedTests={state.submittedTests} />
+      )}
+    </>
+  );
+};
 
 export const WorkspaceRunResult = ({
   canRun,
@@ -131,6 +139,7 @@ export const WorkspaceRunResult = ({
   readonly canRun: boolean;
   readonly state: LocalRunState;
 }): JSX.Element => {
+  const m = useMessages();
   if (state.running) {
     return <WorkspaceRunProgress progress={state.progress} />;
   }
@@ -138,13 +147,13 @@ export const WorkspaceRunResult = ({
     if (state.cancelled) {
       return (
         <p className="bj-workspace-run-label m-auto" role="status">
-          Запуск остановлен
+          {m.stopped}
         </p>
       );
     }
     return (
       <p className="m-auto text-center text-faint">
-        {canRun ? "Здесь появится результат" : "Локальный запуск недоступен."}
+        {canRun ? m.resultPlaceholder : m.localUnavailable}
       </p>
     );
   }

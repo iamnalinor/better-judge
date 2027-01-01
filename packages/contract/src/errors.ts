@@ -1,3 +1,5 @@
+import { isProviderNotice, type ProviderNotice, redactNotice } from "./notice.ts";
+
 const ERROR_KINDS = [
   "offline",
   "timeout",
@@ -30,7 +32,8 @@ type RequestDiagnostic = {
 
 /** UI actions use kind/retryable. Providers may supply trusted display copy separately from diagnostics. */
 export type ProviderError = Error & {
-  readonly userMessage?: string;
+  readonly notice?: ProviderNotice;
+  readonly diagnosticKey?: "invalidQuestionResponse";
   readonly uiDiagnostic?: string;
   readonly requestDiagnostic?: RequestDiagnostic;
   /** Short machine-readable error code supplied by the provider or runner (for example `asset_load`). */
@@ -82,7 +85,8 @@ export type FailureDetail = {
   readonly code?: string;
   readonly retryAfterMs?: number;
   readonly retryAt?: number;
-  readonly userMessage?: string;
+  readonly notice?: ProviderNotice;
+  readonly diagnosticKey?: "invalidQuestionResponse";
   readonly uiDiagnostic?: string;
   readonly requestDiagnostic?: RequestDiagnostic;
 };
@@ -101,6 +105,7 @@ const failureMessage = (kind: ProviderErrorKind, detail?: FailureDetail): string
 };
 
 const failureTimingAndCode = (detail: FailureDetail): FailureDetail => ({
+  ...(detail.diagnosticKey !== undefined && { diagnosticKey: detail.diagnosticKey }),
   ...(detail.httpStatus !== undefined && { httpStatus: detail.httpStatus }),
   ...(detail.timeoutMs !== undefined && { timeoutMs: detail.timeoutMs }),
   ...(detail.code !== undefined && { code: detail.code }),
@@ -109,7 +114,7 @@ const failureTimingAndCode = (detail: FailureDetail): FailureDetail => ({
 });
 
 const failureDiagnostics = (detail: FailureDetail): FailureDetail => ({
-  ...(detail.userMessage !== undefined && { userMessage: detail.userMessage }),
+  ...(detail.notice !== undefined && { notice: detail.notice }),
   ...(detail.requestDiagnostic !== undefined && { requestDiagnostic: detail.requestDiagnostic }),
   ...(detail.uiDiagnostic !== undefined && {
     uiDiagnostic: redactDiagnosticSecrets(detail.uiDiagnostic),
@@ -156,7 +161,7 @@ export const isProviderError = (error: unknown): error is ProviderError =>
   error instanceof Error &&
   "kind" in error &&
   isErrorKind(error.kind) &&
-  (!("userMessage" in error) || typeof error.userMessage === "string") &&
+  (!("notice" in error) || isProviderNotice(error.notice)) &&
   "cause" in error &&
   "retryable" in error &&
   typeof error.retryable === "boolean" &&
@@ -188,20 +193,20 @@ const STDERR_SECRET_VALUE = new RegExp(
   String.raw`(${STDERR_LABEL_START}(?:${CREDENTIAL_LABEL}|${TOKEN_KIND}[-_]token)["']?[ \t]*[=:][ \t]*)(?:${QUOTED_VALUE}|[^\s,;&"']+)`,
   "giu",
 );
-const HIDDEN = String.raw`\[скрыто\]`;
+const HIDDEN = String.raw`\[(?:скрыто|redacted)\]`;
 // eslint-disable-next-line security/detect-non-literal-regexp -- All fragments are fixed patterns defined above.
 const SECRET_HEADER = new RegExp(
-  String.raw`(${HEADER_NAME})(?:${HIDDEN}|${QUOTED_VALUE}|[^\r\n]*)`,
+  String.raw`(${HEADER_NAME})(?:${HIDDEN}(?=$|[\r\n)]|[ \t]*·|[ \t]+(?:on|by)[ \t])|${QUOTED_VALUE}|[^\r\n]*)`,
   "giu",
 );
 
 /** Replaces every credential of one kind with the placeholder, keeping its label. */
-const redactCredentials = (text: string, values: RegExp): string =>
+const redactCredentials = (text: string, values: RegExp, mask = "[скрыто]"): string =>
   text
-    .replaceAll(URL_CREDENTIALS, "$1[скрыто]@")
-    .replaceAll(SECRET_HEADER, "$1[скрыто]")
-    .replaceAll(/(\bbearer[ \t]+)[^\s,;"']+/giu, "$1[скрыто]")
-    .replaceAll(values, "$1[скрыто]");
+    .replaceAll(URL_CREDENTIALS, (_match, label: string) => `${label + mask}@`)
+    .replaceAll(SECRET_HEADER, (_match, label: string) => label + mask)
+    .replaceAll(/(\bbearer[ \t]+)[^\s,;"']+/giu, (_match, label: string) => label + mask)
+    .replaceAll(values, (_match, label: string) => label + mask);
 
 // A bare `token=` in program output is usually a lexer's word, as in `token=PLUS`. A long value is more
 // likely a credential; sixteen characters is above any token name and below any session id or signed token.
@@ -245,21 +250,25 @@ export const isSensitiveParamName = (rawName: string): boolean => {
 };
 
 /** Redacts credentials from text presented locally: a hidden one is taken out, ordinary details stay. */
-export const redactDiagnosticSecrets = (text: string): string =>
+export const redactDiagnosticSecrets = (text: string, mask = "[скрыто]"): string =>
   text
     .split("\n")
-    .map((line) => redactCredentials(line, SECRET_VALUE))
+    .map((line) => redactCredentials(line, SECRET_VALUE, mask))
     .map((line) => withoutHiddenCredentials(line))
     .filter((line) => !LINE_OF_HIDDEN_CREDENTIAL.test(line))
     .join("\n");
 
 /** A bare token label in program output can refer to a lexer token. */
-export const redactStderrSecrets = (text: string): string =>
-  redactCredentials(text, STDERR_SECRET_VALUE)
-    .replaceAll(LONG_BARE_TOKEN, "$1[скрыто]")
+export const redactStderrSecrets: (text: string, mask?: string) => string = (
+  text,
+  mask = "[скрыто]",
+) => {
+  return redactCredentials(text, STDERR_SECRET_VALUE, mask)
+    .replaceAll(LONG_BARE_TOKEN, (_match, label: string) => label + mask)
     .replaceAll(/\bhttps?:\/\/[^\s"'<>]+/giu, (url) =>
-      url.replaceAll(/([?&#]token=)[^&#]+/giu, "$1[скрыто]"),
+      url.replaceAll(/([?&#]token=)[^&#]+/giu, (_match, label: string) => label + mask),
     );
+};
 
 /** Reads a reported reason without serializing an arbitrary object or its cause. */
 export const diagnosticErrorText = (error: unknown): string | undefined => {
@@ -296,14 +305,13 @@ const recoveredFailureDetails = (
   error: ProviderError,
   redact: (text: string) => string,
 ): FailureDetail => {
-  const { kind, message, httpStatus, timeoutMs, userMessage, uiDiagnostic, requestDiagnostic } =
-    error;
+  const { kind, message, httpStatus, timeoutMs, notice, uiDiagnostic, requestDiagnostic } = error;
   const reason =
     httpStatus === undefined && timeoutMs === undefined ? extractReason(kind, message) : undefined;
   return {
     ...failureTimingAndCode(error),
     ...(reason !== undefined && { reason: redact(reason) }),
-    ...(userMessage !== undefined && { userMessage: redact(userMessage) }),
+    ...(notice !== undefined && { notice: redactNotice(notice, redact) }),
     ...(uiDiagnostic !== undefined && { uiDiagnostic: redact(uiDiagnostic) }),
     ...redactedRequest(requestDiagnostic, redact),
   };

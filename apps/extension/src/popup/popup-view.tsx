@@ -1,11 +1,13 @@
 import { browser } from "@wxt-dev/browser";
 import { useEffect, useState } from "react";
 
+import { LanguageSwitcher } from "@better-judge/app-shell";
 import { isInsecureUrl, safeDiagnostic } from "@better-judge/transport-ext";
-import { Button, ErrorPanel, Sliders } from "@better-judge/ui";
+import { Button, ErrorPanel, localizeDiagnostic, Sliders, useMessages } from "@better-judge/ui";
 
 import { backgroundReply } from "../background-reply.ts";
 import { Brand } from "../brand.tsx";
+import { useAppMessages } from "../messages.ts";
 import { BrowserOperations, useBrowserOperation } from "../permissions/browser-operations.tsx";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { findActivePage, type PopupPage } from "./active-contest.ts";
@@ -35,14 +37,11 @@ const PageScreen = ({ page, retry }: { readonly page: PopupPage; readonly retry:
     case "unknown": {
       return <UnknownPage initialAddress={page.url ?? ""} />;
     }
-    default: {
-      const exhaustive: never = page;
-      return exhaustive;
-    }
   }
 };
 
 const Search = ({ retry }: { readonly retry: () => void }) => {
+  const m = useAppMessages();
   const [page, setPage] = useState<PopupPage | string>();
   useEffect(() => {
     const controller = new AbortController();
@@ -64,12 +63,14 @@ const Search = ({ retry }: { readonly retry: () => void }) => {
     return <Checking />;
   }
   if (typeof page === "string") {
-    return <CheckFailure reason={page} retry={retry} title="Не удалось проверить страницу" />;
+    return <CheckFailure reason={page} retry={retry} title={m.pageCheckFailed} />;
   }
   return <PageScreen page={page} retry={retry} />;
 };
 
 const Popup = () => {
+  const m = useAppMessages();
+  const ui = useMessages();
   const run = useBrowserOperation();
   const [attempt, setAttempt] = useState(0);
   const [backgroundFailure, setBackgroundFailure] = useState<string>();
@@ -85,23 +86,30 @@ const Popup = () => {
     void readFailure();
   }, []);
   return (
-    <main className="flex min-h-44 w-80 flex-col gap-4 bg-paper p-4 text-ink">
+    <main className="flex min-h-48 w-80 flex-col gap-4 bg-paper p-4 text-ink">
       <header className="-mt-1 -mr-2 flex items-center justify-between">
         <Brand small />
-        <Button
-          aria-label="Настройки"
-          onClick={async () => {
-            await run("runtime.openOptionsPage", openSettings());
-          }}
-          size="icon"
-          title="Настройки"
-          variant="ghost"
-        >
-          <Sliders size={18} />
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <LanguageSwitcher />
+          <Button
+            aria-label={m.settings}
+            onClick={async () => {
+              await run("runtime.openOptionsPage", openSettings());
+            }}
+            size="icon"
+            title={m.settings}
+            variant="ghost"
+          >
+            <Sliders size={18} />
+          </Button>
+        </div>
       </header>
       {backgroundFailure !== undefined && (
-        <ErrorPanel compact summary={backgroundFailure} title="Ошибка расширения" />
+        <ErrorPanel
+          compact
+          summary={localizeDiagnostic(backgroundFailure, ui)}
+          title={m.extensionError}
+        />
       )}
       <div className="flex flex-1 flex-col gap-4" ref={focusPrimary}>
         <Search

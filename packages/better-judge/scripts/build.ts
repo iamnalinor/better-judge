@@ -23,7 +23,16 @@ const exportsBySubpath = Object.entries<string | { default: string; types: strin
 
 const copyWorkspaceOutput = (): void => {
   for (const name of bundledWorkspaces) {
-    cpSync(path.join(packageDir, "..", name, "dist"), path.join(dist, name), { recursive: true });
+    const source = path.join(packageDir, "..", name, "dist");
+    cpSync(source, path.join(dist, name), {
+      recursive: true,
+      // English is a separate workspace entry point. The standalone shell owns language selection.
+      filter: (file) =>
+        name !== "ui" ||
+        !/^(?:english|i18n\/en)(?:[./]|$)/u.test(
+          path.relative(source, file).split(path.sep).join("/"),
+        ),
+    });
   }
 };
 

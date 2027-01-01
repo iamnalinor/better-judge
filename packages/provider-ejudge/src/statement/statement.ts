@@ -1,24 +1,14 @@
-import { providerError, type SampleTest, type Statement } from "@better-judge/contract";
+import {
+  findInlineSamples,
+  providerError,
+  type SampleTest,
+  type Statement,
+} from "@better-judge/contract";
 
 import { checkLoginPage } from "../client/envelope.ts";
 import { domUnavailable, inertHtml } from "../client/inert-html.ts";
 import { mediaType, optional } from "../client/validation.ts";
 import { sanitizeHtml } from "../sanitize/sanitize-html.ts";
-
-function samples(html: string): SampleTest[] {
-  return [...inertHtml(html).querySelectorAll("h4")]
-    .filter((h) => /^(?:input|входные данные)$/iu.test(h.textContent.trim()))
-    .flatMap((h) => {
-      const input = h.nextElementSibling;
-      const label = input?.nextElementSibling;
-      const output = label?.nextElementSibling;
-      return input?.localName === "pre" &&
-        output?.localName === "pre" &&
-        /^(?:output|выходные данные)$/iu.test(label?.textContent.trim() ?? "")
-        ? { input: input.textContent, expected: output.textContent }
-        : [];
-    });
-}
 
 function xmlSamples(xml: string): SampleTest[] {
   if (typeof DOMParser === "undefined") {
@@ -53,8 +43,9 @@ function stripDuplicateHeading(
     return html;
   }
   const text = inertHtml(heading[3] ?? "").textContent;
-  const expected = `Problem ${problem.shortName}: ${problem.title}`;
-  return text.trim().replaceAll(/\s+/gu, " ") === expected.trim().replaceAll(/\s+/gu, " ")
+  const name = /^(?:Problem|Задача) (.+)$/iu.exec(text.trim().replaceAll(/\s+/gu, " "))?.[1];
+  const expected = `${problem.shortName}: ${problem.title}`;
+  return name === expected.trim().replaceAll(/\s+/gu, " ")
     ? (heading[1] ?? "") + html.slice(heading[0].length)
     : html;
 }
@@ -76,7 +67,9 @@ function decodeMarkupStatement(
   }
   const cleaned = stripDuplicateHeading(text, problem);
   const body = sanitizeHtml(cleaned, base);
-  const examples = isXmlStatement(text) ? xmlSamples(text) : samples(body);
+  const examples = isXmlStatement(text)
+    ? xmlSamples(text)
+    : findInlineSamples(inertHtml(body)).map(({ value }) => value);
   return { format: "html", body, ...(examples.length > 0 && { samples: examples }) };
 }
 

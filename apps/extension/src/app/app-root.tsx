@@ -9,6 +9,7 @@ import type { ParsedAppAddress } from "../domain/app-address.ts";
 import type { SiteParticipant } from "../domain/filled-login.ts";
 
 import { type JudgeAddress, judgeHost } from "../domain/judge-address.ts";
+import { useAppMessages } from "../messages.ts";
 import { HttpsRequired } from "../permissions/https-required.tsx";
 import { useHostAccess } from "../permissions/use-host-access.ts";
 import { isEmbedded } from "./embedding.ts";
@@ -21,6 +22,7 @@ const Notice = ({ children }: { readonly children: ReactNode }) => (
 );
 
 const ConnectedJudge = ({ address }: { readonly address: JudgeAddress }) => {
+  const m = useAppMessages();
   const access = useHostAccess(address.instance);
   if (access === "granted") {
     return <JudgeScreens address={address} />;
@@ -32,29 +34,26 @@ const ConnectedJudge = ({ address }: { readonly address: JudgeAddress }) => {
   if (typeof access === "object") {
     return (
       <Notice>
-        <ErrorPanel summary={access.failed} title={`Не удалось проверить доступ к ${host}`} />
+        <ErrorPanel summary={access.failed} title={m.accessCheckFailed(host)} />
       </Notice>
     );
   }
   return (
     <Notice>
-      <ErrorPanel
-        description="Открой контест на сайте eJudge и нажми на значок расширения."
-        title={`Нет доступа к ${host}`}
-      />
+      <ErrorPanel description={m.openOnJudge} title={m.noAccess(host)} />
     </Notice>
   );
 };
 
 /** The page around the frame is not trusted, so there is nothing to press here. */
-export const ForeignPage = () => (
-  <Notice>
-    <ErrorPanel
-      description="Открой страницу контеста и нажми на значок расширения."
-      title="Better Judge здесь не открывается"
-    />
-  </Notice>
-);
+export const ForeignPage = () => {
+  const m = useAppMessages();
+  return (
+    <Notice>
+      <ErrorPanel description={m.openAndClick} title={m.unavailableHere} />
+    </Notice>
+  );
+};
 
 const noLogin = () => undefined;
 
@@ -67,6 +66,7 @@ export const AppRoot = ({
   readonly siteParticipant?: SiteParticipant;
   readonly takeLogin?: () => Credentials | undefined;
 }) => {
+  const m = useAppMessages();
   if (parsed.kind === "ok") {
     if (isInsecureUrl(new URL(parsed.address.instance.origin))) {
       return (
@@ -88,8 +88,8 @@ export const AppRoot = ({
   return (
     <Notice>
       <ErrorPanel
-        description="Открой контест на сайте eJudge и нажми на значок расширения."
-        title={parsed.parameter === "server" ? "Неверный адрес сервера" : "Неверный номер контеста"}
+        description={m.openOnJudge}
+        title={parsed.parameter === "server" ? m.invalidServer : m.invalidContest}
       />
     </Notice>
   );

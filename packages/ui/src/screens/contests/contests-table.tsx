@@ -6,6 +6,7 @@ import type { ContestPreview } from "./use-account-previews.ts";
 
 import { useAccountUser, useRouterAdapter, useSession } from "../../app/contest-app-provider.tsx";
 import { preloadMonaco } from "../../editor/monaco-loader.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { CONTEST_ROW_COLS } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { CopyIcon } from "../parts/copy-icon.tsx";
@@ -48,7 +49,8 @@ const useContestRowData = (ref: ContestRef, preview: ContestPreview | undefined)
 };
 
 const ContestProgressError = ({ error }: { readonly error: unknown }): JSX.Element => {
-  const reason = formatInlineError(error);
+  const m = useMessages();
+  const reason = formatInlineError(error, { m });
   const errorRef = useRef<HTMLSpanElement>(null);
   return (
     <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2 px-3 text-footnote text-muted md:col-start-3 md:row-start-1">
@@ -56,7 +58,7 @@ const ContestProgressError = ({ error }: { readonly error: unknown }): JSX.Eleme
         {reason}
       </span>
       <span className="relative z-10 shrink-0">
-        <CopyIcon compact copySource={errorRef} text={reason} title="Скопировать ошибку" />
+        <CopyIcon compact copySource={errorRef} text={reason} title={m.copyError} />
       </span>
     </div>
   );
@@ -123,17 +125,20 @@ const ContestRow = ({
   );
 };
 
-const TableHeader = (): JSX.Element => (
-  <div
-    className={`${CONTEST_ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
-  >
-    <span className="px-3 py-2.5">№</span>
-    <span className="px-3 py-2.5">Контест</span>
-    <span className="px-3 py-2.5 md:col-start-3">Задачи</span>
-    <span className="px-3 py-2.5 text-right md:col-start-4 md:row-start-1">Результат</span>
-    <span className="px-3 py-2.5 text-right">Дедлайн</span>
-  </div>
-);
+const TableHeader = (): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div
+      className={`${CONTEST_ROW_COLS} hidden border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote font-semibold text-muted md:grid`}
+    >
+      <span className="px-3 py-2.5">{m.numberSign}</span>
+      <span className="px-3 py-2.5">{m.contest}</span>
+      <span className="px-3 py-2.5 md:col-start-3">{m.problems}</span>
+      <span className="px-3 py-2.5 text-right md:col-start-4 md:row-start-1">{m.result}</span>
+      <span className="px-3 py-2.5 text-right">{m.deadline}</span>
+    </div>
+  );
+};
 
 const resolveRowPreview = (
   rawPreview: ContestPreview | undefined,

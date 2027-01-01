@@ -1,7 +1,16 @@
+import { type AppMessages, useAppMessages } from "../messages.ts";
 /** A generic picture of a classic eJudge page. The logo, names and logins are made up. */
 import { PROBLEMS } from "./demo-problems.ts";
 
-const MENU = ["Инфо", "Итог", "Посылки", "Положение участников", "Сообщения", "Настройки", "Выйти"];
+const menu = (m: AppMessages) => [
+  m.info,
+  m.summary,
+  m.submissions,
+  m.standings,
+  m.messages,
+  m.settings,
+  m.signOut,
+];
 
 const Logo = () => (
   <svg viewBox="0 0 40 40">
@@ -13,67 +22,77 @@ const Logo = () => (
   </svg>
 );
 
-const Head = () => (
-  <>
-    <div className="wd-ej-head">
-      <span className="wd-ej-logo">
-        <Logo />
-      </span>
-      <div className="wd-ej-hr">
-        <div className="wd-ej-title">Иванов И. И. [Основы программирования]: Сдать решение</div>
-        <div className="wd-ej-menu">
-          {MENU.map((item) => (
-            <span key={item}>{item}</span>
-          ))}
-        </div>
-      </div>
-    </div>
-    <div className="wd-ej-status">14:25:03 / ТУРНИР ИДЁТ / приём решений</div>
-    <div className="wd-ej-probs">
-      {PROBLEMS.map(({ name, tone }) => (
-        <span data-tone={tone} key={name}>
-          {name}
+const Head = () => {
+  const m = useAppMessages();
+  return (
+    <>
+      <div className="wd-ej-head">
+        <span className="wd-ej-logo">
+          <Logo />
         </span>
-      ))}
-    </div>
-  </>
-);
-
-const SubmitForm = () => (
-  <>
-    <div className="wd-ej-sec">Отправить решение</div>
-    <div className="wd-ej-form">
-      <span>Язык:</span>
-      <span className="wd-ej-ctl">gcc - GNU C ▾</span>
-      <span>Файл:</span>
-      <span>
-        <span className="wd-ej-ctl">Выбрать файл</span> Файл не выбран
-      </span>
-      <span />
-      <span className="wd-ej-ctl">Отправить!</span>
-    </div>
-  </>
-);
-
-export const DemoJudge = () => (
-  <div aria-hidden="true" className="wd-old">
-    <div className="wd-ej">
-      <Head />
-      <div className="wd-ej-sec">Задача 01-1 — Сумма двух чисел</div>
-      <div className="wd-ej-body">
-        <div className="wd-ej-box">
-          Ограничение времени: 1 с<br />
-          Ограничение памяти: 64M
+        <div className="wd-ej-hr">
+          <div className="wd-ej-title">{m.demoHeading}</div>
+          <div className="wd-ej-menu">
+            {menu(m).map((item) => (
+              <span key={item}>{item}</span>
+            ))}
+          </div>
         </div>
-        <p>Даны два целых числа a и b. Выведите их сумму.</p>
-        <div className="wd-ej-box wd-ej-example">
-          <b>Входные данные</b>
-          <b>Выходные данные</b>
-          <span>2 3</span>
-          <span>5</span>
+      </div>
+      <div className="wd-ej-status">{m.demoClock}</div>
+      <div className="wd-ej-probs">
+        {PROBLEMS.map(({ name, tone }) => (
+          <span data-tone={tone} key={name}>
+            {name}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+};
+
+const SubmitForm = () => {
+  const m = useAppMessages();
+  return (
+    <>
+      <div className="wd-ej-sec">{m.submitSolution}</div>
+      <div className="wd-ej-form">
+        <span>{m.language}</span>
+        <span className="wd-ej-ctl">gcc - GNU C ▾</span>
+        <span>{m.file}</span>
+        <span>
+          <span className="wd-ej-ctl">{m.selectFile}</span> {m.noFile}
+        </span>
+        <span />
+        <span className="wd-ej-ctl">{m.submitNow}</span>
+      </div>
+    </>
+  );
+};
+
+export const DemoJudge = () => {
+  const m = useAppMessages();
+  return (
+    <div aria-hidden="true" className="wd-old">
+      <div className="wd-ej">
+        <Head />
+        <div className="wd-ej-sec">{m.demoProblem}</div>
+        <div className="wd-ej-body">
+          <div className="wd-ej-box">
+            {m.timeLimit}
+            <br />
+            {m.memoryLimit}
+          </div>
+          <p>{m.demoStatement}</p>
+          <div className="wd-ej-box wd-ej-example">
+            <b>{m.inputData}</b>
+            <b>{m.outputData}</b>
+            <span>2 3</span>
+            <span>5</span>
+          </div>
+          <SubmitForm />
         </div>
-        <SubmitForm />
       </div>
     </div>
-  </div>
-);
+  );
+};

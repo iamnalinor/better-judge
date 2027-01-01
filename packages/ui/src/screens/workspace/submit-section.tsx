@@ -1,5 +1,6 @@
 import { type JSX, useRef } from "react";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { Tip } from "../../kit/overlays/tooltip.tsx";
 import { Button } from "../../kit/primitives/button.tsx";
 import { Check, Spinner, Upload } from "../../kit/primitives/icons.tsx";
@@ -19,6 +20,7 @@ export const SubmitErrorBanner = ({
   onCheckRuns,
   onDismiss,
 }: SubmitNoticeProps): JSX.Element | null => {
+  const m = useMessages();
   const errorRef = useRef<HTMLElement>(null);
   if (error === null) {
     return null;
@@ -44,18 +46,18 @@ export const SubmitErrorBanner = ({
             >
               {diagnostic}
             </code>
-            <CopyIcon compact copySource={errorRef} text={diagnostic} title="Скопировать ошибку" />
+            <CopyIcon compact copySource={errorRef} text={diagnostic} title={m.copyError} />
           </div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {isOutcomeUnknown && (
           <Button onClick={onCheckRuns} size="sm" variant="primary">
-            Проверить посылки
+            {m.check}
           </Button>
         )}
         <Button onClick={onDismiss} size="sm" variant="ghost">
-          Скрыть
+          {m.dismiss}
         </Button>
       </div>
     </div>
@@ -85,11 +87,11 @@ const SubmitGlyph = ({
   return isJustSent ? <Check size={14} /> : <Upload size={14} />;
 };
 
-const submitButtonText = (isSending: boolean, isJustSent: boolean): string => {
+const submitButtonText = (m: Messages, isSending: boolean, isJustSent: boolean): string => {
   if (isSending) {
-    return "Отправляем";
+    return m.submitting;
   }
-  return isJustSent ? "Отправлено" : "Отправить";
+  return isJustSent ? m.submitted : m.submit;
 };
 
 /** Submit action whose disabled state follows `ProblemDetails.submittable`, annotated with blocking DeadlineNote when present. */
@@ -102,6 +104,7 @@ export const SubmitButtonGroup = ({
   submittable,
   tall = false,
 }: SubmitButtonGroupProps): JSX.Element => {
+  const m = useMessages();
   const closedTip = submittable ? null : blockingNotice;
 
   return (
@@ -115,7 +118,7 @@ export const SubmitButtonGroup = ({
         type="button"
       >
         <SubmitGlyph isJustSent={justSent} isSending={sending} />
-        {submitButtonText(sending, justSent)}
+        {submitButtonText(m, sending, justSent)}
       </button>
     </Tip>
   );

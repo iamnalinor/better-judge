@@ -48,7 +48,7 @@ const REVIEWED = new Map<string, ReviewedPackage>([
     },
   ],
   ["wxt", { version: "0.21.5", file: "wxt", title: "WXT", replacesLicense: true }],
-  ["katex", { version: "0.19.1", file: "katex-fonts", title: "KaTeX fonts" }],
+  ["katex", { version: "0.19.4", file: "katex-fonts", title: "KaTeX fonts" }],
   ["monaco-editor", { version: "0.58.0", file: "codicons", title: "Codicons in monaco-editor" }],
   [
     "browsercc",

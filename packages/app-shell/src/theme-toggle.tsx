@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { Moon, Sun } from "@better-judge/ui";
+import { Moon, Sun, useMessages } from "@better-judge/ui";
 
 export const THEME_STORAGE_KEY = "bej-theme";
 
@@ -170,18 +170,19 @@ const switchTheme = async (button: HTMLElement): Promise<void> => {
 };
 
 export const ThemeToggle = () => {
+  const m = useMessages();
   const theme = useTheme();
   const isDark = theme === "dark";
   return (
     <button
-      aria-label={isDark ? "Светлая тема" : "Тёмная тема"}
-      className="hov press relative flex size-10 flex-none items-center justify-center rounded-lg border border-rule bg-card text-ink"
+      aria-label={isDark ? m.light : m.dark}
+      className="hov press hit-44 relative flex size-10 flex-none items-center justify-center rounded-lg border border-rule bg-card text-ink"
       data-dark={String(isDark)}
       onClick={async (event) => {
         await switchTheme(event.currentTarget);
       }}
       ref={trackButton}
-      title={isDark ? "Светлая тема" : "Тёмная тема"}
+      title={isDark ? m.light : m.dark}
       type="button"
     >
       <Sun className="theme-icon sun" size={17} />

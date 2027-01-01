@@ -57,6 +57,22 @@ export const clickPopup = async (firefox: Firefox, label: string): Promise<void>
   });
 };
 
+/** A trusted click can still be rejected if Firefox repositions the panel after our last check. */
+const clickPermission = async (firefox: Firefox, selector: string) => {
+  await clickOnce(async () => {
+    const ready = await firefox.runInChrome(
+      `const panel = document.querySelector(args[0]);
+       const shown = panel?.notification?.timeShown;
+       const delay = Services.prefs.getIntPref("security.notification_enable_delay",
+         Services.prefs.getIntPref("security.dialog_enable_delay", 1000));
+       return document.hasFocus() && !panel?.matches(":-moz-window-inactive") &&
+         shown != null && ChromeUtils.now() - shown >= delay;`,
+      PROMPT,
+    );
+    return ready === true ? await locate(firefox, selector) : null;
+  });
+};
+
 export const answerPrompt = async (
   firefox: Firefox,
   button: "primary" | "secondary",
@@ -65,17 +81,15 @@ export const answerPrompt = async (
   await expect
     .poll(async () => point.safeParse(await locate(firefox, selector)).success)
     .toBe(true);
-  // Firefox ignores early permission clicks even on versions where the button looks enabled.
   await firefox.runInChrome(
     `const root = document.documentElement;
      root.removeAttribute("data-permission-click");
      document.querySelector(args[0]).addEventListener("click", (event) => {
        if (event.isTrusted && !event.currentTarget.disabled) root.setAttribute("data-permission-click", args[0]);
-     }, { capture: true, once: true });
-     await new Promise(resolve => setTimeout(resolve, Services.prefs.getIntPref("security.dialog_enable_delay", 1000)));`,
+     }, { capture: true, once: true });`,
     selector,
   );
-  await clickBrowser(firefox, selector);
+  await clickPermission(firefox, selector);
   await expect
     .poll(
       async () =>
@@ -85,11 +99,20 @@ export const answerPrompt = async (
         ),
     )
     .toBe(true);
+  // Only a click rejected by Firefox's security delay extends this timestamp.
+  const rejected = await firefox.runInChrome(
+    `const n = document.querySelector(args[0])?.notification;
+     return PopupNotifications.isPanelOpen && n && n.timeShown > n.timeShownWithoutClickExtensions;`,
+    PROMPT,
+  );
+  if (rejected === true) {
+    await clickPermission(firefox, selector);
+  }
   await expect
     .poll(
       async () =>
         await firefox.runInChrome(
-          "return !document.querySelector(args[0])?.getBoundingClientRect().width;",
+          "return !PopupNotifications.isPanelOpen || !document.querySelector(args[0])?.notification;",
           PROMPT,
         ),
     )

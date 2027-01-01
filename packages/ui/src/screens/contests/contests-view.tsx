@@ -10,6 +10,7 @@ import {
   useSession,
 } from "../../app/contest-app-provider.tsx";
 import { useCatalogQuery } from "../../app/use-catalog-query.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { ERROR_PAGE_LAYOUT, ErrorPanel } from "../../kit/feedback/error-panel.tsx";
 import { ContestsSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { LAYOUT_PAGE } from "../../kit/primitives/brand.tsx";
@@ -90,16 +91,17 @@ const ContestsCatalogBody = ({
   readonly now: number;
   readonly previews: ReadonlyMap<string, ContestPreview>;
 }): JSX.Element => {
+  const m = useMessages();
   const isEmpty = contests.length === 0;
   return (
     <main className={`${LAYOUT_PAGE} pt-10 pb-24 sm:pt-14`}>
       <h1
         className={`m-0 ${isEmpty ? "mb-2" : "mb-8"} text-headline font-bold tracking-[-0.01em] text-ink`}
       >
-        Контесты
+        {m.contests}
       </h1>
       {isEmpty ? (
-        <p className="m-0 text-footnote text-muted">Пока нет :(</p>
+        <p className="m-0 text-footnote text-muted">{m.noneYet}</p>
       ) : (
         <ContestsTable contests={contests} now={now} previews={previews} />
       )}
@@ -134,13 +136,14 @@ const useCatalogNow = (
 
 /** Contest catalog screen with contextual entry when the provider has no catalog. */
 export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Element | null => {
+  const m = useMessages();
   const { accountUser, catalogQuery, contests, isCatalogUnavailable, redirect } =
     useCatalogScreen(defaultContestId);
   const previews = useAccountPreviews(redirect === undefined ? contests : [], accountUser);
   const now = useCatalogNow(contests, previews);
   const failure = useRetainedFailure(catalogQuery, accountUser?.id);
 
-  useDocumentTitle(isCatalogUnavailable ? "Каталог недоступен" : "Контесты");
+  useDocumentTitle(isCatalogUnavailable ? m.catalogUnavailable : m.contests);
 
   if (redirect !== undefined) {
     return null;
@@ -148,7 +151,7 @@ export const ContestsView = ({ defaultContestId }: ContestsViewProps): JSX.Eleme
   if (isCatalogUnavailable) {
     return (
       <main className={ERROR_PAGE_LAYOUT}>
-        <ErrorPanel description="Открой контест по ссылке" title="Каталог недоступен" />
+        <ErrorPanel description={m.openByUrl} title={m.catalogUnavailable} />
       </main>
     );
   }

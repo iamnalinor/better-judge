@@ -13,6 +13,7 @@ import {
   useRouterAdapter,
 } from "../../app/contest-app-provider.tsx";
 import { contestQueryKeys } from "../../app/query-keys.ts";
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { StatementSkeleton } from "../../kit/feedback/skeletons.tsx";
 import { contestHref } from "../../router/paths.ts";
 import { NotFoundView } from "../not-found/not-found-view.tsx";
@@ -45,20 +46,25 @@ export type ProblemWorkspaceProps = {
 type WorkspaceModel = ReturnType<typeof useWorkspaceModel>;
 
 const resolveProblemTitle = (
+  m: Messages,
   summary: WorkspaceModel["activeProblemSummary"],
   isNotFound: boolean,
 ): string => {
   if (isNotFound) {
-    return "Задача не найдена";
+    return m.problemNotFound;
   }
-  return summary === undefined ? "Задачи" : formatProblemLabel(summary, summary.id);
+  return summary === undefined ? m.problems : formatProblemLabel(summary, summary.id);
 };
 
-const useProblemDocumentTitle = (
-  summary: WorkspaceModel["activeProblemSummary"],
-  isNotFound: boolean,
-): void => {
-  useDocumentTitle(resolveProblemTitle(summary, isNotFound));
+const useIsProblemMissing = (
+  model: WorkspaceModel,
+  rawProblemId: string | undefined,
+  m: Messages,
+): boolean => {
+  const { activeProblemSummary: summary, statusQuery } = model;
+  const isNotFound = rawProblemId !== undefined && statusQuery.isSuccess && summary === undefined;
+  useDocumentTitle(resolveProblemTitle(m, summary, isNotFound));
+  return isNotFound;
 };
 
 const WorkspaceLayout = ({
@@ -160,11 +166,8 @@ const WorkspaceContent = ({
     rawProblemId,
   });
 
-  const isNotFound =
-    rawProblemId !== undefined &&
-    model.statusQuery.isSuccess &&
-    model.activeProblemSummary === undefined;
-  useProblemDocumentTitle(model.activeProblemSummary, isNotFound);
+  const m = useMessages();
+  const isNotFound = useIsProblemMissing(model, rawProblemId, m);
 
   const handleCheckRuns = useCheckRuns(contestRef, model, tabs);
 
@@ -193,9 +196,9 @@ const WorkspaceContent = ({
   if (isNotFound) {
     return (
       <NotFoundView
-        actionLabel="К задачам контеста"
+        actionLabel={m.toContestProblems}
         actionTo={contestHref.problem(router.basePath, contestId)}
-        title="Задача не найдена"
+        title={m.problemNotFound}
       />
     );
   }
@@ -220,9 +223,10 @@ export const ProblemWorkspace = ({
   renderEditor,
   renderLocalRun,
 }: ProblemWorkspaceProps): JSX.Element => {
+  const m = useMessages();
   const { parsedRoute, contestId, contestRef } = useContestRoute(contestIdProp);
   if (contestId === undefined || contestRef === undefined) {
-    return <NotFoundView title="Контест не найден" />;
+    return <NotFoundView title={m.noContest} />;
   }
 
   const rawProblemId = problemIdProp ?? parsedRoute.problemId;

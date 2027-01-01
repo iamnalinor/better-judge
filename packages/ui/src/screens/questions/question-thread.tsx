@@ -5,24 +5,28 @@ import type { ClarificationTime, ProblemSummary } from "@better-judge/contract";
 import type { Message, Thread } from "./threads.ts";
 import type { QuestionTexts } from "./use-question-texts.ts";
 
+import { type Messages, useMessages } from "../../i18n/messages.ts";
 import { RetryButton } from "../../kit/primitives/button.tsx";
 import { Clock, Megaphone } from "../../kit/primitives/icons.tsx";
 import { CopyIcon } from "../parts/copy-icon.tsx";
 import { describeUiError, formatInlineError } from "../parts/error-view.ts";
 import { formatShortDate } from "../parts/format.ts";
 
-const formatTime = ({ sentAt, serverTime }: ClarificationTime): ReactNode =>
+const formatTime = (m: Messages, { sentAt, serverTime }: ClarificationTime): ReactNode =>
   sentAt === undefined ? (
     serverTime.text
   ) : (
-    <time dateTime={new Date(sentAt).toISOString()}>{formatShortDate(sentAt)}</time>
+    <time dateTime={new Date(sentAt).toISOString()}>{formatShortDate(sentAt, m)}</time>
   );
 
-const NewMark = (): JSX.Element => (
-  <span className="flex-none rounded-full bg-brand-mark px-2 py-0.5 text-caption font-semibold text-white">
-    Новое
-  </span>
-);
+const NewMark = (): JSX.Element => {
+  const m = useMessages();
+  return (
+    <span className="flex-none rounded-full bg-brand-mark px-2 py-0.5 text-caption font-semibold text-white">
+      {m.new}
+    </span>
+  );
+};
 
 type MessageTextProps = {
   readonly message: Message;
@@ -30,18 +34,19 @@ type MessageTextProps = {
 };
 
 const MessageText = ({ failures, message }: MessageTextProps): JSX.Element => {
+  const m = useMessages();
   const failure = failures.get(message.id);
   if (failure === undefined) {
     return <p className="m-0 wrap-anywhere whitespace-pre-wrap">{message.body?.trimEnd()}</p>;
   }
-  const text = formatInlineError(failure.error, "Не удалось загрузить текст");
+  const text = formatInlineError(failure.error, { title: m.textFailed, m });
   return (
     <div className="flex flex-wrap items-center gap-3 text-footnote text-bad" role="alert">
       <span className="min-w-0 wrap-anywhere">{text}</span>
-      <CopyIcon compact text={text} title="Скопировать ошибку" />
+      <CopyIcon compact text={text} title={m.copyError} />
       <RetryButton
         onClick={failure.retry}
-        retryAt={describeUiError(failure.error).retryAt}
+        retryAt={describeUiError(failure.error, m).retryAt}
         size="sm"
         variant="secondary"
       />
@@ -57,18 +62,21 @@ const Answer = ({
   readonly children: ReactNode;
   readonly isNew: boolean;
   readonly message: Message;
-}): JSX.Element => (
-  <div className="rounded-lg border border-rule bg-card px-4 py-3">
-    <div className="mb-1.5 flex min-h-6 items-center gap-2 text-footnote text-muted">
-      <span className="font-semibold text-ink">
-        {message.kind === "announcement" ? "Ответ жюри всем" : "Ответ жюри"}
-      </span>
-      <span className="flex-1">{formatTime(message)}</span>
-      {isNew && <NewMark />}
+}): JSX.Element => {
+  const m = useMessages();
+  return (
+    <div className="rounded-lg border border-rule bg-card px-4 py-3">
+      <div className="mb-1.5 flex min-h-6 items-center gap-2 text-footnote text-muted">
+        <span className="font-semibold text-ink">
+          {message.kind === "announcement" ? m.replyAll : m.reply}
+        </span>
+        <span className="flex-1">{formatTime(m, message)}</span>
+        {isNew && <NewMark />}
+      </div>
+      {children}
     </div>
-    {children}
-  </div>
-);
+  );
+};
 
 const ThreadHead = ({
   head,
@@ -77,11 +85,12 @@ const ThreadHead = ({
   readonly head: Message;
   readonly problem: ProblemSummary | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   if (head.kind !== "question") {
     return (
       <>
         <Megaphone className="flex-none text-thm" size={20} />
-        {head.kind === "announcement" ? "Объявление жюри" : "Сообщение от жюри"}
+        {head.kind === "announcement" ? m.announcement : m.juryMessage}
       </>
     );
   }
@@ -93,8 +102,9 @@ export const QuestionProblem = ({
 }: {
   readonly problem: ProblemSummary | undefined;
 }): JSX.Element => {
+  const m = useMessages();
   if (problem === undefined) {
-    return <>Весь контест</>;
+    return <>{m.entireContest}</>;
   }
   return (
     <>
@@ -150,6 +160,7 @@ export const QuestionThread = ({
   problems,
   thread: { answers, head },
 }: QuestionThreadProps): JSX.Element => {
+  const m = useMessages();
   const problem = problems.find(({ id }) => id === head.problemId);
   const isNew = newIds.has(head.id);
   return (
@@ -159,7 +170,7 @@ export const QuestionThread = ({
           <ThreadHead head={head} problem={problem} />
           {head.kind !== "question" && <span className="sr-only">{head.subject}</span>}
         </h2>
-        <span className="flex-none text-footnote/6 text-muted">{formatTime(head)}</span>
+        <span className="flex-none text-footnote/6 text-muted">{formatTime(m, head)}</span>
       </header>
       <div className="flex max-w-[680px] min-w-0 flex-col gap-3 text-subhead text-ink">
         {head.kind === "question" || head.quote === undefined ? (
@@ -185,7 +196,7 @@ export const QuestionThread = ({
         {head.kind === "question" && !head.isAnswered && answers.length === 0 && (
           <div className="flex items-center gap-1.5 text-footnote text-muted">
             <Clock size={14} />
-            Жюри ещё не ответило
+            {m.awaiting}
           </div>
         )}
       </div>

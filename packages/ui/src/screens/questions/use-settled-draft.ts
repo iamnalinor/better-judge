@@ -15,7 +15,11 @@ import { useContestApp } from "../../app/contest-app-provider.tsx";
 import { describeUiError } from "../parts/error-view.ts";
 import { attemptState, waitForAttemptLock } from "./attempt-lock.ts";
 import { ARRIVAL_MS } from "./question-attempt.ts";
-import { didResolveQuestionDraft, type QuestionDraft } from "./question-draft.ts";
+import {
+  didResolveQuestionDraft,
+  formatQuestionFailure,
+  type QuestionDraft,
+} from "./question-draft.ts";
 import { pushSessionToast, type ToastOwner } from "./session-toast.ts";
 
 // Another tab may still wait for the reply (up to 30 s) and then look for the question.
@@ -49,13 +53,16 @@ type Result = "clear" | "resume";
 
 const resultToast = ({ unresolved }: QuestionDraft, result: Result): ToastInput => {
   if (result === "clear") {
-    return { title: "Вопрос отправлен", tone: "success" };
+    return { title: (m) => m.sent, tone: "success" };
   }
-  const summary = unresolved?.failure?.summary ?? "";
+  const failure = unresolved?.failure;
   return {
-    title: "Вопрос не отправлен",
+    title: (m) => m.notSent,
     tone: "error",
-    ...(summary !== "" && { detail: summary, shouldWrapDetail: true }),
+    ...(failure !== undefined && {
+      detail: (m) => formatQuestionFailure(failure, m),
+      shouldWrapDetail: true,
+    }),
   };
 };
 
@@ -76,11 +83,10 @@ export const didResolve = async (
   try {
     return await didResolveQuestionDraft(draftKey, draft, result);
   } catch (error) {
-    const { summary = "" } = describeUiError(error);
     pushSessionToast(app, owner, {
-      title: "Браузер не дал обновить черновик",
+      title: (m) => m.draftUpdateFailed,
       tone: "error",
-      detail: summary,
+      detail: (m) => describeUiError(error, m).summary ?? "",
       shouldWrapDetail: true,
     });
     return false;

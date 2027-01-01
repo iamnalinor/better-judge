@@ -1,10 +1,15 @@
 import {
+  type AssetIssue,
   formatFailureLine,
   isProviderError,
   type ProviderError,
   type ProviderErrorKind,
+  type ProviderNotice,
   redactDiagnosticSecrets,
+  redactNotice,
 } from "@better-judge/contract";
+
+import { type Messages, ru } from "../i18n/messages.ts";
 
 type ProviderDiagnostics = {
   readonly kind: ProviderErrorKind;
@@ -15,7 +20,7 @@ type ProviderDiagnostics = {
 
 export type SafeProviderError = ProviderDiagnostics & {
   readonly diagnostic: string;
-  readonly userMessage?: string;
+  readonly notice?: ProviderNotice;
   readonly retryAt?: number;
 };
 
@@ -158,20 +163,55 @@ const formatProviderLine = (
 };
 
 export const projectProviderError = (error: ProviderError): SafeProviderError => {
-  const userMessage = error.userMessage?.trim();
+  const { notice } = error;
   const metadata = diagnostics(error);
   return {
     ...metadata,
     diagnostic: providerSummary(error, metadata.detail),
     ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
-    ...(userMessage !== undefined &&
-      userMessage !== "" && { userMessage: redactDiagnosticSecrets(userMessage) }),
+    ...(notice !== undefined && { notice: redactNotice(notice, redactDiagnosticSecrets) }),
   };
 };
 
-export const loginErrorMessage = (error: SafeProviderError | undefined): string | undefined =>
-  error?.userMessage ??
-  (error?.kind === "invalidCredentials" ? "Неверный логин или пароль" : undefined);
+export const localizeDiagnostic = (text: string, m: Messages): string =>
+  text.replaceAll(ru.redacted, () => m.redacted);
+
+const assetNoticeText = (file: string, issue: AssetIssue, m: Messages): string => {
+  if (issue.key === "assetHttp") {
+    return m.assetHttp(file, issue.status);
+  }
+  if (issue.key === "assetRead" || issue.key === "assetSize") {
+    return `"${file}" — ${m[issue.key](issue.status)}`;
+  }
+  const detail = issue.key === "assetMissing" ? m.assetMissing(issue.files) : m[issue.key];
+  return `"${file}" — ${detail}`;
+};
+
+const noticeText = (notice: ProviderNotice, m: Messages): string => {
+  if (notice === "questionServerError") {
+    return m.serverError + m.rejectedQuestion;
+  }
+  if (typeof notice === "string") {
+    return m[notice];
+  }
+  if (notice.key !== "asset") {
+    return m[notice.key](notice.host);
+  }
+  return assetNoticeText(notice.file, notice.issue, m);
+};
+
+export const formatNotice = (notice: ProviderNotice, m: Messages = ru): string =>
+  localizeDiagnostic(noticeText(notice, m), m);
+
+export const loginErrorMessage = (
+  error: SafeProviderError | undefined,
+  m: Messages = ru,
+): string | undefined => {
+  if (error?.notice !== undefined) {
+    return formatNotice(error.notice, m);
+  }
+  return error?.kind === "invalidCredentials" ? m.incorrect : undefined;
+};
 
 /** Projects an unknown error into a log-safe plain object without cause, stack, or raw payloads. */
 export const projectErrorForLog = (error: unknown): SafeLogError => {

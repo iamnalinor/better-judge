@@ -133,7 +133,7 @@ const checkHostPermission = async (
       { kind: "forbidden", retryable: false, code: "host_permission_check_failed" },
       "host permission check",
       {
-        userMessage: `Не удалось проверить доступ к ${target.host}. Запрос не отправлен.`,
+        notice: { key: "checkHost", host: target.host },
         uiDiagnostic: `Could not check the host permission for ${pattern}: ${safeDiagnostic(error, request)}`,
       },
     );
@@ -143,7 +143,7 @@ const checkHostPermission = async (
       { kind: "forbidden", retryable: false, code: "host_permission" },
       "host permission",
       {
-        userMessage: `Разреши расширению доступ к ${target.host} и повтори действие. Запрос не отправлен.`,
+        notice: { key: "allowHost", host: target.host },
         uiDiagnostic: `No host permission for ${pattern}`,
       },
     );
@@ -152,13 +152,13 @@ const checkHostPermission = async (
 
 const ruleFailure = (error: unknown, { request, target }: Exchange): ProviderError =>
   refusal({ kind: "protocol", retryable: true, code: "connection_rule" }, "connection rule", {
-    userMessage: `Браузер не дал настроить безопасное соединение с ${target.host}. Запрос не отправлен.`,
+    notice: { key: "secureHost", host: target.host },
     uiDiagnostic: `Could not install the rules against repeated requests: ${safeDiagnostic(error, request)}`,
   });
 
 const redirectFailure = ({ target }: Exchange): ProviderError =>
   refusal({ kind: "protocol", retryable: false, code: "redirect" }, "redirect", {
-    userMessage: `Сервер ${target.host} перенаправил запрос на другой адрес. Проверь адрес сервера.`,
+    notice: { key: "redirectHost", host: target.host },
     uiDiagnostic: `Redirect from ${withoutQuery(target)}; the browser hides its status and location`,
   });
 
@@ -214,7 +214,7 @@ const exchangeFailure = (
       timeoutMs,
       ...(isBeforeSend(stage) && {
         code: "before_send_timeout",
-        userMessage: `Браузер не успел подготовить запрос к ${target.host}. Запрос не отправлен.`,
+        notice: { key: "prepareHost", host: target.host },
       }),
       uiDiagnostic: `Timeout after ${timeoutMs} ms while ${stageText}`,
     });

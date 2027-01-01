@@ -285,7 +285,7 @@ describe("header widgets", () => {
       ...session,
       status: () => Promise.resolve({ ...status, clockOffsetMs: -10 * 60_000 }),
       deadlines: {
-        load: () => Promise.resolve([{ at: now - 5 * 60_000, title: "Дедлайн" }]),
+        load: () => Promise.resolve([{ at: now - 5 * 60_000 }]),
       },
     });
 
@@ -306,14 +306,13 @@ describe("header widgets", () => {
 
   it("uses the prototype label and full month for an upcoming contest deadline", async () => {
     const at = Date.UTC(2026, 11, 12, 7);
-    const zone =
-      new Intl.DateTimeFormat().resolvedOptions().timeZone === "Europe/Moscow" ? "" : " МСК";
+    const zone = " МСК";
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 7, 10).getTime());
     const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
     app.setSession({
       ...createMockSession(),
-      deadlines: { load: () => Promise.resolve([{ at, title: "Дедлайн" }]) },
+      deadlines: { load: () => Promise.resolve([{ at }]) },
     });
     render(
       <ContestAppProvider app={app} router={adapter}>
@@ -377,7 +376,7 @@ describe("header widgets", () => {
           Promise.resolve([
             {
               at: now - 3_600_000,
-              title: "Дедлайн",
+
               headerLabel: "Загрузка со штрафом 0.5x",
             },
           ]),
@@ -426,13 +425,13 @@ it.each([
             {
               at: now - 1000,
               problemId: problemId("7"),
-              title: "Дедлайн",
+
               headerLabel: "Штраф задачи 7",
             },
             {
               at: now + 60_000,
               problemId: problemId("8"),
-              title: "Дедлайн",
+
               headerLabel: "Срок задачи 8",
             },
           ]),
@@ -456,9 +455,7 @@ it.each([
 ] as const)("uses the course date in the header (compact: %s)", async (compact, expected) => {
   const app = createContestApp({ provider: createMockProvider(), instance: TEST_INSTANCE });
   const note: DeadlineNote = {
-    at: Date.now() + 2 * 86_400_000,
-    title: "Дедлайн",
-    formatDate: (style) => (style === "short" ? "26 дек, 00:30 МСК" : "26 декабря, 00:30 МСК"),
+    at: Date.UTC(2099, 11, 25, 21, 30),
   };
   app.setSession({ ...createMockSession(), deadlines: { load: () => Promise.resolve([note]) } });
   render(

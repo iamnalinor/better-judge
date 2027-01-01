@@ -1,12 +1,14 @@
 import { browser } from "@wxt-dev/browser";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
+import { LanguageSwitcher } from "@better-judge/app-shell";
 import { Button } from "@better-judge/ui";
 
 import type { AccessMode } from "../domain/access-mode.ts";
 import type { AccessModeState } from "../settings/use-sites.ts";
 
 import { Brand } from "../brand.tsx";
+import { type AppMessages, useAppMessages } from "../messages.ts";
 import { PageFooter } from "../page-footer.tsx";
 import { BrowserOperations } from "../permissions/browser-operations.tsx";
 import { requestHostAccess } from "../permissions/request-access.ts";
@@ -14,31 +16,27 @@ import { DoneView } from "./done-view.tsx";
 import { ModeCards } from "./mode-cards.tsx";
 import { useAccessModeActions, useAccessModeState } from "./use-access-mode.ts";
 
-const BROAD_ACCESS_HINT =
-  "Браузер запросит доступ ко всем сайтам, чтобы расширение могло определять страницы eJudge автоматически.";
+const modeHint = (m: AppMessages): Record<AccessMode, string> => ({
+  manual: m.changeLater,
+  offer: m.permissionExplanation,
+  auto: m.permissionExplanation,
+});
 
-const MODE_HINT: Record<AccessMode, string> = {
-  manual: "Выбор можно поменять в настройках.",
-  offer: BROAD_ACCESS_HINT,
-  auto: BROAD_ACCESS_HINT,
+const WelcomeHeader = () => {
+  const m = useAppMessages();
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <Brand />
+        <LanguageSwitcher />
+      </div>
+      <h1 className="m-0 mt-6 text-[24px] leading-[30px] font-bold tracking-[-0.01em] text-ink @min-[600px]:mt-8 @min-[600px]:text-[28px] @min-[600px]:leading-[34px]">
+        {m.installed}
+      </h1>
+      <p className="m-0 mt-2.5 max-w-[640px] text-body text-pretty text-muted">{m.welcome}</p>
+    </>
+  );
 };
-
-const DENIED_NOTE =
-  "Браузер не выдал доступ ко всем сайтам — сейчас действует режим «Вручную». Можно повторить или поменять выбор в настройках.";
-const REMOVE_FAILED_NOTE = "Браузер не дал отозвать доступ ко всем сайтам.";
-
-const WelcomeHeader = () => (
-  <>
-    <Brand />
-    <h1 className="m-0 mt-6 text-[24px] leading-[30px] font-bold tracking-[-0.01em] text-ink @min-[600px]:mt-8 @min-[600px]:text-[28px] @min-[600px]:leading-[34px]">
-      Better Judge установлен
-    </h1>
-    <p className="m-0 mt-2.5 max-w-[640px] text-body text-pretty text-muted">
-      Теперь контесты eJudge можно решать в удобном редакторе: условие, код, запуск на тестах и
-      отправка на одной странице.
-    </p>
-  </>
-);
 
 const ContinueButton = ({
   accessState,
@@ -49,6 +47,7 @@ const ContinueButton = ({
   readonly actions: ReturnType<typeof useAccessModeActions>;
   readonly selected: AccessMode;
 }) => {
+  const m = useAppMessages();
   const isDisabled = busy || !accessState.isLoaded;
   return selected === "manual" ? (
     <Button
@@ -59,7 +58,7 @@ const ContinueButton = ({
       }}
       variant="primary"
     >
-      Продолжить
+      {m.continue}
     </Button>
   ) : (
     <Button
@@ -71,7 +70,7 @@ const ContinueButton = ({
       }}
       variant="primary"
     >
-      Продолжить
+      {m.continue}
     </Button>
   );
 };
@@ -82,17 +81,21 @@ type WelcomeStatus =
   | { readonly kind: "idle" }
   | { readonly kind: "remove-failed" };
 
-const welcomeStatusText = (status: WelcomeStatus, selected: AccessMode): string => {
+const welcomeStatusText = (m: AppMessages, status: WelcomeStatus, selected: AccessMode): string => {
   if (status.kind === "denied") {
-    return DENIED_NOTE;
+    return m.permissionDenied;
   }
   if (status.kind === "remove-failed") {
-    return REMOVE_FAILED_NOTE;
+    return m.revokeFailed;
   }
-  return MODE_HINT[selected];
+  return modeHint(m)[selected];
 };
 
 const WelcomeContent = () => {
+  const m = useAppMessages();
+  useEffect(() => {
+    document.title = m.installed;
+  }, [m]);
   const headingId = useId();
   const accessState = useAccessModeState();
   const [choice, setChoice] = useState<AccessMode>();
@@ -127,7 +130,7 @@ const WelcomeContent = () => {
     );
   }
 
-  const statusText = welcomeStatusText(status, selected);
+  const statusText = welcomeStatusText(m, status, selected);
 
   return (
     <div className="min-h-dvh bg-paper text-ink">
@@ -137,7 +140,7 @@ const WelcomeContent = () => {
           className="m-0 mt-10 mb-4 text-[20px] leading-[26px] font-semibold text-ink"
           id={headingId}
         >
-          Как открывать контесты?
+          {m.howOpen}
         </h2>
         <ModeCards
           disabled={busy || !accessState.isLoaded}
